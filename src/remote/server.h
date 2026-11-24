@@ -154,7 +154,13 @@ private:
     QByteArray recordingTimelineReply(const QJsonObject &request);
     QByteArray helloReply();
     QByteArray sourceRequest(const QString &message, const QJsonObject &request);
+    struct ReportTransfer { QString directory; QJsonArray files; qint64 expiresAt; };
     QByteArray reportRequest(const QJsonObject &message);
+    QByteArray reportBeginReply(const QJsonObject &message);
+    QString reportBeginProblem(const QJsonObject &message);
+    QVariantMap exportReport(const QJsonObject &message, QString &error);
+    QByteArray reportChunkReply(const QJsonObject &message, const QString &kind, const QUuid &transferId,
+                                ReportTransfer &transfer);
     void clearExpiredReports(bool all = false);
     void releaseStoppedChecks(const QString &measurementPointId, const QString &phase, const QString &keepId = {});
     audio::DeviceInfo::List devices() const;
@@ -177,7 +183,6 @@ private:
     QHash<QString, QVariantMap> m_acousticChecks;
     QHash<QUuid, QPair<QByteArray, QByteArray>> m_commandResults;
     QList<QUuid> m_commandOrder;
-    struct ReportTransfer { QString directory; QJsonArray files; qint64 expiresAt; };
     QHash<QUuid, ReportTransfer> m_reportTransfers;
     QString m_reportDirectory;
     QString m_identityDirectory;

@@ -1048,6 +1048,202 @@ QJsonObject measurementRange(const QJsonObject &profile, const QJsonObject &loca
     return {{"clipLevelDb", clipDb}, {"sufficient", shortfalls.isEmpty()}, {"shortfalls", shortfalls}};
 }
 
+namespace {
+
+struct Flags
+{
+    bool unknown = false;
+    bool over = false;
+    bool warning = false;
+    bool provisional = false;
+};
+
+struct LegacyPoint
+{
+    QJsonObject point;
+    QJsonObject location;
+    QJsonObject values;
+    QString problem;
+    QString evidence;
+    QString correctionProblem;
+    bool lowerBound = false;
+    bool locationEnabled = false;
+    Flags flags;
+
+    QString reason() const
+    {
+        return !problem.isEmpty() ? problem : !evidence.isEmpty() ? evidence : correctionProblem;
+    }
+};
+
+double correctedDb(const LegacyPoint &state, const MetricDescriptor *descriptor, double value)
+{
+    if (state.locationEnabled && descriptor && *descriptor->correction)
+        value += locationCorrectionDb(state.location, QString::fromLatin1(descriptor->correction)).toDouble();
+    return value;
+}
+
+LegacyPoint legacyPointState(const QJsonValue &entry, const QString &problem)
+{
+    LegacyPoint state;
+    state.problem = problem;
+    state.point = entry.toObject();
+    state.evidence = evidenceProblem(state.point);
+    state.lowerBound = state.evidence.isEmpty() && clipped(state.point);
+    state.values = measuredMetrics(state.point, entry.isObject() && state.evidence.isEmpty());
+    state.location = state.point.value("audienceLocation").toObject();
+    state.locationEnabled = state.location.value("enabled") == QJsonValue(true);
+    if (state.locationEnabled) {
+        state.correctionProblem = validateAudienceLocation(state.location);
+        for (auto it = state.values.begin(); it != state.values.end(); ++it) {
+            const auto curve = correctionCurve(it.key());
+            double value;
+            if (!curve.isEmpty() && level(it.value(), value))
+                it.value() = state.correctionProblem.isEmpty() ?
+                    jsonLevel(value + locationCorrectionDb(state.location, curve).toDouble()) : QJsonValue(QJsonValue::Null);
+        }
+    }
+    state.flags.unknown = !problem.isEmpty() || !state.evidence.isEmpty() || !entry.isObject();
+    return state;
+}
+
+QJsonObject legacyComparison(const QJsonObject &profile, const QJsonValue &rule, const LegacyPoint &state)
+{
+    auto comparison = rule.toObject();
+    if (state.locationEnabled) {
+        comparison["correction"] = correctionCurve(comparison.value("metric").toString());
+        comparison["correctionDb"] = locationCorrectionDb(state.location, comparison.value("correction").toString());
+    }
+    comparison.insert("profileRevision", profile.value("revision"));
+    comparison.insert("profileSource", profile.value("source"));
+    const auto *descriptor = metricDescriptor(comparison.value("metric").toString());
+    if (descriptor && !comparison.contains("label"))
+        comparison["label"] = rollingMetric(descriptor) && comparison.value("windowMinutes").toInt() > 0 ?
+            rollingLabel(comparison, *descriptor) : QString::fromLatin1(descriptor->label);
+    if (descriptor && !comparison.contains("unit"))
+        comparison["unit"] = QString::fromLatin1(descriptor->unit);
+    return comparison;
+}
+
+void evaluateClockWindowRule(QJsonObject &comparison, LegacyPoint &state, const MetricDescriptor *descriptor,
+                             const QString &reason)
+{
+    const auto window = state.point.value("profileLevels").toObject().value(comparison.value("metric").toString()).toObject();
+    auto verdict = Verdict::Unknown;
+    if (state.problem.isEmpty() && state.correctionProblem.isEmpty())
+        verdict = clockWindowVerdict(comparison, window, correctedDb(state, descriptor, 0.0), state.lowerBound);
+    if (!reason.isEmpty() && verdict != Verdict::Over) {
+        comparison["status"] = "not-assessable";
+        comparison["reason"] = reason;
+        comparison["observedDb"] = QJsonValue::Null;
+        comparison["currentDb"] = QJsonValue::Null;
+        verdict = Verdict::Unknown;
+    }
+    state.flags.over |= verdict == Verdict::Over;
+    state.flags.warning |= verdict == Verdict::Warning;
+    state.flags.unknown |= verdict == Verdict::Unknown || comparison.value("windowIncomplete").toBool();
+    state.flags.provisional |= comparison.value("provisional").toBool();
+}
+
+void compareLegacyLimit(QJsonObject &comparison, LegacyPoint &state, const QJsonValue &observed, QString &reason)
+{
+    double value;
+    if (reason.isEmpty() && !level(observed, value))
+        reason = "This value is unavailable for the recording.";
+    if (!reason.isEmpty())
+        return;
+    const auto exceeded = exceedsLimit(value, comparison.value("limitDb").toDouble(),
+                                        comparison.value("comparison").toString());
+    if (!exceeded) {
+        reason = "The limit comparison is invalid.";
+        return;
+    }
+    comparison["observedDb"] = observed;
+    if (state.lowerBound && !*exceeded) {
+        reason = clippedLowerBound;
+        return;
+    }
+    comparison.insert("status", *exceeded ? "over-limit" : "under-limit");
+    if (state.lowerBound)
+        comparison.insert("reason", clippedOverLimit);
+    state.flags.over |= *exceeded;
+}
+
+void evaluateLegacyRule(QJsonObject &comparison, LegacyPoint &state)
+{
+    const auto metric = comparison.value("metric").toString();
+    const auto *descriptor = metricDescriptor(metric);
+    const bool windowMetric = descriptor && QLatin1StringView(descriptor->basis) == "clock-30-minute";
+    const bool rolling = rollingMetric(descriptor);
+    const auto reading = rolling ? rollingReading(state.point, comparison) : RollingReading{};
+    double rollingValue;
+    const auto observed = !rolling ? state.values.value(metric) :
+        level(reading.maximum, rollingValue) ? jsonLevel(correctedDb(state, descriptor, rollingValue))
+                                             : QJsonValue(QJsonValue::Null);
+    comparison.insert("observedDb", observed);
+    if (rolling)
+        comparison["assessmentBasis"] = reading.exact ? "maximum-full-window" : "maximum-enclosing-full-window";
+    comparison.insert("status", "not-assessable");
+    if (state.lowerBound)
+        comparison["lowerBound"] = true;
+    QString reason = state.reason();
+    if (windowMetric) {
+        evaluateClockWindowRule(comparison, state, descriptor, reason);
+        return;
+    }
+    if (rolling) {
+        comparison["currentDb"] = QJsonValue::Null;
+        double currentDb;
+        if (reason.isEmpty() && level(reading.current, currentDb))
+            comparison["currentDb"] = jsonLevel(correctedDb(state, descriptor, currentDb));
+        if (reason.isEmpty() && observed.isNull())
+            reason = reading.reason;
+    }
+    compareLegacyLimit(comparison, state, observed, reason);
+    if (!reason.isEmpty()) {
+        comparison.insert("reason", reason);
+        state.flags.unknown = true;
+    }
+}
+
+QJsonObject legacyPointResult(const LegacyPoint &state, const QJsonArray &comparisons)
+{
+    const auto &flags = state.flags;
+    const QString status = flags.unknown ? "not-assessable" : flags.over ? "over-limit" :
+        flags.warning ? "warning" : "under-limit";
+    const QString pointReason = !state.problem.isEmpty() ? state.problem : !state.evidence.isEmpty() ? state.evidence
+        : state.lowerBound ? QStringLiteral("The input clipped. Levels are lower bounds; compliance cannot be confirmed.")
+        : flags.unknown ? QStringLiteral("One or more values are unavailable for the recording.") : QString();
+    const auto &point = state.point;
+    return QJsonObject{{"id", point.value("id")}, {"status", status},
+                       {"reason", pointReason},
+                       {"durationSeconds", point.value("durationSeconds")},
+                       {"inputComplete", point.value("inputComplete")}, {"lowerBound", state.lowerBound},
+                       {"clippedSamples", point.value("clippedSamples")},
+                       {"invalidSamples", point.value("invalidSamples")},
+                       {"missingSamples", point.value("missingSamples")},
+                       {"provisional", flags.provisional},
+                       {"metrics", state.values}, {"metricsCorrected", state.locationEnabled},
+                       {"rules", comparisons}};
+}
+
+QJsonObject legacyProfileResult(const QJsonObject &profile, const QString &problem, bool custom, bool noPoints,
+                                const Flags &all, const QJsonArray &results)
+{
+    return {{"profile", profile}, {"status", all.unknown ? "not-assessable" : all.over ? "over-limit" :
+                                             all.warning ? "warning" : "under-limit"},
+            {"provisional", all.provisional},
+            {"reason", !problem.isEmpty() ? problem : noPoints ? "No recorded points."
+                       : all.unknown ? "One or more recorded points or rules are not assessable." : ""},
+            {"scope", custom ? "Saved custom thresholds; no regulatory compliance claim."
+                             : "Unsupported or unavailable measurement profile."},
+            {"durationBasis", "Actual recorded samples only; no gap filling, shift extrapolation or point summation."},
+            {"lex8hScope", "Eight-hour-normalized contribution of this recording, not established daily personal exposure."},
+            {"points", results}};
+}
+
+} // namespace
+
 QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
 {
     bool custom = false;
@@ -1057,148 +1253,23 @@ QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points)
         return occupationalProfile(profile) ? evaluateOccupational(profile, points) :
             evaluateAudience(profile, points);
     QJsonArray results;
-    bool anyUnknown = points.isEmpty() || !problem.isEmpty();
-    bool anyOver = false;
-    bool anyWarning = false;
-    bool anyProvisional = false;
+    Flags all;
+    all.unknown = points.isEmpty() || !problem.isEmpty();
     for (const auto &entry : points) {
-        const auto point = entry.toObject();
-        const auto evidence = evidenceProblem(point);
-        const bool lowerBound = evidence.isEmpty() && clipped(point);
-        auto values = measuredMetrics(point, entry.isObject() && evidence.isEmpty());
-        const auto location = point.value("audienceLocation").toObject();
-        QString correctionProblem;
-        if (location.value("enabled") == QJsonValue(true)) {
-            correctionProblem = validateAudienceLocation(location);
-            for (auto it = values.begin(); it != values.end(); ++it) {
-                const auto curve = correctionCurve(it.key());
-                double value;
-                if (!curve.isEmpty() && level(it.value(), value))
-                    it.value() = correctionProblem.isEmpty() ?
-                        jsonLevel(value + locationCorrectionDb(location, curve).toDouble()) : QJsonValue(QJsonValue::Null);
-            }
-        }
+        auto state = legacyPointState(entry, problem);
         QJsonArray comparisons;
-        bool pointUnknown = !problem.isEmpty() || !evidence.isEmpty() || !entry.isObject();
-        bool pointOver = false;
-        bool pointWarning = false;
-        bool pointProvisional = false;
-        for (const auto &ruleEntry : rules) {
-            auto comparison = ruleEntry.toObject();
-            if (location.value("enabled") == QJsonValue(true)) {
-                comparison["correction"] = correctionCurve(comparison.value("metric").toString());
-                comparison["correctionDb"] = locationCorrectionDb(location, comparison.value("correction").toString());
-            }
-            comparison.insert("profileRevision", profile.value("revision"));
-            comparison.insert("profileSource", profile.value("source"));
-            const auto metric = comparison.value("metric").toString();
-            const auto *descriptor = metricDescriptor(metric);
-            if (descriptor && !comparison.contains("label"))
-                comparison["label"] = rollingMetric(descriptor) && comparison.value("windowMinutes").toInt() > 0 ?
-                    rollingLabel(comparison, *descriptor) : QString::fromLatin1(descriptor->label);
-            if (descriptor && !comparison.contains("unit"))
-                comparison["unit"] = QString::fromLatin1(descriptor->unit);
-            const bool windowMetric = descriptor && QLatin1StringView(descriptor->basis) == "clock-30-minute";
-            const auto window = point.value("profileLevels").toObject().value(metric).toObject();
-            const auto corrected = [&](double value) {
-                if (location.value("enabled") == QJsonValue(true) && descriptor && *descriptor->correction)
-                    value += locationCorrectionDb(location, QString::fromLatin1(descriptor->correction)).toDouble();
-                return value;
-            };
-            const bool rolling = rollingMetric(descriptor);
-            const auto reading = rolling ? rollingReading(point, comparison) : RollingReading{};
-            double rollingValue;
-            const auto observed = !rolling ? values.value(metric) :
-                level(reading.maximum, rollingValue) ? jsonLevel(corrected(rollingValue)) : QJsonValue(QJsonValue::Null);
-            comparison.insert("observedDb", observed);
-            if (rolling)
-                comparison["assessmentBasis"] = reading.exact ? "maximum-full-window" : "maximum-enclosing-full-window";
-            comparison.insert("status", "not-assessable");
-            if (lowerBound)
-                comparison["lowerBound"] = true;
-            QString reason = !problem.isEmpty() ? problem : !evidence.isEmpty() ? evidence : correctionProblem;
-            if (windowMetric) {
-                auto verdict = Verdict::Unknown;
-                if (problem.isEmpty() && correctionProblem.isEmpty())
-                    verdict = clockWindowVerdict(comparison, window, corrected(0.0), lowerBound);
-                if (!reason.isEmpty() && verdict != Verdict::Over) {
-                    comparison["status"] = "not-assessable";
-                    comparison["reason"] = reason;
-                    comparison["observedDb"] = QJsonValue::Null;
-                    comparison["currentDb"] = QJsonValue::Null;
-                    verdict = Verdict::Unknown;
-                }
-                pointOver |= verdict == Verdict::Over;
-                pointWarning |= verdict == Verdict::Warning;
-                pointUnknown |= verdict == Verdict::Unknown || comparison.value("windowIncomplete").toBool();
-                pointProvisional |= comparison.value("provisional").toBool();
-                comparisons.append(comparison);
-                continue;
-            }
-            if (rolling) {
-                comparison["currentDb"] = QJsonValue::Null;
-                double currentDb;
-                if (reason.isEmpty() && level(reading.current, currentDb))
-                    comparison["currentDb"] = jsonLevel(corrected(currentDb));
-                if (reason.isEmpty() && observed.isNull())
-                    reason = reading.reason;
-            }
-            double value;
-            if (reason.isEmpty() && !level(observed, value))
-                reason = "This value is unavailable for the recording.";
-            if (reason.isEmpty()) {
-                const auto exceeded = exceedsLimit(value, comparison.value("limitDb").toDouble(),
-                                                    comparison.value("comparison").toString());
-                if (!exceeded) {
-                    reason = "The limit comparison is invalid.";
-                } else {
-                    comparison["observedDb"] = observed;
-                    if (lowerBound && !*exceeded) {
-                        reason = clippedLowerBound;
-                    } else {
-                        comparison.insert("status", *exceeded ? "over-limit" : "under-limit");
-                        if (lowerBound)
-                            comparison.insert("reason", clippedOverLimit);
-                        pointOver |= *exceeded;
-                    }
-                }
-            }
-            if (!reason.isEmpty()) {
-                comparison.insert("reason", reason);
-                pointUnknown = true;
-            }
+        for (const auto &rule : rules) {
+            auto comparison = legacyComparison(profile, rule, state);
+            evaluateLegacyRule(comparison, state);
             comparisons.append(comparison);
         }
-        anyUnknown |= pointUnknown;
-        anyOver |= pointOver;
-        anyWarning |= pointWarning;
-        anyProvisional |= pointProvisional;
-        const QString status = pointUnknown ? "not-assessable" : pointOver ? "over-limit" :
-            pointWarning ? "warning" : "under-limit";
-        const QString pointReason = !problem.isEmpty() ? problem : !evidence.isEmpty() ? evidence
-            : lowerBound ? QStringLiteral("The input clipped. Levels are lower bounds; compliance cannot be confirmed.")
-            : pointUnknown ? QStringLiteral("One or more values are unavailable for the recording.") : QString();
-        results.append(QJsonObject{{"id", point.value("id")}, {"status", status},
-                                   {"reason", pointReason},
-                                   {"durationSeconds", point.value("durationSeconds")},
-                                   {"inputComplete", point.value("inputComplete")}, {"lowerBound", lowerBound},
-                                   {"clippedSamples", point.value("clippedSamples")},
-                                   {"invalidSamples", point.value("invalidSamples")},
-                                   {"missingSamples", point.value("missingSamples")},
-                                   {"provisional", pointProvisional},
-                                   {"metrics", values}, {"metricsCorrected", location.value("enabled") == QJsonValue(true)},
-                                   {"rules", comparisons}});
+        all.unknown |= state.flags.unknown;
+        all.over |= state.flags.over;
+        all.warning |= state.flags.warning;
+        all.provisional |= state.flags.provisional;
+        results.append(legacyPointResult(state, comparisons));
     }
-    return {{"profile", profile}, {"status", anyUnknown ? "not-assessable" : anyOver ? "over-limit" :
-                                             anyWarning ? "warning" : "under-limit"},
-            {"provisional", anyProvisional},
-            {"reason", !problem.isEmpty() ? problem : points.isEmpty() ? "No recorded points."
-                       : anyUnknown ? "One or more recorded points or rules are not assessable." : ""},
-            {"scope", custom ? "Saved custom thresholds; no regulatory compliance claim."
-                             : "Unsupported or unavailable measurement profile."},
-            {"durationBasis", "Actual recorded samples only; no gap filling, shift extrapolation or point summation."},
-            {"lex8hScope", "Eight-hour-normalized contribution of this recording, not established daily personal exposure."},
-            {"points", results}};
+    return legacyProfileResult(profile, problem, custom, points.isEmpty(), all, results);
 }
 
 } // namespace assessment

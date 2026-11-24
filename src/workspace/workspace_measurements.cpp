@@ -71,21 +71,126 @@ double Workspace::preparedPressureScale(const QJsonObject &chain)
         math::Calibration::pressureScaleFromGainDb(gain.toDouble()) : 0.0;
 }
 
-bool Workspace::loadMeasurements(QVariantList &measurements, const QString &measurementId)
+namespace {
+
+QString readDisplayNames(QSqlDatabase &database, QMap<QString, QString> &displayNames)
 {
-    QMap<QString, QString> displayNames;
-    QSqlQuery names(m_database);
+    QSqlQuery names(database);
     if (!names.exec("SELECT payload FROM events WHERE kind='measurement-display-name' ORDER BY sequence"))
-        return fail(tr("Cannot read measurement display names: %1").arg(names.lastError().text()));
+        return Workspace::tr("Cannot read measurement display names: %1").arg(names.lastError().text());
     while (names.next()) {
         QJsonObject payload;
         if (!readObject(names.value(0), payload) || payload.value("measurementId").toString().isEmpty() ||
             payload.value("displayName").toString().trimmed().isEmpty())
-            return fail(tr("The measurement display-name journal is damaged."));
+            return Workspace::tr("The measurement display-name journal is damaged.");
         displayNames.insert(payload.value("measurementId").toString(), payload.value("displayName").toString());
     }
     if (names.lastError().isValid())
-        return fail(tr("Cannot finish reading measurement display names: %1").arg(names.lastError().text()));
+        return Workspace::tr("Cannot finish reading measurement display names: %1").arg(names.lastError().text());
+    return {};
+}
+
+// Validates the check tables even when there are no measurements yet.
+QString validateMeasurementSchema(QSqlDatabase &database)
+{
+    QSqlQuery schemaQuery(database);
+    for (const auto &statement : {
+             "SELECT id,measurement_id,job_point_id,snapshot FROM measurement_points LIMIT 0",
+             "SELECT id,measurement_point_id,recorded_utc,observation,supersedes_id,reason FROM field_checks LIMIT 0"}) {
+        if (!schemaQuery.exec(statement))
+            return Workspace::tr("The measurement schema is damaged: %1").arg(schemaQuery.lastError().text());
+        schemaQuery.finish();
+    }
+    return {};
+}
+
+QString readFieldChecks(QSqlDatabase &database, const QVariant &measurementPointId, const QJsonArray &outdated,
+                        QVariantList &checks)
+{
+    QSqlQuery checksQuery(database);
+    checksQuery.prepare("SELECT id,recorded_utc,observation "
+                        "FROM field_checks WHERE measurement_point_id=? ORDER BY rowid");
+    checksQuery.addBindValue(measurementPointId);
+    if (!checksQuery.exec())
+        return Workspace::tr("Cannot read measurement field checks: %1").arg(checksQuery.lastError().text());
+    while (checksQuery.next()) {
+        QJsonObject observation;
+        if (!readObject(checksQuery.value(2), observation))
+            return Workspace::tr("A measurement field-check observation is damaged.");
+        checks.append(QVariantMap{{"id", checksQuery.value(0)}, {"recordedUtc", checksQuery.value(1)},
+                                   {"observation", observation.toVariantMap()},
+                                   {"outdated", outdated.contains(checksQuery.value(0).toString())}});
+    }
+    if (checksQuery.lastError().isValid())
+        return Workspace::tr("Cannot finish reading field checks: %1").arg(checksQuery.lastError().text());
+    return {};
+}
+
+bool hasCurrentCheck(const QVariantList &checks, const QString &phase)
+{
+    for (const auto &check : checks) {
+        if (check.toMap().value("outdated").toBool())
+            continue;
+        if (check.toMap().value("observation").toMap().value("phase").toString() == phase)
+            return true;
+    }
+    return false;
+}
+
+QString readMeasurementPoints(QSqlDatabase &database, const QVariant &measurementId, const QJsonObject &profile,
+                              QVariantList &points)
+{
+    QSqlQuery pointsQuery(database);
+    pointsQuery.prepare("SELECT id,job_point_id,snapshot FROM measurement_points WHERE measurement_id=? ORDER BY id");
+    pointsQuery.addBindValue(measurementId);
+    if (!pointsQuery.exec())
+        return Workspace::tr("Cannot read measurement chains: %1").arg(pointsQuery.lastError().text());
+    while (pointsQuery.next()) {
+        QJsonObject snapshot;
+        if (!readObject(pointsQuery.value(2), snapshot))
+            return Workspace::tr("A measurement's chain snapshot is damaged.");
+        QVariantList checks;
+        const auto error = readFieldChecks(database, pointsQuery.value(0),
+                                           snapshot.value("outdatedCheckIds").toArray(), checks);
+        if (!error.isEmpty())
+            return error;
+        const bool pre = hasCurrentCheck(checks, "pre");
+        const bool post = hasCurrentCheck(checks, "post");
+        points.append(QVariantMap{{"id", pointsQuery.value(0)}, {"jobPointId", pointsQuery.value(1)},
+                                  {"snapshot", snapshot.toVariantMap()}, {"checks", checks},
+                                  {"preCheckStatus", pre ? "unassessed" : "missing"},
+                                  {"postCheckStatus", post ? "unassessed" : "missing"},
+                                  {"measurementRange", measurementRange(profile, snapshot.value("chain").toObject())}});
+    }
+    if (pointsQuery.lastError().isValid())
+        return Workspace::tr("Cannot finish reading measurement points: %1").arg(pointsQuery.lastError().text());
+    return {};
+}
+
+QVariantMap assembleMeasurement(const QSqlQuery &row, const QMap<QString, QString> &displayNames,
+                                const QJsonObject &profile, const QVariantList &points, bool requested,
+                                const QJsonObject &recorded)
+{
+    return {{"id", row.value(0)}, {"jobId", row.value(1)},
+            {"name", row.value(2)}, {"operatorName", row.value(3)},
+            {"displayName", displayNames.value(row.value(0).toString(), row.value(2).toString())},
+            {"createdUtc", row.value(4)}, {"profile", profile.toVariantMap()},
+            {"state", !recorded.isEmpty() ? QVariant("recorded") :
+                requested ? QVariant("recording-requested") : row.value(6)}, {"points", points},
+            {"recordingEvidence", recorded.toVariantMap()},
+            {"profileAssessment", (recorded.contains("profileAssessment") ?
+                recorded.value("profileAssessment").toObject() :
+                assessment::evaluate(profile, recorded.value("points").toArray())).toVariantMap()},
+            {"evidenceStatus", "unvalidated"}, {"recording", false}};
+}
+
+} // namespace
+
+bool Workspace::loadMeasurements(QVariantList &measurements, const QString &measurementId)
+{
+    QMap<QString, QString> displayNames;
+    if (const auto error = readDisplayNames(m_database, displayNames); !error.isEmpty())
+        return fail(error);
     QSqlQuery measurementsQuery(m_database);
     measurementsQuery.prepare("SELECT id,job_id,name,operator,created_utc,profile,state FROM measurements " +
                           (measurementId.isEmpty() ? QString() : QString("WHERE id=? ")) +
@@ -94,82 +199,24 @@ bool Workspace::loadMeasurements(QVariantList &measurements, const QString &meas
         measurementsQuery.addBindValue(measurementId);
     if (!measurementsQuery.exec())
         return fail(tr("Cannot read measurements: %1").arg(measurementsQuery.lastError().text()));
-    // Validate the check table even when there are no measurements yet.
-    QSqlQuery schemaQuery(m_database);
-    for (const auto &statement : {
-             "SELECT id,measurement_id,job_point_id,snapshot FROM measurement_points LIMIT 0",
-             "SELECT id,measurement_point_id,recorded_utc,observation,supersedes_id,reason FROM field_checks LIMIT 0"}) {
-        if (!schemaQuery.exec(statement))
-            return fail(tr("The measurement schema is damaged: %1").arg(schemaQuery.lastError().text()));
-        schemaQuery.finish();
-    }
+    if (const auto error = validateMeasurementSchema(m_database); !error.isEmpty())
+        return fail(error);
     while (measurementsQuery.next()) {
         QJsonObject profile;
         if (!readObject(measurementsQuery.value(5), profile))
             return fail(tr("The measurement rule profile is damaged."));
         QVariantList points;
-        QSqlQuery pointsQuery(m_database);
-        pointsQuery.prepare("SELECT id,job_point_id,snapshot FROM measurement_points WHERE measurement_id=? ORDER BY id");
-        pointsQuery.addBindValue(measurementsQuery.value(0));
-        if (!pointsQuery.exec())
-            return fail(tr("Cannot read measurement chains: %1").arg(pointsQuery.lastError().text()));
-        while (pointsQuery.next()) {
-            QJsonObject snapshot;
-            if (!readObject(pointsQuery.value(2), snapshot))
-                return fail(tr("A measurement's chain snapshot is damaged."));
-            QVariantList checks;
-            QSqlQuery checksQuery(m_database);
-            checksQuery.prepare("SELECT id,recorded_utc,observation "
-                                "FROM field_checks WHERE measurement_point_id=? ORDER BY rowid");
-            checksQuery.addBindValue(pointsQuery.value(0));
-            if (!checksQuery.exec())
-                return fail(tr("Cannot read measurement field checks: %1").arg(checksQuery.lastError().text()));
-            const auto outdated = snapshot.value("outdatedCheckIds").toArray();
-            while (checksQuery.next()) {
-                QJsonObject observation;
-                if (!readObject(checksQuery.value(2), observation))
-                    return fail(tr("A measurement field-check observation is damaged."));
-                checks.append(QVariantMap{{"id", checksQuery.value(0)}, {"recordedUtc", checksQuery.value(1)},
-                                           {"observation", observation.toVariantMap()},
-                                           {"outdated", outdated.contains(checksQuery.value(0).toString())}});
-            }
-            if (checksQuery.lastError().isValid())
-                return fail(tr("Cannot finish reading field checks: %1").arg(checksQuery.lastError().text()));
-            bool pre = false, post = false;
-            for (const auto &check : checks) {
-                if (check.toMap().value("outdated").toBool())
-                    continue;
-                const auto phase = check.toMap().value("observation").toMap().value("phase").toString();
-                pre |= phase == "pre";
-                post |= phase == "post";
-            }
-            points.append(QVariantMap{{"id", pointsQuery.value(0)}, {"jobPointId", pointsQuery.value(1)},
-                                      {"snapshot", snapshot.toVariantMap()}, {"checks", checks},
-                                      {"preCheckStatus", pre ? "unassessed" : "missing"},
-                                      {"postCheckStatus", post ? "unassessed" : "missing"},
-                                      {"measurementRange", measurementRange(profile, snapshot.value("chain").toObject())}});
-        }
-        if (pointsQuery.lastError().isValid())
-            return fail(tr("Cannot finish reading measurement points: %1").arg(pointsQuery.lastError().text()));
+        if (const auto error = readMeasurementPoints(m_database, measurementsQuery.value(0), profile, points);
+            !error.isEmpty())
+            return fail(error);
         QJsonObject recordingRequest;
         if (!readRecordingRequest(measurementsQuery.value(0).toString(), recordingRequest))
             return false;
-        const bool requested = !recordingRequest.isEmpty();
         QJsonObject recorded;
         if (!readMeasurementEvent(measurementsQuery.value(0).toString(), "measurement-recording-imported", recorded))
             return false;
-        measurements.append(QVariantMap{{"id", measurementsQuery.value(0)}, {"jobId", measurementsQuery.value(1)},
-                                    {"name", measurementsQuery.value(2)}, {"operatorName", measurementsQuery.value(3)},
-                                    {"displayName", displayNames.value(measurementsQuery.value(0).toString(),
-                                                                      measurementsQuery.value(2).toString())},
-                                    {"createdUtc", measurementsQuery.value(4)}, {"profile", profile.toVariantMap()},
-                                    {"state", !recorded.isEmpty() ? QVariant("recorded") :
-                                        requested ? QVariant("recording-requested") : measurementsQuery.value(6)}, {"points", points},
-                                    {"recordingEvidence", recorded.toVariantMap()},
-                                    {"profileAssessment", (recorded.contains("profileAssessment") ?
-                                        recorded.value("profileAssessment").toObject() :
-                                        assessment::evaluate(profile, recorded.value("points").toArray())).toVariantMap()},
-                                    {"evidenceStatus", "unvalidated"}, {"recording", false}});
+        measurements.append(assembleMeasurement(measurementsQuery, displayNames, profile, points,
+                                                !recordingRequest.isEmpty(), recorded));
     }
     if (measurementsQuery.lastError().isValid())
         return fail(tr("Cannot finish reading measurements: %1").arg(measurementsQuery.lastError().text()));
@@ -691,21 +738,102 @@ void Workspace::followSource(QJsonObject &chain, const QJsonObject &source, cons
         chain["audienceLocation"] = locationSnapshot({}, pointName);
 }
 
+namespace {
+
+QString readJobProfile(QSqlDatabase &database, const QString &jobId, QVariant &profile, QJsonObject &selectedProfile)
+{
+    QSqlQuery job(database);
+    job.prepare("SELECT profile FROM jobs WHERE id=?");
+    job.addBindValue(jobId);
+    if (!job.exec() || !job.next())
+        return Workspace::tr("Cannot snapshot the job profile: %1").arg(job.lastError().text());
+    profile = job.value(0);
+    if (!readObject(profile, selectedProfile))
+        return Workspace::tr("The job measurement profile is damaged.");
+    return {};
+}
+
+QString resolvePointSource(QSqlDatabase &database, const Workspace::SourceSnapshotReader &reader,
+                           const Workspace::SourceRebindResolver &rebindResolver, const QString &jobId,
+                           const QSqlQuery &points, const QJsonObject &previous, QJsonObject &current)
+{
+    QString error;
+    auto sourceId = points.value(2).toString();
+    if (reader(sourceId, current, error))
+        return {};
+    // The stored source id no longer resolves, which happens when the
+    // analysis source was deleted and created again. The point stays
+    // usable: rebind it to a matching source instead of failing.
+    QString reboundId;
+    QJsonObject rebound;
+    QString rebindError;
+    if (!rebindResolver || !rebindResolver(previous, reboundId, rebound, rebindError))
+        return Workspace::tr("The input source for this point is unavailable. "
+                             "Choose a source for the point before preparing the measurement.");
+    sourceId = reboundId;
+    current = rebound;
+    QSqlQuery rebind(database);
+    rebind.prepare("UPDATE points SET source_id=? WHERE id=? AND job_id=?");
+    rebind.addBindValue(QUuid(sourceId).toString(QUuid::WithoutBraces));
+    rebind.addBindValue(points.value(0));
+    rebind.addBindValue(jobId);
+    if (!rebind.exec() || rebind.numRowsAffected() != 1)
+        return Workspace::tr("Cannot rebind the measurement point: %1").arg(rebind.lastError().text());
+    return {};
+}
+
+QString storePointChain(QSqlDatabase &database, const QString &jobId, const QVariant &pointId,
+                        const QJsonObject &chain)
+{
+    QSqlQuery update(database);
+    update.prepare("UPDATE points SET chain=? WHERE id=? AND job_id=?");
+    update.addBindValue(json(chain));
+    update.addBindValue(pointId);
+    update.addBindValue(jobId);
+    if (!update.exec() || update.numRowsAffected() != 1)
+        return Workspace::tr("Cannot refresh the job source settings: %1").arg(update.lastError().text());
+    return {};
+}
+
+QString insertPreparedMeasurement(QSqlDatabase &database, const QString &jobId, const QString &name,
+                                  const QString &operatorName, const QString &id, const QVariant &profile,
+                                  const QVariantList &snapshots)
+{
+    QSqlQuery insert(database);
+    insert.prepare("INSERT INTO measurements(id,job_id,name,operator,created_utc,profile,state) "
+                   "VALUES(?,?,?,?,?,?,'preparing')");
+    insert.addBindValue(id);
+    insert.addBindValue(jobId);
+    insert.addBindValue(name.trimmed());
+    insert.addBindValue(operatorName.trimmed());
+    insert.addBindValue(utcNow());
+    insert.addBindValue(profile);
+    if (!insert.exec())
+        return Workspace::tr("Cannot prepare measurement: %1").arg(insert.lastError().text());
+    for (const auto &entry : snapshots) {
+        const auto snapshot = entry.toMap();
+        insert.prepare("INSERT INTO measurement_points(id,measurement_id,job_point_id,snapshot) VALUES(?,?,?,?)");
+        insert.addBindValue(newId());
+        insert.addBindValue(id);
+        insert.addBindValue(snapshot.value("jobPointId"));
+        insert.addBindValue(json(QJsonObject::fromVariantMap(snapshot)));
+        if (!insert.exec())
+            return Workspace::tr("Cannot save measurement chain: %1").arg(insert.lastError().text());
+    }
+    return {};
+}
+
+} // namespace
+
 bool Workspace::insertPreparation(const QString &jobId, const QString &name, const QString &operatorName,
                                   const QString &id)
 {
     if (!requireDraft(jobId))
         return false;
-    QSqlQuery job(m_database);
-    job.prepare("SELECT profile FROM jobs WHERE id=?");
-    job.addBindValue(jobId);
-    if (!job.exec() || !job.next())
-        return fail(tr("Cannot snapshot the job profile: %1").arg(job.lastError().text()));
-    const auto profile = job.value(0);
+    QVariant profile;
     QJsonObject selectedProfile;
-    if (!readObject(profile, selectedProfile))
-        return fail(tr("The job measurement profile is damaged."));
-    job.finish();
+    if (const auto error = readJobProfile(m_database, jobId, profile, selectedProfile); !error.isEmpty())
+        return fail(error);
 
     QSqlQuery points(m_database);
     points.prepare("SELECT id,name,source_id,chain FROM points WHERE job_id=? ORDER BY created_utc,id");
@@ -719,38 +847,15 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
             return fail(tr("Cannot snapshot a damaged measurement chain."));
         if (m_sourceSnapshotReader) {
             QJsonObject current;
-            QString error;
             const auto previous = chain.value("sourceSnapshot").toObject();
-            auto sourceId = points.value(2).toString();
-            if (!m_sourceSnapshotReader(sourceId, current, error)) {
-                // The stored source id no longer resolves, which happens when the
-                // analysis source was deleted and created again. The point stays
-                // usable: rebind it to a matching source instead of failing.
-                QString reboundId;
-                QJsonObject rebound;
-                QString rebindError;
-                if (!m_sourceRebindResolver || !m_sourceRebindResolver(previous, reboundId, rebound, rebindError))
-                    return fail(tr("The input source for this point is unavailable. "
-                                   "Choose a source for the point before preparing the measurement."));
-                sourceId = reboundId;
-                current = rebound;
-                QSqlQuery rebind(m_database);
-                rebind.prepare("UPDATE points SET source_id=? WHERE id=? AND job_id=?");
-                rebind.addBindValue(QUuid(sourceId).toString(QUuid::WithoutBraces));
-                rebind.addBindValue(points.value(0));
-                rebind.addBindValue(jobId);
-                if (!rebind.exec() || rebind.numRowsAffected() != 1)
-                    return fail(tr("Cannot rebind the measurement point: %1").arg(rebind.lastError().text()));
-            }
+            if (const auto error = resolvePointSource(m_database, m_sourceSnapshotReader, m_sourceRebindResolver,
+                                                      jobId, points, previous, current);
+                !error.isEmpty())
+                return fail(error);
             if (current != previous) {
                 followSource(chain, current, points.value(1).toString());
-                QSqlQuery update(m_database);
-                update.prepare("UPDATE points SET chain=? WHERE id=? AND job_id=?");
-                update.addBindValue(json(chain));
-                update.addBindValue(points.value(0));
-                update.addBindValue(jobId);
-                if (!update.exec() || update.numRowsAffected() != 1)
-                    return fail(tr("Cannot refresh the job source settings: %1").arg(update.lastError().text()));
+                if (const auto error = storePointChain(m_database, jobId, points.value(0), chain); !error.isEmpty())
+                    return fail(error);
             }
         }
         if (selectedProfile.value("kind") == "audience") {
@@ -765,27 +870,9 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
         return fail(tr("Cannot finish reading measurement points: %1").arg(points.lastError().text()));
     if (snapshots.isEmpty())
         return fail(tr("Add at least one measurement point before preparing a measurement."));
-    QSqlQuery insert(m_database);
-    insert.prepare("INSERT INTO measurements(id,job_id,name,operator,created_utc,profile,state) "
-                   "VALUES(?,?,?,?,?,?,'preparing')");
-    insert.addBindValue(id);
-    insert.addBindValue(jobId);
-    insert.addBindValue(name.trimmed());
-    insert.addBindValue(operatorName.trimmed());
-    insert.addBindValue(utcNow());
-    insert.addBindValue(profile);
-    if (!insert.exec())
-        return fail(tr("Cannot prepare measurement: %1").arg(insert.lastError().text()));
-    for (const auto &entry : snapshots) {
-        const auto snapshot = entry.toMap();
-        insert.prepare("INSERT INTO measurement_points(id,measurement_id,job_point_id,snapshot) VALUES(?,?,?,?)");
-        insert.addBindValue(newId());
-        insert.addBindValue(id);
-        insert.addBindValue(snapshot.value("jobPointId"));
-        insert.addBindValue(json(QJsonObject::fromVariantMap(snapshot)));
-        if (!insert.exec())
-            return fail(tr("Cannot save measurement chain: %1").arg(insert.lastError().text()));
-    }
+    if (const auto error = insertPreparedMeasurement(m_database, jobId, name, operatorName, id, profile, snapshots);
+        !error.isEmpty())
+        return fail(error);
     return appendEvent(jobId, "measurement-prepared", {{"measurementId", id}, {"operator", operatorName.trimmed()}});
 }
 

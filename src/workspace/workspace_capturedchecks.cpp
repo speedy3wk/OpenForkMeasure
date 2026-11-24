@@ -896,6 +896,178 @@ void Workspace::setAcousticGainAdjuster(const AcousticGainAdjuster &adjuster)
     m_acousticGainAdjuster = adjuster;
 }
 
+namespace {
+
+// State of one explicit acoustic gain adjustment of a prepared point's source.
+struct GainAdjustment
+{
+    QString measurementId, measurementState, jobId, jobPointId, sourceId;
+    QString snapshotText, observationText;
+    QJsonObject snapshot, observation, chain, originalSource, adjustedSource;
+    QJsonArray outdated;
+    double gain = 0.0;
+};
+
+QString readGainAdjustmentRow(const QSqlDatabase &database, const QString &measurementPointId,
+                              const QString &checkId, GainAdjustment &adjustment)
+{
+    QSqlQuery query(database);
+    query.prepare("SELECT s.id,s.job_id,s.state,p.job_point_id,p.snapshot,f.observation "
+                  "FROM measurement_points p JOIN measurements s ON s.id=p.measurement_id "
+                  "JOIN field_checks f ON f.measurement_point_id=p.id WHERE p.id=? AND f.id=?");
+    query.addBindValue(measurementPointId);
+    query.addBindValue(checkId);
+    if (!query.exec() || !query.next())
+        return Workspace::tr("Cannot read the documented acoustic pre-check: %1").arg(query.lastError().text());
+    adjustment.measurementId = query.value(0).toString();
+    adjustment.jobId = query.value(1).toString();
+    adjustment.measurementState = query.value(2).toString();
+    adjustment.jobPointId = query.value(3).toString();
+    adjustment.snapshotText = query.value(4).toString();
+    adjustment.observationText = query.value(5).toString();
+    return {};
+}
+
+// Parses the documented pre-check and derives the source gain that applies its observed deviation.
+QString proposeGain(GainAdjustment &adjustment, const QString &checkId)
+{
+    QJsonParseError snapshotError, observationError;
+    const auto snapshotDoc = QJsonDocument::fromJson(adjustment.snapshotText.toUtf8(), &snapshotError);
+    const auto observationDoc = QJsonDocument::fromJson(adjustment.observationText.toUtf8(), &observationError);
+    if (snapshotError.error != QJsonParseError::NoError || !snapshotDoc.isObject() ||
+        observationError.error != QJsonParseError::NoError || !observationDoc.isObject())
+        return Workspace::tr("The acoustic observation or chain snapshot is damaged.");
+    adjustment.snapshot = snapshotDoc.object();
+    adjustment.outdated = adjustment.snapshot.value("outdatedCheckIds").toArray();
+    if (adjustment.outdated.contains(QJsonValue(checkId)))
+        return Workspace::tr("This check was made before the last gain change. Calibrate again.");
+    adjustment.observation = observationDoc.object();
+    const auto &observation = adjustment.observation;
+    const auto evidence = observation.value("evidence").toObject();
+    if (observation.value("kind") != QJsonValue("captured-observation") ||
+        observation.value("phase") != QJsonValue("pre") ||
+        observation.value("inputComplete") != QJsonValue(true) ||
+        observation.value("levelsAvailable") != QJsonValue(true) ||
+        observation.value("stabilityAvailable") != QJsonValue(true) ||
+        !evidence.value("deviationDb").isDouble() ||
+        !evidence.value("stabilityRangeDb").isDouble() ||
+        evidence.value("stabilityRangeDb").toDouble() > 0.5)
+        return Workspace::tr("A complete, unclipped captured pre-check with at least two valid one-second stability windows is required.");
+    adjustment.chain = adjustment.snapshot.value("chain").toObject();
+    adjustment.originalSource = adjustment.chain.value("sourceSnapshot").toObject();
+    adjustment.sourceId = adjustment.snapshot.value("sourceId").toString();
+    if (!adjustment.originalSource.value("gain").isDouble() ||
+        acousticChain(observation.value("sourceSnapshot").toObject()) != acousticChain(adjustment.originalSource) ||
+        !observation.value("pascalsPerFullScale").isDouble())
+        return Workspace::tr("The documented observation must match the exact prepared source and pressure scale.");
+    const auto scale = observation.value("pascalsPerFullScale").toDouble() *
+                       std::pow(10.0, -evidence.value("deviationDb").toDouble() / 20.0);
+    adjustment.gain = math::Calibration::gainDbFromPressureScale(scale);
+    if (!std::isfinite(scale) || scale <= 0 || !std::isfinite(adjustment.gain) ||
+        adjustment.gain < -90 || adjustment.gain > 90)
+        return Workspace::tr("The observed acoustic adjustment is outside the source gain range (-90 to 90 dB).");
+    return {};
+}
+
+// Every pre-check of this point was made with the old gain and no longer documents the chain.
+QString outdateEarlierPreChecks(const QSqlDatabase &database, const QString &measurementPointId,
+                                GainAdjustment &adjustment, QJsonArray &newlyOutdated)
+{
+    QSqlQuery query(database);
+    query.prepare("SELECT id,observation FROM field_checks WHERE measurement_point_id=? ORDER BY rowid");
+    query.addBindValue(measurementPointId);
+    if (!query.exec())
+        return Workspace::tr("Cannot read the earlier calibration checks: %1").arg(query.lastError().text());
+    while (query.next()) {
+        const auto id = query.value(0).toString();
+        const auto check = QJsonDocument::fromJson(query.value(1).toString().toUtf8()).object();
+        if (check.value("phase") == QJsonValue("pre") && !adjustment.outdated.contains(QJsonValue(id))) {
+            adjustment.outdated.append(id);
+            newlyOutdated.append(id);
+        }
+    }
+    return {};
+}
+
+QString requireUnchangedJobPoint(const QSqlDatabase &database, const GainAdjustment &adjustment)
+{
+    QSqlQuery query(database);
+    query.prepare("SELECT chain FROM points WHERE id=? AND job_id=?");
+    query.addBindValue(adjustment.jobPointId);
+    query.addBindValue(adjustment.jobId);
+    if (!query.exec() || !query.next() ||
+        QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object() != adjustment.chain)
+        return Workspace::tr("The job point changed; do not overwrite its newer measurement chain.");
+    return {};
+}
+
+QString adjustSourceGain(const Workspace::AcousticGainAdjuster &adjuster, GainAdjustment &adjustment,
+                         bool &adjusted)
+{
+    QString error;
+    if (!adjuster(adjustment.sourceId, adjustment.originalSource, adjustment.gain, std::nullopt,
+                  adjustment.adjustedSource, error))
+        return Workspace::tr("Cannot adjust the existing input source: %1").arg(error);
+    adjusted = true;
+    if (!onlyGainChanged(adjustment.originalSource, adjustment.adjustedSource) ||
+        !adjustment.adjustedSource.value("gain").isDouble() ||
+        std::abs(adjustment.adjustedSource.value("gain").toDouble() - adjustment.gain) > 0.001)
+        return Workspace::tr("The source changed unexpectedly during the acoustic gain adjustment.");
+    return {};
+}
+
+// Retains the adjusted chain in the job point and in the measurement point snapshot.
+QString storeAdjustedChain(const QSqlDatabase &database, const QString &measurementPointId,
+                           const QString &checkId, GainAdjustment &adjustment, double &appliedScale)
+{
+    adjustment.chain["sourceSnapshot"] = adjustment.adjustedSource;
+    appliedScale = math::Calibration::pressureScaleFromGainDb(adjustment.adjustedSource.value("gain").toDouble());
+    const auto &observation = adjustment.observation;
+    adjustment.chain["acousticCalibration"] = QJsonObject{
+        {"checkId", checkId}, {"capturedDigest", observation.value("capturedDigest")},
+        {"referenceDb", observation.value("referenceDb")}, {"frequencyHz", observation.value("frequencyHz")},
+        {"pascalsPerFullScale", appliedScale}, {"assessment", "unassessed"}, {"requiresControlCheck", true}};
+    const auto chainText = QString::fromUtf8(QJsonDocument(adjustment.chain).toJson(QJsonDocument::Compact));
+    QSqlQuery query(database);
+    query.prepare("UPDATE points SET chain=? WHERE id=? AND job_id=?");
+    query.addBindValue(chainText);
+    query.addBindValue(adjustment.jobPointId);
+    query.addBindValue(adjustment.jobId);
+    if (!query.exec() || query.numRowsAffected() != 1)
+        return Workspace::tr("Cannot retain the adjusted measurement chain: %1").arg(query.lastError().text());
+    adjustment.snapshot["chain"] = adjustment.chain;
+    adjustment.snapshot["outdatedCheckIds"] = adjustment.outdated;
+    query.prepare("UPDATE measurement_points SET snapshot=? WHERE id=?");
+    query.addBindValue(QString::fromUtf8(QJsonDocument(adjustment.snapshot).toJson(QJsonDocument::Compact)));
+    query.addBindValue(measurementPointId);
+    if (!query.exec() || query.numRowsAffected() != 1)
+        return Workspace::tr("Cannot retain the adjusted measurement chain: %1").arg(query.lastError().text());
+    return {};
+}
+
+QJsonObject gainAdjustedPayload(const GainAdjustment &adjustment, const QString &measurementPointId,
+                                const QString &checkId, const QJsonArray &newlyOutdated, double appliedScale)
+{
+    return {{"measurementId", adjustment.measurementId}, {"measurementPointId", measurementPointId},
+            {"checkId", checkId}, {"oldGainDb", adjustment.originalSource.value("gain")},
+            {"newGainDb", adjustment.adjustedSource.value("gain")}, {"outdatedCheckIds", newlyOutdated},
+            {"oldSourceSnapshot", adjustment.originalSource}, {"newSourceSnapshot", adjustment.adjustedSource},
+            {"pascalsPerFullScale", appliedScale},
+            {"reason", "Explicit gain adjustment; earlier pre-checks are outdated; repeat pre-check required."}};
+}
+
+// Puts the previous gain back when the workspace could not retain the adjustment.
+bool restoreSourceGain(const Workspace::AcousticGainAdjuster &adjuster, const GainAdjustment &adjustment,
+                       QString &error)
+{
+    QJsonObject restored;
+    return adjuster(adjustment.sourceId, adjustment.adjustedSource, adjustment.originalSource.value("gain").toDouble(),
+                    adjustment.originalSource.value("lastCalibration").toObject(), restored, error) &&
+           restored == adjustment.originalSource;
+}
+
+} // namespace
+
 QVariantMap Workspace::applyCapturedGain(const QString &measurementPointId, const QString &checkId, bool confirmed)
 {
     clearError();
@@ -903,121 +1075,34 @@ QVariantMap Workspace::applyCapturedGain(const QString &measurementPointId, cons
         fail(tr("Confirm an explicit adjustment of the existing source gain with a ready source binding."));
         return {};
     }
-    QJsonObject originalSource, adjustedSource;
-    QString sourceId, measurementId;
+    GainAdjustment adjustment;
     bool adjusted = false;
     const bool saved = transact([&]() {
-        QSqlQuery query(m_database);
-        query.prepare("SELECT s.id,s.job_id,s.state,p.job_point_id,p.snapshot,f.observation "
-                      "FROM measurement_points p JOIN measurements s ON s.id=p.measurement_id "
-                      "JOIN field_checks f ON f.measurement_point_id=p.id WHERE p.id=? AND f.id=?");
-        query.addBindValue(measurementPointId);
-        query.addBindValue(checkId);
-        if (!query.exec() || !query.next())
-            return fail(tr("Cannot read the documented acoustic pre-check: %1").arg(query.lastError().text()));
-        measurementId = query.value(0).toString();
-        if (query.value(2).toString() != "preparing" || !requireUnrecordedPreparation(measurementId))
+        QString error = readGainAdjustmentRow(m_database, measurementPointId, checkId, adjustment);
+        if (!error.isEmpty())
+            return fail(error);
+        if (adjustment.measurementState != "preparing" || !requireUnrecordedPreparation(adjustment.measurementId))
             return fail(tr("Only an unused preparation can receive an acoustic gain adjustment."));
-        QJsonParseError snapshotError, observationError;
-        const auto snapshotDoc = QJsonDocument::fromJson(query.value(4).toString().toUtf8(), &snapshotError);
-        const auto observationDoc = QJsonDocument::fromJson(query.value(5).toString().toUtf8(), &observationError);
-        if (snapshotError.error != QJsonParseError::NoError || !snapshotDoc.isObject() ||
-            observationError.error != QJsonParseError::NoError || !observationDoc.isObject())
-            return fail(tr("The acoustic observation or chain snapshot is damaged."));
-        auto snapshot = snapshotDoc.object();
-        auto outdated = snapshot.value("outdatedCheckIds").toArray();
-        if (outdated.contains(QJsonValue(checkId)))
-            return fail(tr("This check was made before the last gain change. Calibrate again."));
-        const auto observation = observationDoc.object();
-        const auto evidence = observation.value("evidence").toObject();
-        if (observation.value("kind") != QJsonValue("captured-observation") ||
-            observation.value("phase") != QJsonValue("pre") ||
-            observation.value("inputComplete") != QJsonValue(true) ||
-            observation.value("levelsAvailable") != QJsonValue(true) ||
-            observation.value("stabilityAvailable") != QJsonValue(true) ||
-            !evidence.value("deviationDb").isDouble() ||
-            !evidence.value("stabilityRangeDb").isDouble() ||
-            evidence.value("stabilityRangeDb").toDouble() > 0.5)
-            return fail(tr("A complete, unclipped captured pre-check with at least two valid one-second stability windows is required."));
-        auto chain = snapshot.value("chain").toObject();
-        originalSource = chain.value("sourceSnapshot").toObject();
-        sourceId = snapshot.value("sourceId").toString();
-        if (!originalSource.value("gain").isDouble() ||
-            acousticChain(observation.value("sourceSnapshot").toObject()) != acousticChain(originalSource) ||
-            !observation.value("pascalsPerFullScale").isDouble())
-            return fail(tr("The documented observation must match the exact prepared source and pressure scale."));
-        const auto scale = observation.value("pascalsPerFullScale").toDouble() *
-                           std::pow(10.0, -evidence.value("deviationDb").toDouble() / 20.0);
-        const auto gain = math::Calibration::gainDbFromPressureScale(scale);
-        if (!std::isfinite(scale) || scale <= 0 || !std::isfinite(gain) || gain < -90 || gain > 90)
-            return fail(tr("The observed acoustic adjustment is outside the source gain range (-90 to 90 dB)."));
-        const auto jobId = query.value(1).toString();
-        const auto jobPointId = query.value(3).toString();
-        query.finish();
-        // Every pre-check of this point was made with the old gain and no longer documents the chain.
-        query.prepare("SELECT id,observation FROM field_checks WHERE measurement_point_id=? ORDER BY rowid");
-        query.addBindValue(measurementPointId);
-        if (!query.exec())
-            return fail(tr("Cannot read the earlier calibration checks: %1").arg(query.lastError().text()));
         QJsonArray newlyOutdated;
-        while (query.next()) {
-            const auto id = query.value(0).toString();
-            const auto check = QJsonDocument::fromJson(query.value(1).toString().toUtf8()).object();
-            if (check.value("phase") == QJsonValue("pre") && !outdated.contains(QJsonValue(id))) {
-                outdated.append(id);
-                newlyOutdated.append(id);
-            }
+        double appliedScale = 0.0;
+        for (const auto &step : std::initializer_list<std::function<QString()>>{
+                 [&] { return proposeGain(adjustment, checkId); },
+                 [&] { return outdateEarlierPreChecks(m_database, measurementPointId, adjustment, newlyOutdated); },
+                 [&] { return requireUnchangedJobPoint(m_database, adjustment); },
+                 [&] { return adjustSourceGain(m_acousticGainAdjuster, adjustment, adjusted); },
+                 [&] { return storeAdjustedChain(m_database, measurementPointId, checkId, adjustment, appliedScale); }}) {
+            error = step();
+            if (!error.isEmpty())
+                return fail(error);
         }
-        query.finish();
-        query.prepare("SELECT chain FROM points WHERE id=? AND job_id=?");
-        query.addBindValue(jobPointId);
-        query.addBindValue(jobId);
-        if (!query.exec() || !query.next() ||
-            QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object() != chain)
-            return fail(tr("The job point changed; do not overwrite its newer measurement chain."));
-        query.finish();
-        QString error;
-        if (!m_acousticGainAdjuster(sourceId, originalSource, gain, std::nullopt, adjustedSource, error))
-            return fail(tr("Cannot adjust the existing input source: %1").arg(error));
-        adjusted = true;
-        if (!onlyGainChanged(originalSource, adjustedSource) || !adjustedSource.value("gain").isDouble() ||
-            std::abs(adjustedSource.value("gain").toDouble() - gain) > 0.001)
-            return fail(tr("The source changed unexpectedly during the acoustic gain adjustment."));
-        chain["sourceSnapshot"] = adjustedSource;
-        const auto appliedScale = math::Calibration::pressureScaleFromGainDb(adjustedSource.value("gain").toDouble());
-        chain["acousticCalibration"] = QJsonObject{
-            {"checkId", checkId}, {"capturedDigest", observation.value("capturedDigest")},
-            {"referenceDb", observation.value("referenceDb")}, {"frequencyHz", observation.value("frequencyHz")},
-            {"pascalsPerFullScale", appliedScale}, {"assessment", "unassessed"}, {"requiresControlCheck", true}};
-        const auto chainText = QString::fromUtf8(QJsonDocument(chain).toJson(QJsonDocument::Compact));
-        query.prepare("UPDATE points SET chain=? WHERE id=? AND job_id=?");
-        query.addBindValue(chainText);
-        query.addBindValue(jobPointId);
-        query.addBindValue(jobId);
-        if (!query.exec() || query.numRowsAffected() != 1)
-            return fail(tr("Cannot retain the adjusted measurement chain: %1").arg(query.lastError().text()));
-        snapshot["chain"] = chain;
-        snapshot["outdatedCheckIds"] = outdated;
-        query.prepare("UPDATE measurement_points SET snapshot=? WHERE id=?");
-        query.addBindValue(QString::fromUtf8(QJsonDocument(snapshot).toJson(QJsonDocument::Compact)));
-        query.addBindValue(measurementPointId);
-        if (!query.exec() || query.numRowsAffected() != 1)
-            return fail(tr("Cannot retain the adjusted measurement chain: %1").arg(query.lastError().text()));
-        return appendEvent(jobId, "acoustic-gain-adjusted",
-                           {{"measurementId", measurementId}, {"measurementPointId", measurementPointId}, {"checkId", checkId},
-                            {"oldGainDb", originalSource.value("gain")}, {"newGainDb", adjustedSource.value("gain")},
-                            {"outdatedCheckIds", newlyOutdated}, {"oldSourceSnapshot", originalSource},
-                            {"newSourceSnapshot", adjustedSource}, {"pascalsPerFullScale", appliedScale},
-                            {"reason", "Explicit gain adjustment; earlier pre-checks are outdated; repeat pre-check required."}});
+        return appendEvent(adjustment.jobId, "acoustic-gain-adjusted",
+                           gainAdjustedPayload(adjustment, measurementPointId, checkId, newlyOutdated, appliedScale));
     });
     if (!saved) {
         if (adjusted) {
             const auto savedError = m_lastError;
             QString error;
-            QJsonObject restored;
-            if (!m_acousticGainAdjuster(sourceId, adjustedSource, originalSource.value("gain").toDouble(),
-                    originalSource.value("lastCalibration").toObject(), restored, error) ||
-                restored != originalSource)
+            if (!restoreSourceGain(m_acousticGainAdjuster, adjustment, error))
                 fail(tr("%1\nThe source gain could not be restored: %2. Inspect the source before continuing.")
                      .arg(savedError, error));
         }
@@ -1027,7 +1112,7 @@ QVariantMap Workspace::applyCapturedGain(const QString &measurementPointId, cons
         return {};
     for (const auto &value : m_measurements) {
         const auto measurement = value.toMap();
-        if (measurement.value("id").toString() == measurementId)
+        if (measurement.value("id").toString() == adjustment.measurementId)
             return measurement;
     }
     fail(tr("Cannot reload the measurement."));

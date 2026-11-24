@@ -21,7 +21,9 @@
 #include <QThreadPool>
 #include <QUuid>
 #include <algorithm>
+#include <functional>
 #include <memory>
+#include <optional>
 
 namespace workspace {
 
@@ -302,6 +304,124 @@ QVariantMap Workspace::exportRecordedReport(const QString &measurementId, const 
     return exportEvidenceReport(measurementId, directory, language, true);
 }
 
+namespace {
+
+std::optional<QVariantMap> findMeasurement(const QVariantList &measurements, const QString &measurementId)
+{
+    const auto entry = std::find_if(measurements.cbegin(), measurements.cend(), [&](const QVariant &candidate) {
+        return candidate.toMap().value("id").toString() == measurementId;
+    });
+    if (entry == measurements.cend())
+        return std::nullopt;
+    return entry->toMap();
+}
+
+bool validEventAudioExportRequest(const QUrl &directory, const QFileInfo &target, const QString &language,
+                                  const QVariantList &clips)
+{
+    return (language == "de" || language == "en") && directory.isLocalFile() && !directory.hasQuery() &&
+           !directory.hasFragment() && target.isAbsolute() && target.isDir() && !clips.isEmpty() &&
+           clips.size() <= 4096;
+}
+
+bool parseEventClipSelection(const QVariantList &clips, QMap<QString, QSet<QString>> &selected)
+{
+    const auto canonicalId = [](const QString &id) {
+        return !QUuid(id).isNull() && QUuid(id).toString(QUuid::WithoutBraces) == id;
+    };
+    for (const auto &entry : clips) {
+        const auto clip = entry.toMap();
+        const auto measurementPointId = clip.value("measurementPointId").toString();
+        const auto clipId = clip.value("clipId").toString();
+        if (!canonicalId(measurementPointId) || !canonicalId(clipId) || selected[measurementPointId].contains(clipId))
+            return false;
+        selected[measurementPointId].insert(clipId);
+    }
+    return true;
+}
+
+using EventAudioInventoryLoader =
+    std::function<bool(const QString &measurementPointId, storage::EventAudioInventory &inventory, QString &state)>;
+
+// An empty error means the loader already reported the failure.
+bool loadFrozenEventAudioInventories(const QMap<QString, QSet<QString>> &selected,
+                                     const EventAudioInventoryLoader &load,
+                                     QMap<QString, storage::EventAudioInventory> &inventories, QString &error)
+{
+    for (auto it = selected.cbegin(); it != selected.cend(); ++it) {
+        storage::EventAudioInventory inventory;
+        QString state;
+        if (!load(it.key(), inventory, state))
+            return false;
+        if (!inventory.frozen || state != "recorded") {
+            error = Workspace::tr("Event-audio export requires an imported stopped recording.");
+            return false;
+        }
+        for (const auto &id : it.value()) {
+            if (!inventory.frozenDigests.contains(id)) {
+                error = Workspace::tr("A selected event clip is not in the frozen recording inventory.");
+                return false;
+            }
+        }
+        inventories.insert(it.key(), inventory);
+    }
+    return true;
+}
+
+bool stageEventAudioPoint(const QString &stagingPath, const QString &measurementPointId, const QSet<QString> &clipIds,
+                          const storage::EventAudioInventory &inventory, QJsonArray &files, QJsonArray &exportedClips,
+                          QString &error)
+{
+    QVector<storage::EventAudioEvidence> events;
+    if (!storage::EventAudioArchive::inspectInventory(inventory, events, error))
+        return false;
+    if (!QDir(stagingPath).mkdir(measurementPointId)) {
+        error = Workspace::tr("Cannot create an event-audio point directory.");
+        return false;
+    }
+    auto ids = clipIds.values();
+    std::sort(ids.begin(), ids.end());
+    for (const auto &id : std::as_const(ids)) {
+        const auto event = std::find_if(events.cbegin(), events.cend(), [&](const storage::EventAudioEvidence &item) {
+            return item.metadata.value("id").toString() == id;
+        });
+        if (event == events.cend()) {
+            error = Workspace::tr("A selected event clip is unavailable.");
+            return false;
+        }
+        QJsonArray copied;
+        if (!storage::EventAudioArchive::copyVerifiedClip(*event, QDir(stagingPath).filePath(measurementPointId),
+                                                          copied, error))
+            return false;
+        for (const auto &value : copied) {
+            auto file = value.toObject();
+            file["path"] = "event-audio/" + measurementPointId + "/" + file.value("path").toString();
+            files.append(file);
+        }
+        exportedClips.append(QJsonObject{{"measurementPointId", measurementPointId}, {"clipId", id},
+            {"state", event->metadata.value("state")}, {"integrity", "verified-copy"},
+            {"samplesSha256", event->metadata.value("samplesSha256")},
+            {"metadataSha256", QString::fromLatin1(event->metadataDigest.toHex())},
+            {"linkProblem", event->linkProblem}});
+    }
+    return true;
+}
+
+QVariantMap stageEventAudioClips(const QString &stagingPath, const QMap<QString, QSet<QString>> &selected,
+                                 const QMap<QString, storage::EventAudioInventory> &inventories)
+{
+    QJsonArray files, exportedClips;
+    for (auto it = selected.cbegin(); it != selected.cend(); ++it) {
+        QString error;
+        if (!stageEventAudioPoint(stagingPath, it.key(), it.value(), inventories.value(it.key()), files,
+                                  exportedClips, error))
+            return {{"error", error}};
+    }
+    return {{"files", files.toVariantList()}, {"clips", exportedClips.toVariantList()}, {"error", QString()}};
+}
+
+} // namespace
+
 QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &measurementId, const QUrl &directory,
                                                           const QString &language, const QVariantList &clips)
 {
@@ -311,51 +431,31 @@ QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &measur
         return {};
     }
     const QFileInfo target(directory.toLocalFile());
-    if ((language != "de" && language != "en") || !directory.isLocalFile() ||
-        directory.hasQuery() || directory.hasFragment() || !target.isAbsolute() || !target.isDir() ||
-        clips.isEmpty() || clips.size() > 4096) {
+    if (!validEventAudioExportRequest(directory, target, language, clips)) {
         fail(tr("Select an existing export directory, language and 1-4096 event clips."));
         return {};
     }
-    const auto measurement = std::find_if(m_measurements.cbegin(), m_measurements.cend(), [&](const QVariant &entry) {
-        return entry.toMap().value("id").toString() == measurementId;
-    });
-    if (measurement == m_measurements.cend() || measurement->toMap().value("state").toString() != "recorded") {
+    const auto measurement = findMeasurement(m_measurements, measurementId);
+    if (!measurement || measurement->value("state").toString() != "recorded") {
         fail(tr("Select a verified stopped recording for event-audio export."));
         return {};
     }
-    const auto frozenEvidence = measurement->toMap().value("recordingEvidence").toMap();
-    const auto canonicalId = [](const QString &id) {
-        return !QUuid(id).isNull() && QUuid(id).toString(QUuid::WithoutBraces) == id;
-    };
+    const auto frozenEvidence = measurement->value("recordingEvidence").toMap();
     QMap<QString, QSet<QString>> selected;
-    for (const auto &entry : clips) {
-        const auto clip = entry.toMap();
-        const auto measurementPointId = clip.value("measurementPointId").toString();
-        const auto clipId = clip.value("clipId").toString();
-        if (!canonicalId(measurementPointId) || !canonicalId(clipId) || selected[measurementPointId].contains(clipId)) {
-            fail(tr("Each selected event clip must have a unique point and clip ID."));
-            return {};
-        }
-        selected[measurementPointId].insert(clipId);
+    if (!parseEventClipSelection(clips, selected)) {
+        fail(tr("Each selected event clip must have a unique point and clip ID."));
+        return {};
     }
     QMap<QString, storage::EventAudioInventory> inventories;
-    for (auto it = selected.cbegin(); it != selected.cend(); ++it) {
-        storage::EventAudioInventory inventory;
-        QString state;
-        if (!eventAudioInventory(measurementId, it.key(), inventory, state))
-            return {};
-        if (!inventory.frozen || state != "recorded") {
-            fail(tr("Event-audio export requires an imported stopped recording."));
-            return {};
-        }
-        for (const auto &id : it.value()) {
-            if (!inventory.frozenDigests.contains(id)) {
-                fail(tr("A selected event clip is not in the frozen recording inventory."));
-                return {};
-            }
-        }
-        inventories.insert(it.key(), inventory);
+    QString inventoryError;
+    const auto loadInventory = [&](const QString &measurementPointId, storage::EventAudioInventory &inventory,
+                                   QString &state) {
+        return eventAudioInventory(measurementId, measurementPointId, inventory, state);
+    };
+    if (!loadFrozenEventAudioInventories(selected, loadInventory, inventories, inventoryError)) {
+        if (!inventoryError.isEmpty())
+            fail(inventoryError);
+        return {};
     }
     auto staging = std::make_shared<QTemporaryDir>(QDir(target.canonicalFilePath()).filePath(".ofm-audio-XXXXXX"));
     if (!staging->isValid()) {
@@ -371,12 +471,9 @@ QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &measur
             [this, watcher, staging, requestId, measurementId, frozenEvidence, directory, language]() {
         auto result = watcher->result();
         if (result.value("error").toString().isEmpty()) {
-            const auto current = std::find_if(m_measurements.cbegin(), m_measurements.cend(), [&](const QVariant &entry) {
-                return entry.toMap().value("id").toString() == measurementId;
-            });
-            if (!m_ready || current == m_measurements.cend() ||
-                current->toMap().value("state").toString() != "recorded" ||
-                current->toMap().value("recordingEvidence").toMap() != frozenEvidence) {
+            const auto current = findMeasurement(m_measurements, measurementId);
+            if (!m_ready || !current || current->value("state").toString() != "recorded" ||
+                current->value("recordingEvidence").toMap() != frozenEvidence) {
                 result = {{"error", tr("The measurement changed during event-audio export. Retry.")}};
             } else {
                 result = exportEvidenceReport(measurementId, directory, language, true, staging->path(),
@@ -396,54 +493,78 @@ QString Workspace::exportRecordedReportWithEventAudioAsync(const QString &measur
     });
     watcher->setFuture(promise->future());
     QThreadPool::globalInstance()->start([promise, staging, selected, inventories]() {
-        const auto finish = [&](const QVariantMap &result) {
-            promise->addResult(result);
-            promise->finish();
-        };
-        QJsonArray files, exportedClips;
-        for (auto it = selected.cbegin(); it != selected.cend(); ++it) {
-            QVector<storage::EventAudioEvidence> events;
-            QString error;
-            if (!storage::EventAudioArchive::inspectInventory(inventories.value(it.key()), events, error)) {
-                finish({{"error", error}});
-                return;
-            }
-            if (!QDir(staging->path()).mkdir(it.key())) {
-                finish({{"error", tr("Cannot create an event-audio point directory.")}});
-                return;
-            }
-            auto ids = it.value().values();
-            std::sort(ids.begin(), ids.end());
-            for (const auto &id : std::as_const(ids)) {
-                const auto event = std::find_if(events.cbegin(), events.cend(), [&](const storage::EventAudioEvidence &item) {
-                    return item.metadata.value("id").toString() == id;
-                });
-                if (event == events.cend()) {
-                    finish({{"error", tr("A selected event clip is unavailable.")}});
-                    return;
-                }
-                QJsonArray copied;
-                if (!storage::EventAudioArchive::copyVerifiedClip(*event, QDir(staging->path()).filePath(it.key()),
-                                                         copied, error)) {
-                    finish({{"error", error}});
-                    return;
-                }
-                for (const auto &value : copied) {
-                    auto file = value.toObject();
-                    file["path"] = "event-audio/" + it.key() + "/" + file.value("path").toString();
-                    files.append(file);
-                }
-                exportedClips.append(QJsonObject{{"measurementPointId", it.key()}, {"clipId", id},
-                    {"state", event->metadata.value("state")}, {"integrity", "verified-copy"},
-                    {"samplesSha256", event->metadata.value("samplesSha256")},
-                    {"metadataSha256", QString::fromLatin1(event->metadataDigest.toHex())},
-                    {"linkProblem", event->linkProblem}});
-            }
-        }
-        finish({{"files", files.toVariantList()}, {"clips", exportedClips.toVariantList()}, {"error", QString()}});
+        promise->addResult(stageEventAudioClips(staging->path(), selected, inventories));
+        promise->finish();
     });
     return requestId;
 }
+
+namespace {
+
+QString writeReportFile(const QString &path, const QString &name, const QByteArray &bytes)
+{
+    QSaveFile file(path);
+    file.setDirectWriteFallback(false);
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+        return Workspace::tr("Cannot write report file %1: %2").arg(name, file.errorString());
+    return {};
+}
+
+QString writeReportPdf(const QString &path, const QJsonObject &snapshot, const QByteArray &snapshotDigest, int &pages)
+{
+    QSaveFile pdf(path);
+    pdf.setDirectWriteFallback(false);
+    QString error;
+    if (!pdf.open(QIODevice::WriteOnly))
+        return Workspace::tr("Cannot create the PDF: %1").arg(pdf.errorString());
+    if (!report::writeMeasurementReportPdf(pdf, snapshot, snapshotDigest, pages, error))
+        return Workspace::tr("Cannot render the PDF: %1").arg(error);
+    if (!pdf.commit())
+        return Workspace::tr("Cannot commit the PDF: %1").arg(pdf.errorString());
+    return {};
+}
+
+QString hashStagedReportFiles(const QTemporaryDir &staging, QJsonArray &files)
+{
+    for (const auto *name : {"snapshot.json", "report.pdf"}) {
+        QFile file(staging.filePath(name));
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file))
+            return Workspace::tr("Cannot verify exported file %1: %2").arg(name, file.errorString());
+        files.append(QJsonObject{{"path", name}, {"bytes", QString::number(file.size())},
+                                  {"sha256", QString::fromLatin1(hash.result().toHex())}});
+    }
+    return {};
+}
+
+bool removeUnjournaledReport(const QString &published, const QJsonArray &files, const QJsonArray &audioClips,
+                             bool includeAudio)
+{
+    bool removed = true;
+    for (const auto &entry : files)
+        removed = QFile::remove(QDir(published).filePath(entry.toObject().value("path").toString())) && removed;
+    removed = QFile::remove(QDir(published).filePath("manifest.json")) && removed;
+    QSet<QString> pointIds;
+    for (const auto &clip : audioClips)
+        pointIds.insert(clip.toObject().value("measurementPointId").toString());
+    for (const auto &measurementPointId : std::as_const(pointIds))
+        removed = QDir().rmdir(QDir(published).filePath("event-audio/" + measurementPointId)) && removed;
+    if (includeAudio)
+        removed = QDir().rmdir(QDir(published).filePath("event-audio")) && removed;
+    return QDir().rmdir(published) && removed;
+}
+
+QString reportRequestError(const QUrl &directory, const QFileInfo &target, const QString &language)
+{
+    if (language != "de" && language != "en")
+        return Workspace::tr("Select German or English for the report.");
+    if (!directory.isLocalFile() || directory.hasQuery() || directory.hasFragment() ||
+        !target.isAbsolute() || !target.isDir())
+        return Workspace::tr("Select an existing local export directory.");
+    return {};
+}
+
+} // namespace
 
 QVariantMap Workspace::exportEvidenceReport(const QString &measurementId, const QUrl &directory,
                                            const QString &language, bool recorded, const QString &audioStaging,
@@ -454,14 +575,9 @@ QVariantMap Workspace::exportEvidenceReport(const QString &measurementId, const 
         fail(tr("The workspace is not ready."));
         return {};
     }
-    if (language != "de" && language != "en") {
-        fail(tr("Select German or English for the report."));
-        return {};
-    }
     const QFileInfo target(directory.toLocalFile());
-    if (!directory.isLocalFile() || directory.hasQuery() || directory.hasFragment() ||
-        !target.isAbsolute() || !target.isDir()) {
-        fail(tr("Select an existing local export directory."));
+    if (const auto requestError = reportRequestError(directory, target, language); !requestError.isEmpty()) {
+        fail(requestError);
         return {};
     }
     QJsonObject snapshot;
@@ -486,47 +602,18 @@ QVariantMap Workspace::exportEvidenceReport(const QString &measurementId, const 
     }
     const auto snapshotBytes = QJsonDocument(snapshot).toJson(QJsonDocument::Compact);
     const auto snapshotDigest = QCryptographicHash::hash(snapshotBytes, QCryptographicHash::Sha256).toHex();
-    const auto writeJson = [&](const QString &name, const QByteArray &bytes) {
-        QSaveFile file(staging.filePath(name));
-        file.setDirectWriteFallback(false);
-        if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
-            return fail(tr("Cannot write report file %1: %2").arg(name, file.errorString()));
-        return true;
-    };
-    if (!writeJson("snapshot.json", snapshotBytes))
-        return {};
     int pages = 0;
-    {
-        QSaveFile pdf(staging.filePath("report.pdf"));
-        pdf.setDirectWriteFallback(false);
-        QString error;
-        if (!pdf.open(QIODevice::WriteOnly)) {
-            fail(tr("Cannot create the PDF: %1").arg(pdf.errorString()));
-            return {};
-        }
-        if (!report::writeMeasurementReportPdf(pdf, snapshot, snapshotDigest, pages, error)) {
-            fail(tr("Cannot render the PDF: %1").arg(error));
-            return {};
-        }
-        if (!pdf.commit()) {
-            fail(tr("Cannot commit the PDF: %1").arg(pdf.errorString()));
-            return {};
-        }
-    }
-    if (includeAudio && !QDir().rename(audioStaging, staging.filePath("event-audio"))) {
-        fail(tr("Cannot add verified event audio to the report staging directory."));
-        return {};
-    }
+    QString stagingError = writeReportFile(staging.filePath("snapshot.json"), "snapshot.json", snapshotBytes);
+    if (stagingError.isEmpty())
+        stagingError = writeReportPdf(staging.filePath("report.pdf"), snapshot, snapshotDigest, pages);
+    if (stagingError.isEmpty() && includeAudio && !QDir().rename(audioStaging, staging.filePath("event-audio")))
+        stagingError = tr("Cannot add verified event audio to the report staging directory.");
     QJsonArray files;
-    for (const auto *name : {"snapshot.json", "report.pdf"}) {
-        QFile file(staging.filePath(name));
-        QCryptographicHash hash(QCryptographicHash::Sha256);
-        if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file)) {
-            fail(tr("Cannot verify exported file %1: %2").arg(name, file.errorString()));
-            return {};
-        }
-        files.append(QJsonObject{{"path", name}, {"bytes", QString::number(file.size())},
-                                  {"sha256", QString::fromLatin1(hash.result().toHex())}});
+    if (stagingError.isEmpty())
+        stagingError = hashStagedReportFiles(staging, files);
+    if (!stagingError.isEmpty()) {
+        fail(stagingError);
+        return {};
     }
     for (const auto &file : audioFiles)
         files.append(file);
@@ -534,8 +621,12 @@ QVariantMap Workspace::exportEvidenceReport(const QString &measurementId, const 
     const QJsonObject manifest{{"schema", 1}, {"kind", "unvalidated-measurement-report-bundle"},
                                {"reportId", reportId}, {"snapshotSha256", QString::fromLatin1(snapshotDigest)},
                                {"pdfPages", pages}, {"files", files}, {"signed", false}};
-    if (!writeJson("manifest.json", QJsonDocument(manifest).toJson(QJsonDocument::Indented)))
+    if (const auto manifestError = writeReportFile(staging.filePath("manifest.json"), "manifest.json",
+                                                   QJsonDocument(manifest).toJson(QJsonDocument::Indented));
+        !manifestError.isEmpty()) {
+        fail(manifestError);
         return {};
+    }
     const auto folderName = "ofm-report-" + reportId;
     const auto published = QDir(target.canonicalFilePath()).filePath(folderName);
     if (!QDir().rename(staging.path(), published)) {
@@ -550,18 +641,7 @@ QVariantMap Workspace::exportEvidenceReport(const QString &measurementId, const 
                             {"snapshotSha256", QString::fromLatin1(snapshotDigest)}, {"manifest", manifest}});
     })) {
         const auto journalError = m_lastError;
-        bool removed = true;
-        for (const auto &entry : files)
-            removed = QFile::remove(QDir(published).filePath(entry.toObject().value("path").toString())) && removed;
-        removed = QFile::remove(QDir(published).filePath("manifest.json")) && removed;
-        QSet<QString> pointIds;
-        for (const auto &clip : audioClips)
-            pointIds.insert(clip.toObject().value("measurementPointId").toString());
-        for (const auto &measurementPointId : std::as_const(pointIds))
-            removed = QDir().rmdir(QDir(published).filePath("event-audio/" + measurementPointId)) && removed;
-        if (includeAudio)
-            removed = QDir().rmdir(QDir(published).filePath("event-audio")) && removed;
-        removed = QDir().rmdir(published) && removed;
+        const bool removed = removeUnjournaledReport(published, files, audioClips, includeAudio);
         fail(removed ? tr("Report export was rolled back because its journal entry failed: %1").arg(journalError) :
                        tr("Report journal failed: %1. Unjournaled files remain at %2; inspect them before using or removing them.")
                            .arg(journalError, published));

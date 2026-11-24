@@ -479,94 +479,145 @@ void Server::clearExpiredReports(bool all)
     }
 }
 
-QByteArray Server::reportRequest(const QJsonObject &message)
+namespace {
+
+constexpr qint64 maxReportFileSize = 16 * 1024 * 1024;
+constexpr qint64 reportChunkSize = 64 * 1024;
+
+QByteArray reportReply(const QJsonObject &object)
 {
-    constexpr qint64 maxFileSize = 16 * 1024 * 1024;
-    constexpr qint64 chunkSize = 64 * 1024;
-    const auto kind = message.value("message").toString();
-    auto encode = [](const QJsonObject &object) { return QJsonDocument(object).toJson(QJsonDocument::Compact); };
-    auto error = [&](const QString &text) { return encode({{"message", "error"}, {"string", text}}); };
-    clearExpiredReports();
-    if (kind == "reportBegin") {
-        if (!m_workspace || (!m_workspace->ready() && !m_workspace->initialize()))
-            return error(tr("Workspace unavailable."));
-        if (message.contains("includeEventAudio") || message.contains("eventClips"))
-            return error(tr("Event-audio export is available only on the measurement host."));
-        if (m_reportTransfers.size() >= 4)
-            return error(tr("Too many active report transfers."));
-        const auto measurementId = message.value("measurementId").toString();
-        const auto language = message.value("language").toString();
-        if (QUuid(measurementId).isNull() || !message.value("recorded").isBool() ||
-            (language != "en" && language != "de"))
-            return error(tr("Invalid report request."));
-        const auto root = m_reportDirectory.isEmpty()
-            ? QDir(workingfolder::dataDirectory()).filePath("remote-reports")
-            : m_reportDirectory;
-        if (!QDir().mkpath(root))
-            return error(tr("Cannot create report storage."));
-        const auto target = QUrl::fromLocalFile(QFileInfo(root).absoluteFilePath());
-        const auto exported = message.value("recorded").toBool()
-            ? m_workspace->exportRecordedReport(measurementId, target, language)
-            : m_workspace->exportMeasurementReport(measurementId, target, language);
-        if (exported.isEmpty())
-            return error(m_workspace->lastError());
-        const auto reportId = QUuid(exported.value("reportId").toString());
-        const auto directory = exported.value("directory").toUrl().toLocalFile();
-        QJsonArray files;
-        for (const auto *name : {"snapshot.json", "report.pdf", "manifest.json"}) {
-            QFile file(QDir(directory).filePath(QLatin1String(name)));
-            QCryptographicHash hash(QCryptographicHash::Sha256);
-            if (!file.open(QIODevice::ReadOnly) || file.size() < 0 || file.size() > maxFileSize ||
-                !hash.addData(&file)) {
-                QDir(directory).removeRecursively();
-                return error(tr("The original report could not be read within transfer limits."));
-            }
-            files.append(QJsonObject{{"name", QLatin1String(name)}, {"size", double(file.size())},
-                                     {"sha256", QString::fromLatin1(hash.result().toHex())}});
-        }
-        if (reportId.isNull()) {
-            QDir(directory).removeRecursively();
-            return error(tr("The report identifier is invalid."));
-        }
-        const auto transferId = QUuid::createUuid();
-        m_reportTransfers.insert(transferId, {directory, files, QDateTime::currentMSecsSinceEpoch() + 10 * 60 * 1000});
-        return encode({{"message", "reportBegin"}, {"protocolVersion", PROTOCOL_VERSION},
-                       {"transferId", transferId.toString(QUuid::WithoutBraces)},
-                       {"reportId", reportId.toString(QUuid::WithoutBraces)}, {"files", files}});
+    return QJsonDocument(object).toJson(QJsonDocument::Compact);
+}
+
+QByteArray reportErrorReply(const QString &text)
+{
+    return reportReply({{"message", "error"}, {"string", text}});
+}
+
+bool describeReportFiles(const QString &directory, QJsonArray &files)
+{
+    for (const auto *name : {"snapshot.json", "report.pdf", "manifest.json"}) {
+        QFile file(QDir(directory).filePath(QLatin1String(name)));
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        if (!file.open(QIODevice::ReadOnly) || file.size() < 0 || file.size() > maxReportFileSize ||
+            !hash.addData(&file))
+            return false;
+        files.append(QJsonObject{{"name", QLatin1String(name)}, {"size", double(file.size())},
+                                 {"sha256", QString::fromLatin1(hash.result().toHex())}});
     }
-    const auto transferId = QUuid(message.value("transferId").toString());
-    auto it = m_reportTransfers.find(transferId);
-    if (it == m_reportTransfers.end())
-        return error(tr("The report transfer has expired."));
-    if (kind == "reportEnd") {
-        QDir(it->directory).removeRecursively();
-        m_reportTransfers.erase(it);
-        return encode({{"message", "reportEnd"}, {"protocolVersion", PROTOCOL_VERSION}});
+    return true;
+}
+
+} // namespace
+
+QString Server::reportBeginProblem(const QJsonObject &message)
+{
+    if (!m_workspace || (!m_workspace->ready() && !m_workspace->initialize()))
+        return tr("Workspace unavailable.");
+    if (message.contains("includeEventAudio") || message.contains("eventClips"))
+        return tr("Event-audio export is available only on the measurement host.");
+    if (m_reportTransfers.size() >= 4)
+        return tr("Too many active report transfers.");
+    const auto measurementId = message.value("measurementId").toString();
+    const auto language = message.value("language").toString();
+    if (QUuid(measurementId).isNull() || !message.value("recorded").isBool() ||
+        (language != "en" && language != "de"))
+        return tr("Invalid report request.");
+    return {};
+}
+
+QVariantMap Server::exportReport(const QJsonObject &message, QString &error)
+{
+    const auto measurementId = message.value("measurementId").toString();
+    const auto language = message.value("language").toString();
+    const auto root = m_reportDirectory.isEmpty()
+        ? QDir(workingfolder::dataDirectory()).filePath("remote-reports")
+        : m_reportDirectory;
+    if (!QDir().mkpath(root)) {
+        error = tr("Cannot create report storage.");
+        return {};
     }
+    const auto target = QUrl::fromLocalFile(QFileInfo(root).absoluteFilePath());
+    const auto exported = message.value("recorded").toBool()
+        ? m_workspace->exportRecordedReport(measurementId, target, language)
+        : m_workspace->exportMeasurementReport(measurementId, target, language);
+    if (exported.isEmpty())
+        error = m_workspace->lastError();
+    return exported;
+}
+
+QByteArray Server::reportBeginReply(const QJsonObject &message)
+{
+    const auto problem = reportBeginProblem(message);
+    if (!problem.isEmpty())
+        return reportErrorReply(problem);
+    QString exportError;
+    const auto exported = exportReport(message, exportError);
+    if (exported.isEmpty())
+        return reportErrorReply(exportError);
+    const auto reportId = QUuid(exported.value("reportId").toString());
+    const auto directory = exported.value("directory").toUrl().toLocalFile();
+    QJsonArray files;
+    if (!describeReportFiles(directory, files)) {
+        QDir(directory).removeRecursively();
+        return reportErrorReply(tr("The original report could not be read within transfer limits."));
+    }
+    if (reportId.isNull()) {
+        QDir(directory).removeRecursively();
+        return reportErrorReply(tr("The report identifier is invalid."));
+    }
+    const auto transferId = QUuid::createUuid();
+    m_reportTransfers.insert(transferId, {directory, files, QDateTime::currentMSecsSinceEpoch() + 10 * 60 * 1000});
+    return reportReply({{"message", "reportBegin"}, {"protocolVersion", PROTOCOL_VERSION},
+                        {"transferId", transferId.toString(QUuid::WithoutBraces)},
+                        {"reportId", reportId.toString(QUuid::WithoutBraces)}, {"files", files}});
+}
+
+QByteArray Server::reportChunkReply(const QJsonObject &message, const QString &kind, const QUuid &transferId,
+                                    ReportTransfer &transfer)
+{
     const auto name = message.value("name").toString();
     const auto offsetValue = message.value("offset");
     const auto rawOffset = offsetValue.toDouble(-1);
-    if (!offsetValue.isDouble() || rawOffset < 0 || rawOffset > maxFileSize)
-        return error(tr("Invalid report chunk."));
+    if (!offsetValue.isDouble() || rawOffset < 0 || rawOffset > maxReportFileSize)
+        return reportErrorReply(tr("Invalid report chunk."));
     const auto offset = static_cast<qint64>(rawOffset);
     QJsonObject fileInfo;
-    for (const auto &entry : it->files) {
+    for (const auto &entry : transfer.files) {
         if (entry.toObject().value("name").toString() == name)
             fileInfo = entry.toObject();
     }
     if (kind != "reportChunk" || fileInfo.isEmpty() ||
         rawOffset != double(offset) || offset >= qint64(fileInfo.value("size").toDouble()))
-        return error(tr("Invalid report chunk."));
-    QFile file(QDir(it->directory).filePath(name));
+        return reportErrorReply(tr("Invalid report chunk."));
+    QFile file(QDir(transfer.directory).filePath(name));
     if (!file.open(QIODevice::ReadOnly) || !file.seek(offset))
-        return error(tr("The original report is unavailable."));
-    const auto bytes = file.read(chunkSize);
+        return reportErrorReply(tr("The original report is unavailable."));
+    const auto bytes = file.read(reportChunkSize);
     if (bytes.isEmpty())
-        return error(tr("The original report is incomplete."));
-    it->expiresAt = QDateTime::currentMSecsSinceEpoch() + 10 * 60 * 1000;
-    return encode({{"message", "reportChunk"}, {"protocolVersion", PROTOCOL_VERSION},
-                   {"transferId", transferId.toString(QUuid::WithoutBraces)}, {"name", name},
-                   {"offset", double(offset)}, {"data", QString::fromLatin1(bytes.toBase64())}});
+        return reportErrorReply(tr("The original report is incomplete."));
+    transfer.expiresAt = QDateTime::currentMSecsSinceEpoch() + 10 * 60 * 1000;
+    return reportReply({{"message", "reportChunk"}, {"protocolVersion", PROTOCOL_VERSION},
+                        {"transferId", transferId.toString(QUuid::WithoutBraces)}, {"name", name},
+                        {"offset", double(offset)}, {"data", QString::fromLatin1(bytes.toBase64())}});
+}
+
+QByteArray Server::reportRequest(const QJsonObject &message)
+{
+    const auto kind = message.value("message").toString();
+    clearExpiredReports();
+    if (kind == "reportBegin")
+        return reportBeginReply(message);
+    const auto transferId = QUuid(message.value("transferId").toString());
+    auto it = m_reportTransfers.find(transferId);
+    if (it == m_reportTransfers.end())
+        return reportErrorReply(tr("The report transfer has expired."));
+    if (kind == "reportEnd") {
+        QDir(it->directory).removeRecursively();
+        m_reportTransfers.erase(it);
+        return reportReply({{"message", "reportEnd"}, {"protocolVersion", PROTOCOL_VERSION}});
+    }
+    return reportChunkReply(message, kind, transferId, it.value());
 }
 
 void Server::releaseStoppedChecks(const QString &measurementPointId, const QString &phase, const QString &keepId)

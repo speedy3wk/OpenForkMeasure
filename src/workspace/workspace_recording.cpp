@@ -6,6 +6,7 @@
 #include "math/calibration.h"
 #include "math/leq.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -626,142 +627,224 @@ bool Workspace::prepareRecordingImport(const QString &measurementId, const QStri
     });
 }
 
+namespace {
+
+struct EvidenceContext
+{
+    const QString &measurementId;
+    const QJsonObject &request;
+    const QJsonObject &manifest;
+    const QTimeZone &zone;
+    bool timeZoneCaptured;
+};
+
+bool readFirstChunk(const EvidenceContext &context, const QJsonObject &spec, const QString &measurementPointId,
+                    const QString &pointDirectory, storage::TimeSeriesChunk &first, QString &failure)
+{
+    QString archiveError;
+    if (!storage::TimeSeriesArchive::readChunk(
+            QDir(pointDirectory).filePath("00000000000000000000.ofmts"), first, archiveError)) {
+        failure = QCoreApplication::translate("workspace::Workspace", "Cannot verify recorded point %1: %2")
+                      .arg(measurementPointId, archiveError);
+        return false;
+    }
+    if (!worker::inputprotocol::validMeasurementSampleRate(QJsonValue(double(first.format.sampleRate)))) {
+        failure = QCoreApplication::translate("workspace::Workspace", "Input sample rates must be between %1 and %2 Hz.")
+                      .arg(worker::inputprotocol::MinimumMeasurementSampleRate)
+                      .arg(worker::inputprotocol::MaximumMeasurementSampleRate);
+        return false;
+    }
+    if (first.format.measurementId != QUuid(context.measurementId) ||
+        first.format.measurementPointId != QUuid(measurementPointId) ||
+        first.format.pascalsPerFullScale != spec.value("pascalsPerFullScale").toDouble()) {
+        failure = QCoreApplication::translate("workspace::Workspace", "The archive format does not match the frozen measurement request.");
+        return false;
+    }
+    return true;
+}
+
+bool openBoundArchive(storage::TimeSeriesArchive &archive, const QJsonObject &spec, QString &failure)
+{
+    if (!archive.open()) {
+        failure = archive.lastError();
+        return false;
+    }
+    const auto source = archive.sourceStart();
+    const auto closure = archive.closure();
+    if (!source || !closure || source->fieldCheck ||
+        source->sourceId != QUuid(spec.value("sourceId").toString()) ||
+        source->sourceSnapshot != spec.value("sourceSnapshot").toObject() ||
+        source->channel != quint32(spec.value("channel").toInt()) ||
+        source->channelCount != quint32(spec.value("channels").toInt())) {
+        failure = QCoreApplication::translate("workspace::Workspace", "A finalized archive with the exact source and channel binding is required.");
+        return false;
+    }
+    return true;
+}
+
+QJsonObject recordedPointTotals(const storage::TimeSeriesArchive &archive, const storage::TimeSeriesChunk &first,
+                                const QJsonObject &spec, const QString &measurementPointId)
+{
+    const auto closure = archive.closure();
+    const auto recovery = archive.recovery();
+    const auto energy = math::EnergyAccumulator::resultFromTotals(
+        first.format.sampleRate, first.format.pascalsPerFullScale,
+        recovery.nextSample - recovery.missingSamples, recovery.invalidSamples,
+        recovery.clippedSamples, recovery.sumSquaredFullScale, recovery.peakFullScale);
+    const auto level = [&](double value) -> QJsonValue {
+        if (!archive.inputComplete() || !energy.valid)
+            return QJsonValue::Null;
+        return std::isfinite(value) ? QJsonValue(value) :
+            std::isinf(value) && value < 0 ? QJsonValue("-inf") : QJsonValue(QJsonValue::Null);
+    };
+    QJsonObject recordedPoint{
+        {"id", measurementPointId}, {"sourceId", spec.value("sourceId")},
+        {"sampleRate", int(first.format.sampleRate)}, {"pascalsPerFullScale", first.format.pascalsPerFullScale},
+        {"sampleCount", QString::number(energy.sampleCount)}, {"durationSeconds", energy.durationSeconds},
+        {"missingSamples", QString::number(recovery.missingSamples)},
+        {"invalidSamples", QString::number(recovery.invalidSamples)},
+        {"clippedSamples", QString::number(recovery.clippedSamples)},
+        {"uncertainIntervals", QString::number(recovery.uncertainIntervals)},
+        {"droppedFrames", QString::number(closure->droppedFrames)},
+        {"rejectedBlocks", QString::number(closure->rejectedBlocks)},
+        {"closureReason", int(closure->reason)}, {"inputComplete", archive.inputComplete()},
+        {"chunkCount", QString::number(recovery.chunkCount)},
+        {"lastDigest", QString::fromLatin1(recovery.lastDigest.toHex())},
+        {"sumSquaredFullScale", recovery.sumSquaredFullScale}, {"peakFullScale", recovery.peakFullScale},
+        {"leqZDb", level(energy.leqDb)}, {"sampledPeakZDb", level(energy.peakDb)}};
+    const auto metrics = archive.levelMetrics(true);
+    for (auto it = metrics.begin(); it != metrics.end(); ++it)
+        recordedPoint[it.key()] = it.value();
+    return recordedPoint;
+}
+
+bool addProfileEvidence(const EvidenceContext &context, const storage::TimeSeriesArchive &archive,
+                        const QString &measurementPointId, QJsonObject &recordedPoint, QString &failure)
+{
+    QString archiveError;
+    QJsonObject profileLevels;
+    if (!archive.profileLevels(context.zone, profileLevels, archiveError, context.timeZoneCaptured)) {
+        failure = QCoreApplication::translate("workspace::Workspace", "Cannot calculate measurement profile windows: %1")
+                      .arg(archiveError);
+        return false;
+    }
+    recordedPoint["profileLevels"] = profileLevels;
+    for (const auto &preparedValue : context.request.value("preparation").toObject().value("points").toArray()) {
+        const auto prepared = preparedValue.toObject();
+        if (prepared.value("id") == measurementPointId)
+            recordedPoint["audienceLocation"] = prepared.value("snapshot").toObject()
+                .value("chain").toObject().value("audienceLocation");
+    }
+    return true;
+}
+
+void addEventAudioEvidence(const EvidenceContext &context, const storage::TimeSeriesArchive &archive,
+                           const storage::TimeSeriesChunk &first, const QString &pointDirectory,
+                           const QString &measurementPointId, QJsonObject &recordedPoint)
+{
+    const auto source = archive.sourceStart();
+    const auto eventOptions = context.request.value("eventAudio").toObject();
+    QJsonObject eventStatus;
+    for (const auto &statusValue : context.manifest.value("points").toArray()) {
+        const auto pointStatus = statusValue.toObject();
+        if (pointStatus.value("id") != measurementPointId)
+            continue;
+        eventStatus = pointStatus.value("eventAudio").toObject();
+        if (pointStatus.value("inputGain").isObject())
+            recordedPoint["inputGain"] = pointStatus.value("inputGain");
+    }
+    const storage::EventAudioIdentity eventIdentity{
+        QUuid(context.measurementId), QUuid(measurementPointId), source->sourceId, source->channel,
+        first.format.sampleRate, first.format.pascalsPerFullScale,
+        storage::EventAudioArchive::profileDigest(
+            context.request.value("preparation").toObject().value("profile").toObject())};
+    QVector<storage::EventAudioEvidence> clips;
+    QString audioError;
+    if (!storage::EventAudioArchive::inspect(pointDirectory, eventIdentity, clips, audioError,
+                                    storage::EventAudioArchive::Verification::MetadataOnly)) {
+        eventStatus["state"] = "inspection-error";
+        eventStatus["error"] = audioError;
+    } else if (eventOptions.value("enabled") != QJsonValue(true) && !clips.isEmpty()) {
+        eventStatus["state"] = "unexpected";
+        eventStatus["error"] = "Event audio exists without an enabled recording request.";
+    } else if (eventOptions.value("enabled") == QJsonValue(true)) {
+        if (eventStatus.isEmpty())
+            eventStatus["state"] = "unknown";
+        eventStatus["clips"] = storage::EventAudioArchive::describe(clips);
+    }
+    if (!eventStatus.isEmpty())
+        recordedPoint["eventAudio"] = eventStatus;
+}
+
+bool addHalfHourEvidence(const EvidenceContext &context, const storage::TimeSeriesArchive &archive,
+                         QJsonObject &recordedPoint, QString &failure)
+{
+    QString archiveError;
+    QJsonArray halfHourWindows;
+    if (!archive.halfHourLeqA(context.zone, halfHourWindows, archiveError, context.timeZoneCaptured)) {
+        failure = QCoreApplication::translate("workspace::Workspace",
+                                              "Cannot calculate synchronized 30-minute LAeq(A) values: %1")
+                      .arg(archiveError);
+        return false;
+    }
+    recordedPoint["halfHourLeqA"] = halfHourWindows;
+    recordedPoint["measurementTimeZone"] = context.timeZoneCaptured ?
+        QJsonValue(QString::fromUtf8(context.zone.id())) : QJsonValue(QJsonValue::Null);
+    return true;
+}
+
+bool collectPointEvidence(const EvidenceContext &context, const QString &root, const QJsonObject &spec,
+                          QJsonObject &recordedPoint, QString &failure)
+{
+    const auto measurementPointId = spec.value("id").toString();
+    if (QUuid(measurementPointId).isNull() || QUuid(measurementPointId).toString(QUuid::WithoutBraces) != measurementPointId) {
+        failure = QCoreApplication::translate("workspace::Workspace", "The frozen recording point ID is invalid.");
+        return false;
+    }
+    const auto pointDirectory = QDir(root).filePath(measurementPointId);
+    storage::TimeSeriesChunk first;
+    if (!readFirstChunk(context, spec, measurementPointId, pointDirectory, first, failure))
+        return false;
+    storage::TimeSeriesArchive archive(pointDirectory, first.format);
+    if (!openBoundArchive(archive, spec, failure))
+        return false;
+    recordedPoint = recordedPointTotals(archive, first, spec, measurementPointId);
+    if (!addProfileEvidence(context, archive, measurementPointId, recordedPoint, failure))
+        return false;
+    addEventAudioEvidence(context, archive, first, pointDirectory, measurementPointId, recordedPoint);
+    return addHalfHourEvidence(context, archive, recordedPoint, failure);
+}
+
+} // namespace
+
 // Reads the whole archive: the cost grows with the recording, so this runs without workspace state.
 bool Workspace::collectRecordingEvidence(const RecordingImport &input, QJsonObject &evidence, QString &failure)
 {
-    const auto fail = [&](const QString &message) {
-        failure = message;
-        return false;
-    };
-    const auto &measurementId = input.measurementId;
     const auto &request = input.request;
     const auto &manifest = input.manifest;
-    const auto &started = input.started;
-    const auto &ended = input.ended;
-    const auto &measurementTimeZone = input.zone;
-    const bool timeZoneCaptured = input.timeZoneCaptured;
-    const auto &bytes = input.manifestBytes;
-    Q_UNUSED(bytes);
-        QJsonArray points;
-        for (const auto &value : request.value("points").toArray()) {
-            const auto spec = value.toObject();
-            const auto measurementPointId = spec.value("id").toString();
-            if (QUuid(measurementPointId).isNull() || QUuid(measurementPointId).toString(QUuid::WithoutBraces) != measurementPointId)
-                return fail(tr("The frozen recording point ID is invalid."));
-            const auto pointDirectory = QDir(input.root).filePath(measurementPointId);
-            storage::TimeSeriesChunk first;
-            QString archiveError;
-            if (!storage::TimeSeriesArchive::readChunk(
-                    QDir(pointDirectory).filePath("00000000000000000000.ofmts"), first, archiveError))
-                return fail(tr("Cannot verify recorded point %1: %2").arg(measurementPointId, archiveError));
-            if (!worker::inputprotocol::validMeasurementSampleRate(QJsonValue(double(first.format.sampleRate))))
-                return fail(tr("Input sample rates must be between %1 and %2 Hz.")
-                            .arg(worker::inputprotocol::MinimumMeasurementSampleRate)
-                            .arg(worker::inputprotocol::MaximumMeasurementSampleRate));
-            if (first.format.measurementId != QUuid(measurementId) || first.format.measurementPointId != QUuid(measurementPointId) ||
-                first.format.pascalsPerFullScale != spec.value("pascalsPerFullScale").toDouble())
-                return fail(tr("The archive format does not match the frozen measurement request."));
-            storage::TimeSeriesArchive archive(pointDirectory, first.format);
-            if (!archive.open())
-                return fail(archive.lastError());
-            const auto source = archive.sourceStart();
-            const auto closure = archive.closure();
-            if (!source || !closure || source->fieldCheck ||
-                source->sourceId != QUuid(spec.value("sourceId").toString()) ||
-                source->sourceSnapshot != spec.value("sourceSnapshot").toObject() ||
-                source->channel != quint32(spec.value("channel").toInt()) ||
-                source->channelCount != quint32(spec.value("channels").toInt()))
-                return fail(tr("A finalized archive with the exact source and channel binding is required."));
-            const auto recovery = archive.recovery();
-            const auto energy = math::EnergyAccumulator::resultFromTotals(
-                first.format.sampleRate, first.format.pascalsPerFullScale,
-                recovery.nextSample - recovery.missingSamples, recovery.invalidSamples,
-                recovery.clippedSamples, recovery.sumSquaredFullScale, recovery.peakFullScale);
-            const auto level = [&](double value) -> QJsonValue {
-                if (!archive.inputComplete() || !energy.valid)
-                    return QJsonValue::Null;
-                return std::isfinite(value) ? QJsonValue(value) :
-                    std::isinf(value) && value < 0 ? QJsonValue("-inf") : QJsonValue(QJsonValue::Null);
-            };
-            QJsonObject recordedPoint{
-                {"id", measurementPointId}, {"sourceId", spec.value("sourceId")},
-                {"sampleRate", int(first.format.sampleRate)}, {"pascalsPerFullScale", first.format.pascalsPerFullScale},
-                {"sampleCount", QString::number(energy.sampleCount)}, {"durationSeconds", energy.durationSeconds},
-                {"missingSamples", QString::number(recovery.missingSamples)},
-                {"invalidSamples", QString::number(recovery.invalidSamples)},
-                {"clippedSamples", QString::number(recovery.clippedSamples)},
-                {"uncertainIntervals", QString::number(recovery.uncertainIntervals)},
-                {"droppedFrames", QString::number(closure->droppedFrames)},
-                {"rejectedBlocks", QString::number(closure->rejectedBlocks)},
-                {"closureReason", int(closure->reason)}, {"inputComplete", archive.inputComplete()},
-                {"chunkCount", QString::number(recovery.chunkCount)},
-                {"lastDigest", QString::fromLatin1(recovery.lastDigest.toHex())},
-                {"sumSquaredFullScale", recovery.sumSquaredFullScale}, {"peakFullScale", recovery.peakFullScale},
-                {"leqZDb", level(energy.leqDb)}, {"sampledPeakZDb", level(energy.peakDb)}};
-            const auto metrics = archive.levelMetrics(true);
-            for (auto it = metrics.begin(); it != metrics.end(); ++it)
-                recordedPoint[it.key()] = it.value();
-            QJsonObject profileLevels;
-            if (!archive.profileLevels(measurementTimeZone, profileLevels, archiveError, timeZoneCaptured))
-                return fail(tr("Cannot calculate measurement profile windows: %1").arg(archiveError));
-            recordedPoint["profileLevels"] = profileLevels;
-            for (const auto &preparedValue : request.value("preparation").toObject().value("points").toArray()) {
-                const auto prepared = preparedValue.toObject();
-                if (prepared.value("id") == measurementPointId)
-                    recordedPoint["audienceLocation"] = prepared.value("snapshot").toObject()
-                        .value("chain").toObject().value("audienceLocation");
-            }
-            const auto eventOptions = request.value("eventAudio").toObject();
-            QJsonObject eventStatus;
-            for (const auto &statusValue : manifest.value("points").toArray()) {
-                const auto pointStatus = statusValue.toObject();
-                if (pointStatus.value("id") != measurementPointId)
-                    continue;
-                eventStatus = pointStatus.value("eventAudio").toObject();
-                if (pointStatus.value("inputGain").isObject())
-                    recordedPoint["inputGain"] = pointStatus.value("inputGain");
-            }
-            const storage::EventAudioIdentity eventIdentity{
-                QUuid(measurementId), QUuid(measurementPointId), source->sourceId, source->channel,
-                first.format.sampleRate, first.format.pascalsPerFullScale,
-                storage::EventAudioArchive::profileDigest(request.value("preparation").toObject().value("profile").toObject())};
-            QVector<storage::EventAudioEvidence> clips;
-            QString audioError;
-            if (!storage::EventAudioArchive::inspect(pointDirectory, eventIdentity, clips, audioError,
-                                            storage::EventAudioArchive::Verification::MetadataOnly)) {
-                eventStatus["state"] = "inspection-error";
-                eventStatus["error"] = audioError;
-            } else if (eventOptions.value("enabled") != QJsonValue(true) && !clips.isEmpty()) {
-                eventStatus["state"] = "unexpected";
-                eventStatus["error"] = "Event audio exists without an enabled recording request.";
-            } else if (eventOptions.value("enabled") == QJsonValue(true)) {
-                if (eventStatus.isEmpty())
-                    eventStatus["state"] = "unknown";
-                eventStatus["clips"] = storage::EventAudioArchive::describe(clips);
-            }
-            if (!eventStatus.isEmpty())
-                recordedPoint["eventAudio"] = eventStatus;
-            QJsonArray halfHourWindows;
-            if (!archive.halfHourLeqA(measurementTimeZone, halfHourWindows, archiveError, timeZoneCaptured))
-                return fail(tr("Cannot calculate synchronized 30-minute LAeq(A) values: %1").arg(archiveError));
-            recordedPoint["halfHourLeqA"] = halfHourWindows;
-            recordedPoint["measurementTimeZone"] = timeZoneCaptured ?
-                QJsonValue(QString::fromUtf8(measurementTimeZone.id())) : QJsonValue(QJsonValue::Null);
-            points.append(recordedPoint);
-        }
-        if (points.isEmpty())
-            return fail(tr("The frozen request has no recorded points."));
-        evidence = QJsonObject{{"measurementId", measurementId}, {"directory", input.root},
-            {"manifestSha256", QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())},
-            {"startedUtc", started.toUTC().toString(Qt::ISODateWithMs)},
-            {"endedUtc", ended.toUTC().toString(Qt::ISODateWithMs)},
-            {"timeProvenance", "worker-system-clock-not-independent-clock-validation"},
-            {"workerState", manifest.value("state")}, {"workerError", manifest.value("error")},
-            {"measurementTimeZone", timeZoneCaptured ? QJsonValue(QString::fromUtf8(measurementTimeZone.id())) :
-                QJsonValue(QJsonValue::Null)},
-            {"assessment", "unvalidated"}, {"points", points},
-            {"profileAssessment", assessment::evaluate(
-                request.value("preparation").toObject().value("profile").toObject(), points)}};
+    const EvidenceContext context{input.measurementId, request, manifest, input.zone, input.timeZoneCaptured};
+    QJsonArray points;
+    for (const auto &value : request.value("points").toArray()) {
+        QJsonObject recordedPoint;
+        if (!collectPointEvidence(context, input.root, value.toObject(), recordedPoint, failure))
+            return false;
+        points.append(recordedPoint);
+    }
+    if (points.isEmpty()) {
+        failure = tr("The frozen request has no recorded points.");
+        return false;
+    }
+    evidence = QJsonObject{{"measurementId", input.measurementId}, {"directory", input.root},
+        {"manifestSha256", QString::fromLatin1(QCryptographicHash::hash(input.manifestBytes, QCryptographicHash::Sha256).toHex())},
+        {"startedUtc", input.started.toUTC().toString(Qt::ISODateWithMs)},
+        {"endedUtc", input.ended.toUTC().toString(Qt::ISODateWithMs)},
+        {"timeProvenance", "worker-system-clock-not-independent-clock-validation"},
+        {"workerState", manifest.value("state")}, {"workerError", manifest.value("error")},
+        {"measurementTimeZone", input.timeZoneCaptured ? QJsonValue(QString::fromUtf8(input.zone.id())) :
+            QJsonValue(QJsonValue::Null)},
+        {"assessment", "unvalidated"}, {"points", points},
+        {"profileAssessment", assessment::evaluate(
+            request.value("preparation").toObject().value("profile").toObject(), points)}};
     return true;
 }
 
