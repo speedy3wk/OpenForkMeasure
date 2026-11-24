@@ -97,6 +97,12 @@ QtObject {
         });
     }
 
+    // The norm lets a profile's guideline count as met over a longer averaging time. DIN 15905-5
+    // allows up to two hours; the layouts show that average without making it a rule.
+    function longTermMinutes(profile: var): int {
+        return profile && profile.id === "din15905-5-2022" ? 120 : 0;
+    }
+
     // profile: the active profile or {}; backend maps rule values to tiles.
     function presets(profile: var, history: bool, backend: WorkspaceProxy): list<var> {
         const kind = !profile || !profile.id ? "" :
@@ -125,6 +131,9 @@ QtObject {
             layouts.fill(cells, rules.filter(isWindowRule).map(function(rule: var): var { return ruleMeter(rule, false); }),
                          layouts.maximumCells);
             layouts.fill(cells, layouts.extras(kind, true).map(toMeter), kind === "" ? layouts.maximumCells : layouts.minimumCells);
+            const longTerm = layouts.longTermMinutes(profile);
+            if (longTerm > 0)
+                cells.push(layouts.meter("Leq", "A", longTerm + " min", true));
             const oneRow = cells.length <= 4;
             return [layouts.stacked("standard", qsTr("Standard"), cells, oneRow ? cells.length : 3, oneRow ? 0.25 : 0.4)];
         }
@@ -147,7 +156,9 @@ QtObject {
         // First row: the profile's recorded maxima; second row: the levels now.
         layouts.fill(cells, rules.map(function(rule: var): var { return ruleMeter(rule, true); }).filter(notLead), 2);
         layouts.fill(cells, supplements.filter(notLead), 2);
-        const shortTerm = layouts.meter(lead.type === "Leq Raster" ? "Leq" : "RMS", "A", lead.type === "Leq Raster" ? " 10 min" : "Slow", false);
+        const longTerm = layouts.longTermMinutes(profile);
+        const shortTerm = lead.type !== "Leq Raster" ? layouts.meter("RMS", "A", "Slow", false) :
+            layouts.meter("Leq", "A", longTerm > 0 ? longTerm + " min" : " 10 min", false);
         layouts.fill(cells, [shortTerm, layouts.meter("Peak", "C", "Fast", false)].concat(toolbox), 4);
         return [layouts.withLead("standard", qsTr("Standard"), cells, lead)];
     }
