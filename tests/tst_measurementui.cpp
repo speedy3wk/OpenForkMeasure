@@ -299,6 +299,7 @@ class EventReviewWorkspace : public QObject
     Q_PROPERTY(QVariantList metricCatalog MEMBER metricCatalog CONSTANT)
     // This double stands in for a local backend, so it is never remote.
     Q_PROPERTY(bool remote MEMBER remote CONSTANT)
+    Q_PROPERTY(QVariantMap recordings MEMBER recordings NOTIFY recordingsChanged)
 public:
     struct Inspection {
         QString id;
@@ -308,6 +309,7 @@ public:
     };
     QString lastError;
     QVariantList metricCatalog;
+    QVariantMap recordings;
     bool remote = false;
     QList<Inspection> inspections;
     Q_INVOKABLE QVariantMap recordingRequest(const QString &measurement) const {
@@ -332,6 +334,7 @@ public:
     }
     void finish(const QString &id, const QVariantMap &result) { emit eventAudioInspectionFinished(id, result); }
 signals:
+    void recordingsChanged();
     void eventAudioInspectionFinished(const QString &id, const QVariantMap &result);
     void clippingEventsFinished(const QString &id, const QVariantMap &result);
     void operatorAnnotationsChanged(const QString &measurementId);
@@ -1167,6 +1170,31 @@ private slots:
         QCOMPARE(root->property("selectedClipId").toString(), QString());
         QCOMPARE(root->property("markers").toList().first().toMap().value("id").toString(), QString("current-clip"));
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
+    void eventReviewWaitsForTheWorkersConfirmation()
+    {
+        EventReviewWorkspace backend;
+        backend.recordings = {{"measurement", QVariantMap{{"state", "interrupted"}, {"fresh", true}}}};
+        provideTestQmlServices();
+        QQmlEngine engine;
+        provideTestAppearance(false);
+        const QVariantMap measurement{{"id", "measurement"}, {"state", "recording-requested"},
+            {"operatorName", "Operator"},
+            {"points", QVariantList{QVariantMap{{"id", "point"}, {"snapshot", QVariantMap{{"name", "A"}}}}}}};
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "EventReview");
+        std::unique_ptr<QObject> root(component.createWithInitialProperties(
+            {{"measurement", measurement}, {"measurementPointId", "point"}, {"active", true},
+             {"backend", QVariant::fromValue(static_cast<QObject *>(&backend))}}));
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QTRY_COMPARE(backend.clippingRequests.size(), 1);
+        QVERIFY(!root->property("recordingConfirmed").toBool());
+        QCOMPARE(backend.inspections.size(), 0);
+        // The recording becomes confirmed: the clip list loads without waiting for the next poll.
+        backend.recordings = {{"measurement", QVariantMap{{"state", "recording"}, {"fresh", true}}}};
+        emit backend.recordingsChanged();
+        QTRY_COMPARE(backend.inspections.size(), 1);
+        QVERIFY(root->property("recordingConfirmed").toBool());
     }
 
     void observingAndHistoryAreDistinct_data()

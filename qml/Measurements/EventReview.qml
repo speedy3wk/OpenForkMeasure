@@ -52,6 +52,16 @@ Item {
     readonly property var selectedClip: clips.find(function(clip) { return clip.id === review.selectedClipId; }) || null
     readonly property bool localRecording: !!measurement && !remote &&
         (measurement.state === "recording-requested" || measurement.state === "recorded")
+    // A running recording needs the worker's confirmation; otherwise the position lookups behind the
+    // polls fail and put an error on the page every few seconds. Recorded measurements read their
+    // frozen evidence, and backends without a recording list always poll.
+    readonly property bool recordingConfirmed: {
+        const recordings = backend ? backend.recordings : undefined;
+        if (!recordings || !measurement || measurement.state !== "recording-requested")
+            return true;
+        const recording = recordings[measurement.id];
+        return !!recording && recording.fresh === true && ["recording", "stopped", "incomplete"].includes(recording.state);
+    }
     readonly property bool playerBusy: !!player && ["preparing", "playing", "stopping"].includes(player.state)
     readonly property var outputChannels: {
         if (outputChoice.currentIndex < 0 || outputChoice.currentIndex >= outputDevices.length)
@@ -135,7 +145,7 @@ Item {
         }
         const key = currentContextKey();
         if (key === contextKey) {
-            if (active && localRecording && audioEnabled && !clipsLoaded && !inspectionId)
+            if (active && localRecording && audioEnabled && recordingConfirmed && !clipsLoaded && !inspectionId)
                 loadClips(clipOffset);
             return;
         }
@@ -177,7 +187,7 @@ Item {
         noteSampleRate = requested ? Number(requested.sampleRate) || 0 : 0;
         loadClipping();
         loadAnnotations(0);
-        if (active && audioEnabled)
+        if (active && audioEnabled && recordingConfirmed)
             loadClips(0);
     }
     function loadClips(offset) {
@@ -329,6 +339,7 @@ Item {
     onMeasurementPointIdChanged: Qt.callLater(syncContext)
     onBackendChanged: Qt.callLater(syncContext)
     onActiveChanged: if (active) Qt.callLater(syncContext)
+    onRecordingConfirmedChanged: if (recordingConfirmed && active && localRecording && audioEnabled && !clipsLoaded) Qt.callLater(loadClips, 0)
     onPlayerChanged: Qt.callLater(resetOutputs)
     Component.onCompleted: Qt.callLater(syncContext)
     Connections {
@@ -399,14 +410,15 @@ Item {
     Timer {
         interval: 10000
         repeat: true
-        running: review.active && review.localRecording && review.audioEnabled &&
+        running: review.active && review.localRecording && review.audioEnabled && review.recordingConfirmed &&
                  review.measurement.state === "recording-requested"
         onTriggered: if (!review.inspectionId && review.clipOffset === 0) review.loadClips(0)
     }
     Timer {
         interval: 5000
         repeat: true
-        running: review.active && review.localRecording && review.measurement.state === "recording-requested"
+        running: review.active && review.localRecording && review.recordingConfirmed &&
+                 review.measurement.state === "recording-requested"
         onTriggered: review.loadClipping()
     }
 
