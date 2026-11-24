@@ -136,6 +136,17 @@ QString WorkspaceProxy::exportReport(const QString &measurementId, const QUrl &d
     return registerExport(backendRequestId, error);
 }
 
+bool WorkspaceProxy::cancelExport(const QString &requestId)
+{
+    if (!m_remoteHost)
+        return false;
+    for (auto it = m_pendingReports.cbegin(); it != m_pendingReports.cend(); ++it) {
+        if (it.value() == requestId)
+            return m_remoteHost->cancelReportExport(it.key());
+    }
+    return false;
+}
+
 QString WorkspaceProxy::exportEventAudio(const QString &measurementId, const QUrl &directory,
                                          const QVariantList &clips)
 {

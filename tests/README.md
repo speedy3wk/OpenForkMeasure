@@ -166,7 +166,18 @@ Covered behavior:
   and that `saveReportLayout` and `deleteReportLayout` are denied, and that a
   remote export renders the chosen layout (`tests/exportedreport.h` locates the
   exported files); `tst_remote` checks that the downloaded folder and files keep
-  the host's names and that unsafe names from a host are rejected
+  the host's names and that unsafe names from a host are rejected;
+  `tst_remote` also covers the polled remote export: `reportBegin` answers
+  `pending`, the host answers a snapshot and `reportStatus` while a held export
+  stages on the Workspace's low-priority pool thread, a second `reportBegin` is
+  refused as busy, a failed export reaches the poller as `failed` and leaves no
+  folder, `reportEnd` of a pending transfer and expiry of pending and finished
+  transfers remove the host folder while the export stays journaled, a peer with a
+  wrong secret gets no reply, and the client polls, downloads, cancels, gives up
+  at its waiting limit and ends when the connection is dropped.
+  `tst_measurementreport` checks that the export runs off the calling thread at
+  low priority and that destroying the Workspace waits for it, and that the report
+  resolves to the bundled Roboto (HTML, PDF with embedded Roboto Regular and Bold)
 
 QML is additionally checked by the `all_qmllint` target, which must report no
 findings (see [docs/DEVELOPMENT.md](../docs/DEVELOPMENT.md)).

@@ -1,8 +1,13 @@
 #include <QtTest>
+#include <atomic>
+#include <memory>
 #include <QBuffer>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QFont>
+#include <QFontDatabase>
+#include <QFontInfo>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -504,6 +509,39 @@ private slots:
         QVERIFY(pdf.startsWith("%PDF-"));
         QVERIFY(pdf.contains("%%EOF"));
         QCOMPARE(pages, pdfPages);
+    }
+
+    // The report does not depend on system fonts: text, headers, footers and the chart use the bundled Roboto.
+    void reportUsesTheBundledFont()
+    {
+        const auto family = report::reportFontFamily();
+        QCOMPARE(family, QStringLiteral("Roboto"));
+        QVERIFY(QFontDatabase::families().contains(family));
+        const auto styles = QFontDatabase::styles(family);
+        for (const auto &style : {"Regular", "Bold", "Italic", "Bold Italic"})
+            QVERIFY2(styles.contains(style), style);
+        QCOMPARE(QFontInfo(QFont(family, 10)).family(), family);
+
+        QString threadFamily;
+        std::unique_ptr<QThread> thread(QThread::create([&threadFamily]() { threadFamily = report::reportFontFamily(); }));
+        thread->start();
+        QVERIFY(thread->wait(10000));
+        QCOMPARE(threadFamily, family);
+
+        QJsonObject snapshot;
+        QByteArray digest, pdf;
+        QString html, error;
+        QVERIFY2(loadGoldenSnapshot("audience-recorded-en", snapshot, digest, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error), qPrintable(error));
+        QVERIFY(html.contains("font-family: Roboto, sans-serif;"));
+        QVERIFY(!html.contains("Helvetica"));
+        QBuffer buffer(&pdf);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        int pages = 0;
+        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error), qPrintable(error));
+        QVERIFY(pdf.contains("+Roboto-Regular"));
+        QVERIFY(pdf.contains("+Roboto-Bold"));
+        QVERIFY(!pdf.contains("Helvetica"));
     }
 
     void germanReportsHaveNoMissingTranslations_data()
@@ -1400,6 +1438,41 @@ private slots:
         QCOMPARE(QFileInfo(secondFolder).fileName(), secondBase == base ? base + "-2" : secondBase);
         QVERIFY(QFileInfo::exists(folder));
         QVERIFY(first.value("reportId") != second.value("reportId"));
+    }
+
+    // The export runs on a pool thread of the workspace, not on the thread that started it; destroying the
+    // workspace waits for a running export and leaves nothing behind.
+    void asyncExportRunsOffThreadAndEndsWithTheWorkspace()
+    {
+        QTemporaryDir directory;
+        const auto target = QUrl::fromLocalFile(directory.path());
+        QSemaphore gate;
+        std::atomic<QThread *> stagingThread{nullptr};
+        std::atomic<bool> staged{false};
+        std::unique_ptr<QThread> releaser;
+        {
+            workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+            const auto measurementId = prepare(workspace);
+            QVERIFY(!measurementId.isEmpty());
+            workspace.setExportStagingHook([&]() {
+                stagingThread = QThread::currentThread();
+                gate.acquire();
+                staged = true;
+            });
+            QSignalSpy finished(&workspace, &workspace::Workspace::reportExportFinished);
+            QVERIFY(!workspace.exportReportAsync(measurementId, target, "en", false).isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(stagingThread.load() != nullptr, 10000);
+            QVERIFY(stagingThread.load() != QThread::currentThread());
+            QCOMPARE(stagingThread.load()->priority(), QThread::LowPriority);
+            QVERIFY(workspace.reportExportRunning());
+            // The destructor blocks this thread until the staging task is over.
+            releaser.reset(QThread::create([&gate]() { QThread::msleep(200); gate.release(); }));
+            releaser->start();
+        }
+        QVERIFY(releaser->wait(10000));
+        QVERIFY(staged.load());
+        QVERIFY(exportedreport::folders(directory.path()).isEmpty());
+        QVERIFY(QDir(directory.path()).entryList({".ofm-report-*"}, QDir::Dirs | QDir::Hidden).isEmpty());
     }
 
     void asyncExportJournalsAndRejectsConcurrentExports()

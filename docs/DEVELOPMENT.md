@@ -279,6 +279,11 @@ change structure, CSS and wording in the templates; C++ only prepares data.
   entry to `layouts/default.json`. Every template must be reachable from the page or a section
   through `{{> …}}` and every included partial must exist; `tst_measurementreport`
   checks both.
+- **Font.** Reports use the bundled Roboto (`fonts/Roboto`, `fonts/fonts.qrc`).
+  `report::reportFontFamily()` registers the font files once (`std::call_once`) and
+  returns the family; the page template reads it as `{{fontFamily}}`, and the PDF
+  document, header, footer and chart fonts take it from the same function. A target
+  that renders reports lists `fonts/fonts.qrc` in its resources.
 - **Rendering metadata.** `report::templateSetDigest()` is the SHA-256 of all
   template files concatenated in file-name order
   (`cat $(ls src/report/templates/*.html | LC_ALL=C sort) | shasum -a 256`).

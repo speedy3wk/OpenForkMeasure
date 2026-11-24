@@ -10,6 +10,7 @@
 #include <QJsonParseError>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QThread>
 #include <QUuid>
 #include <cmath>
 #include <limits>
@@ -59,10 +60,16 @@ QString savedProfileProblem(const QJsonObject &profile)
 Workspace::Workspace(const QString &databasePath, QObject *parent)
     : QObject(parent), m_databasePath(databasePath)
 {
+    m_exportPool.setMaxThreadCount(1);
+    m_exportPool.setThreadPriority(QThread::LowPriority);
 }
 
 Workspace::~Workspace()
 {
+    // A running export stages into its own temporary directory and publishes only from the finished slot,
+    // which no longer runs; waiting here lets the staging task end before the job is released.
+    m_exportPool.clear();
+    m_exportPool.waitForDone();
     if (m_database.isValid()) {
         const auto connection = m_database.connectionName();
         m_database.close();

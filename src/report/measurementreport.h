@@ -22,6 +22,11 @@ bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, c
                                const ReportLayout &layout, int &pageCount, QString &error,
                                QStringList *missingTranslations = nullptr);
 
+// The family of the bundled report font (Roboto, resource :/fonts/Roboto). The first call registers the
+// font files with the font database, once and thread-safely; every report text, header, footer and chart
+// uses this family, so a report renders the same on a host without system fonts.
+QString reportFontFamily();
+
 // Reads the template `name` of the built-in template set (the engine's Loader).
 bool loadReportTemplate(const QString &name, QString &source, QString &error);
 // Identifies the built-in template set; it is part of the export manifest.

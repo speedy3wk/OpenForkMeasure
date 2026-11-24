@@ -55,6 +55,8 @@ public:
     void setSourceList(const std::shared_ptr<SourceList> &list);
     void setWorkspaceServices(workspace::Workspace *workspace, worker::WorkerClient *worker);
     void setReportStorageDirectory(const QString &directory) { m_reportDirectory = directory; }
+    //! How long a report transfer stays without a request from its peer; every request renews it.
+    void setReportTransferLifetime(qint64 milliseconds) { m_reportLifetimeMs = milliseconds; }
     void setIdentityDirectory(const QString &directory) { if (!m_active) m_identityDirectory = directory; }
     void setListenPort(quint16 port);
     void setDeviceListProvider(std::function<audio::DeviceInfo::List()> provider) { m_deviceListProvider = std::move(provider); }
@@ -155,13 +157,30 @@ private:
     QByteArray recordingTimelineReply(const QJsonObject &request);
     QByteArray helloReply();
     QByteArray sourceRequest(const QString &message, const QJsonObject &request);
-    struct ReportTransfer { QString directory; QJsonArray files; qint64 expiresAt; };
+    // One report export of the host, from reportBegin to reportEnd or expiry. A transfer is Pending while the
+    // Workspace stages the export and Ready or Failed once it answered; `released` marks a pending transfer
+    // the peer ended, which only waits for the export to finish and removes its folder then.
+    struct ReportTransfer {
+        enum class State { Pending, Ready, Failed };
+        State state = State::Pending;
+        QString requestId;
+        QString directory;
+        QString reportId;
+        QString folder;
+        QString error;
+        QJsonArray files;
+        qint64 expiresAt = 0;
+        bool released = false;
+    };
     QByteArray reportRequest(const QJsonObject &message);
     QByteArray reportBeginReply(const QJsonObject &message);
     QString reportBeginProblem(const QJsonObject &message);
-    QVariantMap exportReport(const QJsonObject &message, QString &error);
+    QString startReportExport(const QJsonObject &message, QString &error);
+    QByteArray reportStatusReply(const QUuid &transferId, ReportTransfer &transfer);
     QByteArray reportChunkReply(const QJsonObject &message, const QString &kind, const QUuid &transferId,
                                 ReportTransfer &transfer);
+    void reportExportFinished(const QString &requestId, const QVariantMap &result);
+    QHash<QUuid, ReportTransfer>::iterator releaseReportTransfer(QHash<QUuid, ReportTransfer>::iterator transfer);
     void clearExpiredReports(bool all = false);
     void releaseStoppedChecks(const QString &measurementPointId, const QString &phase, const QString &keepId = {});
     audio::DeviceInfo::List devices() const;
@@ -185,7 +204,9 @@ private:
     QHash<QUuid, QPair<QByteArray, QByteArray>> m_commandResults;
     QList<QUuid> m_commandOrder;
     QHash<QUuid, ReportTransfer> m_reportTransfers;
+    QMetaObject::Connection m_reportExportConnection;
     QString m_reportDirectory;
+    qint64 m_reportLifetimeMs = 10 * 60 * 1000;
     QString m_identityDirectory;
     quint16 m_listenPort = Network::DEFAULT_PORT;
     std::function<audio::DeviceInfo::List()> m_deviceListProvider;

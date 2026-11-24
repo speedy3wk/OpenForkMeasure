@@ -79,6 +79,11 @@ public:
     Q_INVOKABLE QString exportReport(const QString &measurementId, const QUrl &directory,
                                      const QString &language, bool recorded,
                                      const QString &layoutId = QStringLiteral("default"));
+    // Ends the export `requestId` of exportReport: reportExportFinished answers with an error, the host is
+    // told to release the transfer and no file is kept. False when the request is unknown or finished.
+    Q_INVOKABLE bool cancelReportExport(const QString &requestId);
+    //! The longest an export may stay pending on the host before the client gives up (default 10 minutes).
+    void setReportWaitLimit(qint64 milliseconds) { m_reportWaitLimitMs = milliseconds; }
     QString connectionState() const { return m_connectionState; }
     QString lastError() const { return m_lastError; }
     QString discoveredHosts() const { return m_discoveredHosts; }
@@ -177,8 +182,14 @@ private:
     void finishRecordingCommand(const QString &measurementId, const QString &id, const QVariantMap &response);
     void reconcileRecordingCommands();
     struct ReportDownload;
+    void scheduleReportPoll(const std::shared_ptr<ReportDownload> &download);
+    void pollReport(const std::shared_ptr<ReportDownload> &download);
+    void startReportDownload(const std::shared_ptr<ReportDownload> &download, const QJsonObject &status);
+    void endReportTransfer(const QString &transferId);
     void requestReportChunk(const std::shared_ptr<ReportDownload> &download);
     void finishReport(const std::shared_ptr<ReportDownload> &download, const QString &error = {});
+    QHash<QString, std::shared_ptr<ReportDownload>> m_reportDownloads;
+    qint64 m_reportWaitLimitMs = 10 * 60 * 1000;
     bool m_processingAuthenticated = false;
     QList<Client *> m_hosts;
     Client *m_selectedHost = nullptr;

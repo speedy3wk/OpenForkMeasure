@@ -201,8 +201,12 @@ void WorkspaceProxy::setRemoteHost(remote::Client *host)
     const auto pendingOperations = std::exchange(m_pendingOperations, {});
     const auto pendingTimelines = std::exchange(m_pendingTimelines, {});
     const auto pendingReports = std::exchange(m_pendingReports, {});
-    if (m_remoteHost)
+    if (m_remoteHost) {
+        // The old host stops waiting for the exports whose answers nobody receives anymore.
+        for (auto it = pendingReports.cbegin(); it != pendingReports.cend(); ++it)
+            m_remoteHost->cancelReportExport(it.key());
         disconnect(m_remoteHost, nullptr, this, nullptr);
+    }
     m_remoteHost = host;
     m_remoteError.clear();
     connectRemoteHost();

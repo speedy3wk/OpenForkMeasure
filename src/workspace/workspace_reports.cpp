@@ -937,6 +937,16 @@ QVariantMap Workspace::publishReport(ReportExportJob &job, const QString &stagin
     return result;
 }
 
+bool Workspace::reportExportRunning() const
+{
+    return m_reportExports > 0;
+}
+
+void Workspace::setExportStagingHook(std::function<void()> hook)
+{
+    m_exportStagingHook = std::move(hook);
+}
+
 QString Workspace::startExport(const std::shared_ptr<ReportExportJob> &job)
 {
     if (!job)
@@ -953,7 +963,9 @@ QString Workspace::startExport(const std::shared_ptr<ReportExportJob> &job)
         emit reportExportFinished(requestId, publishReport(*job, stagingError));
     });
     watcher->setFuture(promise->future());
-    QThreadPool::globalInstance()->start([promise, job]() {
+    m_exportPool.start([promise, job, hook = m_exportStagingHook]() {
+        if (hook)
+            hook();
         promise->addResult(stageReport(*job));
         promise->finish();
     });

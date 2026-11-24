@@ -303,9 +303,16 @@ Design.Sheet {
     }
     actions: [
         Design.Button {
+            objectName: "exportCancel"
             text: dialog.exportResult ? qsTr("Done") : qsTr("Cancel")
-            enabled: !dialog.exporting
-            onClicked: dialog.close()
+            // A local export cannot be cancelled; a remote one stops waiting for the host.
+            enabled: !dialog.exporting || dialog.backend.remote
+            onClicked: {
+                if (dialog.exporting)
+                    dialog.backend.cancelExport(dialog.pendingRequestId);
+                else
+                    dialog.close();
+            }
         },
         Design.Button {
             objectName: "openExportedResult"

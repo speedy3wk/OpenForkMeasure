@@ -27,10 +27,13 @@
 #include "report/reporttranslator.h"
 #include <QCryptographicHash>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QPointer>
 #include <QSaveFile>
 #include <QSet>
+#include <QTimer>
+#include <algorithm>
 #include <cmath>
 
 namespace remote {
@@ -44,12 +47,22 @@ struct Client::ReportDownload {
     int fileIndex = 0;
     qint64 offset = 0;
     quint64 generation = 0;
+    QString targetPath;
+    QElapsedTimer waited;
+    int pollDelayMs = 300;
+    int pollFailures = 0;
     std::unique_ptr<QSaveFile> file;
     std::unique_ptr<QCryptographicHash> hash;
     bool finished = false;
 };
 
 namespace {
+
+// reportStatus is polled after 300 ms, then every 1.5 times longer up to 2 s; three failed polls in a row
+// end the transfer.
+constexpr int ReportPollMaxMs = 2000;
+constexpr int ReportPollFailureLimit = 3;
+constexpr int ReportHostMessageLimit = 400;
 
 // The host sends the readable names it chose: <base>.json, <base>.pdf and manifest.json.
 bool validReportFileEntry(const QJsonObject &file, const QString &expectedName)
@@ -679,27 +692,29 @@ QString Client::exportReport(const QString &measurementId, const QUrl &directory
     const auto download = std::make_shared<ReportDownload>();
     download->id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     download->generation = m_connectionGeneration;
+    download->targetPath = target.canonicalFilePath();
+    download->waited.start();
+    m_reportDownloads.insert(download->id, download);
     const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
     Network::responseErrorCallbacks callbacks {context,
-        [this, download, target](const QByteArray &data) {
+        [this, download](const QByteArray &data) {
+            const auto response = QJsonDocument::fromJson(data).object();
+            const auto transferId = QUuid(response.value("transferId").toString());
+            if (download->finished) {
+                if (download->generation == m_connectionGeneration && !transferId.isNull())
+                    endReportTransfer(transferId.toString(QUuid::WithoutBraces));
+                return;
+            }
             if (download->generation != m_connectionGeneration)
                 return finishReport(download, tr("Host changed during report transfer."));
-            const auto response = QJsonDocument::fromJson(data).object();
-            const auto reportId = QUuid(response.value("reportId").toString());
-            const auto transferId = QUuid(response.value("transferId").toString());
-            const auto files = response.value("files").toArray();
-            const auto folderName = response.value("folder").toString();
+            if (response.value("message") == QJsonValue("error") && !response.value("string").toString().isEmpty())
+                return finishReport(download, response.value("string").toString().left(ReportHostMessageLimit));
             if (response.value("message") != QJsonValue("reportBegin") ||
                 response.value("protocolVersion").toInt() != PROTOCOL_VERSION ||
-                reportId.isNull() || transferId.isNull() || !validReportFiles(files, folderName, download->pdfName))
+                response.value("state") != QJsonValue("pending") || transferId.isNull())
                 return finishReport(download, tr("The server did not provide a valid report."));
             download->transferId = transferId.toString(QUuid::WithoutBraces);
-            download->files = files;
-            download->folder = report::claimUniqueDirectory(target.canonicalFilePath(), folderName,
-                [](const QString &path) { return QDir().mkdir(path); });
-            if (download->folder.isEmpty())
-                return finishReport(download, tr("Cannot create the selected report directory."));
-            requestReportChunk(download);
+            scheduleReportPoll(download);
         },
         [this, download]() { finishReport(download, tr("Report request failed or connection was lost.")); }};
     const auto request = QJsonDocument(QJsonObject{{"message", "reportBegin"}, {"protocolVersion", PROTOCOL_VERSION},
@@ -709,20 +724,100 @@ QString Client::exportReport(const QString &measurementId, const QUrl &directory
     return download->id;
 }
 
+bool Client::cancelReportExport(const QString &requestId)
+{
+    const auto download = m_reportDownloads.value(requestId);
+    if (!download || download->finished)
+        return false;
+    finishReport(download, tr("The report export was cancelled."));
+    return true;
+}
+
+void Client::scheduleReportPoll(const std::shared_ptr<ReportDownload> &download)
+{
+    QTimer::singleShot(download->pollDelayMs, this, [this, download]() { pollReport(download); });
+    download->pollDelayMs = std::min(ReportPollMaxMs, download->pollDelayMs * 3 / 2);
+}
+
+// Asks the host whether the export of the transfer finished; a pending answer schedules the next poll.
+void Client::pollReport(const std::shared_ptr<ReportDownload> &download)
+{
+    if (download->finished)
+        return;
+    if (download->generation != m_connectionGeneration || m_connectionState != "connected")
+        return finishReport(download, tr("Connection lost during report transfer."));
+    if (download->waited.hasExpired(m_reportWaitLimitMs))
+        return finishReport(download, tr("The host did not finish the report in time."));
+    const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
+    Network::responseErrorCallbacks callbacks {context,
+        [this, download](const QByteArray &data) {
+            if (download->finished)
+                return;
+            if (download->generation != m_connectionGeneration)
+                return finishReport(download, tr("Host changed during report transfer."));
+            const auto response = QJsonDocument::fromJson(data).object();
+            const auto state = response.value("state").toString();
+            if (response.value("message") != QJsonValue("reportStatus") ||
+                response.value("protocolVersion").toInt() != PROTOCOL_VERSION ||
+                response.value("transferId").toString() != download->transferId)
+                return finishReport(download, tr("The server did not provide a valid report."));
+            download->pollFailures = 0;
+            if (state == "pending")
+                return scheduleReportPoll(download);
+            if (state == "failed") {
+                const auto error = response.value("error").toString().left(ReportHostMessageLimit);
+                return finishReport(download, error.isEmpty() ? tr("The host could not export the report.") : error);
+            }
+            if (state != "ready")
+                return finishReport(download, tr("The server did not provide a valid report."));
+            startReportDownload(download, response);
+        },
+        [this, download]() {
+            if (download->finished)
+                return;
+            if (++download->pollFailures >= ReportPollFailureLimit)
+                return finishReport(download, tr("Report request failed or connection was lost."));
+            scheduleReportPoll(download);
+        }};
+    const auto request = QJsonDocument(QJsonObject{{"message", "reportStatus"}, {"protocolVersion", PROTOCOL_VERSION},
+        {"transferId", download->transferId}}).toJson(QJsonDocument::Compact);
+    m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
+}
+
+void Client::startReportDownload(const std::shared_ptr<ReportDownload> &download, const QJsonObject &status)
+{
+    const auto reportId = QUuid(status.value("reportId").toString());
+    const auto files = status.value("files").toArray();
+    const auto folderName = status.value("folder").toString();
+    if (reportId.isNull() || !validReportFiles(files, folderName, download->pdfName))
+        return finishReport(download, tr("The server did not provide a valid report."));
+    download->files = files;
+    download->folder = report::claimUniqueDirectory(download->targetPath, folderName,
+        [](const QString &path) { return QDir().mkdir(path); });
+    if (download->folder.isEmpty())
+        return finishReport(download, tr("Cannot create the selected report directory."));
+    requestReportChunk(download);
+}
+
+void Client::endReportTransfer(const QString &transferId)
+{
+    const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
+    Network::responseErrorCallbacks callbacks {context, [](const QByteArray &) {}, []() {}};
+    const auto request = QJsonDocument(QJsonObject{{"message", "reportEnd"}, {"protocolVersion", PROTOCOL_VERSION},
+        {"transferId", transferId}}).toJson(QJsonDocument::Compact);
+    m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
+}
+
 void Client::finishReport(const std::shared_ptr<ReportDownload> &download, const QString &error)
 {
     if (std::exchange(download->finished, true))
         return;
+    m_reportDownloads.remove(download->id);
     download->file.reset();
     if (!error.isEmpty() && !download->folder.isEmpty())
         QDir(download->folder).removeRecursively();
-    if (!download->transferId.isEmpty() && download->generation == m_connectionGeneration) {
-        const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
-        Network::responseErrorCallbacks callbacks {context, [](const QByteArray &) {}, []() {}};
-        const auto request = QJsonDocument(QJsonObject{{"message", "reportEnd"}, {"protocolVersion", PROTOCOL_VERSION},
-            {"transferId", download->transferId}}).toJson(QJsonDocument::Compact);
-        m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
-    }
+    if (!download->transferId.isEmpty() && download->generation == m_connectionGeneration)
+        endReportTransfer(download->transferId);
     emit reportExportFinished(download->id, !error.isEmpty() ? QVariantMap{{"error", error}} :
         QVariantMap{{"directory", QUrl::fromLocalFile(download->folder)},
                     {"pdf", QUrl::fromLocalFile(QDir(download->folder).filePath(download->pdfName))}});

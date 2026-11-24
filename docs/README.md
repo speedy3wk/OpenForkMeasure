@@ -1063,8 +1063,13 @@ and hashes the files, renders the PDF (reports only) and copies the verified
 clips; the UI thread then checks that the Measurement did not
 change, renames the folder and writes the journal entry. A Measurement that
 changes in between fails the export with a retry message. Only one export runs
-at a time. The measurement host serves a remote client with the report export,
-run to completion on its own UI thread; the event-audio export is local only.
+at a time. The measurement host serves a remote client with the report export
+through the same asynchronous export: the client starts it, polls its state and
+then downloads the finished bundle, while the host keeps answering its other
+requests (see the remote report protocol in
+[BUILD_AND_PERFORMANCE.md](BUILD_AND_PERFORMANCE.md#remote-report-protocol));
+the event-audio export is local only. The worker phase of every export runs on one
+low-priority thread, so Recording and capture are not slowed down by rendering.
 
 ### Shared design components
 
@@ -1229,9 +1234,15 @@ worker confirms its state.
 
 Report export transfers the original host-generated bundle, with the host's
 file and folder names, to a client-selected destination, using bounded chunks
-and verified file hashes. A name that already exists gets a numeric suffix. Server archive paths
+and verified file hashes. The host renders the report in the background while
+the export sheet shows the exporting state; the host stays responsive, refuses a
+second export while one runs with a message that it is busy and removes its copy
+when the transfer ends or expires. A remote export can be cancelled from the sheet;
+the host completes and journals it on its own. A name that already exists gets a
+numeric suffix. Server archive paths
 are not interpreted as client-local paths, and the client does not regenerate the
-measurement evidence.
+measurement evidence. Reports use the bundled Roboto font, so a host without
+system fonts renders them like any other.
 
 Analysis controls use host-advertised capabilities and typed property/command
 allowlists. Unsupported controls are unavailable; there is no generic reflective

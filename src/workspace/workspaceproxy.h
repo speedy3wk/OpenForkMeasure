@@ -286,6 +286,9 @@ public:
     Q_INVOKABLE QString exportReport(const QString &measurementId, const QUrl &directory,
                                      const QString &language, bool recorded, const QVariantList &clips = {},
                                      const QString &layoutId = QStringLiteral("default"));
+    // Ends the pending report export `requestId` of a remote host; reportExportFinished answers it with an
+    // error. False for a local export, which cannot be cancelled, and for an unknown or finished request.
+    Q_INVOKABLE bool cancelExport(const QString &requestId);
     // Local only, like the audio itself: exports the selected verified event clips without a report and
     // replies through reportExportFinished. A remote host is refused.
     Q_INVOKABLE QString exportEventAudio(const QString &measurementId, const QUrl &directory,

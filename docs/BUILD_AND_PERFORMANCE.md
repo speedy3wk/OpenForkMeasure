@@ -323,7 +323,55 @@ unjournaled bundle. Reports have no signature, trusted external timestamp, PDF/A
 accessible-PDF certification, reviewer release or original-audio backup.
 Archive reads, PDF rendering, hashing and clip copies run on a worker thread for
 every export; the UI thread only prepares the request and publishes the result.
+The worker thread belongs to a thread pool that the Workspace owns for exports:
+one thread at low priority (`QThread::LowPriority`), for local and remote exports
+alike, so Recording, capture and remote status keep their latency. Destroying the
+Workspace discards a queued export, waits for the running one and removes its
+staging folder; a report is never published after that.
 The published folder and subfolders are 0755 and files 0644 on POSIX.
+
+The report text, headers, footers and the level chart use the bundled Roboto
+(`fonts/Roboto`, compiled in through `fonts/fonts.qrc`), registered once with the
+font database by `report::reportFontFamily()` before the first report is rendered,
+so a PDF looks the same on a host without system fonts, and the PDF embeds
+Roboto Regular and Bold. Roboto is licensed under Apache-2.0; its license text is
+compiled into the resources and installed with the application
+(`share/licenses/OpenForkMeasure/Roboto`, `Resources/licenses/Roboto` in the macOS
+bundle). Every target that renders reports lists `fonts/fonts.qrc` in its resources.
+
+#### Remote report protocol
+
+A remote client exports a report through the measurement host with four messages,
+each a request and a reply on its own TLS connection; they need the pairing of
+the other remote messages. The host renders the report; the client downloads the
+finished bundle.
+
+| Message | Request fields | Reply |
+| --- | --- | --- |
+| `reportBegin` | `measurementId`, `recorded`, `language`, `layoutId` | `{state: "pending", transferId}`, or `error` (invalid request, unknown layout, no workspace, a busy host, too many transfers) |
+| `reportStatus` | `transferId` | `{state: "pending"}`, `{state: "failed", error}` or `{state: "ready", reportId, folder, files}` (`files`: `name`, `size`, `sha256` of the snapshot, the PDF and `manifest.json`) |
+| `reportChunk` | `transferId`, `name`, `offset` | `{name, offset, data}` with at most 64 KiB, base64 (ready transfers only) |
+| `reportEnd` | `transferId` | `reportEnd`; releases the transfer |
+
+`reportBegin` validates the request, starts the Workspace's asynchronous export
+(the same pipeline as a local export) and answers at once, so the host keeps
+serving its other requests while the export stages on the low-priority thread.
+The host runs one export at a time; a `reportBegin` meanwhile is answered with an
+error that says the host is busy. The host keeps at most four transfers. A
+transfer expires ten minutes after the last request that named it; `reportStatus`
+and `reportChunk` renew it. `reportEnd` and expiry remove the transfer and its
+folder in the host's report storage. A transfer that ends while its export is
+still staging only waits for the export to finish and then removes the folder; the
+export stays journaled in the Workspace like every export.
+
+`Client::exportReport` polls `reportStatus` 300 ms after `reportBegin`, then at
+intervals that grow by half up to 2 s, for at most 10 minutes (the host's
+`failed` text or a timeout ends the export with an error); three failed polls in a
+row end it too. It stops when `Client::cancelReportExport` (`WorkspaceProxy::cancelExport`,
+the Cancel button of the export sheet for a remote host) is called or the
+connection is dropped, and sends `reportEnd` for the transfer. A `ready` reply is
+validated: names are checked as safe file names, sizes and hashes
+are verified while downloading, and an existing folder gets a numeric suffix.
 
 The same pipeline exports the clips selected in Events without a report: no
 snapshot and no PDF, but the same clip verification, staging, SHA-256 hashing,

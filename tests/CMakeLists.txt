@@ -120,6 +120,7 @@ add_executable(tst_workspace
     tst_workspace.cpp
     ../src/report/templates.qrc
     ../src/report/layouts.qrc
+    ../fonts/fonts.qrc
     ../src/report/reportlayout.cpp
     ../src/workspace/workspace.cpp
     ../src/workspace/workspace_measurements.cpp
@@ -213,6 +214,7 @@ add_executable(tst_measurementreport
     ../src/report/reportfiles.cpp
     ../src/report/templates.qrc
     ../src/report/layouts.qrc
+    ../fonts/fonts.qrc
     ../src/report/reportlayout.cpp
 )
 target_sources(tst_measurementreport PRIVATE ../src/common/timelineintervaljson.cpp)

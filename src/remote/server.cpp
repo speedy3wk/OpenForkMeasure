@@ -242,9 +242,13 @@ void Server::setSourceList(const std::shared_ptr<SourceList> &list)
 
 void Server::setWorkspaceServices(workspace::Workspace *workspace, worker::WorkerClient *worker)
 {
+    QObject::disconnect(m_reportExportConnection);
     m_workspace = workspace;
     m_worker = worker;
     m_defaultJobEnsured = false;
+    if (m_workspace)
+        m_reportExportConnection = connect(m_workspace, &workspace::Workspace::reportExportFinished, this,
+                                           &Server::reportExportFinished);
 }
 
 void Server::connectSourceList(SourceList *list, const Shared::Source &group)
@@ -467,16 +471,26 @@ void Server::setLastConnected(const QString &lastConnected)
     }
 }
 
+QHash<QUuid, Server::ReportTransfer>::iterator Server::releaseReportTransfer(
+    QHash<QUuid, ReportTransfer>::iterator transfer)
+{
+    if (transfer->state == ReportTransfer::State::Pending) {
+        transfer->released = true;
+        return ++transfer;
+    }
+    if (!transfer->directory.isEmpty())
+        QDir(transfer->directory).removeRecursively();
+    return m_reportTransfers.erase(transfer);
+}
+
 void Server::clearExpiredReports(bool all)
 {
     const auto now = QDateTime::currentMSecsSinceEpoch();
     for (auto it = m_reportTransfers.begin(); it != m_reportTransfers.end();) {
-        if (all || it->expiresAt <= now) {
-            QDir(it->directory).removeRecursively();
-            it = m_reportTransfers.erase(it);
-        } else {
+        if ((all || it->expiresAt <= now) && !it->released)
+            it = releaseReportTransfer(it);
+        else
             ++it;
-        }
     }
 }
 
@@ -519,6 +533,8 @@ QString Server::reportBeginProblem(const QJsonObject &message)
         return tr("Event-audio export is available only on the measurement host.");
     if (m_reportTransfers.size() >= 4)
         return tr("Too many active report transfers.");
+    if (m_workspace->reportExportRunning())
+        return tr("The host is busy with another report export. Try again when it has finished.");
     const auto measurementId = message.value("measurementId").toString();
     const auto language = message.value("language").toString();
     const auto layoutId = message.value("layoutId");
@@ -528,7 +544,7 @@ QString Server::reportBeginProblem(const QJsonObject &message)
     return {};
 }
 
-QVariantMap Server::exportReport(const QJsonObject &message, QString &error)
+QString Server::startReportExport(const QJsonObject &message, QString &error)
 {
     const auto measurementId = message.value("measurementId").toString();
     const auto language = message.value("language").toString();
@@ -540,13 +556,12 @@ QVariantMap Server::exportReport(const QJsonObject &message, QString &error)
         return {};
     }
     const auto target = QUrl::fromLocalFile(QFileInfo(root).absoluteFilePath());
-    const auto layoutId = message.value("layoutId").toString();
-    const auto exported = message.value("recorded").toBool()
-        ? m_workspace->exportRecordedReport(measurementId, target, language, layoutId)
-        : m_workspace->exportMeasurementReport(measurementId, target, language, layoutId);
-    if (exported.isEmpty())
+    const auto requestId = m_workspace->exportReportAsync(measurementId, target, language,
+                                                          message.value("recorded").toBool(), {},
+                                                          message.value("layoutId").toString());
+    if (requestId.isEmpty())
         error = m_workspace->lastError();
-    return exported;
+    return requestId;
 }
 
 QByteArray Server::reportBeginReply(const QJsonObject &message)
@@ -555,28 +570,83 @@ QByteArray Server::reportBeginReply(const QJsonObject &message)
     if (!problem.isEmpty())
         return reportErrorReply(problem);
     QString exportError;
-    const auto exported = exportReport(message, exportError);
-    if (exported.isEmpty())
+    const auto requestId = startReportExport(message, exportError);
+    if (requestId.isEmpty())
         return reportErrorReply(exportError);
-    const auto reportId = QUuid(exported.value("reportId").toString());
-    const auto directory = exported.value("directory").toUrl().toLocalFile();
-    QJsonArray files;
-    const QStringList names{QFileInfo(exported.value("snapshot").toUrl().toLocalFile()).fileName(),
-                            QFileInfo(exported.value("pdf").toUrl().toLocalFile()).fileName(), "manifest.json"};
-    if (!describeReportFiles(directory, names, files)) {
-        QDir(directory).removeRecursively();
-        return reportErrorReply(tr("The original report could not be read within transfer limits."));
-    }
-    if (reportId.isNull()) {
-        QDir(directory).removeRecursively();
-        return reportErrorReply(tr("The report identifier is invalid."));
-    }
     const auto transferId = QUuid::createUuid();
-    m_reportTransfers.insert(transferId, {directory, files, QDateTime::currentMSecsSinceEpoch() + 10 * 60 * 1000});
+    ReportTransfer transfer;
+    transfer.requestId = requestId;
+    transfer.expiresAt = QDateTime::currentMSecsSinceEpoch() + m_reportLifetimeMs;
+    m_reportTransfers.insert(transferId, transfer);
     return reportReply({{"message", "reportBegin"}, {"protocolVersion", PROTOCOL_VERSION},
-                        {"transferId", transferId.toString(QUuid::WithoutBraces)},
-                        {"reportId", reportId.toString(QUuid::WithoutBraces)},
-                        {"folder", QFileInfo(directory).fileName()}, {"files", files}});
+                        {"transferId", transferId.toString(QUuid::WithoutBraces)}, {"state", "pending"}});
+}
+
+// Answers the Workspace's reply of a started export: the transfer becomes Ready with the files of the
+// published folder, or Failed. The folder of a transfer the peer already ended is removed.
+void Server::reportExportFinished(const QString &requestId, const QVariantMap &result)
+{
+    auto it = m_reportTransfers.begin();
+    while (it != m_reportTransfers.end() && it->requestId != requestId)
+        ++it;
+    if (it == m_reportTransfers.end())
+        return;
+    const auto directory = result.value("directory").toUrl().toLocalFile();
+    auto failure = result.value("error").toString();
+    if (failure.isEmpty() && directory.isEmpty())
+        failure = tr("The report could not be exported.");
+    QJsonArray files;
+    const auto reportId = QUuid(result.value("reportId").toString());
+    if (failure.isEmpty()) {
+        const QStringList names{QFileInfo(result.value("snapshot").toUrl().toLocalFile()).fileName(),
+                                QFileInfo(result.value("pdf").toUrl().toLocalFile()).fileName(), "manifest.json"};
+        if (!describeReportFiles(directory, names, files))
+            failure = tr("The original report could not be read within transfer limits.");
+        else if (reportId.isNull())
+            failure = tr("The report identifier is invalid.");
+    }
+    if (!failure.isEmpty() && !directory.isEmpty())
+        QDir(directory).removeRecursively();
+    if (it->released) {
+        if (failure.isEmpty())
+            QDir(directory).removeRecursively();
+        m_reportTransfers.erase(it);
+        return;
+    }
+    if (!failure.isEmpty()) {
+        it->state = ReportTransfer::State::Failed;
+        it->error = failure;
+    } else {
+        it->state = ReportTransfer::State::Ready;
+        it->directory = directory;
+        it->reportId = reportId.toString(QUuid::WithoutBraces);
+        it->folder = QFileInfo(directory).fileName();
+        it->files = files;
+    }
+    it->expiresAt = QDateTime::currentMSecsSinceEpoch() + m_reportLifetimeMs;
+}
+
+QByteArray Server::reportStatusReply(const QUuid &transferId, ReportTransfer &transfer)
+{
+    transfer.expiresAt = QDateTime::currentMSecsSinceEpoch() + m_reportLifetimeMs;
+    QJsonObject reply{{"message", "reportStatus"}, {"protocolVersion", PROTOCOL_VERSION},
+                      {"transferId", transferId.toString(QUuid::WithoutBraces)}};
+    switch (transfer.state) {
+    case ReportTransfer::State::Pending:
+        reply["state"] = "pending";
+        break;
+    case ReportTransfer::State::Failed:
+        reply["state"] = "failed";
+        reply["error"] = transfer.error;
+        break;
+    case ReportTransfer::State::Ready:
+        reply["state"] = "ready";
+        reply["reportId"] = transfer.reportId;
+        reply["folder"] = transfer.folder;
+        reply["files"] = transfer.files;
+        break;
+    }
+    return reportReply(reply);
 }
 
 QByteArray Server::reportChunkReply(const QJsonObject &message, const QString &kind, const QUuid &transferId,
@@ -602,7 +672,7 @@ QByteArray Server::reportChunkReply(const QJsonObject &message, const QString &k
     const auto bytes = file.read(reportChunkSize);
     if (bytes.isEmpty())
         return reportErrorReply(tr("The original report is incomplete."));
-    transfer.expiresAt = QDateTime::currentMSecsSinceEpoch() + 10 * 60 * 1000;
+    transfer.expiresAt = QDateTime::currentMSecsSinceEpoch() + m_reportLifetimeMs;
     return reportReply({{"message", "reportChunk"}, {"protocolVersion", PROTOCOL_VERSION},
                         {"transferId", transferId.toString(QUuid::WithoutBraces)}, {"name", name},
                         {"offset", double(offset)}, {"data", QString::fromLatin1(bytes.toBase64())}});
@@ -616,13 +686,16 @@ QByteArray Server::reportRequest(const QJsonObject &message)
         return reportBeginReply(message);
     const auto transferId = QUuid(message.value("transferId").toString());
     auto it = m_reportTransfers.find(transferId);
-    if (it == m_reportTransfers.end())
+    if (it == m_reportTransfers.end() || it->released)
         return reportErrorReply(tr("The report transfer has expired."));
     if (kind == "reportEnd") {
-        QDir(it->directory).removeRecursively();
-        m_reportTransfers.erase(it);
+        releaseReportTransfer(it);
         return reportReply({{"message", "reportEnd"}, {"protocolVersion", PROTOCOL_VERSION}});
     }
+    if (kind == "reportStatus")
+        return reportStatusReply(transferId, it.value());
+    if (it->state != ReportTransfer::State::Ready)
+        return reportErrorReply(tr("The report is not ready."));
     return reportChunkReply(message, kind, transferId, it.value());
 }
 
@@ -2070,7 +2143,8 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
             return unavailable;
     }
     auto guard = m_sourceList->lock();
-    if (message == "reportBegin" || message == "reportChunk" || message == "reportEnd")
+    if (message == "reportBegin" || message == "reportStatus" || message == "reportChunk" ||
+        message == "reportEnd")
         return reportRequest(document.object());
     if (message == "recordingTimeline")
         return recordingTimelineReply(document.object());

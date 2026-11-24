@@ -342,6 +342,9 @@ if(APPLE)
     target_sources(OpenForkMeasure PRIVATE "${OPENFORKMEASURE_OPENSSL_LICENSE}")
     set_source_files_properties("${OPENFORKMEASURE_OPENSSL_LICENSE}"
         PROPERTIES MACOSX_PACKAGE_LOCATION Resources/licenses/OpenSSL)
+    target_sources(OpenForkMeasure PRIVATE fonts/Roboto/LICENSE.txt)
+    set_source_files_properties(fonts/Roboto/LICENSE.txt
+        PROPERTIES MACOSX_PACKAGE_LOCATION Resources/licenses/Roboto)
     set_source_files_properties(icons/openforkmeasure.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 endif()
 
@@ -479,6 +482,8 @@ install(TARGETS OpenForkMeasure
 )
 install(FILES "${OPENFORKMEASURE_OPENSSL_LICENSE}"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/OpenForkMeasure/OpenSSL")
+install(FILES fonts/Roboto/LICENSE.txt
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/OpenForkMeasure/Roboto")
 
 if(UNIX AND NOT APPLE AND NOT ANDROID)
     install(FILES OpenForkMeasure.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)

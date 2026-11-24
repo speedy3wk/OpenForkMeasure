@@ -9,6 +9,7 @@
 #include <QVariantList>
 #include <QUrl>
 #include <QStringList>
+#include <QThreadPool>
 #include <QDateTime>
 #include <QTimeZone>
 #include <functional>
@@ -148,7 +149,12 @@ public:
     // The clips of a recorded measurement that an export can select: {clips: [{measurementPointId, clipId}],
     // count, error}. More than 4096 clips yield an empty list and an error.
     Q_INVOKABLE QVariantMap exportableEventClips(const QString &measurementId);
-    // Blocking variants of the same pipeline for the remote host; an empty map means failure.
+    // True while an export started by exportReportAsync or exportEventAudioAsync has not answered yet; a
+    // second export is refused meanwhile.
+    bool reportExportRunning() const;
+    // Test seam: `hook` runs on the staging thread before an asynchronous export stages its files.
+    void setExportStagingHook(std::function<void()> hook);
+    // Blocking variants of the same pipeline (the staging phase runs inline); an empty map means failure.
     QVariantMap exportMeasurementReport(const QString &measurementId, const QUrl &directory,
                                         const QString &language, const QString &layoutId = {});
     QVariantMap exportRecordedReport(const QString &measurementId, const QUrl &directory, const QString &language,
@@ -382,6 +388,10 @@ private:
     MeasurementDeletionGuard m_measurementDeletionGuard;
     int m_eventAudioInspections = 0;
     int m_reportExports = 0;
+    // The staging phase of every export runs here: one low-priority thread, so rendering and hashing never
+    // compete with capture and recording for the processor.
+    QThreadPool m_exportPool;
+    std::function<void()> m_exportStagingHook;
     int m_clippingScansRunning = 0;
     QStringList m_recordingImports;
     QHash<QString, storage::TimeSeriesArchive::ClippingScan> m_clippingScans;

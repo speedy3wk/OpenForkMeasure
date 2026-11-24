@@ -4,6 +4,7 @@
         <file>Roboto/Bold.ttf</file>
         <file>Roboto/BoldItalic.ttf</file>
         <file>Roboto/Italic.ttf</file>
+        <file>Roboto/LICENSE.txt</file>
         <file>Roboto/Regular.ttf</file>
     </qresource>
 </RCC>

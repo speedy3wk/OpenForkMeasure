@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFont>
+#include <QFontDatabase>
 #include <QHash>
 #include <QImage>
 #include <QJsonArray>
@@ -23,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <mutex>
 
 #include "assessment/assessmenttext.h"
 #include "math/locationcorrection.h"
@@ -39,6 +41,8 @@ using Models = QVariantList;
 constexpr auto PageTemplate = "report";
 constexpr auto TemplateSet = "default";
 constexpr auto TemplateDirectory = ":/measurement/report/";
+constexpr const char *ReportFontFiles[] = {":/fonts/Roboto/Regular.ttf", ":/fonts/Roboto/Bold.ttf",
+                                           ":/fonts/Roboto/Italic.ttf", ":/fonts/Roboto/BoldItalic.ttf"};
 
 // Each section is rendered from the partial "section-<id>" with the whole view model and reaches the page
 // as {id, html}.
@@ -87,7 +91,7 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
     image.fill(Qt::white);
     QPainter painter(&image);
     painter.setRenderHint(QPainter::Antialiasing);
-    painter.setFont(QFont("Helvetica", 17));
+    painter.setFont(QFont(reportFontFamily(), 17));
     const QRectF plot(95, 25, 1130, 320);
     const auto y = [&](double db) { return plot.bottom() - (db - low) / (high - low) * plot.height(); };
     const double dbStep = high - low > 60 ? 20 : 10;
@@ -771,6 +775,7 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
     const ReportContext ctx(snapshot);
     auto model = reportModel(ctx, snapshotDigest, layout, error);
     if (error.isEmpty()) {
+        model.insert("fontFamily", reportFontFamily());
         TemplateEngine engine(loadReportTemplate, ctx.translator);
         model.insert("sections", renderSections(engine, model, layout, error));
         if (error.isEmpty() && !engine.render(PageTemplate, model, html, error))
@@ -778,6 +783,23 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
     }
     appendMissing(ctx.translator, missingTranslations);
     return error.isEmpty();
+}
+
+QString reportFontFamily()
+{
+    static QString family;
+    static std::once_flag registered;
+    std::call_once(registered, []() {
+        for (const auto *file : ReportFontFiles) {
+            const int id = QFontDatabase::addApplicationFont(file);
+            const auto families = id < 0 ? QStringList() : QFontDatabase::applicationFontFamilies(id);
+            if (family.isEmpty() && !families.isEmpty())
+                family = families.first();
+        }
+        if (family.isEmpty())
+            family = QStringLiteral("Roboto");
+    });
+    return family;
 }
 
 bool loadReportTemplate(const QString &name, QString &source, QString &error)
@@ -851,7 +873,7 @@ bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, c
     constexpr int HeaderHeight = 28, FooterHeight = 32;
     const auto contentHeight = area.height() - HeaderHeight - FooterHeight;
     QTextDocument document;
-    document.setDefaultFont(QFont("Helvetica", 10));
+    document.setDefaultFont(QFont(reportFontFamily(), 10));
     auto option = document.defaultTextOption();
     option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
     document.setDefaultTextOption(option);
@@ -869,7 +891,7 @@ bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, c
             error = QStringLiteral("Cannot write the next PDF page.");
             return false;
         }
-        painter.setFont(QFont("Helvetica", 8));
+        painter.setFont(QFont(reportFontFamily(), 8));
         painter.setPen(QColor("#526570"));
         painter.drawText(QRectF(0, 0, area.width(), HeaderHeight), Qt::AlignLeft | Qt::AlignVCenter,
                          "OpenForkMeasure  /  " + title);

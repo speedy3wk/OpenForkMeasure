@@ -11,9 +11,12 @@
 #include <QPointer>
 #include <QQuickWindow>
 #include <QQuickItem>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QThread>
 #include <algorithm>
+#include <atomic>
 #include <utility>
 
 #include "remote/identity.h"
@@ -104,6 +107,132 @@ static QQuickItem *findVisual(QQuickItem *item, const QString &name)
     return nullptr;
 }
 
+// A measurement host with one prepared measurement. `hold()` keeps every asynchronous export in its staging
+// phase until `release()`, so a test can observe the pending state and act meanwhile.
+struct ReportHost
+{
+    QTemporaryDir state{QDir(QCoreApplication::applicationDirPath()).filePath("remote-report-host-XXXXXX")};
+    QSslCertificate certificate;
+    QSslKey key;
+    remote::PairingCode pairing;
+    QString code;
+    workspace::Workspace workspace{QDir(state.path()).filePath("workspace.sqlite")};
+    worker::WorkerClient worker{QDir(state.path()).filePath("worker"), QString(), {}};
+    std::shared_ptr<Generator> generator = std::make_shared<Generator>(nullptr);
+    remote::Server service{generator};
+    remote::Network server, client;
+    std::shared_ptr<QObject> context = std::make_shared<QObject>();
+    QString measurementId;
+    QString reports = QDir(state.path()).filePath("reports");
+    QSemaphore gate;
+    std::atomic<QThread *> stagingThread{nullptr};
+    std::atomic<int> stagingStarted{0};
+    QJsonObject response;
+    int replies = 0;
+    int failures = 0;
+
+    bool open()
+    {
+        QString error;
+        if (!state.isValid() || !remote::Identity::loadOrCreate(QDir(state.path()).filePath("identity"),
+                                                                  certificate, key, error))
+            return false;
+        code = remote::Identity::createPairingCode(certificate);
+        if (!remote::Identity::parsePairingCode(code, pairing) || !workspace.initialize() ||
+            !workspace.createJob("Report host", "custom"))
+            return false;
+        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        if (!workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(QUuid::WithoutBraces),
+                                {{"microphone", "Mic"}, {"interface", "Input"}, {"calibrator", "Calibrator"}}) ||
+            !workspace.prepareMeasurement(jobId, "Report host measurement", "Operator"))
+            return false;
+        measurementId = workspace.measurements().first().toMap().value("id").toString();
+        auto sources = std::make_shared<SourceList>(nullptr, false);
+        service.setSourceList(sources);
+        service.setWorkspaceServices(&workspace, &worker);
+        service.setReportStorageDirectory(reports);
+        server.setTcpCallback([this](const QHostAddress &&address, const QByteArray &&data) {
+            return service.tcpCallback(std::move(address), std::move(data));
+        });
+        client.setPeerCredentials(pairing.fingerprint, pairing.secret);
+        return server.configureServer(certificate, key, pairing.secret, 0) && server.startTCPServer();
+    }
+
+    void hold()
+    {
+        workspace.setExportStagingHook([this]() {
+            stagingThread = QThread::currentThread();
+            ++stagingStarted;
+            gate.acquire();
+        });
+    }
+    void release() { gate.release(); }
+
+    QJsonObject beginRequest() const
+    {
+        return {{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportBegin"},
+                {"measurementId", measurementId}, {"recorded", false}, {"language", "en"}};
+    }
+    static QJsonObject transferRequest(const QString &message, const QString &transferId)
+    {
+        return {{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", message}, {"transferId", transferId}};
+    }
+
+    // Sends one request through the paired network; false when no reply arrived.
+    bool ask(const QJsonObject &request, int timeoutMs = 10000)
+    {
+        const int before = replies + failures;
+        remote::Network::responseErrorCallbacks callbacks {context,
+            [this](const QByteArray &data) { response = QJsonDocument::fromJson(data).object(); ++replies; },
+            [this]() { ++failures; }};
+        client.sendTCP(QJsonDocument(request).toJson(QJsonDocument::Compact), QStringLiteral("127.0.0.1"),
+                       server.port(), callbacks);
+        QElapsedTimer timer;
+        timer.start();
+        while (replies + failures == before && timer.elapsed() < timeoutMs)
+            QTest::qWait(5);
+        return replies + failures > before && failures == 0;
+    }
+
+    // Polls reportStatus until the transfer leaves the pending state.
+    bool settle(const QString &transferId, int timeoutMs = 20000)
+    {
+        QElapsedTimer timer;
+        timer.start();
+        while (timer.elapsed() < timeoutMs) {
+            if (!ask(transferRequest("reportStatus", transferId)))
+                return false;
+            if (response.value("state").toString() != "pending")
+                return true;
+            QTest::qWait(20);
+        }
+        return false;
+    }
+
+    // The report exports recorded in the host's journal; -1 when it cannot be read.
+    int journaledReports() const
+    {
+        const auto connection = QUuid::createUuid().toString();
+        int count = -1;
+        {
+            auto database = QSqlDatabase::addDatabase("QSQLITE", connection);
+            database.setDatabaseName(QDir(state.path()).filePath("workspace.sqlite"));
+            QSqlQuery query(database);
+            if (database.open() && query.exec("SELECT COUNT(*) FROM events WHERE kind='measurement-report-exported'") &&
+                query.next())
+                count = query.value(0).toInt();
+        }
+        QSqlDatabase::removeDatabase(connection);
+        return count;
+    }
+
+    // The folders left in the host's report storage, published or hidden staging folders alike.
+    QStringList storedFolders() const
+    {
+        return QDir(reports).entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name);
+    }
+};
+
 class RemoteIdentityTest : public QObject
 {
     Q_OBJECT
@@ -123,6 +252,12 @@ private slots:
     void remoteDelayUsesSourceSamplesAndRate();
     void recordingContinuesAcrossNetworkLoss();
     void reportRejectsCorruptAndOversizedChunks();
+    void reportExportRunsOnTheLowPriorityPoolAndKeepsTheHostResponsive();
+    void reportTransferIsPolledDownloadedAndReleased();
+    void reportFailureAndBusyAreReported();
+    void reportTransfersExpireWithoutLeaking();
+    void unpairedPeerCannotPollReportStatus();
+    void clientPollsCancelsAndGivesUp();
     void proxyImmediateFailuresAreQueued();
     void remoteCommandFailureSurfacesAndClears();
     void cleanupTestCase();
@@ -803,15 +938,30 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
              {"measurementId", measurementId}, {"recorded", false}, {"language", "en"}});
     QTRY_COMPARE_WITH_TIMEOUT(replies, 9, 10000);
     QCOMPARE(response.value("message").toString(), QStringLiteral("reportBegin"));
+    QCOMPARE(response.value("state").toString(), QStringLiteral("pending"));
     const auto transfer = response.value("transferId").toString();
     QVERIFY(!QUuid(transfer).isNull());
-    const auto files = response.value("files").toArray();
+    QVERIFY(!response.contains("files"));
+    QJsonArray files;
+    int statusReplies = 9;
+    while (files.isEmpty()) {
+        request({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportStatus"}, {"transferId", transfer}});
+        ++statusReplies;
+        QTRY_COMPARE_WITH_TIMEOUT(replies, statusReplies, 10000);
+        QCOMPARE(response.value("message").toString(), QStringLiteral("reportStatus"));
+        const auto state = response.value("state").toString();
+        QVERIFY2(state == "pending" || state == "ready", qPrintable(state));
+        if (state == "ready")
+            files = response.value("files").toArray();
+        else
+            QTest::qWait(50);
+    }
     QCOMPARE(files.size(), 3);
     request({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportChunk"},
              {"transferId", transfer}, {"name", "../workspace.sqlite"}, {"offset", 0}});
-    QTRY_COMPARE_WITH_TIMEOUT(replies, 10, 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(replies, statusReplies + 1, 10000);
     QCOMPARE(response.value("message").toString(), QStringLiteral("error"));
-    int expectedReplies = 10;
+    int expectedReplies = statusReplies + 1;
     request({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportChunk"},
              {"transferId", transfer}, {"name", "event-audio/event-example.wav"}, {"offset", 0}});
     ++expectedReplies;
@@ -1830,6 +1980,10 @@ void RemoteIdentityTest::reportRejectsCorruptAndOversizedChunks()
             result["measurements"] = QJsonArray{};
         } else if (message == "reportBegin") {
             result["transferId"] = transferId;
+            result["state"] = "pending";
+        } else if (message == "reportStatus") {
+            result["transferId"] = transferId;
+            result["state"] = "ready";
             result["reportId"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
             result["folder"] = badFolder ? QStringLiteral("../escape") : QStringLiteral("Job_Point_20261124-1155Z");
             QJsonArray files;
@@ -1883,6 +2037,279 @@ void RemoteIdentityTest::reportRejectsCorruptAndOversizedChunks()
     QVERIFY(!finished.takeFirst().at(1).toMap().value("error").toString().isEmpty());
     QVERIFY(!QFileInfo::exists(QDir(state.path()).filePath("escape.json")));
     QCOMPARE(QDir(output).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 0);
+}
+
+void RemoteIdentityTest::reportExportRunsOnTheLowPriorityPoolAndKeepsTheHostResponsive()
+{
+    ReportHost host;
+    QVERIFY(host.open());
+    host.hold();
+    QVERIFY(host.ask(host.beginRequest()));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("reportBegin"));
+    QCOMPARE(host.response.value("state").toString(), QStringLiteral("pending"));
+    const auto transferId = host.response.value("transferId").toString();
+    QVERIFY(!QUuid(transferId).isNull());
+    QVERIFY(!host.response.contains("files") && !host.response.contains("reportId"));
+    QTRY_COMPARE_WITH_TIMEOUT(host.stagingStarted.load(), 1, 10000);
+    QVERIFY(host.workspace.reportExportRunning());
+
+    // The export is held in its staging phase: the host still answers other requests and reports pending.
+    QElapsedTimer timer;
+    timer.start();
+    QVERIFY(host.ask({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "workspaceSnapshot"}}));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("workspaceSnapshot"));
+    QVERIFY(host.ask(ReportHost::transferRequest("reportStatus", transferId)));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("reportStatus"));
+    QCOMPARE(host.response.value("state").toString(), QStringLiteral("pending"));
+    QVERIFY2(timer.elapsed() < 5000, qPrintable(QString::number(timer.elapsed())));
+
+    // The staging thread is the Workspace's single low-priority pool thread.
+    QVERIFY(host.stagingThread.load() != nullptr);
+    QVERIFY(host.stagingThread.load() != QThread::currentThread());
+    QCOMPARE(host.stagingThread.load()->priority(), QThread::LowPriority);
+
+    host.release();
+    QVERIFY(host.settle(transferId));
+    QCOMPARE(host.response.value("state").toString(), QStringLiteral("ready"));
+    QVERIFY(!QUuid(host.response.value("reportId").toString()).isNull());
+    QVERIFY(!host.response.value("folder").toString().isEmpty());
+    QCOMPARE(host.response.value("files").toArray().size(), 3);
+    QVERIFY(!host.workspace.reportExportRunning());
+}
+
+void RemoteIdentityTest::reportTransferIsPolledDownloadedAndReleased()
+{
+    ReportHost host;
+    QVERIFY(host.open());
+    QVERIFY(host.ask(host.beginRequest()));
+    const auto transferId = host.response.value("transferId").toString();
+    QVERIFY(host.settle(transferId));
+    QCOMPARE(host.response.value("state").toString(), QStringLiteral("ready"));
+    const auto files = host.response.value("files").toArray();
+    const auto folder = host.response.value("folder").toString();
+    QCOMPARE(files.size(), 3);
+    QCOMPARE(host.storedFolders(), QStringList{folder});
+
+    // The chunks of a ready transfer are unchanged, and a repeated status answers the same payload.
+    const auto first = files.first().toObject();
+    QVERIFY(host.ask({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportChunk"},
+                      {"transferId", transferId}, {"name", first.value("name")}, {"offset", 0}}));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("reportChunk"));
+    QVERIFY(!QByteArray::fromBase64(host.response.value("data").toString().toLatin1()).isEmpty());
+    QVERIFY(host.ask(ReportHost::transferRequest("reportStatus", transferId)));
+    QCOMPARE(host.response.value("files").toArray(), files);
+
+    QVERIFY(host.ask(ReportHost::transferRequest("reportEnd", transferId)));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("reportEnd"));
+    QVERIFY(host.storedFolders().isEmpty());
+    QVERIFY(host.ask(ReportHost::transferRequest("reportStatus", transferId)));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("error"));
+    QVERIFY(host.ask(ReportHost::transferRequest("reportStatus", QUuid::createUuid().toString(QUuid::WithoutBraces))));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("error"));
+    QVERIFY(host.ask({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportStatus"}}));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("error"));
+}
+
+void RemoteIdentityTest::reportFailureAndBusyAreReported()
+{
+    ReportHost host;
+    QVERIFY(host.open());
+    host.hold();
+    QVERIFY(host.ask(host.beginRequest()));
+    const auto transferId = host.response.value("transferId").toString();
+    QTRY_COMPARE_WITH_TIMEOUT(host.stagingStarted.load(), 1, 10000);
+
+    // One export at a time: a second begin is refused, a chunk of the pending transfer is not served.
+    QVERIFY(host.ask(host.beginRequest()));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("error"));
+    QVERIFY2(host.response.value("string").toString().contains("busy"),
+             qPrintable(host.response.value("string").toString()));
+    QVERIFY(host.ask({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportChunk"},
+                      {"transferId", transferId}, {"name", "manifest.json"}, {"offset", 0}}));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("error"));
+
+    // Losing the staging folder makes the staging phase fail; the error reaches the poller and nothing stays.
+    for (const auto &name : host.storedFolders())
+        QVERIFY(QDir(QDir(host.reports).filePath(name)).removeRecursively());
+    QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Cannot write report file"));
+    host.release();
+    QVERIFY(host.settle(transferId));
+    QCOMPARE(host.response.value("state").toString(), QStringLiteral("failed"));
+    QVERIFY(!host.response.value("error").toString().isEmpty());
+    QVERIFY(!host.response.contains("files"));
+    QVERIFY(host.storedFolders().isEmpty());
+    QVERIFY(host.ask(ReportHost::transferRequest("reportEnd", transferId)));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("reportEnd"));
+    QVERIFY(host.ask(ReportHost::transferRequest("reportStatus", transferId)));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("error"));
+
+    // The host accepts the next export once the failed one is over.
+    host.workspace.setExportStagingHook({});
+    QVERIFY(host.ask(host.beginRequest()));
+    QCOMPARE(host.response.value("state").toString(), QStringLiteral("pending"));
+    QVERIFY(host.settle(host.response.value("transferId").toString()));
+    QCOMPARE(host.response.value("state").toString(), QStringLiteral("ready"));
+}
+
+void RemoteIdentityTest::reportTransfersExpireWithoutLeaking()
+{
+    ReportHost host;
+    QVERIFY(host.open());
+    host.service.setReportTransferLifetime(400);
+
+    // A finished transfer nobody collects is removed with its folder once it expired.
+    QVERIFY(host.ask(host.beginRequest()));
+    QVERIFY(host.settle(host.response.value("transferId").toString()));
+    QCOMPARE(host.response.value("state").toString(), QStringLiteral("ready"));
+    QCOMPARE(host.storedFolders().size(), 1);
+    QTest::qWait(600);
+    QVERIFY(host.ask(ReportHost::transferRequest("reportStatus", QUuid::createUuid().toString(QUuid::WithoutBraces))));
+    QVERIFY(host.storedFolders().isEmpty());
+
+    // reportEnd of a pending transfer only releases the entry: the export completes on its own, stays
+    // journaled and its folder is removed because nobody is waiting for it.
+    host.hold();
+    QVERIFY(host.ask(host.beginRequest()));
+    const auto ended = host.response.value("transferId").toString();
+    QTRY_COMPARE_WITH_TIMEOUT(host.stagingStarted.load(), 1, 10000);
+    QVERIFY(host.ask(ReportHost::transferRequest("reportEnd", ended)));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("reportEnd"));
+    QVERIFY(host.ask(ReportHost::transferRequest("reportStatus", ended)));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("error"));
+    host.release();
+    QTRY_VERIFY_WITH_TIMEOUT(!host.workspace.reportExportRunning(), 20000);
+    QVERIFY(host.storedFolders().isEmpty());
+    QCOMPARE(host.journaledReports(), 2);
+
+    // A pending transfer nobody polls expires; the finished export is removed as well.
+    QVERIFY(host.ask(host.beginRequest()));
+    const auto abandoned = host.response.value("transferId").toString();
+    QTRY_COMPARE_WITH_TIMEOUT(host.stagingStarted.load(), 2, 10000);
+    QTest::qWait(600);
+    QVERIFY(host.ask(ReportHost::transferRequest("reportStatus", abandoned)));
+    QCOMPARE(host.response.value("message").toString(), QStringLiteral("error"));
+    host.release();
+    QTRY_VERIFY_WITH_TIMEOUT(!host.workspace.reportExportRunning(), 20000);
+    QVERIFY(host.storedFolders().isEmpty());
+    QCOMPARE(host.journaledReports(), 3);
+    host.workspace.setExportStagingHook({});
+    QVERIFY(host.ask(host.beginRequest()));
+    QVERIFY(host.settle(host.response.value("transferId").toString()));
+    QCOMPARE(host.response.value("state").toString(), QStringLiteral("ready"));
+}
+
+void RemoteIdentityTest::unpairedPeerCannotPollReportStatus()
+{
+    ReportHost host;
+    QVERIFY(host.open());
+    host.hold();
+    QVERIFY(host.ask(host.beginRequest()));
+    const auto transferId = host.response.value("transferId").toString();
+
+    // A peer with the right certificate pin but a wrong secret gets no answer at all.
+    remote::Network intruder;
+    intruder.setPeerCredentials(host.pairing.fingerprint, QByteArray(32, 'x'));
+    int answers = 0, refused = 0;
+    remote::Network::responseErrorCallbacks callbacks {host.context,
+        [&answers](const QByteArray &) { ++answers; }, [&refused]() { ++refused; }};
+    intruder.sendTCP(QJsonDocument(ReportHost::transferRequest("reportStatus", transferId)).toJson(QJsonDocument::Compact),
+                     QStringLiteral("127.0.0.1"), host.server.port(), callbacks);
+    QTRY_COMPARE_WITH_TIMEOUT(refused, 1, 10000);
+    QCOMPARE(answers, 0);
+    host.release();
+    QVERIFY(host.settle(transferId));
+    QCOMPARE(host.response.value("state").toString(), QStringLiteral("ready"));
+}
+
+void RemoteIdentityTest::clientPollsCancelsAndGivesUp()
+{
+    ReportHost host;
+    QVERIFY(host.open());
+    remote::Client client(nullptr);
+    client.setDiscoveryEnabled(false);
+    client.setSourceList(std::make_shared<SourceList>(nullptr, false));
+    client.connectHost("127.0.0.1", host.server.port(), host.code);
+    QTRY_COMPARE_WITH_TIMEOUT(client.connectionState(), QStringLiteral("connected"), 10000);
+    const auto output = QDir(host.state.path()).filePath("output");
+    QVERIFY(QDir().mkpath(output));
+    QSignalSpy finished(&client, &remote::Client::reportExportFinished);
+    const auto start = [&]() {
+        return client.exportReport(host.measurementId, QUrl::fromLocalFile(output), "en", false);
+    };
+
+    // The client polls while the host stages, downloads when it is ready and leaves nothing on the host.
+    host.hold();
+    auto id = start();
+    QVERIFY(!id.isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(host.stagingStarted.load(), 1, 10000);
+    QTest::qWait(700);
+    QCOMPARE(finished.size(), 0);
+    host.release();
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
+    auto result = finished.takeFirst();
+    QCOMPARE(result.at(0).toString(), id);
+    QVERIFY2(result.at(1).toMap().value("error").toString().isEmpty(), qPrintable(result.at(1).toMap().value("error").toString()));
+    QVERIFY(QFileInfo::exists(result.at(1).toMap().value("pdf").toUrl().toLocalFile()));
+    QCOMPARE(exportedreport::folders(output).size(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(host.storedFolders().isEmpty(), 10000);
+
+    // A busy host is reported to the user.
+    host.hold();
+    QVERIFY(host.ask(host.beginRequest()));
+    const auto busyTransfer = host.response.value("transferId").toString();
+    QTRY_COMPARE_WITH_TIMEOUT(host.stagingStarted.load(), 2, 10000);
+    id = start();
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 10000);
+    result = finished.takeFirst();
+    QVERIFY2(result.at(1).toMap().value("error").toString().contains("busy"),
+             qPrintable(result.at(1).toMap().value("error").toString()));
+    host.release();
+    QVERIFY(host.settle(busyTransfer));
+    QVERIFY(host.ask(ReportHost::transferRequest("reportEnd", busyTransfer)));
+    QVERIFY(host.storedFolders().isEmpty());
+
+    // Cancelling stops the client at once; the host export completes and its folder is released.
+    id = start();
+    QTRY_COMPARE_WITH_TIMEOUT(host.stagingStarted.load(), 3, 10000);
+    QVERIFY(client.cancelReportExport(id));
+    QVERIFY(!client.cancelReportExport(id));
+    QCOMPARE(finished.size(), 1);
+    result = finished.takeFirst();
+    QCOMPARE(result.at(0).toString(), id);
+    QVERIFY(!result.at(1).toMap().value("error").toString().isEmpty());
+    host.release();
+    QTRY_VERIFY_WITH_TIMEOUT(!host.workspace.reportExportRunning(), 20000);
+    QTRY_VERIFY_WITH_TIMEOUT(host.storedFolders().isEmpty(), 10000);
+    QCOMPARE(exportedreport::folders(output).size(), 1);
+
+    // The client gives up when the host does not finish within its waiting limit.
+    client.setReportWaitLimit(1000);
+    id = start();
+    QTRY_COMPARE_WITH_TIMEOUT(host.stagingStarted.load(), 4, 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 10000);
+    result = finished.takeFirst();
+    QCOMPARE(result.at(0).toString(), id);
+    QVERIFY(result.at(1).toMap().value("error").toString().contains("in time"));
+    host.release();
+    QTRY_VERIFY_WITH_TIMEOUT(!host.workspace.reportExportRunning(), 20000);
+    QTRY_VERIFY_WITH_TIMEOUT(host.storedFolders().isEmpty(), 10000);
+    client.setReportWaitLimit(10 * 60 * 1000);
+
+    // Dropping the connection ends a pending export on the client; the host removes the unclaimed folder
+    // when the transfer expires.
+    host.service.setReportTransferLifetime(500);
+    id = start();
+    QTRY_COMPARE_WITH_TIMEOUT(host.stagingStarted.load(), 5, 10000);
+    client.stop();
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 10000);
+    QVERIFY(!finished.takeFirst().at(1).toMap().value("error").toString().isEmpty());
+    host.release();
+    QTRY_VERIFY_WITH_TIMEOUT(!host.workspace.reportExportRunning(), 20000);
+    QTest::qWait(700);
+    QVERIFY(host.ask(ReportHost::transferRequest("reportStatus", QUuid::createUuid().toString(QUuid::WithoutBraces))));
+    QVERIFY(host.storedFolders().isEmpty());
+    QCOMPARE(exportedreport::folders(output).size(), 1);
+    QCOMPARE(host.journaledReports(), 5);
 }
 
 void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
@@ -2676,6 +3103,15 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
     QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
     QCOMPARE(response.value("message").toString(), QStringLiteral("reportBegin"));
     const auto eventTransfer = response.value("transferId").toString();
+    QCOMPARE(response.value("state").toString(), QStringLiteral("pending"));
+    do {
+        QTest::qWait(50);
+        send({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportStatus"},
+              {"transferId", eventTransfer}});
+        ++boundaryReplies;
+        QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
+        QVERIFY(response.value("state").toString() != "failed");
+    } while (response.value("state").toString() != "ready");
     QCOMPARE(response.value("files").toArray().size(), 3);
     for (const auto &name : {audioName, "event-audio/" + eventPointId + "/" + audioName}) {
         send({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportChunk"},
