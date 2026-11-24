@@ -55,8 +55,8 @@ Audience sound-level monitoring at the loudest audience position.
   2022-07 edition): fixed 30 minutes starting on the full and half hour,
   determined continuously; the measurement is started before the event. The
   2007 edition also treats 99 dB as not exceeded when the assessment time is
-  extended to at most 120 minutes; whether the 2022 edition keeps this rule is
-  open and the catalog does not model it.
+  extended to at most 120 minutes. The 2022 edition replaces this by a dose
+  rule (see below); the catalog models neither.
 - Secondary descriptions of the 2007 edition agree with the text: the guideline
   value applies "for every full half hour (18:00 to 18:30, 18:30 to 19:00...)" and
   counts as met when the level averaged over up to 2 hours stays at 99 dB
@@ -73,6 +73,14 @@ Audience sound-level monitoring at the loudest audience position.
   text and of LevelCheck; dBmess 2022 shows the maxima of the half-hour values
   ([source](https://www.dbmess.de/dbmess-2022.html)). The grid question for 2022
   stays open until the standard text is read.
+- 2022-07 edition, secondary sources agree: the 120-minute averaging is gone.
+  Instead, for an exposure longer than 120 minutes the level must be reduced
+  energy-equivalently or the audience must be told about additional protection
+  ([PA-Forum, 2022-06-03](https://paforum.de/forum/thread/139079-neufassung-din-15905-5-heute-erschienen/),
+  [photon](https://www.pho-ton.de/blogs/din-15905-5-laerm-veranstaltung)). The
+  criterion is the exposure of the event, not a sliding 120-minute window, so
+  the standard layouts show no sliding two-hour LAeq. The exact reduction
+  formula is not stated in these sources; not modelled until the text is read.
 - Partial intervals: neither edition read so far says how a window cut at the
   start or end of a recording is treated. The software shows such a window over
   its observed time, labelled partial, and assesses it only through the certain

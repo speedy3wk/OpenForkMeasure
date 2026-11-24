@@ -735,9 +735,7 @@ timeline is below. The History layout is one row of the profile's recorded
 values, the window rules once more at the cursor next to their recorded
 maximum, padded to at least three tiles with level meters that depend on the
 kind of the profile (audience, occupational or custom), and the timeline
-below. DIN 15905-5 additionally shows the sliding two-hour LAeq, the longer averaging
-time the guideline allows. It is a display value, not a
-rule. The profile of the measurement is shown in the page header next to its
+below. The profile of the measurement is shown in the page header next to its
 name. Chart properties open in a bottom bar as in Analysis. Their chart
 selector offers Timeline and Numeric everywhere. Local Live views also offer
 Spectrum and Spectrogram; these draw the observed or recorded input

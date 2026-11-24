@@ -3315,20 +3315,8 @@ private slots:
         QCOMPARE(grid.value("0/0/maximum").toBool(), true);
         QCOMPARE(grid.value("0/1/type").toString(), QString("Peak"));
         QCOMPARE(grid.value("1/0/type").toString(), QString("Leq"));
-        // DIN 15905-5 lets the guideline count as met over up to two hours.
-        QCOMPARE(grid.value("1/0/time").toString(), QString("120 min"));
         QCOMPARE(grid.value("1/1/type").toString(), QString("Peak"));
         QCOMPARE(grid.value("1/1/maximum").toBool(), false);
-        // History adds the two-hour maximum as a fourth tile of the same row.
-        QVariantList history;
-        QVERIFY(QMetaObject::invokeMethod(layouts.get(), "presets", Q_RETURN_ARG(QVariantList, history),
-            Q_ARG(QVariant, din->toObject().toVariantMap()), Q_ARG(bool, true), Q_ARG(workspace::WorkspaceProxy *, &proxy)));
-        const auto row = history.first().toMap().value("charts").toList().first().toMap();
-        QCOMPARE(row.value("rows").toInt(), 1);
-        QCOMPARE(row.value("columns").toInt(), 4);
-        QCOMPARE(row.value("0/3/type").toString(), QString("Leq"));
-        QCOMPARE(row.value("0/3/time").toString(), QString("120 min"));
-        QCOMPARE(row.value("0/3/maximum").toBool(), true);
     }
 
     void displayingRecordedLevels()
