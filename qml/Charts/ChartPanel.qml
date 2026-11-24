@@ -237,6 +237,7 @@ Item {
                 property bool dragged: false
                 onPressed: function(mouse) {
                     dragged = false;
+                    chartMenu.openerPressed();
                     const point = mapToItem(panel.workspace, mouse.x, mouse.y);
                     panel.workspace.beginChartDrag(panel.chartId, point.x, point.y);
                 }
@@ -255,15 +256,12 @@ Item {
                 onCanceled: panel.workspace.cancelChartDrag()
                 onClicked: {
                     if (!dragged)
-                        chartMenu.opened ? chartMenu.close() : chartMenu.open();
+                        chartMenu.toggleFromOpener();
                 }
                 ToolTip.visible: containsMouse && !pressed
                 ToolTip.text: qsTr("Click for chart actions, drag to rearrange")
             }
 
-            // The menu lives inside the button so that Design.Menu's
-            // CloseOnPressOutsideParent refers to the button: a press anywhere
-            // else in the chart closes it.
             Design.Menu {
                 id: chartMenu
                 objectName: "analysisChartMenu-" + panel.chartId

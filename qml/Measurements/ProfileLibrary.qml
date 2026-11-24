@@ -80,7 +80,8 @@ Design.Sheet {
                 visible: !!row.modelData.saved || row.modelData.id === "custom"
                 enabled: library.editable && !library.pendingRequestId
                 Accessible.name: qsTr("Actions for %1").arg(row.modelData.name)
-                onClicked: rowMenu.open()
+                onPressed: rowMenu.openerPressed()
+                onClicked: rowMenu.toggleFromOpener()
                 Design.Menu {
                     id: rowMenu
                     y: more.height

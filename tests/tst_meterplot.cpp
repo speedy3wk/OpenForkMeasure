@@ -7117,6 +7117,8 @@ private slots:
         QVERIFY(!keyboard->isVisible());
         QVERIFY(!plotPropertiesBar->findChild<QObject *>("pianoKeyboardSettings"));
         const auto clickPianoItem = [window](QQuickItem *item) {
+            // A click on a menu's opener within a few milliseconds of the menu closing counts as the press that closed it.
+            QTest::qWait(60);
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                 item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
         };
@@ -7131,6 +7133,16 @@ private slots:
                         return found;
                 return nullptr;
             };
+        clickPianoItem(chartActions);
+        QTRY_VERIFY(pianoAction->isVisible());
+        // The opener closes the menu, a press outside closes it, and neither reopens it.
+        clickPianoItem(chartActions);
+        QTRY_VERIFY(!chartMenu->property("visible").toBool());
+        clickPianoItem(chartActions);
+        QTRY_VERIFY(chartMenu->property("visible").toBool());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(window->width() - 3, window->height() - 3));
+        QTRY_VERIFY(!chartMenu->property("visible").toBool());
         clickPianoItem(chartActions);
         QTRY_VERIFY(pianoAction->isVisible());
         clickPianoItem(pianoAction);

@@ -679,7 +679,8 @@ Design.Pane {
                         text: "⋯"
                         font.pixelSize: Design.Theme.fontSizeTitle
                         Accessible.name: qsTr("Job actions")
-                        onClicked: jobMenu.open()
+                        onPressed: jobMenu.openerPressed()
+                        onClicked: jobMenu.toggleFromOpener()
                         Design.Menu {
                             id: jobMenu
                             parent: Overlay.overlay
@@ -851,7 +852,8 @@ Design.Pane {
                         font.pixelSize: Design.Theme.fontSizeTitle
                         visible: !!measurementsView.selectedMeasurement && measurementsView.page !== "overview" && measurementsView.page !== "setup"
                         Accessible.name: qsTr("Measurement actions")
-                        onClicked: measurementMenu.open()
+                        onPressed: measurementMenu.openerPressed()
+                        onClicked: measurementMenu.toggleFromOpener()
                         Design.Menu {
                             id: measurementMenu
                             parent: Overlay.overlay

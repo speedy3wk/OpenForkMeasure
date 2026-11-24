@@ -63,7 +63,8 @@ Item {
             text: "⋯"
             font.pixelSize: Design.Theme.fontSizeTitle
             Accessible.name: qsTr("Layout actions")
-            onClicked: menu.open()
+            onPressed: menu.openerPressed()
+            onClicked: menu.toggleFromOpener()
             Design.Menu {
                 id: menu
                 y: actions.height

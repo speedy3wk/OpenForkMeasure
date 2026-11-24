@@ -337,7 +337,8 @@ Item {
                         text: "⋯"
                         font.pixelSize: Design.Theme.fontSizeTitle
                         Accessible.name: qsTr("Trace actions")
-                        onClicked: traceMenu.open()
+                        onPressed: traceMenu.openerPressed()
+                        onClicked: traceMenu.toggleFromOpener()
                         Design.Menu {
                             id: traceMenu
                             objectName: "analysisTraceMenu"
