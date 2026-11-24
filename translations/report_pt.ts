@@ -104,10 +104,6 @@
         <translation>Abaixo dos limites nos dados gravados</translation>
     </message>
     <message>
-        <source>C sample peak</source>
-        <translation>Pico de amostra C</translation>
-    </message>
-    <message>
         <source>Calibration of the source; measurement chain unchanged until recording</source>
         <translation>Calibração da fonte; cadeia de medição inalterada até a gravação</translation>
     </message>
@@ -292,12 +288,32 @@
         <translation>Amostras inválidas: </translation>
     </message>
     <message>
+        <source>LA Fast maximum</source>
+        <translation>Máximo LA Fast</translation>
+    </message>
+    <message>
+        <source>LA Impulse maximum</source>
+        <translation>Máximo LA Impulse</translation>
+    </message>
+    <message>
+        <source>LA Slow maximum</source>
+        <translation>Máximo LA Slow</translation>
+    </message>
+    <message>
         <source>LC peak est. dB(C)</source>
         <translation>Pico LC est. dB(C)</translation>
     </message>
     <message>
+        <source>LC sampled peak</source>
+        <translation>Pico LC amostrado</translation>
+    </message>
+    <message>
         <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
         <translation>LCpeak é a maior magnitude de amostra com ponderação C, refinada entre amostras por interpolação parabólica; o método reproduz o tom de teste de explosão da IEC 61672-1</translation>
+    </message>
+    <message>
+        <source>LEX,8h contribution</source>
+        <translation>Contribuição para LEX,8h</translation>
     </message>
     <message>
         <source>LIMIT EXCEEDED</source>
@@ -626,6 +642,10 @@
     <message>
         <source>Start</source>
         <translation>Início</translation>
+    </message>
+    <message>
+        <source>TWA (dosimeter)</source>
+        <translation>TWA (dosímetro)</translation>
     </message>
     <message>
         <source>The 30-minute window has uncertain timing or input.</source>

@@ -14,6 +14,7 @@
 #include <QLibraryInfo>
 #include <QProcess>
 #include <QSqlError>
+#include <QRawFont>
 #include <QRegularExpression>
 #include <QSqlQuery>
 #include <QTemporaryDir>
@@ -286,6 +287,74 @@ void translationProblems(const Catalog &catalog, const QString &name, QStringLis
     }
 }
 
+// The characters of `text` that one of the four styles of the report font has no glyph for, as "U+2192 (style)".
+QStringList charactersWithoutGlyph(const QString &text)
+{
+    static const struct { const char *name; QFont::Weight weight; bool italic; } styles[]{
+        {"Regular", QFont::Normal, false}, {"Bold", QFont::Bold, false},
+        {"Italic", QFont::Normal, true}, {"Bold Italic", QFont::Bold, true}};
+    QStringList missing;
+    for (const auto &style : styles) {
+        QFont font(report::reportFontFamily());
+        font.setWeight(style.weight);
+        font.setItalic(style.italic);
+        const QRawFont raw = QRawFont::fromFont(font);
+        QSet<char32_t> seen;
+        for (const char32_t character : text.toUcs4()) {
+            // U+FFFC stands for an embedded image in the plain text of a document.
+            if (QChar::isSpace(character) || character == 0xFFFC || seen.contains(character))
+                continue;
+            seen.insert(character);
+            if (!raw.supportsCharacter(character))
+                missing << QString("U+%1 '%2' (%3)").arg(uint(character), 4, 16, QChar('0')).arg(QString::fromUcs4(&character, 1))
+                    .arg(QLatin1StringView(style.name));
+        }
+    }
+    return missing;
+}
+
+// The source and translation texts of every message of a Qt Linguist catalog.
+bool readCatalogTexts(const QString &path, QStringList &texts, QString &error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        error = "Cannot read " + path + ": " + file.errorString();
+        return false;
+    }
+    QXmlStreamReader xml(&file);
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isStartElement() && (xml.name() == u"source" || xml.name() == u"translation"))
+            texts << xml.readElementText();
+    }
+    if (xml.hasError())
+        error = path + ": " + xml.errorString();
+    return !xml.hasError();
+}
+
+// The distinct rule labels of the built-in profiles.
+QStringList builtInRuleLabels()
+{
+    QSet<QString> labels;
+    for (const auto &entry : assessment::profileCatalog()) {
+        const auto profile = entry.toObject();
+        if (profile.value("id") == "custom")
+            continue;
+        for (const auto &rule : profile.value("assessmentRules").toArray())
+            labels.insert(rule.toObject().value("label").toString());
+    }
+    auto sorted = labels.values();
+    sorted.sort();
+    return sorted;
+}
+
+// A label of symbols and units only (LAeq 30 min, LCpeak) reads the same in every language.
+bool isSymbolLabel(QString label)
+{
+    static const QRegularExpression word("\\b[a-z]{3,}\\b");
+    return !label.remove("min").contains(word);
+}
+
 void addGoldenRows()
 {
     QTest::addColumn<QString>("name");
@@ -390,7 +459,7 @@ private slots:
                 QJsonObject{{"metric", "clock30mC"}, {"observedDb", 118.4}, {"limitDb", 118}, {"unit", "dB(C)"},
                 {"status", "over-limit"}, {"assessedWindow", "observed-energy"}, {"provisional", true},
                 {"window", QJsonObject{{"currentObservedSeconds", 720.0}}}},
-                QJsonObject{{"metric", "rollingLeqADb"}, {"windowMinutes", 10}, {"label", "Max LAeq,10 min (sliding)"},
+                QJsonObject{{"metric", "rollingLeqADb"}, {"windowMinutes", 10},
                 {"observedDb", 97.0}, {"limitDb", 100}, {"unit", "dB(A)"}, {"status", "under-limit"}}}}}}}};
         const QJsonObject snapshot{{"language", language}, {"reportId", "report-test"},
             {"createdUtc", "2026-11-03T12:00:00.000Z"}, {"measurementDataAvailable", true},
@@ -598,6 +667,60 @@ private slots:
         QVERIFY2(missing.isEmpty(), qPrintable("Missing translations: " + missing.join(" | ")));
     }
 
+    // The report font has a glyph for every character of the rendered text in every language.
+    void everyRenderedCharacterHasAGlyphInTheReportFont_data()
+    {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<QString>("name");
+        for (const auto &fixture : GoldenFixtures) {
+            const QString name = QString::fromLatin1(fixture.name);
+            if (name.endsWith("-de")) {
+                for (const auto &language : report::availableLanguages())
+                    QTest::newRow(qPrintable(language + "/" + name)) << language << name;
+            } else {
+                QTest::newRow(fixture.name) << QStringLiteral("en") << name;
+            }
+        }
+    }
+
+    void everyRenderedCharacterHasAGlyphInTheReportFont()
+    {
+        QFETCH(QString, language);
+        QFETCH(QString, name);
+        QJsonObject snapshot;
+        QByteArray digest;
+        QString html, error;
+        QVERIFY2(loadGoldenSnapshot(name, snapshot, digest, error), qPrintable(error));
+        snapshot["language"] = language;
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error), qPrintable(error));
+        QTextDocument document;
+        document.setHtml(html);
+        const auto missing = charactersWithoutGlyph(document.toPlainText());
+        QVERIFY2(missing.isEmpty(), qPrintable(QString("Language %1, report %2: no glyph in %3 for %4")
+                                                   .arg(language, name, report::reportFontFamily(), missing.join(", "))));
+    }
+
+    // Every source and translation text of every report and profile catalog is drawable with the report font.
+    void everyCatalogCharacterHasAGlyphInTheReportFont()
+    {
+        const auto files = QDir(QStringLiteral(REPORT_CATALOG_DIR))
+                               .entryList({"report_*.ts", "profile_*.ts"}, QDir::Files, QDir::Name);
+        QVERIFY(files.size() >= 4);
+        QStringList problems;
+        for (const auto &file : files) {
+            QStringList texts;
+            QString error;
+            QVERIFY2(readCatalogTexts(QDir(QStringLiteral(REPORT_CATALOG_DIR)).filePath(file), texts, error),
+                     qPrintable(error));
+            for (const auto &text : std::as_const(texts)) {
+                const auto missing = charactersWithoutGlyph(text);
+                if (!missing.isEmpty())
+                    problems << QString("%1: no glyph for %2 in \"%3\"").arg(file, missing.join(", "), text.left(80));
+            }
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join("\n")));
+    }
+
     void assessmentReasonsAreTranslatedInEveryShippedLanguage()
     {
         const auto reasons = assessment::sourceTexts();
@@ -689,6 +812,94 @@ private slots:
         const report::Translator english("en");
         QCOMPARE(english.translate("profile", "Brazil - occupational / NR-15 Anexo 1"),
                  QString("Brazil - occupational / NR-15 Anexo 1"));
+    }
+
+    void builtInRuleLabelsAreTranslatedInEveryShippedLanguage()
+    {
+        const auto labels = builtInRuleLabels();
+        QVERIFY(labels.size() >= 26);
+        QCOMPARE(report::availableLanguages().size(), 8);
+        for (const auto &language : report::availableLanguages()) {
+            const report::Translator translator(language);
+            for (const auto &label : labels) {
+                const auto translated = translator.translate("profile", label.toUtf8().constData());
+                QVERIFY2(!translated.isEmpty(), qPrintable(language + ": " + label));
+                if (language != "en" && !isSymbolLabel(label))
+                    QVERIFY2(translated != label, qPrintable(language + ": " + label));
+            }
+            QVERIFY2(translator.missing().isEmpty(), qPrintable(language + ": " + translator.missing().join(" | ")));
+        }
+    }
+
+    // The results tables of a built-in profile show every rule label in the language of the report.
+    void builtInRuleLabelsRenderTranslated_data()
+    {
+        QTest::addColumn<QString>("language");
+        for (const auto &language : report::availableLanguages())
+            QTest::newRow(qPrintable(language)) << language;
+    }
+
+    void builtInRuleLabelsRenderTranslated()
+    {
+        QFETCH(QString, language);
+        QJsonObject snapshot;
+        QByteArray digest;
+        QString html, error;
+        QVERIFY2(loadGoldenSnapshot("audience-recorded-de", snapshot, digest, error), qPrintable(error));
+        QJsonArray rules;
+        for (const auto &label : builtInRuleLabels())
+            rules.append(QJsonObject{{"metric", "leqADb"}, {"label", label}, {"observedDb", 90.0}, {"limitDb", 100},
+                                     {"unit", "dB(A)"}, {"status", "under-limit"}});
+        auto measurement = snapshot.value("measurement").toObject();
+        auto assessment = measurement.value("profileAssessment").toObject();
+        auto points = assessment.value("points").toArray();
+        auto point = points.at(0).toObject();
+        point["rules"] = rules;
+        points[0] = point;
+        assessment["points"] = points;
+        measurement["profileAssessment"] = assessment;
+        snapshot["measurement"] = measurement;
+        snapshot["language"] = language;
+        QStringList missing;
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing), qPrintable(error));
+        missing.removeAll("No usable duration text");
+        QVERIFY2(missing.isEmpty(), qPrintable("Missing translations: " + missing.join(" | ")));
+        const report::Translator translator(language);
+        for (const auto &label : builtInRuleLabels())
+            QVERIFY2(html.contains("<td>" + translator.translate("profile", label.toUtf8().constData()).toHtmlEscaped()),
+                     qPrintable(language + ": " + label));
+    }
+
+    // A custom profile keeps its own labels; the label of a metric is a registered text and is translated.
+    void customProfileRuleLabelsKeepUserTextAndTranslateMetricLabels()
+    {
+        QJsonObject snapshot;
+        QByteArray digest;
+        QString html, error;
+        QVERIFY2(loadGoldenSnapshot("audience-recorded-de", snapshot, digest, error), qPrintable(error));
+        QJsonArray rules;
+        for (const auto *label : {"Eigene Regel", "LC sampled peak", "Max LAeq,15 min (sliding)", "LAeq 30 min"})
+            rules.append(QJsonObject{{"metric", "leqADb"}, {"label", label}, {"observedDb", 90.0}, {"limitDb", 100},
+                                     {"unit", "dB(A)"}, {"status", "under-limit"}});
+        auto measurement = snapshot.value("measurement").toObject();
+        auto profile = measurement.value("profile").toObject();
+        profile["id"] = "custom";
+        measurement["profile"] = profile;
+        auto assessment = measurement.value("profileAssessment").toObject();
+        auto points = assessment.value("points").toArray();
+        auto point = points.at(0).toObject();
+        point["rules"] = rules;
+        points[0] = point;
+        assessment["points"] = points;
+        measurement["profileAssessment"] = assessment;
+        snapshot["measurement"] = measurement;
+        QStringList missing;
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing), qPrintable(error));
+        missing.removeAll("No usable duration text");
+        QVERIFY2(missing.isEmpty(), qPrintable("Missing translations: " + missing.join(" | ")));
+        for (const auto *text : {"<td>Eigene Regel", "<td>LC-Spitzenwert (abgetastet)", "<td>Max LAeq,15 min (gleitend)",
+                                 "<td>LAeq 30 min"})
+            QVERIFY2(html.contains(text), text);
     }
 
     void customProfileTextIsShownAsStoredAndNotReportedMissing()
@@ -902,6 +1113,8 @@ private slots:
                     texts << profile.value(key).toString();
             for (const auto &instruction : profile.value("instructions").toArray())
                 texts << instruction.toString();
+            for (const auto &rule : profile.value("assessmentRules").toArray())
+                texts << rule.toObject().value("label").toString();
             for (const auto &text : texts)
                 QVERIFY2(committed.messages.contains("profile/" + text),
                          qPrintable(profile.value("id").toString() + ": " + text));

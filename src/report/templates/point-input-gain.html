@@ -1,7 +1,7 @@
 {{#if unchanged}}
 <p><b>{{tr "Input volume (system)"}}:</b> {{start}}{{tr ", unchanged during the recording"}}</p>
 {{else}}
-<p class="notice">{{#if sinceCalibration}}{{tr "The input volume at the start of the recording differs from the calibration: "}}{{calibration}} → {{start}}. {{/if}}{{#if changed}}{{tr "The input volume changed during the recording."}} {{/if}}{{tr "Recorded levels are not corrected for this."}}</p>
+<p class="notice">{{#if sinceCalibration}}{{tr "The input volume at the start of the recording differs from the calibration: "}}{{calibration}} -&gt; {{start}}. {{/if}}{{#if changed}}{{tr "The input volume changed during the recording."}} {{/if}}{{tr "Recorded levels are not corrected for this."}}</p>
 {{#if changes}}
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>

@@ -18,7 +18,7 @@ namespace {
 struct MetricDescriptor
 {
     const char *id;
-    const char *label;
+    const char *label; // A symbol; null when the label is the sentence `labelText`
     const char *unit;
     const char *correction;
     const char *basis;
@@ -27,25 +27,39 @@ struct MetricDescriptor
     bool recordingAvailable;
     bool observationAvailable;
     EventTriggerMetric eventTrigger = EventTriggerMetric::Unavailable;
+    Text labelText = Text::Count;
 };
 
 constexpr MetricDescriptor metricDescriptors[] = {
     {"leqADb", "LAeq", "dB(A)", "A", "recording", true, true, true, true},
     {"leqCDb", "LCeq", "dB(C)", "C", "recording", true, false, true, false},
     {"leqZDb", "LZeq", "dB(Z)", "", "recording", true, false, true, false},
-    {"sampledPeakCDb", "LC sampled peak", "dB(C)", "C", "recording-maximum", true, false, true, false, EventTriggerMetric::SampledPeakC},
-    {"fastMaximumADb", "LA Fast maximum", "dB(A)", "A", "recording-maximum", true, true, true, false},
-    {"slowMaximumADb", "LA Slow maximum", "dB(A)", "A", "recording-maximum", true, true, true, false},
-    {"impulseMaximumADb", "LA Impulse maximum", "dB(A)", "A", "recording-maximum", true, false, false, false},
+    {"sampledPeakCDb", nullptr, "dB(C)", "C", "recording-maximum", true, false, true, false, EventTriggerMetric::SampledPeakC,
+     Text::MetricSampledPeakC},
+    {"fastMaximumADb", nullptr, "dB(A)", "A", "recording-maximum", true, true, true, false, EventTriggerMetric::Unavailable,
+     Text::MetricFastMaximumA},
+    {"slowMaximumADb", nullptr, "dB(A)", "A", "recording-maximum", true, true, true, false, EventTriggerMetric::Unavailable,
+     Text::MetricSlowMaximumA},
+    {"impulseMaximumADb", nullptr, "dB(A)", "A", "recording-maximum", true, false, false, false,
+     EventTriggerMetric::Unavailable, Text::MetricImpulseMaximumA},
     {"laeDb", "LAE", "dB(A)", "A", "recording-exposure", true, false, true, false},
-    {"lex8hDb", "LEX,8h contribution", "dB(A)", "A", "recording-contribution", true, false, true, false},
+    {"lex8hDb", nullptr, "dB(A)", "A", "recording-contribution", true, false, true, false, EventTriggerMetric::Unavailable,
+     Text::MetricLex8hContribution},
     {"clock30mA", "LAeq 30 min", "dB(A)", "A", "clock-30-minute", true, true, true, false, EventTriggerMetric::ClockLeqA},
     {"clock30mC", "LCeq 30 min", "dB(C)", "C", "clock-30-minute", true, true, true, false, EventTriggerMetric::ClockLeqC},
     {"lcpeakInterpolatedEstimateDb", "LCpeak", "dB(C)", "C", "recording-maximum", true, true, true, false, EventTriggerMetric::InterpolatedPeakC},
-    {"rollingLeqADb", "Max LAeq,T (sliding)", "dB(A)", "A", "sliding", true, true, true, false, EventTriggerMetric::SlidingLeqA},
-    {"rollingLeqCDb", "Max LCeq,T (sliding)", "dB(C)", "C", "sliding", true, true, true, false, EventTriggerMetric::SlidingLeqC},
-    {"twaDb", "TWA (dosimeter)", "dB(A)", "A", "recording-dose", false, false, true, false}
+    {"rollingLeqADb", nullptr, "dB(A)", "A", "sliding", true, true, true, false, EventTriggerMetric::SlidingLeqA,
+     Text::MetricRollingLeqA},
+    {"rollingLeqCDb", nullptr, "dB(C)", "C", "sliding", true, true, true, false, EventTriggerMetric::SlidingLeqC,
+     Text::MetricRollingLeqC},
+    {"twaDb", nullptr, "dB(A)", "A", "recording-dose", false, false, true, false, EventTriggerMetric::Unavailable,
+     Text::MetricTwaDosimeter}
 };
+
+QString metricLabel(const MetricDescriptor &descriptor)
+{
+    return descriptor.labelText == Text::Count ? QString::fromLatin1(descriptor.label) : sentence(descriptor.labelText);
+}
 
 bool occupationalMetric(const QString &metric)
 {
@@ -210,8 +224,8 @@ RollingReading rollingReading(const QJsonObject &point, const QJsonObject &rule)
 
 QString rollingLabel(const QJsonObject &rule, const MetricDescriptor &descriptor)
 {
-    return QStringLiteral("Max L%1eq,%2 min (sliding)").arg(QLatin1StringView(descriptor.correction))
-        .arg(rule.value("windowMinutes").toInt());
+    return sentence(Text::RollingLeqWindow, {QString::fromLatin1(descriptor.correction),
+                                             QString::number(rule.value("windowMinutes").toInt())});
 }
 
 bool clipped(const QJsonObject &point)
@@ -772,7 +786,7 @@ QJsonArray metricCatalog()
     QJsonArray result;
     for (const auto &metric : metricDescriptors) {
         QJsonObject descriptor{
-            {"id", QLatin1StringView(metric.id)}, {"label", QLatin1StringView(metric.label)},
+            {"id", QLatin1StringView(metric.id)}, {"label", metricLabel(metric)},
             {"unit", QLatin1StringView(metric.unit)}, {"correction", QLatin1StringView(metric.correction)},
             {"basis", QLatin1StringView(metric.basis)}, {"customRule", metric.customRule},
             {"audienceRule", metric.audienceRule}, {"recordingAvailable", metric.recordingAvailable},
@@ -1036,7 +1050,7 @@ void applyAudienceDefaultFields(QJsonObject &rule, const AudiencePreview &state)
     if (!rule.contains("label"))
         rule["label"] = state.observation && state.metric == "leqADb" ? QStringLiteral("LAeq 1 min") :
             state.rolling ? rollingLabel(rule, *state.descriptor) :
-            state.descriptor ? QString::fromLatin1(state.descriptor->label) : state.metric;
+            state.descriptor ? metricLabel(*state.descriptor) : state.metric;
     if (!rule.contains("unit"))
         rule["unit"] = state.descriptor ? QString::fromLatin1(state.descriptor->unit) : QString();
     if (state.descriptor)
@@ -1126,7 +1140,7 @@ QJsonObject measurementRange(const QJsonObject &profile, const QJsonObject &loca
         const double availableDb = peak ? clipDb : clipDb - 3.0;
         if (availableDb < requiredDb)
             shortfalls.append(QJsonObject{
-                {"label", rule.contains("label") ? rule.value("label").toString() : QString::fromLatin1(descriptor->label)},
+                {"label", rule.contains("label") ? rule.value("label").toString() : metricLabel(*descriptor)},
                 {"unit", QString::fromLatin1(descriptor->unit)}, {"limitDb", rule.value("limitDb")},
                 {"requiredDb", requiredDb}, {"availableDb", availableDb}});
     }
@@ -1204,7 +1218,7 @@ QJsonObject legacyComparison(const QJsonObject &profile, const QJsonValue &rule,
     const auto *descriptor = metricDescriptor(comparison.value("metric").toString());
     if (descriptor && !comparison.contains("label"))
         comparison["label"] = rollingMetric(descriptor) && comparison.value("windowMinutes").toInt() > 0 ?
-            rollingLabel(comparison, *descriptor) : QString::fromLatin1(descriptor->label);
+            rollingLabel(comparison, *descriptor) : metricLabel(*descriptor);
     if (descriptor && !comparison.contains("unit"))
         comparison["unit"] = QString::fromLatin1(descriptor->unit);
     return comparison;

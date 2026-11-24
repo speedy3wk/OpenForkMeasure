@@ -104,6 +104,24 @@ const char *sourceText(Text text)
         return QT_TRANSLATE_NOOP("report", "Actual recorded samples only; no gap filling, shift extrapolation or point summation.");
     case Text::Lex8hScope:
         return QT_TRANSLATE_NOOP("report", "Eight-hour-normalized contribution of this recording, not established daily personal exposure.");
+    case Text::MetricSampledPeakC:
+        return QT_TRANSLATE_NOOP("report", "LC sampled peak");
+    case Text::MetricFastMaximumA:
+        return QT_TRANSLATE_NOOP("report", "LA Fast maximum");
+    case Text::MetricSlowMaximumA:
+        return QT_TRANSLATE_NOOP("report", "LA Slow maximum");
+    case Text::MetricImpulseMaximumA:
+        return QT_TRANSLATE_NOOP("report", "LA Impulse maximum");
+    case Text::MetricLex8hContribution:
+        return QT_TRANSLATE_NOOP("report", "LEX,8h contribution");
+    case Text::MetricTwaDosimeter:
+        return QT_TRANSLATE_NOOP("report", "TWA (dosimeter)");
+    case Text::MetricRollingLeqA:
+        return QT_TRANSLATE_NOOP("report", "Max LAeq,T (sliding)");
+    case Text::MetricRollingLeqC:
+        return QT_TRANSLATE_NOOP("report", "Max LCeq,T (sliding)");
+    case Text::RollingLeqWindow:
+        return QT_TRANSLATE_NOOP("report", "Max L%1eq,%2 min (sliding)");
     case Text::Count:
         break;
     }

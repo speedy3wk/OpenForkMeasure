@@ -104,10 +104,6 @@
         <translation>Sotto i limiti nei dati registrati</translation>
     </message>
     <message>
-        <source>C sample peak</source>
-        <translation>Picco di campione C</translation>
-    </message>
-    <message>
         <source>Calibration of the source; measurement chain unchanged until recording</source>
         <translation>Calibrazione della sorgente; catena di misura invariata fino alla registrazione</translation>
     </message>
@@ -292,12 +288,32 @@
         <translation>Campioni non validi: </translation>
     </message>
     <message>
+        <source>LA Fast maximum</source>
+        <translation>Massimo LA Fast</translation>
+    </message>
+    <message>
+        <source>LA Impulse maximum</source>
+        <translation>Massimo LA Impulse</translation>
+    </message>
+    <message>
+        <source>LA Slow maximum</source>
+        <translation>Massimo LA Slow</translation>
+    </message>
+    <message>
         <source>LC peak est. dB(C)</source>
         <translation>Picco LC stimato dB(C)</translation>
     </message>
     <message>
+        <source>LC sampled peak</source>
+        <translation>Picco LC campionato</translation>
+    </message>
+    <message>
         <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
         <translation>LCpeak è l&apos;ampiezza massima del campione con ponderazione C, raffinata tra i campioni mediante interpolazione parabolica; il metodo riproduce le differenze di riferimento del burst di tono della IEC 61672-1. Le finestre parziali confrontano solo i campioni osservati; non è inclusa esposizione non registrata o silenzio presunto.</translation>
+    </message>
+    <message>
+        <source>LEX,8h contribution</source>
+        <translation>Contributo a LEX,8h</translation>
     </message>
     <message>
         <source>LIMIT EXCEEDED</source>
@@ -626,6 +642,10 @@
     <message>
         <source>Start</source>
         <translation>Inizio</translation>
+    </message>
+    <message>
+        <source>TWA (dosimeter)</source>
+        <translation>TWA (dosimetro)</translation>
     </message>
     <message>
         <source>The 30-minute window has uncertain timing or input.</source>

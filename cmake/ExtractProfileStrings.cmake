@@ -1,5 +1,5 @@
 # lupdate does not read JSON. This script collects the texts of the built-in assessment profiles
-# (name, scope, basis, legalStatus and instructions of src/assessment/profiles/catalog.json) and writes
+# (name, scope, basis, legalStatus, instructions and rule labels of src/assessment/profiles/catalog.json) and writes
 # them as QT_TRANSLATE_NOOP entries of a C++ file that lupdate can read. Run with
 #   cmake -DCATALOG=<catalog.json> -DOUTPUT=<generated .cpp> -P ExtractProfileStrings.cmake
 
@@ -37,6 +37,16 @@ foreach(profile RANGE ${lastProfile})
         math(EXPR lastInstruction "${instructionCount} - 1")
         foreach(instruction RANGE ${lastInstruction})
             add_entry(${profile} instructions ${instruction})
+        endforeach()
+    endif()
+    string(JSON ruleCount ERROR_VARIABLE ignored LENGTH "${json}" ${profile} assessmentRules)
+    if(ruleCount GREATER 0)
+        math(EXPR lastRule "${ruleCount} - 1")
+        foreach(rule RANGE ${lastRule})
+            string(JSON type ERROR_VARIABLE ignored TYPE "${json}" ${profile} assessmentRules ${rule} label)
+            if("${type}" STREQUAL "STRING")
+                add_entry(${profile} assessmentRules ${rule} label)
+            endif()
         endforeach()
     endif()
 endforeach()

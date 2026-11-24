@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QRegularExpression>
 
 #include "math/calibration.h"
 #include "math/locationcorrection.h"
@@ -89,27 +90,36 @@ static QJsonObject directLocation(const QString &location)
 namespace {
 
 // The fields of an assessment result that hold English sentences.
-bool sentenceField(const QString &key)
+// A label of symbols and units only (LAeq 30 min, LCpeak) is not translated; one with a word must be registered.
+bool symbolLabel(QString label)
+{
+    static const QRegularExpression word("\\b[a-z]{3,}\\b");
+    return !label.remove("min").contains(word);
+}
+
+// The rule labels of a built-in profile are texts of the profile catalog; a custom profile gets the label of its
+// metric, which is registered when it has words.
+bool sentenceField(const QString &key, const QJsonValue &value, bool customProfile)
 {
     return key == "reason" || key == "scope" || key == "durationBasis" || key == "lex8hScope" ||
-        key == "coverageNote";
+        key == "coverageNote" || (customProfile && key == "label" && !symbolLabel(value.toString()));
 }
 
 // Appends every sentence of `value`; the embedded profile has its own texts and is skipped.
-void collectSentences(const QJsonValue &value, QSet<QString> &sentences)
+void collectSentences(const QJsonValue &value, QSet<QString> &sentences, bool customProfile)
 {
     if (value.isArray()) {
         for (const auto &entry : value.toArray())
-            collectSentences(entry, sentences);
+            collectSentences(entry, sentences, customProfile);
     } else if (value.isObject()) {
         const auto object = value.toObject();
         for (auto it = object.begin(); it != object.end(); ++it) {
             if (it.key() == "profile")
                 continue;
-            if (sentenceField(it.key()) && it.value().isString() && !it.value().toString().isEmpty())
+            if (sentenceField(it.key(), it.value(), customProfile) && it.value().isString() && !it.value().toString().isEmpty())
                 sentences.insert(it.value().toString());
             else
-                collectSentences(it.value(), sentences);
+                collectSentences(it.value(), sentences, customProfile);
         }
     }
 }
@@ -1199,8 +1209,9 @@ void TestAssessment::everyAssessmentSentenceIsRegistered()
     QSet<QString> sentences;
     const auto points = coveragePoints();
     for (const auto &definition : coverageProfiles()) {
-        collectSentences(assessment::evaluate(definition, points), sentences);
-        collectSentences(assessment::evaluate(definition, {}), sentences);
+        const bool customProfile = definition.value("id") == "custom";
+        collectSentences(assessment::evaluate(definition, points), sentences, customProfile);
+        collectSentences(assessment::evaluate(definition, {}), sentences, customProfile);
     }
     QStringList unregistered;
     QSet<QString> reached;
@@ -1214,6 +1225,10 @@ void TestAssessment::everyAssessmentSentenceIsRegistered()
     QVERIFY2(unregistered.isEmpty(), qPrintable("Not registered in assessmenttext.cpp: " + unregistered.join(" | ")));
     // Profile validation excludes an invalid comparison or limit, so only the live preview reaches this sentence.
     reached.insert(assessment::sentence(assessment::Text::LimitComparisonInvalid));
+    // The metric catalog lists these labels; every rule result carries a label of its own, so no evaluation stores them.
+    for (const auto text : {assessment::Text::MetricTwaDosimeter, assessment::Text::MetricRollingLeqA,
+                            assessment::Text::MetricRollingLeqC})
+        reached.insert(assessment::sentence(text));
     QStringList unreached;
     for (const auto &source : assessment::sourceTexts())
         if (!reached.contains(source))

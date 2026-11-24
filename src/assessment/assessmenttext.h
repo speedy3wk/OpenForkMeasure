@@ -9,7 +9,7 @@
 namespace assessment {
 
 // Every English sentence that the assessment stores in a snapshot (reasons, scopes, duration bases, notes,
-// location problems). The report translates these sentences when rendering; their source texts, with `%1`
+// location problems, labels of metrics that are words). The report translates these sentences when rendering; their source texts, with `%1`
 // placeholders for variable parts, are in sourceText() (translation context "report"). A sentence is
 // emitted only through sentence(), so a new sentence needs a new value here and a source text in the switch of
 // sourceText(), which lupdate extracts and the compiler checks for completeness. `Count` ends the list.
@@ -67,6 +67,16 @@ enum class Text {
     UnsupportedScope,
     CustomDurationBasis,
     Lex8hScope,
+    // Labels of metrics that are words rather than symbols
+    MetricSampledPeakC,
+    MetricFastMaximumA,
+    MetricSlowMaximumA,
+    MetricImpulseMaximumA,
+    MetricLex8hContribution,
+    MetricTwaDosimeter,
+    MetricRollingLeqA,
+    MetricRollingLeqC,
+    RollingLeqWindow,
     Count
 };
 

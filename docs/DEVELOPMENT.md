@@ -280,6 +280,10 @@ change structure, CSS and wording in the templates; C++ only prepares data.
   through `{{> …}}` and every included partial must exist; `tst_measurementreport`
   checks both.
 - **Font.** Reports use the bundled Roboto (`fonts/Roboto`, `fonts/fonts.qrc`).
+  Every character of a template, a catalog or the report code has a glyph in
+  Roboto; an arrow is written as ASCII (`-&gt;`). `tst_measurementreport`
+  renders every golden fixture in every shipped language and checks all
+  `report_*.ts` and `profile_*.ts` texts against the font.
   `report::reportFontFamily()` registers the font files once (`std::call_once`) and
   returns the family; the page template reads it as `{{fontFamily}}`, and the PDF
   document, header, footer and chart fonts take it from the same function. A target
@@ -396,8 +400,8 @@ language: the report language is chosen per report and stored in its snapshot.
   which the `update_translations` target passes to `lupdate` together with
   `src/report` and `src/assessment/assessmenttext.cpp`. The catalog test runs
   the same script.
-- Assessment sentences (reasons, scopes, duration bases, notes and location
-  problems) are English sentences stored in snapshots. They are registered once
+- Assessment sentences (reasons, scopes, duration bases, notes, location
+  problems and metric labels that are words) are English sentences stored in snapshots. They are registered once
   in [`assessmenttext.cpp`](../src/assessment/assessmenttext.cpp): the enum
   `assessment::Text` names every sentence and the switch in `sourceText()`
   holds its `QT_TRANSLATE_NOOP("report", …)` source text, which `lupdate`
@@ -418,15 +422,16 @@ language: the report language is chosen per report and stored in its snapshot.
   levels and doses and every kind of location documentation, and fails for a
   stored sentence that is not registered and for a registered sentence that no
   evaluation reaches (the invalid limit comparison, which only the live preview
-  reaches, is exempt). The texts of the live preview are not stored in
+  reaches, and the metric catalog labels that no rule result stores are exempt). The texts of the live preview are not stored in
   snapshots and are not registered.
 - `translations/report_<language>.ts` holds the translation of one language;
   `lrelease` compiles it into the resource `:/i18n/report_<language>.qm`.
   `report::Translator` loads that catalog without installing it, returns the
   source text for English and records source texts without a translation
   (`missing()`); the template engine translates through it.
-- **Profile texts.** The name, scope, basis, legal status and instructions of
-  the built-in profiles are the English source texts in
+- **Profile texts.** The name, scope, basis, legal status, instructions and
+  rule labels (`assessmentRules[].label`) of the built-in profiles are the
+  English source texts in
   [`catalog.json`](../src/assessment/profiles/catalog.json). Their translations are in
   `translations/profile_<language>.ts` (context `profile`, one message per
   distinct English text), compiled into `:/i18n/profile_<language>.qm`. The
@@ -435,7 +440,11 @@ language: the report language is chosen per report and stored in its snapshot.
   (`ReportContext::profileString()`). A snapshot keeps the English texts of the
   profile; text equal to a catalog source text is translated when rendering.
   The text of a custom profile (id `custom`) is user text: it is shown as
-  stored and never reported as missing. Every language has both catalogs;
+  stored and never reported as missing. The label that the assessment derives
+  from a metric when a custom rule has none is a registered assessment text
+  when it is a word (`LC sampled peak`, `Max LAeq,15 min (sliding)`;
+  `Metric…` and `RollingLeqWindow` of `assessment::Text`) and is translated;
+  symbols and units (`LAeq`, `dB(A)`, `min`) stay as they are. Every language has both catalogs;
   `availableLanguages()` lists the languages of the shipped report catalogs.
   **Change or add a profile text:** edit the English text in `catalog.json`,
   run `update_translations` and translate the new `type="unfinished"` entry in
@@ -443,7 +452,7 @@ language: the report language is chosen per report and stored in its snapshot.
   several profiles use it.
 - `lupdate` does not read JSON.
   [`cmake/ExtractProfileStrings.cmake`](../cmake/ExtractProfileStrings.cmake)
-  copies the texts of `catalog.json` into a generated C++ file of
+  copies the texts of `catalog.json` (rule labels included) into a generated C++ file of
   `QT_TRANSLATE_NOOP("profile", …)` entries (`build/profile_catalog_strings.cpp`),
   which the `update_translations` target passes to `lupdate`. The catalog test
   runs the same script.

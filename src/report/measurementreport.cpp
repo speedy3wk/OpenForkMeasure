@@ -237,27 +237,55 @@ struct ReportContext {
         return formatted == translate("report", "unavailable") ? formatted : formatted + unit;
     }
 
+    // A registered assessment text with the values it was stored with, translated.
+    QString storedText(const assessment::StoredText &stored) const
+    {
+        auto text = translator.translate("report", stored.sourceText);
+        for (const auto &argument : stored.arguments)
+            text = text.arg(argument);
+        return text;
+    }
+
+    // A registered assessment text with its values, translated.
+    QString registeredText(assessment::Text text, const QStringList &arguments = {}) const
+    {
+        auto result = translate("report", assessment::sourceText(text));
+        for (const auto &argument : arguments)
+            result = result.arg(argument);
+        return result;
+    }
+
     QString metricName(const QString &metric) const
     {
         const QHash<QString, QString> names{
             {"leqADb", "LAeq"}, {"leqCDb", "LCeq"}, {"leqZDb", "LZeq"},
             {"clock30mA", "LAeq 30 min"}, {"clock30mC", "LCeq 30 min"},
-            {"sampledPeakCDb", translate("report", "C sample peak")},
+            {"sampledPeakCDb", registeredText(assessment::Text::MetricSampledPeakC)},
             {"lcpeakInterpolatedEstimateDb", "LCpeak"},
             {"fastMaximumADb", "LAFmax"}, {"slowMaximumADb", "LASmax"},
-            {"rollingLeqADb", translate("report", "Max LAeq,T (sliding)")},
-            {"rollingLeqCDb", translate("report", "Max LCeq,T (sliding)")},
+            {"rollingLeqADb", registeredText(assessment::Text::MetricRollingLeqA)},
+            {"rollingLeqCDb", registeredText(assessment::Text::MetricRollingLeqC)},
             {"laeDb", "LAE"}, {"lex8hDb", "LEX,8h"}, {"twaDb", "TWA"}};
         return names.value(metric, metric);
     }
 
+    // The label of a rule result. The labels of a built-in profile are source texts of the profile catalog.
+    // A custom profile stores its own labels, or the registered label of the metric, which is translated.
     QString ruleName(const QJsonObject &rule) const
     {
-        const auto metric = rule.value("metric").toString();
-        if ((metric == "rollingLeqADb" || metric == "rollingLeqCDb") && rule.value("windowMinutes").toInt() > 0)
-            return translate("report", "Max L%1eq,%2 min (sliding)")
-                .arg(metric == "rollingLeqCDb" ? "C" : "A").arg(rule.value("windowMinutes").toInt());
-        return rule.value("label").toString(metricName(rule.value("metric").toString()));
+        const auto label = rule.value("label").toString();
+        if (label.isEmpty()) {
+            const auto metric = rule.value("metric").toString();
+            if ((metric == "rollingLeqADb" || metric == "rollingLeqCDb") && rule.value("windowMinutes").toInt() > 0)
+                return registeredText(assessment::Text::RollingLeqWindow,
+                                      {metric == "rollingLeqCDb" ? "C" : "A",
+                                       QString::number(rule.value("windowMinutes").toInt())});
+            return metricName(metric);
+        }
+        if (profile.value("id") != "custom")
+            return profileString(label);
+        const auto stored = assessment::parseText(label);
+        return stored ? storedText(*stored) : label;
     }
 
     // Built-in profile texts are source texts of the profile catalog; the text of a custom profile is
@@ -281,10 +309,7 @@ struct ReportContext {
         const auto stored = assessment::parseText(reason);
         if (!stored)
             return translator.translate("report", reason.toUtf8().constData());
-        auto text = translator.translate("report", stored->sourceText);
-        for (const auto &argument : stored->arguments)
-            text = text.arg(argument);
-        return text;
+        return storedText(*stored);
     }
 
     QString stamp(const QJsonValue &value) const

@@ -168,6 +168,10 @@
         <translation>EU-richtlijn geïmplementeerd door nationale wet (in Duitsland: LärmVibrationsArbSchV).</translation>
     </message>
     <message>
+        <source>Event LAeq</source>
+        <translation>Evenement-LAeq</translation>
+    </message>
+    <message>
         <source>Flemish environmental regulation, binding. A permit can allow higher levels; use the permit conditions then.</source>
         <translation>Vlaamse milieuregeling, bindend. Een vergunning kan hogere niveaus toestaan; gebruik dan de vergunningvoorwaarden.</translation>
     </message>
@@ -248,12 +252,88 @@
         <translation>Bewaar een geluidsniveauregistratie voor de autoriteit. Dit profiel gebruikt continue klok-uitgelijnde halfuurblokken.</translation>
     </message>
     <message>
+        <source>LAFmax</source>
+        <translation>LAFmax</translation>
+    </message>
+    <message>
+        <source>LAS max (NR-15 115 dB(A) ceiling)</source>
+        <translation>LAS max (NR-15, plafond 115 dB(A))</translation>
+    </message>
+    <message>
+        <source>LAS max (OSHA 115 dB(A) ceiling)</source>
+        <translation>LAS max (OSHA, plafond 115 dB(A))</translation>
+    </message>
+    <message>
+        <source>LASmax</source>
+        <translation>LASmax</translation>
+    </message>
+    <message>
+        <source>LAeq (operating time)</source>
+        <translation>LAeq (openingstijd)</translation>
+    </message>
+    <message>
+        <source>LAeq 30 min</source>
+        <translation>LAeq 30 min</translation>
+    </message>
+    <message>
         <source>LAeq here is the level over the whole recording: record exactly the operating time of the sound system while the venue is open to the public.</source>
         <translation>LAeq is hier het niveau over de hele opname: neem precies de werktijd van het geluidssysteem op terwijl de locatie voor het publiek open is.</translation>
     </message>
     <message>
+        <source>LCeq 30 min</source>
+        <translation>LCeq 30 min</translation>
+    </message>
+    <message>
+        <source>LCpeak</source>
+        <translation>LCpeak</translation>
+    </message>
+    <message>
+        <source>LCpeak (Annex V, 140 dB ceiling)</source>
+        <translation>LCpeak (bijlage V, plafond 140 dB)</translation>
+    </message>
+    <message>
+        <source>LCpeak (DS 594 art. 81, 140 dB(C) ceiling)</source>
+        <translation>LCpeak (DS 594 art. 81, plafond 140 dB(C))</translation>
+    </message>
+    <message>
+        <source>LCpeak exposure limit value (after hearing protection; attenuation unknown)</source>
+        <translation>Blootstellingsgrenswaarde LCpeak (na gehoorbescherming; demping onbekend)</translation>
+    </message>
+    <message>
+        <source>LCpeak lower action value</source>
+        <translation>Lagere actiewaarde LCpeak</translation>
+    </message>
+    <message>
+        <source>LCpeak upper action value</source>
+        <translation>Hogere actiewaarde LCpeak</translation>
+    </message>
+    <message>
+        <source>LEX,8h exposure limit value (after hearing protection; attenuation unknown)</source>
+        <translation>Blootstellingsgrenswaarde LEX,8h (na gehoorbescherming; demping onbekend)</translation>
+    </message>
+    <message>
         <source>LEX,8h is the recorded contribution normalized to eight hours; unrecorded time is assumed to contribute nothing.</source>
         <translation>LEX,8h is de opgenomen bijdrage genormaliseerd op acht uur; niet-opgenomen tijd wordt verondersteld niets bij te dragen.</translation>
+    </message>
+    <message>
+        <source>LEX,8h lower action value</source>
+        <translation>Lagere actiewaarde LEX,8h</translation>
+    </message>
+    <message>
+        <source>LEX,8h upper action value</source>
+        <translation>Hogere actiewaarde LEX,8h</translation>
+    </message>
+    <message>
+        <source>Max LAeq,15 min (sliding)</source>
+        <translation>Max LAeq,15 min (glijdend)</translation>
+    </message>
+    <message>
+        <source>Max LAeq,60 min (sliding)</source>
+        <translation>Max LAeq,60 min (glijdend)</translation>
+    </message>
+    <message>
+        <source>Max LCeq,15 min (sliding)</source>
+        <translation>Max LCeq,15 min (glijdend)</translation>
     </message>
     <message>
         <source>Measure 1.5-3 m above the floor, at least 0.5 m from ceiling and walls, at the mixing desk when it stands among the audience between the main loudspeakers, otherwise between the audience and centred between the main loudspeakers (annex).</source>
@@ -378,6 +458,30 @@
     <message>
         <source>Switzerland - audience, under 16 / V-NISSG (SR 814.711)</source>
         <translation>Zwitserland - publiek, onder 16 / V-NISSG (SR 814.711)</translation>
+    </message>
+    <message>
+        <source>TWA (Annex V, 85 dBA / 8 h)</source>
+        <translation>TWA (bijlage V, 85 dBA / 8 h)</translation>
+    </message>
+    <message>
+        <source>TWA (DS 594, 85 dB(A) / 8 h)</source>
+        <translation>TWA (DS 594, 85 dB(A) / 8 h)</translation>
+    </message>
+    <message>
+        <source>TWA (NIOSH REL)</source>
+        <translation>TWA (NIOSH REL)</translation>
+    </message>
+    <message>
+        <source>TWA (NR-15, 85 dB(A) / 8 h)</source>
+        <translation>TWA (NR-15, 85 dB(A) / 8 h)</translation>
+    </message>
+    <message>
+        <source>TWA (OSHA PEL)</source>
+        <translation>TWA (OSHA PEL)</translation>
+    </message>
+    <message>
+        <source>TWA (OSHA action level)</source>
+        <translation>TWA (OSHA-actiewaarde)</translation>
     </message>
     <message>
         <source>Technical standard; not an automatic event approval or equipment certification.</source>

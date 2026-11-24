@@ -72,9 +72,11 @@ Covered behavior:
   covering complete, clipped, invalid, missing, partial and unavailable
   evidence, every window state, missing levels and doses and every kind of
   location documentation; each `reason`, `scope`, `durationBasis`, `lex8hScope`
-  and `coverageNote` of the results is a registered sentence
-  (`assessment::parseText()`), each registered sentence is reached (the invalid
-  limit comparison, which only the live preview reaches, is exempt), and
+  and `coverageNote` of the results, and each rule label with words of a custom
+  profile, is a registered sentence (`assessment::parseText()`), each
+  registered sentence is reached (the invalid limit comparison, which only the
+  live preview reaches, and the metric catalog labels that no rule result
+  stores are exempt), and
   `assessment::sentence()` and `parseText()` round-trip with placeholder values
 - Measurement report golden files (`tst_measurementreport`): eight synthetic
   snapshots in `tests/data/report/<name>.snapshot.json` (audience and
@@ -118,7 +120,20 @@ Covered behavior:
   text has a German translation without lupdate as well, the text of a custom
   profile is shown as stored and not reported missing, a built-in profile text
   outside the catalog is reported, every language has a profile catalog, and
-  `catalogDigest()` equals the SHA-256 of the compiled catalogs. The test
+  `catalogDigest()` equals the SHA-256 of the compiled catalogs. The rule
+  labels of the built-in profiles (`assessmentRules[].label` of `catalog.json`)
+  are messages of `profile_<language>.ts`: every label is translated in every
+  shipped language (a label with words differs from its English text) and the
+  results table of a report shows it translated without a missing
+  translation; a custom profile shows its own labels as stored and translates
+  the registered label of a metric. The font test
+  `everyRenderedCharacterHasAGlyphInTheReportFont` renders every golden fixture
+  in every shipped language (the German fixtures in all languages, the others
+  in their own language) and checks that each non-whitespace character of the
+  plain text has a glyph in all four styles of the report font, and
+  `everyCatalogCharacterHasAGlyphInTheReportFont` checks the source and
+  translation texts of every `translations/report_*.ts` and `profile_*.ts`;
+  a failure names the character and the language or file. The test
   executables embed the compiled catalogs like the application;
   `tst_measurementreport` adds the profile texts of its fixtures
   (`tests/data/report/profile_fixture_de.ts`) to its profile catalog

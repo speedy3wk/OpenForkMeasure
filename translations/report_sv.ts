@@ -104,10 +104,6 @@
         <translation>Under gränsvärden i inspelad data</translation>
     </message>
     <message>
-        <source>C sample peak</source>
-        <translation>C-vägt toppvärde</translation>
-    </message>
-    <message>
         <source>Calibration of the source; measurement chain unchanged until recording</source>
         <translation>Kalibrering av källan; mätkedja oförändrad fram till inspelning</translation>
     </message>
@@ -292,12 +288,32 @@
         <translation>Ogiltiga sampel: </translation>
     </message>
     <message>
+        <source>LA Fast maximum</source>
+        <translation>LA Fast-maximum</translation>
+    </message>
+    <message>
+        <source>LA Impulse maximum</source>
+        <translation>LA Impulse-maximum</translation>
+    </message>
+    <message>
+        <source>LA Slow maximum</source>
+        <translation>LA Slow-maximum</translation>
+    </message>
+    <message>
         <source>LC peak est. dB(C)</source>
         <translation>LC peak est. dB(C)</translation>
     </message>
     <message>
+        <source>LC sampled peak</source>
+        <translation>LC-toppvärde (samplat)</translation>
+    </message>
+    <message>
         <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
         <translation>LCpeak är det största C-vägda sampelvärdet, förfinat mellan sampel genom parabolisk interpolering; metoden återger referensskillnaderna för tonburst enligt IEC 61672-1. Partiella fönster jämför endast observerade sampel; ingen oinspelad exponering eller antagen tystnad inkluderas.</translation>
+    </message>
+    <message>
+        <source>LEX,8h contribution</source>
+        <translation>Bidrag till LEX,8h</translation>
     </message>
     <message>
         <source>LIMIT EXCEEDED</source>
@@ -626,6 +642,10 @@
     <message>
         <source>Start</source>
         <translation>Start</translation>
+    </message>
+    <message>
+        <source>TWA (dosimeter)</source>
+        <translation>TWA (bullerdosimeter)</translation>
     </message>
     <message>
         <source>The 30-minute window has uncertain timing or input.</source>

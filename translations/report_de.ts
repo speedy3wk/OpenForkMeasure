@@ -104,10 +104,6 @@
         <translation>Grenzwerte in den aufgezeichneten Daten unterschritten</translation>
     </message>
     <message>
-        <source>C sample peak</source>
-        <translation>C-Sample-Peak</translation>
-    </message>
-    <message>
         <source>Calibration of the source; measurement chain unchanged until recording</source>
         <translation>Kalibrierung der Quelle; Messkette bis zur Aufzeichnung unverändert</translation>
     </message>
@@ -292,12 +288,32 @@
         <translation>Ungültige Samples: </translation>
     </message>
     <message>
+        <source>LA Fast maximum</source>
+        <translation>LA Fast-Maximum</translation>
+    </message>
+    <message>
+        <source>LA Impulse maximum</source>
+        <translation>LA Impulse-Maximum</translation>
+    </message>
+    <message>
+        <source>LA Slow maximum</source>
+        <translation>LA Slow-Maximum</translation>
+    </message>
+    <message>
         <source>LC peak est. dB(C)</source>
         <translation>LC-Peak geschätzt dB(C)</translation>
     </message>
     <message>
+        <source>LC sampled peak</source>
+        <translation>LC-Spitzenwert (abgetastet)</translation>
+    </message>
+    <message>
         <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
         <translation>LCpeak ist der größte C-bewertete Abtastbetrag, zwischen den Abtastwerten per Parabelinterpolation verfeinert; das Verfahren gibt die Referenzdifferenzen der Tonbursts nach IEC 61672-1 wieder. Teilintervalle vergleichen nur beobachtete Samples; unbeobachtete Exposition oder angenommene Stille gehen nicht ein.</translation>
+    </message>
+    <message>
+        <source>LEX,8h contribution</source>
+        <translation>Beitrag zu LEX,8h</translation>
     </message>
     <message>
         <source>LIMIT EXCEEDED</source>
@@ -626,6 +642,10 @@
     <message>
         <source>Start</source>
         <translation>Beginn</translation>
+    </message>
+    <message>
+        <source>TWA (dosimeter)</source>
+        <translation>TWA (Dosimeter)</translation>
     </message>
     <message>
         <source>The 30-minute window has uncertain timing or input.</source>

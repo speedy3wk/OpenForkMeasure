@@ -104,10 +104,6 @@
         <translation>En dessous des limites dans les données enregistrées</translation>
     </message>
     <message>
-        <source>C sample peak</source>
-        <translation>Pic d&apos;échantillon C</translation>
-    </message>
-    <message>
         <source>Calibration of the source; measurement chain unchanged until recording</source>
         <translation>Calibrage de la source ; chaîne de mesure inchangée jusqu&apos;à l&apos;enregistrement</translation>
     </message>
@@ -292,12 +288,32 @@
         <translation>Échantillons invalides : </translation>
     </message>
     <message>
+        <source>LA Fast maximum</source>
+        <translation>Maximum LA Rapide</translation>
+    </message>
+    <message>
+        <source>LA Impulse maximum</source>
+        <translation>Maximum LA Impulsion</translation>
+    </message>
+    <message>
+        <source>LA Slow maximum</source>
+        <translation>Maximum LA Lent</translation>
+    </message>
+    <message>
         <source>LC peak est. dB(C)</source>
         <translation>LC pic est. dB(C)</translation>
     </message>
     <message>
+        <source>LC sampled peak</source>
+        <translation>Pic LC échantillonné</translation>
+    </message>
+    <message>
         <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
         <translation>LCpeak est la plus grande magnitude d&apos;échantillon pondérée C, affinée entre échantillons par interpolation parabolique ; la méthode reproduit les différences de référence tonal IEC 61672-1. Les fenêtres partielles comparent seulement les échantillons observés ; aucune exposition non enregistrée ou silence supposé n&apos;est inclus.</translation>
+    </message>
+    <message>
+        <source>LEX,8h contribution</source>
+        <translation>Contribution à LEX,8h</translation>
     </message>
     <message>
         <source>LIMIT EXCEEDED</source>
@@ -626,6 +642,10 @@
     <message>
         <source>Start</source>
         <translation>Début</translation>
+    </message>
+    <message>
+        <source>TWA (dosimeter)</source>
+        <translation>TWA (dosimètre)</translation>
     </message>
     <message>
         <source>The 30-minute window has uncertain timing or input.</source>
