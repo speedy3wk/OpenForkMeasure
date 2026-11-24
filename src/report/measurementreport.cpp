@@ -246,7 +246,6 @@ struct ReportContext {
           profile(measurement.value("profile").toObject()),
           assessment(measurement.value("profileAssessment").toObject()),
           evidence(measurement.value("recordingEvidence").toObject()),
-          translation(profile.value("translations").toObject().value(language).toObject()),
           recorded(snapshotObject.value("measurementDataAvailable").toBool()),
           audience(profile.value("kind") == "audience")
     {
@@ -295,10 +294,18 @@ struct ReportContext {
         return rule.value("label").toString(metricName(rule.value("metric").toString()));
     }
 
-    QJsonValue profileText(const char *key) const
+    // Built-in profile texts are source texts of the profile catalog; the text of a custom profile is
+    // user text and is shown as stored.
+    QString profileString(const QString &text) const
     {
-        return translation.contains(QLatin1StringView(key)) ? translation.value(QLatin1StringView(key)) :
-                                                               profile.value(QLatin1StringView(key));
+        if (text.isEmpty() || profile.value("id") == "custom")
+            return text;
+        return translator.translate("profile", text.toUtf8().constData());
+    }
+
+    QString profileText(const char *key) const
+    {
+        return profileString(profile.value(QLatin1StringView(key)).toString());
     }
 
     QString reasonText(const QString &reason) const
@@ -331,7 +338,6 @@ struct ReportContext {
     const QJsonObject profile;
     const QJsonObject assessment;
     const QJsonObject evidence;
-    const QJsonObject translation;
     const bool recorded;
     const bool audience;
 };
@@ -365,7 +371,7 @@ Model metadataModel(const ReportContext &ctx)
     return {{"job", ctx.snapshot.value("job").toObject().value("name").toString()},
             {"name", ctx.measurement.value("name").toString()},
             {"operator", ctx.measurement.value("operatorName").toString()},
-            {"profile", ctx.profileText("name").toString()},
+            {"profile", ctx.profileText("name")},
             {"revision", ctx.number(ctx.profile.value("revision"), 0)},
             {"start", ctx.recorded ? ctx.stamp(ctx.evidence.value("startedUtc")) : QString()},
             {"end", ctx.recorded ? ctx.stamp(ctx.evidence.value("endedUtc")) : QString()},
@@ -702,13 +708,13 @@ Model profileModel(const ReportContext &ctx)
     const bool assessed = occupational && ctx.recorded;
     QStringList instructions;
     if (legal)
-        for (const auto &instruction : ctx.profileText("instructions").toArray())
-            instructions.append(instruction.toString());
-    return {{"scope", ctx.profileText("scope").toString()},
-            {"basis", ctx.profileText("basis").toString()},
+        for (const auto &instruction : profile.value("instructions").toArray())
+            instructions.append(ctx.profileString(instruction.toString()));
+    return {{"scope", ctx.profileText("scope")},
+            {"basis", ctx.profileText("basis")},
             {"source", profile.value("source").toString()},
             {"legal", legal},
-            {"legalStatus", legal ? ctx.profileText("legalStatus").toString() : QString()},
+            {"legalStatus", legal ? ctx.profileText("legalStatus") : QString()},
             {"instructions", instructions},
             {"assessment", assessed},
             {"assessmentScope", assessed ? ctx.reasonText(ctx.assessment.value("scope").toString()) : QString()},

@@ -14,10 +14,8 @@
     "profile": {
       "kind": "occupational", "name": "Occupational fixture", "revision": 1,
       "source": "Fixture regulation", "basis": "Fixture basis", "scope": "Occupational scope",
-      "legalStatus": "Fixture legal status",
-      "translations": {"de": {"name": "Arbeitsschutzprofil", "basis": "Grundlage", "scope": "Geltungsbereich Arbeitsschutz",
-                              "legalStatus": "Arbeitsbereichspegel, keine personenbezogene Expositionsmessung.",
-                              "instructions": ["Verwendeten Gehörschutz dokumentieren."]}}
+      "legalStatus": "Area noise level, not a personal exposure measurement.",
+      "instructions": ["Document the hearing protection used."]
     },
     "points": [{"id": "point-1", "snapshot": {"name": "Presse 1", "chain": {
       "microphone": "Mikrofon", "interface": "Interface", "calibrator": "Kalibrator"}}}],

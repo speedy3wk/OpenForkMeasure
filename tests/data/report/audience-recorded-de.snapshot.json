@@ -15,8 +15,6 @@
       "kind": "audience", "name": "Audience fixture", "revision": 2,
       "source": "Fixture source", "basis": "Fixture basis", "scope": "Audience scope",
       "legalStatus": "Fixture legal status",
-      "translations": {"de": {"name": "Publikumsprofil", "basis": "Grundlage", "scope": "Geltungsbereich Publikum",
-                              "legalStatus": "Rechtsstatus Fixture", "instructions": ["Erste Anweisung"]}},
       "instructions": ["First instruction"]
     },
     "points": [{

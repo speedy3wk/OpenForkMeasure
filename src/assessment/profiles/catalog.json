@@ -35,21 +35,7 @@
                 "comparison": "less-or-equal",
                 "correction": "C"
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Österreich – Wien / Wiener Veranstaltungsgesetz",
-                "scope": "Publikumspegel in Wien: A- und C-bewertete energieäquivalente Pegel in Halbstundenintervallen.",
-                "basis": "Wiener Veranstaltungsgesetz 2020, § 23; konsolidierte Fassung abgerufen am 03.11.2026.",
-                "legalStatus": "Wiener Landesrecht; kein österreichweiter Grenzwert. Einzelne Bescheidauflagen können niedrigere Grenzwerte vorschreiben.",
-                "instructions": [
-                    "Den Publikumsbereich überwachen; Mikrofonort und bei Bedarf unabhängige A-/C-Transferkorrekturen dokumentieren.",
-                    "Über 93 dB(A) oder 111 dB(C) vor der Veranstaltung kostenlos geeigneten Gehörschutz mit mindestens 15 dB Dämpfung bereitstellen; Besucher vor und während der Veranstaltung warnen.",
-                    "Bei Veranstaltungen überwiegend für Kinder unter 12 Jahren kann die Behörde niedrigere Grenzwerte vorschreiben; die tatsächlichen Bescheidauflagen verwenden.",
-                    "Ein Pegelprotokoll für die Behörde führen. Dieses Profil verwendet durchgehende, uhrzeitgebundene Halbstundenblöcke."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "be-flanders-vlarem-5-32-2-2bis",
@@ -79,19 +65,7 @@
                 "correction": "A",
                 "windowMinutes": 60
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Belgien (Flandern) – Publikum / VLAREM II Art. 5.32.2.2bis",
-                "scope": "Publikumspegel klassifizierter Betriebe: LAeq über 60 Minuten.",
-                "basis": "VLAREM II (Erlass der Flämischen Regierung vom 01.06.1995), Art. 5.32.2.2bis, Fassung vom 01.10.2019, abgerufen am 21.11.2026: Musikaktivitäten bis 95 dB(A) LAeq,15min sind frei; darüber sind bis 100 dB(A) LAeq,60min mit Auflagen erlaubt; über 100 dB(A) LAeq,60min ist verboten.",
-                "legalStatus": "Flämische Umweltverordnung, verbindlich. Der Warnpegel markiert die 95 dB(A), ab denen die zusätzlichen Auflagen gelten; die Abkürzungswerte von 102 dB(A) des Artikels werden nicht bewertet.",
-                "instructions": [
-                    "1,5–3 m über dem Boden messen, mindestens 0,5 m von Decke und Wänden entfernt, am Mischpult, wenn es im Publikum zwischen den Hauptlautsprechern steht, sonst zwischen Publikum und mittig zu den Hauptlautsprechern (Anlage).",
-                    "Die Anlage verlangt Messgeräte der Klasse 2 nach NBN EN 60651. Kostenloser Gehörschutz, ein Beschallungsplan und die Aufbewahrung der Aufzeichnungen sind gesonderte Pflichten."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "be-flanders-vlarem-6-7-3",
@@ -120,19 +94,7 @@
                 "correction": "A",
                 "windowMinutes": 15
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Belgien (Flandern) – Publikum, nicht klassifizierte Veranstaltungen / VLAREM II Art. 6.7.3",
-                "scope": "Publikumspegel von Veranstaltungen, die keine klassifizierten Betriebe sind (Zelte, Freiluft): LAeq über 15 Minuten.",
-                "basis": "VLAREM II (Erlass der Flämischen Regierung vom 01.06.1995), Art. 6.7.3 § 1, Fassung vom 04.10.2014, abgerufen am 21.11.2026: Musik bei solchen Veranstaltungen darf 85 dB(A) LAeq,15min nicht überschreiten; mehr braucht eine Genehmigung des Gemeindekollegiums.",
-                "legalStatus": "Flämische Umweltverordnung, verbindlich. Eine Genehmigung kann höhere Pegel erlauben; dann die Genehmigungsauflagen verwenden.",
-                "instructions": [
-                    "1,5–3 m über dem Boden messen, mindestens 0,5 m von Decke und Wänden entfernt, am Mischpult, wenn es im Publikum zwischen den Hauptlautsprechern steht, sonst zwischen Publikum und mittig zu den Hauptlautsprechern (Anlage).",
-                    "Die Anlage verlangt Messgeräte der Klasse 2 nach NBN EN 60651. Kostenloser Gehörschutz, ein Beschallungsplan und die Aufbewahrung der Aufzeichnungen sind gesonderte Pflichten."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "fr-csp-r1336-1",
@@ -173,20 +135,7 @@
                 "correction": "C",
                 "windowMinutes": 15
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Frankreich – Publikum / Code de la santé publique R.1336-1 (Décret 2017-1244)",
-                "scope": "Publikumspegel: gleitender 15-Minuten-LAeq und -LCeq.",
-                "basis": "Code de la santé publique R.1336-1 II 1° (Décret 2017-1244 vom 07.08.2017, in Kraft seit 10.08.2017), abgerufen am 21.11.2026 aus dem DILA-Open-Data-Abzug von Légifrance: 102 dB(A) und 118 dB(C) als äquivalente Pegel über 15 Minuten.",
-                "legalStatus": "Französische Gesundheitsverordnung, verbindlich für verstärkte Musik an öffentlich zugänglichen Orten.",
-                "instructions": [
-                    "Die Grenzwerte gelten zu keinem Zeitpunkt und an keinem öffentlich zugänglichen Ort; bei maximaler Leistung der Beschallung messen, nicht näher als 50 cm an den Lautsprechern (Arrêté vom 17. April 2023, Art. 1).",
-                    "Die Pegel sind gleitende äquivalente 15-Minuten-Pegel. Aufzeichnung von LAeq und LCeq im Sekundentakt, laufende Anzeige, Information, kostenloser Gehörschutz und Ruhezonen sind gesonderte Pflichten, die von Kapazität und Nutzungshäufigkeit abhängen.",
-                    "Nicht bewertet: Nachbarschaftslärm (R. 571-27)."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "fr-csp-r1336-1-children",
@@ -227,20 +176,7 @@
                 "correction": "C",
                 "windowMinutes": 15
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Frankreich – Publikum, Kinder bis 6 Jahre / Code de la santé publique R.1336-1 (Décret 2017-1244)",
-                "scope": "Publikumspegel bei Veranstaltungen für Kinder bis zum Alter von sechs Jahren: gleitender 15-Minuten-LAeq und -LCeq.",
-                "basis": "Code de la santé publique R.1336-1 II 1° (Décret 2017-1244 vom 07.08.2017, in Kraft seit 10.08.2017), abgerufen am 21.11.2026 aus dem DILA-Open-Data-Abzug von Légifrance: für Aktivitäten, die speziell für Kinder bis sechs Jahre bestimmt sind, 94 dB(A) und 104 dB(C) über 15 Minuten.",
-                "legalStatus": "Französische Gesundheitsverordnung, verbindlich für verstärkte Musik an öffentlich zugänglichen Orten.",
-                "instructions": [
-                    "Die Grenzwerte gelten zu keinem Zeitpunkt und an keinem öffentlich zugänglichen Ort; bei maximaler Leistung der Beschallung messen, nicht näher als 50 cm an den Lautsprechern (Arrêté vom 17. April 2023, Art. 1).",
-                    "Die Pegel sind gleitende äquivalente 15-Minuten-Pegel. Aufzeichnung von LAeq und LCeq im Sekundentakt, laufende Anzeige, Information, kostenloser Gehörschutz und Ruhezonen sind gesonderte Pflichten, die von Kapazität und Nutzungshäufigkeit abhängen.",
-                    "Nicht bewertet: Nachbarschaftslärm (R. 571-27)."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "din15905-5-2022",
@@ -281,21 +217,7 @@
                 "comparison": "less-or-equal",
                 "correction": "C"
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Deutschland – Publikum / DIN 15905-5:2022-07",
-                "scope": "Pegelüberwachung im Publikumsbereich: uhrzeitgebundener 30-Minuten-LAeq und C-bewerteter Spitzenpegel.",
-                "basis": "DIN 15905-5:2022-07; praktisches Messverfahren nach dem LevelCheck-Handbuch 2026.",
-                "legalStatus": "Technische Norm; keine automatische Veranstaltungsgenehmigung oder Gerätezertifizierung.",
-                "instructions": [
-                    "An den lautesten Publikumsorten für A und C messen oder getrennte Transferkorrekturen vom Messort dokumentieren.",
-                    "Eine geeignete, kalibrierte Messkette verwenden. Bei mobilem Einsatz Kalibrator-Funktionsprüfungen vor und nach der Messung dokumentieren.",
-                    "Das Publikum informieren, wenn Pegel über 85 dB(A) zu erwarten sind; über 95 dB(A) Gehörschutz empfehlen.",
-                    "Der Bezugswert von 99 dB(A) setzt eine typische Exposition von etwa zwei Stunden voraus; längere Veranstaltungen gesondert betrachten."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "who-safe-listening-2022",
@@ -335,21 +257,7 @@
                 "comparison": "less-or-equal",
                 "correction": "C"
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "International – Publikum / WHO Global Standard for Safe Listening Venues and Events (2022)",
-                "scope": "Publikumspegel: gleitender 15-Minuten-LAeq und die LCpeak-Empfehlung.",
-                "basis": "WHO Global Standard for Safe Listening Venues and Events (2022), F1.1.2/F1.1.5 und F1.3.2, abgerufen am 21.11.2026: 100 dB LAeq,15min als gleitender 15-Minuten-Mittelwert, der bei anwesendem Publikum nie überschritten werden soll; LCpeak 140 dB.",
-                "legalStatus": "Internationale Empfehlung der Weltgesundheitsorganisation; weder Gesetz noch Veranstaltungsgenehmigung.",
-                "instructions": [
-                    "An der lautesten Publikumsposition messen oder getrennte Transferkorrekturen vom Messort dokumentieren. Anhang 5 des Standards nennt die lauteste Publikumsposition oder die Mitte des Kernpublikumsbereichs.",
-                    "Bewertet wird jedes 15-Minuten-Fenster der Aufnahme, nicht nur uhrzeitgebundene Blöcke. Die Aufnahme muss die gesamte Zeit mit anwesendem Publikum abdecken.",
-                    "Der Standard enthält weder einen LCeq- noch einen LAFmax-Grenzwert; die Empfehlung von 140 dB LCpeak ist ein Systemauslegungsziel, das mit einem Limiter umgesetzt wird.",
-                    "Pflichten zu Gehörschutz, Information und Aufzeichnung werden gesondert dokumentiert und nicht bewertet."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "who-safe-listening-2022-children",
@@ -388,20 +296,7 @@
                 "comparison": "less-or-equal",
                 "correction": "C"
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "International – Publikum, Kinder / WHO Global Standard for Safe Listening Venues and Events (2022)",
-                "scope": "Publikumspegel bei Veranstaltungen für Kinder: gleitender 15-Minuten-LAeq und LCpeak.",
-                "basis": "WHO Global Standard for Safe Listening Venues and Events (2022), F1.5.3, abgerufen am 21.11.2026: für Kinder soll der Pegel mindestens auf 94 dB LAeq,15min gesenkt werden; Spitzen sollen unter 120 dB LCpeak bleiben.",
-                "legalStatus": "Internationale Empfehlung der Weltgesundheitsorganisation; weder Gesetz noch Veranstaltungsgenehmigung.",
-                "instructions": [
-                    "An der lautesten Publikumsposition messen oder getrennte Transferkorrekturen vom Messort dokumentieren.",
-                    "Der Standard empfiehlt für kleine Kinder 90 dB LAeq,15min oder weniger; dieses Profil prüft den Wert von 94 dB.",
-                    "Pflichten zu Gehörschutz, Information und Aufzeichnung werden gesondert dokumentiert und nicht bewertet."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "it-dpcm-215-1999",
@@ -439,20 +334,7 @@
                 "comparison": "less-or-equal",
                 "correction": "A"
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Italien – Publikum, ortsfeste Betriebe / DPCM 16. April 1999 Nr. 215",
-                "scope": "Publikumspegel von Diskotheken und öffentlichen Unterhaltungsbetrieben: LAeq über die Betriebszeit und der A-bewertete Slow-Maximalpegel.",
-                "basis": "DPCM 16 aprile 1999 n. 215, Art. 2 und Anlage A, in Kraft seit 17.07.1999, abgerufen am 21.11.2026: 95 dB(A) LAeq über die Betriebszeit der Beschallungsanlage bei öffentlich zugänglichem Betrieb und 102 dB(A) LASmax.",
-                "legalStatus": "Italienische nationale Verordnung, verbindlich für ortsfeste Betriebe; Art. 1 Abs. 2 schließt zeitlich begrenzte und mobile Veranstaltungen aus.",
-                "instructions": [
-                    "LASmax mindestens 3 Minuten an der lautesten Position des Publikumsbereichs in 1,6 m Höhe über dem Boden messen; LAeq-Werte werden an mehreren gleichmäßig im Publikumsbereich verteilten Positionen genommen (Anlage A, Geräte der Klasse 1).",
-                    "LAeq ist hier der Pegel über die gesamte Aufnahme: genau die Betriebszeit der Beschallungsanlage bei öffentlich zugänglichem Betrieb aufzeichnen.",
-                    "Verplombte Limiter in Betrieben sind eine gesonderte Pflicht."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "nl-convenant-2023",
@@ -482,20 +364,7 @@
                 "correction": "A",
                 "windowMinutes": 15
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Niederlande – Publikum / Convenant Preventie Gehoorschade (2023)",
-                "scope": "Publikumspegel: LAeq über 15 Minuten.",
-                "basis": "Convenant Preventie Gehoorschade Versterkte Muziek (viertes Convenant, unterzeichnet am 06.12.2023), zitiert im RIVM-Bericht 2025-0107, Abschnitt 4.1, abgerufen am 21.11.2026: Die Mitglieder begrenzen den Pegel auf 103 dB(A) Leq über 15 Minuten. Der Text des Convenants selbst lag nicht vor.",
-                "legalStatus": "Freiwillige Vereinbarung der Musikbranche mit der Regierung, kein Gesetz; Gemeinden können sie zum Teil einer Genehmigung machen. Werte aus einem Regierungsbericht zitiert, nicht aus dem Convenant-Text.",
-                "instructions": [
-                    "Die Messposition steht im zitierten Text nicht; die lauteste Publikumsposition verwenden.",
-                    "Altersgrenzen des Convenants, die dieses Profil nicht prüft: 91 dB(A) bis 13 Jahre, 96 dB(A) für 14 und 15, 100 dB(A) für 16 und 17 (jeweils LAeq über 15 Minuten).",
-                    "Messungen sollen repräsentativ sein; Limiter oder gleichwertiger Nachweis und die Registrierung bei einer unabhängigen Stelle sind gesonderte Pflichten."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "se-fohmfs-2014-15",
@@ -534,20 +403,7 @@
                 "comparison": "less-or-equal",
                 "correction": "A"
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Schweden – Publikum, ohne Kinder unter 13 Jahren / FoHMFS 2014:15",
-                "scope": "Publikumspegel in Betrieben ohne Zutritt für Kinder unter 13 Jahren: gleitender 15-Minuten-LAeq und LAFmax.",
-                "basis": "Folkhälsomyndighetens allmänna råd FoHMFS 2014:15, Tabelle 1, abgerufen am 21.11.2026: Richtwerte 100 dB LAeq,T und 115 dB LAFmax für Lokale und Orte, zu denen Kinder unter 13 Jahren keinen Zutritt haben.",
-                "legalStatus": "Allgemeine Ratschläge (allmänna råd) der schwedischen Gesundheitsbehörde, keine verbindlichen Vorschriften; werden von den überwachenden Gemeinden angewendet.",
-                "instructions": [
-                    "Der Ratschlag legt die Mittelungszeit T nicht fest; die Messanleitung verwendet 1 Stunde für Sitzveranstaltungen und 15 Minuten (mit LAFmax) für Diskotheken. Dieses Profil bewertet gleitende 15-Minuten-Fenster, die strengere der beiden Varianten.",
-                    "An der lautesten Publikumsstelle messen; auf Tanzflächen an einer für die ganze Fläche repräsentativen Position. Die Messanleitung korrigiert um die Messunsicherheit (1,2 dB bei festem Mikrofon); das wird hier nicht angewendet.",
-                    "Beide Tabellen des Ratschlags sollen berücksichtigt werden; bei Veranstaltungen für Kinder soll immer 90 dB LAeq oder weniger angestrebt werden."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "se-fohmfs-2014-15-children",
@@ -586,20 +442,7 @@
                 "comparison": "less-or-equal",
                 "correction": "A"
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Schweden – Publikum, mit Kindern und Erwachsenen / FoHMFS 2014:15",
-                "scope": "Publikumspegel in Betrieben mit Zutritt für Kinder und Erwachsene: gleitender 15-Minuten-LAeq und LAFmax.",
-                "basis": "Folkhälsomyndighetens allmänna råd FoHMFS 2014:15, Tabelle 2, abgerufen am 21.11.2026: Richtwerte 97 dB LAeq,T und 110 dB LAFmax für Lokale und Orte, zu denen sowohl Kinder als auch Erwachsene Zutritt haben.",
-                "legalStatus": "Allgemeine Ratschläge (allmänna råd) der schwedischen Gesundheitsbehörde, keine verbindlichen Vorschriften; werden von den überwachenden Gemeinden angewendet.",
-                "instructions": [
-                    "Der Ratschlag legt die Mittelungszeit T nicht fest; die Messanleitung verwendet 1 Stunde für Sitzveranstaltungen und 15 Minuten (mit LAFmax) für Diskotheken. Dieses Profil bewertet gleitende 15-Minuten-Fenster, die strengere der beiden Varianten.",
-                    "An der lautesten Publikumsstelle messen; auf Tanzflächen an einer für die ganze Fläche repräsentativen Position. Die Messanleitung korrigiert um die Messunsicherheit (1,2 dB bei festem Mikrofon); das wird hier nicht angewendet.",
-                    "Beide Tabellen des Ratschlags sollen berücksichtigt werden; bei Veranstaltungen für Kinder soll immer 90 dB LAeq oder weniger angestrebt werden."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "ch-vnissg-2019",
@@ -639,20 +482,7 @@
                 "comparison": "less-or-equal",
                 "correction": "A"
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Schweiz – Publikum / V-NISSG (SR 814.711)",
-                "scope": "Publikumspegel: LAeq über 60 Minuten und der A-bewertete Fast-Maximalpegel.",
-                "basis": "Verordnung zum NISSG (V-NISSG, SR 814.711), Art. 18–19 und Anhang 4, Fassung vom 31.08.2022, abgerufen am 21.11.2026: LAeq,1h über 60 Minuten, Maximalpegel LAFmax 125 dB(A) zu keinem Zeitpunkt.",
-                "legalStatus": "Schweizer Bundesverordnung, verbindlich. Pflichten richten sich nach dem mittleren Pegel: ab 93 dB(A) Meldung an die kantonale Behörde 14 Tage vorher; die Pflichten zu Aufzeichnung und Ausgleichszone beginnen über 96 dB(A).",
-                "instructions": [
-                    "Auf Ohrhöhe dort messen, wo das Publikum am stärksten exponiert ist; bei abweichendem Messpunkt mit rosa Rauschen umrechnen (Anhang 4 Ziff. 5.1.1).",
-                    "Die Verordnung mittelt über 60-Minuten-Zeiträume ab Veranstaltungsbeginn; dieses Profil bewertet jedes gleitende 60-Minuten-Fenster, das nie niedriger ist als ein fester Zeitraum.",
-                    "Über 93 dB(A) das Publikum warnen und kostenlosen Gehörschutz bereitstellen; über 96 dB(A) und länger als 3 h zusätzlich LAeq,5min aufzeichnen und eine Ausgleichszone von höchstens 85 dB(A) auf mindestens 10 % der Publikumsfläche anbieten."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "ch-vnissg-2019-youth",
@@ -691,20 +521,7 @@
                 "comparison": "less-or-equal",
                 "correction": "A"
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Schweiz – Publikum, unter 16 Jahren / V-NISSG (SR 814.711)",
-                "scope": "Publikumspegel bei Veranstaltungen für Kinder und Jugendliche unter 16 Jahren: LAeq über 60 Minuten und der A-bewertete Fast-Maximalpegel.",
-                "basis": "Verordnung zum NISSG (V-NISSG, SR 814.711), Art. 18–19 und Anhang 4, Fassung vom 31.08.2022, abgerufen am 21.11.2026: LAeq,1h über 60 Minuten, Maximalpegel LAFmax 125 dB(A) zu keinem Zeitpunkt. Art. 19 Abs. 2: Veranstaltungen für Kinder oder Jugendliche unter 16 Jahren dürfen 93 dB(A) nicht überschreiten.",
-                "legalStatus": "Schweizer Bundesverordnung, verbindlich. Pflichten richten sich nach dem mittleren Pegel: ab 93 dB(A) Meldung an die kantonale Behörde 14 Tage vorher; die Pflichten zu Aufzeichnung und Ausgleichszone beginnen über 96 dB(A).",
-                "instructions": [
-                    "Auf Ohrhöhe dort messen, wo das Publikum am stärksten exponiert ist; bei abweichendem Messpunkt mit rosa Rauschen umrechnen (Anhang 4 Ziff. 5.1.1).",
-                    "Die Verordnung mittelt über 60-Minuten-Zeiträume ab Veranstaltungsbeginn; dieses Profil bewertet jedes gleitende 60-Minuten-Fenster, das nie niedriger ist als ein fester Zeitraum.",
-                    "Über 93 dB(A) das Publikum warnen und kostenlosen Gehörschutz bereitstellen; über 96 dB(A) und länger als 3 h zusätzlich LAeq,5min aufzeichnen und eine Ausgleichszone von höchstens 85 dB(A) auf mindestens 10 % der Publikumsfläche anbieten."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "uk-hse-event-safety",
@@ -743,20 +560,7 @@
                 "comparison": "less-or-equal",
                 "correction": "C"
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Vereinigtes Königreich – Publikum / HSE Event Safety Guide (Lärm)",
-                "scope": "Publikumspegel: LAeq über die gesamte Veranstaltung und der C-bewertete Spitzenpegel.",
-                "basis": "HSE-Webseite 'Noise at events' (aktualisiert am 09.01.2026), abgerufen am 21.11.2026: HSE empfiehlt nachdrücklich, dass der A-bewertete äquivalente Dauerschallpegel über die Dauer der Veranstaltung in jedem Teil des Publikumsbereichs 107 dB und der C-bewertete Spitzenpegel 140 dB nicht überschreiten. Der Text der HSG195 selbst wurde nicht geprüft.",
-                "legalStatus": "HSE-Leitlinie, kein Gesetz; weit verbreitet bei Genehmigungen und Haftungsfragen. Es gibt keine besondere Gesetzgebung mit Publikumspegel-Grenzwerten.",
-                "instructions": [
-                    "Der Event-LAeq ist der Pegel über die gesamte Veranstaltung: die ganze Veranstaltung mit einer Messung aufzeichnen, nicht nur einen Teil.",
-                    "Das Publikum vorab informieren, wenn der Event-LAeq voraussichtlich 96 dB überschreitet. Das Publikum möglichst mindestens 3 m und nie näher als 1 m an einem Lautsprecher halten. Die 140 dB(C) Spitze gilt auch für Pyrotechnik in Kopfhöhe des Publikums.",
-                    "Am Mischpult überwachen und dort den Richtwert so setzen, dass der gesamte Publikumsbereich unter dem Grenzwert bleibt."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "argentina-res295-2003",
@@ -800,20 +604,7 @@
                 "limitDb": 140,
                 "comparison": "less-or-equal"
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Argentinien – Arbeitsplatz / Res. MTEySS 295/2003 (Anhang V)",
-                "scope": "Lärmdosimetrie am Mikrofonort: 85 dBA Slow über 8 Stunden mit 3-dB-Halbierungsparameter (Expositionen ab 80 dBA zählen) und der Höchstwert 140 dB C-Spitzenpegel.",
-                "basis": "Resolución 295/2003 (Ministerium für Arbeit, Beschäftigung und soziale Sicherheit), Art. 5 ersetzt Anhang V des Decreto 351/79, abgerufen am 21.11.2026: A-bewertet Slow, Kriterium 85 dBA für 8 h bei Halbierungsparameter 3 dB, Dosis der Expositionen ab 80 dBA höchstens 100 %, keine ungeschützte Exposition über 140 dB C-Spitzenpegel.",
-                "legalStatus": "Argentinische nationale Arbeitsschutzvorschrift (Decreto 351/79 in geänderter Fassung); kein Grenzwert aus einer Veranstaltungsgenehmigung.",
-                "instructions": [
-                    "Am Ohr der beschäftigten Person messen; ein fester Mikrofonort ergibt einen Arbeitsbereichspegel, keine personenbezogene Exposition.",
-                    "Die ganze Schicht aufzeichnen. Nicht aufgezeichnete Zeit trägt annahmegemäß keine Dosis bei; Ergebnisse unter dem Grenzwert gelten nur für den aufgezeichneten Zeitraum.",
-                    "Das Ergebnis beschreibt den Mikrofonort; die Vorschrift bezieht sich auf die Exposition der Beschäftigten ohne Gehörschutz."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "brazil-nr15",
@@ -857,20 +648,7 @@
                 "limitDb": 115,
                 "comparison": "less-or-equal"
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Brasilien – Arbeitsplatz / NR-15 Anexo 1",
-                "scope": "Lärmdosimetrie am Mikrofonort: 85 dB(A) Slow über 8 Stunden mit 5-dB-Halbierungsparameter und die Obergrenze 115 dB(A).",
-                "basis": "NR-15 (Portaria MTb 3.214/1978) Anexo 1, abgerufen am 21.11.2026: A-bewertet Slow, 85 dB(A) für 8 h, Halbierungsparameter 5 dB, Pegel unter 85 dB(A) zählen nicht, Exposition über 115 dB(A) ohne Schutz ist nicht zulässig. Die Dosis integriert die kontinuierliche Gleichung T = 8 h / 2^((L - 85) / 5) bei jedem Sample; die Tabelle des Anhangs nennt gerundete Werte davon.",
-                "legalStatus": "Brasilianische Arbeitsschutzvorschrift zu gesundheitsschädlichen Tätigkeiten (Insalubridade); kein Grenzwert aus einer Veranstaltungsgenehmigung.",
-                "instructions": [
-                    "Am Ohr der beschäftigten Person messen; ein fester Mikrofonort ergibt einen Arbeitsbereichspegel, keine personenbezogene Exposition.",
-                    "Die ganze Schicht aufzeichnen. Nicht aufgezeichnete Zeit trägt annahmegemäß keine Dosis bei; Ergebnisse unter dem Grenzwert gelten nur für den aufgezeichneten Zeitraum.",
-                    "Die Impulslärm-Grenzwerte von Anexo 2 (130 dB linear mit Impulsbewertung oder 120 dB(C) Fast) verwenden Größen, die diese Anwendung nicht misst, und werden nicht bewertet."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "chile-ds594-1999",
@@ -914,20 +692,7 @@
                 "limitDb": 140,
                 "comparison": "less-or-equal"
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "Chile – Arbeitsplatz / DS 594/1999 (Art. 70–82)",
-                "scope": "Lärmdosimetrie am Mikrofonort: 85 dB(A) Slow über 8 Stunden mit 3-dB-Halbierungsparameter (Zeiträume ab 80 dB(A) zählen) und der Spitzenwert-Höchstwert 140 dB(C).",
-                "basis": "Decreto Supremo 594/1999 (Gesundheitsministerium), Art. 73–77 und 81, konsolidierte Fassung vom 16.01.2026, abgerufen am 21.11.2026: A-bewertet Slow, 85 dB(A) für 8 h, Halbierungsparameter 3 dB (Art. 75), Dosis aller Zeiträume ab 80 dB(A) höchstens 100 % (Art. 76), Spitzenpegel-Höchstwert 140 dB(C) (Art. 81).",
-                "legalStatus": "Chilenische nationale Verordnung zu Arbeitsplatzbedingungen; geschützte Exposition (Art. 82) wird nicht bewertet.",
-                "instructions": [
-                    "Am Ohr der beschäftigten Person messen; ein fester Mikrofonort ergibt einen Arbeitsbereichspegel, keine personenbezogene Exposition.",
-                    "Die ganze Schicht aufzeichnen. Nicht aufgezeichnete Zeit trägt annahmegemäß keine Dosis bei; Ergebnisse unter dem Grenzwert gelten nur für den aufgezeichneten Zeitraum.",
-                    "Die Obergrenze nach Art. 77 (keine ungeschützte Exposition über 115 dB(A) äquivalentem Dauerschallpegel) und die Zeittabelle für Spitzenpegel nach Art. 79–80 (95 dB(C) Spitze für 8 h) werden nicht automatisch bewertet; geprüft wird nur der Höchstwert von 140 dB(C) Spitze."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "eu-2003-10-ec",
@@ -1004,20 +769,7 @@
                 "comparison": "less-or-equal",
                 "requiresHearingProtectionAttenuation": true
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "EU – Arbeitsplatz / Richtlinie 2003/10/EG",
-                "scope": "Lärm am Arbeitsplatz am Mikrofonort: Tages-Lärmexpositionspegel LEX,8h und C-bewerteter Spitzenschalldruckpegel gegen unteren und oberen Auslösewert sowie Expositionsgrenzwert.",
-                "basis": "Richtlinie 2003/10/EG, Artikel 3: untere Auslösewerte 80 dB(A) / 112 Pa, obere Auslösewerte 85 dB(A) / 140 Pa, Expositionsgrenzwerte 87 dB(A) / 200 Pa (Bezug 20 µPa).",
-                "legalStatus": "EU-Richtlinie, umgesetzt in nationales Recht (in Deutschland: LärmVibrationsArbSchV).",
-                "instructions": [
-                    "Am Ohr der beschäftigten Person messen; ein fester Mikrofonort ergibt einen Arbeitsbereichspegel, keine personenbezogene Exposition.",
-                    "LEX,8h ist der auf acht Stunden normierte Beitrag der Aufzeichnung; nicht aufgezeichnete Zeit trägt annahmegemäß nichts bei.",
-                    "Auslösewerte werden mit ungedämpften Pegeln verglichen. Expositionsgrenzwerte berücksichtigen die Dämmwirkung von Gehörschutz und sind ohne Dämpfungsdaten nicht bewertbar."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "niosh-98-126",
@@ -1053,20 +805,7 @@
                     "twaLog10FactorDb": 10
                 }
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "USA – Arbeitsplatz / NIOSH REL (98-126)",
-                "scope": "Lärmdosimetrie am Mikrofonort: NIOSH-Expositionsempfehlung, 85 dB(A) 8-Stunden-TWA mit 3-dB-Halbierungsparameter.",
-                "basis": "NIOSH Criteria for a Recommended Standard: Occupational Noise Exposure, Revised Criteria 1998 (DHHS/NIOSH 98-126): A-bewertet SLOW, Schwelle 80 dB(A), Halbierungsparameter 3 dB, TWA = 10 log10(D/100) + 85.",
-                "legalStatus": "Empfehlung einer US-Bundesforschungsbehörde; keine verbindliche Vorschrift.",
-                "instructions": [
-                    "Am Ohr der beschäftigten Person messen; ein fester Mikrofonort ergibt einen Arbeitsbereichspegel, keine personenbezogene Exposition.",
-                    "Die ganze Schicht aufzeichnen. Nicht aufgezeichnete Zeit trägt annahmegemäß keine Dosis bei; Ergebnisse unter dem Grenzwert gelten nur für den aufgezeichneten Zeitraum.",
-                    "NIOSH empfiehlt zusätzlich, dass 140 dB(A) nie überschritten werden; diese Obergrenze wird nicht automatisch bewertet."
-                ]
-            }
-        }
+        ]
     },
     {
         "id": "osha-1910-95",
@@ -1127,19 +866,6 @@
                     "twaLog10FactorDb": 16.61
                 }
             }
-        ],
-        "translations": {
-            "de": {
-                "name": "USA – Arbeitsplatz / OSHA 29 CFR 1910.95",
-                "scope": "Lärmdosimetrie am Mikrofonort: OSHA-Expositionsgrenzwert (90 dB(A) TWA) und Auslösewert des Gehörschutzprogramms (85 dB(A) TWA), Halbierungsparameter 5 dB.",
-                "basis": "29 CFR 1910.95 (b) und Tabelle G-16; Anhang A: A-bewertet SLOW, T = 8/2^((L-90)/5) h, TWA = 16,61 log10(D/100) + 90. Der Grenzwert integriert 90–140 dB(A), der Auslösewert nach Absatz (c) 80–130 dB(A). Tabelle G-16 endet bei 115 dB(A) SLOW; höhere Pegel überschreiten den Grenzwert unabhängig von der Dosis.",
-                "legalStatus": "US-Bundesvorschrift für die allgemeine Industrie.",
-                "instructions": [
-                    "Am Ohr der beschäftigten Person messen; ein fester Mikrofonort ergibt einen Arbeitsbereichspegel, keine personenbezogene Exposition.",
-                    "Die ganze Schicht aufzeichnen. Nicht aufgezeichnete Zeit trägt annahmegemäß keine Dosis bei; Ergebnisse unter dem Grenzwert gelten nur für den aufgezeichneten Zeitraum.",
-                    "Impuls- oder Schlaglärm soll 140 dB Spitzenschalldruckpegel nicht überschreiten; dies wird nicht automatisch bewertet."
-                ]
-            }
-        }
+        ]
     }
 ]

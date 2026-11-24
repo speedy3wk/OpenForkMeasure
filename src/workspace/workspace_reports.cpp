@@ -586,6 +586,7 @@ QJsonObject exportManifest(const ReportExportJob &job)
                 {"snapshotSha256", QString::fromLatin1(job.snapshotDigest)},
                 {"rendering", QJsonObject{{"templateSet", report::templateSetId()},
                                           {"templateSha256", QString::fromLatin1(report::templateSetDigest())},
+                                          {"catalogSha256", QString::fromLatin1(report::catalogDigest(job.language))},
                                           {"language", job.language}}},
                 {"pdfPages", job.pages}, {"files", job.files}, {"signed", false}};
     return {{"schema", 1}, {"kind", "measurement-event-audio-bundle"}, {"measurementId", job.measurementId},

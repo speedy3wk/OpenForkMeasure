@@ -1,6 +1,8 @@
 #include "reporttranslator.h"
 
+#include <QCryptographicHash>
 #include <QDir>
+#include <QFile>
 #include <QLocale>
 #include <QVariantMap>
 
@@ -10,9 +12,9 @@ namespace {
 constexpr auto SourceLanguage = "en";
 constexpr auto CatalogDirectory = ":/i18n";
 
-QString catalogName(const QString &language)
+QString catalogPath(const char *kind, const QString &language)
 {
-    return "report_" + language + ".qm";
+    return QDir(CatalogDirectory).filePath(QString::fromLatin1(kind) + "_" + language + ".qm");
 }
 
 QString nativeName(const QString &language)
@@ -28,15 +30,21 @@ QString nativeName(const QString &language)
 Translator::Translator(const QString &language)
     : m_translated(language != SourceLanguage)
 {
-    if (m_translated && !m_catalog.load(QDir(CatalogDirectory).filePath(catalogName(language))))
+    if (!m_translated)
+        return;
+    if (!m_reportCatalog.load(catalogPath("report", language)))
         qWarning("Cannot load the report catalog for language '%s'.", qPrintable(language));
+    if (!m_profileCatalog.load(catalogPath("profile", language)))
+        qWarning("Cannot load the profile catalog for language '%s'.", qPrintable(language));
 }
 
 QString Translator::translate(const char *context, const char *sourceText) const
 {
     if (!m_translated)
         return QString::fromUtf8(sourceText);
-    const auto translation = m_catalog.translate(context, sourceText);
+    auto translation = m_reportCatalog.translate(context, sourceText);
+    if (translation.isEmpty())
+        translation = m_profileCatalog.translate(context, sourceText);
     if (!translation.isEmpty())
         return translation;
     const auto source = QString::fromUtf8(sourceText);
@@ -48,6 +56,19 @@ QString Translator::translate(const char *context, const char *sourceText) const
 QStringList Translator::missing() const
 {
     return m_missing;
+}
+
+QByteArray catalogDigest(const QString &language)
+{
+    if (language == SourceLanguage)
+        return {};
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    for (const char *kind : {"report", "profile"}) {
+        QFile file(catalogPath(kind, language));
+        if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file))
+            return {};
+    }
+    return hash.result().toHex();
 }
 
 QStringList availableLanguages()

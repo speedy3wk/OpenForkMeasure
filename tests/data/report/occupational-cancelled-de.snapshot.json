@@ -14,10 +14,9 @@
     "state": "cancelled",
     "createdUtc": "2026-11-08T08:00:00.000Z",
     "profile": {
-      "kind": "occupational", "name": "Occupational fixture", "revision": 1,
+      "id": "custom", "kind": "occupational", "name": "Arbeitsschutzprofil", "revision": 1,
       "source": "Fixture regulation", "basis": "Fixture basis", "scope": "Occupational scope",
-      "legalStatus": "Fixture legal status",
-      "translations": {"de": {"name": "Arbeitsschutzprofil", "legalStatus": "Rechtsstatus Fixture"}}
+      "legalStatus": "Rechtsstatus Fixture"
     },
     "points": [{"id": "point-1", "snapshot": {"name": "Presse 2", "chain": {"microphone": "Mikrofon"}}}]
   },

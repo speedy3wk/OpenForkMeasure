@@ -216,10 +216,14 @@ target_compile_definitions(tst_measurementreport PRIVATE
     REPORT_CATALOG_DIR="${PROJECT_SOURCE_DIR}/translations"
     REPORT_TEMPLATE_DIR="${PROJECT_SOURCE_DIR}/src/report/templates"
     REPORT_EXTRACT_SCRIPT="${PROJECT_SOURCE_DIR}/cmake/ExtractReportTemplateStrings.cmake"
+    PROFILE_CATALOG_JSON="${PROJECT_SOURCE_DIR}/src/assessment/profiles/catalog.json"
+    PROFILE_EXTRACT_SCRIPT="${PROJECT_SOURCE_DIR}/cmake/ExtractProfileStrings.cmake"
     REPORT_CMAKE_COMMAND="${CMAKE_COMMAND}"
 )
 target_link_libraries(tst_measurementreport PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
-openforkmeasure_add_report_translations(tst_measurementreport)
+# The golden fixtures use their own profile texts, which the profile catalog of this test contains in addition.
+openforkmeasure_add_report_translations(tst_measurementreport
+    EXTRA_PROFILE_TS "${CMAKE_CURRENT_SOURCE_DIR}/data/report/profile_fixture_de.ts")
 
 add_executable(tst_templateengine
     tst_templateengine.cpp

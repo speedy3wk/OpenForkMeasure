@@ -279,7 +279,10 @@ change structure, CSS and wording in the templates; C++ only prepares data.
   template files concatenated in file-name order
   (`cat $(ls src/report/templates/*.html | LC_ALL=C sort) | shasum -a 256`).
   The export `manifest.json` records it as `rendering.templateSha256` together
-  with `rendering.templateSet` (`templateSetId()`) and `rendering.language`.
+  with `rendering.templateSet` (`templateSetId()`), `rendering.language` and
+  `rendering.catalogSha256`, the SHA-256 of the compiled report and profile
+  catalogs of the report language, report catalog first
+  (`report::catalogDigest()`; empty for English, which has no catalog).
 
 ## Report translations
 
@@ -310,6 +313,28 @@ language: the report language is chosen per report and stored in its snapshot.
   `report::Translator` loads that catalog without installing it, returns the
   source text for English and records source texts without a translation
   (`missing()`); the template engine translates through it.
+- **Profile texts.** The name, scope, basis, legal status and instructions of
+  the built-in profiles are the English source texts in
+  [`catalog.json`](../src/assessment/profiles/catalog.json). Their translations are in
+  `translations/profile_<language>.ts` (context `profile`, one message per
+  distinct English text), compiled into `:/i18n/profile_<language>.qm`. The
+  `Translator` of a language loads this catalog in addition to the report
+  catalog, and the report translates the profile texts of a snapshot through it
+  (`ReportContext::profileString()`). A snapshot keeps the English texts of the
+  profile; text equal to a catalog source text is translated when rendering.
+  The text of a custom profile (id `custom`) is user text: it is shown as
+  stored and never reported as missing. Every language has both catalogs;
+  `availableLanguages()` lists the languages of the report catalogs.
+  **Change or add a profile text:** edit the English text in `catalog.json`,
+  run `update_translations` and translate the new `type="unfinished"` entry in
+  `profile_<language>.ts`. One English text has one translation, also when
+  several profiles use it.
+- `lupdate` does not read JSON.
+  [`cmake/ExtractProfileStrings.cmake`](../cmake/ExtractProfileStrings.cmake)
+  copies the texts of `catalog.json` into a generated C++ file of
+  `QT_TRANSLATE_NOOP("profile", …)` entries (`build/profile_catalog_strings.cpp`),
+  which the `update_translations` target passes to `lupdate`. The catalog test
+  runs the same script.
 - `report::availableLanguages()` is `en` plus every shipped catalog, read from
   the resource listing. Workspace, remote client and remote host validate the
   requested language with it, and `WorkspaceProxy::reportLanguages` offers the
@@ -318,15 +343,15 @@ language: the report language is chosen per report and stored in its snapshot.
   `openforkmeasure_add_report_translations(<target>)` from
   [`cmake/ReportTranslations.cmake`](../cmake/ReportTranslations.cmake).
 
-`cmake --build build --target update_translations` extracts the template texts and
-regenerates the catalogs from `src/report` and the templates (`-no-obsolete`, no
-source locations, messages sorted); translate the new `type="unfinished"` entries
-and commit the result. `tst_measurementreport` fails if a catalog lacks a source
-text of the code or the templates, keeps an obsolete one or has an unfinished
-translation.
+`cmake --build build --target update_translations` extracts the template and
+profile texts and regenerates the catalogs from `src/report`, the templates and
+`catalog.json` (`-no-obsolete`, no source locations, messages sorted); translate
+the new `type="unfinished"` entries and commit the result. `tst_measurementreport`
+fails if a catalog lacks a source text of the code, the templates or the
+profiles, keeps an obsolete one or has an unfinished translation.
 
-To add a language, create `translations/report_<language>.ts` with an empty
-catalog element,
+To add a language, create `translations/report_<language>.ts` and
+`translations/profile_<language>.ts`, each with an empty catalog element,
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -337,7 +362,7 @@ catalog element,
 
 re-run CMake, run `update_translations` and translate the entries. No code
 changes are needed; the language appears in the export sheet with its native
-name once `lrelease` has built the catalog.
+name once `lrelease` has built the catalogs.
 
 ## Keyboard shortcuts
 
@@ -396,7 +421,7 @@ by whether a feature originated in Analyze or the Measurements UI:
 | `src/worker/` | Recording-process lifecycle, input transport and measurement coordination |
 | `src/assessment/` | Metric catalog, assessment rules and profile definitions |
 | `src/report/` | Reports: view model, HTML templates and template engine, report translation lookup |
-| `translations/` | Linguist catalogs of the report texts (`report_<language>.ts`) |
+| `translations/` | Linguist catalogs of the report texts (`report_<language>.ts`) and the built-in profile texts (`profile_<language>.ts`) |
 | `src/workspace/` | Jobs, points, frozen measurements and local/remote command routing |
 | `src/model/` | Qt item models and QML-facing list models (source list model, meter table, target trace) |
 | `src/common/` | Application services and shared boundary helpers, including the timeline JSON projection |

@@ -95,14 +95,22 @@ Covered behavior:
   directory (the texts are written by `cmake/ExtractReportTemplateStrings.cmake`,
   the script of the `update_translations` target; nothing missing,
   nothing obsolete, nothing unfinished or empty; skipped with a message if
-  `lupdate` is not found). The test executables embed the compiled catalogs
-  like the application
+  `lupdate` is not found), and `translations/profile_de.ts` against the texts
+  of `catalog.json` in the same way (script `cmake/ExtractProfileStrings.cmake`;
+  every text of every built-in profile is a message). Every built-in profile
+  text has a German translation without lupdate as well, the text of a custom
+  profile is shown as stored and not reported missing, a built-in profile text
+  outside the catalog is reported, every language has a profile catalog, and
+  `catalogDigest()` equals the SHA-256 of the compiled catalogs. The test
+  executables embed the compiled catalogs like the application;
+  `tst_measurementreport` adds the profile texts of its fixtures
+  (`tests/data/report/profile_fixture_de.ts`) to its profile catalog
 - Report templates (`tst_measurementreport`): every template file is reachable
   from the page or a section and every included partial exists; a missing
   template resource fails the rendering with the template name;
   `templateSetDigest()` equals the SHA-256 of the template files in file-name
   order. The export manifest carries `rendering` with the template set, that
-  digest and the report language
+  digest, the report language and the catalog digest
 - Template engine (`tst_templateengine`, in-memory templates): escaping of
   values and line breaks, raw values, values containing `{{` that are never
   interpreted, scope and dotted-path lookup, `if`/`unless`/negation with every

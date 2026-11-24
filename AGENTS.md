@@ -34,7 +34,9 @@ full CTest suite.
   modules, not separate chart or generator implementations. No context
   properties, no `qmlRegisterType`.
 - **Report text** goes only through the Linguist catalogs in `translations/`
-  (English source strings, `translate("report", "…")`); no inline translations.
+  (English source strings, `translate("report", "…")`; built-in profile texts
+  are English in `catalog.json` and translated in `profile_<language>.ts`); no
+  inline translations.
 - **Shortcuts** are defined only in `src/common/shortcutregistry.cpp` and
   bound through `qml/AppActions.qml`. Prefer `QKeySequence::StandardKey`.
 - **One pipeline.** Extend the existing acquisition, DSP, recording and

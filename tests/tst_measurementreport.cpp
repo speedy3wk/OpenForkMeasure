@@ -194,6 +194,45 @@ QString lupdatePath()
     return QFileInfo::exists(installed) ? installed : QStandardPaths::findExecutable("lupdate");
 }
 
+bool runProcess(const QString &program, const QStringList &arguments, QString &error)
+{
+    QProcess process;
+    process.start(program, arguments);
+    if (!process.waitForFinished(60000) || process.exitCode() != 0) {
+        error = QString::fromLocal8Bit(process.readAllStandardError());
+        return false;
+    }
+    return true;
+}
+
+// Reads the messages lupdate extracts from `sources` (C++ files, among them the generated ones) for German.
+bool extractGermanMessages(const QStringList &sources, const QString &directory, Catalog &catalog, QString &error)
+{
+    const auto extracted = QDir(directory).filePath("extracted_de.ts");
+    QStringList arguments{"-no-obsolete", "-locations", "none", "-source-language", "en",
+                          "-target-language", "de", "-silent"};
+    arguments << sources << "-ts" << extracted;
+    return runProcess(lupdatePath(), arguments, error) && readCatalog(extracted, catalog, error);
+}
+
+// The keys of `expected` and `committed` that the other one lacks, plus the unfinished messages of `committed`.
+void compareCatalogs(const Catalog &expected, const Catalog &committed, const QString &name,
+                     QStringList &problems)
+{
+    const auto sourceKeys = expected.messages.keys(), catalogKeys = committed.messages.keys();
+    QStringList missing, obsolete;
+    std::set_difference(sourceKeys.begin(), sourceKeys.end(), catalogKeys.begin(), catalogKeys.end(),
+                        std::back_inserter(missing));
+    std::set_difference(catalogKeys.begin(), catalogKeys.end(), sourceKeys.begin(), sourceKeys.end(),
+                        std::back_inserter(obsolete));
+    if (!missing.isEmpty())
+        problems << "Not in " + name + " (run update_translations): " + missing.join(" | ");
+    if (!obsolete.isEmpty())
+        problems << "Not in the sources (run update_translations): " + obsolete.join(" | ");
+    if (!committed.unfinished.isEmpty())
+        problems << "Untranslated in " + name + ": " + committed.unfinished.join(" | ");
+}
+
 void addGoldenRows()
 {
     QTest::addColumn<QString>("name");
@@ -458,6 +497,82 @@ private slots:
         QVERIFY(english.missing().isEmpty());
     }
 
+    void builtinProfileTextsAreTranslated()
+    {
+        const report::Translator german("de");
+        int texts = 0;
+        for (const auto &entry : assessment::profileCatalog()) {
+            const auto profile = entry.toObject();
+            if (profile.value("id") == "custom")
+                continue;
+            QStringList profileTexts;
+            for (const auto *key : {"name", "scope", "basis", "legalStatus"})
+                if (profile.contains(key))
+                    profileTexts << profile.value(key).toString();
+            for (const auto &instruction : profile.value("instructions").toArray())
+                profileTexts << instruction.toString();
+            for (const auto &text : std::as_const(profileTexts)) {
+                const auto translated = german.translate("profile", text.toUtf8().constData());
+                QVERIFY2(!translated.isEmpty(), qPrintable(text));
+                ++texts;
+            }
+        }
+        QVERIFY(texts > 100);
+        QVERIFY2(german.missing().isEmpty(), qPrintable(german.missing().join(" | ")));
+        QCOMPARE(german.translate("profile", "Austria - Vienna / Wiener Veranstaltungsgesetz"),
+                 QString("Österreich – Wien / Wiener Veranstaltungsgesetz"));
+        const report::Translator english("en");
+        QCOMPARE(english.translate("profile", "Brazil - occupational / NR-15 Anexo 1"),
+                 QString("Brazil - occupational / NR-15 Anexo 1"));
+    }
+
+    void customProfileTextIsShownAsStoredAndNotReportedMissing()
+    {
+        QJsonObject snapshot;
+        QByteArray digest;
+        QString html, error;
+        QVERIFY2(loadGoldenSnapshot("audience-recorded-de", snapshot, digest, error), qPrintable(error));
+        auto measurement = snapshot.value("measurement").toObject();
+        auto profile = measurement.value("profile").toObject();
+        const auto original = profile;
+        profile["id"] = "custom";
+        profile["name"] = "Eigenes Profil <A&B>";
+        profile["scope"] = "Own scope";
+        profile["basis"] = "Own basis";
+        profile["legalStatus"] = "Own legal status";
+        profile["instructions"] = QJsonArray{"Own instruction"};
+        measurement["profile"] = profile;
+        snapshot["measurement"] = measurement;
+        QStringList missing;
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, html, error, &missing), qPrintable(error));
+        for (const auto *text : {"Eigenes Profil &lt;A&amp;B&gt;", "Own scope", "Own basis", "Own legal status",
+                                 "Own instruction"})
+            QVERIFY2(html.contains(text), text);
+        QVERIFY2(missing.isEmpty(), qPrintable(missing.join(" | ")));
+
+        // The text of a built-in profile that is not in the catalog is reported.
+        profile = original;
+        profile["scope"] = "Not in the profile catalog";
+        measurement["profile"] = profile;
+        snapshot["measurement"] = measurement;
+        missing.clear();
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, html, error, &missing), qPrintable(error));
+        QCOMPARE(missing, QStringList{"Not in the profile catalog"});
+    }
+
+    void catalogDigestCoversTheLoadedCatalogs()
+    {
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        for (const auto *name : {":/i18n/report_de.qm", ":/i18n/profile_de.qm"}) {
+            const auto bytes = readFile(name);
+            QVERIFY2(!bytes.isEmpty(), name);
+            hash.addData(bytes);
+        }
+        QCOMPARE(report::catalogDigest("de"), hash.result().toHex());
+        QVERIFY(report::catalogDigest("en").isEmpty());
+        QVERIFY(report::catalogDigest("fr").isEmpty());
+    }
+
     void missingTranslationsAreReported()
     {
         const report::Translator german("de");
@@ -472,6 +587,9 @@ private slots:
         QVERIFY(languages.contains("en"));
         QVERIFY(languages.contains("de"));
         QVERIFY(!languages.contains("fr"));
+        for (const auto &language : languages)
+            if (language != "en")
+                QVERIFY2(QFile::exists(":/i18n/profile_" + language + ".qm"), qPrintable(language));
         QVERIFY(report::isAvailableLanguage("de"));
         QVERIFY(!report::isAvailableLanguage("fr"));
         QVERIFY(!report::isAvailableLanguage({}));
@@ -492,47 +610,70 @@ private slots:
 
     void germanCatalogCoversEveryReportText()
     {
-        const auto lupdate = lupdatePath();
-        if (lupdate.isEmpty())
+        if (lupdatePath().isEmpty())
             QSKIP("lupdate was not found; the committed catalog cannot be compared with the report sources.");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         // The texts of the templates reach lupdate through the script that the update_translations target runs.
         const auto templateTexts = QDir(directory.path()).filePath("report_template_strings.cpp");
-        QProcess script;
-        script.start(QStringLiteral(REPORT_CMAKE_COMMAND), {"-DTEMPLATE_DIR=" REPORT_TEMPLATE_DIR,
-                                                           "-DOUTPUT=" + templateTexts, "-P", REPORT_EXTRACT_SCRIPT});
-        QVERIFY2(script.waitForFinished(60000) && script.exitCode() == 0, qPrintable(script.readAllStandardError()));
+        QString error;
+        QVERIFY2(runProcess(QStringLiteral(REPORT_CMAKE_COMMAND),
+                            {"-DTEMPLATE_DIR=" REPORT_TEMPLATE_DIR, "-DOUTPUT=" + templateTexts, "-P",
+                             REPORT_EXTRACT_SCRIPT}, error), qPrintable(error));
         QVERIFY(QFileInfo::exists(templateTexts));
 
-        const auto extracted = QDir(directory.path()).filePath("report_de.ts");
-        QStringList arguments{"-no-obsolete", "-locations", "none", "-source-language", "en",
-                              "-target-language", "de", "-silent"};
-        const QDir sources(QStringLiteral(REPORT_SOURCE_DIR));
-        for (const auto &file : sources.entryList({"*.cpp", "*.h"}, QDir::Files))
-            arguments << sources.filePath(file);
-        arguments << templateTexts << "-ts" << extracted;
-        QProcess process;
-        process.start(lupdate, arguments);
-        QVERIFY2(process.waitForFinished(60000) && process.exitCode() == 0, qPrintable(process.readAllStandardError()));
-
+        QStringList sources;
+        const QDir sourceDirectory(QStringLiteral(REPORT_SOURCE_DIR));
+        for (const auto &file : sourceDirectory.entryList({"*.cpp", "*.h"}, QDir::Files))
+            sources << sourceDirectory.filePath(file);
+        sources << templateTexts;
         Catalog expected, committed;
-        QString error;
-        QVERIFY2(readCatalog(extracted, expected, error), qPrintable(error));
+        QVERIFY2(extractGermanMessages(sources, directory.path(), expected, error), qPrintable(error));
         QVERIFY2(readCatalog(QDir(QStringLiteral(REPORT_CATALOG_DIR)).filePath("report_de.ts"), committed, error),
                  qPrintable(error));
         QVERIFY(!expected.messages.isEmpty());
         QVERIFY(expected.messages.contains("report/Equipment")); // A text that only a template uses.
-        const auto sourceKeys = expected.messages.keys(), catalogKeys = committed.messages.keys();
-        QStringList missing, obsolete;
-        std::set_difference(sourceKeys.begin(), sourceKeys.end(), catalogKeys.begin(), catalogKeys.end(),
-                            std::back_inserter(missing));
-        std::set_difference(catalogKeys.begin(), catalogKeys.end(), sourceKeys.begin(), sourceKeys.end(),
-                            std::back_inserter(obsolete));
-        QVERIFY2(missing.isEmpty(), qPrintable("Not in report_de.ts (run update_translations): " + missing.join(" | ")));
-        QVERIFY2(obsolete.isEmpty(), qPrintable("Not in the sources (run update_translations): " + obsolete.join(" | ")));
-        QVERIFY2(committed.unfinished.isEmpty(),
-                 qPrintable("Untranslated in report_de.ts: " + committed.unfinished.join(" | ")));
+        QStringList problems;
+        compareCatalogs(expected, committed, "report_de.ts", problems);
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join("\n")));
+    }
+
+    void germanProfileCatalogCoversEveryProfileText()
+    {
+        if (lupdatePath().isEmpty())
+            QSKIP("lupdate was not found; the committed catalog cannot be compared with the profile catalog.");
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        // The texts of catalog.json reach lupdate through the script that the update_translations target runs.
+        const auto profileTexts = QDir(directory.path()).filePath("profile_catalog_strings.cpp");
+        QString error;
+        QVERIFY2(runProcess(QStringLiteral(REPORT_CMAKE_COMMAND),
+                            {"-DCATALOG=" PROFILE_CATALOG_JSON, "-DOUTPUT=" + profileTexts, "-P",
+                             PROFILE_EXTRACT_SCRIPT}, error), qPrintable(error));
+        Catalog expected, committed;
+        QVERIFY2(extractGermanMessages({profileTexts}, directory.path(), expected, error), qPrintable(error));
+        QVERIFY2(readCatalog(QDir(QStringLiteral(REPORT_CATALOG_DIR)).filePath("profile_de.ts"), committed, error),
+                 qPrintable(error));
+        QVERIFY(!expected.messages.isEmpty());
+        QStringList problems;
+        compareCatalogs(expected, committed, "profile_de.ts", problems);
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join("\n")));
+        // Every text of every built-in profile is among the messages.
+        const auto catalog = assessment::profileCatalog();
+        for (const auto &entry : catalog) {
+            const auto profile = entry.toObject();
+            if (profile.value("id") == "custom")
+                continue;
+            QStringList texts;
+            for (const auto *key : {"name", "scope", "basis", "legalStatus"})
+                if (profile.contains(key))
+                    texts << profile.value(key).toString();
+            for (const auto &instruction : profile.value("instructions").toArray())
+                texts << instruction.toString();
+            for (const auto &text : texts)
+                QVERIFY2(committed.messages.contains("profile/" + text),
+                         qPrintable(profile.value("id").toString() + ": " + text));
+        }
     }
 
     void missingTemplatesFailExplicitly()
@@ -641,7 +782,9 @@ private slots:
         QCOMPARE(manifest.value("pdfPages").toInt(), report.value("pages").toInt());
         QCOMPARE(manifest.value("signed").toBool(), false);
         const auto rendering = manifest.value("rendering").toObject();
-        QCOMPARE(rendering.keys(), QStringList({"language", "templateSet", "templateSha256"}));
+        QCOMPARE(rendering.keys(), QStringList({"catalogSha256", "language", "templateSet", "templateSha256"}));
+        QCOMPARE(rendering.value("catalogSha256").toString().toLatin1(), report::catalogDigest(language));
+        QCOMPARE(rendering.value("catalogSha256").toString().isEmpty(), language == "en");
         QCOMPARE(rendering.value("language").toString(), language);
         QCOMPARE(rendering.value("templateSet").toString(), report::templateSetId());
         QCOMPARE(rendering.value("templateSha256").toString().toLatin1(), report::templateSetDigest());

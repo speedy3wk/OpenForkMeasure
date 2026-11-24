@@ -163,7 +163,9 @@ private slots:
             const auto definition = profile(id);
             QVERIFY2(assessment::validateProfile(definition).isEmpty(), id);
             QCOMPARE(definition.value("kind"), QJsonValue("audience"));
-            QVERIFY2(!definition.value("translations").toObject().value("de").toObject().isEmpty(), id);
+            for (const auto *key : {"name", "scope", "basis", "legalStatus"})
+                QVERIFY2(!definition.value(key).toString().isEmpty(), id);
+            QVERIFY2(!definition.value("instructions").toArray().isEmpty(), id);
             const auto result = assessment::evaluate(definition, {observed});
             for (const auto &entry : pointResult(result).value("rules").toArray())
                 QVERIFY2(entry.toObject().value("status").toString() != "not-assessable" ||

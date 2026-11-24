@@ -669,7 +669,9 @@ post-minus-pre deviation (without automatic drift acceptance), input quality,
 and readable time-history tables. The report language is chosen per report,
 independent of the GUI language; its texts come from the Linguist catalogs in
 `translations/` (English is the source text, `report_de.ts` the German
-translation) and numbers use the language's locale. The export sheet lists
+translation; the texts of the built-in profiles are translated in
+`profile_de.ts`) and numbers use the language's locale. The text of a custom
+profile is shown as stored. The export sheet lists
 English and every shipped catalog by its native name; a remote host is asked
 for a language of this application and rejects one it lacks.
 
@@ -696,7 +698,9 @@ Complete source configuration, numerical evidence, check history and event
 payloads remain in the snapshot JSON (`<base>.json`, see the export folder layout), not as raw JSON pages in the PDF.
 `manifest.json` binds the PDF and snapshot bytes with SHA-256 and records how the
 PDF was rendered: `rendering.templateSet` (the built-in HTML template set),
-`rendering.templateSha256` (SHA-256 of its template files) and `rendering.language`.
+`rendering.templateSha256` (SHA-256 of its template files), `rendering.language` and
+`rendering.catalogSha256` (SHA-256 of the compiled report and profile catalogs of that
+language; empty for English).
 The standard
 bundle excludes original audio and archives. The optional local
 **Include all event audio** switch adds every exportable, reverified clip of the

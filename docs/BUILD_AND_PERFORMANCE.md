@@ -12,7 +12,7 @@
 
 CMake is the only supported build system. Qt 6.8 or newer is required,
 including the Qt Linguist tools (`Qt6LinguistTools`, `lupdate` and `lrelease`;
-Homebrew package `qttools`). Their `lrelease` compiles the report catalogs in
+Homebrew package `qttools`). Their `lrelease` compiles the report and profile catalogs in
 `translations/` into each executable's `/i18n` resources. They are host tools:
 a cross-build takes them from `QT_HOST_PATH`, so the desktop Qt used as host
 tools for Android and iOS must contain them. CI uses the Linguist tools of the
@@ -21,7 +21,10 @@ The `update_translations` target runs `lupdate` and is not part of the default
 build. Because `lupdate` does not read the HTML templates in
 `src/report/templates`, the target first runs
 `cmake/ExtractReportTemplateStrings.cmake`, which writes their `{{tr "…"}}`
-texts to `build/report_template_strings.cpp` for `lupdate`. The templates are
+texts to `build/report_template_strings.cpp` for `lupdate`. Likewise
+`cmake/ExtractProfileStrings.cmake` writes the texts of
+`src/assessment/profiles/catalog.json` to `build/profile_catalog_strings.cpp`.
+The templates are
 compiled into each executable through `src/report/templates.qrc`; a new template
 file must be added there.
 OpenSSL 3.5 or newer is required for in-process remote identity/certificate
@@ -292,7 +295,7 @@ normative acceptance.
 
 Each Measurement offers **Export Report…** (*Measurement report* /
 *Messbericht*), also before Recording and for cancelled preparations. Select
-a report language (English and every language with a catalog in `translations/`)
+a report language (English and every language with catalogs in `translations/`)
 and an existing local directory. A new readable
 `<job>_<measurement>_<yyyyMMdd-HHmm>Z` directory (UTC; `-2`, `-3` … if it exists)
 contains `<same name>.pdf`, `<same name>.json` and `manifest.json`; existing
