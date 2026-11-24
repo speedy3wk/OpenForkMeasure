@@ -4197,11 +4197,25 @@ private slots:
         QCOMPARE(manifestFile.write(changedManifest), changedManifest.size());
         manifestFile.close();
         QVERIFY(!workspace.importRecordedMeasurement(measurementId, recordingDirectory));
+        // A manifest that does not match is refused before any archive is read.
+        QVERIFY(!workspace.importRecordedMeasurementAsync(measurementId, recordingDirectory));
+        QVERIFY(workspace.recordingImports().isEmpty());
         QCOMPARE(workspace.measurements().first().toMap().value("state").toString(), "recorded");
         QVERIFY(manifestFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
         QCOMPARE(manifestFile.write(originalManifest), originalManifest.size());
         manifestFile.close();
         QVERIFY(workspace.importRecordedMeasurement(measurementId, recordingDirectory));
+        {
+            // The archive is read on a pool thread; a second request joins the running one.
+            QSignalSpy imported(&workspace, &workspace::Workspace::recordingImportFinished);
+            QVERIFY(workspace.importRecordedMeasurementAsync(measurementId, recordingDirectory));
+            QCOMPARE(workspace.recordingImports(), QStringList{measurementId});
+            QVERIFY(workspace.importRecordedMeasurementAsync(measurementId, recordingDirectory));
+            QTRY_COMPARE(imported.size(), 1);
+            QCOMPARE(imported.first().at(0).toString(), measurementId);
+            QVERIFY2(imported.first().at(1).toBool(), qPrintable(imported.first().at(2).toString()));
+            QVERIFY(workspace.recordingImports().isEmpty());
+        }
         QCOMPARE(workspace.measurements().first().toMap().value("state").toString(), "recorded");
         const auto sealed = workspace.measurements().first().toMap().value("recordingEvidence").toMap();
         const auto sealedPoint = sealed.value("points").toList().first().toMap();

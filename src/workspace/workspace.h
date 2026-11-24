@@ -9,6 +9,8 @@
 #include <QVariantList>
 #include <QUrl>
 #include <QStringList>
+#include <QDateTime>
+#include <QTimeZone>
 #include <functional>
 #include <optional>
 
@@ -156,6 +158,28 @@ public:
     Q_INVOKABLE QVariantMap recordingRequest(const QString &measurementId);
     bool validateRecordingRequest(const QString &measurementId, QVariantMap &request);
     Q_INVOKABLE bool importRecordedMeasurement(const QString &measurementId, const QString &directory);
+    //! Verifies the archive of a stopped recording off the workspace thread; the result arrives through
+    //! recordingImportFinished. False when the import cannot start, with lastError set.
+    Q_INVOKABLE bool importRecordedMeasurementAsync(const QString &measurementId, const QString &directory);
+    Q_PROPERTY(QStringList recordingImports READ recordingImports NOTIFY recordingImportsChanged FINAL)
+    QStringList recordingImports() const { return m_recordingImports; }
+    //! What a recording import reads from workspace state; the archive read needs nothing else.
+    struct RecordingImport
+    {
+        QString measurementId;
+        QString root;
+        QJsonObject request;
+        QByteArray manifestBytes;
+        QJsonObject manifest;
+        QDateTime started;
+        QDateTime ended;
+        QTimeZone zone;
+        bool timeZoneCaptured = false;
+    };
+    bool prepareRecordingImport(const QString &measurementId, const QString &directory, RecordingImport &input);
+    //! Touches no workspace state; safe on any thread.
+    static bool collectRecordingEvidence(const RecordingImport &input, QJsonObject &evidence, QString &failure);
+    bool commitRecordingImport(const RecordingImport &input, const QJsonObject &evidence);
     Q_INVOKABLE QVariantMap recordingTimeline(const QString &measurementId, const QString &measurementPointId,
                                                double fromSeconds, double toSeconds, int maxBuckets);
     //! Everything an archive read needs, resolved from workspace state so the read itself can run on a worker thread.
@@ -199,6 +223,8 @@ signals:
     void profilesChanged();
     void eventAudioInspectionFinished(const QString &requestId, const QVariantMap &result);
     void clippingEventsFinished(const QString &requestId, const QVariantMap &result);
+    void recordingImportsChanged();
+    void recordingImportFinished(const QString &measurementId, bool ok, const QString &error);
     void eventAudioExportFinished(const QString &requestId, const QVariantMap &result);
     void operatorAnnotationsChanged(const QString &measurementId);
 
@@ -279,6 +305,7 @@ private:
     int m_eventAudioInspections = 0;
     int m_eventAudioExports = 0;
     int m_clippingScansRunning = 0;
+    QStringList m_recordingImports;
     QHash<QString, storage::TimeSeriesArchive::ClippingScan> m_clippingScans;
 };
 

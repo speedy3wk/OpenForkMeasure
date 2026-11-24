@@ -271,17 +271,24 @@ Design.Pane {
             const attempts = Object.assign({}, measurementsView.verificationAttempts);
             attempts[measurement.id] = recording.directory;
             measurementsView.verificationAttempts = attempts;
-            const imported = MeasurementWorkspace.importRecordedMeasurement(measurement.id, recording.directory);
-            const errors = Object.assign({}, measurementsView.verificationErrors);
-            if (imported) {
-                delete errors[measurement.id];
-                if (measurementsView.selectedMeasurementId === measurement.id && measurementsView.page === "live")
-                    measurementsView.showPage("history");
-            } else {
+            // The archive is read off the UI thread; the result arrives in onRecordingImportFinished.
+            if (!MeasurementWorkspace.importRecordedMeasurementAsync(measurement.id, recording.directory)) {
+                const errors = Object.assign({}, measurementsView.verificationErrors);
                 errors[measurement.id] = MeasurementWorkspace.lastError;
+                measurementsView.verificationErrors = errors;
             }
-            measurementsView.verificationErrors = errors;
         }
+    }
+    function finishVerification(measurementId: string, ok: bool, error: string): void {
+        const errors = Object.assign({}, measurementsView.verificationErrors);
+        if (ok) {
+            delete errors[measurementId];
+            if (measurementsView.selectedMeasurementId === measurementId && measurementsView.page === "live")
+                measurementsView.showPage("history");
+        } else {
+            errors[measurementId] = error;
+        }
+        measurementsView.verificationErrors = errors;
     }
     function retryVerification(id) {
         const attempts = Object.assign({}, verificationAttempts);
@@ -423,6 +430,12 @@ Design.Pane {
             if (measurementsView.page === "live" && measurementsView.selectedMeasurement && measurementsView.selectedMeasurement.state === "recorded")
                 measurementsView.showPage("history");
             Qt.callLater(measurementsView.verifyCompleted);
+        }
+    }
+    Connections {
+        target: MeasurementWorkspace
+        function onRecordingImportFinished(measurementId: string, ok: bool, error: string): void {
+            measurementsView.finishVerification(measurementId, ok, error);
         }
     }
     Connections {
@@ -1037,6 +1050,14 @@ Design.Pane {
                                             font.pixelSize: Design.Theme.fontSizeHeading
                                             color: Design.Theme.secondary
                                         }
+                                    }
+                                    Design.Label {
+                                        objectName: "recordingVerifying"
+                                        Layout.fillWidth: true
+                                        visible: MeasurementWorkspace.recordingImports.indexOf(card.modelData.id) >= 0
+                                        text: qsTr("Verifying the recording archive… long recordings take a while.")
+                                        color: Design.Theme.secondary
+                                        wrapMode: Text.WordWrap
                                     }
                                     Design.Label {
                                         Layout.fillWidth: true

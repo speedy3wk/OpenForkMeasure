@@ -579,7 +579,8 @@ QVariantMap Workspace::prepareAcousticCheck(const QString &measurementPointId, c
     return request.toVariantMap();
 }
 
-bool Workspace::importRecordedMeasurement(const QString &measurementId, const QString &directory)
+bool Workspace::prepareRecordingImport(const QString &measurementId, const QString &directory,
+                                       RecordingImport &input)
 {
     clearError();
     if (!m_ready)
@@ -587,7 +588,7 @@ bool Workspace::importRecordedMeasurement(const QString &measurementId, const QS
     const QFileInfo root(directory);
     if (!root.isAbsolute() || !root.isDir())
         return fail(tr("Select an existing local recording directory."));
-    if (!transact([&]() {
+    return transact([&]() {
         QJsonObject request;
         if (!readRecordingRequest(measurementId, request))
             return false;
@@ -619,20 +620,44 @@ bool Workspace::importRecordedMeasurement(const QString &measurementId, const QS
         if (!started.isValid() || !ended.isValid() || started.timeSpec() == Qt::LocalTime ||
             ended.timeSpec() == Qt::LocalTime || ended < started || ended > QDateTime::currentDateTimeUtc())
             return fail(tr("The recording manifest has inconsistent UTC times."));
+        input = {measurementId, root.canonicalFilePath(), request, bytes, manifest, started, ended,
+                 measurementTimeZone, timeZoneCaptured};
+        return true;
+    });
+}
+
+// Reads the whole archive: the cost grows with the recording, so this runs without workspace state.
+bool Workspace::collectRecordingEvidence(const RecordingImport &input, QJsonObject &evidence, QString &failure)
+{
+    const auto fail = [&](const QString &message) {
+        failure = message;
+        return false;
+    };
+    const auto &measurementId = input.measurementId;
+    const auto &request = input.request;
+    const auto &manifest = input.manifest;
+    const auto &started = input.started;
+    const auto &ended = input.ended;
+    const auto &measurementTimeZone = input.zone;
+    const bool timeZoneCaptured = input.timeZoneCaptured;
+    const auto &bytes = input.manifestBytes;
+    Q_UNUSED(bytes);
         QJsonArray points;
         for (const auto &value : request.value("points").toArray()) {
             const auto spec = value.toObject();
             const auto measurementPointId = spec.value("id").toString();
             if (QUuid(measurementPointId).isNull() || QUuid(measurementPointId).toString(QUuid::WithoutBraces) != measurementPointId)
                 return fail(tr("The frozen recording point ID is invalid."));
-            const auto pointDirectory = QDir(root.canonicalFilePath()).filePath(measurementPointId);
+            const auto pointDirectory = QDir(input.root).filePath(measurementPointId);
             storage::TimeSeriesChunk first;
             QString archiveError;
             if (!storage::TimeSeriesArchive::readChunk(
                     QDir(pointDirectory).filePath("00000000000000000000.ofmts"), first, archiveError))
                 return fail(tr("Cannot verify recorded point %1: %2").arg(measurementPointId, archiveError));
-            if (!validateMeasurementInputRate(QJsonValue(double(first.format.sampleRate))))
-                return false;
+            if (!worker::inputprotocol::validMeasurementSampleRate(QJsonValue(double(first.format.sampleRate))))
+                return fail(tr("Input sample rates must be between %1 and %2 Hz.")
+                            .arg(worker::inputprotocol::MinimumMeasurementSampleRate)
+                            .arg(worker::inputprotocol::MaximumMeasurementSampleRate));
             if (first.format.measurementId != QUuid(measurementId) || first.format.measurementPointId != QUuid(measurementPointId) ||
                 first.format.pascalsPerFullScale != spec.value("pascalsPerFullScale").toDouble())
                 return fail(tr("The archive format does not match the frozen measurement request."));
@@ -726,7 +751,7 @@ bool Workspace::importRecordedMeasurement(const QString &measurementId, const QS
         }
         if (points.isEmpty())
             return fail(tr("The frozen request has no recorded points."));
-        const QJsonObject evidence{{"measurementId", measurementId}, {"directory", root.canonicalFilePath()},
+        evidence = QJsonObject{{"measurementId", measurementId}, {"directory", input.root},
             {"manifestSha256", QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())},
             {"startedUtc", started.toUTC().toString(Qt::ISODateWithMs)},
             {"endedUtc", ended.toUTC().toString(Qt::ISODateWithMs)},
@@ -737,8 +762,22 @@ bool Workspace::importRecordedMeasurement(const QString &measurementId, const QS
             {"assessment", "unvalidated"}, {"points", points},
             {"profileAssessment", assessment::evaluate(
                 request.value("preparation").toObject().value("profile").toObject(), points)}};
+    return true;
+}
+
+bool Workspace::commitRecordingImport(const RecordingImport &input, const QJsonObject &evidence)
+{
+    clearError();
+    if (!m_ready)
+        return fail(tr("The workspace is not ready."));
+    if (!transact([&]() {
+        QJsonObject request;
+        if (!readRecordingRequest(input.measurementId, request))
+            return false;
+        if (request != input.request)
+            return fail(tr("The recording request changed while the archive was verified. Retry."));
         QJsonObject prior;
-        if (!readMeasurementEvent(measurementId, "measurement-recording-imported", prior))
+        if (!readMeasurementEvent(input.measurementId, "measurement-recording-imported", prior))
             return false;
         if (!prior.isEmpty())
             return prior == evidence || fail(tr("This measurement already has different frozen recording evidence."));
@@ -746,6 +785,56 @@ bool Workspace::importRecordedMeasurement(const QString &measurementId, const QS
     }))
         return false;
     return reload();
+}
+
+bool Workspace::importRecordedMeasurement(const QString &measurementId, const QString &directory)
+{
+    RecordingImport input;
+    if (!prepareRecordingImport(measurementId, directory, input))
+        return false;
+    QJsonObject evidence;
+    QString failure;
+    if (!collectRecordingEvidence(input, evidence, failure))
+        return fail(failure);
+    return commitRecordingImport(input, evidence);
+}
+
+bool Workspace::importRecordedMeasurementAsync(const QString &measurementId, const QString &directory)
+{
+    if (m_recordingImports.contains(measurementId))
+        return true;
+    RecordingImport input;
+    if (!prepareRecordingImport(measurementId, directory, input))
+        return false;
+    m_recordingImports.append(measurementId);
+    emit recordingImportsChanged();
+    auto promise = std::make_shared<QPromise<QVariantMap>>();
+    promise->start();
+    auto *watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, input]() {
+        const auto result = watcher->result();
+        watcher->deleteLater();
+        const bool collected = result.value("error").toString().isEmpty();
+        const bool ok = collected && commitRecordingImport(input,
+            QJsonObject::fromVariantMap(result.value("evidence").toMap()));
+        const auto error = ok ? QString() : collected ? lastError() : result.value("error").toString();
+        if (!collected)
+            fail(error);
+        m_recordingImports.removeAll(input.measurementId);
+        emit recordingImportsChanged();
+        emit recordingImportFinished(input.measurementId, ok, error);
+    });
+    watcher->setFuture(promise->future());
+    QThreadPool::globalInstance()->start([promise, input]() {
+        QJsonObject evidence;
+        QString failure;
+        if (collectRecordingEvidence(input, evidence, failure))
+            promise->addResult(QVariantMap{{"evidence", evidence.toVariantMap()}});
+        else
+            promise->addResult(QVariantMap{{"error", failure.isEmpty() ? tr("The recording could not be verified.") : failure}});
+        promise->finish();
+    });
+    return true;
 }
 
 QVariantMap Workspace::prepareRecording(const QString &measurementId, bool confirmedUnvalidated,

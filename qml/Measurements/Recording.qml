@@ -135,11 +135,22 @@ Design.Sheet {
             runCommand("importRecordedMeasurement", {measurementId: measurement.id});
             return;
         }
-        if (measurementWorkspace.importRecordedMeasurement(measurement.id, recording.directory)) {
-            archiveError = "";
-            measurement = Object.assign({}, measurement, { state: "recorded" });
-        } else {
-            archiveError = measurementWorkspace.lastError || qsTr("Archive verification failed. Retry reviewing this recording.");
+        // The archive is read off the UI thread; the result arrives in onRecordingImportFinished.
+        if (!MeasurementWorkspace.importRecordedMeasurementAsync(measurement.id, recording.directory))
+            archiveError = MeasurementWorkspace.lastError || qsTr("Archive verification failed. Retry reviewing this recording.");
+    }
+    readonly property bool verifying: !!measurement && MeasurementWorkspace.recordingImports.indexOf(measurement.id) >= 0
+    Connections {
+        target: MeasurementWorkspace
+        function onRecordingImportFinished(measurementId: string, ok: bool, error: string): void {
+            if (!dialog.measurement || dialog.measurement.id !== measurementId)
+                return;
+            if (ok) {
+                dialog.archiveError = "";
+                dialog.measurement = Object.assign({}, dialog.measurement, { state: "recorded" });
+            } else {
+                dialog.archiveError = error || qsTr("Archive verification failed. Retry reviewing this recording.");
+            }
         }
     }
     function updateRecording() {
@@ -539,6 +550,14 @@ Design.Sheet {
                 visible: dialog.connected && !dialog.finished && !(dialog.recording && dialog.recording.lastError)
             }
         }
+    }
+    Design.Label {
+        objectName: "recordingVerifying"
+        Layout.fillWidth: true
+        visible: dialog.verifying
+        wrapMode: Text.WordWrap
+        color: Design.Theme.secondary
+        text: qsTr("Verifying the recording archive… long recordings take a while.")
     }
     Design.Label {
         Accessible.role: Accessible.AlertMessage

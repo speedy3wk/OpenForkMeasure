@@ -475,6 +475,8 @@ maximum shows the highest level over the observed time of a partial window when 
 is higher than every complete window, labelled as partial; it never establishes
 "below limit". The report lists a partial window with its observed level.
 In History the Raster tile offers only 30 minutes, the clock window the archive keeps.
+Importing a stopped recording reads its whole archive; that runs off the UI thread and
+the views show "Verifying the recording archive…" meanwhile.
 The recording states how fast its input clock runs against the system clock
 (ppm, effective sample rate, from the longest run with sound timing, at least
 5 minutes). The Summary tab shows it in orange above 200 ppm; the report includes
@@ -734,8 +736,7 @@ values, the window rules once more at the cursor next to their recorded
 maximum, padded to at least three tiles with level meters that depend on the
 kind of the profile (audience, occupational or custom), and the timeline
 below. DIN 15905-5 additionally shows the sliding two-hour LAeq, the longer averaging
-time the guideline allows: Live uses it as the short-term tile instead of the 10-minute
-Leq, History adds its maximum as a fourth tile of the row. It is a display value, not a
+time the guideline allows. It is a display value, not a
 rule. The profile of the measurement is shown in the page header next to its
 name. Chart properties open in a bottom bar as in Analysis. Their chart
 selector offers Timeline and Numeric everywhere. Local Live views also offer
