@@ -8,7 +8,7 @@ import OpenForkMeasure.Design as Design
 
 Page {
     id: setupPane
-    objectName: "preparationPane"
+    objectName: "setupPane"
     title: qsTr("Preparation")
     width: 1100
     height: 760

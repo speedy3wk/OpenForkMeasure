@@ -20,10 +20,10 @@ Design.Pane {
     // measurement pages returns to Summary.
     property string measurementPage: ""
     onPageChanged: {
-        if (page === "preparation" || page === "live" || page === "events" || page === "history")
+        if (page === "summary" || page === "live" || page === "events" || page === "history")
             measurementPage = page;
         else if (page === "overview" || page === "setup")
-            measurementPage = "preparation";
+            measurementPage = "summary";
     }
     property int sidebarWidth: 230
     property bool sidebarCollapsed: false
@@ -134,7 +134,7 @@ Design.Pane {
         if (dashboard.stopAvailable) {
             dashboard.requestStop();
         } else if (recordingMeasurement && recordingMeasurement.state === "preparing") {
-            page = "preparation";
+            page = "summary";
             preparation.setUpRecording(recordingMeasurement);
         }
     }
@@ -142,7 +142,7 @@ Design.Pane {
     Loader {
         id: remoteReportLoader
         active: false
-        sourceComponent: MeasurementReport {
+        sourceComponent: ExportSheet {
             objectName: "remoteMeasurementReportDialog"
             // A card can target a host other than this pane's context, so the
             // report gets its own proxy bound to that host.
@@ -203,7 +203,7 @@ Design.Pane {
     // tab has content for this measurement; otherwise the tab its state starts on.
     function pageForMeasurement(measurement) {
         if (!measurement || measurement.state === "preparing")
-            return "preparation";
+            return "summary";
         const recorded = measurement.state === "recorded";
         if (!measurementPage)
             return recorded ? "history" : "live";
@@ -825,7 +825,7 @@ Design.Pane {
                     Layout.columnSpan: titleBar.tabsInline ? 1 : 2
                     visible: measurementsView.page !== "overview" && measurementsView.page !== "setup" && !measurementsView.liveObservation
                     objectNamePrefix: "measurementPage_"
-                    model: [{value: "preparation", text: qsTr("Summary")}, {value: "live", text: qsTr("Live")},
+                    model: [{value: "summary", text: qsTr("Summary")}, {value: "live", text: qsTr("Live")},
                             {value: "events", text: qsTr("Events")}, {value: "history", text: qsTr("History")}]
                     currentValue: measurementsView.page
                     onActivated: function(value) { measurementsView.showPage(value); }
@@ -949,7 +949,7 @@ Design.Pane {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.fillHeight: true
-                currentIndex: measurementsView.page === "overview" ? 0 : measurementsView.page === "preparation" || measurementsView.page === "setup" ? 1 :
+                currentIndex: measurementsView.page === "overview" ? 0 : measurementsView.page === "summary" || measurementsView.page === "setup" ? 1 :
                               measurementsView.page === "events" ? 3 : 2
                 ScrollView {
                     id: overview
@@ -1214,7 +1214,7 @@ Design.Pane {
                                                                   remoteCard.measurement.state === "recorded")
                                                         onClicked: {
                                                             remoteReportLoader.active = true;
-                                                            const report = remoteReportLoader.item as MeasurementReport;
+                                                            const report = remoteReportLoader.item as ExportSheet;
                                                             report.backend.remoteHost = remoteCard.host;
                                                             report.openReport(remoteCard.measurement.id,
                                                                 remoteCard.measurement.state === "recorded");
@@ -1305,7 +1305,7 @@ Design.Pane {
                         Item { implicitHeight: 20 }
                     }
                 }
-                PreparationPane {
+                SetupPane {
                     id: preparation
                     mode: measurementsView.page === "setup" ? "setup" : "measurement"
                     backend: workspaceProxy
@@ -1331,7 +1331,7 @@ Design.Pane {
                     onMeasurementSelected: function(id) {
                         if (measurementsView.remoteContext) {
                             measurementsView.selectRemoteMeasurement(measurementsView.remoteBackend, id);
-                            measurementsView.showPage("preparation");
+                            measurementsView.showPage("summary");
                         } else {
                             measurementsView.selectMeasurement(id);
                         }
@@ -1387,7 +1387,7 @@ Design.Pane {
             }
         }
     }
-    MeasurementReport { id: eventExport; objectName: "eventAudioReportDialog"; backend: workspaceProxy }
+    ExportSheet { id: eventExport; objectName: "eventExportSheet"; backend: workspaceProxy }
     // Local recordings remain observed even while this window displays a remote host.
     WorkspaceProxy {
         id: localProxy

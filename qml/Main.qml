@@ -45,7 +45,7 @@ ApplicationWindow {
     property var analysisWindows: []
     property bool measurementsMode: false
     function openMeasurementPreparation() {
-        measurementsView.page = "preparation";
+        measurementsView.page = "summary";
     }
     readonly property bool unconfirmedRecording: MeasurementWorkspace.measurements.some(function(measurement: var): bool {
         const recording = MeasurementWorker.recordings[measurement.id];

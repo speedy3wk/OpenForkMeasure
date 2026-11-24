@@ -899,7 +899,7 @@ private slots:
             QTRY_COMPARE(review->property("markers").toList().size(), 3);
             QTRY_COMPARE(dashboard->property("eventMarkers").toList().size(), 3);
             QCOMPARE(opens, priorOpens);
-            QVERIFY(root->setProperty("page", "preparation"));
+            QVERIFY(root->setProperty("page", "summary"));
             auto *openHistory = findVisual(window->contentItem(), "measurementRecording", true);
             QVERIFY(openHistory);
             QCOMPARE(openHistory->property("text").toString(), QString("Open History"));
@@ -1038,14 +1038,14 @@ private slots:
             auto *exportSelected = find("exportSelectedEventAudio");
             QVERIFY(exportSelected);
             QVERIFY(QMetaObject::invokeMethod(exportSelected, "clicked"));
-            auto *reportDialog = root->findChild<QObject *>("eventAudioReportDialog");
+            auto *reportDialog = root->findChild<QObject *>("eventExportSheet");
             QVERIFY(reportDialog);
             QTRY_VERIFY(reportDialog->property("visible").toBool());
             QCOMPARE(reportDialog->property("mode").toString(), QString("events"));
             QCOMPARE(reportDialog->property("title").toString(), QString("Export Event Audio"));
             QVERIFY(!reportDialog->findChild<QObject *>("measurementReportLanguage")->property("visible").toBool());
             QVERIFY(!reportDialog->findChild<QObject *>("includeAllEventAudio")->property("visible").toBool());
-            auto *exportButton = reportDialog->findChild<QObject *>("exportMeasurementReport");
+            auto *exportButton = reportDialog->findChild<QObject *>("exportStart");
             QVERIFY(exportButton);
             QCOMPARE(exportButton->property("text").toString(), QString("Export Event Audio"));
             QVERIFY(!exportButton->property("enabled").toBool());
@@ -1070,13 +1070,13 @@ private slots:
             QTRY_VERIFY(!reportDialog->property("visible").toBool());
 
             // The Summary entry exports the report and can add every event clip of the recording.
-            QVERIFY(root->setProperty("page", "preparation"));
+            QVERIFY(root->setProperty("page", "summary"));
             auto *prepareReport = find("prepareReport");
             QVERIFY(prepareReport);
             QVERIFY(QMetaObject::invokeMethod(prepareReport, "clicked"));
             QObject *summaryDialog = nullptr;
             QTRY_VERIFY([&]() {
-                for (auto *candidate : root->findChildren<QObject *>("measurementReportDialog")) {
+                for (auto *candidate : root->findChildren<QObject *>("exportSheet")) {
                     if (candidate->property("visible").toBool())
                         summaryDialog = candidate;
                 }
@@ -1086,7 +1086,7 @@ private slots:
             QCOMPARE(summaryDialog->property("eventClipCount").toInt(), 1);
             QVERIFY(summaryDialog->property("eventClipError").toString().isEmpty());
             auto *includeAll = summaryDialog->findChild<QObject *>("includeAllEventAudio");
-            auto *summaryExport = summaryDialog->findChild<QObject *>("exportMeasurementReport");
+            auto *summaryExport = summaryDialog->findChild<QObject *>("exportStart");
             QVERIFY(includeAll && summaryExport);
             QVERIFY(includeAll->property("visible").toBool());
             QVERIFY(!includeAll->property("checked").toBool());
@@ -1712,7 +1712,7 @@ private slots:
             font.setPixelSize(fontSize);
             QVERIFY(window->setProperty("font", font));
         }
-        QVERIFY(window->setProperty("page", "preparation"));
+        QVERIFY(window->setProperty("page", "summary"));
         window->show();
         const auto screenshot = [&](const QString &stage) {
             const auto directory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
@@ -2121,7 +2121,7 @@ private slots:
         QVERIFY(root->setProperty("page", "overview"));
         QTRY_COMPARE(root->property("page").toString(), QString("overview"));
         QVERIFY(QMetaObject::invokeMethod(root.get(), "selectMeasurement", Q_ARG(QString, secondId)));
-        QTRY_COMPARE(root->property("page").toString(), QString("preparation"));
+        QTRY_COMPARE(root->property("page").toString(), QString("summary"));
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
@@ -2193,7 +2193,7 @@ private slots:
         auto *jobSelector = findVisual(window->contentItem(), "measurementJobSelector", true);
         QVERIFY(jobSelector);
         QVERIFY(first->setProperty("selectedMeasurementId", ""));
-        QVERIFY(first->setProperty("page", "preparation"));
+        QVERIFY(first->setProperty("page", "summary"));
         QTRY_VERIFY(findVisual(window->contentItem(), "measurementJobSelector", true));
         jobSelector = findVisual(window->contentItem(), "measurementJobSelector", true);
         QVERIFY(jobSelector->setProperty("currentIndex", 1));
@@ -2203,7 +2203,7 @@ private slots:
         QVERIFY(first->setProperty("selectedJobId", jobId));
         QTRY_COMPARE(jobSelector->property("currentIndex").toInt(), 0);
         QVERIFY(first->setProperty("selectedMeasurementId", firstId));
-        QVERIFY(first->setProperty("page", "preparation"));
+        QVERIFY(first->setProperty("page", "summary"));
         QTRY_VERIFY(findVisual(window->contentItem(), "measurementActions", true));
         // Picking a measurement inside the pane must not detach it from the sidebar selection.
         auto *preparedMeasurements = first->findChild<QObject *>("measurementList");
@@ -2403,7 +2403,7 @@ private slots:
                      qPrintable(QString("%1 outside default viewport: bottom %2 / %3")
                         .arg(item->objectName()).arg(origin.y() + item->height()).arg(firstWindow->height())));
         }
-        QVERIFY(first->setProperty("page", "preparation"));
+        QVERIFY(first->setProperty("page", "summary"));
         QCOMPARE(second->property("page").toString(), "live");
         QCOMPARE(second->property("selectedMeasurementId").toString(), ids[1]);
         QVERIFY(first->setProperty("page", "live"));
@@ -2701,7 +2701,7 @@ private slots:
         QVERIFY(root->setProperty("minimumWidth", 300));
         QVERIFY(root->setProperty("width", windowWidth));
         QVERIFY(root->setProperty("height", 700));
-        QVERIFY(root->setProperty("page", "preparation"));
+        QVERIFY(root->setProperty("page", "summary"));
         if (fontPixelSize) {
             auto font = qvariant_cast<QFont>(root->property("font"));
             font.setPixelSize(fontPixelSize);
@@ -2842,7 +2842,7 @@ private slots:
         QVERIFY(window);
         window->show();
         const auto find = [&](const char *name) { return window->findChild<QObject *>(name); };
-        QVERIFY(window->setProperty("page", "preparation"));
+        QVERIFY(window->setProperty("page", "summary"));
         auto *edit = find("editMeasurementProfile");
         QVERIFY(edit);
         QVERIFY(QMetaObject::invokeMethod(edit, "clicked"));
@@ -3483,7 +3483,7 @@ private slots:
         auto *pane = root->findChild<QObject *>("measurementsView");
         auto *calibration = root->findChild<QObject *>("capturedCheckDialog");
         auto *location = root->findChild<QObject *>("guidedLocationCorrection");
-        auto *preparation = root->findChild<QObject *>("preparationPane");
+        auto *preparation = root->findChild<QObject *>("setupPane");
         QVERIFY(pane);
         QVERIFY(calibration);
         QVERIFY(location);
@@ -3541,7 +3541,7 @@ private slots:
         QVERIFY(window);
         window->resize(1200, 1000);
         QVERIFY(window->setProperty("selectedMeasurementId", workspace.measurements().first().toMap().value("id")));
-        QVERIFY(window->setProperty("page", "preparation"));
+        QVERIFY(window->setProperty("page", "summary"));
         window->show();
         QTest::qWait(250);
         auto *scroll = window->findChild<QObject *>("measurementJobScroll");
@@ -4234,7 +4234,7 @@ private slots:
         auto *window = qobject_cast<QQuickWindow *>(root);
         QVERIFY(window);
         QVERIFY(root->setProperty("minimumWidth", 300));
-        QVERIFY(root->setProperty("page", "preparation"));
+        QVERIFY(root->setProperty("page", "summary"));
         window->setWidth(windowWidth);
         window->setHeight(540);
         window->show();
@@ -4413,20 +4413,20 @@ private slots:
         QTRY_VERIFY(!find("acousticGainConfirmation")->property("visible").toBool());
         QCOMPARE(workspace.measurements().size(), 1);
         QVERIFY(QMetaObject::invokeMethod(find("prepareReport"), "clicked"));
-        QTRY_VERIFY(find("measurementReportDialog")->property("visible").toBool());
-        QVERIFY(!find("exportMeasurementReport")->property("enabled").toBool());
-        QVERIFY(find("measurementReportDialog")->setProperty("destination", QUrl::fromLocalFile(directory.path())));
+        QTRY_VERIFY(find("exportSheet")->property("visible").toBool());
+        QVERIFY(!find("exportStart")->property("enabled").toBool());
+        QVERIFY(find("exportSheet")->setProperty("destination", QUrl::fromLocalFile(directory.path())));
         QVERIFY(find("measurementReportLanguage")->setProperty("currentIndex", 1));
         QVERIFY(!find("includeAllEventAudio")->property("visible").toBool());
-        QVERIFY(!find("confirmMeasurementReport"));
-        QTRY_VERIFY(find("exportMeasurementReport")->property("enabled").toBool());
-        QTRY_COMPARE(find("measurementReportDialog")->property("opacity").toDouble(), 1.0);
+        QVERIFY(!find("confirmExport"));
+        QTRY_VERIFY(find("exportStart")->property("enabled").toBool());
+        QTRY_COMPARE(find("exportSheet")->property("opacity").toDouble(), 1.0);
         auto *reportFlickable = qvariant_cast<QObject *>(find("measurementReportScroll")->property("contentItem"));
         QVERIFY(reportFlickable);
         QVERIFY(reportFlickable->setProperty("contentY", reportFlickable->property("contentHeight").toDouble() -
                                                        reportFlickable->property("height").toDouble()));
         QTest::qWait(100);
-        auto *exportButton = qobject_cast<QQuickItem *>(find("exportMeasurementReport"));
+        auto *exportButton = qobject_cast<QQuickItem *>(find("exportStart"));
         QVERIFY(exportButton);
         const auto reportButtonOrigin = exportButton->mapToScene(QPointF(0, 0));
         QVERIFY(reportButtonOrigin.x() >= 0);
@@ -4436,12 +4436,12 @@ private slots:
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                           exportButton->mapToScene(QPointF(exportButton->width() / 2, exportButton->height() / 2)).toPoint());
         QTRY_VERIFY(find("measurementReportResult")->property("visible").toBool());
-        const auto exportResult = find("measurementReportDialog")->property("exportResult").toMap();
+        const auto exportResult = find("exportSheet")->property("exportResult").toMap();
         QVERIFY(!exportResult.value("reportId").toString().isEmpty());
         QVERIFY(QFileInfo::exists(exportResult.value("pdf").toUrl().toLocalFile()));
-        QVERIFY(!find("exportMeasurementReport")->property("enabled").toBool());
-        QVERIFY(QMetaObject::invokeMethod(find("measurementReportDialog"), "close"));
-        QTRY_VERIFY(!find("measurementReportDialog")->property("visible").toBool());
+        QVERIFY(!find("exportStart")->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(find("exportSheet"), "close"));
+        QTRY_VERIFY(!find("exportSheet")->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(find("measurementRecording"), "clicked"));
         QTRY_VERIFY(find("recordingDialog")->property("visible").toBool());
         QCOMPARE(find("recordingCalibrationStatus")->property("text").toString(), QString("Documented"));
@@ -4705,7 +4705,7 @@ private slots:
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
                 QString("history-range-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         }
-        QVERIFY(root->setProperty("page", "preparation"));
+        QVERIFY(root->setProperty("page", "summary"));
         if (verifyWhileRemote) {
             worker.disconnectFromWorker();
             QCOMPARE(worker.connectionState(), QString("disconnected"));
@@ -4715,7 +4715,7 @@ private slots:
             QVERIFY(historyAction->property("enabled").toBool());
             QVERIFY(QMetaObject::invokeMethod(historyAction, "clicked"));
             QTRY_COMPARE(root->property("page").toString(), QString("history"));
-            QVERIFY(root->setProperty("page", "preparation"));
+            QVERIFY(root->setProperty("page", "summary"));
             worker.connectToWorker(false);
             QTRY_COMPARE_WITH_TIMEOUT(worker.connectionState(), QString("ready"), 10000);
         }
@@ -4816,13 +4816,13 @@ private slots:
         QCOMPARE(finalPoint.value("postCheckStatus").toString(), "unassessed");
         QCOMPARE(finalPoint.value("checks").toList().last().toMap().value("observation").toMap().value("phase").toString(), "post");
         QVERIFY(QMetaObject::invokeMethod(find("prepareReport"), "clicked"));
-        QTRY_VERIFY(find("measurementReportDialog")->property("visible").toBool());
-        QVERIFY(find("measurementReportDialog")->property("recorded").toBool());
-        QVERIFY(find("measurementReportDialog")->setProperty("destination", QUrl::fromLocalFile(directory.path())));
-        QVERIFY(!find("confirmMeasurementReport"));
-        QVERIFY(QMetaObject::invokeMethod(find("exportMeasurementReport"), "clicked"));
+        QTRY_VERIFY(find("exportSheet")->property("visible").toBool());
+        QVERIFY(find("exportSheet")->property("recorded").toBool());
+        QVERIFY(find("exportSheet")->setProperty("destination", QUrl::fromLocalFile(directory.path())));
+        QVERIFY(!find("confirmExport"));
+        QVERIFY(QMetaObject::invokeMethod(find("exportStart"), "clicked"));
         QTRY_VERIFY(find("measurementReportResult")->property("visible").toBool());
-        const auto finalReport = find("measurementReportDialog")->property("exportResult").toMap();
+        const auto finalReport = find("exportSheet")->property("exportResult").toMap();
         QVERIFY(QFileInfo::exists(finalReport.value("pdf").toUrl().toLocalFile()));
         QFile snapshot(exportedreport::snapshotPath(finalReport.value("directory").toUrl().toLocalFile()));
         QVERIFY(snapshot.open(QIODevice::ReadOnly));

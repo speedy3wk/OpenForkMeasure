@@ -1055,8 +1055,8 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QVERIFY(firstQuickWindow && secondQuickWindow);
     firstQuickWindow->show();
     secondQuickWindow->show();
-    QTRY_COMPARE(firstWindow->property("page").toString(), QString("preparation"));
-    QTRY_COMPARE(secondWindow->property("page").toString(), QString("preparation"));
+    QTRY_COMPARE(firstWindow->property("page").toString(), QString("summary"));
+    QTRY_COMPARE(secondWindow->property("page").toString(), QString("summary"));
     QTRY_VERIFY_WITH_TIMEOUT(countVisual(firstQuickWindow->contentItem(), "remoteMeasurementCard") > 0, 10000);
     QTRY_VERIFY_WITH_TIMEOUT(countVisual(secondQuickWindow->contentItem(), "remoteMeasurementCard") > 0, 10000);
     QCOMPARE(countVisual(firstQuickWindow->contentItem(), "localMeasurementCard"), 0);
@@ -1199,7 +1199,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     }
     QVERIFY(QMetaObject::invokeMethod(compactOpen, "clicked"));
     QTRY_COMPARE(mainPane->property("currentRemoteMeasurementId").toString(), measurementId);
-    QCOMPARE(mainWindow->property("page").toString(), QString("preparation"));
+    QCOMPARE(mainWindow->property("page").toString(), QString("summary"));
     QVERIFY(mainWindow->setProperty("page", "overview"));
     auto *compactNew = findVisual(mainQuickWindow->contentItem(), "newRemoteMeasurementCompact");
     QVERIFY(compactNew && compactNew->isVisible() && compactNew->isEnabled());
@@ -1210,7 +1210,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     auto *sidebarEntry = findVisual(mainQuickWindow->contentItem(), "remoteSidebarMeasurement");
     QVERIFY(sidebarEntry && QMetaObject::invokeMethod(sidebarEntry, "clicked"));
     QTRY_COMPARE(mainPane->property("currentRemoteMeasurementId").toString(), measurementId);
-    QCOMPARE(mainWindow->property("page").toString(), QString("preparation"));
+    QCOMPARE(mainWindow->property("page").toString(), QString("summary"));
     QCOMPARE(mainPane->property("remoteBackend").value<QObject *>(), firstHost);
     manager.selectHost(secondHost);
     QCOMPARE(firstWindow->property("remoteHostContext").value<QObject *>(), firstHost);
@@ -1233,7 +1233,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
         Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(firstHost))), Q_ARG(QVariant, measurementId)));
     QVERIFY(QMetaObject::invokeMethod(remoteNew, "clicked"));
     QTRY_COMPARE(mainPane->property("currentRemoteMeasurementId").toString(), measurementId);
-    QCOMPARE(mainWindow->property("page").toString(), QString("preparation"));
+    QCOMPARE(mainWindow->property("page").toString(), QString("summary"));
     auto *prepareDialog = mainWindow->findChild<QObject *>("prepareDialog");
     QVERIFY(prepareDialog);
     QVERIFY(!prepareDialog->property("visible").toBool());
@@ -1370,7 +1370,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     auto *dialog = firstWindow->findChild<QObject *>("remoteMeasurementReportDialog");
     QVERIFY(dialog->property("visible").toBool());
     QVERIFY(dialog->setProperty("destination", QUrl::fromLocalFile(output)));
-    auto *exportAction = dialog->findChild<QObject *>("exportMeasurementReport");
+    auto *exportAction = dialog->findChild<QObject *>("exportStart");
     QVERIFY(exportAction);
     QSignalSpy qmlExport(firstHost, &remote::Client::reportExportFinished);
     QVERIFY(QMetaObject::invokeMethod(exportAction, "clicked"));
@@ -1531,7 +1531,7 @@ void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
     provideTestAppearance(false);
     QQmlEngine engine;
     QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-    QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "PreparationPane");
+    QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "SetupPane");
     QVERIFY2(component.isReady(), qPrintable(component.errorString()));
     std::unique_ptr<QObject> pane(component.createWithInitialProperties({{"backend", QVariant::fromValue(&proxy)}}));
     QVERIFY2(pane, qPrintable(component.errorString()));
@@ -1666,12 +1666,12 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     quickWindow->show();
     QVERIFY(QTest::qWaitForWindowExposed(quickWindow));
 
-    auto *preparation = window->findChild<QObject *>("preparationPane");
+    auto *preparation = window->findChild<QObject *>("setupPane");
     QVERIFY(preparation);
     QVERIFY(preparation->property("measurementWorkspace").value<QObject *>());
 
     {
-        QQmlComponent setupComponent(&engine, "OpenForkMeasure.Measurements", "PreparationPane");
+        QQmlComponent setupComponent(&engine, "OpenForkMeasure.Measurements", "SetupPane");
         QVERIFY2(setupComponent.isReady(), qPrintable(setupComponent.errorString()));
         std::unique_ptr<QObject> setup(setupComponent.createWithInitialProperties({
             {"backend", preparation->property("measurementWorkspace")},
@@ -2475,7 +2475,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(historyQuickWindow);
         historyQuickWindow->show();
         QTRY_COMPARE(historyWindow->property("page").toString(), QString("history"));
-        QVERIFY(historyWindow->setProperty("page", "preparation"));
+        QVERIFY(historyWindow->setProperty("page", "summary"));
         QQuickItem *openHistory = nullptr;
         QTRY_VERIFY((openHistory = findVisual(historyQuickWindow->contentItem(), "measurementRecording")) &&
                     openHistory->isVisible());

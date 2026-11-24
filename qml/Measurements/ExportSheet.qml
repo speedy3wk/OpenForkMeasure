@@ -9,7 +9,7 @@ import OpenForkMeasure
 
 Design.Sheet {
     id: dialog
-    objectName: "measurementReportDialog"
+    objectName: "exportSheet"
     // "report": the report with an optional bundle of all event clips; "events": only the selected clips.
     property string mode: "report"
     property string measurementId: ""
@@ -297,7 +297,7 @@ Design.Sheet {
             }
         },
         Design.Button {
-            objectName: "exportMeasurementReport"
+            objectName: "exportStart"
             visible: !dialog.exportResult
             highlighted: true
             text: dialog.eventsMode ? qsTr("Export Event Audio") : qsTr("Export Report")

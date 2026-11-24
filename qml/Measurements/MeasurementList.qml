@@ -703,7 +703,7 @@ Item {
             }
         ]
     }
-    MeasurementReport {
+    ExportSheet {
         id: reportDialog
         backend: pane.backend
     }

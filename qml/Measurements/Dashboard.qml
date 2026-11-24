@@ -995,5 +995,5 @@ Design.Pane {
                 dashboard.remoteCommandMessage = "";
         }
     }
-    MeasurementReport { id: report; backend: dashboard.backend }
+    ExportSheet { id: report; backend: dashboard.backend }
 }

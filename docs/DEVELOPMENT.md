@@ -246,7 +246,7 @@ One word has one meaning. Use these terms in the UI, code, tests and docs.
 | Job | A measurement task: a profile plus its measurement points | `jobId`, `Workspace::createJob()` |
 | Point | A named measurement point of a job (`jobPointId`); a measurement freezes its own copy (`measurementPointId`) | `jobPointId`, `measurementPointId` |
 | Measurement | One individually prepared, calibrated and recorded run under a job, with a frozen profile and point snapshot | `measurementId`, `MeasurementWorkspace` |
-| Preparation | The phase of a measurement before recording is requested | `prepareMeasurement()`, `PreparationPane` |
+| Preparation | The phase of a measurement before recording is requested | `prepareMeasurement()`, `SetupPane` |
 | Recording | The running or finished capture of a measurement in the worker | `Recording` |
 | Check, Capture | A guided calibration or location check; its captured audio (`captureId`) | `CapturedCheck`, `LocationCheck` |
 | Workspace | The persistent store of jobs, measurements and profiles, plus its local/remote proxy | `workspace::Workspace`, `WorkspaceProxy` |
