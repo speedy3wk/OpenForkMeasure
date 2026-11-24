@@ -5,727 +5,727 @@
     <name>report</name>
     <message>
         <source> (observed time only)</source>
-        <translation type="unfinished"></translation>
+        <translation> (alleen waargenomen tijd)</translation>
     </message>
     <message>
         <source> / OUTDATED BY GAIN CHANGE</source>
-        <translation type="unfinished"></translation>
+        <translation> / VEROUDERD DOOR VERSTERKINGSWIJZIGING</translation>
     </message>
     <message>
         <source> / dose </source>
-        <translation type="unfinished"></translation>
+        <translation> / dosis </translation>
     </message>
     <message>
         <source> / revision </source>
-        <translation type="unfinished"></translation>
+        <translation> / revisie </translation>
     </message>
     <message>
         <source> Pa at full scale</source>
-        <translation type="unfinished"></translation>
+        <translation> Pa op volle schaal</translation>
     </message>
     <message>
         <source> s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile&apos;s assessment windows.</source>
-        <translation type="unfinished"></translation>
+        <translation> s; volledige gearchiveerde intervallen worden bewaard. Gaten en ongeldige data worden niet geïnterpoleerd. Dit zijn niet de beoordelingsvensters van het profiel.</translation>
     </message>
     <message>
         <source>, device </source>
-        <translation type="unfinished"></translation>
+        <translation>, apparaat </translation>
     </message>
     <message>
         <source>, unchanged during the recording</source>
-        <translation type="unfinished"></translation>
+        <translation>, ongewijzigd tijdens de opname</translation>
     </message>
     <message>
         <source>A complete 30-minute window exceeded the limit.</source>
-        <translation type="unfinished"></translation>
+        <translation>Een volledig 30-minutenvenster overschreed de limiet.</translation>
     </message>
     <message>
         <source>Applied location correction</source>
-        <translation type="unfinished"></translation>
+        <translation>Toegepaste locatiecorrectie</translation>
     </message>
     <message>
         <source>Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Action values are compared to unattenuated levels; exposure limits requiring hearing-protector attenuation are not assessable without attenuation data.</source>
-        <translation type="unfinished"></translation>
+        <translation>Omgevingsgeluidsniveau op de microfoonpositie tijdens de opgenomen periode; geen persoonlijke blootstellingsmeting. Actiewaarden worden vergeleken met ongedempte niveaus; blootstellingslimieten die gehoorbeschermingsdemping vereisen, zijn niet beoordeelbaar zonder dempingsgegevens.</translation>
     </message>
     <message>
         <source>Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Exceedances are definitive; results below a limit cover only the recorded period.</source>
-        <translation type="unfinished"></translation>
+        <translation>Omgevingsgeluidsniveau op de microfoonpositie tijdens de opgenomen periode; geen persoonlijke blootstellingsmeting. Overschrijdingen zijn definitief; resultaten onder een limiet dekken alleen de opgenomen periode.</translation>
     </message>
     <message>
         <source>Assessed value</source>
-        <translation type="unfinished"></translation>
+        <translation>Beoordeelde waarde</translation>
     </message>
     <message>
         <source>Assessment scope</source>
-        <translation type="unfinished"></translation>
+        <translation>Beoordelingsbereik</translation>
     </message>
     <message>
         <source>Assessment unavailable</source>
-        <translation type="unfinished"></translation>
+        <translation>Beoordeling niet beschikbaar</translation>
     </message>
     <message>
         <source>At the current level the running 30-minute window ends above the limit.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bij het huidige niveau eindigt het lopende 30-minutenvenster boven de limiet.</translation>
     </message>
     <message>
         <source>Audience reference levels. Corrections A / C: </source>
-        <translation type="unfinished"></translation>
+        <translation>Publieksreferentieniveaus. Correcties A / C: </translation>
     </message>
     <message>
         <source>Audience reference location</source>
-        <translation type="unfinished"></translation>
+        <translation>Publieksreferentielocatie</translation>
     </message>
     <message>
         <source>Audience references, with declared A/C corrections</source>
-        <translation type="unfinished"></translation>
+        <translation>Publieksreferenties, met gedeclareerde A/C-correcties</translation>
     </message>
     <message>
         <source>Audience transfer corrections must be finite numbers between -60 and +60 dB.</source>
-        <translation type="unfinished"></translation>
+        <translation>Publieksoverdrachtscorrecties moeten eindige getallen zijn tussen -60 en +60 dB.</translation>
     </message>
     <message>
         <source>Audio interface</source>
-        <translation type="unfinished"></translation>
+        <translation>Audio-interface</translation>
     </message>
     <message>
         <source>Automatic capture</source>
-        <translation type="unfinished"></translation>
+        <translation>Automatische opname</translation>
     </message>
     <message>
         <source>Based on check from</source>
-        <translation type="unfinished"></translation>
+        <translation>Gebaseerd op controle van</translation>
     </message>
     <message>
         <source>Basis / source</source>
-        <translation type="unfinished"></translation>
+        <translation>Basis / bron</translation>
     </message>
     <message>
         <source>Below limits in recorded data</source>
-        <translation type="unfinished"></translation>
+        <translation>Onder limieten in opgenomen data</translation>
     </message>
     <message>
         <source>C sample peak</source>
-        <translation type="unfinished"></translation>
+        <translation>C-steekproefpiek</translation>
     </message>
     <message>
         <source>Calibration of the source; measurement chain unchanged until recording</source>
-        <translation type="unfinished"></translation>
+        <translation>Kalibratie van de bron; meetketen ongewijzigd tot opname</translation>
     </message>
     <message>
         <source>Calibrator</source>
-        <translation type="unfinished"></translation>
+        <translation>Kalibrator</translation>
     </message>
     <message>
         <source>Calibrator checks</source>
-        <translation type="unfinished"></translation>
+        <translation>Kalibratorcontroles</translation>
     </message>
     <message>
         <source>Cancellation reason</source>
-        <translation type="unfinished"></translation>
+        <translation>Annuleringsreden</translation>
     </message>
     <message>
         <source>Cancelled / no recording</source>
-        <translation type="unfinished"></translation>
+        <translation>Geannuleerd / geen opname</translation>
     </message>
     <message>
         <source>Cannot encode the level chart.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kan het niveaugrafiek niet coderen.</translation>
     </message>
     <message>
         <source>Capture error</source>
-        <translation type="unfinished"></translation>
+        <translation>Opnamefout</translation>
     </message>
     <message>
         <source>Checks</source>
-        <translation type="unfinished"></translation>
+        <translation>Controles</translation>
     </message>
     <message>
         <source>Clipped samples</source>
-        <translation type="unfinished"></translation>
+        <translation>Afgekapte steekproeven</translation>
     </message>
     <message>
         <source>Clipped samples: </source>
-        <translation type="unfinished"></translation>
+        <translation>Afgekapte steekproeven: </translation>
     </message>
     <message>
         <source>Clipped, lower bound</source>
-        <translation type="unfinished"></translation>
+        <translation>Afgekapt, ondergrens</translation>
     </message>
     <message>
         <source>Clock-aligned half-hour LAeq(A) / microphone</source>
-        <translation type="unfinished"></translation>
+        <translation>Klok-uitgelijnd halfuur LAeq(A) / microfoon</translation>
     </message>
     <message>
         <source>Clock-uncertain intervals</source>
-        <translation type="unfinished"></translation>
+        <translation>Klok-onzekere intervallen</translation>
     </message>
     <message>
         <source>Complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Compleet</translation>
     </message>
     <message>
         <source>Correction evidence</source>
-        <translation type="unfinished"></translation>
+        <translation>Correctiebewijs</translation>
     </message>
     <message>
         <source>Coverage</source>
-        <translation type="unfinished"></translation>
+        <translation>Dekking</translation>
     </message>
     <message>
         <source>Describe how the A/C transfer corrections were determined.</source>
-        <translation type="unfinished"></translation>
+        <translation>Beschrijf hoe de A/C-overdrachtscorrecties zijn bepaald.</translation>
     </message>
     <message>
         <source>Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</source>
-        <translation type="unfinished"></translation>
+        <translation>Gedetailleerde tijdshistorie niet beschikbaar. Oorspronkelijke archieven zijn vereist om het grafiek te genereren; de bevroren samengevatte resultaten hierboven blijven beschikbaar.</translation>
     </message>
     <message>
         <source>Dev. dB</source>
-        <translation type="unfinished"></translation>
+        <translation>Afw. dB</translation>
     </message>
     <message>
         <source>Direct measurement, no transfer correction</source>
-        <translation type="unfinished"></translation>
+        <translation>Directe meting, geen overdrachtscorrectie</translation>
     </message>
     <message>
         <source>Direct measurements require coincident microphone and audience locations with zero correction.</source>
-        <translation type="unfinished"></translation>
+        <translation>Directe metingen vereisen samenvallende microfoon- en publiekposities met nulcorrectie.</translation>
     </message>
     <message>
         <source>Displayed location</source>
-        <translation type="unfinished"></translation>
+        <translation>Weergegeven locatie</translation>
     </message>
     <message>
         <source>Document the microphone location, audience reference locations and correction method.</source>
-        <translation type="unfinished"></translation>
+        <translation>Documenteer de microfoonlocatie, publiekreferentielocaties en correctiemethode.</translation>
     </message>
     <message>
         <source>Duration basis</source>
-        <translation type="unfinished"></translation>
+        <translation>Duurbasis</translation>
     </message>
     <message>
         <source>Duration: </source>
-        <translation type="unfinished"></translation>
+        <translation>Duur: </translation>
     </message>
     <message>
         <source>End</source>
-        <translation type="unfinished"></translation>
+        <translation>Einde</translation>
     </message>
     <message>
         <source>Energy-weighted overview bins of at least </source>
-        <translation type="unfinished"></translation>
+        <translation>Energie-gewogen overzichtsbakken van ten minste </translation>
     </message>
     <message>
         <source>Equipment</source>
-        <translation type="unfinished"></translation>
+        <translation>Apparatuur</translation>
     </message>
     <message>
         <source>Event / job</source>
-        <translation type="unfinished"></translation>
+        <translation>Evenement / job</translation>
     </message>
     <message>
         <source>Explicit acoustic gain adjustment</source>
-        <translation type="unfinished"></translation>
+        <translation>Expliciete akoestische versterkingsaanpassing</translation>
     </message>
     <message>
         <source>Export &amp; traceability</source>
-        <translation type="unfinished"></translation>
+        <translation>Export &amp; traceerbaarheid</translation>
     </message>
     <message>
         <source>Exported</source>
-        <translation type="unfinished"></translation>
+        <translation>Geëxporteerd</translation>
     </message>
     <message>
         <source>Further changes (not listed)</source>
-        <translation type="unfinished"></translation>
+        <translation>Verder wijzigingen (niet vermeld)</translation>
     </message>
     <message>
         <source>Input</source>
-        <translation type="unfinished"></translation>
+        <translation>Invoer</translation>
     </message>
     <message>
         <source>Input clock against system clock</source>
-        <translation type="unfinished"></translation>
+        <translation>Invoerkloek tegen systeemklok</translation>
     </message>
     <message>
         <source>Input problem</source>
-        <translation type="unfinished"></translation>
+        <translation>Invoerprobleem</translation>
     </message>
     <message>
         <source>Input volume (system)</source>
-        <translation type="unfinished"></translation>
+        <translation>Invoervolume (systeem)</translation>
     </message>
     <message>
         <source>Input volume before</source>
-        <translation type="unfinished"></translation>
+        <translation>Invoervolume vóór</translation>
     </message>
     <message>
         <source>Input volume: </source>
-        <translation type="unfinished"></translation>
+        <translation>Invoervolume: </translation>
     </message>
     <message>
         <source>Integrated dose: </source>
-        <translation type="unfinished"></translation>
+        <translation>Geïntegreerde dosis: </translation>
     </message>
     <message>
         <source>Invalid samples</source>
-        <translation type="unfinished"></translation>
+        <translation>Ongeldige steekproeven</translation>
     </message>
     <message>
         <source>Invalid samples: </source>
-        <translation type="unfinished"></translation>
+        <translation>Ongeldige steekproeven: </translation>
     </message>
     <message>
         <source>LC peak est. dB(C)</source>
-        <translation type="unfinished"></translation>
+        <translation>LC piek est. dB(C)</translation>
     </message>
     <message>
         <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
-        <translation type="unfinished"></translation>
+        <translation>LCpeak is de grootste C-gewogen steekproefmagnitude, verfijnd tussen steekproeven door parabolische interpolatie; de methode reproduceert de IEC 61672-1 toonburst-referentieverschillen. Gedeeltelijke vensters vergelijken alleen waargenomen steekproeven; geen niet-opgenomen blootstelling of veronderstelde stilte is inbegrepen.</translation>
     </message>
     <message>
         <source>LIMIT EXCEEDED</source>
-        <translation type="unfinished"></translation>
+        <translation>LIMIET OVERSCHREDEN</translation>
     </message>
     <message>
         <source>Last 30-minute window incomplete (%1 of 30 min observed): its level is provisional.</source>
-        <translation type="unfinished"></translation>
+        <translation>Laatste 30-minutenvenster onvolledig (%1 van 30 min waargenomen): het niveau is voorlopig.</translation>
     </message>
     <message>
         <source>Legal status</source>
-        <translation type="unfinished"></translation>
+        <translation>Wettelijke status</translation>
     </message>
     <message>
         <source>Level history</source>
-        <translation type="unfinished"></translation>
+        <translation>Niveaugeschiedenis</translation>
     </message>
     <message>
         <source>Level overview / </source>
-        <translation type="unfinished"></translation>
+        <translation>Niveauoverzicht / </translation>
     </message>
     <message>
         <source>Limit</source>
-        <translation type="unfinished"></translation>
+        <translation>Limiet</translation>
     </message>
     <message>
         <source>Local interval</source>
-        <translation type="unfinished"></translation>
+        <translation>Lokaal interval</translation>
     </message>
     <message>
         <source>Max L%1eq,%2 min (sliding)</source>
-        <translation type="unfinished"></translation>
+        <translation>Max L%1eq,%2 min (glijdend)</translation>
     </message>
     <message>
         <source>Max LAeq,T (sliding)</source>
-        <translation type="unfinished"></translation>
+        <translation>Max LAeq,T (glijdend)</translation>
     </message>
     <message>
         <source>Max LCeq,T (sliding)</source>
-        <translation type="unfinished"></translation>
+        <translation>Max LCeq,T (glijdend)</translation>
     </message>
     <message>
         <source>Measurement</source>
-        <translation type="unfinished"></translation>
+        <translation>Meting</translation>
     </message>
     <message>
         <source>Measurement chain &amp; locations</source>
-        <translation type="unfinished"></translation>
+        <translation>Meetketen &amp; locaties</translation>
     </message>
     <message>
         <source>Measurement overview</source>
-        <translation type="unfinished"></translation>
+        <translation>Metingsoverzicht</translation>
     </message>
     <message>
         <source>Measurement profile</source>
-        <translation type="unfinished"></translation>
+        <translation>Meetprofiel</translation>
     </message>
     <message>
         <source>Measurement profile &amp; responsibilities</source>
-        <translation type="unfinished"></translation>
+        <translation>Meetprofiel &amp; verantwoordelijkheden</translation>
     </message>
     <message>
         <source>Measurement report</source>
-        <translation type="unfinished"></translation>
+        <translation>Metingsrapport</translation>
     </message>
     <message>
         <source>Microphone</source>
-        <translation type="unfinished"></translation>
+        <translation>Microfoon</translation>
     </message>
     <message>
         <source>Microphone levels (before location corrections)</source>
-        <translation type="unfinished"></translation>
+        <translation>Microfoonniveaus (vóór locatiecorrecties)</translation>
     </message>
     <message>
         <source>Microphone levels, without location corrections.</source>
-        <translation type="unfinished"></translation>
+        <translation>Microfoonniveaus, zonder locatiecorrecties.</translation>
     </message>
     <message>
         <source>Microphone location</source>
-        <translation type="unfinished"></translation>
+        <translation>Microfoonlocatie</translation>
     </message>
     <message>
         <source>Microphone, no location correction</source>
-        <translation type="unfinished"></translation>
+        <translation>Microfoon, geen locatiecorrectie</translation>
     </message>
     <message>
         <source>Minutes since first archived sample</source>
-        <translation type="unfinished"></translation>
+        <translation>Minuten sinds eerste gearchiveerde steekproef</translation>
     </message>
     <message>
         <source>Missing samples</source>
-        <translation type="unfinished"></translation>
+        <translation>Ontbrekende steekproeven</translation>
     </message>
     <message>
         <source>Model / reference</source>
-        <translation type="unfinished"></translation>
+        <translation>Model / referentie</translation>
     </message>
     <message>
         <source>No assessment thresholds saved; recording only.</source>
-        <translation type="unfinished"></translation>
+        <translation>Geen beoordelingsdrempels opgeslagen; alleen opname.</translation>
     </message>
     <message>
         <source>No finite levels to plot; silence and unavailable values are listed below.</source>
-        <translation type="unfinished"></translation>
+        <translation>Geen eindige niveaus om te plotten; stilte en niet-beschikbare waarden worden hieronder vermeld.</translation>
     </message>
     <message>
         <source>No recorded points.</source>
-        <translation type="unfinished"></translation>
+        <translation>Geen opgenomen punten.</translation>
     </message>
     <message>
         <source>No recording</source>
-        <translation type="unfinished"></translation>
+        <translation>Geen opname</translation>
     </message>
     <message>
         <source>Not documented</source>
-        <translation type="unfinished"></translation>
+        <translation>Niet gedocumenteerd</translation>
     </message>
     <message>
         <source>Observation time</source>
-        <translation type="unfinished"></translation>
+        <translation>Waarnemingstijd</translation>
     </message>
     <message>
         <source>One or more recorded points or rules are not assessable.</source>
-        <translation type="unfinished"></translation>
+        <translation>Een of meer opgenomen punten of regels zijn niet beoordeelbaar.</translation>
     </message>
     <message>
         <source>One or more values are unavailable for the recording.</source>
-        <translation type="unfinished"></translation>
+        <translation>Een of meer waarden zijn niet beschikbaar voor de opname.</translation>
     </message>
     <message>
         <source>Operator</source>
-        <translation type="unfinished"></translation>
+        <translation>Operator</translation>
     </message>
     <message>
         <source>Overloads</source>
-        <translation type="unfinished"></translation>
+        <translation>Overbelasting</translation>
     </message>
     <message>
         <source>Overview bins, not assessment windows. Details and input gaps follow.</source>
-        <translation type="unfinished"></translation>
+        <translation>Overzichtsbakken, geen beoordelingsvensters. Details en invoergaten volgen.</translation>
     </message>
     <message>
         <source>Page %1 / %2</source>
-        <translation type="unfinished"></translation>
+        <translation>Pagina %1 / %2</translation>
     </message>
     <message>
         <source>Partial or uncertain interval</source>
-        <translation type="unfinished"></translation>
+        <translation>Gedeeltelijk of onzeker interval</translation>
     </message>
     <message>
         <source>Parts of the input signal are missing.</source>
-        <translation type="unfinished"></translation>
+        <translation>Delen van het invoersignaal ontbreken.</translation>
     </message>
     <message>
         <source>Phase</source>
-        <translation type="unfinished"></translation>
+        <translation>Fase</translation>
     </message>
     <message>
         <source>Point</source>
-        <translation type="unfinished"></translation>
+        <translation>Punt</translation>
     </message>
     <message>
         <source>Post-check</source>
-        <translation type="unfinished"></translation>
+        <translation>Na-controle</translation>
     </message>
     <message>
         <source>Post-check: documented</source>
-        <translation type="unfinished"></translation>
+        <translation>Na-controle: gedocumenteerd</translation>
     </message>
     <message>
         <source>Post-check: missing</source>
-        <translation type="unfinished"></translation>
+        <translation>Na-controle: ontbrekend</translation>
     </message>
     <message>
         <source>Post-minus-pre deviation (no automatic acceptance)</source>
-        <translation type="unfinished"></translation>
+        <translation>Na-minus-voor afwijking (geen automatische acceptatie)</translation>
     </message>
     <message>
         <source>Pre-check</source>
-        <translation type="unfinished"></translation>
+        <translation>Voor-controle</translation>
     </message>
     <message>
         <source>Pre-check: documented</source>
-        <translation type="unfinished"></translation>
+        <translation>Voor-controle: gedocumenteerd</translation>
     </message>
     <message>
         <source>Pre-check: missing</source>
-        <translation type="unfinished"></translation>
+        <translation>Voor-controle: ontbrekend</translation>
     </message>
     <message>
         <source>Preparation / no recording</source>
-        <translation type="unfinished"></translation>
+        <translation>Voorbereiding / geen opname</translation>
     </message>
     <message>
         <source>Prepared</source>
-        <translation type="unfinished"></translation>
+        <translation>Voorbereid</translation>
     </message>
     <message>
         <source>Pressure at full scale</source>
-        <translation type="unfinished"></translation>
+        <translation>Druk op volle schaal</translation>
     </message>
     <message>
         <source>Profile metric</source>
-        <translation type="unfinished"></translation>
+        <translation>Profielmetriek</translation>
     </message>
     <message>
         <source>Range dB</source>
-        <translation type="unfinished"></translation>
+        <translation>Bereik dB</translation>
     </message>
     <message>
         <source>Reading dB</source>
-        <translation type="unfinished"></translation>
+        <translation>Leeswaarde dB</translation>
     </message>
     <message>
         <source>Recorded</source>
-        <translation type="unfinished"></translation>
+        <translation>Opgenomen</translation>
     </message>
     <message>
         <source>Recorded / full duration</source>
-        <translation type="unfinished"></translation>
+        <translation>Opgenomen / volledige duur</translation>
     </message>
     <message>
         <source>Recorded duration</source>
-        <translation type="unfinished"></translation>
+        <translation>Opgenomene duur</translation>
     </message>
     <message>
         <source>Recorded levels are not corrected for this.</source>
-        <translation type="unfinished"></translation>
+        <translation>Opgenomene niveaus worden niet gecorrigeerd voor dit.</translation>
     </message>
     <message>
         <source>Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Alleen opgenomen steekproeven; geen shiftextrapolatie. Het niet-opgenomen restant van de shift wordt niet beoordeeld.</translation>
     </message>
     <message>
         <source>Recorded values / limits</source>
-        <translation type="unfinished"></translation>
+        <translation>Opgenomen waarden / limieten</translation>
     </message>
     <message>
         <source>Recording quality</source>
-        <translation type="unfinished"></translation>
+        <translation>Opnamekwaliteit</translation>
     </message>
     <message>
         <source>Ref. dB</source>
-        <translation type="unfinished"></translation>
+        <translation>Ref. dB</translation>
     </message>
     <message>
         <source>Report ID</source>
-        <translation type="unfinished"></translation>
+        <translation>Rapport-ID</translation>
     </message>
     <message>
         <source>Result</source>
-        <translation type="unfinished"></translation>
+        <translation>Resultaat</translation>
     </message>
     <message>
         <source>Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
-        <translation type="unfinished"></translation>
+        <translation>Resultaten gelden alleen voor de opgenomen data en gedeclareerde meetlocaties. Controles documenteren gemeten of extern gedeclareerde waarnemingen; ontbrekende controles blijven ontbreken en acceptatie is niet automatisch.</translation>
     </message>
     <message>
         <source>Results at this point</source>
-        <translation type="unfinished"></translation>
+        <translation>Resultaten op dit punt</translation>
     </message>
     <message>
         <source>Sample duration</source>
-        <translation type="unfinished"></translation>
+        <translation>Steekproefduur</translation>
     </message>
     <message>
         <source>Sample rate / pressure scale</source>
-        <translation type="unfinished"></translation>
+        <translation>Steekproefsnelheid / drukschaal</translation>
     </message>
     <message>
         <source>Scope</source>
-        <translation type="unfinished"></translation>
+        <translation>Bereik</translation>
     </message>
     <message>
         <source>Seconds since first archived sample</source>
-        <translation type="unfinished"></translation>
+        <translation>Seconden sinds eerste gearchiveerde steekproef</translation>
     </message>
     <message>
         <source>Seconds since start</source>
-        <translation type="unfinished"></translation>
+        <translation>Seconden sinds start</translation>
     </message>
     <message>
         <source>Select a direct measurement or a documented transfer correction.</source>
-        <translation type="unfinished"></translation>
+        <translation>Selecteer een directe meting of een gedocumenteerde overdrachtscorrectie.</translation>
     </message>
     <message>
         <source>Shaded: input clipped, levels are lower bounds</source>
-        <translation type="unfinished"></translation>
+        <translation>Geschaduwd: invoer afgekap, niveaus zijn ondergrenzen</translation>
     </message>
     <message>
         <source>Software / version</source>
-        <translation type="unfinished"></translation>
+        <translation>Software / versie</translation>
     </message>
     <message>
         <source>Start</source>
-        <translation type="unfinished"></translation>
+        <translation>Start</translation>
     </message>
     <message>
         <source>The 30-minute window has uncertain timing or input.</source>
-        <translation type="unfinished"></translation>
+        <translation>Het 30-minutenvenster heeft onzekere timing of invoer.</translation>
     </message>
     <message>
         <source>The clipping count of the input is unknown.</source>
-        <translation type="unfinished"></translation>
+        <translation>Het afkapnummer van de invoer is onbekend.</translation>
     </message>
     <message>
         <source>The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.</source>
-        <translation type="unfinished"></translation>
+        <translation>De complete bronconfiguratie, numeriek bewijs, controlegeschiedenis en gebeurtenisjournaal worden bewaard in de JSON-snapshot naast deze PDF, niet afgedrukt als ruwe JSON. manifest.json bindt de PDF en snapshot-bytes met SHA-256. Controlesommen zijn geen digitale handtekening. Oorspronkelijke archieven en audio zijn niet inbegrepen.</translation>
     </message>
     <message>
         <source>The documented location correction is unavailable.</source>
-        <translation type="unfinished"></translation>
+        <translation>De gedocumenteerde locatiecorrectie is niet beschikbaar.</translation>
     </message>
     <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
-        <translation type="unfinished"></translation>
+        <translation>De energie waargenomen in een 30-minutenvenster overschreedt al de limiet voor het hele venster.</translation>
     </message>
     <message>
         <source>The input clipped at these times. Levels that include them are lower bounds.</source>
-        <translation type="unfinished"></translation>
+        <translation>De invoer klapte op deze tijden. Niveaus die deze omvatten zijn ondergrenzen.</translation>
     </message>
     <message>
         <source>The input clipped, so this level is a lower bound and compliance cannot be confirmed.</source>
-        <translation type="unfinished"></translation>
+        <translation>De invoer klapte, dus dit niveau is een ondergrens en naleving kan niet bevestigd worden.</translation>
     </message>
     <message>
         <source>The input clipped. Levels are lower bounds; compliance cannot be confirmed.</source>
-        <translation type="unfinished"></translation>
+        <translation>De invoer klapte. Niveaus zijn ondergrenzen; naleving kan niet bevestigd worden.</translation>
     </message>
     <message>
         <source>The input clipped. The true level is at least this high and already exceeds the limit.</source>
-        <translation type="unfinished"></translation>
+        <translation>De invoer klapte. Het ware niveau is ten minste zo hoog en overschreedt al de limiet.</translation>
     </message>
     <message>
         <source>The input delivered invalid samples.</source>
-        <translation type="unfinished"></translation>
+        <translation>De invoer leverde ongeldige steekproeven.</translation>
     </message>
     <message>
         <source>The input dropped or delivered invalid samples.</source>
-        <translation type="unfinished"></translation>
+        <translation>De invoer dropt of leverde ongeldige steekproeven.</translation>
     </message>
     <message>
         <source>The input volume at the start of the recording differs from the calibration: </source>
-        <translation type="unfinished"></translation>
+        <translation>Het invoervolume aan het begin van de opname verschilt van de kalibratie: </translation>
     </message>
     <message>
         <source>The input volume changed during the recording.</source>
-        <translation type="unfinished"></translation>
+        <translation>Het invoervolume veranderde tijdens de opname.</translation>
     </message>
     <message>
         <source>The integrated noise dose is unavailable for this recording.</source>
-        <translation type="unfinished"></translation>
+        <translation>De geïntegreerde geluidsdosis is niet beschikbaar voor deze opname.</translation>
     </message>
     <message>
         <source>The limit comparison is invalid.</source>
-        <translation type="unfinished"></translation>
+        <translation>De limietvergelijking is ongeldig.</translation>
     </message>
     <message>
         <source>The measurement window has uncertain timing or input.</source>
-        <translation type="unfinished"></translation>
+        <translation>Het meetvenster heeft onzekere timing of invoer.</translation>
     </message>
     <message>
         <source>The recorded short Leq window is unavailable or invalid.</source>
-        <translation type="unfinished"></translation>
+        <translation>Het opgenomen korte Leq-venster is niet beschikbaar of ongeldig.</translation>
     </message>
     <message>
         <source>The recording does not cover the whole input.</source>
-        <translation type="unfinished"></translation>
+        <translation>De opname dekt niet de hele invoer.</translation>
     </message>
     <message>
         <source>The recording has no usable duration.</source>
-        <translation type="unfinished"></translation>
+        <translation>De opname heeft geen bruikbare duur.</translation>
     </message>
     <message>
         <source>The running 30-minute window is provisional until it completes.</source>
-        <translation type="unfinished"></translation>
+        <translation>Het lopende 30-minutenvenster is voorlopig tot het compleet is.</translation>
     </message>
     <message>
         <source>The selected measurement profile does not match a supported revision.</source>
-        <translation type="unfinished"></translation>
+        <translation>Het geselecteerde meetprofiel komt niet overeen met een ondersteunde revisie.</translation>
     </message>
     <message>
         <source>This exposure limit includes hearing-protector attenuation, which was not supplied.</source>
-        <translation type="unfinished"></translation>
+        <translation>Deze blootstellingslimiet omvat gehoorbeschermingsdemping, die niet werd geleverd.</translation>
     </message>
     <message>
         <source>This value is unavailable for the recording.</source>
-        <translation type="unfinished"></translation>
+        <translation>Deze waarde is niet beschikbaar voor de opname.</translation>
     </message>
     <message>
         <source>Time</source>
-        <translation type="unfinished"></translation>
+        <translation>Tijd</translation>
     </message>
     <message>
         <source>Time since start</source>
-        <translation type="unfinished"></translation>
+        <translation>Tijd sinds start</translation>
     </message>
     <message>
         <source>Time zone</source>
-        <translation type="unfinished"></translation>
+        <translation>Tijdzone</translation>
     </message>
     <message>
         <source>Unit</source>
-        <translation type="unfinished"></translation>
+        <translation>Eenheid</translation>
     </message>
     <message>
         <source>Unsupported or unavailable measurement profile.</source>
-        <translation type="unfinished"></translation>
+        <translation>Niet-ondersteund of niet-beschikbaar meetprofiel.</translation>
     </message>
     <message>
         <source>Waiting for valid measured levels.</source>
-        <translation type="unfinished"></translation>
+        <translation>Wachten op geldige gemeten niveaus.</translation>
     </message>
     <message>
         <source>Warning level reached</source>
-        <translation type="unfinished"></translation>
+        <translation>Waarschuwingsniveau bereikt</translation>
     </message>
     <message>
         <source>Weighting</source>
-        <translation type="unfinished"></translation>
+        <translation>Gewichting</translation>
     </message>
     <message>
         <source>after</source>
-        <translation type="unfinished"></translation>
+        <translation>na</translation>
     </message>
     <message>
         <source>channel </source>
-        <translation type="unfinished"></translation>
+        <translation>kanaal </translation>
     </message>
     <message>
         <source>determined over </source>
-        <translation type="unfinished"></translation>
+        <translation>bepaald over </translation>
     </message>
     <message>
         <source>effective sample rate </source>
-        <translation type="unfinished"></translation>
+        <translation>effectieve steekproefsnelheid </translation>
     </message>
     <message>
         <source>not readable</source>
-        <translation type="unfinished"></translation>
+        <translation>niet leesbaar</translation>
     </message>
     <message>
         <source>unavailable</source>
-        <translation type="unfinished"></translation>
+        <translation>niet beschikbaar</translation>
     </message>
 </context>
 </TS>

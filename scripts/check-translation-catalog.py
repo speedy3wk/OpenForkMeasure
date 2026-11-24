@@ -7,7 +7,8 @@ Reported per message: empty or unfinished translation, different %1..%9 / %n
 placeholders, HTML tags of the source missing in the translation, different
 leading or trailing whitespace, different number of line breaks. Typographic
 quotes and numeric entities are not compared. Exit code 1 if any problem is
-found, 2 on unreadable input.
+found, 2 on unreadable input. A translation identical to a source sentence
+(two or more words of four lowercase letters) counts as untranslated.
 """
 import re
 import sys
@@ -16,6 +17,7 @@ from collections import Counter
 
 PLACEHOLDER = re.compile(r"%(?:[1-9]|n)")
 TAG = re.compile(r"</?[A-Za-z][^>]*>")
+WORD = re.compile(r"[a-z]{4,}")
 
 
 def tags(text):
@@ -61,6 +63,9 @@ def check(path):
                 count += 1
                 continue
             for form in forms:
+                if form == source and len(WORD.findall(source)) >= 2:
+                    print(label + ": translation equals the source")
+                    count += 1
                 for problem in text_problems(source, form):
                     print(label + ": " + problem)
                     count += 1

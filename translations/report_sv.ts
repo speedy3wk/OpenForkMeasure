@@ -5,727 +5,727 @@
     <name>report</name>
     <message>
         <source> (observed time only)</source>
-        <translation type="unfinished"></translation>
+        <translation> (endast observerad tid)</translation>
     </message>
     <message>
         <source> / OUTDATED BY GAIN CHANGE</source>
-        <translation type="unfinished"></translation>
+        <translation> / FÖRÅLDRAD PÅ GRUND AV FÖRSTÄRKNINGSÄNDRING</translation>
     </message>
     <message>
         <source> / dose </source>
-        <translation type="unfinished"></translation>
+        <translation> / dos </translation>
     </message>
     <message>
         <source> / revision </source>
-        <translation type="unfinished"></translation>
+        <translation> / revision </translation>
     </message>
     <message>
         <source> Pa at full scale</source>
-        <translation type="unfinished"></translation>
+        <translation> Pa vid full skala</translation>
     </message>
     <message>
         <source> s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile&apos;s assessment windows.</source>
-        <translation type="unfinished"></translation>
+        <translation> s; hela arkiverade intervall behålls. Luckor och ogiltig data interpoleras inte. Dessa är inte profilens bedömningsfönster.</translation>
     </message>
     <message>
         <source>, device </source>
-        <translation type="unfinished"></translation>
+        <translation>, enhet </translation>
     </message>
     <message>
         <source>, unchanged during the recording</source>
-        <translation type="unfinished"></translation>
+        <translation>, oförändrad under inspelningen</translation>
     </message>
     <message>
         <source>A complete 30-minute window exceeded the limit.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ett komplett 30-minutersfönster överskred gränsvärdet.</translation>
     </message>
     <message>
         <source>Applied location correction</source>
-        <translation type="unfinished"></translation>
+        <translation>Tillämpad platskorrigering</translation>
     </message>
     <message>
         <source>Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Action values are compared to unattenuated levels; exposure limits requiring hearing-protector attenuation are not assessable without attenuation data.</source>
-        <translation type="unfinished"></translation>
+        <translation>Omgivande ljudnivå vid mikrofonpositionen under den inspelade perioden; inte en personlig exponeringsmätning. Insatsvärden jämförs med odämpade nivåer; exponeringsgränser som kräver dämpning av hörselskydd kan inte bedömas utan dämpningsdata.</translation>
     </message>
     <message>
         <source>Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Exceedances are definitive; results below a limit cover only the recorded period.</source>
-        <translation type="unfinished"></translation>
+        <translation>Omgivande ljudnivå vid mikrofonpositionen under den inspelade perioden; inte en personlig exponeringsmätning. Överskridanden är definitiva; resultat under ett gränsvärde täcker endast den inspelade perioden.</translation>
     </message>
     <message>
         <source>Assessed value</source>
-        <translation type="unfinished"></translation>
+        <translation>Bedömt värde</translation>
     </message>
     <message>
         <source>Assessment scope</source>
-        <translation type="unfinished"></translation>
+        <translation>Bedömningsomfattning</translation>
     </message>
     <message>
         <source>Assessment unavailable</source>
-        <translation type="unfinished"></translation>
+        <translation>Bedömning ej tillgänglig</translation>
     </message>
     <message>
         <source>At the current level the running 30-minute window ends above the limit.</source>
-        <translation type="unfinished"></translation>
+        <translation>Vid nuvarande nivå slutar det löpande 30-minutersfönstret över gränsvärdet.</translation>
     </message>
     <message>
         <source>Audience reference levels. Corrections A / C: </source>
-        <translation type="unfinished"></translation>
+        <translation>Referensnivåer för publik. Korrigeringar A / C: </translation>
     </message>
     <message>
         <source>Audience reference location</source>
-        <translation type="unfinished"></translation>
+        <translation>Referensplats för publik</translation>
     </message>
     <message>
         <source>Audience references, with declared A/C corrections</source>
-        <translation type="unfinished"></translation>
+        <translation>Publikreferenser, med deklarerade A/C-korrigeringar</translation>
     </message>
     <message>
         <source>Audience transfer corrections must be finite numbers between -60 and +60 dB.</source>
-        <translation type="unfinished"></translation>
+        <translation>Överföringskorrigeringar för publik måste vara finita tal mellan -60 och +60 dB.</translation>
     </message>
     <message>
         <source>Audio interface</source>
-        <translation type="unfinished"></translation>
+        <translation>Ljudgränssnitt</translation>
     </message>
     <message>
         <source>Automatic capture</source>
-        <translation type="unfinished"></translation>
+        <translation>Automatisk inspelning</translation>
     </message>
     <message>
         <source>Based on check from</source>
-        <translation type="unfinished"></translation>
+        <translation>Baserat på kontroll från</translation>
     </message>
     <message>
         <source>Basis / source</source>
-        <translation type="unfinished"></translation>
+        <translation>Bas / källa</translation>
     </message>
     <message>
         <source>Below limits in recorded data</source>
-        <translation type="unfinished"></translation>
+        <translation>Under gränsvärden i inspelad data</translation>
     </message>
     <message>
         <source>C sample peak</source>
-        <translation type="unfinished"></translation>
+        <translation>C-vägt toppvärde</translation>
     </message>
     <message>
         <source>Calibration of the source; measurement chain unchanged until recording</source>
-        <translation type="unfinished"></translation>
+        <translation>Kalibrering av källan; mätkedja oförändrad fram till inspelning</translation>
     </message>
     <message>
         <source>Calibrator</source>
-        <translation type="unfinished"></translation>
+        <translation>Kalibrator</translation>
     </message>
     <message>
         <source>Calibrator checks</source>
-        <translation type="unfinished"></translation>
+        <translation>Kalibratorkontroller</translation>
     </message>
     <message>
         <source>Cancellation reason</source>
-        <translation type="unfinished"></translation>
+        <translation>Anledningen till avbrott</translation>
     </message>
     <message>
         <source>Cancelled / no recording</source>
-        <translation type="unfinished"></translation>
+        <translation>Avbruten / ingen inspelning</translation>
     </message>
     <message>
         <source>Cannot encode the level chart.</source>
-        <translation type="unfinished"></translation>
+        <translation>Kan inte koda nivådiagrammet.</translation>
     </message>
     <message>
         <source>Capture error</source>
-        <translation type="unfinished"></translation>
+        <translation>Inspelningsfel</translation>
     </message>
     <message>
         <source>Checks</source>
-        <translation type="unfinished"></translation>
+        <translation>Kontroller</translation>
     </message>
     <message>
         <source>Clipped samples</source>
-        <translation type="unfinished"></translation>
+        <translation>Klippta sampel</translation>
     </message>
     <message>
         <source>Clipped samples: </source>
-        <translation type="unfinished"></translation>
+        <translation>Klippta sampel: </translation>
     </message>
     <message>
         <source>Clipped, lower bound</source>
-        <translation type="unfinished"></translation>
+        <translation>Klippt, undre gräns</translation>
     </message>
     <message>
         <source>Clock-aligned half-hour LAeq(A) / microphone</source>
-        <translation type="unfinished"></translation>
+        <translation>Klocksynkroniserad halvtimmes LAeq(A) / mikrofon</translation>
     </message>
     <message>
         <source>Clock-uncertain intervals</source>
-        <translation type="unfinished"></translation>
+        <translation>Klockosäkra intervall</translation>
     </message>
     <message>
         <source>Complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Komplett</translation>
     </message>
     <message>
         <source>Correction evidence</source>
-        <translation type="unfinished"></translation>
+        <translation>Korrigeringsunderlag</translation>
     </message>
     <message>
         <source>Coverage</source>
-        <translation type="unfinished"></translation>
+        <translation>Täckning</translation>
     </message>
     <message>
         <source>Describe how the A/C transfer corrections were determined.</source>
-        <translation type="unfinished"></translation>
+        <translation>Beskriv hur A/C-överföringskorrigeringarna bestämdes.</translation>
     </message>
     <message>
         <source>Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</source>
-        <translation type="unfinished"></translation>
+        <translation>Detaljerad tidshistorik ej tillgänglig. Originalarkiv krävs för att generera diagrammet; de frysta sammanfattningsresultaten ovan förblir tillgängliga.</translation>
     </message>
     <message>
         <source>Dev. dB</source>
-        <translation type="unfinished"></translation>
+        <translation>Avv. dB</translation>
     </message>
     <message>
         <source>Direct measurement, no transfer correction</source>
-        <translation type="unfinished"></translation>
+        <translation>Direktmätning, ingen överföringskorrigering</translation>
     </message>
     <message>
         <source>Direct measurements require coincident microphone and audience locations with zero correction.</source>
-        <translation type="unfinished"></translation>
+        <translation>Direktmätningar kräver sammanfallande mikrofon- och publikplatser med nollkorrigering.</translation>
     </message>
     <message>
         <source>Displayed location</source>
-        <translation type="unfinished"></translation>
+        <translation>Visad plats</translation>
     </message>
     <message>
         <source>Document the microphone location, audience reference locations and correction method.</source>
-        <translation type="unfinished"></translation>
+        <translation>Dokumentera mikrofonplatsen, publikens referensplatser och korrigeringsmetoden.</translation>
     </message>
     <message>
         <source>Duration basis</source>
-        <translation type="unfinished"></translation>
+        <translation>Varaktighetsbas</translation>
     </message>
     <message>
         <source>Duration: </source>
-        <translation type="unfinished"></translation>
+        <translation>Varaktighet: </translation>
     </message>
     <message>
         <source>End</source>
-        <translation type="unfinished"></translation>
+        <translation>Slut</translation>
     </message>
     <message>
         <source>Energy-weighted overview bins of at least </source>
-        <translation type="unfinished"></translation>
+        <translation>Energiviktade översiktsintervall om minst </translation>
     </message>
     <message>
         <source>Equipment</source>
-        <translation type="unfinished"></translation>
+        <translation>Utrustning</translation>
     </message>
     <message>
         <source>Event / job</source>
-        <translation type="unfinished"></translation>
+        <translation>Händelse / jobb</translation>
     </message>
     <message>
         <source>Explicit acoustic gain adjustment</source>
-        <translation type="unfinished"></translation>
+        <translation>Explicit akustisk förstärkningsjustering</translation>
     </message>
     <message>
         <source>Export &amp; traceability</source>
-        <translation type="unfinished"></translation>
+        <translation>Export &amp; spårbarhet</translation>
     </message>
     <message>
         <source>Exported</source>
-        <translation type="unfinished"></translation>
+        <translation>Exporterad</translation>
     </message>
     <message>
         <source>Further changes (not listed)</source>
-        <translation type="unfinished"></translation>
+        <translation>Ytterligare ändringar (ej listade)</translation>
     </message>
     <message>
         <source>Input</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingång</translation>
     </message>
     <message>
         <source>Input clock against system clock</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingångsklocka mot systemklocka</translation>
     </message>
     <message>
         <source>Input problem</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingångsproblem</translation>
     </message>
     <message>
         <source>Input volume (system)</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingångsvolym (system)</translation>
     </message>
     <message>
         <source>Input volume before</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingångsvolym före</translation>
     </message>
     <message>
         <source>Input volume: </source>
-        <translation type="unfinished"></translation>
+        <translation>Ingångsvolym: </translation>
     </message>
     <message>
         <source>Integrated dose: </source>
-        <translation type="unfinished"></translation>
+        <translation>Integrerad dos: </translation>
     </message>
     <message>
         <source>Invalid samples</source>
-        <translation type="unfinished"></translation>
+        <translation>Ogiltiga sampel</translation>
     </message>
     <message>
         <source>Invalid samples: </source>
-        <translation type="unfinished"></translation>
+        <translation>Ogiltiga sampel: </translation>
     </message>
     <message>
         <source>LC peak est. dB(C)</source>
-        <translation type="unfinished"></translation>
+        <translation>LC peak est. dB(C)</translation>
     </message>
     <message>
         <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
-        <translation type="unfinished"></translation>
+        <translation>LCpeak är det största C-vägda sampelvärdet, förfinat mellan sampel genom parabolisk interpolering; metoden återger referensskillnaderna för tonburst enligt IEC 61672-1. Partiella fönster jämför endast observerade sampel; ingen oinspelad exponering eller antagen tystnad inkluderas.</translation>
     </message>
     <message>
         <source>LIMIT EXCEEDED</source>
-        <translation type="unfinished"></translation>
+        <translation>GRÄNSVÄRDE ÖVERSKRIDET</translation>
     </message>
     <message>
         <source>Last 30-minute window incomplete (%1 of 30 min observed): its level is provisional.</source>
-        <translation type="unfinished"></translation>
+        <translation>Sista 30-minutersfönstret ofullständigt (%1 av 30 min observerat): dess nivå är preliminär.</translation>
     </message>
     <message>
         <source>Legal status</source>
-        <translation type="unfinished"></translation>
+        <translation>Juridisk status</translation>
     </message>
     <message>
         <source>Level history</source>
-        <translation type="unfinished"></translation>
+        <translation>Nivåhistorik</translation>
     </message>
     <message>
         <source>Level overview / </source>
-        <translation type="unfinished"></translation>
+        <translation>Nivåöversikt / </translation>
     </message>
     <message>
         <source>Limit</source>
-        <translation type="unfinished"></translation>
+        <translation>Gränsvärde</translation>
     </message>
     <message>
         <source>Local interval</source>
-        <translation type="unfinished"></translation>
+        <translation>Lokalt intervall</translation>
     </message>
     <message>
         <source>Max L%1eq,%2 min (sliding)</source>
-        <translation type="unfinished"></translation>
+        <translation>Max L%1eq,%2 min (glidande)</translation>
     </message>
     <message>
         <source>Max LAeq,T (sliding)</source>
-        <translation type="unfinished"></translation>
+        <translation>Max LAeq,T (glidande)</translation>
     </message>
     <message>
         <source>Max LCeq,T (sliding)</source>
-        <translation type="unfinished"></translation>
+        <translation>Max LCeq,T (glidande)</translation>
     </message>
     <message>
         <source>Measurement</source>
-        <translation type="unfinished"></translation>
+        <translation>Mätning</translation>
     </message>
     <message>
         <source>Measurement chain &amp; locations</source>
-        <translation type="unfinished"></translation>
+        <translation>Mätkedja &amp; platser</translation>
     </message>
     <message>
         <source>Measurement overview</source>
-        <translation type="unfinished"></translation>
+        <translation>Mätöversikt</translation>
     </message>
     <message>
         <source>Measurement profile</source>
-        <translation type="unfinished"></translation>
+        <translation>Mätprofil</translation>
     </message>
     <message>
         <source>Measurement profile &amp; responsibilities</source>
-        <translation type="unfinished"></translation>
+        <translation>Mätprofil &amp; ansvarsområden</translation>
     </message>
     <message>
         <source>Measurement report</source>
-        <translation type="unfinished"></translation>
+        <translation>Mätrapport</translation>
     </message>
     <message>
         <source>Microphone</source>
-        <translation type="unfinished"></translation>
+        <translation>Mikrofon</translation>
     </message>
     <message>
         <source>Microphone levels (before location corrections)</source>
-        <translation type="unfinished"></translation>
+        <translation>Mikrofonnivåer (före platskorrigeringar)</translation>
     </message>
     <message>
         <source>Microphone levels, without location corrections.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mikrofonnivåer, utan platskorrigeringar.</translation>
     </message>
     <message>
         <source>Microphone location</source>
-        <translation type="unfinished"></translation>
+        <translation>Mikrofonplats</translation>
     </message>
     <message>
         <source>Microphone, no location correction</source>
-        <translation type="unfinished"></translation>
+        <translation>Mikrofon, ingen platskorrigering</translation>
     </message>
     <message>
         <source>Minutes since first archived sample</source>
-        <translation type="unfinished"></translation>
+        <translation>Minuter sedan första arkiverade sampel</translation>
     </message>
     <message>
         <source>Missing samples</source>
-        <translation type="unfinished"></translation>
+        <translation>Saknade sampel</translation>
     </message>
     <message>
         <source>Model / reference</source>
-        <translation type="unfinished"></translation>
+        <translation>Modell / referens</translation>
     </message>
     <message>
         <source>No assessment thresholds saved; recording only.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inga bedömningströsklar sparade; endast inspelning.</translation>
     </message>
     <message>
         <source>No finite levels to plot; silence and unavailable values are listed below.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inga finita nivåer att plotta; tystnad och otillgängliga värden listas nedan.</translation>
     </message>
     <message>
         <source>No recorded points.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inga inspelade punkter.</translation>
     </message>
     <message>
         <source>No recording</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingen inspelning</translation>
     </message>
     <message>
         <source>Not documented</source>
-        <translation type="unfinished"></translation>
+        <translation>Ej dokumenterad</translation>
     </message>
     <message>
         <source>Observation time</source>
-        <translation type="unfinished"></translation>
+        <translation>Observationstid</translation>
     </message>
     <message>
         <source>One or more recorded points or rules are not assessable.</source>
-        <translation type="unfinished"></translation>
+        <translation>En eller flera inspelade punkter eller regler kan inte bedömas.</translation>
     </message>
     <message>
         <source>One or more values are unavailable for the recording.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ett eller flera värden är otillgängliga för inspelningen.</translation>
     </message>
     <message>
         <source>Operator</source>
-        <translation type="unfinished"></translation>
+        <translation>Operatör</translation>
     </message>
     <message>
         <source>Overloads</source>
-        <translation type="unfinished"></translation>
+        <translation>Överbelastningar</translation>
     </message>
     <message>
         <source>Overview bins, not assessment windows. Details and input gaps follow.</source>
-        <translation type="unfinished"></translation>
+        <translation>Översiktsintervall, inte bedömningsfönster. Detaljer och ingångsluckor följer.</translation>
     </message>
     <message>
         <source>Page %1 / %2</source>
-        <translation type="unfinished"></translation>
+        <translation>Sida %1 / %2</translation>
     </message>
     <message>
         <source>Partial or uncertain interval</source>
-        <translation type="unfinished"></translation>
+        <translation>Partiellt eller osäkert intervall</translation>
     </message>
     <message>
         <source>Parts of the input signal are missing.</source>
-        <translation type="unfinished"></translation>
+        <translation>Delar av ingångssignalen saknas.</translation>
     </message>
     <message>
         <source>Phase</source>
-        <translation type="unfinished"></translation>
+        <translation>Fas</translation>
     </message>
     <message>
         <source>Point</source>
-        <translation type="unfinished"></translation>
+        <translation>Punkt</translation>
     </message>
     <message>
         <source>Post-check</source>
-        <translation type="unfinished"></translation>
+        <translation>Efterkontroll</translation>
     </message>
     <message>
         <source>Post-check: documented</source>
-        <translation type="unfinished"></translation>
+        <translation>Efterkontroll: dokumenterad</translation>
     </message>
     <message>
         <source>Post-check: missing</source>
-        <translation type="unfinished"></translation>
+        <translation>Efterkontroll: saknas</translation>
     </message>
     <message>
         <source>Post-minus-pre deviation (no automatic acceptance)</source>
-        <translation type="unfinished"></translation>
+        <translation>Avvikelse efter minus före (ingen automatisk acceptans)</translation>
     </message>
     <message>
         <source>Pre-check</source>
-        <translation type="unfinished"></translation>
+        <translation>Förekontroll</translation>
     </message>
     <message>
         <source>Pre-check: documented</source>
-        <translation type="unfinished"></translation>
+        <translation>Förekontroll: dokumenterad</translation>
     </message>
     <message>
         <source>Pre-check: missing</source>
-        <translation type="unfinished"></translation>
+        <translation>Förekontroll: saknas</translation>
     </message>
     <message>
         <source>Preparation / no recording</source>
-        <translation type="unfinished"></translation>
+        <translation>Förberedelse / ingen inspelning</translation>
     </message>
     <message>
         <source>Prepared</source>
-        <translation type="unfinished"></translation>
+        <translation>Förberedd</translation>
     </message>
     <message>
         <source>Pressure at full scale</source>
-        <translation type="unfinished"></translation>
+        <translation>Tryck vid full skala</translation>
     </message>
     <message>
         <source>Profile metric</source>
-        <translation type="unfinished"></translation>
+        <translation>Profilmetrik</translation>
     </message>
     <message>
         <source>Range dB</source>
-        <translation type="unfinished"></translation>
+        <translation>Omfång dB</translation>
     </message>
     <message>
         <source>Reading dB</source>
-        <translation type="unfinished"></translation>
+        <translation>Avläsning dB</translation>
     </message>
     <message>
         <source>Recorded</source>
-        <translation type="unfinished"></translation>
+        <translation>Inspelad</translation>
     </message>
     <message>
         <source>Recorded / full duration</source>
-        <translation type="unfinished"></translation>
+        <translation>Inspelad / full varaktighet</translation>
     </message>
     <message>
         <source>Recorded duration</source>
-        <translation type="unfinished"></translation>
+        <translation>Inspelad varaktighet</translation>
     </message>
     <message>
         <source>Recorded levels are not corrected for this.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inspelade nivåer är inte korrigerade för detta.</translation>
     </message>
     <message>
         <source>Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Endast inspelade sampel; ingen skift-extrapolering. Den oinspelade återstoden av skiftet bedöms inte.</translation>
     </message>
     <message>
         <source>Recorded values / limits</source>
-        <translation type="unfinished"></translation>
+        <translation>Inspelade värden / gränsvärden</translation>
     </message>
     <message>
         <source>Recording quality</source>
-        <translation type="unfinished"></translation>
+        <translation>Inspelningskvalitet</translation>
     </message>
     <message>
         <source>Ref. dB</source>
-        <translation type="unfinished"></translation>
+        <translation>Ref. dB</translation>
     </message>
     <message>
         <source>Report ID</source>
-        <translation type="unfinished"></translation>
+        <translation>Rapport-ID</translation>
     </message>
     <message>
         <source>Result</source>
-        <translation type="unfinished"></translation>
+        <translation>Resultat</translation>
     </message>
     <message>
         <source>Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
-        <translation type="unfinished"></translation>
+        <translation>Resultaten gäller endast för inspelad data och deklarerade mätplatser. Kontroller dokumenterar uppmätta eller externt deklarerade observationer; saknade kontroller förblir saknade och acceptans är inte automatisk.</translation>
     </message>
     <message>
         <source>Results at this point</source>
-        <translation type="unfinished"></translation>
+        <translation>Resultat vid denna punkt</translation>
     </message>
     <message>
         <source>Sample duration</source>
-        <translation type="unfinished"></translation>
+        <translation>Sampelvaraktighet</translation>
     </message>
     <message>
         <source>Sample rate / pressure scale</source>
-        <translation type="unfinished"></translation>
+        <translation>Sampelfrekvens / tryckskala</translation>
     </message>
     <message>
         <source>Scope</source>
-        <translation type="unfinished"></translation>
+        <translation>Omfattning</translation>
     </message>
     <message>
         <source>Seconds since first archived sample</source>
-        <translation type="unfinished"></translation>
+        <translation>Sekunder sedan första arkiverade sampel</translation>
     </message>
     <message>
         <source>Seconds since start</source>
-        <translation type="unfinished"></translation>
+        <translation>Sekunder sedan start</translation>
     </message>
     <message>
         <source>Select a direct measurement or a documented transfer correction.</source>
-        <translation type="unfinished"></translation>
+        <translation>Välj en direktmätning eller en dokumenterad överföringskorrigering.</translation>
     </message>
     <message>
         <source>Shaded: input clipped, levels are lower bounds</source>
-        <translation type="unfinished"></translation>
+        <translation>Skuggad: ingång klippt, nivåer är undre gränser</translation>
     </message>
     <message>
         <source>Software / version</source>
-        <translation type="unfinished"></translation>
+        <translation>Programvara / version</translation>
     </message>
     <message>
         <source>Start</source>
-        <translation type="unfinished"></translation>
+        <translation>Start</translation>
     </message>
     <message>
         <source>The 30-minute window has uncertain timing or input.</source>
-        <translation type="unfinished"></translation>
+        <translation>30-minutersfönstret har osäker timing eller ingång.</translation>
     </message>
     <message>
         <source>The clipping count of the input is unknown.</source>
-        <translation type="unfinished"></translation>
+        <translation>Klippningsantalet för ingången är okänt.</translation>
     </message>
     <message>
         <source>The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.</source>
-        <translation type="unfinished"></translation>
+        <translation>Den kompletta källkonfigurationen, numeriska bevis, kontrollhistorik och händelsejournal behålls i JSON-snapshotet bredvid denna PDF, inte utskrivet som rå JSON. manifest.json binder PDF- och snapshot-bytes med SHA-256. Kontrollsummor är inte en digital signatur. Originalarkiv och ljud ingår inte.</translation>
     </message>
     <message>
         <source>The documented location correction is unavailable.</source>
-        <translation type="unfinished"></translation>
+        <translation>Den dokumenterade platskorrigeringen är otillgänglig.</translation>
     </message>
     <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
-        <translation type="unfinished"></translation>
+        <translation>Energin som observerats i ett 30-minutersfönster överskrider redan gränsvärdet för hela fönstret.</translation>
     </message>
     <message>
         <source>The input clipped at these times. Levels that include them are lower bounds.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingången klippte vid dessa tider. Nivåer som inkluderar dem är undre gränser.</translation>
     </message>
     <message>
         <source>The input clipped, so this level is a lower bound and compliance cannot be confirmed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingången klippte, så denna nivå är en undre gräns och efterlevnad kan inte bekräftas.</translation>
     </message>
     <message>
         <source>The input clipped. Levels are lower bounds; compliance cannot be confirmed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingången klippte. Nivåer är undre gränser; efterlevnad kan inte bekräftas.</translation>
     </message>
     <message>
         <source>The input clipped. The true level is at least this high and already exceeds the limit.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingången klippte. Den sanna nivån är minst så här hög och överskrider redan gränsvärdet.</translation>
     </message>
     <message>
         <source>The input delivered invalid samples.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingången levererade ogiltiga sampel.</translation>
     </message>
     <message>
         <source>The input dropped or delivered invalid samples.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingången tappade eller levererade ogiltiga sampel.</translation>
     </message>
     <message>
         <source>The input volume at the start of the recording differs from the calibration: </source>
-        <translation type="unfinished"></translation>
+        <translation>Ingångsvolymen vid inspelningens start skiljer sig från kalibreringen: </translation>
     </message>
     <message>
         <source>The input volume changed during the recording.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingångsvolymen ändrades under inspelningen.</translation>
     </message>
     <message>
         <source>The integrated noise dose is unavailable for this recording.</source>
-        <translation type="unfinished"></translation>
+        <translation>Den integrerade bullerdosen är otillgänglig för denna inspelning.</translation>
     </message>
     <message>
         <source>The limit comparison is invalid.</source>
-        <translation type="unfinished"></translation>
+        <translation>Gränsvärdesjämförelsen är ogiltig.</translation>
     </message>
     <message>
         <source>The measurement window has uncertain timing or input.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mätfönstret har osäker timing eller ingång.</translation>
     </message>
     <message>
         <source>The recorded short Leq window is unavailable or invalid.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det inspelade korta Leq-fönstret är otillgängligt eller ogiltigt.</translation>
     </message>
     <message>
         <source>The recording does not cover the whole input.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inspelningen täcker inte hela ingången.</translation>
     </message>
     <message>
         <source>The recording has no usable duration.</source>
-        <translation type="unfinished"></translation>
+        <translation>Inspelningen har ingen användbar varaktighet.</translation>
     </message>
     <message>
         <source>The running 30-minute window is provisional until it completes.</source>
-        <translation type="unfinished"></translation>
+        <translation>Det löpande 30-minutersfönstret är preliminärt tills det är komplett.</translation>
     </message>
     <message>
         <source>The selected measurement profile does not match a supported revision.</source>
-        <translation type="unfinished"></translation>
+        <translation>Den valda mätprofilen matchar inte en stödd revision.</translation>
     </message>
     <message>
         <source>This exposure limit includes hearing-protector attenuation, which was not supplied.</source>
-        <translation type="unfinished"></translation>
+        <translation>Denna exponeringsgräns inkluderar dämpning av hörselskydd, vilket inte tillhandahölls.</translation>
     </message>
     <message>
         <source>This value is unavailable for the recording.</source>
-        <translation type="unfinished"></translation>
+        <translation>Detta värde är otillgängligt för inspelningen.</translation>
     </message>
     <message>
         <source>Time</source>
-        <translation type="unfinished"></translation>
+        <translation>Tid</translation>
     </message>
     <message>
         <source>Time since start</source>
-        <translation type="unfinished"></translation>
+        <translation>Tid sedan start</translation>
     </message>
     <message>
         <source>Time zone</source>
-        <translation type="unfinished"></translation>
+        <translation>Tidszon</translation>
     </message>
     <message>
         <source>Unit</source>
-        <translation type="unfinished"></translation>
+        <translation>Enhet</translation>
     </message>
     <message>
         <source>Unsupported or unavailable measurement profile.</source>
-        <translation type="unfinished"></translation>
+        <translation>Mätprofil som inte stöds eller är otillgänglig.</translation>
     </message>
     <message>
         <source>Waiting for valid measured levels.</source>
-        <translation type="unfinished"></translation>
+        <translation>Väntar på giltiga uppmätta nivåer.</translation>
     </message>
     <message>
         <source>Warning level reached</source>
-        <translation type="unfinished"></translation>
+        <translation>Varningsnivå nådd</translation>
     </message>
     <message>
         <source>Weighting</source>
-        <translation type="unfinished"></translation>
+        <translation>Viktning</translation>
     </message>
     <message>
         <source>after</source>
-        <translation type="unfinished"></translation>
+        <translation>efter</translation>
     </message>
     <message>
         <source>channel </source>
-        <translation type="unfinished"></translation>
+        <translation>kanal </translation>
     </message>
     <message>
         <source>determined over </source>
-        <translation type="unfinished"></translation>
+        <translation>bestämd över </translation>
     </message>
     <message>
         <source>effective sample rate </source>
-        <translation type="unfinished"></translation>
+        <translation>effektiv sampelfrekvens </translation>
     </message>
     <message>
         <source>not readable</source>
-        <translation type="unfinished"></translation>
+        <translation>ej läsbar</translation>
     </message>
     <message>
         <source>unavailable</source>
-        <translation type="unfinished"></translation>
+        <translation>otillgänglig</translation>
     </message>
 </context>
 </TS>

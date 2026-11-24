@@ -5,727 +5,727 @@
     <name>report</name>
     <message>
         <source> (observed time only)</source>
-        <translation type="unfinished"></translation>
+        <translation> (solo tempo osservato)</translation>
     </message>
     <message>
         <source> / OUTDATED BY GAIN CHANGE</source>
-        <translation type="unfinished"></translation>
+        <translation> / SUPERATO PER VARIAZIONE DI GUADAGNO</translation>
     </message>
     <message>
         <source> / dose </source>
-        <translation type="unfinished"></translation>
+        <translation> / dose </translation>
     </message>
     <message>
         <source> / revision </source>
-        <translation type="unfinished"></translation>
+        <translation> / revisione </translation>
     </message>
     <message>
         <source> Pa at full scale</source>
-        <translation type="unfinished"></translation>
+        <translation> Pa a fondo scala</translation>
     </message>
     <message>
         <source> s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile&apos;s assessment windows.</source>
-        <translation type="unfinished"></translation>
+        <translation> s; gli intervalli archiviati completi sono conservati. I dati mancanti e non validi non vengono interpolati. Queste non sono le finestre di valutazione del profilo.</translation>
     </message>
     <message>
         <source>, device </source>
-        <translation type="unfinished"></translation>
+        <translation>, dispositivo </translation>
     </message>
     <message>
         <source>, unchanged during the recording</source>
-        <translation type="unfinished"></translation>
+        <translation>, invariato durante la registrazione</translation>
     </message>
     <message>
         <source>A complete 30-minute window exceeded the limit.</source>
-        <translation type="unfinished"></translation>
+        <translation>Una finestra completa di 30 minuti ha superato il limite.</translation>
     </message>
     <message>
         <source>Applied location correction</source>
-        <translation type="unfinished"></translation>
+        <translation>Correzione di posizione applicata</translation>
     </message>
     <message>
         <source>Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Action values are compared to unattenuated levels; exposure limits requiring hearing-protector attenuation are not assessable without attenuation data.</source>
-        <translation type="unfinished"></translation>
+        <translation>Livello di rumore ambientale nella posizione del microfono durante il periodo registrato; non è una misura di esposizione personale. I valori d'azione sono confrontati con livelli non attenuati; i limiti di esposizione che richiedono l'attenuazione del protettore uditivo non sono valutabili senza dati di attenuazione.</translation>
     </message>
     <message>
         <source>Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Exceedances are definitive; results below a limit cover only the recorded period.</source>
-        <translation type="unfinished"></translation>
+        <translation>Livello di rumore ambientale nella posizione del microfono durante il periodo registrato; non è una misura di esposizione personale. I superamenti sono definitivi; i risultati inferiori a un limite coprono solo il periodo registrato.</translation>
     </message>
     <message>
         <source>Assessed value</source>
-        <translation type="unfinished"></translation>
+        <translation>Valore valutato</translation>
     </message>
     <message>
         <source>Assessment scope</source>
-        <translation type="unfinished"></translation>
+        <translation>Ambito di valutazione</translation>
     </message>
     <message>
         <source>Assessment unavailable</source>
-        <translation type="unfinished"></translation>
+        <translation>Valutazione non disponibile</translation>
     </message>
     <message>
         <source>At the current level the running 30-minute window ends above the limit.</source>
-        <translation type="unfinished"></translation>
+        <translation>Al livello attuale la finestra mobile di 30 minuti termina sopra il limite.</translation>
     </message>
     <message>
         <source>Audience reference levels. Corrections A / C: </source>
-        <translation type="unfinished"></translation>
+        <translation>Livelli di riferimento del pubblico. Correzioni A / C: </translation>
     </message>
     <message>
         <source>Audience reference location</source>
-        <translation type="unfinished"></translation>
+        <translation>Posizione di riferimento del pubblico</translation>
     </message>
     <message>
         <source>Audience references, with declared A/C corrections</source>
-        <translation type="unfinished"></translation>
+        <translation>Riferimenti del pubblico, con correzioni A/C dichiarate</translation>
     </message>
     <message>
         <source>Audience transfer corrections must be finite numbers between -60 and +60 dB.</source>
-        <translation type="unfinished"></translation>
+        <translation>Le correzioni di trasferimento del pubblico devono essere numeri finiti compresi tra -60 e +60 dB.</translation>
     </message>
     <message>
         <source>Audio interface</source>
-        <translation type="unfinished"></translation>
+        <translation>Interfaccia audio</translation>
     </message>
     <message>
         <source>Automatic capture</source>
-        <translation type="unfinished"></translation>
+        <translation>Acquisizione automatica</translation>
     </message>
     <message>
         <source>Based on check from</source>
-        <translation type="unfinished"></translation>
+        <translation>Basato su verifica del</translation>
     </message>
     <message>
         <source>Basis / source</source>
-        <translation type="unfinished"></translation>
+        <translation>Base / sorgente</translation>
     </message>
     <message>
         <source>Below limits in recorded data</source>
-        <translation type="unfinished"></translation>
+        <translation>Sotto i limiti nei dati registrati</translation>
     </message>
     <message>
         <source>C sample peak</source>
-        <translation type="unfinished"></translation>
+        <translation>Picco di campione C</translation>
     </message>
     <message>
         <source>Calibration of the source; measurement chain unchanged until recording</source>
-        <translation type="unfinished"></translation>
+        <translation>Calibrazione della sorgente; catena di misura invariata fino alla registrazione</translation>
     </message>
     <message>
         <source>Calibrator</source>
-        <translation type="unfinished"></translation>
+        <translation>Calibratore</translation>
     </message>
     <message>
         <source>Calibrator checks</source>
-        <translation type="unfinished"></translation>
+        <translation>Verifiche del calibratore</translation>
     </message>
     <message>
         <source>Cancellation reason</source>
-        <translation type="unfinished"></translation>
+        <translation>Motivo dell'annullamento</translation>
     </message>
     <message>
         <source>Cancelled / no recording</source>
-        <translation type="unfinished"></translation>
+        <translation>Annullato / nessuna registrazione</translation>
     </message>
     <message>
         <source>Cannot encode the level chart.</source>
-        <translation type="unfinished"></translation>
+        <translation>Impossibile codificare il grafico dei livelli.</translation>
     </message>
     <message>
         <source>Capture error</source>
-        <translation type="unfinished"></translation>
+        <translation>Errore di acquisizione</translation>
     </message>
     <message>
         <source>Checks</source>
-        <translation type="unfinished"></translation>
+        <translation>Verifiche</translation>
     </message>
     <message>
         <source>Clipped samples</source>
-        <translation type="unfinished"></translation>
+        <translation>Campioni saturati</translation>
     </message>
     <message>
         <source>Clipped samples: </source>
-        <translation type="unfinished"></translation>
+        <translation>Campioni saturati: </translation>
     </message>
     <message>
         <source>Clipped, lower bound</source>
-        <translation type="unfinished"></translation>
+        <translation>Saturato, limite inferiore</translation>
     </message>
     <message>
         <source>Clock-aligned half-hour LAeq(A) / microphone</source>
-        <translation type="unfinished"></translation>
+        <translation>LAeq(A) su mezz'ora allineata all'orologio / microfono</translation>
     </message>
     <message>
         <source>Clock-uncertain intervals</source>
-        <translation type="unfinished"></translation>
+        <translation>Intervalli con orologio incerto</translation>
     </message>
     <message>
         <source>Complete</source>
-        <translation type="unfinished"></translation>
+        <translation>Completo</translation>
     </message>
     <message>
         <source>Correction evidence</source>
-        <translation type="unfinished"></translation>
+        <translation>Prova della correzione</translation>
     </message>
     <message>
         <source>Coverage</source>
-        <translation type="unfinished"></translation>
+        <translation>Copertura</translation>
     </message>
     <message>
         <source>Describe how the A/C transfer corrections were determined.</source>
-        <translation type="unfinished"></translation>
+        <translation>Descrivere come sono state determinate le correzioni di trasferimento A/C.</translation>
     </message>
     <message>
         <source>Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</source>
-        <translation type="unfinished"></translation>
+        <translation>Cronologia temporale dettagliata non disponibile. Gli archivi originali sono necessari per generare il grafico; i risultati riassuntivi congelati sopra rimangono disponibili.</translation>
     </message>
     <message>
         <source>Dev. dB</source>
-        <translation type="unfinished"></translation>
+        <translation>Dev. dB</translation>
     </message>
     <message>
         <source>Direct measurement, no transfer correction</source>
-        <translation type="unfinished"></translation>
+        <translation>Misurazione diretta, nessuna correzione di trasferimento</translation>
     </message>
     <message>
         <source>Direct measurements require coincident microphone and audience locations with zero correction.</source>
-        <translation type="unfinished"></translation>
+        <translation>Le misurazioni dirette richiedono posizioni coincidenti del microfono e del pubblico con correzione zero.</translation>
     </message>
     <message>
         <source>Displayed location</source>
-        <translation type="unfinished"></translation>
+        <translation>Posizione visualizzata</translation>
     </message>
     <message>
         <source>Document the microphone location, audience reference locations and correction method.</source>
-        <translation type="unfinished"></translation>
+        <translation>Documentare la posizione del microfono, le posizioni di riferimento del pubblico e il metodo di correzione.</translation>
     </message>
     <message>
         <source>Duration basis</source>
-        <translation type="unfinished"></translation>
+        <translation>Base della durata</translation>
     </message>
     <message>
         <source>Duration: </source>
-        <translation type="unfinished"></translation>
+        <translation>Durata: </translation>
     </message>
     <message>
         <source>End</source>
-        <translation type="unfinished"></translation>
+        <translation>Fine</translation>
     </message>
     <message>
         <source>Energy-weighted overview bins of at least </source>
-        <translation type="unfinished"></translation>
+        <translation>Bins di sintesi con ponderazione energetica di almeno </translation>
     </message>
     <message>
         <source>Equipment</source>
-        <translation type="unfinished"></translation>
+        <translation>Apparecchiatura</translation>
     </message>
     <message>
         <source>Event / job</source>
-        <translation type="unfinished"></translation>
+        <translation>Evento / job</translation>
     </message>
     <message>
         <source>Explicit acoustic gain adjustment</source>
-        <translation type="unfinished"></translation>
+        <translation>Regolazione esplicita del guadagno acustico</translation>
     </message>
     <message>
         <source>Export &amp; traceability</source>
-        <translation type="unfinished"></translation>
+        <translation>Esportazione e rintracciabilità</translation>
     </message>
     <message>
         <source>Exported</source>
-        <translation type="unfinished"></translation>
+        <translation>Esportato</translation>
     </message>
     <message>
         <source>Further changes (not listed)</source>
-        <translation type="unfinished"></translation>
+        <translation>Ulteriori modifiche (non elencate)</translation>
     </message>
     <message>
         <source>Input</source>
-        <translation type="unfinished"></translation>
+        <translation>Ingresso</translation>
     </message>
     <message>
         <source>Input clock against system clock</source>
-        <translation type="unfinished"></translation>
+        <translation>Orologio di ingresso rispetto all'orologio di sistema</translation>
     </message>
     <message>
         <source>Input problem</source>
-        <translation type="unfinished"></translation>
+        <translation>Problema di ingresso</translation>
     </message>
     <message>
         <source>Input volume (system)</source>
-        <translation type="unfinished"></translation>
+        <translation>Volume di ingresso (sistema)</translation>
     </message>
     <message>
         <source>Input volume before</source>
-        <translation type="unfinished"></translation>
+        <translation>Volume di ingresso prima</translation>
     </message>
     <message>
         <source>Input volume: </source>
-        <translation type="unfinished"></translation>
+        <translation>Volume di ingresso: </translation>
     </message>
     <message>
         <source>Integrated dose: </source>
-        <translation type="unfinished"></translation>
+        <translation>Dose integrata: </translation>
     </message>
     <message>
         <source>Invalid samples</source>
-        <translation type="unfinished"></translation>
+        <translation>Campioni non validi</translation>
     </message>
     <message>
         <source>Invalid samples: </source>
-        <translation type="unfinished"></translation>
+        <translation>Campioni non validi: </translation>
     </message>
     <message>
         <source>LC peak est. dB(C)</source>
-        <translation type="unfinished"></translation>
+        <translation>Picco LC stimato dB(C)</translation>
     </message>
     <message>
         <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
-        <translation type="unfinished"></translation>
+        <translation>LCpeak è l'ampiezza massima del campione con ponderazione C, raffinata tra i campioni mediante interpolazione parabolica; il metodo riproduce le differenze di riferimento del burst di tono della IEC 61672-1. Le finestre parziali confrontano solo i campioni osservati; non è inclusa esposizione non registrata o silenzio presunto.</translation>
     </message>
     <message>
         <source>LIMIT EXCEEDED</source>
-        <translation type="unfinished"></translation>
+        <translation>LIMITE SUPERATO</translation>
     </message>
     <message>
         <source>Last 30-minute window incomplete (%1 of 30 min observed): its level is provisional.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ultima finestra di 30 minuti incompleta (%1 di 30 min osservati): il suo livello è provvisorio.</translation>
     </message>
     <message>
         <source>Legal status</source>
-        <translation type="unfinished"></translation>
+        <translation>Stato legale</translation>
     </message>
     <message>
         <source>Level history</source>
-        <translation type="unfinished"></translation>
+        <translation>Cronologia dei livelli</translation>
     </message>
     <message>
         <source>Level overview / </source>
-        <translation type="unfinished"></translation>
+        <translation>Panoramica dei livelli / </translation>
     </message>
     <message>
         <source>Limit</source>
-        <translation type="unfinished"></translation>
+        <translation>Limite</translation>
     </message>
     <message>
         <source>Local interval</source>
-        <translation type="unfinished"></translation>
+        <translation>Intervallo locale</translation>
     </message>
     <message>
         <source>Max L%1eq,%2 min (sliding)</source>
-        <translation type="unfinished"></translation>
+        <translation>Max L%1eq,%2 min (scorrevole)</translation>
     </message>
     <message>
         <source>Max LAeq,T (sliding)</source>
-        <translation type="unfinished"></translation>
+        <translation>Max LAeq,T (scorrevole)</translation>
     </message>
     <message>
         <source>Max LCeq,T (sliding)</source>
-        <translation type="unfinished"></translation>
+        <translation>Max LCeq,T (scorrevole)</translation>
     </message>
     <message>
         <source>Measurement</source>
-        <translation type="unfinished"></translation>
+        <translation>Misurazione</translation>
     </message>
     <message>
         <source>Measurement chain &amp; locations</source>
-        <translation type="unfinished"></translation>
+        <translation>Catena di misura e posizioni</translation>
     </message>
     <message>
         <source>Measurement overview</source>
-        <translation type="unfinished"></translation>
+        <translation>Panoramica della misurazione</translation>
     </message>
     <message>
         <source>Measurement profile</source>
-        <translation type="unfinished"></translation>
+        <translation>Profilo di misurazione</translation>
     </message>
     <message>
         <source>Measurement profile &amp; responsibilities</source>
-        <translation type="unfinished"></translation>
+        <translation>Profilo di misurazione e responsabilità</translation>
     </message>
     <message>
         <source>Measurement report</source>
-        <translation type="unfinished"></translation>
+        <translation>Rapporto di misurazione</translation>
     </message>
     <message>
         <source>Microphone</source>
-        <translation type="unfinished"></translation>
+        <translation>Microfono</translation>
     </message>
     <message>
         <source>Microphone levels (before location corrections)</source>
-        <translation type="unfinished"></translation>
+        <translation>Livelli al microfono (prima delle correzioni di posizione)</translation>
     </message>
     <message>
         <source>Microphone levels, without location corrections.</source>
-        <translation type="unfinished"></translation>
+        <translation>Livelli al microfono, senza correzioni di posizione.</translation>
     </message>
     <message>
         <source>Microphone location</source>
-        <translation type="unfinished"></translation>
+        <translation>Posizione del microfono</translation>
     </message>
     <message>
         <source>Microphone, no location correction</source>
-        <translation type="unfinished"></translation>
+        <translation>Microfono, nessuna correzione di posizione</translation>
     </message>
     <message>
         <source>Minutes since first archived sample</source>
-        <translation type="unfinished"></translation>
+        <translation>Minuti dal primo campione archiviato</translation>
     </message>
     <message>
         <source>Missing samples</source>
-        <translation type="unfinished"></translation>
+        <translation>Campioni mancanti</translation>
     </message>
     <message>
         <source>Model / reference</source>
-        <translation type="unfinished"></translation>
+        <translation>Modello / riferimento</translation>
     </message>
     <message>
         <source>No assessment thresholds saved; recording only.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nessuna soglia di valutazione salvata; solo registrazione.</translation>
     </message>
     <message>
         <source>No finite levels to plot; silence and unavailable values are listed below.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nessun livello finito da tracciare; silenzio e valori non disponibili sono elencati di seguito.</translation>
     </message>
     <message>
         <source>No recorded points.</source>
-        <translation type="unfinished"></translation>
+        <translation>Nessun punto registrato.</translation>
     </message>
     <message>
         <source>No recording</source>
-        <translation type="unfinished"></translation>
+        <translation>Nessuna registrazione</translation>
     </message>
     <message>
         <source>Not documented</source>
-        <translation type="unfinished"></translation>
+        <translation>Non documentato</translation>
     </message>
     <message>
         <source>Observation time</source>
-        <translation type="unfinished"></translation>
+        <translation>Tempo di osservazione</translation>
     </message>
     <message>
         <source>One or more recorded points or rules are not assessable.</source>
-        <translation type="unfinished"></translation>
+        <translation>Uno o più punti registrati o regole non sono valutabili.</translation>
     </message>
     <message>
         <source>One or more values are unavailable for the recording.</source>
-        <translation type="unfinished"></translation>
+        <translation>Uno o più valori non sono disponibili per la registrazione.</translation>
     </message>
     <message>
         <source>Operator</source>
-        <translation type="unfinished"></translation>
+        <translation>Operatore</translation>
     </message>
     <message>
         <source>Overloads</source>
-        <translation type="unfinished"></translation>
+        <translation>Sovraccarichi</translation>
     </message>
     <message>
         <source>Overview bins, not assessment windows. Details and input gaps follow.</source>
-        <translation type="unfinished"></translation>
+        <translation>Bins di panoramica, non finestre di valutazione. Seguono dettagli e lacune di ingresso.</translation>
     </message>
     <message>
         <source>Page %1 / %2</source>
-        <translation type="unfinished"></translation>
+        <translation>Pagina %1 / %2</translation>
     </message>
     <message>
         <source>Partial or uncertain interval</source>
-        <translation type="unfinished"></translation>
+        <translation>Intervallo parziale o incerto</translation>
     </message>
     <message>
         <source>Parts of the input signal are missing.</source>
-        <translation type="unfinished"></translation>
+        <translation>Parti del segnale di ingresso sono mancanti.</translation>
     </message>
     <message>
         <source>Phase</source>
-        <translation type="unfinished"></translation>
+        <translation>Fase</translation>
     </message>
     <message>
         <source>Point</source>
-        <translation type="unfinished"></translation>
+        <translation>Punto</translation>
     </message>
     <message>
         <source>Post-check</source>
-        <translation type="unfinished"></translation>
+        <translation>Post-verifica</translation>
     </message>
     <message>
         <source>Post-check: documented</source>
-        <translation type="unfinished"></translation>
+        <translation>Post-verifica: documentata</translation>
     </message>
     <message>
         <source>Post-check: missing</source>
-        <translation type="unfinished"></translation>
+        <translation>Post-verifica: mancante</translation>
     </message>
     <message>
         <source>Post-minus-pre deviation (no automatic acceptance)</source>
-        <translation type="unfinished"></translation>
+        <translation>Deviazione post-meno-pre (nessuna accettazione automatica)</translation>
     </message>
     <message>
         <source>Pre-check</source>
-        <translation type="unfinished"></translation>
+        <translation>Pre-verifica</translation>
     </message>
     <message>
         <source>Pre-check: documented</source>
-        <translation type="unfinished"></translation>
+        <translation>Pre-verifica: documentata</translation>
     </message>
     <message>
         <source>Pre-check: missing</source>
-        <translation type="unfinished"></translation>
+        <translation>Pre-verifica: mancante</translation>
     </message>
     <message>
         <source>Preparation / no recording</source>
-        <translation type="unfinished"></translation>
+        <translation>Preparazione / nessuna registrazione</translation>
     </message>
     <message>
         <source>Prepared</source>
-        <translation type="unfinished"></translation>
+        <translation>Preparato</translation>
     </message>
     <message>
         <source>Pressure at full scale</source>
-        <translation type="unfinished"></translation>
+        <translation>Pressione a fondo scala</translation>
     </message>
     <message>
         <source>Profile metric</source>
-        <translation type="unfinished"></translation>
+        <translation>Metrica del profilo</translation>
     </message>
     <message>
         <source>Range dB</source>
-        <translation type="unfinished"></translation>
+        <translation>Intervallo dB</translation>
     </message>
     <message>
         <source>Reading dB</source>
-        <translation type="unfinished"></translation>
+        <translation>Lettura dB</translation>
     </message>
     <message>
         <source>Recorded</source>
-        <translation type="unfinished"></translation>
+        <translation>Registrato</translation>
     </message>
     <message>
         <source>Recorded / full duration</source>
-        <translation type="unfinished"></translation>
+        <translation>Registrato / durata completa</translation>
     </message>
     <message>
         <source>Recorded duration</source>
-        <translation type="unfinished"></translation>
+        <translation>Durata registrata</translation>
     </message>
     <message>
         <source>Recorded levels are not corrected for this.</source>
-        <translation type="unfinished"></translation>
+        <translation>I livelli registrati non sono corretti per questo.</translation>
     </message>
     <message>
         <source>Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.</source>
-        <translation type="unfinished"></translation>
+        <translation>Solo campioni registrati; nessuna estrapolazione del turno. La parte non registrata del turno non è valutata.</translation>
     </message>
     <message>
         <source>Recorded values / limits</source>
-        <translation type="unfinished"></translation>
+        <translation>Valori registrati / limiti</translation>
     </message>
     <message>
         <source>Recording quality</source>
-        <translation type="unfinished"></translation>
+        <translation>Qualità della registrazione</translation>
     </message>
     <message>
         <source>Ref. dB</source>
-        <translation type="unfinished"></translation>
+        <translation>Rif. dB</translation>
     </message>
     <message>
         <source>Report ID</source>
-        <translation type="unfinished"></translation>
+        <translation>ID rapporto</translation>
     </message>
     <message>
         <source>Result</source>
-        <translation type="unfinished"></translation>
+        <translation>Risultato</translation>
     </message>
     <message>
         <source>Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
-        <translation type="unfinished"></translation>
+        <translation>I risultati si applicano solo ai dati registrati e alle posizioni di misura dichiarate. Le verifiche documentano osservazioni misurate o dichiarate esternamente; le verifiche mancanti rimangono mancanti e l'accettazione non è automatica.</translation>
     </message>
     <message>
         <source>Results at this point</source>
-        <translation type="unfinished"></translation>
+        <translation>Risultati in questo punto</translation>
     </message>
     <message>
         <source>Sample duration</source>
-        <translation type="unfinished"></translation>
+        <translation>Durata del campione</translation>
     </message>
     <message>
         <source>Sample rate / pressure scale</source>
-        <translation type="unfinished"></translation>
+        <translation>Frequenza di campionamento / scala di pressione</translation>
     </message>
     <message>
         <source>Scope</source>
-        <translation type="unfinished"></translation>
+        <translation>Ambito</translation>
     </message>
     <message>
         <source>Seconds since first archived sample</source>
-        <translation type="unfinished"></translation>
+        <translation>Secondi dal primo campione archiviato</translation>
     </message>
     <message>
         <source>Seconds since start</source>
-        <translation type="unfinished"></translation>
+        <translation>Secondi dall'inizio</translation>
     </message>
     <message>
         <source>Select a direct measurement or a documented transfer correction.</source>
-        <translation type="unfinished"></translation>
+        <translation>Selezionare una misurazione diretta o una correzione di trasferimento documentata.</translation>
     </message>
     <message>
         <source>Shaded: input clipped, levels are lower bounds</source>
-        <translation type="unfinished"></translation>
+        <translation>Ombreggiato: ingresso saturato, i livelli sono limiti inferiori</translation>
     </message>
     <message>
         <source>Software / version</source>
-        <translation type="unfinished"></translation>
+        <translation>Software / versione</translation>
     </message>
     <message>
         <source>Start</source>
-        <translation type="unfinished"></translation>
+        <translation>Inizio</translation>
     </message>
     <message>
         <source>The 30-minute window has uncertain timing or input.</source>
-        <translation type="unfinished"></translation>
+        <translation>La finestra di 30 minuti ha temporizzazione o ingresso incerti.</translation>
     </message>
     <message>
         <source>The clipping count of the input is unknown.</source>
-        <translation type="unfinished"></translation>
+        <translation>Il conteggio di saturazione dell'ingresso è sconosciuto.</translation>
     </message>
     <message>
         <source>The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.</source>
-        <translation type="unfinished"></translation>
+        <translation>La configurazione completa della sorgente, le prove numeriche, la cronologia delle verifiche e il registro degli eventi sono conservati nell'istantanea JSON accanto a questo PDF, non stampati come JSON grezzo. manifest.json lega i byte del PDF e dell'istantanea con SHA-256. I checksum non sono una firma digitale. Gli archivi originali e l'audio non sono inclusi.</translation>
     </message>
     <message>
         <source>The documented location correction is unavailable.</source>
-        <translation type="unfinished"></translation>
+        <translation>La correzione di posizione documentata non è disponibile.</translation>
     </message>
     <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
-        <translation type="unfinished"></translation>
+        <translation>L'energia osservata in una finestra di 30 minuti supera già il limite per l'intera finestra.</translation>
     </message>
     <message>
         <source>The input clipped at these times. Levels that include them are lower bounds.</source>
-        <translation type="unfinished"></translation>
+        <translation>L'ingresso è saturato in questi momenti. I livelli che li includono sono limiti inferiori.</translation>
     </message>
     <message>
         <source>The input clipped, so this level is a lower bound and compliance cannot be confirmed.</source>
-        <translation type="unfinished"></translation>
+        <translation>L'ingresso è saturato, quindi questo livello è un limite inferiore e la conformità non può essere confermata.</translation>
     </message>
     <message>
         <source>The input clipped. Levels are lower bounds; compliance cannot be confirmed.</source>
-        <translation type="unfinished"></translation>
+        <translation>L'ingresso è saturato. I livelli sono limiti inferiori; la conformità non può essere confermata.</translation>
     </message>
     <message>
         <source>The input clipped. The true level is at least this high and already exceeds the limit.</source>
-        <translation type="unfinished"></translation>
+        <translation>L'ingresso è saturato. Il livello reale è almeno così alto e supera già il limite.</translation>
     </message>
     <message>
         <source>The input delivered invalid samples.</source>
-        <translation type="unfinished"></translation>
+        <translation>L'ingresso ha fornito campioni non validi.</translation>
     </message>
     <message>
         <source>The input dropped or delivered invalid samples.</source>
-        <translation type="unfinished"></translation>
+        <translation>L'ingresso ha perso o fornito campioni non validi.</translation>
     </message>
     <message>
         <source>The input volume at the start of the recording differs from the calibration: </source>
-        <translation type="unfinished"></translation>
+        <translation>Il volume di ingresso all'inizio della registrazione differisce dalla calibrazione: </translation>
     </message>
     <message>
         <source>The input volume changed during the recording.</source>
-        <translation type="unfinished"></translation>
+        <translation>Il volume di ingresso è cambiato durante la registrazione.</translation>
     </message>
     <message>
         <source>The integrated noise dose is unavailable for this recording.</source>
-        <translation type="unfinished"></translation>
+        <translation>La dose di rumore integrata non è disponibile per questa registrazione.</translation>
     </message>
     <message>
         <source>The limit comparison is invalid.</source>
-        <translation type="unfinished"></translation>
+        <translation>Il confronto con il limite non è valido.</translation>
     </message>
     <message>
         <source>The measurement window has uncertain timing or input.</source>
-        <translation type="unfinished"></translation>
+        <translation>La finestra di misurazione ha temporizzazione o ingresso incerti.</translation>
     </message>
     <message>
         <source>The recorded short Leq window is unavailable or invalid.</source>
-        <translation type="unfinished"></translation>
+        <translation>La finestra Leq breve registrata non è disponibile o non è valida.</translation>
     </message>
     <message>
         <source>The recording does not cover the whole input.</source>
-        <translation type="unfinished"></translation>
+        <translation>La registrazione non copre l'intero ingresso.</translation>
     </message>
     <message>
         <source>The recording has no usable duration.</source>
-        <translation type="unfinished"></translation>
+        <translation>La registrazione non ha una durata utilizzabile.</translation>
     </message>
     <message>
         <source>The running 30-minute window is provisional until it completes.</source>
-        <translation type="unfinished"></translation>
+        <translation>La finestra mobile di 30 minuti è provvisoria fino al suo completamento.</translation>
     </message>
     <message>
         <source>The selected measurement profile does not match a supported revision.</source>
-        <translation type="unfinished"></translation>
+        <translation>Il profilo di misurazione selezionato non corrisponde a una revisione supportata.</translation>
     </message>
     <message>
         <source>This exposure limit includes hearing-protector attenuation, which was not supplied.</source>
-        <translation type="unfinished"></translation>
+        <translation>Questo limite di esposizione include l'attenuazione del protettore uditivo, che non è stata fornita.</translation>
     </message>
     <message>
         <source>This value is unavailable for the recording.</source>
-        <translation type="unfinished"></translation>
+        <translation>Questo valore non è disponibile per la registrazione.</translation>
     </message>
     <message>
         <source>Time</source>
-        <translation type="unfinished"></translation>
+        <translation>Ora</translation>
     </message>
     <message>
         <source>Time since start</source>
-        <translation type="unfinished"></translation>
+        <translation>Tempo dall'inizio</translation>
     </message>
     <message>
         <source>Time zone</source>
-        <translation type="unfinished"></translation>
+        <translation>Fuso orario</translation>
     </message>
     <message>
         <source>Unit</source>
-        <translation type="unfinished"></translation>
+        <translation>Unità</translation>
     </message>
     <message>
         <source>Unsupported or unavailable measurement profile.</source>
-        <translation type="unfinished"></translation>
+        <translation>Profilo di misurazione non supportato o non disponibile.</translation>
     </message>
     <message>
         <source>Waiting for valid measured levels.</source>
-        <translation type="unfinished"></translation>
+        <translation>In attesa di livelli misurati validi.</translation>
     </message>
     <message>
         <source>Warning level reached</source>
-        <translation type="unfinished"></translation>
+        <translation>Livello di avvertimento raggiunto</translation>
     </message>
     <message>
         <source>Weighting</source>
-        <translation type="unfinished"></translation>
+        <translation>Ponderazione</translation>
     </message>
     <message>
         <source>after</source>
-        <translation type="unfinished"></translation>
+        <translation>dopo</translation>
     </message>
     <message>
         <source>channel </source>
-        <translation type="unfinished"></translation>
+        <translation>canale </translation>
     </message>
     <message>
         <source>determined over </source>
-        <translation type="unfinished"></translation>
+        <translation>determinato su </translation>
     </message>
     <message>
         <source>effective sample rate </source>
-        <translation type="unfinished"></translation>
+        <translation>frequenza di campionamento effettiva </translation>
     </message>
     <message>
         <source>not readable</source>
-        <translation type="unfinished"></translation>
+        <translation>non leggibile</translation>
     </message>
     <message>
         <source>unavailable</source>
-        <translation type="unfinished"></translation>
+        <translation>non disponibile</translation>
     </message>
 </context>
 </TS>
