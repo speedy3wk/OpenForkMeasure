@@ -1,0 +1,237 @@
+/**
+ *  OpenForkMeasure
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+#include <QtTest>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQmlError>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <memory>
+
+#include "common/qmlservices.h"
+#include "common/settings.h"
+#include "common/shortcutregistry.h"
+#include "common/workingfolder.h"
+#include "testisolation.h"
+#include "testqmlhelpers.h"
+#include "testqmlservices.h"
+
+using namespace TestQmlHelpers;
+
+// The analysis view: the panel layout the main window and the secondary
+// analysis windows share.
+class AnalysisUiTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase()
+    {
+        qrcPrefix() = QStringLiteral("tst_analysisui");
+        testisolation::isolateAppData("tst_analysisui");
+        static ShortcutRegistry shortcutRegistry(nullptr);
+        ShortcutRegistry::setInstance(&shortcutRegistry);
+    }
+
+    void init()
+    {
+        QSettings settings(workingfolder::settingsFilePath(), QSettings::IniFormat);
+        settings.remove("qmlTest/services/measurement");
+        settings.sync();
+        QCOMPARE(settings.status(), QSettings::NoError);
+    }
+
+    void analysisViewShowsItsPanels()
+    {
+        std::unique_ptr<QObject> root(createView());
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        auto *view = window->findChild<QQuickItem *>("analysisView");
+        QVERIFY(view);
+
+        auto *charts = view->property("charts").value<QQuickItem *>();
+        auto *propertiesBar = view->property("propertiesBar").value<QQuickItem *>();
+        auto *sidebar = view->property("sidebar").value<QQuickItem *>();
+        QVERIFY(charts);
+        QVERIFY(propertiesBar);
+        QVERIFY(sidebar);
+        QCOMPARE(sidebar->objectName(), QString("analysisSidebar"));
+        QTRY_VERIFY(sidebar->isVisible());
+        QTRY_VERIFY(propertiesBar->isVisible());
+    }
+
+    void analysisViewHidesTheSidebarOnRequest()
+    {
+        std::unique_ptr<QObject> root(createView());
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        auto *view = window->findChild<QQuickItem *>("analysisView");
+        QVERIFY(view);
+        auto *sidebar = view->property("sidebar").value<QQuickItem *>();
+        QVERIFY(sidebar);
+        QTRY_VERIFY(sidebar->isVisible());
+
+        QVERIFY(view->setProperty("showSidebar", false));
+        QTRY_VERIFY(!sidebar->isVisible());
+        QVERIFY(view->setProperty("showSidebar", true));
+        QTRY_VERIFY(sidebar->isVisible());
+    }
+
+    void analysisViewHidesThePropertiesBarOnRequest()
+    {
+        std::unique_ptr<QObject> root(createView());
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        auto *view = window->findChild<QQuickItem *>("analysisView");
+        QVERIFY(view);
+        auto *propertiesBar = view->property("propertiesBar").value<QQuickItem *>();
+        QVERIFY(propertiesBar);
+        QTRY_VERIFY(propertiesBar->isVisible());
+
+        QVERIFY(view->setProperty("showPropertiesBar", false));
+        QTRY_VERIFY(!propertiesBar->isVisible());
+        QVERIFY(view->setProperty("showPropertiesBar", true));
+        QTRY_VERIFY(propertiesBar->isVisible());
+    }
+
+    // The host persists the layout, so the view has to report what the user
+    // changed and accept what the host restored.
+    void analysisViewReportsLayoutChanges()
+    {
+        std::unique_ptr<QObject> root(createView());
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        auto *view = window->findChild<QQuickItem *>("analysisView");
+        QVERIFY(view);
+        auto *sidebar = view->property("sidebar").value<QQuickItem *>();
+        auto *propertiesBar = view->property("propertiesBar").value<QQuickItem *>();
+        QVERIFY(sidebar);
+        QVERIFY(propertiesBar);
+
+        QSignalSpy sidebarWidthSpy(view, SIGNAL(sidebarWidthChanged()));
+        QVERIFY(sidebar->setProperty("width", 300));
+        QTRY_COMPARE(view->property("sidebarWidth").toInt(), 300);
+        QVERIFY(sidebarWidthSpy.count() > 0);
+
+        QSignalSpy sidebarCollapsedSpy(view, SIGNAL(sidebarCollapsedChanged()));
+        QVERIFY(sidebar->setProperty("collapsed", true));
+        QTRY_VERIFY(view->property("sidebarCollapsed").toBool());
+        QVERIFY(sidebarCollapsedSpy.count() > 0);
+
+        QSignalSpy propertiesHeightSpy(view, SIGNAL(propertiesHeightChanged()));
+        QVERIFY(propertiesBar->setProperty("height", 250));
+        QTRY_COMPARE(view->property("propertiesHeight").toInt(), 250);
+        QVERIFY(propertiesHeightSpy.count() > 0);
+
+        QSignalSpy propertiesCollapsedSpy(view, SIGNAL(propertiesCollapsedChanged()));
+        QVERIFY(propertiesBar->setProperty("collapsed", true));
+        QTRY_VERIFY(view->property("propertiesCollapsed").toBool());
+        QVERIFY(propertiesCollapsedSpy.count() > 0);
+    }
+
+    // A restored layout has to reach the panels, which own the collapse state.
+    void analysisViewAppliesARestoredLayout()
+    {
+        std::unique_ptr<QObject> root(createView());
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        auto *view = window->findChild<QQuickItem *>("analysisView");
+        QVERIFY(view);
+        auto *sidebar = view->property("sidebar").value<QQuickItem *>();
+        auto *propertiesBar = view->property("propertiesBar").value<QQuickItem *>();
+        QVERIFY(sidebar);
+        QVERIFY(propertiesBar);
+
+        QVERIFY(view->setProperty("sidebarCollapsed", true));
+        QTRY_VERIFY(sidebar->property("collapsed").toBool());
+        QVERIFY(view->setProperty("propertiesCollapsed", true));
+        QTRY_VERIFY(propertiesBar->property("collapsed").toBool());
+
+        QVERIFY(view->setProperty("sidebarCollapsed", false));
+        QTRY_VERIFY(!sidebar->property("collapsed").toBool());
+        QVERIFY(view->setProperty("propertiesCollapsed", false));
+        QTRY_VERIFY(!propertiesBar->property("collapsed").toBool());
+    }
+
+    // A secondary window keeps its own chart layout.
+    void analysisViewPassesItsSettingsScope()
+    {
+        std::unique_ptr<QObject> root(createView(QStringLiteral("analysisWindows/w1")));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        auto *view = window->findChild<QQuickItem *>("analysisView");
+        QVERIFY(view);
+        auto *charts = view->property("charts").value<QQuickItem *>();
+        QVERIFY(charts);
+        QCOMPARE(charts->property("settingsPrefix").toString(), QString("analysisWindows/w1"));
+    }
+
+private:
+    QObject *createView(const QString &settingsPrefix = QStringLiteral("analysis"))
+    {
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        m_engine = std::make_unique<QQmlEngine>();
+        QQmlComponent component(m_engine.get());
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import OpenForkMeasure.Analysis as Analysis
+            ApplicationWindow {
+                width: 900; height: 700
+                visible: true
+                property string viewSettingsPrefix: "analysis"
+                Drawer { id: menu }
+                Popup { id: about }
+                Dialog { id: confirm }
+                Analysis.AnalysisView {
+                    id: analysisView
+                    objectName: "analysisView"
+                    anchors.fill: parent
+                    settingsPrefix: viewSettingsPrefix
+                    navigationMenu: menu
+                    aboutPopup: about
+                    confirmDialog: confirm
+                    analysisActive: true
+                }
+            }
+        )", inlineUrl("AnalysisViewTest.qml"));
+        if (!component.isReady()) {
+            qWarning("%s", qPrintable(component.errorString()));
+            return nullptr;
+        }
+        auto *root = component.createWithInitialProperties({{"viewSettingsPrefix", settingsPrefix}});
+        if (!root)
+            qWarning("%s", qPrintable(component.errorString()));
+        return root;
+    }
+
+    std::unique_ptr<QQmlEngine> m_engine;
+};
+
+int main(int argc, char **argv)
+{
+    QGuiApplication app(argc, argv);
+    // Each run starts with fresh, isolated settings instead of reusing earlier layouts.
+    testisolation::isolateAppData(testisolation::uniqueName("AnalysisUiTests"));
+    QQuickStyle::setStyle("Material");
+    AnalysisUiTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "tst_analysisui.moc"

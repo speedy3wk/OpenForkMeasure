@@ -25,15 +25,14 @@ import QtQuick.Dialogs
 import OpenForkMeasure
 
 import OpenForkMeasure.Analysis as Analysis
-import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure.Measurements as Measurements
 import OpenForkMeasure.Design as Design
 
 ApplicationWindow {
     id:applicationWindow
 
-    property alias propertiesBar: bottomtab
-    property alias charts: charts
+    property alias propertiesBar: analysisView.propertiesBar
+    property alias charts: analysisView.charts
     property alias message : message
     property alias dialog : dialog
     property alias sideMenu: sideMenu
@@ -128,10 +127,10 @@ ApplicationWindow {
         applicationWindow.onYChanged.connect(function() {ApplicationSettings.setValue("mainwindow/y", y)});
 
         Qt.callLater(function() {
-            righttab.SplitView.preferredWidth = ApplicationSettings.value("layout/sidebar/width", righttab.defaultWidth);
-            righttab.collapsed = String(ApplicationSettings.value("layout/sidebar/collapsed", false)) === "true";
-            bottomtab.SplitView.preferredHeight = ApplicationSettings.value("layout/properties/height", 180);
-            bottomtab.collapsed = String(ApplicationSettings.value("layout/properties/collapsed", false)) === "true";
+            analysisView.sidebarPreferredWidth = ApplicationSettings.value("layout/sidebar/width", analysisView.sidebar.defaultWidth);
+            analysisView.sidebarCollapsed = String(ApplicationSettings.value("layout/sidebar/collapsed", false)) === "true";
+            analysisView.propertiesPreferredHeight = ApplicationSettings.value("layout/properties/height", 180);
+            analysisView.propertiesCollapsed = String(ApplicationSettings.value("layout/properties/collapsed", false)) === "true";
             layoutPersistenceReady = true;
         });
     }
@@ -176,7 +175,7 @@ ApplicationWindow {
             recordingExitDialog.open();
             return;
         }
-        if (!charts.preparePreset()) {
+        if (!analysisView.charts.preparePreset()) {
             close.accepted = false;
             return;
         }
@@ -229,7 +228,7 @@ ApplicationWindow {
     MainMenuDrawer {
         id:sideMenu
         actions: appActions
-        width: righttab.width
+        width: analysisView.sidebar.width
         height: applicationWindow.height
         interactive: ApplicationAppearance.showMenuBar ? false : true
     }
@@ -237,9 +236,9 @@ ApplicationWindow {
         id: appActions
         mainWindow: applicationWindow
         measurementsMode: applicationWindow.measurementsMode
-        propertiesBar: bottomtab
+        propertiesBar: analysisView.propertiesBar
         confirmDialog: dialog
-        analysisCharts: charts
+        analysisCharts: analysisView.charts
         measurementsView: measurementsView
         projectOpenDialog: openDialog
         projectSaveDialog: saveDialog
@@ -251,12 +250,12 @@ ApplicationWindow {
             if (applicationWindow.measurementsMode)
                 measurementsView.requestLayoutReset();
             else
-                righttab.requestLayoutReset();
+                analysisView.sidebar.requestLayoutReset();
         }
         onMeasurementsWindowRequested: function(jobId) {
             applicationWindow.openMeasurementsWindow(jobId, "");
         }
-        onAnalysisWindowRequested: applicationWindow.openAnalysisWindow(charts)
+        onAnalysisWindowRequested: applicationWindow.openAnalysisWindow(analysisView.charts)
     }
     MainMenuBar {
         id: topMenu;
@@ -389,53 +388,20 @@ ApplicationWindow {
         }
     }
 
-    SplitView {
-        visible: !applicationWindow.measurementsMode
+    Analysis.AnalysisView {
+        id: analysisView
         anchors.fill: parent
-        orientation: Qt.Horizontal
-        handle: Elements.ResizeHandle {
-            vertical: true
-        }
-
-        SplitView {
-            id: workspaceSplit
-            orientation: Qt.Vertical
-            SplitView.fillWidth: true
-            SplitView.minimumWidth: 480
-            handle: Elements.ResizeHandle {}
-
-            Analysis.Charts {
-                id: charts
-                propertiesBar: bottomtab
-                SplitView.fillHeight: true
-                SplitView.minimumHeight: 300
-            }
-
-            Elements.PropertiesBar {
-                id: bottomtab
-                SplitView.minimumHeight: collapsed ? collapsedHeight : 140
-                SplitView.preferredHeight: 180
-                SplitView.maximumHeight: collapsed ? collapsedHeight : Math.max(180, workspaceSplit.height * 0.55)
-                onHeightChanged: if (layoutPersistenceReady) propertiesSaveTimer.restart()
-                onCollapsedChanged: if (layoutPersistenceReady) ApplicationSettings.setValue("layout/properties/collapsed", collapsed)
-            }
-        }
-
-        Analysis.SideBar {
-            id: righttab
-            objectName: "analysisSidebar"
-            propertiesBar: bottomtab
-            analysisCharts: charts
-            navigationMenu: sideMenu
-            aboutPopup: aboutpopup
-            confirmDialog: dialog
-            analysisActive: !applicationWindow.measurementsMode
-            SplitView.minimumWidth: collapsed ? collapsedWidth : 200
-            SplitView.preferredWidth: defaultWidth
-            SplitView.maximumWidth: collapsed ? collapsedWidth : Math.min(440, applicationWindow.width * 0.45)
-            onWidthChanged: if (layoutPersistenceReady) sidebarSaveTimer.restart()
-            onCollapsedChanged: if (layoutPersistenceReady) ApplicationSettings.setValue("layout/sidebar/collapsed", collapsed)
-        }
+        visible: !applicationWindow.measurementsMode
+        navigationMenu: sideMenu
+        aboutPopup: aboutpopup
+        confirmDialog: dialog
+        analysisActive: !applicationWindow.measurementsMode
+        // The sizes are loaded in Component.onCompleted; the timers save what
+        // the user drags afterwards.
+        onSidebarWidthChanged: if (layoutPersistenceReady) sidebarSaveTimer.restart()
+        onSidebarCollapsedChanged: if (layoutPersistenceReady) ApplicationSettings.setValue("layout/sidebar/collapsed", sidebarCollapsed)
+        onPropertiesHeightChanged: if (layoutPersistenceReady) propertiesSaveTimer.restart()
+        onPropertiesCollapsedChanged: if (layoutPersistenceReady) ApplicationSettings.setValue("layout/properties/collapsed", propertiesCollapsed)
     }
 
     Measurements.MeasurementsView {
@@ -463,15 +429,13 @@ ApplicationWindow {
     Timer {
         id: propertiesSaveTimer
         interval: 200
-        onTriggered: ApplicationSettings.setValue("layout/properties/height",
-                                                  bottomtab.collapsed ? bottomtab.expandedHeight : bottomtab.height)
+        onTriggered: ApplicationSettings.setValue("layout/properties/height", analysisView.propertiesHeight)
     }
 
     Timer {
         id: sidebarSaveTimer
         interval: 200
-        onTriggered: ApplicationSettings.setValue("layout/sidebar/width",
-                                                  righttab.collapsed ? righttab.expandedWidth : righttab.width)
+        onTriggered: ApplicationSettings.setValue("layout/sidebar/width", analysisView.sidebarWidth)
     }
 
     About {
@@ -598,7 +562,7 @@ ApplicationWindow {
             "Open Sound Meter (*.osm)"
         ]
         onAccepted: function(): void {
-            bottomtab.clear();
+            analysisView.propertiesBar.clear();
             if (!Sources.load(openDialog.selectedFile)) {
                 message.showError(qsTr("could not open the file"));
             }
@@ -621,7 +585,7 @@ ApplicationWindow {
             "Open Sound Meter (*.osm *.ofm)"
         ]
         onAccepted: function(): void {
-            bottomtab.clear();
+            analysisView.propertiesBar.clear();
             if (!Sources.import(importDialog.selectedFile, importDialog.selectedNameFilter.index)) {
                 message.showError(qsTr("could not open the file"));
             }

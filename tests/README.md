@@ -1,7 +1,7 @@
 # Tests
 
 The suite covers DSP, measurement, recording, remote and UI behavior with
-synthetic data. `ctest` runs 28 suites; on Unix with Bash and Python 3 it also
+synthetic data. `ctest` runs 31 suites; on Unix with Bash and Python 3 it also
 tests the QML report. Build `OpenForkMeasureTests` first.
 
 Suites that use settings, autosave or remote state call
@@ -294,7 +294,15 @@ Generator octave-button tests check local and remote frequency changes,
 continued synchronization after external changes, and the upper frequency limit.
 Trace and generator-channel selector tests verify external changes are reflected
 in both their labels and open menus, and subsequent clicks use the current state.
-The measurement UI tests exercise localized SpinBox formatting and input, measured
+The UI tests are split by the view they drive. `tst_commonui` covers the shared
+components: the properties bar (collapse, placeholder, panel switching), the
+dropdown, the numeric meter tiles, the floating point editors and their locale
+handling, the color picker, the input error notification and the source group
+color indicators. `tst_analysisui` covers `AnalysisView`: the panels it shows,
+the sidebar and properties bar visibility switches, the layout it reports and
+restores, and the settings scope a secondary analysis window passes to its
+charts. `tst_measurementui` covers the measurement side. The measurement UI
+tests exercise localized SpinBox formatting and input, measured
 location corrections, worker errors, offline setup/history and observation
 subscription cleanup using synthetic recordings and temporary workspaces.
 They also check guided-check warnings when hosts reuse a recording ID, and

@@ -4,8 +4,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import OpenForkMeasure
+import OpenForkMeasure.Analysis as Analysis
 import OpenForkMeasure.Design as Design
-import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure.Menu as Menu
 
 // A further analysis window: its own charts and properties bar on the shared sources.
@@ -15,7 +15,8 @@ ApplicationWindow {
     objectName: "analysisWindow"
     required property string scope
     property ViewLayout templateLayout: null
-    property alias charts: windowCharts
+    property alias charts: analysisView.charts
+    property alias propertiesBar: analysisView.propertiesBar
     signal newAnalysisWindowRequested
     signal windowClosing
     width: 1100
@@ -31,7 +32,7 @@ ApplicationWindow {
     Material.accent: Design.Theme.accent
     Component.onCompleted: {
         if (window.templateLayout)
-            windowCharts.viewState.copyFrom(window.templateLayout);
+            analysisView.charts.viewState.copyFrom(window.templateLayout);
     }
     onClosing: {
         windowClosing();
@@ -41,24 +42,16 @@ ApplicationWindow {
         });
     }
 
-    SplitView {
-        id: split
+    Analysis.AnalysisView {
+        id: analysisView
         anchors.fill: parent
-        orientation: Qt.Vertical
-        handle: Elements.ResizeHandle {}
-        Charts {
-            id: windowCharts
-            settingsPrefix: window.scope
-            propertiesBar: properties
-            SplitView.fillHeight: true
-            SplitView.minimumHeight: 300
-        }
-        Elements.PropertiesBar {
-            id: properties
-            SplitView.minimumHeight: collapsed ? collapsedHeight : 140
-            SplitView.preferredHeight: 180
-            SplitView.maximumHeight: collapsed ? collapsedHeight : Math.max(180, split.height * 0.55)
-        }
+        showSidebar: false       // secondary windows have no sidebar
+        showPropertiesBar: true
+        settingsPrefix: window.scope
+        navigationMenu: null
+        aboutPopup: null
+        confirmDialog: null
+        analysisActive: true
     }
     // Secondary windows have no menu bar, so the commands that act on this window are bound here.
     Menu.ActionShortcut {
@@ -67,19 +60,19 @@ ApplicationWindow {
     }
     Menu.ActionShortcut {
         actionId: "analysis.layout1"
-        onActivated: windowCharts.quickLayout(1)
+        onActivated: analysisView.charts.quickLayout(1)
     }
     Menu.ActionShortcut {
         actionId: "analysis.layout2"
-        onActivated: windowCharts.quickLayout(2)
+        onActivated: analysisView.charts.quickLayout(2)
     }
     Menu.ActionShortcut {
         actionId: "analysis.layout3"
-        onActivated: windowCharts.quickLayout(3)
+        onActivated: analysisView.charts.quickLayout(3)
     }
     Menu.ActionShortcut {
         actionId: "analysis.equalHeights"
-        onActivated: windowCharts.autoHeight()
+        onActivated: analysisView.charts.autoHeight()
     }
     Menu.ActionShortcut {
         actionId: "view.toggleAppearance"

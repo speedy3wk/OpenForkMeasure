@@ -174,7 +174,7 @@ endif()
 set(OPENFORKMEASURE_APP_TEST_RESOURCES ${OPENFORKMEASURE_RESOURCES})
 list(TRANSFORM OPENFORKMEASURE_APP_TEST_RESOURCES PREPEND "${PROJECT_SOURCE_DIR}/")
 function(openforkmeasure_add_app_test target)
-    add_executable(${target} ${target}.cpp ${OPENFORKMEASURE_APP_TEST_RESOURCES})
+    add_executable(${target} ${target}.cpp testqmlhelpers.h ${OPENFORKMEASURE_APP_TEST_RESOURCES})
     openforkmeasure_add_report_translations(${target})
     target_link_libraries(${target} PRIVATE OpenForkMeasureQmlPlugins Qt6::Test)
     # The Metal renderer resolves lib.metallib through the main bundle, which a
@@ -425,6 +425,14 @@ openforkmeasure_add_app_test(tst_remote)
 add_test(NAME remote COMMAND tst_remote)
 set_tests_properties(remote PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 
+openforkmeasure_add_app_test(tst_commonui)
+add_test(NAME commonui COMMAND tst_commonui)
+set_tests_properties(commonui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+
+openforkmeasure_add_app_test(tst_analysisui)
+add_test(NAME analysisui COMMAND tst_analysisui)
+set_tests_properties(analysisui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+
 if(APPLE AND NOT IOS)
     add_test(NAME macosdeployment COMMAND "${CMAKE_COMMAND}"
         "-DDEPLOY_SCRIPT=${PROJECT_SOURCE_DIR}/cmake/DeployMacOSBundle.cmake"
@@ -467,6 +475,7 @@ set(OPENFORKMEASURE_TEST_TARGETS
     tst_measurementui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
     tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_measurementreport tst_templateengine tst_workerinput
     tst_meterplot tst_remote tst_shortcutregistry tst_settings tst_commandline
+    tst_commonui tst_analysisui
 )
 foreach(test_target tst_eventaudio tst_sourcecapture
         tst_measurementworker tst_workerclient tst_workerinput tst_workspace tst_measurementreport)
