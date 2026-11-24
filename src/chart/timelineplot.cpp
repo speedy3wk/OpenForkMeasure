@@ -42,14 +42,18 @@ std::vector<float> visibleLabels(float min, float max, std::initializer_list<dou
     const double span = double(max) - double(min);
     if (!std::isfinite(span) || span <= 0)
         return labels;
+    // The axis limits are float, so a span that is exactly six steps wide rounds a
+    // hair above or below it on every update. Without the tolerance the label step
+    // flips between the two candidates and the grid changes on each refresh.
+    constexpr double maxSteps = 6.0 * (1.0 + 1e-6);
     double step = *std::prev(steps.end());
     for (const auto candidate : steps) {
-        if (span / candidate <= 6) {
+        if (span / candidate <= maxSteps) {
             step = candidate;
             break;
         }
     }
-    while (span / step > 6)
+    while (span / step > maxSteps)
         step *= 2;
     for (double value = std::ceil(double(min) / step) * step; value <= double(max) + step * 1e-6;
          value += step)

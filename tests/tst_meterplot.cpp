@@ -1152,6 +1152,32 @@ private slots:
         QCOMPARE(traces.front().curve, int(Chart::LeqA));
     }
 
+    // A span of exactly six steps must keep its step while the float limits round
+    // around it; otherwise the grid flips between two label steps on every update.
+    void timelineAxisKeepsItsStepAtTheSixStepBoundary()
+    {
+        QQuickItem parent;
+        Chart::TimelinePlot plot(nullptr, &parent);
+        auto source = std::make_shared<MeterSource>();
+        source->setSampleRate(48000);
+        math::EnergyInterval interval;
+        interval.firstSample = 0;
+        interval.sampleCount = 48000;
+        interval.a.available = true;
+        interval.a.sumSquaredFullScale = 0.048;
+        interval.c.available = true;
+        interval.c.sumSquaredFullScale = 0.048;
+        source->timeline.push_back(interval);
+        plot.appendDataSource(Shared::Source(source));
+        plot.setSelected({source->uuid()});
+
+        const std::vector<float> thirtyMinutes{300, 600, 900, 1200, 1500, 1800};
+        for (const double end : {1919.0, 1919.4, 1919.8, 1920.0, 1920.3, 1920.7, 1921.5, 1922.4}) {
+            plot.setViewport(end - 1800.0, end);
+            QCOMPARE(plot.xAxis()->labels(), thirtyMinutes);
+        }
+    }
+
     void timelinePlotReadoutLegendAndReset()
     {
         QQuickItem parent;
