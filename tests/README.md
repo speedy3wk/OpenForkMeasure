@@ -87,7 +87,12 @@ Covered behavior:
 - Report translations (`tst_measurementreport`): the German golden fixtures
   and every assessment reason render without a missing translation (a
   fixture's free-text duration basis is the one accepted exception);
-  `report::availableLanguages()` contains `en` and `de` and rejects `fr`, and a
+  `report::availableLanguages()` contains `en` and `de` and rejects an unknown
+  language, a language is shipped exactly when both of its catalogs have no
+  empty or unfinished translation, every catalog (also of languages that are
+  not shipped) contains the messages of the German catalog, the translations
+  of every shipped language have the placeholders (`%1`…`%9`, `%n`) and the
+  leading and trailing whitespace of their source text, and a
   snapshot in an unavailable language is not rendered; the native names of the
   language list; `Translator` reporting an untranslated source text once; and
   the committed `translations/report_de.ts` against the messages `lupdate`

@@ -233,6 +233,50 @@ void compareCatalogs(const Catalog &expected, const Catalog &committed, const QS
         problems << "Untranslated in " + name + ": " + committed.unfinished.join(" | ");
 }
 
+QString leadingWhitespace(const QString &text)
+{
+    qsizetype n = 0;
+    while (n < text.size() && text.at(n).isSpace())
+        ++n;
+    return text.left(n);
+}
+
+QString trailingWhitespace(const QString &text)
+{
+    qsizetype n = 0;
+    while (n < text.size() && text.at(text.size() - 1 - n).isSpace())
+        ++n;
+    return text.right(n);
+}
+
+QStringList placeholders(const QString &text)
+{
+    static const QRegularExpression placeholder("%(?:[1-9]|n)");
+    QStringList found;
+    for (auto match = placeholder.globalMatch(text); match.hasNext();)
+        found.append(match.next().captured());
+    found.removeDuplicates();
+    found.sort();
+    return found;
+}
+
+// The finished translations of `catalog` that have other %1..%9/%n placeholders or other leading or
+// trailing whitespace than their source text (the same checks as scripts/check-translation-catalog.py).
+void translationProblems(const Catalog &catalog, const QString &name, QStringList &problems)
+{
+    for (auto it = catalog.messages.cbegin(); it != catalog.messages.cend(); ++it) {
+        if (it.value().isEmpty() || catalog.unfinished.contains(it.key()))
+            continue;
+        const auto source = it.key().mid(it.key().indexOf('/') + 1);
+        const auto label = name + ": " + it.key().left(80);
+        if (placeholders(source) != placeholders(it.value()))
+            problems << label + ": placeholders differ";
+        if (leadingWhitespace(source) != leadingWhitespace(it.value())
+            || trailingWhitespace(source) != trailingWhitespace(it.value()))
+            problems << label + ": leading or trailing whitespace differs";
+    }
+}
+
 void addGoldenRows()
 {
     QTest::addColumn<QString>("name");
@@ -570,7 +614,7 @@ private slots:
         }
         QCOMPARE(report::catalogDigest("de"), hash.result().toHex());
         QVERIFY(report::catalogDigest("en").isEmpty());
-        QVERIFY(report::catalogDigest("fr").isEmpty());
+        QVERIFY(report::catalogDigest("xx").isEmpty());
     }
 
     void missingTranslationsAreReported()
@@ -586,12 +630,12 @@ private slots:
         const auto languages = report::availableLanguages();
         QVERIFY(languages.contains("en"));
         QVERIFY(languages.contains("de"));
-        QVERIFY(!languages.contains("fr"));
+        QVERIFY(!languages.contains("xx"));
         for (const auto &language : languages)
             if (language != "en")
                 QVERIFY2(QFile::exists(":/i18n/profile_" + language + ".qm"), qPrintable(language));
         QVERIFY(report::isAvailableLanguage("de"));
-        QVERIFY(!report::isAvailableLanguage("fr"));
+        QVERIFY(!report::isAvailableLanguage("xx"));
         QVERIFY(!report::isAvailableLanguage({}));
         const auto choices = report::languageChoices();
         QCOMPARE(choices.size(), languages.size());
@@ -603,9 +647,72 @@ private slots:
         QByteArray digest;
         QString html, error;
         QVERIFY2(loadGoldenSnapshot("minimal-en", snapshot, digest, error), qPrintable(error));
-        snapshot.insert("language", "fr");
+        snapshot.insert("language", "xx");
         QVERIFY(!report::measurementReportHtml(snapshot, digest, html, error));
         QVERIFY(error.contains("Unsupported report language"));
+    }
+
+    void shippedLanguagesAreTheCompleteCatalogs()
+    {
+        // A language is shipped exactly when both of its catalogs have a translation for every message.
+        const QDir directory(QStringLiteral(REPORT_CATALOG_DIR));
+        const auto available = report::availableLanguages();
+        int catalogs = 0;
+        for (const auto &name : directory.entryList({"report_*.ts"})) {
+            const auto language = name.mid(7, name.size() - 10);
+            Catalog report, profile;
+            QString error;
+            QVERIFY2(readCatalog(directory.filePath(name), report, error), qPrintable(error));
+            QVERIFY2(readCatalog(directory.filePath("profile_" + language + ".ts"), profile, error),
+                     qPrintable(error));
+            const bool complete = !report.messages.isEmpty() && report.unfinished.isEmpty()
+                                  && !profile.messages.isEmpty() && profile.unfinished.isEmpty();
+            QCOMPARE(available.contains(language), complete);
+            ++catalogs;
+        }
+        QVERIFY(catalogs >= 1);
+    }
+
+    void shippedTranslationsAreFinishedAndKeepPlaceholdersAndWhitespace()
+    {
+        const QDir directory(QStringLiteral(REPORT_CATALOG_DIR));
+        QStringList problems;
+        for (const auto &language : report::availableLanguages()) {
+            if (language == "en")
+                continue;
+            for (const auto &kind : {QString("report"), QString("profile")}) {
+                const auto name = kind + "_" + language + ".ts";
+                Catalog catalog;
+                QString error;
+                QVERIFY2(readCatalog(directory.filePath(name), catalog, error), qPrintable(error));
+                QVERIFY2(!catalog.messages.isEmpty(), qPrintable(name));
+                if (!catalog.unfinished.isEmpty())
+                    problems << "Untranslated in " + name + ": " + catalog.unfinished.join(" | ");
+                translationProblems(catalog, name, problems);
+            }
+        }
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join("\n")));
+    }
+
+    void everyCatalogHasTheMessagesOfTheGermanCatalog()
+    {
+        // The skeletons of the languages that are not translated yet list every source text, too.
+        const QDir directory(QStringLiteral(REPORT_CATALOG_DIR));
+        for (const auto &kind : {QString("report"), QString("profile")}) {
+            Catalog german;
+            QString error;
+            QVERIFY2(readCatalog(directory.filePath(kind + "_de.ts"), german, error), qPrintable(error));
+            for (const auto &name : directory.entryList({kind + "_??.ts"})) {
+                Catalog other;
+                QVERIFY2(readCatalog(directory.filePath(name), other, error), qPrintable(error));
+                QStringList problems;
+                compareCatalogs(german, other, name, problems);
+                problems.erase(std::remove_if(problems.begin(), problems.end(),
+                                              [](const QString &problem) { return problem.startsWith("Untranslated"); }),
+                               problems.end());
+                QVERIFY2(problems.isEmpty(), qPrintable(problems.join("\n")));
+            }
+        }
     }
 
     void germanCatalogCoversEveryReportText()
@@ -1265,7 +1372,7 @@ private slots:
                 }
             });
         }
-        QVERIFY(workspace.exportMeasurementReport(measurementId, target, scenario == "language" ? "fr" : "en").isEmpty());
+        QVERIFY(workspace.exportMeasurementReport(measurementId, target, scenario == "language" ? "xx" : "en").isEmpty());
         QVERIFY(!workspace.lastError().isEmpty());
         QCOMPARE(QDir(destination.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 0);
     }

@@ -668,11 +668,12 @@ A/C audience corrections, pre/post calibrator readings and comparable
 post-minus-pre deviation (without automatic drift acceptance), input quality,
 and readable time-history tables. The report language is chosen per report,
 independent of the GUI language; its texts come from the Linguist catalogs in
-`translations/` (English is the source text, `report_de.ts` the German
-translation; the texts of the built-in profiles are translated in
-`profile_de.ts`) and numbers use the language's locale. The text of a custom
+`translations/` (English is the source text, `report_<language>.ts` the
+translation of one language; the texts of the built-in profiles are translated
+in `profile_<language>.ts`) and numbers use the language's locale. A language
+is shipped when all its messages are translated. The text of a custom
 profile is shown as stored. The export sheet lists
-English and every shipped catalog by its native name; a remote host is asked
+English and every shipped language by its native name; a remote host is asked
 for a language of this application and rejects one it lacks.
 
 Charts and tables are derived from the existing finalized energy archives:

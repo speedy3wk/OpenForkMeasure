@@ -324,7 +324,7 @@ language: the report language is chosen per report and stored in its snapshot.
   profile; text equal to a catalog source text is translated when rendering.
   The text of a custom profile (id `custom`) is user text: it is shown as
   stored and never reported as missing. Every language has both catalogs;
-  `availableLanguages()` lists the languages of the report catalogs.
+  `availableLanguages()` lists the languages of the shipped report catalogs.
   **Change or add a profile text:** edit the English text in `catalog.json`,
   run `update_translations` and translate the new `type="unfinished"` entry in
   `profile_<language>.ts`. One English text has one translation, also when
@@ -339,6 +339,17 @@ language: the report language is chosen per report and stored in its snapshot.
   the resource listing. Workspace, remote client and remote host validate the
   requested language with it, and `WorkspaceProxy::reportLanguages` offers the
   `{code, name}` list (native language names) to the export sheet.
+- `REPORT_LANGUAGES` in
+  [`cmake/ReportTranslations.cmake`](../cmake/ReportTranslations.cmake)
+  (`de nl fr it sv es pt`) is the only language list. `update_translations`
+  updates `report_<language>.ts` and `profile_<language>.ts` of every language
+  in it. `lrelease` compiles a language only when both of its catalogs are
+  complete: CMake parses the `.ts` files at configure time, and a catalog with
+  an empty translation, a `type="unfinished"` message or without messages
+  keeps the language out of the build. Configuring prints the result
+  (`Report languages shipped: en de` and the languages not shipped), so a
+  skeleton with empty translations is never compiled and
+  `availableLanguages()` equals `en` plus the complete languages.
 - Every target that renders reports calls
   `openforkmeasure_add_report_translations(<target>)` from
   [`cmake/ReportTranslations.cmake`](../cmake/ReportTranslations.cmake).
@@ -350,8 +361,9 @@ the new `type="unfinished"` entries and commit the result. `tst_measurementrepor
 fails if a catalog lacks a source text of the code, the templates or the
 profiles, keeps an obsolete one or has an unfinished translation.
 
-To add a language, create `translations/report_<language>.ts` and
-`translations/profile_<language>.ts`, each with an empty catalog element,
+**Add a language.** Append its code to `REPORT_LANGUAGES`, create
+`translations/report_<language>.ts` and `translations/profile_<language>.ts`,
+each with an empty catalog element,
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -360,9 +372,30 @@ To add a language, create `translations/report_<language>.ts` and
 </TS>
 ```
 
-re-run CMake, run `update_translations` and translate the entries. No code
-changes are needed; the language appears in the export sheet with its native
-name once `lrelease` has built the catalogs.
+re-run CMake and run `update_translations`: every source message is written to
+the files with an empty translation. Translate the messages following
+[`translations/TRANSLATING.md`](../translations/TRANSLATING.md) and check the
+files with `scripts/check-translation-catalog.py` (below). Once no message is
+unfinished, re-run CMake; the language is compiled, and it appears in the
+export sheet with its native name (`nativeName()` in `reporttranslator.cpp`
+knows the language). No other code changes are needed.
+
+**Update a language.** After a text of the code, a template or `catalog.json`
+changes, run `update_translations`; new and changed messages are written with
+an empty, unfinished translation to every catalog. A language with an
+unfinished message is not shipped until the message is translated.
+
+**Checks.** `python3 scripts/check-translation-catalog.py translations/report_fr.ts
+translations/profile_fr.ts` (python3, standard library only) reports per
+message an empty or unfinished translation, a different set of `%1`…`%9`/`%n`
+placeholders, HTML tags of the source missing in the translation, different
+leading or trailing whitespace and a different number of line breaks; it exits
+with a non-zero status when it finds a problem. Typographic quotes and numeric
+entities may differ. `tst_measurementreport` checks every shipped language
+(no empty or unfinished translation, same placeholders, same leading and
+trailing whitespace), that a language is shipped exactly when both of its
+catalogs are complete, and that every catalog contains the messages of the
+German catalog.
 
 ## Keyboard shortcuts
 
@@ -421,7 +454,7 @@ by whether a feature originated in Analyze or the Measurements UI:
 | `src/worker/` | Recording-process lifecycle, input transport and measurement coordination |
 | `src/assessment/` | Metric catalog, assessment rules and profile definitions |
 | `src/report/` | Reports: view model, HTML templates and template engine, report translation lookup |
-| `translations/` | Linguist catalogs of the report texts (`report_<language>.ts`) and the built-in profile texts (`profile_<language>.ts`) |
+| `translations/` | Linguist catalogs of the report texts (`report_<language>.ts`) and the built-in profile texts (`profile_<language>.ts`), translator guide `TRANSLATING.md` |
 | `src/workspace/` | Jobs, points, frozen measurements and local/remote command routing |
 | `src/model/` | Qt item models and QML-facing list models (source list model, meter table, target trace) |
 | `src/common/` | Application services and shared boundary helpers, including the timeline JSON projection |
