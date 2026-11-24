@@ -4,13 +4,13 @@
 pipeline against the requirements of IEC 61672-1:2013 that software can meet, and
 against independent reference data. It runs in about ten seconds.
 
-**What this is not.** The test covers the signal processing from calibrated
-samples to levels. It does not cover microphone, preamplifier, converter,
-acoustic or environmental requirements, and it replaces neither pattern
-evaluation (IEC 61672-2) nor periodic verification (IEC 61672-3) of an
-instrument. The application makes no class or type-approval claim; the test
-shows that a measurement chain with a suitable microphone *could* be verified,
-and it guards the numerical accuracy of the software against regressions.
+**Scope.** The test covers the signal processing from calibrated samples to
+levels. Microphone, preamplifier, converter, acoustic and environmental
+requirements are outside it, and it does not replace pattern evaluation
+(IEC 61672-2) or periodic verification (IEC 61672-3) of an instrument. The
+application makes no class or type-approval claim; the test shows that a
+measurement chain with a suitable microphone *could* be verified, and it guards
+the numerical accuracy of the software against regressions.
 
 ## What is tested
 
@@ -59,10 +59,10 @@ the build needs neither Python nor the packages.
 
 - Tables 3, 4 and 5 and the 1 kHz limits come from the Python package
   `phonometry` (version 4), whose conformance report checks them against the
-  printed standard (BS EN 61672-1:2013) in its own CI. We rely on that
-  transcription and did not compare it with the standard text ourselves. Two
-  independent confirmations exist: the Table 5 values equal those our LCpeak
-  test took from the standard earlier, and the Table 3 design goals agree with
+  printed standard (BS EN 61672-1:2013) in its own CI. The
+  transcription is not compared with the standard text here. Two independent
+  checks agree with it: the Table 5 values equal those of the LCpeak test,
+  which were taken from the standard, and the Table 3 design goals agree with
   the closed formulas of IEC 61672-1 Annex E within 0.06 dB (asserted by the
   generator).
 - Time weighting, Leq and SEL references come from `phonometry` / `PyOctaveBand`
@@ -89,7 +89,6 @@ both together (the burst length is rounded half up in both).
   containment. At 16, 22.05 and 32 kHz the frequencies up to 0.44 of the rate
   pass as well.
 - The deviation from the exact analogue response is at most 0.034 dB at
-  44.1 kHz, 0.035 dB at 48 kHz and below 0.01 dB from 96 kHz. Before the
-  low-pass refit (two identical sections, matched at three points) it was 0.34 dB
-  at 44.1 kHz and 0.16 dB at 48 kHz; see
+  44.1 kHz, 0.035 dB at 48 kHz and below 0.01 dB from 96 kHz. The low-pass uses two identical sections matched at three
+  points; see
   [BUILD_AND_PERFORMANCE.md](BUILD_AND_PERFORMANCE.md#shared-frequency-weighting).

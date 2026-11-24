@@ -37,7 +37,7 @@ If needed, run `xcodebuild -downloadComponent MetalToolchain`. Both
 ## Build and test
 
 The checked-in [CMakePresets.json](../CMakePresets.json) provides per-platform
-configurations. For the simplest workflow, use the wrappers:
+configurations. The wrappers are the simplest way to build:
 
 ```sh
 ./build.sh                 # native macOS or Linux build
@@ -71,8 +71,8 @@ Use `OFM_QT_PREFIX` to add a native desktop Qt installation to
 `CMAKE_PREFIX_PATH`. The Android build requires API 29 or newer and shared
 OpenSSL libraries named `libcrypto_3.so` and `libssl_3.so`. The iOS build
 requires static iOS OpenSSL, Xcode and the Metal toolchain. Missing
-prerequisites produce a targeted error; no platform is checked or installed
-when building a different target.
+prerequisites produce a targeted error; only the prerequisites of the requested
+target are checked.
 
 For direct CMake builds or CI-equivalent commands:
 
@@ -96,9 +96,8 @@ Build options:
 | `-DOPENFORKMEASURE_ASIO_SDK_ROOT=/path` | Enable optional ASIO support on Windows |
 | `-DOPENFORKMEASURE_ENABLE_SANITIZERS=ON` | AddressSanitizer and UndefinedBehaviorSanitizer (Clang/GCC) |
 
-Android requires Qt for Android, the Android SDK/NDK, a desktop Qt as host
-tools and shared OpenSSL libraries named `libcrypto_3.so`/`libssl_3.so`; see
-[Android build](BUILD_AND_PERFORMANCE.md#android-build).
+Android also requires Qt for Android, the Android SDK/NDK and a desktop Qt as
+host tools; see [Android build](BUILD_AND_PERFORMANCE.md#android-build).
 
 ### Distributable packages
 
@@ -137,7 +136,7 @@ findings. Keep it that way:
 
 - Fix warnings with the supported replacement API; do not suppress them.
 - Clang also enables `-Wshorten-64-to-32`, so a 64-bit count, sample position
-  or offset can never be narrowed silently. Convert explicitly
+  or offset is never narrowed implicitly. Convert explicitly
   (`static_cast<int>` for Qt model counts) only where the value is bounded.
 - MSVC uses `/W4`.
 - Third-party sources (Oboe, the ASIO SDK) are compiled with warnings off.
@@ -179,8 +178,8 @@ findings. Keep it that way:
 ### Typed QML when touching a file
 
 The QML compiler can only check and compile bindings whose types it knows.
-Roughly half of the existing bindings are still evaluated dynamically; this is
-not a bug, but typos there only surface at runtime. Reduce it incrementally:
+Roughly half of the existing bindings are evaluated dynamically; typos there
+only surface at runtime. Reduce this incrementally:
 **whenever you edit a QML file, type the parts you touch.**
 
 - Declare properties with their real type: `required property SpectrogramPlot
@@ -206,15 +205,14 @@ not a bug, but typos there only surface at runtime. Reduce it incrementally:
   `LevelOptions`. Enum keys must start with an uppercase letter to be
   reachable from QML; write enum values, not combo-box indexes.
 
-The workspace is the deliberate exception. Its jobs, measurements,
-points and checks stay `QVariantMap` because the same data crosses SQLite,
-the worker IPC and the remote JSON snapshot, and a typed hierarchy would make
-every new field more expensive to add. QVariant-based compiler findings are
-fallbacks, not by themselves runtime defects
-or an instruction to type every dynamic model boundary. Some findings may
-still reveal a stable value that can be typed cleanly; inspect them
-individually. Do not add awkward adapters just to raise the compiler-coverage
-percentage. `scripts/qml-report.sh` lists these findings separately.
+The workspace is the exception. Its jobs, measurements, points and checks stay
+`QVariantMap` because the same data crosses SQLite, the worker IPC and the
+remote JSON snapshot, and a typed hierarchy would make every new field more
+expensive to add. QVariant-based compiler findings are fallbacks, not runtime
+defects, and dynamic model boundaries need not be typed. Some findings reveal a
+stable value that can be typed cleanly; inspect them individually. Do not add
+adapters just to raise the compiler-coverage percentage. `scripts/qml-report.sh`
+lists these findings separately.
 
 [`SpectrogramProperties.qml`](../qml/Plot/SpectrogramProperties.qml) is the
 reference example. To see what the compiler cannot handle in a file, run
@@ -288,9 +286,9 @@ These are functional owners, not independent engines or a second app. Analysis,
 Measurements, reports and Remote reuse the same processing and source contracts.
 Keep numerical types independent of workspace maps and transport encoding;
 convert at the UI/JSON boundary, not inside DSP or rendering.
-The workspace and its proxy use multiple implementation files for their existing
-class, without adding another service or routing layer. File moves do not change
-the embedded report and catalog URLs, persisted formats or C++ QML type names.
+The workspace and its proxy each span several implementation files of one class,
+with no additional service or routing layer. Embedded report and catalog URLs,
+persisted formats and C++ QML type names do not depend on file locations.
 
 ## Engineering rules
 
@@ -302,12 +300,12 @@ the embedded report and catalog URLs, persisted formats or C++ QML type names.
   retain that snapshot; render synchronization never mutates a source cache.
   `Source::timelineSnapshot()` is the source-facing API; do not introduce a
   second accessor that copies or exposes a mutable interval sequence.
-  `timelineintervaljson` is the explicit projection shared by observation,
+  `timelineintervaljson` is the projection shared by observation,
   archived report timelines and remote transport. Sample positions/counts are
   decimal strings, energies are linear full-scale squared sums; seconds are
   derived labels, never an input for reconstructing sample positions or energy.
   Keep invalid-sample counts distinct from display validity: an interrupted
-  bucket or unavailable curve must not invent invalid samples or become
+  bucket or unavailable curve must not gain invalid samples or become
   drawable on a round trip.
   Display buckets are not complete raw intervals or profile-assessment evidence.
 - **Clock windows.** Clock-aligned Leq windows (live meters, capture and
@@ -337,7 +335,7 @@ the embedded report and catalog URLs, persisted formats or C++ QML type names.
   exposed to remote clients, including authenticated controllers.
 - **No pre-release compatibility.** Until the first release there are no
   migrations or compatibility layers for development formats; unsupported
-  schemas are rejected explicitly.
+  schemas are rejected.
 - **Tests.** Add focused regression tests for behavior a change introduces or
   fixes, in the existing test files. Tests use synthetic data and temporary
   workspaces; never run deletion tests on copies of real workspaces.

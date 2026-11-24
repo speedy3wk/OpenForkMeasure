@@ -26,8 +26,8 @@ pipeline with jobs, guided calibration checks, background recording, live
 monitoring against legal limits, event review and verifiable reports.
 
 > [!NOTE]
-> OpenForkMeasure is under active development. There are no binary releases
-> yet — [build it from source](#build-from-source).
+> OpenForkMeasure is under active development. There are no binary releases;
+> [build it from source](#build-from-source).
 
 <div align="center">
 
@@ -118,7 +118,7 @@ opens Open Fork Meter `.ofm` projects · imports transfer and impulse data
 
 macOS on Apple Silicon is validated regularly. The other platforms are
 supported by the build system; real Android devices and most audio interfaces
-have not been tested yet.
+are untested.
 
 ## Build from source
 
@@ -169,7 +169,7 @@ for setup and Windows, Linux, iOS, Android and OpenSSL details.
 ## Contributing
 
 Issues and pull requests are welcome. Please read [CONTRIBUTING](CONTRIBUTING)
-and the [developer guide](docs/DEVELOPMENT.md) first — the build must stay free
+and the [developer guide](docs/DEVELOPMENT.md) first. The build must stay free
 of compiler and QML lint warnings.
 
 ## Credits and license

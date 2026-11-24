@@ -10,40 +10,36 @@
 | iOS/iPadOS | AudioSession | Metal | CI compile without signing |
 | Android | Oboe/AAudio | OpenGL | CI arm64 APK build; API 29+; emulator-tested, real devices not validated |
 
-CMake is the only supported build system. Qt 6.8 or newer is required for
-building and running the application. Qt 5 support has been removed.
+CMake is the only supported build system. Qt 6.8 or newer is required.
 OpenSSL 3.5 or newer is required for in-process remote identity/certificate
 creation; the application does not invoke an external `openssl` executable.
 Use a currently maintained patch release. The OpenSSL license is included in
-application bundles and installed license data.
+application bundles and installed license data. Each OpenSSL installation
+(local or bootstrapped) resolves its own license, not an unrelated license on
+the CMake search path.
 
 Desktop Unix CI builds checksum-pinned OpenSSL 3.5 LTS sources with
 `cmake/BuildOpenSSL.cmake`; Windows installs the library through vcpkg and adds
 its runtime directory to the test environment. iOS builds a separate static
-`ios64-xcrun` library for iOS 18, passing its exact include/library paths to CMake
-so host macOS libraries cannot accidentally satisfy the cross-build.
-The bootstrap was validated locally for both macOS and iOS; the latter archive
+`ios64-xcrun` library for iOS 18 and passes its exact include/library paths to
+CMake so host macOS libraries cannot satisfy the cross-build. The iOS archive
 contains arm64 objects with `LC_BUILD_VERSION` platform IOS and minimum 18.0.
-Both the locally installed OpenSSL and the bootstrapped LTS installation resolve
-their own licenses rather than an unrelated license on the CMake search path.
-Cursor shadows use native `QtQuick.Effects.MultiEffect`; Qt5Compat is not needed.
-The Qt 6-only configuration was built and its regression suite passed with
-both Metal and OpenGL on macOS/Qt 6.12. The native cursor effect was visually
-checked in both light and dark themes with Metal.
-The deployment bundle contains Qt Quick Effects but no Qt5Compat module.
+
+Cursor shadows use `QtQuick.Effects.MultiEffect`; Qt5Compat is not used and
+not deployed. The regression suite passes with Metal and OpenGL on macOS/Qt 6.12.
+
 macOS deployment passes the selected Qt installation's library directory to
 `macdeployqt`, including optional frameworks in split Homebrew installations.
 Packaging stops on `macdeployqt` errors even when the tool returns exit code zero;
-its output is retained in `build-deploy/deploy/macdeployqt.log`.
+its output is kept in `build-deploy/deploy/macdeployqt.log`.
 Before signing, all bundled Mach-O dependencies are checked for missing libraries
 and references outside the bundle (apart from macOS system libraries), and absolute
 build-machine rpaths are removed. Ad-hoc signing is verified before creating the ZIP.
-This verifies local packaging, not notarization or compatibility with another macOS
-version. A successful local launch alone does not certify distribution.
+Local packaging covers neither notarization nor compatibility with other macOS versions.
 
-Measurement activation/error notifications are emitted outside the DSP data lock.
-Synchronous UI observers can therefore read shared Leq state while switching an
-input off or reporting an input failure without re-entering the same mutex.
+Measurement activation/error notifications are emitted outside the DSP data lock,
+so synchronous UI observers can read shared Leq state while an Input is switched
+off or reports a failure without re-entering the same mutex.
 The chart regression suite covers both notification paths without native capture.
 
 CI uses GitHub's current `*-latest` runner images and a pinned Qt release
@@ -61,11 +57,9 @@ are never cancelled.
 | `ios` | macOS | Xcode Release, Metal, iOS 18 | compile only, unsigned |
 
 The Release test builds check what is shipped; the sanitizer job keeps debug
-assertions. Compiler warnings never fail a job: `scripts/ci-report-warnings.sh`
-turns GCC/Clang and MSVC warnings from the build log into annotations and a
-job-summary list. MSVC compiles with `/W4`, which was not available locally,
-so the first Windows runs may report conversion warnings to fix. Failing
-tests, `qmllint` findings and build errors still fail the job.
+assertions. Compiler warnings do not fail a job: `scripts/ci-report-warnings.sh`
+turns GCC/Clang and MSVC (`/W4`) warnings from the build log into annotations and
+a job-summary list. Failing tests, `qmllint` findings and build errors fail the job.
 OpenSSL builds are cached per platform, keyed on `cmake/BuildOpenSSL.cmake`.
 
 On Unix, `scripts/qml-report.sh` runs the QML lint gate, classifies compiler
@@ -78,52 +72,47 @@ for a manual run with *package* enabled: macOS zip, Windows zip
 (`linuxdeploy`) and, if a keystore secret exists, a signed Android APK. Tags
 also create a draft GitHub release with `SHA256SUMS`. Signing is optional and
 driven by repository secrets; see [Signing and distribution](SIGNING.md).
-The Windows and AppImage packaging steps have not run on hosted runners yet.
 
 Metal jobs download and verify the runner's Metal toolchain. The Android job
 uses the runner-provided SDK/NDK and Java 17. Android audio requires API 29 or
 newer. The iOS build targets iOS 18 or newer, matching Qt's supported platform
-floor; this changes deployment eligibility, not just CI settings.
-Windows selects MSVC explicitly with the matching Qt MSVC 2022 ABI package.
-Windows compilation defines `NOMINMAX` for application and tests so Windows SDK
-macros do not rewrite chart methods or standard-library min/max calls.
+floor.
+Windows selects MSVC with the matching Qt MSVC 2022 ABI package and defines
+`NOMINMAX` for application and tests so Windows SDK macros do not rewrite chart
+methods or standard-library min/max calls.
 Tests are built and run before the full application, so native test failures
 are reported without waiting for chart compilation. Windows tests force Qt's
 stderr logging; otherwise Qt Test may send failure details only to the Windows
 debugger when run through CTest.
 Archive write-failure tests block the exact next output path with a directory,
-then remove that blocker for retry. They do not require renaming a directory
-containing the still-open archive lock, which Windows correctly prevents.
+then remove that blocker for retry; they do not rename a directory containing
+the still-open archive lock, which Windows prevents.
 Until a released aqt includes the split Windows Qt >= 6.11 repository layout,
 Windows and Android installation pins the upstream fix to immutable revision
 `5a49f2b391ae8ee1d3c0dd87f8b33c1d49a4deb7`.
 Individual jobs have bounded runtime and four build workers.
-Workflow changes were checked locally with `actionlint`; successful hosted
-execution must still be confirmed after pushing.
 
-The local companion launcher is capability-gated using Qt's process feature.
-iOS does not support starting an independent `QProcess`; its UI disables that
-action and explains the limitation, and direct launch requests fail explicitly.
-This keeps the mobile build honest: compiling the workspace does not claim
-desktop-style background companion recording on iOS.
+The local companion launcher is gated on Qt's process feature. iOS cannot start
+an independent `QProcess`: its UI disables the action with an explanation and
+direct launch requests fail.
 
-Android capture uses Oboe/AAudio through the existing measurement worker and a
+Android capture uses Oboe/AAudio through the measurement worker and a
 microphone foreground service; a partial wake lock is held only while capture
 is active. Android 10 (API 29) is the minimum so system-reported microphone
 silencing can stop capture. If a device does not advertise unprocessed input,
-capture remains available with a warning in the selected input's properties;
+capture remains available with a warning in the selected Input's properties;
 automatic gain or filtering may affect the measured levels. When the app
 returns from the background, the UI reconnects to the worker and reloads its
 status; unconfirmed start/stop commands are never resent. A live view dropped
 by the worker after a long pause resubscribes once and marks the gap.
-The APK builds and was exercised on an API 35 emulator without host audio
-(background recording, privacy interruption, archive, resume, landscape-only
-layout). Real devices and audio interfaces have not been validated.
+The APK was exercised on an API 35 emulator without host audio (background
+recording, privacy interruption, archive, resume, landscape-only layout).
+Real devices and audio interfaces are not validated.
 
 ## Android build
 
 The activity is fixed to landscape (`sensorLandscape`); the measurement layout
-is not designed for portrait phone screens. Only `arm64-v8a` was built locally.
+is not designed for portrait phone screens. The APK targets `arm64-v8a`.
 
 OpenSSL must be shared libraries with Android-specific names, because Android
 may already provide unrelated system `libcrypto.so`/`libssl.so`. With the NDK's
@@ -155,57 +144,32 @@ Android build whose Core, Network, or OpenSSL TLS plugin links the unsuffixed
 The resulting APK is unsigned; sign it before installation as described in
 [Signing and distribution](SIGNING.md#android-release-keystore).
 
-## Workspace: initial foundation
+## Workspace
 
-### Measurement modernization baseline
+### Test fixture baselines
 
-Before the Phase-A cleanup, the aggregate `OpenForkMeasureTests` build and all
-19 registered CTest suites passed locally (247.61 s). Environment: arm64 macOS
-27.2, Qt 6.12, Apple LLVM 21, existing release build with Metal. This is a
-synthetic regression baseline, not hardware or acoustic certification.
-The build emitted the pre-existing `MTLGPUFamilyMac2` deprecation in the Metal
-renderer; it was not suppressed or changed by the Measurement cleanup.
+Synthetic single-run regression samples on arm64 macOS 27.2, Qt 6.12,
+Apple LLVM 21, release build with Metal. They are not sustained real-time,
+device, filesystem or acoustic measurements.
 
-After cleanup, the application and aggregate tests build passed again. All
-four affected suites (`measurementui`, `meterplot`, `remote`, `workerclient`) passed
-(211.23 s). Focused cases additionally verify the canonical preparation action,
-visible rejected-start errors, frozen retry/observation ownership and raw
-diagnostics without independent hard-coded 99/135 dB threshold verdicts.
+- `tst_workerinput boundedConcurrentRecording`: four concurrent Measurements
+  with eight Points, and rejection of the next request at the Point/Measurement
+  budget. `/usr/bin/time -l`: 0.98 s elapsed, 0.21 s user, 0.10 s system,
+  44,318,720 bytes maximum resident set size (includes startup, command and
+  stop work).
+- Eight-Point fixture, five seconds of 48 kHz input: 315 ms without and 309 ms
+  with event audio; the test process reached 58,785,792 bytes maximum RSS.
+- Same fixture with 70 seconds of input, crossing the 60-second event-clip
+  boundary at every Point: 4173 ms without and 4143 ms with event audio; 71,270,400
+  bytes maximum RSS. Every frame is retained; the event case produces two clips
+  per Point within the shared budget.
+- A clock-aligned 30-minute input at 4 kHz runs through the shared capture
+  pipeline; its A-Leq is verified against a 1 kHz reference tone and the
+  ten-second pre-roll is checked. A separate test runs 1,200 rapid retriggers
+  across four contiguous clips with one compact rule reference per clip. Queue
+  saturation and audio or metadata budget exhaustion are tested as failure states.
 
-The current Phase-B application and aggregate test build passed, followed by
-all 21 CTest suites (264.25 s). Tests ran offscreen with hardware-audio,
-screenshot and report-output environment variables unset. This is synthetic
-software validation, not hardware or acoustic qualification.
-
-The existing `tst_workerinput boundedConcurrentRecording` cases passed:
-four concurrent measurements/eight points and rejection of the next request at the
-point/measurement budget. `/usr/bin/time -l` measured 0.98 s elapsed, 0.21 s user,
-0.10 s system and 44,318,720 bytes maximum resident set size for the test run.
-This short fixture includes startup/command/stop work; it is **not** sustained
-eight-channel audio throughput, total system memory or an event-writer benchmark.
-
-An additional synthetic eight-point fixture processed five seconds of 48 kHz
-input in 328 ms without event audio and 343 ms with it before the weighting
-correction, and in 315 ms and 309 ms respectively afterward. The latter test
-process reached 58,785,792 bytes maximum RSS. These single-run figures are
-regression samples, not sustained real-time, device, filesystem or acoustic
-measurements.
-
-The same synthetic eight-point fixture was extended to 70 seconds of 48 kHz
-input, crossing the 60-second event-clip boundary at every point. It processed
-the input in 4173 ms without and 4143 ms with event audio; the test process
-reached 71,270,400 bytes maximum RSS. Both cases retained every frame; the
-event case produced two clips per point within the shared budget. This is a
-bounded synthetic workload, not a long-duration hardware or storage test.
-
-Additional synthetic tests process a complete clock-aligned 30-minute input
-at 4 kHz through the shared capture pipeline, verify its A-Leq against a
-1 kHz reference tone and check the resulting ten-second pre-roll. A separate
-test exercises 1,200 rapid retriggers across four contiguous clips while
-keeping one compact rule reference per clip. Queue saturation and audio or
-metadata budget exhaustion are also tested as explicit failure states.
-
-Reproduce on macOS with the existing build/test tooling:
+Reproduce on macOS:
 
 ```sh
 cmake --build build-cmake --target OpenForkMeasure OpenForkMeasureTests -j 4
@@ -216,139 +180,137 @@ env -u OPENFORKMEASURE_TEST_AUDIO_DEVICE -u OPENFORKMEASURE_TEST_SCREENSHOTS \
 /usr/bin/time -l build-cmake/tests/tst_workerinput boundedConcurrentRecording
 ```
 
-### Pre-release software verification TODO
+### Verification scope
 
 OpenForkMeasure verifies its own processing, not the user's measurement chain.
 Microphone, interface and calibrator vary per user; they are recorded in the
 report, and the in-app limits note states that instruments and regulatory
-compliance are not certified. Hardware qualification is therefore out of scope.
-The remaining checks cover behavior of this software that the synthetic suites
-do not yet exercise; none of them needs specific measurement hardware.
+compliance are not certified. Hardware qualification is out of scope.
+The synthetic suites do not exercise:
 
-- [ ] Run the changed Linux and Windows audio input/output backends (for
-  example in CI or with a virtual/loopback device). Verify capture, explicit
-  rejection of unsupported formats and mismatched output rates.
-- [ ] Run a multi-hour real-time capture with event audio up to the
-  four-measurement/eight-point limit. Verify no missed frames, unchanged numerical
-  results and bounded CPU/memory use.
-- [ ] Record onto a genuinely slow and a genuinely full filesystem (for example
-  a throttled or size-limited RAM disk). Verify explicit failure states and that
-  completed level evidence is retained.
+- the Linux and Windows audio input/output backends on real or virtual/loopback
+  devices (capture, rejection of unsupported formats and mismatched output rates);
+- multi-hour real-time capture with event audio up to the
+  four-Measurement/eight-Point limit (missed frames, numerical results, CPU and
+  memory use);
+- a genuinely slow or full filesystem (failure states, retained level evidence).
 
 The synthetic budget and queue tests do not establish physical filesystem
-behavior. Protect the existing bounded queues (32 blocks, at most 4096 frames
-per block), 10 ms drain scheduling and 128-interval writer buffer. A faster
-but incomplete recording is not an improvement.
+behavior. The bounded queues (32 blocks of at most 4096 frames), 10 ms drain
+scheduling and 128-interval writer buffer are design limits; a faster but
+incomplete recording is not an improvement.
+
+### Jobs and preparations
 
 Switch to **Measurements** with **View > Measurements** (also available from the side drawer).
 **Measurements > New Measurements Window** opens an independent window with another view
-of the same local jobs without opening another audio stream. Create draft jobs,
-select a provisional assessment profile, and document local input sources
-and microphone/interface/calibrator identification for their measurement points.
-Job creation, point creation and draft archival are journalled in the same
-SQLite transaction as their metadata. Archived drafts remain available read-only.
+of the same local Jobs without opening another audio stream. A draft Job has a
+provisional Profile and documents local Inputs and the
+microphone/interface/calibrator identification of its Points.
+Job creation, Point creation and draft archival are journalled in the same
+SQLite transaction as their metadata. Archived drafts are read-only.
 
-**Prepare measurement** creates a separate individual measurement with immutable
-copies of the current rule profile and all point/chain descriptions. It never
-copies another measurement's field checks or acceptance. A preparation does not
-open an audio stream or start recording. Preparations may be cancelled with a
-reason; their snapshots and observations remain retained. Cancel outstanding
-preparations before archiving the parent draft.
+**Prepare measurement** creates a separate Measurement with immutable
+copies of the current rule Profile and all Point/chain descriptions. It never
+copies another Measurement's field checks or acceptance, opens no audio stream
+and starts no Recording. A preparation can be cancelled with a reason; its
+snapshots and observations are retained. Cancel outstanding preparations before
+archiving the parent draft.
 
 **Guided acoustic pre-check / import capture** opens the shared capture and
-inspect/confirm workflow in each prepared measurement point. Fit the documented
+inspect/confirm workflow in each prepared Point. Fit the documented
 calibrator, enter its reference and nominal frequency, and capture 3-300 whole
-sample seconds (default 5). The existing recording worker, native input registry,
+sample seconds (default 5). The Recording worker, native input registry,
 source consumer, energy accumulator and field-check accumulator are reused.
-Capture automatically stops once the requested sample duration is present; it
-may include the remainder of an input block. Stop can also be requested early.
-The nominal frequency is declared, not measured by this workflow.
+Capture stops once the requested sample duration is present (it may include the
+remainder of an input block); Stop can be requested earlier.
+The nominal frequency is declared, not measured.
 Alternatively select an existing local capture archive. The software validates
 the entire archive and requires matching
-measurement/point IDs, the same source UUID and exact source-configuration snapshot,
-a persisted pre-check request and finalized observation. The preview shows raw
+Measurement/Point IDs, the same source UUID and exact source-configuration snapshot,
+a persisted pre-check request and a finalized observation. The preview shows raw
 Z level/deviation, fixed-window stability (or unavailable), sample count/duration,
 technical input coverage and a canonical evidence SHA-256 digest.
 Changing the directory clears the preview and confirmation.
 
-The operator supplies their identification, actual observation start with UTC
-offset, and calibrator certificate/protocol reference, and explicitly confirms
-the documented acoustic chain was used for this individual measurement.
-The full declared interval must fall after preparation and in the past.
-Its time is operator-declared, not verified by the native audio clock.
-Saving revalidates the archive and preview digest. The complete numerical
+The operator supplies their identification, the actual observation start with UTC
+offset and the calibrator certificate/protocol reference, and confirms
+that the documented acoustic chain was used for this Measurement.
+The declared interval must fall after the preparation and in the past;
+its time is operator-declared, not verified by the native audio clock.
+Saving revalidates the archive and preview digest. The numerical
 evidence summary, source snapshot, input-quality status, operator declaration
-and digest are copied into the existing SQLite field-check table and audit
+and digest are copied into the SQLite field-check table and audit
 event in one transaction. Duplicate imports are rejected and captured records
-are never replaced. Failed acoustic observations
-remain documentable and **unassessed**, not hidden or passed.
-Retained journal summaries survive removal of the imported archive, but are
-not a backup of its original chunks/audio. The original archive is not modified
+are never replaced. Failed acoustic observations remain documentable and
+**unassessed**.
+Journal summaries survive removal of the imported archive, but are
+not a backup of its chunks/audio. The original archive is not modified
 or relocated. Certificate contents and normative acoustic acceptance are not
 validated.
 
-The initial guided pre-check uses the existing OFM gain/SPL convention, not an
-assumption that a legacy gain was physically calibrated. A complete unclipped
-captured pre-check with at least two valid one-second stability windows offers
-an **explicit** gain adjustment. Its confirmation shows the proposed gain.
-This changes the existing input gain, not the reference-channel offset
-or FFT frequency/phase calibration file. The original preparation and check
-remain intact in a cancelled preparation; the existing preparation writer
-creates a replacement with the adjusted source snapshot. All its points need
+The guided pre-check uses the OFM gain/SPL convention; it does not assume that
+an existing gain was physically calibrated. A complete unclipped captured
+pre-check with at least two valid one-second stability windows offers a gain
+adjustment; its confirmation shows the proposed gain.
+This changes the Input gain, not the reference-channel offset
+or FFT frequency/phase calibration file. In a cancelled preparation the original
+preparation and check remain intact; the preparation writer
+creates a replacement with the adjusted source snapshot. All its Points need
 new pre-checks. The matching Pa/full-scale factor is retained and automatically
-filled in the recorder. Raw recorder samples are before the input gain, so
+filled in the recorder. Raw recorder samples are taken before the Input gain, so
 this factor is applied once, not in addition to gain-corrected samples.
 The shared DE/EN reports show the applied gain, pressure factor, original
 preparation/check IDs and original check digest.
-Recording after adjustment requires a complete captured control check and the
+Recording after an adjustment requires a complete captured control check and the
 retained pressure factor. Stability availability alone is not a tolerance test.
 If the journal transaction fails, the gain is restored; a failed restoration
-is explicitly reported. A changed live source or job chain prevents adjustment.
+is reported. A changed live source or Job chain prevents adjustment.
 
-After verifying stopped recording evidence, the same dialog captures/imports
-**post** observations with the frozen recording pressure factor. They must
-start after the recording ended. A post-check cannot adjust gain or hide drift.
-Capture disconnect/reconnect uses the existing worker status path; closing the
-application is blocked while capture may be active, like ordinary recording.
-These observations remain unassessed; drift limits, reviewer release and
-normative acceptance are separate remaining work.
+After the stopped Recording's evidence is verified, the same dialog captures or imports
+**post** observations with the frozen Recording pressure factor. They must
+start after the Recording ended. A post-check cannot adjust gain or hide drift.
+Capture disconnect/reconnect uses the worker status path; closing the
+application is blocked while capture may be active, like ordinary Recording.
+These observations remain unassessed; there are no drift limits, reviewer release or
+normative acceptance.
 
 ### Measurement report export
 
-Each individual measurement offers **Export Report…** (*Measurement report* /
-*Messbericht*), also before recording and for cancelled preparations. Select
+Each Measurement offers **Export Report…** (*Measurement report* /
+*Messbericht*), also before Recording and for cancelled preparations. Select
 German or English and an existing local directory. A new `ofm-report-<report UUID>`
 directory contains `report.pdf`, `snapshot.json` and `manifest.json`; existing
 exports are not overwritten. The PDF has A4 pagination, report identity/digest and
-page numbers. It lists the immutable measurement chain, original profile/source
+page numbers. It lists the immutable Measurement chain, original Profile/source
 references, every retained check, captured observation availability
-and quality counters, and the measurement-specific journal. Missing pre/post checks,
-measurement time series, uncertainty, corrections and normative assessment are
-explicitly marked; the export never turns an observation into an accepted check.
-Original operator/profile declarations remain in their stored language.
+and quality counters, and the Measurement journal. Missing pre/post checks,
+time series, uncertainty, corrections and normative assessment are
+marked as missing; an observation never becomes an accepted check.
+Original operator/Profile declarations stay in their stored language.
 
 The report snapshot is read from SQLite in one transaction, not assembled from
-mutable QML models. Both PDF and JSON use this same frozen snapshot. The manifest
+mutable QML models. PDF and JSON use this same frozen snapshot. The manifest
 binds their exact byte sizes and SHA-256 digests, and an export event records the
-report identity/manifest in the job journal. The complete file set is staged in
+report identity/manifest in the Job journal. The complete file set is staged in
 the chosen directory and published by a directory rename; write/render/rename
-errors are surfaced without reporting success. If journal persistence fails,
-only the just-created bundle is removed, with explicit notification if cleanup
+errors are reported. If journal persistence fails,
+only the just-created bundle is removed, with a notification if cleanup
 cannot complete. Filesystem publication and SQLite journaling are not one atomic
 transaction: a process/power failure between those steps may leave an intact
-unjournaled bundle. There is no signature, trusted external timestamp, PDF/A or
-accessible-PDF certification, reviewer release, original-audio backup or full
-completed-measurement report yet. Generation currently runs synchronously on the
-UI thread; the export is not a recording-time background service.
+unjournaled bundle. Reports have no signature, trusted external timestamp, PDF/A or
+accessible-PDF certification, reviewer release or original-audio backup.
+Reports without event clips are generated synchronously on the UI thread; exports
+with event clips run asynchronously.
 
 Report layout lives in the embedded HTML resources under
 `src/report/templates/`: document, point, check and field templates.
-Keep CSS/markup there and data selection, localization and numeric semantics in
+CSS/markup stay there; data selection, localization and numeric semantics stay in
 the C++ renderer. Templates use only named `{{placeholder}}` substitutions and the
 HTML/CSS subset supported by Qt's `QTextDocument`; there is no JavaScript, runtime
-template download or new template-engine dependency. User values are HTML-escaped
+template download or template-engine dependency. User values are HTML-escaped
 and inserted once, so literal tags and placeholder-like input cannot change the
-template. Missing resources or unknown placeholders stop generation explicitly.
+template. Missing resources or unknown placeholders stop generation.
 Tests load the same resource bundle used by the app and check DE/EN output,
 literal-input handling, retained revisions, unavailable captured values,
 manifest integrity, frozen exports and failed-export rollback.
@@ -357,20 +319,19 @@ The database is separate from project/autosave files, under the application's
 platform-specific data directory at `workspace/workspace.sqlite`. A project
 export does **not** include these drafts. Source UUIDs and a setup snapshot are
 retained, not a live/locked measurement-chain association. Workspace schema 4
-is the only format; there is no released format to migrate. A database with any
-other or no schema version is discarded and recreated atomically as an empty
-workspace. SQLite uses foreign keys, WAL and FULL
-synchronous commits; this is not a power-loss certification or a tamper-proof
-evidence archive.
+is the only format; a database with any other or no schema version is
+discarded and recreated atomically as an empty Workspace. SQLite uses foreign
+keys, WAL and FULL synchronous commits; this is neither a power-loss
+certification nor a tamper-proof evidence archive.
 
-The selectable profile catalog contains the versioned German audience,
+The selectable Profile catalog contains the versioned German audience,
 Vienna audience, NIOSH/OSHA/EU/Chile/Argentina occupational references and
-custom profiles described in the README. Obsolete
-development profiles are explicitly rejected, not reinterpreted. Site-specific
-immission and personal occupational-exposure procedures remain unsupported.
+custom Profiles described in the README. Obsolete
+development Profiles are rejected, not reinterpreted. Site-specific
+immission and personal occupational-exposure procedures are unsupported.
 Referenced public pages do not prove that a complete normative method is implemented.
-Hardware descriptions are not certificates. Each measurement retains its own
-pre/post observations; a reusable hardware profile never replaces them, and
+Hardware descriptions are not certificates. Each Measurement retains its own
+pre/post observations; a reusable hardware Profile does not replace them, and
 documented observations are not automatically accepted calibration.
 
 The shared recorder integrates Z energy and reuses the shared A/C weighting and
@@ -380,102 +341,85 @@ same source/archive consumer and reports them from that evidence. Its LCpeak
 tone-burst reference differences; this verifies the software method only, not
 an IEC instrument class.
 
-This is an **experimental, unvalidated A/C/Z recorder, not a regulatory measurement log**.
-Worker-owned desktop input delivery, measurement start/stop, durable energy intervals
-and interrupted-measurement classification are implemented, as are guided captured
-pre/post-checks, explicit existing-gain adjustments, technical sample-coverage
-validation and frozen PDF/JSON evidence reports. Measurement scheduling, complete
-review/release lifecycle and full normative method validation are still pending.
-Web access and alarms are outside the current plan. No DIN compliance,
-instrument class or authority acceptance is claimed.
+The A/C/Z recorder is experimental and unvalidated, not a regulatory
+measurement log. No DIN compliance, instrument class or authority acceptance is
+claimed. There is no Measurement scheduling, complete review/release lifecycle or
+full normative method validation; web access and alarms are out of scope.
 
 Build with `-DOPENFORKMEASURE_BUILD_TESTS=ON`, then run
 `ctest --test-dir <build-directory> --output-on-failure`.
-The workspace and worker tests cover analytic sample integration and block invariance,
-metadata restart persistence, profile snapshots, invalid inputs, archival,
-concurrent views, schema rejection, storage errors and journal rollback.
-Measurement tests additionally cover non-destructive rejection of obsolete
-workspaces, per-measurement snapshot isolation, non-reuse of checks, observation provenance and
-numeric validation, cancellation and transaction rollback.
-An offscreen QML integration test exercises the actual preparation and guided
-check dialogs against a temporary SQLite workspace.
-SQLite driver deployment must also be verified for distributable bundles.
-The native macOS preview was checked with two shared windows, job/point creation,
-archival, clean application shutdown and restart persistence. The minimum-size
-layout was checked in light and dark themes. These checks do not replace the
-planned Windows, acquisition, long-duration or metrological acceptance tests.
+The Workspace and worker tests cover analytic sample integration and block invariance,
+metadata restart persistence, Profile snapshots, invalid inputs, archival,
+concurrent views, schema rejection, storage errors, journal rollback,
+per-Measurement snapshot isolation, non-reuse of checks, observation provenance and
+numeric validation, and cancellation. An offscreen QML integration test exercises
+the preparation and guided check dialogs against a temporary SQLite Workspace.
+Distributable bundles must include the SQLite driver.
 
 ### Reuse boundary: existing OFM measurements
 
-The Measurements mode extends existing local OFM input sources; it is
-not a second standalone measurement application. The point dialog already
-selects an existing input source UUID and snapshots its configuration. That
+The Measurements mode extends the local OFM Input sources; it is
+not a second standalone measurement application. The Point dialog
+selects an Input source UUID and snapshots its configuration. That
 reference alone does **not** connect samples or create a recorder.
 
-Analysis retains the existing `audio::Client::openInput` -> `InputDevice` ->
-`InputSource::writeData` flow. Measurement recording subscribes directly to the
+Analysis uses the `audio::Client::openInput` -> `InputDevice` ->
+`InputSource::writeData` flow. Measurement Recording subscribes directly to the
 same worker-owned native input registry and uses the shared capture/consumer
 components. It does not depend on desktop observer delivery or attach a
 second recording queue to the desktop Measurement.
 
-Reuse existing source selection, channel routing, gain/level adjustment,
-weighting and calibration-file facilities where their semantics fit. `Meter` now supports both rectangular 125-ms/1-s means and exponential
-Fast/Slow time weighting in the same class. The existing **Input options**
-offer **Level: rolling window (legacy)** and **Level: exponential Fast/Slow**.
-Exponential Fast/Slow is the default, including files without `levelResponse`;
-FFT bin averaging is unchanged. The choice is saved, restored, cloned, exposed
-through existing remote Measurement metadata and included in source snapshots.
-Numeric RMS/Peak/Crest titles identify `[window]` or `[exp]` for these sources.
-Switching resets level history and numeric peak hold rather than mixing responses.
-In exponential mode, the sampled peak and time-response maxima are held since
-reset, not interpreted as rolling-window peaks. Invalid input makes the
-exponential response unavailable until reset. Sample-rate changes reset it.
+Source selection, channel routing, gain/level adjustment, weighting and
+calibration-file facilities are shared where their semantics fit. `Meter`
+supports both rectangular 125-ms/1-s means and exponential Fast/Slow time
+weighting in the same class. The **Input options** offer **Moving average**
+and **Fast / Slow: exponential**. Exponential Fast/Slow is the default,
+including files without `levelResponse`; FFT bin averaging is unaffected. The
+choice is saved, restored, cloned, exposed through remote Measurement metadata
+and included in source snapshots. Switching resets level history and numeric
+peak hold instead of mixing responses. In exponential mode, the sampled peak and
+time-response maxima are held since reset, not interpreted as rolling-window
+peaks. Invalid input makes the exponential response unavailable until reset.
+Sample-rate changes reset it.
 
-The recorder's Z adapter now delegates Fast/Slow and maxima to that same
-`Meter`, with no independent exponential formula. It only adds pressure scaling
-and the existing sample-energy summary. The desktop recorder requires an
-exponential source selected **before** creating its preparation; a legacy-window
-source is explicitly rejected, not silently reinterpreted.
-For exponential sources, the existing Numeric Leq now reads source-owned
-sample-energy windows, not UI-timer snapshots. Existing OFM weighting is applied
+The recorder's Z adapter delegates Fast/Slow and maxima to that same
+`Meter`, with no independent exponential formula; it adds pressure scaling
+and the sample-energy summary. The desktop recorder requires an
+exponential source selected **before** creating its preparation; a Moving
+average source is rejected.
+For exponential sources, Numeric Leq reads source-owned
+sample-energy windows, not UI-timer snapshots. OFM weighting is applied
 once per curve and the identical weighted sample feeds Fast, Slow and Leq.
-The existing `math::Leq` and integration tree reuse `EnergyAccumulator` for
-compensated second energies, rather than introducing another integrator.
+`math::Leq` and the integration tree reuse `EnergyAccumulator` for
+compensated second energies.
 All selectable 1--120-minute windows share one bounded history per curve.
-Values describe the latest complete sample-aligned second and remain unavailable
+Values describe the latest complete sample-aligned second and are unavailable
 until the entire selected window is present and valid. A partial second is never
 stretched into a full second; silence is `-inf`, not missing data.
 Reported input discontinuities, rejected packets and relevant chain changes
 reset coverage; non-finite samples invalidate every window containing their
 completed second. These are sample-count windows, not a guarantee of
 wall-clock continuity where a backend does not report loss.
-Numeric titles distinguish `[samples/1s]` from `[legacy timer]`. Legacy-window
-sources retain the previous timer-based Numeric Leq semantics.
-The existing remote level packet carries the same source-computed Leq windows;
-viewers do not independently integrate them. Missing values from older peers
-remain unavailable. Level packets preserve silence as `"-inf"` and unavailable
-values as `null`, instead of decoding them as zero dB.
-The shared integration tree uses double precision and sufficient capacity for
-all 7,200 seconds of the existing 120-minute choice.
-A/C recording now reuses the same Weighting/Meter implementation in the
-shared recorder; this is not IEC instrument-class validation.
+Moving average sources keep timer-based Numeric Leq.
+The remote level packet carries the same source-computed Leq windows;
+viewers do not integrate them again. Values missing from a packet remain
+unavailable. Level packets carry silence as `"-inf"` and unavailable
+values as `null`; neither decodes as zero dB.
+The shared integration tree uses double precision and has capacity for
+all 7,200 seconds of the 120-minute choice.
 Source gain, reference-channel
 offset, frequency calibration, acoustic pre/post checks and location correction
-must not be treated as interchangeable adjustments or applied twice.
-
-The measurement recorder reuses these DSP/queue/archive components directly. Supported
-desktop Measurements and measurement points share a worker-owned native input per
-device ID, as described below. Guided capture/calibration reuses this workflow.
+are separate adjustments and must not be treated as interchangeable or applied twice.
 
 ### Shared native input ownership
 
-The existing `audio::Client::openInput` now routes local Measurements through
+`audio::Client::openInput` routes local Measurements through
 `InputStreamRegistry`, not directly into repeated plugin opens. Compatible
-subscriptions with the same existing device ID receive distinct logical
+subscriptions with the same device ID receive distinct logical
 `audio::Stream` handles from one native plugin stream. The original interleaved
-Float32 bytes and all available native timing/quality flags reach each existing
-`InputDevice`; each input source still applies its own established channel/FFT
-analysis and offers its existing raw archive subscriptions.
+Float32 bytes and all available native timing/quality flags reach each
+`InputDevice`; each Input source applies its own channel/FFT
+analysis and offers its raw archive subscriptions.
 
 Logical close is idempotent and removes only that subscriber. Closing a handle
 waits for in-flight packet fanout, so its endpoint may then be destroyed safely.
@@ -483,48 +427,45 @@ Endpoints and logical handles must be opened/closed on the owner's thread, and
 each endpoint's handle must be closed before its endpoint is destroyed.
 The last removal schedules native shutdown on the owner event loop; immediate
 compatible source reconfiguration can rejoin without reopening the device.
-The native endpoint remains alive until the backend actually destroys its stream,
+The native endpoint stays alive until the backend destroys its stream,
 including asynchronous WASAPI shutdown. A new subscription while shutdown is
-still pending fails explicitly; it never creates a competing native stream.
-Incompatible rate/channel requests and duplicate endpoints also fail explicitly
-without disturbing existing inputs. There is no implicit resampling or channel
+pending fails; it never creates a competing native stream.
+Incompatible rate/channel requests and duplicate endpoints also fail
+without disturbing existing Inputs. There is no implicit resampling or channel
 remapping. Actual backend rate, channel count and buffering depth are preserved.
 
 Rate-change notifications reach every logical stream. Delivery is paused across
 a native-thread rate change until subscribers have received the new format, so
-no packet is intentionally delivered under their old rate. Active recordings
-terminate on that notification, rather than claiming continuity
-across reconfiguration. Native input disappearance closes all subscribers and
+no packet is delivered under an old rate. Active Recordings
+terminate on that notification. Native input disappearance closes all subscribers and
 is logged. Different device IDs remain independent; aliases referring to the
 same hardware through different driver/plugin IDs are not detected.
+Callback fanout is serial and uses synchronization.
 
-Tests cover one-open/eight-subscriber fanout, exact timing/bytes, separate
-devices, independent/idempotent stop, actual rate/depth, incompatible formats,
-same-turn reattachment, asynchronous shutdown, native loss, cross-thread rate
-changes and concurrent packet delivery/endpoint destruction. They use injected
-native streams, not physical hardware. The same registry is now used in the
-worker for supported desktop inputs, with a second registry in the desktop
-sharing each remote subscription among existing inputs (see below).
-This is not realtime certification or long-duration acceptance. Legacy callback
-fanout is serial and uses synchronization.
+Tests use injected native streams and cover one-open/eight-subscriber fanout,
+exact timing/bytes, separate devices, independent/idempotent stop, actual
+rate/depth, incompatible formats, same-turn reattachment, asynchronous shutdown,
+native loss, cross-thread rate changes and concurrent packet delivery/endpoint
+destruction.
 
 ### Worker-owned desktop inputs
 
 The desktop installs a transport opener before creating any Measurements. For
-CoreAudio, WASAPI and ALSA, `Client::openInput` now opens an authenticated local
+CoreAudio, WASAPI and ALSA, `Client::openInput` opens an authenticated local
 worker subscription instead of a native desktop input. The worker uses the same
-existing `Client::openInput` / plugin / `InputStreamRegistry` path; no second
-backend or FFT/level implementation is introduced. Existing `InputDevice`,
+`Client::openInput` / plugin / `InputStreamRegistry` path, with no second
+backend or FFT/level implementation. `InputDevice`,
 Input channel routing and analysis receive the
 original Float32 bytes, native timing/flags, actual rate and buffer depth.
-Output/generator streams remain in their established desktop path.
+Output/generator streams stay in the desktop path. The desktop shares each remote
+subscription among its Inputs through a second registry.
 
-ASIO deliberately remains in its existing desktop registry: its plugin couples
+ASIO stays in the desktop registry: its plugin couples
 input and output to one loaded driver. The worker rejects ASIO opens rather than
 competing with that owner and does not initialize/enumerate the ASIO plugin.
-Moving ASIO requires migrating shared duplex ownership,
-including generator output; it is not supported for worker recording yet. iOS
-retains its native in-process path and does not launch a companion.
+Moving ASIO would require migrating shared duplex ownership,
+including generator output; ASIO is not supported for worker Recording. iOS
+uses its native in-process path and does not launch a companion.
 
 Each device observer has a dedicated authenticated socket. After `input-open`
 acknowledges the actual format, it carries length-prefixed binary protocol-1
@@ -532,269 +473,259 @@ packets with unchanged native Float32 payloads and integer frame/timing metadata
 Header integers are little-endian; native sample bytes are not converted because
 both processes run on the same host. Bounds are 64 channels, 4096 frames per
 native packet, 16 preallocated callback queue slots and a transport write queue
-of four maximum-size packets. Unsupported/oversized input fails explicitly;
-there is no resampling, truncation or silent fallback to a competing desktop
-input. This currently limits supported desktop device formats accordingly.
+of four maximum-size packets. Unsupported/oversized input fails;
+there is no resampling, truncation or fallback to a competing desktop
+input, which limits supported desktop device formats accordingly.
 The callback only enqueues; socket encoding/writes happen on the worker event
-loop every 5 ms, not on the native callback. This adds transport latency and is
-not a hard realtime or latency-equivalence claim.
+loop every 5 ms, which adds transport latency.
 
 A slow observer is disconnected when its write budget is exceeded, independently
 of other subscribers. Callback queue loss preserves frame gaps and
 `InputRejectedBefore`; malformed packets, worker loss, native disappearance and
-a five-second delivery timeout terminate the affected desktop input explicitly.
-Unexpected stream destruction now also sets the existing input error state,
-instead of leaving an active source with no stream. Native rate changes are sent
-after queued old-rate packets and before resumed new-rate packets; recordings
-terminate on reconfiguration. A reconnect starts a new stream,
-never a claim of uninterrupted recording.
+a five-second delivery timeout terminate the affected desktop input.
+Unexpected stream destruction sets the Input error state.
+Native rate changes are sent after queued old-rate packets and before resumed
+new-rate packets; Recordings terminate on reconfiguration. A reconnect starts a
+new stream and is never treated as uninterrupted Recording.
 
-Opening input automatically attaches to the existing worker or launches this
-application's companion. Startup/authentication/open failures surface as input
-errors. An old companion without the bridge capability must be stopped while
-idle and restarted using the new executable; it is not forcibly replaced.
+Opening an Input attaches to the existing worker or launches this
+application's companion. Startup/authentication/open failures surface as Input
+errors. A companion without the bridge capability must be stopped while
+idle and restarted from the current executable; it is not replaced forcibly.
 Initial connection/open is synchronous and bounded; steady-state delivery is
-event-driven. Disconnecting the workspace's status client does not close these
+event-driven. Disconnecting the Workspace's status client does not close these
 separate audio subscriptions. Closing a Measurement detaches only its handle;
-closing the last observer releases that device. The idle worker remains available
+closing the last observer releases that device. The idle worker stays available
 until explicit shutdown, which is refused while any input subscription is active.
 
 Subprocess tests cover eight independent observers sharing one synthetic native
-input, the existing desktop registry/analysis byte path, actual rate/depth,
+input, the desktop registry/analysis byte path, actual rate/depth,
 timing and exact sample bits (including NaN payloads), independent close,
 format conflicts, rate changes, native loss, UI stalls, bounded slow-reader
-isolation, truthful status and shutdown refusal. These are not physical driver,
-generator-duplex, metrological, hardware-duration or worker-recorder acceptance.
-Recording recording now uses the same native owner, without routing archive
-samples back through the UI.
+isolation, status and shutdown refusal.
+Recording uses the same native owner; archive samples do not pass through the UI.
 
-### Experimental recording recording
+### Experimental recording
 
-**Recording / status** opens a prepared individual measurement. Supply each
-point's independently established Pa/digital-full-scale pressure factor and
-explicitly confirm unvalidated recording. There is deliberately no invented
-sensitivity default or conversion from a calibrator's nominal dB reference.
-This does not perform calibration or apply the legacy source gain, polarity,
-filters, reference offset or microphone frequency correction.
-First select exponential Fast/Slow in the original input options, then
-prepare that source. Changing an older preparation's source configuration does
-not retroactively alter its snapshot; create a fresh preparation.
+**Recording / status** opens a prepared Measurement. Supply each
+Point's independently established Pa/digital-full-scale pressure factor and
+confirm unvalidated Recording. There is no sensitivity default and no
+conversion from a calibrator's nominal dB reference.
+The pressure factor is not a calibration; Input gain, polarity,
+filters, reference offset and microphone frequency correction are not applied.
+Select **Fast / Slow: exponential** in the Input options before preparing that
+source. Changing a source afterwards does not alter an existing preparation's
+snapshot; create a new preparation.
 
-The existing source UUID and its exact prepared OFM configuration are resolved
+The source UUID and its exact prepared OFM configuration are resolved
 again before starting. Changed, missing, ASIO and generator-loopback sources are
 rejected. The entire preparation, original checks, source/channel/device binding
 and pressure factors are frozen in a SQLite audit event before dispatch.
 Pre-check edits, cancellation and preparation-only report export then become
-unavailable. The persistent workspace state is **recording requested**, not
+unavailable. The persistent Workspace state is **recording requested**, not
 proof that samples were acquired; only the authenticated worker reply confirms that.
-The original preparation and pre-checks remain frozen after stop. Stopped
-recordings can now be verified/imported for guided post-checks and the
-measurement report, as described below.
+The original preparation and pre-checks stay frozen after stop. Stopped
+Recordings can be verified/imported for guided post-checks and the
+Measurement report, as described below.
 
-The worker supports at most four simultaneous measurements and eight total points.
-Each point uses the existing `SourceCapture` -> `SourceArchiveConsumer` ->
+The worker supports at most four simultaneous Measurements and eight total Points.
+Each Point uses the `SourceCapture` -> `SourceArchiveConsumer` ->
 `BlockEnergyWriter` -> `TimeSeriesArchive` chain and the same native registry as
-ordinary desktop Measurements. It does not open a parallel plugin/device path.
-Per-point 32-slot raw queues accept at most 4096 frames and 64 channels per packet.
+ordinary desktop Measurements; it opens no parallel plugin/device path.
+Per-Point 32-slot raw queues accept at most 4096 frames and 64 channels per packet.
 Callbacks enqueue; the worker event loop drains bounded batches and periodically
-commits pending energy intervals (nominally about once per second). This is not
-a realtime, unlimited-throughput, bounded disk-latency or power-loss guarantee.
+commits pending energy intervals (nominally about once per second). This gives no
+realtime, unlimited-throughput, bounded disk-latency or power-loss guarantee.
 At the maximum channel count the raw queues alone may use approximately 256 MiB
-across eight points, plus archive/DSP/observer overhead. No hardware capacity
-acceptance is implied.
+across eight Points, plus archive/DSP/observer overhead.
 
 The status dialog shows committed Leq(Z), sampled peak, exponential Fast/Slow
-and maxima, plus corresponding A/C statistics from the shared filters. It also
+and maxima, plus the corresponding A/C statistics from the shared filters. It also
 shows pressure factors, actual rate, committed/dropped frames and invalid/clipped
-samples. Unavailable levels remain unavailable; silence is `-inf`, not 0 dB.
-Technical input coverage is not acoustic acceptance. Current archives retain
+samples. Unavailable levels stay unavailable; silence is `-inf`, not 0 dB.
+Technical input coverage is not acoustic acceptance. Archives retain
 Z and A/C statistics with a 20 uPa pressure reference.
 
-Each measurement has a `recordings/<measurement UUID>/measurement.json` manifest under the
-worker state directory and existing hashed archives in point-UUID subdirectories.
+Each Measurement has a `recordings/<measurement UUID>/measurement.json` manifest under the
+worker state directory and hashed archives in Point-UUID subdirectories.
 The manifest is atomically replaced, but is not a signature and is not
-transactionally atomic with SQLite or the individual point files.
-The archive path is displayed. Multiple points attach sequentially; no
-sample-synchronous multi-device start or verified UTC alignment is claimed.
-Recording retains its frozen configuration when the desktop source is subsequently
+transactionally atomic with SQLite or the individual Point files.
+The archive path is displayed. Multiple Points attach sequentially; there is no
+sample-synchronous multi-device start or verified UTC alignment.
+A Recording keeps its frozen configuration when the desktop source is later
 edited or disabled. Closing its dialog/window or disconnecting UI control does
-not stop it. A known or unconfirmed active recording prevents ordinary app exit:
-return to stop it explicitly, or keep the application minimized.
+not stop it. A known or unconfirmed active Recording prevents ordinary app exit:
+return to stop it, or keep the application minimized.
 After a confirmed exit, the worker first checks for active or uncommitted
-recordings and acknowledges a request to stop when unused. It remains alive
+Recordings and acknowledges a request to stop when unused. It stays alive
 until all input and control connections have closed; another client or any
-subsequently active capture keeps it running. A failed confirmation leaves the
+later active capture keeps it running. A failed confirmation leaves the
 application open with an error. No process is forcibly terminated.
 
 **Stop recording** detaches via the registry barrier, drains pending samples and
-closes the existing archives. Missing data, native loss, rate changes and storage
-failures stay explicit; another independent measurement is not stopped. Stopped
-measurements release their raw queues and archive locks. A storage-state commit failure
-is reported as `persistence-error`, never a successful stop acknowledgement.
+closes the archives. Missing data, native loss, rate changes and storage
+failures stay visible; another independent Measurement is not stopped. Stopped
+Measurements release their raw queues and archive locks. A storage-state commit failure
+is reported as `persistence-error`, not as a successful stop acknowledgement.
 Once storage is available, Stop retries the retained terminal state without
 restarting capture or discarding recorded samples.
 The input health check compares progress over five-second polling windows, not
-a precise last-packet timeout. Packet/queue gaps remain visible in archive quality.
+a precise last-packet timeout. Packet/queue gaps stay visible in archive quality.
 
-A lost start reply has an unknown outcome. Reconnect and refresh that measurement;
-resending its identical frozen request cannot overwrite or silently restart
+A lost start reply has an unknown outcome. Reconnect and refresh that Measurement;
+resending its identical frozen request cannot overwrite or restart
 existing evidence. On worker restart, persisted `starting`/`recording` manifests
-become `interrupted`, without reopening devices or inventing continuity.
+become `interrupted`, without reopening devices or assuming continuity.
 Retained status summaries do not replace revalidating the hashed archives.
+Unreadable or malformed manifests prevent worker startup.
+Event audio is opt-in and limited to triggered clips, not continuous Recording.
 
 ### Recorded evidence, post-checks and report reuse
 
 After a confirmed stop, **Verify archives for post-checks and evidence report**
-opens each existing point archive with its existing lock, recovery, hash-chain
+opens each Point archive with its existing lock, recovery, hash-chain
 and closure validation. An active/locked archive, different immutable request,
-wrong measurement/source/channel/pressure binding, absent data or damaged chain
-is rejected explicitly. `stopped` and finalized `incomplete` manifests are
-supported; interrupted or partially started recordings still need a separate
-recovery/review workflow. No automatic repair or invented closure occurs.
+wrong Measurement/source/channel/pressure binding, absent data or damaged chain
+is rejected. `stopped` and finalized `incomplete` manifests are
+supported; interrupted or partially started Recordings need a separate
+recovery/review workflow. There is no automatic repair or invented closure.
 
 The immutable SQLite import event retains manifest SHA-256, archive-chain roots,
 actual sample rates, pressure factors, sample durations, quality counters and
 worker-system-clock times/provenance. Leq(Z) and sampled peak are derived from
-validated original energy totals through the existing `EnergyAccumulator`,
+validated original energy totals through `EnergyAccumulator`,
 not copied from runtime status or calculated by a second report engine.
-Incomplete input keeps aggregate levels unavailable; counters remain visible.
-Clipping and uncertain clock intervals remain explicit even when input coverage
+Incomplete input keeps aggregate levels unavailable; counters stay visible.
+Clipping and uncertain clock intervals stay visible even when input coverage
 is complete. Import does not certify native timestamps, clocks or acoustic validity.
 Identical verified imports are idempotent; different replacement evidence is refused.
 
-A post-check is a guided calibration capture after the imported recording end.
-The measurement report states whether it was made. Pre-check history stays
+A post-check is a guided calibration capture after the imported Recording end.
+The Measurement report states whether it was made. Pre-check history stays
 frozen. A documented post-check is unassessed, not passed drift, calibration or
-instrument acceptance.
+instrument acceptance. There is no automatic drift assessment, review/release or
+Job closeout.
 
-After recording, the same measurement report export adds the recorded results;
+After Recording, the same report export adds the recorded results;
 it uses the same embedded HTML field/point/check templates, PDF renderer, frozen
 JSON snapshot, staged SHA-256 bundle and journal rollback. DE/EN reports include recorded levels, quality,
-archive references and pre/post history, with missing checks explicitly missing.
-The standard report does not copy original archive chunks or audio. A separate
-local backend operation can export selected event clips after verifying their
-metadata and audio into a private staging directory. Its manifest records
-hashes; publishing or journal failure is reported and rolled back where possible.
-Verification describes the copied evidence, not a promise that original files
-remain unchanged. These remain draft evidence reports, not a normative
+archive references and pre/post history, with missing checks marked as missing.
+The standard report does not copy original archive chunks or audio. Selected
+event clips can be exported with the recorded report: their metadata and audio are
+verified into a private staging directory, the manifest records hashes, and a
+publishing or journal failure is reported and rolled back where possible.
+Verification describes the copied evidence; it does not promise that original
+files remain unchanged. These are draft evidence reports, not a normative
 assessment, reviewer release, signed report or full measurement-archive bundle.
-Automatic drift assessment, review/release and full job closeout
-remain pending. Guided pre/post acquisition and captured post-check imports
-now use the shared workflow described above.
-Unreadable or malformed manifests explicitly prevent worker startup.
-No automatic resume or scheduling is included in this recording increment.
-Event audio is opt-in and limited to triggered clips, not continuous recording.
+There is no automatic resume or scheduling.
 
 Synthetic subprocess tests cover native sharing, UI disconnect/reconnect, exact
 archived energy, forced worker loss, interrupted recovery, failed partial starts,
-rate/device loss isolated from another measurement, the four-measurement/eight-point
+rate/device loss isolated from another Measurement, the four-Measurement/eight-Point
 limits and manifest write failure. QML tests run prepare/start/stop through the
-actual dialog and inspect the resulting archives in both themes and narrow/
-large-font layouts. They are not physical driver or long-duration acceptance.
+dialog and inspect the resulting archives in both themes and narrow/
+large-font layouts.
 
 ### Captured field-check observation foundation
 
-The existing source/archive consumer optionally observes a pre- or post-check
-on its **same selected raw channel**, using `FieldCheckAccumulator` and the
-existing `EnergyAccumulator`. It opens no device, consumes no second queue and
+The source/archive consumer optionally observes a pre- or post-check
+on its **same selected raw channel**, using `FieldCheckAccumulator` and
+`EnergyAccumulator`. It opens no device, consumes no second queue and
 does not alter the original analysis. Pressure scaling comes only from the
-archive format; the declared reference level affects deviation, not the input
-gain or calibration. Source snapshot, measurement/point IDs, scaling and check phase
+archive format; the declared reference level affects deviation, not the Input
+gain or calibration. Source snapshot, Measurement/Point IDs, scaling and check phase
 accompany the runtime result. Each consumer starts a fresh observation; there is
-no daily or cross-measurement reuse.
+no daily or cross-Measurement reuse.
 
 Before consuming any queued block, a requested check's phase, reference level
 and nominal frequency are committed with the source start (schema 2). They
-cannot be changed or removed when recording the result. Ordinary starts remain
-schema 1; both schemas and earlier check results remain readable.
+cannot be changed or removed when recording the result. Ordinary starts use
+schema 1; both schemas and earlier check results are readable.
 `fieldCheckState()` distinguishes `NotRequested`, `Pending` and `Recorded`.
 Interrupted capture, a crash between source closure and check-result commit,
-or a missing requested result remains explicitly `Pending` after recovery.
+or a missing requested result stays `Pending` after recovery.
 Technical `inputComplete()` does not mean that a requested check exists or
-passed. A pending observation is never reconstructed from another measurement.
+passed. A pending observation is never reconstructed from another Measurement.
 
 Stability is the max-minus-min of complete, sample-counted **one-second Z-energy
 windows**, not the range of arbitrary audio packets or GUI timer readings.
 At least two complete windows are needed to report that range. A partial final
-window is separately counted and excluded from the range, but included in total
+window is counted separately and excluded from the range, but included in total
 energy and duration. Silence, non-finite values, clipping and discontinuities
 cannot produce an apparently stable check. Gaps/native position jumps invalidate
-continuity. Failed archive writes retain their retry semantics without
-integrating the same check samples twice. `archiveComplete` remains false during
+continuity. Failed archive writes keep their retry semantics without
+integrating the same check samples twice. `archiveComplete` stays false during
 capture, after a failed final commit, and for incomplete terminal input, including
 a loss at the end with no subsequent packet.
 
 After the source closure commits, the consumer atomically writes
 `field-check.ofmfc`: a schema-1 machine-observation summary (compact JSON plus
-SHA-256), bounded to 1 MiB including the digest. It binds the individual measurement/point,
+SHA-256), bounded to 1 MiB including the digest. It binds the Measurement/Point,
 exact source-start payload digest and source-closure digest, and records the
 phase/reference, raw energy/peak/counters and fixed-window extrema/counts.
 Recovery validates the strict shape, checksum, bindings, count/duration
 relationships, derived levels and raw energy/peak/clipping against the committed
 chunks. A result cannot be replaced; an exact repeat is idempotent.
 Missing or damaged prerequisite evidence is rejected. Ordinary archives without
-a captured check remain readable and do not acquire an invented check.
-Failed check-result commits are explicit and retryable; the consumer cannot
+a captured check remain readable and have no check.
+Failed check-result commits are reported and retryable; the consumer cannot
 claim finished until both source closure and requested observation are committed.
-Failed acoustic observations (silence, clipping, invalid input) are retained,
-not silently discarded. `persisted` is separate from technical input coverage.
+Failed acoustic observations (silence, clipping, invalid input) are retained.
+`persisted` is separate from technical input coverage.
 
-This is a **C++ observation API**, not yet an operator-confirmed calibration
-protocol. The stored fixed-window summary is recovered, not recomputed from
+The stored fixed-window summary is recovered, not recomputed from
 original waveforms; individual window energies and audio are not stored by this
 feature. Checksums are not signatures or external proof of authenticity, and
-deleting all related evidence cannot be detected without the planned journal.
+deleting all related evidence cannot be detected without the journal.
 Deleting only a requested result leaves the source-start request visibly pending.
 The nominal frequency is declared, not measured/verified. There is no acceptance
 tolerance, warm-up selection, automatic adjustment, weighting/class validation
-or normative minimum-duration claim. The guided UI, operator/calibrator evidence
-and normative pre/post-measurement lifecycle remain pending. Existing manual external
-observations remain clearly separate. Both kinds remain **unassessed**.
+or normative minimum-duration claim. Captured and manual external
+observations are kept separate; both are **unassessed**.
 
-### Native timing on the existing macOS input
+### Native timing on the macOS input
 
-`audio::InputTiming` is the shared audio-side metadata type; the queue's existing
+`audio::InputTiming` is the shared audio-side metadata type; the queue's
 `SampleTiming` name is an alias, not a second representation. `InputDevice`
-accepts packet metadata in addition to its legacy byte-only writes. Its packet
-observer runs before the unchanged analysis callback, once per delivered packet.
-Byte-only writes supply empty timing every time; they cannot reuse the previous
-packet's position or timestamp. Callbacks are configured before input starts.
+accepts packet metadata through `writePacket` in addition to byte-only
+`writeData`. Its packet observer runs before the analysis callback, once per
+delivered packet. Byte-only writes supply empty timing every time; they cannot
+reuse the previous packet's position or timestamp. Callbacks are configured
+before input starts.
 
-The CoreAudio input callback now respects `AudioTimeStamp` validity flags:
+The CoreAudio input callback respects `AudioTimeStamp` validity flags:
 valid nonnegative integral sample positions below 2^53 are copied; valid host
 time is converted using `AudioConvertHostTimeToNanos` into the native monotonic
 clock domain when representable by signed 64-bit nanoseconds. Invalid supplied
-fields set `TimestampError`, not invented positions. Missing flags remain
+fields set `TimestampError`; no positions are made up. Missing flags stay
 unavailable. The adapter does **not** substitute callback arrival time, claim
 UTC, or turn the host clock into a wall clock.
 
-The raw capture queue preserves this timing. The existing channel writer uses
+The raw capture queue preserves this timing. The channel writer uses
 native positions to detect device jumps independently of queue overflow,
 invalidates continuous time response on discontinuity, and persists the
-monotonic start and quality flags. Absolute native sample positions themselves
-are not added to the current interval schema. With no trustworthy UTC mapping,
-`ClockUncertain` remains set even when native monotonic timing is available.
-`inputComplete` is still only technical input coverage, not verified clock
+monotonic start and quality flags. Absolute native sample positions are
+not part of the interval schema. With no trustworthy UTC mapping,
+`ClockUncertain` stays set even when native monotonic timing is available.
+`inputComplete` is only technical input coverage, not verified clock
 accuracy or calibration.
 
-CoreAudio's initial input buffers are now **only enqueued**, rather than passed
+CoreAudio's initial input buffers are **only enqueued**, not passed
 through the input callback as if their allocated contents were recorded audio.
 Failure of initial enqueue disposes the queue and reports the native error.
-Only actual input callbacks deliver data to the existing endpoint. Output
-buffer priming is unchanged.
+Only actual input callbacks deliver data to the endpoint. Output
+buffer priming is separate.
 
-Synthetic tests verify packet/legacy byte equality, timing reset on byte-only
+Synthetic tests verify packet/byte-only equality, timing reset on byte-only
 writes, queue-loss flag composition, native-position discontinuity and binary
 archive timing readback. macOS tests also exercise the real host-time conversion
-and native validity/position boundaries. They do not establish device latency,
-physical input continuity, timestamp accuracy or long-duration performance.
-ASIO/iOS timing transport and complete backend error provenance remain
-pending; their byte-only paths continue to report timing as unavailable. ALSA
-timing is described in "Native backend robustness" below.
+and native validity/position boundaries. ASIO and iOS use byte-only writes and
+report timing as unavailable. ALSA timing is described in "Native backend
+robustness" below.
 
 ### Native timing and silent packets on Windows
 
-The existing WASAPI input now requests device position and QPC position from
+The WASAPI input requests device position and QPC position from
 `IAudioCaptureClient::GetBuffer`. QPC is already expressed in 100-nanosecond
 units by this API, not raw counter ticks; conversion to signed nanoseconds is
 range-checked. `TIMESTAMP_ERROR` leaves both position outputs unavailable and
@@ -803,26 +734,23 @@ mapping is claimed.
 
 Every available packet is drained before the next event wait. A native
 `SILENT` packet delivers the actual number of zero-valued Float32 frames to
-the same input/analysis endpoint instead of silently omitting that time.
+the same input/analysis endpoint instead of omitting that time.
 The zero buffer is allocated once, bounded by the negotiated capture-buffer
-size, not allocated per packet. Invalid packet size/missing non-silent data
+size, not per packet. Invalid packet size/missing non-silent data
 and native get/release errors are logged and stop the input loop; cleanup
-destroys the source stream rather than silently continuing after an error.
+destroys the source stream.
 
 Portable tests cover 100-nanosecond conversion and its exact overflow boundary,
 timestamp-error/discontinuity flags, and synthetic timed silence through the
-existing input, analysis callback and archive readback. The Windows-specific
-capture loop additionally requires hosted compilation and physical-device
-validation; a successful CI build is not a hardware continuity test.
+input, analysis callback and archive readback.
 API semantics: [Microsoft GetBuffer documentation](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudiocaptureclient-getbuffer).
 
 ### Native backend robustness
 
-The inherited native backends were audited and corrected without adding a
-parallel engine; every backend still delivers through the existing `Stream`,
-shared input registry and `InputTiming` contract. A lost device ends its stream
-through the existing `Stream::close()` path, so consumers observe explicit
-source loss instead of a silently stalled input.
+Every backend delivers through the `Stream`, shared input registry and
+`InputTiming` contract. A lost device ends its stream
+through `Stream::close()`, so consumers observe source loss instead of a
+stalled input.
 
 - ALSA transfers one 1024-frame period per call from a four-period buffer and
   delivers only the frames actually read. Read errors deliver nothing; they are
@@ -858,23 +786,23 @@ source loss instead of a silently stalled input.
   and re-enumerates.
 
 The ALSA timing arithmetic and ASIO sample conversion are portable headers
-covered by `tst_sourcecapture`. Linux, Windows and iOS backends still require
-hosted compilation and physical-device validation; CoreAudio is exercised by
+covered by `tst_sourcecapture`. The Linux, Windows and iOS backends are compiled
+in CI and not validated on physical devices; CoreAudio is exercised by
 the optional BlackHole smoke test in `tests/README.md`.
 
 ### Draining an attached source to its archive
 
-`SourceArchiveConsumer` connects an existing `SourceCapture` handle to the
+`SourceArchiveConsumer` connects a `SourceCapture` handle to the
 per-channel energy/time-response writer. It opens no audio devices, changes no
 source settings and never closes the analysis input. The caller must provide
-an open, empty archive with the same sample rate and an explicitly determined
-Pa/full-scale factor; source gain is not silently interpreted as acoustic
+an open, empty archive with the same sample rate and a determined
+Pa/full-scale factor; source gain is not interpreted as acoustic
 calibration. A fresh zero-based source cannot append to an old archive and
 pretend continuity. Each `SourceCapture` permits one archive-consumer claim.
 Do not also call `tryPop` from another consumer.
 
 Construction commits the immutable source configuration before any queued
-block is consumed. Storage failure throws explicitly, releases the consumer
+block is consumed. Storage failure throws, releases the consumer
 claim and leaves queued input available for retry. An existing start record
 cannot be rebound to a new capture, even if no chunks were committed: a new
 capture is a new segment, not proven continuity after interruption.
@@ -883,30 +811,30 @@ Each `drain()` accepts a bounded number of blocks (1-65536). If an automatic
 flush fails after a block was popped, the consumer retains that exact block
 for retry before popping anything else. `flush()` can commit buffered intervals
 without claiming the source ended. When the source publishes a terminal state,
-drain verifies the queue is empty, explicitly flushes the final buffer and
+drain verifies the queue is empty, flushes the final buffer and
 commits the source closure before reporting `finished`. Publication is acquired before the empty-queue
 check, so concurrent final input cannot be skipped. Source producer calls and
-closure must still be serialized by the producer's input mutex.
+closure must be serialized by the producer's input mutex.
 
 `inputComplete` is a narrow technical result: deliberate source stop, at least
 one sample, all observed frames committed, no dropped/rejected input or
 counter overflow, and finite selected-channel samples. Configuration changes,
 malformed input, invalid samples and input loss are never normal completion.
 The status retains source end reason, total input/loss counters, committed
-frontier and trailing missing frames. In particular, a final overflow cannot
-disappear merely because there is no later interval to carry `GapBefore`.
+frontier and trailing missing frames. A final overflow cannot
+disappear for lack of a later interval to carry `GapBefore`.
 `finished` means final drain/flush finished, **not** that input was complete.
 Neither property establishes acoustic calibration, trustworthy timestamps,
 norm compliance or power-loss durability.
 
-The source closure is now persisted and checked on archive recovery (see below).
-Re-reading only the chunks still cannot establish whether trailing data was
-lost or a normal stop occurred. Destruction before finalization warns rather
-than implicitly flushing or claiming success.
-The consumer runs on a caller-owned non-callback thread. Measurement recording now
-owns and drains it on the worker event loop; guided check scheduling remains pending.
+The source closure is persisted and checked on archive recovery (see below).
+Re-reading only the chunks cannot establish whether trailing data was
+lost or a normal stop occurred. Destruction before finalization warns instead of
+flushing implicitly or claiming success.
+The consumer runs on a caller-owned non-callback thread; Measurement Recording
+owns and drains it on the worker event loop.
 
-Synthetic tests cover existing `InputDevice` -> source capture -> bounded
+Synthetic tests cover `InputDevice` -> source capture -> bounded
 consumer -> archive, exact-once retry after write failure, failed final flush,
 end-of-input overflow, invalid samples, source changes, single-consumer ownership,
 archive mismatch/recovery rejection, and concurrent producer closure.
@@ -916,7 +844,7 @@ archive mismatch/recovery rejection, and concurrent producer closure.
 After final interval commit, `source-closure.ofmsc` stores the source UUID,
 unchanged configuration snapshot, native channel count/selected channel, end
 reason, observed frame count, dropped frames, rejected blocks and counter
-overflow state. It binds these to measurement/point IDs, sample rate, pressure
+overflow state. It binds these to Measurement/Point IDs, sample rate, pressure
 scaling, chunk count, final chunk SHA-256, committed sample frontier, known gaps
 and invalid-sample total. It is not a measurement signoff or calibration certificate.
 
@@ -927,27 +855,26 @@ fields, unsupported versions, malformed counters and inconsistent accounting
 are rejected. Known gaps plus trailing missing frames must equal dropped frames;
 after counter overflow only lower-bound consistency is possible and completion
 is always false. A present but invalid, unreadable or linked closure fails
-archive opening explicitly rather than falling back to an unfinished archive.
+archive opening instead of falling back to an unfinished archive.
 
-Writing uses the existing archive writer lock and `QSaveFile` without direct
+Writing uses the archive writer lock and `QSaveFile` without direct
 write fallback. An existing closure is never overwritten; repeating the exact
 same finalization is idempotent. Finalized archives reject further appends,
 including after reopening. Failure to commit the closure leaves the consumer
 unfinished and retryable without rewriting already committed chunks.
 
-Old/aborted archives without a closure remain readable but do not establish
+Aborted archives without a closure remain readable but do not establish
 normal completion. Deleting a final chunk while retaining the closure causes
 recovery to fail. The checksum is **not a signature**: deletion of the closure
 or coordinated rewriting of the entire archive cannot be proven without an
 external trusted manifest. Atomic replacement is not a tested power-loss or
-filesystem/hardware durability guarantee. Recording manifests now provide
-start/stop/crash classification, but completed measurement review, external
-backup and signoff remain pending.
+filesystem/hardware durability guarantee. Recording manifests provide
+start/stop/crash classification; there is no external backup or signoff.
 
 ### Source configuration before the first archived sample
 
 `source-start.ofmss` records schema 1 (ordinary source) or schema 2 (requested
-field check), measurement/point IDs, sample rate, pressure
+field check), Measurement/Point IDs, sample rate, pressure
 scaling, source UUID/snapshot and physical channel selection. It uses the same
 bounded checksummed JSON reader and atomic writer as source closures. The
 archive writer lock covers both records. A source start can only be introduced
@@ -956,15 +883,15 @@ changes/overwrites are rejected. This records the consumer's attachment
 configuration, not a native capture timestamp or completed calibration.
 
 After an interrupted consumer, recovery retains the source start and committed
-chunks without claiming normal completion. Missing start records on legacy
-archives remain supported. Present but malformed, mismatched, unreadable or
-linked start records fail opening explicitly.
+chunks without claiming normal completion. An archive without a start record
+remains readable. Present but malformed, mismatched, unreadable or
+linked start records fail opening.
 
-New closures for started archives use schema 2 and include the exact SHA-256
+Closures for started archives use schema 2 and include the exact SHA-256
 of the start record's payload. Both channel/source configuration and this
 digest must match on finalization/recovery. Removing or changing the start
-record while retaining a schema-2 closure therefore fails recovery. Legacy
-schema-1 closures without starts remain readable and are not rewritten.
+record while retaining a schema-2 closure therefore fails recovery. Schema-1
+closures (archives without a start record) remain readable and are not rewritten.
 Deletion of both records or a coordinated rewrite still requires external
 trusted evidence to detect.
 
@@ -984,11 +911,11 @@ starts from zero response, including its initial settling behavior. Silence is
 valid negative-infinity level; no samples is unavailable. The maxima are
 time-weighted maxima, not sampled pressure peaks.
 
-A non-finite sample or explicit capture discontinuity makes all time responses
-and their maxima unavailable for the rest of that segment. Valid samples later
-in the segment do not silently restore validity. Raw-energy diagnostics continue
-to count the supplied positions, without inventing missing samples or duration.
-`reset()` starts a new analysis segment; a future acquisition caller must retain
+A non-finite sample or capture discontinuity makes all time responses
+and their maxima unavailable for the rest of that segment; later valid samples
+do not restore validity. Raw-energy diagnostics continue
+to count the supplied positions, without adding missing samples or duration.
+`reset()` starts a new analysis segment; an acquisition caller must retain
 the gap/invalid interval in the archive and must not present reset as continuous
 recovery. Result validity denotes technical sample continuity only, never
 calibration acceptance, regulatory suitability or instrument-class validation.
@@ -997,11 +924,10 @@ Analytic tests cover step rise/decay at 8, 44.1, 48, 96 and 192 kHz, impulse
 maxima, exact block partition invariance, pressure calibration, silence/empty
 inputs, discontinuities, invalid inputs/count overflow and extreme finite
 values. They also pass with address/undefined sanitizers.
-The detector is connected to the shared hardware/synthetic channel consumer,
-archive, imported evidence, reports and live UI.
-Spectra, true-peak estimation, personal-exposure procedures and full
-metrological/reference validation remain pending. Analysis and recording use
-the same corrected frequency-weighting core described below.
+The detector feeds the shared hardware/synthetic channel consumer,
+archive, imported evidence, reports and live UI. Analysis and recording use
+the same frequency-weighting core described below. Spectra, true-peak
+estimation and personal-exposure procedures are not provided.
 
 ### Shared frequency weighting
 
@@ -1036,35 +962,33 @@ Both tests stop at `min(20 kHz, 0.44 * sample rate)`. Separate C-weighted
 Gaussian-pulse and one-cycle-burst tests compare sample peaks against a high-rate
 analogue reference; partition, reset and analysis/recording consistency are
 also tested. Recording and captured checks reject requested, negotiated and
-imported rates outside 4 kHz–1.536 MHz. This lower limit is not a full-band
-qualification: low sample rates cannot represent frequencies above Nyquist.
-These cases do not establish accuracy near Nyquist, for all transients, or for a
-complete IEC-certified instrument.
-Event times describe filtered samples and are not compensated for filter delay.
+imported rates outside 4 kHz–1.536 MHz. Low sample rates cannot represent
+frequencies above Nyquist. The tests do not cover accuracy near Nyquist or all
+transients. Event times describe filtered samples and are not compensated for
+filter delay.
 
 ### Recording A/C and configuring comparisons
 
-The existing recorder now retains A/C/Z Leq and sampled peaks, plus A/C
+The recorder retains A/C/Z Leq and sampled peaks, plus A/C
 exponential Fast/Slow endpoints and maxima. Live committed values, reopened
 archives, imported evidence and DE/EN PDF/JSON reports share the archive's
-statistics. Unsupported development archive schemas are rejected explicitly;
+statistics. Unsupported development archive schemas are rejected;
 silence is `"-inf"`, never a substitute for missing data.
 
 In **New job**, choose **Custom / long-term monitoring** to enter optional
 Leq(A) and sampled-peak(C) thresholds with a required rationale/source.
 Leaving both blank means monitoring without threshold assessment.
-The profile and rules are frozen with the job/preparation; create a new job
+The Profile and rules are frozen with the Job/preparation; create a new Job
 for different thresholds. Imported evidence freezes the diagnostic result too,
-so measurement views and reports use the same result after reopening.
+so Measurement views and reports use the same result after reopening.
 
 Custom LAE and LEX,8h metrics use only the recorded sample duration; they do
 not establish personal occupational exposure or extrapolate a whole shift.
-Unsupported environmental and occupational procedures remain not assessable;
+Unsupported environmental and occupational procedures are not assessable;
 the supported occupational references are described below.
 Missing evidence, discontinuities, clipping and unsupported revisions cannot
 yield an under-limit result. These comparisons do not prove an IEC instrument
-class. Event-triggered audio capture exists in the in-progress backend but is
-not yet available through the normal recording workflow.
+class.
 
 ### Time-series chunk foundation
 
@@ -1075,7 +999,7 @@ using `QSaveFile` without direct-write fallback; existing chunks are never
 overwritten by the archive API. Encoding, hashing, locking and storage belong on
 the worker/consumer side, never in the realtime audio callback.
 
-New chunks use schema 11 with little-endian fixed-width integers and IEEE-754 binary64 values
+Chunks use schema 11 with little-endian fixed-width integers and IEEE-754 binary64 values
 (Qt data stream version 6.8, double precision):
 
 | Section | Fields | Bytes |
@@ -1089,7 +1013,7 @@ New chunks use schema 11 with little-endian fixed-width integers and IEEE-754 bi
 
 Each schema-11 interval is 260 bytes. The detector stores time-response
 state at the interval's exclusive sample end, with Fast/Slow maxima over the
-entire uninterrupted detector segment. Interpolated peaks in schema 11 are
+entire uninterrupted detector segment. Interpolated peaks are
 attributed to the subsequent sample that resolves the peak; the interpolated
 vertex can be up to 1.5 samples earlier and may fall in the preceding interval. Values
 are calibration-independent; pressure levels follow
@@ -1106,13 +1030,10 @@ the shared Leq calculation, including endpoints within a single input block;
 the last window is not a substitute for the recorded maximum. Clipped,
 incomplete or otherwise invalid evidence cannot produce a successful assessment.
 
-The reader explicitly rejects other schema versions without modifying their files.
-Development schema 8 used the previous frequency weighting and is not silently
-treated as equivalent; schemas 5/6 also stored cumulative rather than
-interval-local interpolated peaks. A/C display requires complete weighted
-coverage, not just the latest available interval.
-The shared Weighting filter runs once per curve; the same weighted samples
-feed the existing energy accumulator and Fast/Slow meters. ADC clipping counts
+The reader rejects other schema versions without modifying their files.
+A/C display requires complete weighted coverage, not just the latest available
+interval. The shared Weighting filter runs once per curve; the same weighted samples
+feed the energy accumulator and Fast/Slow meters. ADC clipping counts
 always refer to the unfiltered input; filter overshoot is not ADC clipping.
 
 Chunks contain 1-65536 intervals; decoding checks size before allocation and
@@ -1126,12 +1047,12 @@ Quality bits are `1 = gap before` (an explicit positive missing-sample count
 derived from the sample indices), `2 = clock uncertain`, and `4 = device
 discontinuity` (possibly unknown missing duration). Recovery verifies sequence,
 hash linkage, configuration and non-overlapping sample coverage before allowing
-append. It reports known missing samples and uncertain intervals; it never
+append. It reports known missing samples and uncertain intervals and never
 inserts zero samples to conceal a gap. A writer-process exit without cleanup,
 corruption/truncation, locked archives and failed writes are regression-tested.
 
 The committed frontier contains only successfully finalized chunks. Buffers not
-committed before a crash cannot be recovered or claimed as recorded. This is not
+committed before a crash cannot be recovered or claimed as recorded; this is not
 a power-cut/OS-cache durability qualification. A local hash chain does not prove
 completeness: deleting its final chunk or rewriting the entire local chain cannot
 be disproved without an independent trusted manifest. A waveform, frequency
@@ -1146,11 +1067,11 @@ allocation, mutex locking, I/O or logging. Construction requires lock-free
 64-bit/bool atomics and caps sample storage at 256 MiB. The consumer may allocate
 and must never run inside the audio callback.
 
-The producer returns an explicit acceptance/full/invalid/overflow result.
+The producer returns an acceptance/full/invalid/overflow result.
 Known frame positions advance even when a block is rejected, so a later
 successful block cannot conceal lost samples. Rejected blocks and frame losses
 are counted, the next successful block carries a rejection flag, and counters
-saturate/fail rather than wrapping. Explicit silence consists of actual zero
+saturate/fail rather than wrapping. Silence consists of actual zero
 samples with real duration, not a skipped packet. A queue statistics read is a
 diagnostic snapshot, not an atomic recording frontier.
 
@@ -1160,7 +1081,7 @@ tests. It buffers bounded per-block energy intervals and writes chunks only on
 an explicit `flush()` or before accepting a new block into a full buffer.
 `bufferBlock()` success means **buffered, not recorded**. A failed flush retains
 the old buffer and does not consume the new block. Unflushed destruction warns
-explicitly and never claims a commit.
+and never claims a commit.
 
 The consumer also runs the sample-continuous Z Fast/Slow detector on that same
 selected channel. `bufferedInputLevels()` summarizes all accepted inputs in this
@@ -1168,18 +1089,15 @@ writer lifetime; `committedInputLevels()` advances only after their energy
 intervals were successfully committed. Both include an exclusive input-frame
 frontier. Failed writes and invalid new blocks do not advance either summary;
 a successful retry processes a new block exactly once. Automatic chunk flushes
-do not reset detector history. These are **in-memory summaries of inputs**, not
-a claim that schema-1 chunks store Fast/Slow values or allow reconstructing them
-from aggregate energy. The consumer now also stores the corresponding
-per-interval detector states/maxima and A/C energy in new schema-11 chunks. Runtime cumulative
-energy summaries are not reconstructed automatically when reopening an archive.
+do not reset detector history. These are **in-memory summaries of inputs**; the
+consumer also stores the per-interval detector states/maxima and A/C energy in
+schema-11 chunks. Runtime cumulative
+energy summaries are not reconstructed when reopening an archive.
 
 Queue gaps, native discontinuities, rejected input and recovered-archive
 continuation invalidate the time response for this writer lifetime, while
 raw-energy diagnostics continue. Missing wall/monotonic timestamps alone flag
-archive clock uncertainty without inventing a sample gap. Technical sample
-validity does not imply reliable wall-clock timing, committed completeness,
-per-measurement calibration acceptance or regulatory validity. Reopening an
+archive clock uncertainty without a sample gap. Reopening an
 archive exposes its original committed sample frontier but no reconstructed
 historical detector state.
 
@@ -1187,9 +1105,8 @@ Missing timestamp validity or a backend timestamp error becomes clock
 uncertainty. A known queue gap is stored as missing sample coverage; a native
 device-position jump or input rejection becomes a discontinuity. A recovered
 archive's first new interval is always discontinuous/uncertain because archive
-readability does not prove runtime continuity. Raw device positions are currently
-used for continuity detection, not stored as a separate original backend trace;
-that richer provenance still needs acquisition/journal integration.
+readability does not prove runtime continuity. Raw device positions are used for
+continuity detection, not stored as a separate original backend trace.
 
 The synthetic end-to-end regression runs queue -> channel integration ->
 buffer/flush -> binary readback and checks analytic SPL energy, clipping,
@@ -1201,10 +1118,7 @@ channels, check separate buffered/committed frontiers, and ensure failed-write
 retry cannot double-integrate samples.
 Producer/consumer ordering and accounting are exercised with 50,000 blocks on
 separate threads.
-These four suites also pass the existing address/undefined sanitizer build.
-This is not a realtime performance, hardware-capture, thread-sanitizer or
-30-day endurance certification. Supported desktop inputs use the shared worker;
-physical-hardware capture and every backend/platform combination are not certified.
+These four suites also pass the address/undefined sanitizer build.
 
 ### Headless server mode
 
@@ -1213,18 +1127,17 @@ physical-hardware capture and every backend/platform combination are not certifi
 skips the QML engine and starts only the remote server. `--remote-port`,
 `--remote-control`, `--remote-generator` and `--print-pairing-code` configure it
 from the command line; `--data-dir` overrides the application data directory for
-settings, workspace, worker and remote identity. The windowed and headless entry
+settings, Workspace, worker and remote identity. The windowed and headless entry
 points share one bootstrap (`src/app/application.cpp`), so both wire the same
-workspace resolvers, worker and server.
+Workspace resolvers, worker and server.
 
 A single-instance guard (`src/app/instanceguard.cpp`) holds `instance.lock` in
 the data directory. A second instance for the same directory exits with code 3
 and names the owning process; a stale lock from a crashed process is reclaimed.
-The windowed application shows the same message in a dialog before exiting, so
-starting the window next to a running headless server is explained instead of
-failing silently. The windowed application starts the server from Remote
+The windowed application shows the same message in a dialog before exiting.
+The windowed application starts the server from Remote
 settings, so the headless mode is an alternative to the window, not an addition
-to it. One instance can open several windows; they share its process.
+to it. One instance can open several Windows; they share its process.
 
 The headless server and the windowed application stop on SIGINT/SIGTERM
 (Ctrl+C, `kill`, systemd) and on the Windows console Ctrl+C/Ctrl+Break/close
@@ -1240,61 +1153,59 @@ point that creates a `QCoreApplication` without loading QML, creating windows,
 selecting a graphics backend or opening audio devices at startup. Audio plugins
 are initialized lazily on the first authenticated input request. On Windows the
 headless entry point initializes COM for the existing backends. The
-workspace can explicitly connect to or start this companion; desktop input opens
-also attach/start it. Measurement commands, login autostart and scheduling remain pending.
+Workspace can connect to or start this companion; desktop input opens
+also attach/start it. There is no login autostart or scheduling.
 
 The worker holds an exclusive process lock under `workspace/worker` in the
 application data directory. A duplicate process exits with code 2 and must not
 remove the active owner's endpoint or replace its key. A restart after process
-loss acquires the stale lock and rotates the key. It does not claim that any
-measurement survived or recovered continuously.
+loss acquires the stale lock and rotates the key; no Measurement is assumed to
+have survived or recovered continuously.
 
 The local endpoint name is `ofm-worker-` plus the first 24 hexadecimal
 SHA-256 characters of the canonical worker directory path. Qt provides a
-current-user local socket; it is not an HTTP endpoint. Browser access is outside
-the current plan. A fresh 256-bit random startup key is written
+current-user local socket; it is not an HTTP endpoint.
+A fresh 256-bit random startup key is written
 atomically to `worker.key` after the endpoint is listening and before dispatching
 requests, restricted to its owner
 and never logged. Clients
 must read that key locally and authenticate within five seconds. Local
-administrators or code running as the same user remain outside this trust boundary.
-Windows ACL/deployment behavior still needs native validation.
+administrators or code running as the same user are outside this trust boundary.
+Windows ACL behavior is not validated.
 
 Protocol 1 uses newline-delimited UTF-8 JSON objects, at most 65536 bytes per
 request, with `protocol: 1`, a nonempty string `id` (at most 128 characters),
 and a string `method`. The first method is `authenticate` with the hex key in
 `token`. Replies echo `protocol` and `id` and contain either `result` or an
-explicit `error` object with `code` and `message`. Unsupported versions/methods,
+`error` object with `code` and `message`. Unsupported versions/methods,
 malformed JSON, oversized frames and authentication failures are rejected;
 there is no permissive fallback. Active connections are capped at 32 and
 queued replies at 256 KiB per connection.
 
 Authenticated methods are `status`, idle `shutdown`, `input-open` (above),
 `measurement-start`, `measurement-status` and `measurement-stop`. Status reports `idle`,
-`observing` or `recording`, unique active device IDs, active measurement IDs/count,
-`inputBridgeAvailable` and `measurementRecordingAvailable`. The old generic
-`captureAvailable: false` field remains for protocol compatibility; use the
-explicit measurement capability, not that legacy field. Measurement command rejections
+`observing` or `recording`, unique active device IDs, active Measurement IDs/count,
+`inputBridgeAvailable` and `measurementRecordingAvailable`. It also carries
+`captureAvailable`, always `false`; the desktop client rejects any other value.
+Measurement command rejections
 retain the authenticated connection and display an error. Shutdown refuses active
-input subscriptions and recordings; stop them explicitly first.
+input subscriptions and Recordings; stop them first.
 
 Independent-process tests cover authentication, ownership, client reconnect
 without worker replacement, key rotation after process loss, malformed and
 fragmented requests, pipelined IDs, connection deadlines and slow-reader
-backpressure. They pass with address/undefined sanitizers. The actual macOS app
-binary was also launched headlessly and checked through authentication,
-truthful idle status and graceful shutdown; the temporary process was stopped.
+backpressure. They pass with address/undefined sanitizers.
 
 ### Desktop companion connection
 
-All desktop measurement windows share one client. **Connect / start companion**
+All desktop Measurements windows share one client. **Connect / start companion**
 first attempts to attach to the existing owner and launches at most one detached
 process per connection attempt if needed. The launch uses the current application
-executable and does not create an unbounded append-only diagnostic file: worker
-diagnostics use standard error, not an evidence archive. A detached launch is not
+executable and creates no append-only diagnostic file: worker
+diagnostics use standard error. A detached launch is not
 proof that initialization succeeded; only authenticated, matching-instance
 status enables the connected controls. Launch, authentication, protocol and
-deadline errors are shown in the workspace.
+deadline errors are shown in the Workspace.
 
 The client has a ten-second connection/reconnection budget, five-second request
 deadline and two-second status heartbeat. A lost connection immediately clears
@@ -1304,27 +1215,19 @@ reply, **not an audio sample or durable recording frontier**.
 
 **Disconnect UI** and UI destruction do not stop the companion. Reconnection
 attaches to the same worker instance while it remains alive. **Stop idle
-companion** requires explicit confirmation, refreshes idle status and waits for
+companion** requires confirmation, refreshes idle status and waits for
 the shutdown acknowledgement. If that acknowledgement is lost, the outcome is
 reported as unknown; the stop intent is not replayed against a replacement
-worker. The control client now accepts truthful idle/observing status and disables
-idle shutdown while inputs are active. The recording UI separately requires
-explicit start/stop and does not infer a stopped recording from UI destruction.
-This is not proof of recording surviving worker or process failure.
+worker. The control client accepts idle/observing status and disables
+idle shutdown while inputs are active. The Recording UI requires
+explicit start/stop and does not infer a stopped Recording from UI destruction.
+On shutdown the companion removes its key and process lock.
 
 Automated client tests cover attachment, heartbeat, UI destruction, owner
 replacement, stale-status removal, failed launch, invalid keys/replies/status,
 unknown shutdown outcomes, reentrant disconnects and bounded connection/request
 deadlines. Shared QML controls are exercised in light and dark themes, including
 confirmation and reconnection without a replacement worker.
-
-The native Metal application was also checked at the minimum workspace size:
-light/dark rendering, two synchronized windows, disconnect/reconnect, cancellation
-of shutdown, detached startup, normal desktop exit while the idle worker stayed
-responsive, attachment after desktop restart to that same instance, and explicit
-confirmed shutdown. The temporary desktop and companion processes were stopped;
-the companion removed its key and process lock. This does not substitute for
-Windows testing or active-recording recovery tests.
 
 ## Qt 6.12 macOS validation
 
@@ -1339,30 +1242,20 @@ single/double/three-chart layouts. Calculator layout and vertical scrolling
 were also checked at the minimum 768 x 540 window size.
 
 A project containing Input, Equalizer, and Filter sources was saved,
-the workspace reset, and the project reopened through the native file dialog.
-Its subsequent clean-close autosave was byte-identical to the saved project.
-The original measurement-only project was restored afterwards. Generator
-output selection was switched from BlackHole to built-in speakers and back
-with output disabled. Only one input device was available, so input-device
-switching and physical device disconnection were not exercised.
+the Workspace reset, and the project reopened through the native file dialog.
+Its clean-close autosave was byte-identical to the saved project.
+Generator output selection was switched from BlackHole to built-in speakers and
+back with output disabled. Input-device switching and physical device
+disconnection were not exercised (one input device was available).
 
-Numeric meter settings now retain integration time (including Leq duration)
+Numeric meter settings retain integration time (including Leq duration)
 and peak hold. The numeric grid follows its chart's settings group instead
 of capturing it only during component creation. A native close/restart test
 confirmed restoration of Fast integration, enabled peak hold, and a 30-minute
 Leq duration.
 
-A clean rebuild after replacing legacy `Q_ENUMS` declarations with `Q_ENUM`
-completed with one compiler warning: `MTLGPUFamilyMac2` is deprecated in the
-macOS 27 SDK. This capability check is retained for older Intel Metal devices;
-replacing it with Apple's suggested Apple-family check alone would change
-their backend selection. No warning suppression was added. CMake's optional
-`WrapVulkanHeaders` discovery message does not block the Metal backend.
-
-This is a rendering and interaction smoke test, not a complete feature
-certification. Audio-output accuracy, calibrated SPL, remote communication
-between devices, other project/source types, import/export formats, and other
-operating systems still need separate end-to-end validation. A saved unavailable audio-device
+CMake's optional `WrapVulkanHeaders` discovery message does not block the Metal
+backend. A saved unavailable audio-device
 identifier can produce an `audio device not present` startup warning; select
 the intended local device before taking measurements.
 
@@ -1391,7 +1284,7 @@ Measurements on an Apple M1 MacBook Pro with Qt 6.11.1 Release builds:
 
 Metal was approximately 24% faster to load QML and 19% faster to present the first frame in this run, so it is the default on Apple platforms. OpenGL remains selectable and is the default elsewhere.
 
-The earlier unoptimized CMake prototype had no `CMAKE_BUILD_TYPE`; single-config builds now default to `RelWithDebInfo`. Release measurements use `-DCMAKE_BUILD_TYPE=Release`.
+Single-config builds default to `RelWithDebInfo`; release measurements use `-DCMAKE_BUILD_TYPE=Release`.
 
 These figures are regression baselines, not universal performance guarantees. Compare like-for-like build types and hardware when investigating rendering changes.
 
@@ -1421,18 +1314,18 @@ The coefficient table stores one complex value per sample (about 24 MB for 1:1).
 
 ## Bounded recording assessment profiles
 
-`assessment::profileCatalog()` supplies six workspace profiles:
+`assessment::profileCatalog()` supplies six Workspace profiles:
 two audience profiles, three occupational references and custom thresholds.
 `Assessment::evaluate(profile, points)` is a pure JSON assessment of the immutable
-measurement profile, not a standards/conformity engine. Profile revision 2 adds saved
-`assessmentRules`; revision 1 and unknown revisions are not assessable rather than
-silently reinterpreted. Supported built-in profiles use revision 3 and must
+Measurement profile, not a standards/conformity engine. Profile revision 2 adds saved
+`assessmentRules`; revision 1 and unknown revisions are not assessable
+instead of being reinterpreted. Supported built-in profiles use revision 3 and must
 match the embedded catalog exactly. Site-specific German immission procedures
 are not implemented.
 
 NIOSH REL (85 dB(A), 8 h, 3 dB exchange, 80 dB(A) threshold) and OSHA PEL
 (90 dB(A), 8 h, 5 dB exchange, 90 dB(A) threshold) / HCA (80 dB(A) threshold)
-integrate calibrated A-weighted SLOW levels **at every sample** in the existing
+integrate calibrated A-weighted SLOW levels **at every sample** in the
 `LevelDetector`. Dose is `100 * sum(dt / T(L))`, with
 `T(L) = 8 h / 2^((L - criterion)/exchange)`. No overall-Leq approximation,
 block-end sampling or level quantization is used. The shared archive persists
@@ -1451,8 +1344,8 @@ the assessment are sized by it, so a further norm with other dose parameters
 adds one row there, one stored timeline curve id and one catalog rule. The live
 and the recorded dose come from the same `math::DoseBank`, and `TWA` from
 `DosimeterSettings::twaDb`.
-Values above the tabulated range continue to add dose, not disappear from it;
-the NIOSH ceiling and OSHA impulsive peak advice are documented, not automatically
+Values above the tabulated range continue to add dose; the NIOSH ceiling and
+OSHA impulsive peak advice are documented, not automatically
 assessed. Sources: [NIOSH 98-126](https://www.cdc.gov/niosh/docs/98-126/pdfs/CriteriaDoc_98-126.pdf)
 and [OSHA 29 CFR 1910.95](https://www.ecfr.gov/current/title-29/subtitle-B/chapter-XVII/part-1910/subpart-G/section-1910.95).
 
@@ -1465,29 +1358,28 @@ Public occupational references (retrieved 2026-11-02):
 - [Article 3, UK National Archives public legislative reproduction](https://www.legislation.gov.uk/eudr/2003/10/article/3):
   lower/upper action values are 80/85 dB(A) and 112/140 Pa; the exposure limit
   is 87 dB(A) and 200 Pa. Hearing-protector attenuation applies to exposure limits,
-  not action values. The reproduction is not updated for EU amendments after
-  2020; the live EUR-Lex text was unavailable to the retrieval tool.
+  not action values. The reproduction does not include EU amendments after 2020.
 
-The six EU rules remain distinct, retaining source, article, rule revision and
+The six EU rules are distinct, retaining source, article, rule revision and
 original pressure thresholds. C-peak reference dB values are computed as
 `20 log10(pressurePa / 0.00002)` directly from the pressure threshold, not the directive's explanatory
 135/137/140 dB footnotes. Action reference comparisons flag equality; exposure
 limit reference comparisons allow equality. These are diagnostic comparisons
-only: fixed measurement points cannot establish a worker's personal exposure,
+only: fixed Points cannot establish a worker's personal exposure,
 and sampled C peaks are not certified instantaneous peaks. National
 implementation, measurement uncertainty, protector attenuation, weekly exposure
 and normative instrument/procedure validation are outside this core. Accordingly
-no occupational profile returns a regulatory pass. `under-limit` means only
+no occupational Profile returns a regulatory pass. `under-limit` means only
 below the reference in the recorded data. EU exposure-limit comparisons are
-explicitly before hearing-protector attenuation; action values produce warnings.
+before hearing-protector attenuation; action values produce warnings.
 Audience transfer corrections are never applied to occupational rules.
 
-Per-point `laeDb = leqADb + 10 log10(durationSeconds / 1 second)` and
+Per-Point `laeDb = leqADb + 10 log10(durationSeconds / 1 second)` and
 `lex8hDb = leqADb + 10 log10(durationSeconds / 28800 seconds)` use only actual
-recorded sample duration. The latter is the measured recording's normalized
+recorded sample duration. The latter is the recorded Measurement's normalized
 contribution, **not an established daily personal exposure**. Points are never
-summed, missing time is never filled, and a short recording is never extrapolated
-to a complete shift. No new sample processing or DSP accumulation occurs here.
+summed, missing time is never filled, and a short Recording is never extrapolated
+to a complete shift. No sample processing or DSP accumulation occurs here.
 
 Custom profiles require `id: "custom"`, `revision: 2`, a nonempty `source` (the
 operator's threshold rationale), and a nonempty `assessmentRules` array, for example:
@@ -1503,19 +1395,19 @@ operator's threshold rationale), and a nonempty `assessmentRules` array, for exa
 }
 ```
 
-Save this whole object before measurement preparation; evaluation never looks up
+Save this whole object before Measurement preparation; evaluation never looks up
 replacement custom thresholds. Rule IDs must be unique, limits finite JSON
 numbers, and the metric one of `leqADb`, `leqCDb`, `leqZDb`,
 `sampledPeakCDb`, `fastMaximumADb`, `slowMaximumADb`, `impulseMaximumADb`,
 `laeDb`, or `lex8hDb`. Custom `under-limit`/`over-limit` describes only these saved
 operator thresholds, not legal compliance.
 
-Each input point requires boolean `inputComplete: true`, positive finite numeric
+Each input Point requires boolean `inputComplete: true`, positive finite numeric
 `durationSeconds`, and string-integer `clippedSamples`, `invalidSamples`,
 `missingSamples` all exactly `"0"`. Metrics must be finite JSON numbers or the
 valid-silence string `"-inf"`; null, missing, other strings and invalid evidence
 never become zero or pass. Assessment output retains the original profile,
-individual rule thresholds and per-point metrics/results. Any unassessable point
-or rule makes the overall result `not-assessable`, including when another point
+individual rule thresholds and per-Point metrics/results. Any unassessable Point
+or rule makes the overall result `not-assessable`, including when another Point
 exceeds a threshold. The focused validation target is `tst_assessment` / CTest
 `assessment`.

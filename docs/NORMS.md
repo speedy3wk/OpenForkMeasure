@@ -1,8 +1,8 @@
 # Norms and regulations
 
 Reference for every norm behind a measurement profile in
-[`catalog.json`](../src/assessment/profiles/catalog.json), plus norms that were
-researched but are not (yet) in the catalog. Each section states the values, how
+[`catalog.json`](../src/assessment/profiles/catalog.json), plus researched norms
+that are not in the catalog. Each section states the values, how
 they map to the application, and the sources to re-check. Add a section here
 before adding a catalog entry, so a norm never has to be researched twice.
 
@@ -55,8 +55,8 @@ Audience sound-level monitoring at the loudest audience position.
   2022-07 edition): fixed 30 minutes starting on the full and half hour,
   determined continuously; the measurement is started before the event. The
   2007 edition also treats 99 dB as not exceeded when the assessment time is
-  extended to at most 120 minutes. The 2022 edition replaces this by a dose
-  rule (see below); the catalog models neither.
+  extended to at most 120 minutes. The 2022 edition has a dose
+  rule instead (see below); the catalog models neither.
 - Secondary descriptions of the 2007 edition agree with the text: the guideline
   value applies "for every full half hour (18:00 to 18:30, 18:30 to 19:00...)" and
   counts as met when the level averaged over up to 2 hours stays at 99 dB
@@ -73,8 +73,8 @@ Audience sound-level monitoring at the loudest audience position.
   text and of LevelCheck; dBmess 2022 shows the maxima of the half-hour values
   ([source](https://www.dbmess.de/dbmess-2022.html)). The grid question for 2022
   stays open until the standard text is read.
-- 2022-07 edition, secondary sources agree: the 120-minute averaging is gone.
-  Instead, for an exposure longer than 120 minutes the level must be reduced
+- 2022-07 edition, secondary sources agree: there is no 120-minute averaging.
+  For an exposure longer than 120 minutes the level must be reduced
   energy-equivalently or the audience must be told about additional protection
   ([PA-Forum, 2022-06-03](https://paforum.de/forum/thread/139079-neufassung-din-15905-5-heute-erschienen/),
   [photon](https://www.pho-ton.de/blogs/din-15905-5-laerm-veranstaltung)). The
@@ -119,8 +119,8 @@ recommendation of the World Health Organization, not a law.
 - Children (F1.5.3): reduce to at least **94 dB LAeq,15min**, 90 or lower for
   young children; peaks below **120 dB LCpeak**.
 - The standard sets **no LCeq limit and no LAFmax limit**. Annex 3 mentions
-  110 dB LAFmax only as a measurement of one example event, and 135 dB(C) does
-  not occur: an earlier unverified summary was wrong on both.
+  110 dB LAFmax only as a measurement of one example event; 135 dB(C) does not
+  occur.
 - Catalog: `who-safe-listening-2022` (`rollingLeqADb` 15 min 100, LCpeak 140) and
   `who-safe-listening-2022-children` (94 and LCpeak 120).
 
@@ -141,8 +141,7 @@ Verified in the Fedlex text of the version of 2022-08-31 (Verordnung vom
   up to 3 h the same; 96-100 and over 3 h also record LAeq,5min (data kept 6
   months) and offer a quiet zone of at most 85 dB(A) covering at least 10 % of the
   audience area.
-- There are **no categories A-D** in the ordinance; they came from the unverified
-  summary. The 60-minute periods start with the event; the profile assesses every
+- The ordinance has **no categories A-D**. The 60-minute periods start with the event; the profile assesses every
   sliding 60-minute window, which is never lower than a fixed period.
 - Catalog: `ch-vnissg-2019` (`rollingLeqADb` 60 min 100, warning 96, LAFmax 125)
   and `ch-vnissg-2019-youth` (93).
@@ -249,9 +248,8 @@ Source: [Normattiva](https://www.normattiva.it/uri-res/N2Ls?urn:nir:presidente.c
 
 ## Sweden - FoHMFS 2014:15
 
-Verified in the PDF of Folkhälsomyndigheten. The correct designation is
-**FoHMFS 2014:15**, "allmänna råd om höga ljudnivåer": general **advice**, not
-binding rules (the unverified summary called it HSLF-FS and a legal limit).
+Verified in the PDF of Folkhälsomyndigheten. Designation **FoHMFS 2014:15**,
+"allmänna råd om höga ljudnivåer": general **advice**, not binding rules.
 
 - Table 1 (no access for children under 13): **100 dB LAeq,T**, **115 dB LAFmax**.
 - Table 2 (children and adults): **97 dB LAeq,T**, **110 dB LAFmax**; for events
@@ -309,8 +307,7 @@ Source: [eCFR 1910.95](https://www.ecfr.gov/current/title-29/subtitle-B/chapter-
   application cannot assess them without attenuation data. Action values are
   compared to unattenuated levels.
 - Implemented nationally (Germany: LärmVibrationsArbSchV).
-- Catalog: `lex8hDb` and `lcpeakInterpolatedEstimateDb` rules, no invented
-  dose.
+- Catalog: `lex8hDb` and `lcpeakInterpolatedEstimateDb` rules, no dose.
 
 Source: [EUR-Lex](https://eur-lex.europa.eu/eli/dir/2003/10/oj), Article 3.
 
@@ -417,8 +414,7 @@ Source: [Infoleg, Res. 295/2003](https://servicios.infoleg.gob.ar/infolegInterne
 ## Unverified leads
 
 Norms that are not in the catalog, and why. The first block was started from an
-AI research answer; everything above was re-read in the sources, and the errors of
-that answer are noted in the sections.
+AI research answer; everything above was re-read in the sources.
 
 **Occupational**
 

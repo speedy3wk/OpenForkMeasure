@@ -2,8 +2,8 @@
 
 OpenForkMeasure builds on every platform without any signing credentials. The
 resulting packages run, but operating systems warn about or refuse unsigned
-software. This guide explains, per platform, what signing changes, what you
-need, and how to configure it locally and in the GitHub Actions workflow.
+software. Per platform, this guide covers what signing changes, what you need,
+and how to configure it locally and in the GitHub Actions workflow.
 
 Never commit certificates, keystores or passwords. Store them only in a
 password manager and as [repository secrets](https://docs.github.com/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions).
@@ -138,7 +138,7 @@ apksigner verify --print-certs OpenForkMeasure.apk
 ```
 
 Google Play distribution requires an Android App Bundle (`.aab`) and Play App
-Signing; this project currently distributes APKs for sideloading only.
+Signing; this project distributes APKs for sideloading only.
 
 ## iOS/iPadOS
 
