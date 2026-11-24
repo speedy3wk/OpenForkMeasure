@@ -93,7 +93,7 @@ Item {
     }
 
     signal pointChosen(string measurementPointId)
-    signal reportRequested(var clips)
+    signal eventAudioExportRequested(var clips)
 
     function positionSeconds(frameText, rate) {
         const frame = Number(frameText);
@@ -624,8 +624,8 @@ Item {
                         Design.Button {
                             objectName: "exportSelectedEventAudio"
                             highlighted: true
-                            text: qsTr("Export Report…")
-                            onClicked: review.reportRequested(review.selectedClips)
+                            text: qsTr("Export Event Audio…")
+                            onClicked: review.eventAudioExportRequested(review.selectedClips)
                         }
                     }
                     Design.SectionHeader {

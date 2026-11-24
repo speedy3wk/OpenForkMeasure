@@ -599,7 +599,7 @@ Item {
                         objectName: "prepareReport"
                         text: qsTr("Export Report…")
                         enabled: pane.backend.ready && measurementFrame.modelData.state !== "recording-requested"
-                        onClicked: reportDialog.openFor(measurementFrame.modelData.id, measurementFrame.recorded)
+                        onClicked: reportDialog.openReport(measurementFrame.modelData.id, measurementFrame.recorded)
                     }
                     Item { Layout.fillWidth: true }
                     Design.Button {

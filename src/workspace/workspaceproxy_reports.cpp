@@ -93,12 +93,25 @@ QVariantMap WorkspaceProxy::previewProfile(const QVariantMap &profile, const QVa
     return m_workspace->previewProfile(profile, point, current);
 }
 
-QString WorkspaceProxy::exportReport(const QString &measurementId, const QUrl &directory,
-                                     const QString &language, bool recorded, const QVariantList &clips)
+// Both export kinds answer through reportExportFinished under one proxy request ID.
+QString WorkspaceProxy::registerExport(const QString &backendRequestId, const QString &error)
 {
     const auto requestId = nextRequestId();
     m_lastRequestId = requestId;
     emit lastRequestIdChanged();
+    if (error.isEmpty()) {
+        m_pendingReports.insert(backendRequestId, requestId);
+        return requestId;
+    }
+    QMetaObject::invokeMethod(this, [this, requestId, error]() {
+        emit reportExportFinished(requestId, {{"error", error}});
+    }, Qt::QueuedConnection);
+    return requestId;
+}
+
+QString WorkspaceProxy::exportReport(const QString &measurementId, const QUrl &directory,
+                                     const QString &language, bool recorded, const QVariantList &clips)
+{
     QString backendRequestId;
     QString error;
     if (m_remoteHost) {
@@ -113,14 +126,30 @@ QString WorkspaceProxy::exportReport(const QString &measurementId, const QUrl &d
                    .isEmpty()) {
         error = m_workspace->lastError().isEmpty() ? tr("The report could not be exported.") : m_workspace->lastError();
     }
-    if (error.isEmpty()) {
-        m_pendingReports.insert(backendRequestId, requestId);
-        return requestId;
+    return registerExport(backendRequestId, error);
+}
+
+QString WorkspaceProxy::exportEventAudio(const QString &measurementId, const QUrl &directory,
+                                         const QVariantList &clips)
+{
+    QString backendRequestId;
+    QString error;
+    if (m_remoteHost) {
+        error = tr("Event-audio export is available only on the measurement host.");
+    } else if (!m_workspace) {
+        error = tr("The measurement workspace is unavailable.");
+    } else if ((backendRequestId = m_workspace->exportEventAudioAsync(measurementId, directory, clips)).isEmpty()) {
+        error = m_workspace->lastError().isEmpty() ? tr("The event audio could not be exported.") :
+                                                     m_workspace->lastError();
     }
-    QMetaObject::invokeMethod(this, [this, requestId, error]() {
-        emit reportExportFinished(requestId, {{"error", error}});
-    }, Qt::QueuedConnection);
-    return requestId;
+    return registerExport(backendRequestId, error);
+}
+
+QVariantMap WorkspaceProxy::exportableEventClips(const QString &measurementId)
+{
+    if (m_remoteHost || !m_workspace)
+        return {{"clips", QVariantList()}, {"count", 0}, {"error", QString()}};
+    return m_workspace->exportableEventClips(measurementId);
 }
 
 QString WorkspaceProxy::inputChannelName(const QVariantMap &sourceSnapshot) const

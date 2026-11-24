@@ -10,6 +10,8 @@ import OpenForkMeasure
 Design.Sheet {
     id: dialog
     objectName: "measurementReportDialog"
+    // "report": the report with an optional bundle of all event clips; "events": only the selected clips.
+    property string mode: "report"
     property string measurementId: ""
     property url destination: ""
     property var exportResult: null
@@ -18,9 +20,18 @@ Design.Sheet {
     property string pendingRequestId: ""
     property string remoteError: ""
     property bool contextChanged: false
+    // The clips an export carries: the chosen events, or every exportable clip of the recording.
     property var selectedClips: []
+    property var allClips: []
+    property int selectedClipCount: 0
+    property int eventClipCount: 0
+    property string eventClipError: ""
     closePolicy: exporting ? Basic.Popup.NoAutoClose : Basic.Popup.CloseOnEscape
-    readonly property string destinationPath: {
+    readonly property bool eventsMode: mode === "events"
+    readonly property bool audioChoiceAvailable: !eventsMode && recorded && !backend.remote &&
+        (eventClipCount > 0 || eventClipError.length > 0)
+    readonly property bool carriesAudio: eventsMode || (audioChoiceAvailable && includeAudio.checked)
+        readonly property string destinationPath: {
         const text = destination.toString();
         return text.startsWith("file://") ? decodeURIComponent(text.substring(7)) : text;
     }
@@ -30,13 +41,16 @@ Design.Sheet {
     property string reportId: ""
     property string snapshotSha256: ""
     property int pageCount: 0
+    property int exportedClipCount: 0
     property bool eventAudioIncluded: false
     readonly property string folderName: lastSegment(folderUrl)
     readonly property string pdfName: lastSegment(pdfUrl)
+    readonly property url openUrl: eventsMode ? folderUrl : pdfUrl
     preferredWidth: 560
     scrollObjectName: "measurementReportScroll"
-    title: qsTr("Export Measurement Report")
-    subtitle: qsTr("PDF with matching JSON data and a SHA-256 manifest")
+    title: eventsMode ? qsTr("Export Event Audio") : qsTr("Export Measurement Report")
+    subtitle: eventsMode ? qsTr("Verified event clips with a SHA-256 manifest") :
+        qsTr("PDF with matching JSON data and a SHA-256 manifest")
 
     function lastSegment(location: url): string {
         const text = location.toString();
@@ -52,27 +66,56 @@ Design.Sheet {
             return;
         }
         folderUrl = directory;
-        pdfUrl = result.pdf;
+        pdfUrl = result.pdf ? result.pdf : "";
         reportId = result.reportId ? result.reportId : "";
         snapshotSha256 = result.snapshotSha256 ? result.snapshotSha256 : "";
         pageCount = result.pages ? result.pages : 0;
+        exportedClipCount = result.clipCount ? result.clipCount : 0;
         eventAudioIncluded = result.eventAudioIncluded === true;
         exportResult = result;
     }
 
-    function openFor(id: string, recordedMeasurement: var, clips: var): void {
+    function reset(id: string, nextMode: string, recordedMeasurement: bool): void {
+        mode = nextMode;
         measurementId = id;
-        recorded = recordedMeasurement === true;
-        selectedClips = !backend.remote && recorded && clips ? clips.slice() : [];
-        includeAudio.checked = selectedClips.length > 0;
+        recorded = recordedMeasurement;
+        selectedClips = [];
+        selectedClipCount = 0;
+        allClips = [];
+        eventClipCount = 0;
+        eventClipError = "";
+        includeAudio.checked = false;
         pendingRequestId = "";
         contextChanged = false;
         remoteError = "";
         exportResult = null;
         destination = "";
         openError.visible = false;
+    }
+
+    function show(): void {
         open();
         scrollToTop();
+    }
+
+    // The report of a prepared (not recorded) or recorded measurement; recorded ones can carry all event clips.
+    function openReport(id: string, recordedMeasurement: bool): void {
+        reset(id, "report", recordedMeasurement);
+        if (recordedMeasurement && !backend.remote) {
+            const available = backend.exportableEventClips(id);
+            allClips = available.clips;
+            eventClipCount = available.count;
+            eventClipError = available.error;
+        }
+        show();
+    }
+
+    // Only the chosen event clips of a recorded measurement, without a report.
+    function openEvents(id: string, clips: var): void {
+        reset(id, "events", true);
+        selectedClips = clips.slice();
+        selectedClipCount = selectedClips.length;
+        show();
     }
 
     Connections {
@@ -81,7 +124,7 @@ Design.Sheet {
             if (!dialog.visible)
                 return;
             dialog.contextChanged = true;
-            dialog.remoteError = qsTr("The measurement host changed. Close this report and open it again for the selected host.");
+            dialog.remoteError = qsTr("The measurement host changed. Close this export and open it again for the selected host.");
             dialog.exportResult = null;
         }
         function onReportExportFinished(requestId: string, result: var): void {
@@ -106,13 +149,17 @@ Design.Sheet {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         color: Design.Theme.secondary
-        text: dialog.recorded && includeAudio.checked ?
-            qsTr("Contains the recorded levels, check history and the selected event clips. Each clip is verified before it is copied.") : dialog.recorded ?
+        text: dialog.eventsMode ?
+            qsTr("Contains the selected event clips with their metadata and a SHA-256 manifest; no report is created. Each clip is verified before it is copied.") :
+            dialog.carriesAudio ?
+            qsTr("Contains the recorded levels, check history and all event clips. Each clip is verified before it is copied.") :
+            dialog.recorded ?
             qsTr("Contains the recorded levels, check history and archive references. Audio is not included.") :
             qsTr("Contains the preparation and its check history; no levels have been recorded. Missing information is listed in the report.")
     }
     Design.Card {
         Design.SettingRow {
+            visible: !dialog.eventsMode
             label: qsTr("Language")
             Design.ComboBox {
                 id: language
@@ -122,7 +169,13 @@ Design.Sheet {
                 Accessible.name: qsTr("Report language")
             }
         }
-        Design.Divider {}
+        Design.Divider { visible: !dialog.eventsMode }
+        Design.SettingRow {
+            label: qsTr("Event clips")
+            visible: dialog.eventsMode
+            value: qsTr("%n selected event clip(s)", "", dialog.selectedClipCount)
+        }
+        Design.Divider { visible: dialog.eventsMode }
         Design.SettingRow {
             label: qsTr("Save to")
             value: dialog.destinationPath || qsTr("No folder chosen")
@@ -132,19 +185,26 @@ Design.Sheet {
                 onClicked: folderPicker.open()
             }
         }
-        Design.Divider { visible: includeAudio.visible }
+        Design.Divider { visible: dialog.audioChoiceAvailable }
         Design.SettingRow {
-            visible: includeAudio.visible
+            visible: dialog.audioChoiceAvailable
             label: qsTr("Event audio")
-            value: qsTr("Include %1 selected clips").arg(dialog.selectedClips.length)
+            value: qsTr("Include all event audio (%n event clip(s))", "", dialog.eventClipCount)
             Design.Switch {
                 id: includeAudio
-                objectName: "includeSelectedEventAudio"
-                visible: dialog.recorded && !dialog.backend.remote && dialog.selectedClips.length > 0
-                enabled: !dialog.exporting && !dialog.exportResult
-                Accessible.name: qsTr("Include selected event clips")
+                objectName: "includeAllEventAudio"
+                enabled: !dialog.exporting && !dialog.exportResult && dialog.eventClipError.length === 0
+                Accessible.name: qsTr("Include all event audio")
             }
         }
+    }
+    Design.Label {
+        Layout.fillWidth: true
+        visible: dialog.audioChoiceAvailable && dialog.eventClipError.length > 0
+        text: dialog.eventClipError
+        color: Design.Theme.danger
+        wrapMode: Text.WordWrap
+        Accessible.role: Accessible.AlertMessage
     }
     Design.Label {
         Layout.fillWidth: true
@@ -159,7 +219,7 @@ Design.Sheet {
         Design.SettingRow {
             objectName: "measurementReportExporting"
             label: qsTr("Exporting…")
-            value: includeAudio.checked ? qsTr("Verifying and exporting selected clips…") :
+            value: dialog.carriesAudio ? qsTr("Verifying and exporting event clips…") :
                 qsTr("The report is written in the background.")
             Basic.BusyIndicator {
                 implicitWidth: 28
@@ -175,30 +235,34 @@ Design.Sheet {
             objectName: "measurementReportResult"
             Layout.fillWidth: true
             font.weight: Font.DemiBold
-            text: qsTr("Report exported")
+            text: dialog.eventsMode ? qsTr("Event audio exported") : qsTr("Report exported")
         }
         Design.Label {
             objectName: "measurementReportFileName"
             Layout.fillWidth: true
             wrapMode: Text.WrapAnywhere
-            text: dialog.pdfName
+            text: dialog.eventsMode ? dialog.folderName : dialog.pdfName
         }
         Design.Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             color: Design.Theme.secondary
-            text: !dialog.exportResult ? "" : dialog.backend.remote ? qsTr("The original report from the measurement computer was saved.") :
+            text: !dialog.exportResult ? "" : dialog.eventsMode ?
+                qsTr("%n event clip(s)", "", dialog.exportedClipCount) + " · " + dialog.destinationPath :
+                dialog.backend.remote ? qsTr("The original report from the measurement computer was saved.") :
                 (dialog.pageCount === 1 ? qsTr("1 page") : qsTr("%1 pages").arg(dialog.pageCount)) +
-                (dialog.eventAudioIncluded ? qsTr(" · event audio included") : "") + " · " + dialog.destinationPath
+                (dialog.eventAudioIncluded ? " · " + qsTr("%n event clip(s)", "", dialog.exportedClipCount) : "") +
+                " · " + dialog.destinationPath
         }
         Design.Disclosure {
             id: resultDetails
+            visible: !dialog.eventsMode
             text: qsTr("Details")
         }
         Design.Label {
             Layout.fillWidth: true
             Layout.bottomMargin: 4
-            visible: resultDetails.checked && !!dialog.exportResult
+            visible: resultDetails.checked && !!dialog.exportResult && !dialog.eventsMode
             wrapMode: Text.WrapAnywhere
             color: Design.Theme.secondary
             font.pixelSize: Design.Theme.fontSizeBody
@@ -211,7 +275,8 @@ Design.Sheet {
         id: openError
         Layout.fillWidth: true
         visible: false
-        text: qsTr("The PDF viewer could not be opened. Open %1 in the exported folder.").arg(dialog.pdfName)
+        text: dialog.eventsMode ? qsTr("The export folder could not be opened. Open %1 in the chosen directory.").arg(dialog.folderName) :
+            qsTr("The PDF viewer could not be opened. Open %1 in the exported folder.").arg(dialog.pdfName)
         wrapMode: Text.WordWrap
         color: Design.Theme.danger
     }
@@ -222,12 +287,12 @@ Design.Sheet {
             onClicked: dialog.close()
         },
         Design.Button {
-            objectName: "openPreparationPdf"
+            objectName: "openExportedResult"
             visible: !!dialog.exportResult
             highlighted: true
-            text: qsTr("Open PDF")
+            text: dialog.eventsMode ? qsTr("Open Folder") : qsTr("Open PDF")
             onClicked: {
-                if (!Qt.openUrlExternally(dialog.pdfUrl))
+                if (!Qt.openUrlExternally(dialog.openUrl))
                     openError.visible = true;
             }
         },
@@ -235,13 +300,16 @@ Design.Sheet {
             objectName: "exportMeasurementReport"
             visible: !dialog.exportResult
             highlighted: true
-            text: qsTr("Export")
-            enabled: !dialog.contextChanged && !dialog.exportResult && !dialog.exporting && dialog.destination.toString().length > 0
+            text: dialog.eventsMode ? qsTr("Export Event Audio") : qsTr("Export Report")
+            enabled: !dialog.contextChanged && !dialog.exportResult && !dialog.exporting &&
+                dialog.destination.toString().length > 0 && (!dialog.eventsMode || dialog.selectedClipCount > 0)
             onClicked: {
                 dialog.remoteError = "";
-                dialog.pendingRequestId = dialog.backend.exportReport(dialog.measurementId, dialog.destination,
-                    language.currentIndex === 0 ? "de" : "en", dialog.recorded,
-                    includeAudio.checked ? dialog.selectedClips : []);
+                dialog.pendingRequestId = dialog.eventsMode ?
+                    dialog.backend.exportEventAudio(dialog.measurementId, dialog.destination, dialog.selectedClips) :
+                    dialog.backend.exportReport(dialog.measurementId, dialog.destination,
+                        language.currentIndex === 0 ? "de" : "en", dialog.recorded,
+                        dialog.carriesAudio ? dialog.allClips : []);
             }
         }
     ]

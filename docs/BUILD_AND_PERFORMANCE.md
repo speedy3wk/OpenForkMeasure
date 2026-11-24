@@ -305,6 +305,12 @@ Archive reads, PDF rendering, hashing and clip copies run on a worker thread for
 every export; the UI thread only prepares the request and publishes the result.
 The published folder and subfolders are 0755 and files 0644 on POSIX.
 
+The same pipeline exports the clips selected in Events without a report: no
+snapshot and no PDF, but the same clip verification, staging, SHA-256 hashing,
+`manifest.json` (kind `measurement-event-audio-bundle`), unchanged-Measurement
+check, rename, permissions and Job journal entry
+(`measurement-event-audio-exported`). Its folder name carries the suffix `_events`.
+
 Report layout lives in the embedded HTML resources under
 `src/report/templates/`: document, point, check and field templates.
 CSS/markup stay there; data selection, localization and numeric semantics stay in
@@ -613,7 +619,8 @@ it uses the same embedded HTML field/point/check templates, PDF renderer, frozen
 JSON snapshot, staged SHA-256 bundle and journal rollback. DE/EN reports include recorded levels, quality,
 archive references and pre/post history, with missing checks marked as missing.
 The standard report does not copy original archive chunks or audio. Selected
-event clips can be exported with the recorded report: their metadata and audio are
+event clips can be exported with the recorded report (all clips of the Recording,
+at most 4096) or alone from Events (the selected clips): their metadata and audio are
 verified into a private staging directory, the manifest records hashes, and a
 publishing or journal failure is reported and rolled back where possible.
 Verification describes the copied evidence; it does not promise that original

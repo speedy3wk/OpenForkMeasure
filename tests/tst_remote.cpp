@@ -1509,6 +1509,13 @@ void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
     QTRY_COMPARE(reports.size(), 1);
     QCOMPARE(reports.first().at(0).toString(), reportId);
     QVERIFY(!reports.first().at(1).toMap().value("error").toString().isEmpty());
+    reports.clear();
+    const auto eventExportId = proxy.exportEventAudio("measurement", QUrl::fromLocalFile(directory.path()),
+        {QVariantMap{{"measurementPointId", "point"}, {"clipId", "clip"}}});
+    QTRY_COMPARE(reports.size(), 1);
+    QCOMPARE(reports.first().at(0).toString(), eventExportId);
+    QVERIFY(reports.first().at(1).toMap().value("error").toString().contains("measurement host"));
+    QVERIFY(proxy.exportableEventClips("measurement").value("clips").toList().isEmpty());
 
     proxy.clearError();
     const auto profile = workspace.profiles().first().toMap();

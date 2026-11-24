@@ -89,7 +89,13 @@ Covered behavior:
   file layout and POSIX modes 0755/0644 (also for the copied event-audio
   folders in `tst_measurementui`), the asynchronous export with its finished
   signal and journal entry, rejection of a second export while one runs, and a
-  Measurement changing during the export. `tests/exportedreport.h` locates the
+  Measurement changing during the export. `tst_measurementui` covers the
+  event-audio export without a report (selection validation, manifest kind and
+  hashes, no PDF/snapshot, names, modes, journal entry, rejection of a
+  concurrent export, a changed Measurement, journal rollback), the list of
+  exportable clips with its 4096 limit, the report with all clips and both
+  entries of the export sheet; `tst_remote` checks that a remote host refuses
+  the event-audio export `tests/exportedreport.h` locates the
   exported files; `tst_remote` checks that the downloaded folder and files keep
   the host's names and that unsafe names from a host are rejected
 

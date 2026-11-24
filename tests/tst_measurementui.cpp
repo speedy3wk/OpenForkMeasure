@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <QSet>
 
@@ -340,6 +341,112 @@ signals:
     void clippingEventsFinished(const QString &id, const QVariantMap &result);
     void operatorAnnotationsChanged(const QString &measurementId);
 };
+
+namespace {
+
+struct RecordedEventFixture
+{
+    QString measurementId;
+    QString measurementPointId;
+    QString clipId;
+};
+
+// Records a short loud tone with event audio enabled and imports it, which leaves one frozen event clip.
+void recordEventFixture(workspace::Workspace &workspace, const QString &directory, RecordedEventFixture &fixture)
+{
+    QVERIFY(workspace.initialize());
+    const QVariantList rules{QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"},
+                                        {"comparison", "less-or-equal"}, {"limitDb", 90.0}}};
+    QVERIFY(workspace.createJob("Stage", "custom", rules, "Event threshold"));
+    const auto job = workspace.jobs().first().toMap().value("id").toString();
+    const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    QVERIFY(workspace.addPoint(job, "FOH", sourceId,
+        {{"microphone", "Mic"}, {"interface", "Interface"}, {"calibrator", "Calibrator"},
+         {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChanel", 0}}}}));
+    QVERIFY(workspace.prepareMeasurement(job, "Show", "Operator"));
+    workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+        binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 2}, {"sampleRate", 8000}};
+        return true;
+    });
+    const auto preparation = workspace.measurements().first().toMap();
+    fixture.measurementId = preparation.value("id").toString();
+    fixture.measurementPointId = preparation.value("points").toList().first().toMap().value("id").toString();
+    const auto request = workspace.prepareRecording(fixture.measurementId, true, true, 1024 * 1024);
+    QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
+    worker::Recording recording(QDir(directory).filePath("worker/recordings"));
+    InputDevice *endpoint = nullptr;
+    QVERIFY2(recording.start(QJsonObject::fromVariantMap(request),
+        [&](const QString &, InputDevice *input, const audio::Format &format) -> audio::Stream * {
+            if (!input->open(QIODevice::WriteOnly))
+                return nullptr;
+            endpoint = input;
+            auto *stream = new audio::Stream(format);
+            QObject::connect(stream, &audio::Stream::closeMe, stream, &QObject::deleteLater);
+            return stream;
+        }, [](const QString &, int) { return QJsonObject{{"device", 3.0}}; }), qPrintable(recording.lastError()));
+    QVERIFY(endpoint);
+    const auto began = QDateTime::currentMSecsSinceEpoch();
+    std::vector<float> samples(2000);
+    for (quint64 block = 0; block < 8; ++block) {
+        for (std::size_t i = 0; i < 1000; ++i)
+            samples[2 * i] = float(0.5 * std::sin(2 * std::acos(-1.0) * (block * 1000 + i) / 8));
+        audio::InputTiming timing;
+        timing.flags = audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |
+                       audio::InputTiming::UtcTimeValid;
+        timing.devicePosition = block * 1000;
+        timing.monotonicStartNs = 1000000000 + qint64(block * 1000 * 1000000000ULL / 8000);
+        timing.utcStartMs = began + qint64(block * 1000 * 1000ULL / 8000);
+        QCOMPARE(endpoint->writePacket(reinterpret_cast<const char *>(samples.data()),
+                 qint64(samples.size() * sizeof(float)), timing), qint64(samples.size() * sizeof(float)));
+    }
+    QTest::qWait(30);
+    QVERIFY2(recording.stop(), qPrintable(recording.lastError()));
+    QVERIFY2(workspace.importRecordedMeasurement(fixture.measurementId, recording.status().value("directory").toString()),
+             qPrintable(workspace.lastError()));
+    const auto clips = workspace.exportableEventClips(fixture.measurementId).value("clips").toList();
+    QCOMPARE(clips.size(), 1);
+    fixture.clipId = clips.first().toMap().value("clipId").toString();
+}
+
+// Runs `action` on a second connection to the workspace database.
+void withWorkspaceDatabase(const QString &path, const std::function<void(QSqlDatabase &)> &action)
+{
+    const auto name = "export-fixture-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    {
+        auto connection = QSqlDatabase::addDatabase("QSQLITE", name);
+        connection.setDatabaseName(path);
+        QVERIFY(connection.open());
+        action(connection);
+        connection.close();
+    }
+    QSqlDatabase::removeDatabase(name);
+}
+
+QJsonObject readJsonFile(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
+}
+
+QStringList eventAudioFolders(const QString &parent)
+{
+    return QDir(parent).entryList({"*_events", "*_events-*"}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+}
+
+void verifyManifestFiles(const QString &folder, const QJsonArray &files)
+{
+    for (const auto &entry : files) {
+        const auto file = entry.toObject();
+        QFile content(QDir(folder).filePath(file.value("path").toString()));
+        QVERIFY(content.open(QIODevice::ReadOnly));
+        const auto bytes = content.readAll();
+        QCOMPARE(QString::number(bytes.size()), file.value("bytes").toString());
+        QCOMPARE(QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()),
+                 file.value("sha256").toString());
+    }
+}
+
+} // namespace
 
 class MeasurementUiTest : public QObject
 {
@@ -934,17 +1041,67 @@ private slots:
             auto *reportDialog = root->findChild<QObject *>("eventAudioReportDialog");
             QVERIFY(reportDialog);
             QTRY_VERIFY(reportDialog->property("visible").toBool());
-            auto *include = reportDialog->findChild<QObject *>("includeSelectedEventAudio");
+            QCOMPARE(reportDialog->property("mode").toString(), QString("events"));
+            QCOMPARE(reportDialog->property("title").toString(), QString("Export Event Audio"));
+            QVERIFY(!reportDialog->findChild<QObject *>("measurementReportLanguage")->property("visible").toBool());
+            QVERIFY(!reportDialog->findChild<QObject *>("includeAllEventAudio")->property("visible").toBool());
             auto *exportButton = reportDialog->findChild<QObject *>("exportMeasurementReport");
-            QVERIFY(include && include->property("checked").toBool() && exportButton);
+            QVERIFY(exportButton);
+            QCOMPARE(exportButton->property("text").toString(), QString("Export Event Audio"));
+            QVERIFY(!exportButton->property("enabled").toBool());
             QVERIFY(reportDialog->setProperty("destination", QUrl::fromLocalFile(directory.path())));
             QVERIFY(exportButton->property("enabled").toBool());
             QVERIFY(QMetaObject::invokeMethod(exportButton, "clicked"));
             QVERIFY(!reportDialog->property("pendingRequestId").toString().isEmpty());
             QVERIFY(reportDialog->property("exporting").toBool());
-            QTRY_VERIFY_WITH_TIMEOUT(reportDialog->property("exportResult").toMap()
-                .value("eventAudioIncluded").toBool(), 10000);
+            QTRY_VERIFY_WITH_TIMEOUT(!reportDialog->property("exportResult").toMap().isEmpty(), 10000);
             QVERIFY(reportDialog->property("pendingRequestId").toString().isEmpty());
+            const auto eventsResult = reportDialog->property("exportResult").toMap();
+            QCOMPARE(eventsResult.value("kind").toString(), QString("event-audio"));
+            QCOMPARE(eventsResult.value("clipCount").toInt(), 1);
+            QVERIFY(!eventsResult.contains("pdf"));
+            QCOMPARE(reportDialog->findChild<QObject *>("measurementReportResult")->property("text").toString(),
+                     QString("Event audio exported"));
+            QCOMPARE(reportDialog->findChild<QObject *>("measurementReportFileName")->property("text").toString(),
+                     QFileInfo(eventsResult.value("directory").toUrl().toLocalFile()).fileName());
+            QVERIFY(QFileInfo::exists(QDir(eventsResult.value("directory").toUrl().toLocalFile())
+                                          .filePath("manifest.json")));
+            QVERIFY(QMetaObject::invokeMethod(reportDialog, "close"));
+            QTRY_VERIFY(!reportDialog->property("visible").toBool());
+
+            // The Summary entry exports the report and can add every event clip of the recording.
+            QVERIFY(root->setProperty("page", "preparation"));
+            auto *prepareReport = find("prepareReport");
+            QVERIFY(prepareReport);
+            QVERIFY(QMetaObject::invokeMethod(prepareReport, "clicked"));
+            QObject *summaryDialog = nullptr;
+            QTRY_VERIFY([&]() {
+                for (auto *candidate : root->findChildren<QObject *>("measurementReportDialog")) {
+                    if (candidate->property("visible").toBool())
+                        summaryDialog = candidate;
+                }
+                return summaryDialog != nullptr;
+            }());
+            QCOMPARE(summaryDialog->property("mode").toString(), QString("report"));
+            QCOMPARE(summaryDialog->property("eventClipCount").toInt(), 1);
+            QVERIFY(summaryDialog->property("eventClipError").toString().isEmpty());
+            auto *includeAll = summaryDialog->findChild<QObject *>("includeAllEventAudio");
+            auto *summaryExport = summaryDialog->findChild<QObject *>("exportMeasurementReport");
+            QVERIFY(includeAll && summaryExport);
+            QVERIFY(includeAll->property("visible").toBool());
+            QVERIFY(!includeAll->property("checked").toBool());
+            QVERIFY(summaryDialog->findChild<QObject *>("measurementReportLanguage")->property("visible").toBool());
+            QCOMPARE(summaryExport->property("text").toString(), QString("Export Report"));
+            QVERIFY(includeAll->setProperty("checked", true));
+            QVERIFY(summaryDialog->setProperty("destination", QUrl::fromLocalFile(directory.path())));
+            QVERIFY(QMetaObject::invokeMethod(summaryExport, "clicked"));
+            QTRY_VERIFY_WITH_TIMEOUT(!summaryDialog->property("exportResult").toMap().isEmpty(), 20000);
+            const auto summaryResult = summaryDialog->property("exportResult").toMap();
+            QCOMPARE(summaryResult.value("kind").toString(), QString("report"));
+            QVERIFY(summaryResult.value("eventAudioIncluded").toBool());
+            QCOMPARE(summaryResult.value("clipCount").toInt(), 1);
+            QVERIFY(QMetaObject::invokeMethod(summaryDialog, "close"));
+            QTRY_VERIFY(!summaryDialog->property("visible").toBool());
             QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
             inspections.clear();
         }
@@ -1113,6 +1270,203 @@ private slots:
         QVERIFY2(workspace.deleteMeasurement(measurementId), qPrintable(workspace.lastError()));
         QVERIFY(!QFileInfo::exists(clips.first().metadataPath));
         QVERIFY(!QFileInfo::exists(clips.first().audioPath));
+    }
+
+    void eventAudioExportContainsOnlyTheSelectedClips()
+    {
+        QTemporaryDir directory;
+        const auto databasePath = directory.filePath("workspace.sqlite");
+        workspace::Workspace workspace(databasePath);
+        RecordedEventFixture fixture;
+        recordEventFixture(workspace, directory.path(), fixture);
+        if (QTest::currentTestFailed())
+            return;
+        const auto target = QDir(directory.path()).filePath("out");
+        QVERIFY(QDir().mkpath(target));
+        const auto targetUrl = QUrl::fromLocalFile(target);
+        const QVariantMap clip{{"measurementPointId", fixture.measurementPointId}, {"clipId", fixture.clipId}};
+        const auto otherId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QVariantList tooMany;
+        for (int index = 0; index < 4097; ++index)
+            tooMany.append(clip);
+        const QList<QVariantList> invalid{
+            {}, {clip, clip}, {QVariantMap{{"measurementPointId", fixture.measurementPointId}, {"clipId", otherId}}},
+            {QVariantMap{{"measurementPointId", otherId}, {"clipId", fixture.clipId}}},
+            {QVariantMap{{"measurementPointId", fixture.measurementPointId}, {"clipId", "not-an-id"}}}, tooMany};
+        for (const auto &selection : invalid) {
+            QVERIFY(workspace.exportEventAudioAsync(fixture.measurementId, targetUrl, selection).isEmpty());
+            QVERIFY(!workspace.lastError().isEmpty());
+        }
+        QVERIFY(workspace.lastError().contains("1-4096"));
+        QVERIFY(workspace.exportEventAudioAsync(otherId, targetUrl, {clip}).isEmpty());
+        QVERIFY(workspace.exportEventAudioAsync(fixture.measurementId, QUrl::fromLocalFile(target + "/missing"), {clip})
+                    .isEmpty());
+        QVERIFY(QDir(target).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).isEmpty());
+
+        QSignalSpy finished(&workspace, &workspace::Workspace::reportExportFinished);
+        const auto requestId = workspace.exportEventAudioAsync(fixture.measurementId, targetUrl, {clip});
+        QVERIFY2(!requestId.isEmpty(), qPrintable(workspace.lastError()));
+        QVERIFY(workspace.exportEventAudioAsync(fixture.measurementId, targetUrl, {clip}).isEmpty());
+        QVERIFY(workspace.lastError().contains("already running"));
+        QVERIFY(workspace.exportReportAsync(fixture.measurementId, targetUrl, "en", true).isEmpty());
+        QVERIFY(workspace.lastError().contains("already running"));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
+        QCOMPARE(finished.first().at(0).toString(), requestId);
+        const auto result = finished.takeFirst().at(1).toMap();
+        QVERIFY2(result.value("error").toString().isEmpty(), qPrintable(result.value("error").toString()));
+        QCOMPARE(result.value("kind").toString(), QString("event-audio"));
+        QCOMPARE(result.value("clipCount").toInt(), 1);
+        for (const auto *key : {"reportId", "pdf", "snapshot", "snapshotSha256", "pages"})
+            QVERIFY(!result.contains(key));
+        const auto folder = result.value("directory").toUrl().toLocalFile();
+        QVERIFY(QFileInfo(folder).fileName().endsWith("Z_events"));
+        QVERIFY(QFileInfo(folder).fileName().startsWith("Stage_Show_"));
+        QCOMPARE(QDir(folder).entryList(QDir::Files | QDir::Hidden, QDir::Name), QStringList({"manifest.json"}));
+        QCOMPARE(QDir(folder).entryList(QDir::Dirs | QDir::NoDotAndDotDot), QStringList({"event-audio"}));
+        const auto manifest = readJsonFile(QDir(folder).filePath("manifest.json"));
+        QCOMPARE(manifest.value("kind").toString(), QString("measurement-event-audio-bundle"));
+        QCOMPARE(manifest.value("measurementId").toString(), fixture.measurementId);
+        QVERIFY(!manifest.value("createdUtc").toString().isEmpty());
+        QVERIFY(!manifest.value("signed").toBool());
+        for (const auto *key : {"reportId", "snapshotSha256", "pdfPages"})
+            QVERIFY(!manifest.contains(key));
+        const auto prefix = "event-audio/" + fixture.measurementPointId + "/event-" + fixture.clipId;
+        QStringList listed;
+        for (const auto &file : manifest.value("files").toArray())
+            listed.append(file.toObject().value("path").toString());
+        QCOMPARE(listed, QStringList({prefix + ".ofmea", prefix + ".wav"}));
+        verifyManifestFiles(folder, manifest.value("files").toArray());
+        const auto exported = manifest.value("eventClips").toArray();
+        QCOMPARE(exported.size(), 1);
+        QCOMPARE(exported.first().toObject().value("clipId").toString(), fixture.clipId);
+        QCOMPARE(exported.first().toObject().value("integrity").toString(), QString("verified-copy"));
+#ifndef Q_OS_WIN
+        QCOMPARE(exportedreport::firstUnexpectedMode(folder), QString());
+#endif
+        withWorkspaceDatabase(databasePath, [&](QSqlDatabase &database) {
+            QSqlQuery query(database);
+            QVERIFY(query.exec("SELECT payload FROM events WHERE kind='measurement-event-audio-exported'"));
+            QVERIFY(query.next());
+            const auto payload = QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object();
+            QCOMPARE(payload.value("measurementId").toString(), fixture.measurementId);
+            QCOMPARE(payload.value("manifest").toObject(), manifest);
+            QVERIFY(!query.next());
+        });
+        QVERIFY(QDir(target).entryList({".ofm-report-*"}, QDir::Dirs | QDir::Hidden).isEmpty());
+
+        // A second export takes the next free name and never overwrites the first; a report can follow.
+        QVERIFY(!workspace.exportEventAudioAsync(fixture.measurementId, targetUrl, {clip}).isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
+        const auto second = finished.takeFirst().at(1).toMap().value("directory").toUrl().toLocalFile();
+        QVERIFY(second != folder);
+        QCOMPARE(eventAudioFolders(target).size(), 2);
+        QVERIFY(exportedreport::folders(target).isEmpty());
+        QVERIFY(!workspace.exportReportAsync(fixture.measurementId, targetUrl, "en", true, {clip}).isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
+        const auto report = finished.takeFirst().at(1).toMap();
+        QVERIFY2(report.value("error").toString().isEmpty(), qPrintable(report.value("error").toString()));
+        QCOMPARE(report.value("kind").toString(), QString("report"));
+        QVERIFY(report.value("eventAudioIncluded").toBool());
+        QCOMPARE(report.value("clipCount").toInt(), 1);
+        const auto reportFolder = report.value("directory").toUrl().toLocalFile();
+        const auto reportManifest = readJsonFile(QDir(reportFolder).filePath("manifest.json"));
+        QCOMPARE(reportManifest.value("files").toArray().size(), 4);
+        verifyManifestFiles(reportFolder, reportManifest.value("files").toArray());
+        bool journaled = false;
+        for (const auto &entry : readJsonFile(exportedreport::snapshotPath(reportFolder)).value("journal").toArray())
+            journaled = journaled || entry.toObject().value("kind").toString() == "measurement-event-audio-exported";
+        QVERIFY(journaled);
+    }
+
+    void eventAudioExportFailsWhenTheMeasurementChangesOrTheJournalFails()
+    {
+        QTemporaryDir directory;
+        const auto databasePath = directory.filePath("workspace.sqlite");
+        workspace::Workspace workspace(databasePath);
+        RecordedEventFixture fixture;
+        recordEventFixture(workspace, directory.path(), fixture);
+        if (QTest::currentTestFailed())
+            return;
+        const auto target = QDir(directory.path()).filePath("out");
+        QVERIFY(QDir().mkpath(target));
+        const QVariantList selection{QVariantMap{{"measurementPointId", fixture.measurementPointId},
+                                                 {"clipId", fixture.clipId}}};
+        QSignalSpy finished(&workspace, &workspace::Workspace::reportExportFinished);
+        QVERIFY(!workspace.exportEventAudioAsync(fixture.measurementId, QUrl::fromLocalFile(target), selection).isEmpty());
+        QVERIFY(workspace.renameMeasurement(fixture.measurementId, "Renamed during export"));
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
+        QVERIFY(finished.takeFirst().at(1).toMap().value("error").toString().contains("changed during the event-audio export"));
+        withWorkspaceDatabase(databasePath, [&](QSqlDatabase &database) {
+            QSqlQuery query(database);
+            QVERIFY(query.exec("CREATE TRIGGER prevent_event_audio_export BEFORE INSERT ON events "
+                               "WHEN NEW.kind='measurement-event-audio-exported' "
+                               "BEGIN SELECT RAISE(ABORT,'test event audio rollback'); END"));
+            QVERIFY(!workspace.exportEventAudioAsync(fixture.measurementId, QUrl::fromLocalFile(target), selection)
+                         .isEmpty());
+            QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
+            QVERIFY(finished.takeFirst().at(1).toMap().value("error").toString().contains("rolled back"));
+            QVERIFY(query.exec("DROP TRIGGER prevent_event_audio_export"));
+        });
+        QVERIFY(QDir(target).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).isEmpty());
+    }
+
+    void exportableEventClipsListAllClipsUpToTheLimit()
+    {
+        QTemporaryDir directory;
+        const auto databasePath = directory.filePath("workspace.sqlite");
+        workspace::Workspace workspace(databasePath);
+        RecordedEventFixture fixture;
+        recordEventFixture(workspace, directory.path(), fixture);
+        if (QTest::currentTestFailed())
+            return;
+        const auto all = workspace.exportableEventClips(fixture.measurementId);
+        QVERIFY(all.value("error").toString().isEmpty());
+        QCOMPARE(all.value("count").toInt(), 1);
+        QCOMPARE(all.value("clips").toList().first().toMap(),
+                 (QVariantMap{{"measurementPointId", fixture.measurementPointId}, {"clipId", fixture.clipId}}));
+        const auto unknown = workspace.exportableEventClips(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QCOMPARE(unknown.value("count").toInt(), 0);
+        QVERIFY(unknown.value("error").toString().isEmpty());
+        // Pad the frozen inventory to the limit, then one clip beyond it.
+        for (const int extra : {4095, 1}) {
+            withWorkspaceDatabase(databasePath, [&](QSqlDatabase &database) {
+                QSqlQuery query(database);
+                QVERIFY(query.exec("SELECT sequence,payload FROM events WHERE kind='measurement-recording-imported'"));
+                QVERIFY(query.next());
+                const auto sequence = query.value(0).toLongLong();
+                auto payload = QJsonDocument::fromJson(query.value(1).toString().toUtf8()).object();
+                auto points = payload.value("points").toArray();
+                auto point = points.first().toObject();
+                auto eventAudio = point.value("eventAudio").toObject();
+                auto clips = eventAudio.value("clips").toArray();
+                const auto template_ = clips.first().toObject();
+                for (int index = 0; index < extra; ++index) {
+                    auto padded = template_;
+                    padded["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
+                    clips.append(padded);
+                }
+                eventAudio["clips"] = clips;
+                point["eventAudio"] = eventAudio;
+                points[0] = point;
+                payload["points"] = points;
+                query.finish();
+                query.prepare("UPDATE events SET payload=? WHERE sequence=?");
+                query.addBindValue(QString::fromUtf8(QJsonDocument(payload).toJson(QJsonDocument::Compact)));
+                query.addBindValue(sequence);
+                QVERIFY(query.exec());
+            });
+            QVERIFY(workspace.reload());
+            const auto padded = workspace.exportableEventClips(fixture.measurementId);
+            if (extra == 4095) {
+                QVERIFY2(padded.value("error").toString().isEmpty(), qPrintable(padded.value("error").toString()));
+                QCOMPARE(padded.value("count").toInt(), 4096);
+                QCOMPARE(padded.value("clips").toList().size(), 4096);
+            } else {
+                QCOMPARE(padded.value("count").toInt(), 4097);
+                QVERIFY(padded.value("clips").toList().isEmpty());
+                QVERIFY(padded.value("error").toString().contains("4096"));
+            }
+        }
     }
 
     void eventReviewRejectsStalePointResponses()
@@ -4063,6 +4417,7 @@ private slots:
         QVERIFY(!find("exportMeasurementReport")->property("enabled").toBool());
         QVERIFY(find("measurementReportDialog")->setProperty("destination", QUrl::fromLocalFile(directory.path())));
         QVERIFY(find("measurementReportLanguage")->setProperty("currentIndex", 1));
+        QVERIFY(!find("includeAllEventAudio")->property("visible").toBool());
         QVERIFY(!find("confirmMeasurementReport"));
         QTRY_VERIFY(find("exportMeasurementReport")->property("enabled").toBool());
         QTRY_COMPARE(find("measurementReportDialog")->property("opacity").toDouble(), 1.0);

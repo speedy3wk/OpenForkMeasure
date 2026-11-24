@@ -79,13 +79,15 @@ bool isSafeFileName(const QString &name)
     return !name.isEmpty() && name.toUtf8().size() <= 255 && sanitizeFileName(name, QString(), 255) == name;
 }
 
-QString reportBaseName(const QString &jobName, const QString &measurementName, const QString &createdUtc)
+QString reportBaseName(const QString &jobName, const QString &measurementName, const QString &createdUtc,
+                       const QString &suffix)
 {
     const auto created = QDateTime::fromString(createdUtc, Qt::ISODateWithMs).toUTC();
     const auto stamp = created.isValid() ? created.toString(QStringLiteral("yyyyMMdd-HHmm")) + QLatin1Char('Z')
                                          : QStringLiteral("undated");
     return sanitizeFileName(jobName, QStringLiteral("report")) + QLatin1Char('_') +
-           sanitizeFileName(measurementName, QStringLiteral("measurement")) + QLatin1Char('_') + stamp;
+           sanitizeFileName(measurementName, QStringLiteral("measurement")) + QLatin1Char('_') + stamp +
+           (suffix.isEmpty() ? QString() : QLatin1Char('_') + sanitizeFileName(suffix, QString()));
 }
 
 QString claimUniqueDirectory(const QString &parent, const QString &base,

@@ -15,8 +15,9 @@ QString sanitizeFileName(const QString &name, const QString &fallback, int maxBy
 // True when `name` is already a single safe file name component.
 bool isSafeFileName(const QString &name);
 
-// "<job>_<measurement>_<yyyyMMdd-HHmm>Z" from the report's ISO creation time in UTC.
-QString reportBaseName(const QString &jobName, const QString &measurementName, const QString &createdUtc);
+// "<job>_<measurement>_<yyyyMMdd-HHmm>Z[_<suffix>]" from the export's ISO creation time in UTC.
+QString reportBaseName(const QString &jobName, const QString &measurementName, const QString &createdUtc,
+                       const QString &suffix = {});
 
 // Tries `base`, then `base-2`, `base-3` ... below `parent` until `claim` takes the
 // path. `claim` must fail without side effects when the path exists. Returns the

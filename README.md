@@ -85,7 +85,7 @@ monitoring against legal limits, event review and verifiable reports.
   as Analysis, profile values first, a standard layout per profile, separate
   windows per measurement
 - **Events**: opt-in clips around limit exceedances, operator notes, verified
-  local playback on a confirmed headphone output and selected-clip export
+  local playback on a confirmed headphone output and event-audio export
 - **Reports**: PDF (English/German) with JSON evidence and SHA-256 manifest
 
 </td>

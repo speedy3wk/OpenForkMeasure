@@ -908,7 +908,7 @@ Design.Pane {
                         text: qsTr("Export Report…")
                         highlighted: true
                         visible: !!dashboard.measurement && dashboard.measurement.state === "recorded"
-                        onClicked: report.openFor(dashboard.measurement.id, true)
+                        onClicked: report.openReport(dashboard.measurement.id, true)
                     }
                 }
             }

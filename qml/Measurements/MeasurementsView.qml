@@ -1216,8 +1216,8 @@ Design.Pane {
                                                             remoteReportLoader.active = true;
                                                             const report = remoteReportLoader.item as MeasurementReport;
                                                             report.backend.remoteHost = remoteCard.host;
-                                                            report.openFor(remoteCard.measurement.id,
-                                                                remoteCard.measurement.state === "recorded", []);
+                                                            report.openReport(remoteCard.measurement.id,
+                                                                remoteCard.measurement.state === "recorded");
                                                         }
                                                     }
                                                     Design.Button {
@@ -1379,15 +1379,15 @@ Design.Pane {
                     measurementPointId: measurementsView.selectedPointId
                     active: measurementsView.page === "live" || measurementsView.page === "events" || measurementsView.page === "history"
                     onPointChosen: function(id) { measurementsView.selectedPointId = id; }
-                    onReportRequested: function(clips) {
+                    onEventAudioExportRequested: function(clips) {
                         if (measurementsView.selectedMeasurement && !measurementsView.remoteContext)
-                            eventReport.openFor(measurementsView.selectedMeasurement.id, true, clips);
+                            eventExport.openEvents(measurementsView.selectedMeasurement.id, clips);
                     }
                 }
             }
         }
     }
-    MeasurementReport { id: eventReport; objectName: "eventAudioReportDialog"; backend: workspaceProxy }
+    MeasurementReport { id: eventExport; objectName: "eventAudioReportDialog"; backend: workspaceProxy }
     // Local recordings remain observed even while this window displays a remote host.
     WorkspaceProxy {
         id: localProxy

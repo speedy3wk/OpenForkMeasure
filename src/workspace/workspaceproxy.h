@@ -270,6 +270,12 @@ public:
     // audio on a local workspace; a remote host rejects them.
     Q_INVOKABLE QString exportReport(const QString &measurementId, const QUrl &directory,
                                      const QString &language, bool recorded, const QVariantList &clips = {});
+    // Local only, like the audio itself: exports the selected verified event clips without a report and
+    // replies through reportExportFinished. A remote host is refused.
+    Q_INVOKABLE QString exportEventAudio(const QString &measurementId, const QUrl &directory,
+                                         const QVariantList &clips);
+    // The clips an event-audio export can select ({clips, count, error}); always empty on a remote host.
+    Q_INVOKABLE QVariantMap exportableEventClips(const QString &measurementId);
     Q_INVOKABLE QString inputChannelName(const QVariantMap &sourceSnapshot) const;
 
     // Worker commands. A remote host runs them on its own worker.
@@ -371,6 +377,7 @@ private:
                        const QString &error, const QVariantMap &result);
     bool hasLocalBackend(LocalBackend backend) const;
     QString nextRequestId();
+    QString registerExport(const QString &backendRequestId, const QString &error);
 
     Workspace *m_workspace = nullptr;
     QPointer<worker::WorkerClient> m_worker;

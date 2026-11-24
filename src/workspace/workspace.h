@@ -27,6 +27,9 @@ namespace workspace {
 
 struct ReportExportJob;
 
+// A report bundle, or a bundle of verified event clips only; both use one export pipeline.
+enum class ExportKind { Report, EventAudio };
+
 class Workspace : public QObject
 {
     Q_OBJECT
@@ -121,6 +124,14 @@ public:
     // Returns an empty request ID after setting lastError when the export cannot start.
     Q_INVOKABLE QString exportReportAsync(const QString &measurementId, const QUrl &directory,
                                           const QString &language, bool recorded, const QVariantList &clips = {});
+    // Exports only the selected verified event clips of a recorded measurement (no report), through the
+    // same pipeline and the same reportExportFinished reply. `clips` hold 1-4096 measurementPointId/clipId
+    // entries.
+    Q_INVOKABLE QString exportEventAudioAsync(const QString &measurementId, const QUrl &directory,
+                                              const QVariantList &clips);
+    // The clips of a recorded measurement that an export can select: {clips: [{measurementPointId, clipId}],
+    // count, error}. More than 4096 clips yield an empty list and an error.
+    Q_INVOKABLE QVariantMap exportableEventClips(const QString &measurementId);
     // Blocking variants of the same pipeline for the remote host; an empty map means failure.
     QVariantMap exportMeasurementReport(const QString &measurementId, const QUrl &directory,
                                         const QString &language);
@@ -233,8 +244,9 @@ signals:
     void clippingEventsFinished(const QString &requestId, const QVariantMap &result);
     void recordingImportsChanged();
     void recordingImportFinished(const QString &measurementId, bool ok, const QString &error);
-    // One reply per exportReportAsync: reportId, directory, pdf, snapshot, snapshotSha256, pages and
-    // eventAudioIncluded, or a non-empty error.
+    // One reply per exportReportAsync or exportEventAudioAsync: `kind` ("report" or "event-audio"),
+    // `directory` and `clipCount`; a report adds reportId, pdf, snapshot, snapshotSha256, pages and
+    // eventAudioIncluded. A failure carries a non-empty error.
     void reportExportFinished(const QString &requestId, const QVariantMap &result);
     void operatorAnnotationsChanged(const QString &measurementId);
 
@@ -256,13 +268,18 @@ private:
     bool insertPreparation(const QString &jobId, const QString &name, const QString &operatorName,
                            const QString &id);
     bool loadMeasurements(QVariantList &measurements, const QString &measurementId = {});
+    bool readExportSource(const QString &measurementId, bool recorded, QVariantMap &measurement, QString &jobName);
     bool measurementReportBase(const QString &measurementId, const QString &language, bool recorded,
                                QJsonObject &snapshot, QVariantMap &measurement);
+    QString startExport(const std::shared_ptr<ReportExportJob> &job);
     QVariantMap exportReportBlocking(const QString &measurementId, const QUrl &directory,
                                      const QString &language, bool recorded);
-    std::shared_ptr<ReportExportJob> prepareReportExport(const QString &measurementId, const QUrl &directory,
-                                                         const QString &language, bool recorded,
-                                                         const QVariantList &clips);
+    std::shared_ptr<ReportExportJob> prepareReportExport(ExportKind kind, const QString &measurementId,
+                                                         const QUrl &directory, const QString &language,
+                                                         bool recorded, const QVariantList &clips);
+    bool prepareExportSource(ReportExportJob &job);
+    bool appendExportableClips(const QString &measurementId, const QVariantMap &point, QVariantList &clips);
+    bool journalExport(const ReportExportJob &job);
     bool prepareReportEventAudio(const QString &measurementId, const QVariantList &clips, ReportExportJob &job);
     QVariantMap publishReport(ReportExportJob &job, const QString &stagingError);
     bool reportSourceUnchanged(const ReportExportJob &job);

@@ -332,26 +332,33 @@ bool reportTimelines(const QString &measurementId, const QJsonObject &measuremen
 
 } // namespace
 
+bool Workspace::readExportSource(const QString &measurementId, bool recorded, QVariantMap &measurement,
+                                 QString &jobName)
+{
+    QVariantList measurements;
+    if (!loadMeasurements(measurements, measurementId))
+        return false;
+    if (measurements.size() != 1)
+        return fail(tr("Select an existing individual measurement preparation."));
+    measurement = measurements.first().toMap();
+    if (!reportMeasurementMatchesState(QJsonObject::fromVariantMap(measurement), recorded))
+        return fail(tr("The selected export does not match this measurement's verified evidence state."));
+    QString error;
+    return readReportJobName(m_database, measurement.value("jobId").toString(), jobName, error) || fail(error);
+}
+
 bool Workspace::measurementReportBase(const QString &measurementId, const QString &language, bool recorded,
                                       QJsonObject &snapshot, QVariantMap &measurement)
 {
     return transact([&]() {
-        QVariantList measurements;
-        if (!loadMeasurements(measurements, measurementId))
+        QString jobName, error;
+        if (!readExportSource(measurementId, recorded, measurement, jobName))
             return false;
-        if (measurements.size() != 1)
-            return fail(tr("Select an existing individual measurement preparation."));
-        measurement = measurements.first().toMap();
         const auto frozen = QJsonObject::fromVariantMap(measurement);
-        if (!reportMeasurementMatchesState(frozen, recorded))
-            return fail(tr("The selected report does not match this measurement's verified evidence state."));
         if (!reportFieldChecksSupported(frozen, recorded))
             return fail(tr("A field-check record is not supported by this measurement report."));
-        const auto jobId = frozen.value("jobId").toString();
-        QString jobName, error;
         QJsonArray journal;
-        if (!readReportJobName(m_database, jobId, jobName, error) ||
-            !readReportJournal(m_database, jobId, measurementId, journal, error))
+        if (!readReportJournal(m_database, frozen.value("jobId").toString(), measurementId, journal, error))
             return fail(error);
         snapshot = reportSnapshotBase(frozen, language, recorded, jobName, journal);
         return true;
@@ -361,11 +368,15 @@ bool Workspace::measurementReportBase(const QString &measurementId, const QStrin
 // Everything the worker phase needs, copied out of the workspace so that phase never touches it.
 struct ReportExportJob
 {
+    ExportKind kind = ExportKind::Report;
     QString measurementId;
+    QString jobId;
     QString language;
     QString targetPath;
     QString baseName;
+    QString createdUtc;
     bool recorded = false;
+    // Only a report has a snapshot.
     QJsonObject snapshot;
     QVariantMap measurement;
     QMap<QString, QSet<QString>> clipSelection;
@@ -380,6 +391,7 @@ struct ReportExportJob
 
     QString snapshotName() const { return baseName + QStringLiteral(".json"); }
     QString pdfName() const { return baseName + QStringLiteral(".pdf"); }
+    bool isReport() const { return kind == ExportKind::Report; }
 };
 
 namespace {
@@ -520,9 +532,9 @@ bool removeUnjournaledReport(const QString &published, const QJsonArray &files, 
     return QDir().rmdir(published) && removed;
 }
 
-QString reportRequestError(const QUrl &directory, const QFileInfo &target, const QString &language)
+QString exportRequestError(ExportKind kind, const QUrl &directory, const QFileInfo &target, const QString &language)
 {
-    if (language != "de" && language != "en")
+    if (kind == ExportKind::Report && language != "de" && language != "en")
         return Workspace::tr("Select German or English for the report.");
     if (!directory.isLocalFile() || directory.hasQuery() || directory.hasFragment() ||
         !target.isAbsolute() || !target.isDir())
@@ -544,7 +556,6 @@ QString stageReportEventAudio(ReportExportJob &job)
             return error;
     }
     job.files = files;
-    job.snapshot["exportedEventClips"] = job.audioClips;
     return {};
 }
 
@@ -566,12 +577,20 @@ QString writeReportBundle(ReportExportJob &job)
     return {};
 }
 
-QString writeReportManifest(ReportExportJob &job)
+QJsonObject exportManifest(const ReportExportJob &job)
 {
-    job.manifest = {{"schema", 1}, {"kind", "unvalidated-measurement-report-bundle"},
-                    {"reportId", job.snapshot.value("reportId")},
-                    {"snapshotSha256", QString::fromLatin1(job.snapshotDigest)},
-                    {"pdfPages", job.pages}, {"files", job.files}, {"signed", false}};
+    if (job.isReport())
+        return {{"schema", 1}, {"kind", "unvalidated-measurement-report-bundle"},
+                {"reportId", job.snapshot.value("reportId")},
+                {"snapshotSha256", QString::fromLatin1(job.snapshotDigest)},
+                {"pdfPages", job.pages}, {"files", job.files}, {"signed", false}};
+    return {{"schema", 1}, {"kind", "measurement-event-audio-bundle"}, {"measurementId", job.measurementId},
+            {"createdUtc", job.createdUtc}, {"eventClips", job.audioClips}, {"files", job.files}, {"signed", false}};
+}
+
+QString writeExportManifest(ReportExportJob &job)
+{
+    job.manifest = exportManifest(job);
     const auto error = writeReportFile(job.staging->filePath("manifest.json"), "manifest.json",
                                        QJsonDocument(job.manifest).toJson(QJsonDocument::Indented));
     if (!error.isEmpty())
@@ -586,7 +605,7 @@ QString writeReportManifest(ReportExportJob &job)
 // the job, never the workspace or its database, so it runs on a pool thread or inline.
 QString stageReport(ReportExportJob &job)
 {
-    if (job.recorded) {
+    if (job.isReport() && job.recorded) {
         QJsonArray timelines;
         QString error;
         if (!reportTimelines(job.measurementId, job.snapshot.value("measurement").toObject(), timelines, error))
@@ -596,17 +615,21 @@ QString stageReport(ReportExportJob &job)
     if (!job.clipSelection.isEmpty()) {
         if (const auto error = stageReportEventAudio(job); !error.isEmpty())
             return error;
+        if (job.isReport())
+            job.snapshot["exportedEventClips"] = job.audioClips;
     }
-    if (const auto error = writeReportBundle(job); !error.isEmpty())
-        return error;
-    return writeReportManifest(job);
+    if (job.isReport()) {
+        if (const auto error = writeReportBundle(job); !error.isEmpty())
+            return error;
+    }
+    return writeExportManifest(job);
 }
 
 } // namespace
 
 bool Workspace::prepareReportEventAudio(const QString &measurementId, const QVariantList &clips, ReportExportJob &job)
 {
-    if (!job.recorded || clips.size() > 4096) {
+    if (!job.recorded || clips.isEmpty() || clips.size() > 4096) {
         fail(job.recorded ? tr("Select 1-4096 event clips.") :
                             tr("Select a verified stopped recording for event-audio export."));
         return false;
@@ -628,17 +651,39 @@ bool Workspace::prepareReportEventAudio(const QString &measurementId, const QVar
     return true;
 }
 
-std::shared_ptr<ReportExportJob> Workspace::prepareReportExport(const QString &measurementId, const QUrl &directory,
-                                                                const QString &language, bool recorded,
-                                                                const QVariantList &clips)
+// Freezes the measurement a report or an event-audio export is made from; a report also snapshots it.
+bool Workspace::prepareExportSource(ReportExportJob &job)
+{
+    if (job.isReport()) {
+        if (!measurementReportBase(job.measurementId, job.language, job.recorded, job.snapshot, job.measurement))
+            return false;
+        job.createdUtc = job.snapshot.value("createdUtc").toString();
+        job.jobId = job.snapshot.value("job").toObject().value("id").toString();
+        job.baseName = report::reportBaseName(job.snapshot.value("job").toObject().value("name").toString(),
+            job.measurement.value("displayName").toString(), job.createdUtc);
+        return true;
+    }
+    QString jobName;
+    if (!transact([&]() { return readExportSource(job.measurementId, true, job.measurement, jobName); }))
+        return false;
+    job.createdUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+    job.jobId = job.measurement.value("jobId").toString();
+    job.baseName = report::reportBaseName(jobName, job.measurement.value("displayName").toString(),
+                                          job.createdUtc, QStringLiteral("events"));
+    return true;
+}
+
+std::shared_ptr<ReportExportJob> Workspace::prepareReportExport(ExportKind kind, const QString &measurementId,
+                                                                const QUrl &directory, const QString &language,
+                                                                bool recorded, const QVariantList &clips)
 {
     clearError();
     if (!m_ready || m_reportExports) {
-        fail(m_ready ? tr("A report export is already running.") : tr("The workspace is not ready."));
+        fail(m_ready ? tr("An export is already running.") : tr("The workspace is not ready."));
         return {};
     }
     const QFileInfo target(directory.toLocalFile());
-    if (const auto requestError = reportRequestError(directory, target, language); !requestError.isEmpty()) {
+    if (const auto requestError = exportRequestError(kind, directory, target, language); !requestError.isEmpty()) {
         fail(requestError);
         return {};
     }
@@ -647,21 +692,21 @@ std::shared_ptr<ReportExportJob> Workspace::prepareReportExport(const QString &m
         return {};
     }
     auto job = std::make_shared<ReportExportJob>();
+    job->kind = kind;
     job->measurementId = measurementId;
     job->language = language;
-    job->recorded = recorded;
+    job->recorded = recorded || kind == ExportKind::EventAudio;
     job->targetPath = target.canonicalFilePath();
-    if (!measurementReportBase(measurementId, language, recorded, job->snapshot, job->measurement) ||
-        (!clips.isEmpty() && !prepareReportEventAudio(measurementId, clips, *job)))
+    if (!prepareExportSource(*job) ||
+        ((!clips.isEmpty() || kind == ExportKind::EventAudio) && !prepareReportEventAudio(measurementId, clips, *job)))
         return {};
-    job->snapshot["eventAudioIncluded"] = !clips.isEmpty();
+    if (job->isReport())
+        job->snapshot["eventAudioIncluded"] = !clips.isEmpty();
     job->staging = std::make_shared<QTemporaryDir>(QDir(job->targetPath).filePath(".ofm-report-XXXXXX"));
     if (!job->staging->isValid()) {
-        fail(tr("Cannot create the report staging directory."));
+        fail(tr("Cannot create the export staging directory."));
         return {};
     }
-    job->baseName = report::reportBaseName(job->snapshot.value("job").toObject().value("name").toString(),
-        job->measurement.value("displayName").toString(), job->snapshot.value("createdUtc").toString());
     return job;
 }
 
@@ -672,8 +717,27 @@ bool Workspace::reportSourceUnchanged(const ReportExportJob &job)
            current.first().toMap() == job.measurement;
 }
 
+// The journal entry is the last step of publishing; without it the published folder is rolled back.
+bool Workspace::journalExport(const ReportExportJob &job)
+{
+    if (!job.isReport()) {
+        return transact([&]() {
+            return appendEvent(job.jobId, "measurement-event-audio-exported",
+                               {{"measurementId", job.measurementId}, {"manifest", job.manifest}});
+        });
+    }
+    return transact([&]() {
+        return appendEvent(job.jobId, "measurement-report-exported",
+                           {{"measurementId", job.measurementId},
+                            {"reportId", job.snapshot.value("reportId").toString()},
+                            {"language", job.language}, {"snapshotSha256", QString::fromLatin1(job.snapshotDigest)},
+                            {"manifest", job.manifest}});
+    });
+}
+
 QVariantMap Workspace::publishReport(ReportExportJob &job, const QString &stagingError)
 {
+    const bool report = job.isReport();
     const auto failed = [this](const QString &message) {
         fail(message);
         return QVariantMap{{"error", message}};
@@ -681,37 +745,38 @@ QVariantMap Workspace::publishReport(ReportExportJob &job, const QString &stagin
     if (!stagingError.isEmpty())
         return failed(stagingError);
     if (!reportSourceUnchanged(job))
-        return failed(tr("The measurement changed during the report export. Retry."));
+        return failed(report ? tr("The measurement changed during the report export. Retry.") :
+                               tr("The measurement changed during the event-audio export. Retry."));
     const auto published = report::claimUniqueDirectory(job.targetPath, job.baseName, [&job](const QString &path) {
         return QDir().rename(job.staging->path(), path);
     });
     if (published.isEmpty())
-        return failed(tr("Cannot publish the complete report directory. No report was exported."));
+        return failed(report ? tr("Cannot publish the complete report directory. No report was exported.") :
+                               tr("Cannot publish the complete event-audio directory. No event audio was exported."));
     job.staging->setAutoRemove(false);
-    const auto reportId = job.snapshot.value("reportId").toString();
-    const auto digest = QString::fromLatin1(job.snapshotDigest);
-    if (!transact([&]() {
-        return appendEvent(job.snapshot.value("measurement").toObject().value("jobId").toString(),
-                           "measurement-report-exported",
-                           {{"measurementId", job.measurementId}, {"reportId", reportId},
-                            {"language", job.language}, {"snapshotSha256", digest}, {"manifest", job.manifest}});
-    })) {
+    if (!journalExport(job)) {
         const auto journalError = m_lastError;
         const bool removed = removeUnjournaledReport(published, job.files, job.audioClips);
-        return failed(removed ? tr("Report export was rolled back because its journal entry failed: %1").arg(journalError) :
-                                tr("Report journal failed: %1. Unjournaled files remain at %2; inspect them before using or removing them.")
-                                    .arg(journalError, published));
+        const auto what = report ? tr("Report export") : tr("Event-audio export");
+        return failed(removed ? tr("%1 was rolled back because its journal entry failed: %2").arg(what, journalError) :
+                                tr("%1 journal failed: %2. Unjournaled files remain at %3; inspect them before using or removing them.")
+                                    .arg(what, journalError, published));
     }
-    return {{"reportId", reportId}, {"directory", QUrl::fromLocalFile(published)},
-            {"pdf", QUrl::fromLocalFile(QDir(published).filePath(job.pdfName()))},
-            {"snapshot", QUrl::fromLocalFile(QDir(published).filePath(job.snapshotName()))},
-            {"snapshotSha256", digest}, {"pages", job.pages}, {"eventAudioIncluded", !job.clipSelection.isEmpty()}};
+    QVariantMap result{{"kind", report ? "report" : "event-audio"}, {"directory", QUrl::fromLocalFile(published)},
+                       {"clipCount", static_cast<int>(job.audioClips.size())}};
+    if (!report)
+        return result;
+    result["reportId"] = job.snapshot.value("reportId").toString();
+    result["pdf"] = QUrl::fromLocalFile(QDir(published).filePath(job.pdfName()));
+    result["snapshot"] = QUrl::fromLocalFile(QDir(published).filePath(job.snapshotName()));
+    result["snapshotSha256"] = QString::fromLatin1(job.snapshotDigest);
+    result["pages"] = job.pages;
+    result["eventAudioIncluded"] = !job.clipSelection.isEmpty();
+    return result;
 }
 
-QString Workspace::exportReportAsync(const QString &measurementId, const QUrl &directory, const QString &language,
-                                     bool recorded, const QVariantList &clips)
+QString Workspace::startExport(const std::shared_ptr<ReportExportJob> &job)
 {
-    const auto job = prepareReportExport(measurementId, directory, language, recorded, clips);
     if (!job)
         return {};
     const auto requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -733,10 +798,65 @@ QString Workspace::exportReportAsync(const QString &measurementId, const QUrl &d
     return requestId;
 }
 
+QString Workspace::exportReportAsync(const QString &measurementId, const QUrl &directory, const QString &language,
+                                     bool recorded, const QVariantList &clips)
+{
+    return startExport(prepareReportExport(ExportKind::Report, measurementId, directory, language, recorded, clips));
+}
+
+QString Workspace::exportEventAudioAsync(const QString &measurementId, const QUrl &directory,
+                                         const QVariantList &clips)
+{
+    return startExport(prepareReportExport(ExportKind::EventAudio, measurementId, directory, {}, true, clips));
+}
+
+bool Workspace::appendExportableClips(const QString &measurementId, const QVariantMap &point, QVariantList &clips)
+{
+    const auto evidenceClips = point.value("eventAudio").toMap().value("clips").toList();
+    if (evidenceClips.isEmpty())
+        return true;
+    const auto measurementPointId = point.value("id").toString();
+    storage::EventAudioInventory inventory;
+    QString state;
+    if (!eventAudioInventory(measurementId, measurementPointId, inventory, state))
+        return false;
+    for (const auto &entry : evidenceClips) {
+        const auto clip = entry.toMap();
+        const auto id = clip.value("id").toString();
+        if (clip.value("audioCreated").toBool() && inventory.frozenDigests.contains(id) &&
+            (clip.value("state") == "complete" || clip.value("state") == "partial"))
+            clips.append(QVariantMap{{"measurementPointId", measurementPointId}, {"clipId", id}});
+    }
+    return true;
+}
+
+QVariantMap Workspace::exportableEventClips(const QString &measurementId)
+{
+    clearError();
+    const auto measurement = std::find_if(m_measurements.cbegin(), m_measurements.cend(), [&](const QVariant &entry) {
+        return entry.toMap().value("id").toString() == measurementId;
+    });
+    QVariantList clips;
+    if (m_ready && measurement != m_measurements.cend() && measurement->toMap().value("state") == "recorded") {
+        const auto points = measurement->toMap().value("recordingEvidence").toMap().value("points").toList();
+        for (const auto &point : points) {
+            if (!appendExportableClips(measurementId, point.toMap(), clips))
+                return {{"clips", QVariantList()}, {"count", 0}, {"error", m_lastError}};
+        }
+    }
+    const auto count = static_cast<int>(clips.size());
+    if (count > 4096) {
+        fail(tr("This recording has %1 event clips; at most 4096 can be exported at once. Select clips in Events instead.")
+                 .arg(count));
+        return {{"clips", QVariantList()}, {"count", count}, {"error", m_lastError}};
+    }
+    return {{"clips", clips}, {"count", count}, {"error", QString()}};
+}
+
 QVariantMap Workspace::exportReportBlocking(const QString &measurementId, const QUrl &directory,
                                             const QString &language, bool recorded)
 {
-    const auto job = prepareReportExport(measurementId, directory, language, recorded, {});
+    const auto job = prepareReportExport(ExportKind::Report, measurementId, directory, language, recorded, {});
     if (!job)
         return {};
     const auto result = publishReport(*job, stageReport(*job));

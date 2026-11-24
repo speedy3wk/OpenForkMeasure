@@ -32,7 +32,7 @@ are removed when it is closed, and its traces cannot be changed there.
 
 The Measurements workflow combines jobs, measurement points, preparation,
 live recording, history, reports and local event review. Opt-in event audio,
-verification, playback, annotations and selected-clip export use the same
+verification, playback, annotations and event-audio export use the same
 recording and archive owners. The tests verify the software's processing, not a user's measurement chain.
 
 ### Capability ownership and disposition
@@ -54,7 +54,7 @@ recording and archive owners. The tests verify the software's processing, not a 
 | Measurement report: PDF, JSON and manifest export | [Report persistence](../src/workspace/workspace_reports.cpp), [report renderer](../src/report/measurementreport.cpp), Measurements | One frozen snapshot/export pipeline with rollback and archive re-verification. Archive reads, rendering and hashing run on a worker thread; the UI thread only prepares the request and publishes the result. | [Report tests](../tests/tst_measurementreport.cpp), Workspace tests |
 | Measurement/job/archive deletion and recovery | Measurement persistence, local Measurements / Preparation actions | Host-local only, with identity/path/lock guards and staged cleanup. The same transaction covers owned event clips and refuses changed or unowned evidence. | Workspace / Remote tests |
 | Remote discovery, pairing, roles, commands and multi-measurement status | [Remote server](../src/remote/server.cpp), [remote client](../src/remote/remoteclient.cpp), shared workspace views | Persistent trust, revocation, command deduplication and pending/unknown states. No Remote deletion or clip retrieval/playback. | Remote / client / worker tests |
-| Event-triggered audio, event review and human annotations | [SourceArchiveConsumer](../src/audio/capture/sourcearchiveconsumer.cpp), [EventAudioArchive](../src/storage/eventaudioarchive.cpp), [EventAudioPlayer](../src/audio/eventaudioplayer.cpp), [Event review](../qml/Measurements/EventReview.qml), workspace/report owners above | Opt-in capture, local review and selected-clip export. Event audio uses the shared capture, DSP and WAV code. | [Event-audio tests](../tests/tst_eventaudio.cpp), source / worker / UI tests |
+| Event-triggered audio, event review and human annotations | [SourceArchiveConsumer](../src/audio/capture/sourcearchiveconsumer.cpp), [EventAudioArchive](../src/storage/eventaudioarchive.cpp), [EventAudioPlayer](../src/audio/eventaudioplayer.cpp), [Event review](../qml/Measurements/EventReview.qml), workspace/report owners above | Opt-in capture, local review and event-audio export (selected clips, or all clips with the report). Event audio uses the shared capture, DSP and WAV code. | [Event-audio tests](../tests/tst_eventaudio.cpp), source / worker / UI tests |
 
 Capture is connected within the recording and check workflows; authenticated
 idle shutdown and disconnect semantics are handled by WorkerClient and covered
@@ -169,9 +169,10 @@ shared, and event playback does not change generator settings.
   Recordings without audio are not empty successful clips. Unsupported schemas
   and requests are rejected without changing existing files.
 - Identity-checked local deletion/staging/rollback covers clip files and
-  metadata. Standard PDF/JSON export is audio-free. An optional **local**
-  evidence export can include selected, reverified clips with hashes and event
-  references through the export pipeline. Remote snapshots may contain event
+  metadata. Standard PDF/JSON export is audio-free. Two **local** exports add
+  reverified clips with hashes and event references through the one export
+  pipeline: the report with all event clips of the recording, and an
+  event-audio bundle of the clips selected in Events, without a report. Remote snapshots may contain event
   metadata, but there is no Remote clip download or playback API.
 - Local playback during measurement is allowed **only through a headphone
   output that the operator selected and confirmed**. Output names cannot prove
@@ -689,9 +690,10 @@ from aggregate values.
 Complete source configuration, numerical evidence, check history and event
 payloads remain in the snapshot JSON (`<base>.json`, see the export folder layout), not as raw JSON pages in the PDF.
 `manifest.json` binds the PDF and snapshot bytes with SHA-256. The standard
-bundle excludes original audio and archives. The optional local event-audio
-export includes only selected, reverified clips; hashes are not
-digital signatures.
+bundle excludes original audio and archives. The optional local
+**Include all event audio** switch adds every exportable, reverified clip of the
+recording; the separate event-audio export contains only the clips selected in
+Events and no report. Hashes are not digital signatures.
 
 ## Live sound-level metering
 
@@ -926,8 +928,10 @@ sit side by side. Playback has a separate level and
 can be stopped after navigating away without stopping the measurement. Notes
 are human assessments, and clips give context around a threshold decision,
 not proof of its cause. For a local completed recording,
-select clips in Events and export them with the report; the ordinary export
-remains audio-free. Remote clients can neither retrieve nor play clips.
+select clips in Events and choose **Export Event Audio…** to export only those
+clips, without a report; the report export from Summary adds all clips of the
+recording only when **Include all event audio** is switched on and stays
+audio-free otherwise. Remote clients can neither retrieve nor play clips.
 
 **Delete** permanently removes a measurement and its level-data archives,
 including associated guided-check archives in the managed worker directory.
@@ -964,8 +968,12 @@ the report.
 After a confirmed stop, the archive is verified and imported automatically.
 Failed verification remains visible with a retry action. Post-checks and
 the measurement report (*Messbericht*) follow. Each export creates a new
-readable folder (see the export folder layout); the export dialog requires
-only language and destination. General limitations live under
+readable folder (see the export folder layout). One export sheet serves both
+entries: **Export Report…** (Summary, also before recording) asks for language
+and destination and, for a verified local recording with event clips, offers
+**Include all event audio** with the clip count (at most 4096 clips; more
+clips need a selection in Events); **Export Event Audio…** (Events) asks only for
+the destination. General limitations live under
 **Measurement methods & limits**, while missing checks and input problems remain
 visible where relevant.
 
@@ -994,32 +1002,44 @@ is valid on every platform: Unicode letters and digits (umlauts included),
 `-`, `_` and inner dots are kept, whitespace and other characters become `-`,
 leading/trailing dots and dashes are removed, Windows device names such as
 `CON` get a `_`, each part is limited to 80 UTF-8 bytes, and an empty name
-becomes `report` or `measurement`. The timestamp is the report's creation time
+becomes `report` or `measurement`. The timestamp is the export's creation time
 in UTC. If the folder exists, `-2`, `-3` … is appended; an existing folder is
-never overwritten.
+never overwritten. An event-audio export appends `_events` to the name.
 
 ```text
 <job>_<measurement>_20261124-1155Z/
     <job>_<measurement>_20261124-1155Z.pdf     the report
     <job>_<measurement>_20261124-1155Z.json    the frozen snapshot
     manifest.json                              names, sizes and SHA-256 of all files
-    event-audio/<point ID>/event-<clip ID>.wav and .ofmea   (only with selected clips)
+    event-audio/<point ID>/event-<clip ID>.wav and .ofmea   (only with event audio)
+```
+
+An event-audio export has no PDF and no snapshot:
+
+```text
+<job>_<measurement>_20261124-1155Z_events/
+    manifest.json                              kind, Measurement ID, clips, names, sizes and SHA-256
+    event-audio/<point ID>/event-<clip ID>.wav and .ofmea
 ```
 
 The file names keep the base name without the collision suffix. The report ID
-stays in the snapshot, the manifest and the Job journal. On macOS and Linux the
+stays in the snapshot, the manifest and the Job journal; an event-audio export
+journals its manifest under `measurement-event-audio-exported`. On macOS and Linux the
 folder and its subfolders are 0755 and the files 0644; the modes are set
 before the folder is published, so it is never visible with other modes.
 
-The report is built in a hidden staging folder in the chosen directory and
-published by one rename. Export runs in three phases: the UI thread validates
-the request and reads the snapshot from SQLite; a worker thread reads and
-verifies the archives, writes and hashes the files, renders the PDF and copies
-the verified clips; the UI thread then checks that the Measurement did not
+The export is built in a hidden staging folder in the chosen directory and
+published by one rename; the report and the event-audio bundle use the same
+three phases and the same clip verification and hashing. Export runs in three
+phases: the UI thread validates
+the request and reads the snapshot from SQLite (an event-audio export reads
+only the Measurement); a worker thread reads and verifies the archives, writes
+and hashes the files, renders the PDF (reports only) and copies the verified
+clips; the UI thread then checks that the Measurement did not
 change, renames the folder and writes the journal entry. A Measurement that
 changes in between fails the export with a retry message. Only one export runs
-at a time. The measurement host serves a remote client with the same
-functions, run to completion on its own UI thread.
+at a time. The measurement host serves a remote client with the report export,
+run to completion on its own UI thread; the event-audio export is local only.
 
 ### Shared design components
 
