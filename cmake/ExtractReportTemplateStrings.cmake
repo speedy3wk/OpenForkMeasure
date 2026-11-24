@@ -1,0 +1,55 @@
+# lupdate does not read HTML. This script collects the {{tr "..."}} texts of the report templates and
+# writes them as QT_TRANSLATE_NOOP entries of a C++ file that lupdate can read. Run with
+#   cmake -DTEMPLATE_DIR=<templates> -DOUTPUT=<generated .cpp> -P ExtractReportTemplateStrings.cmake
+# The texts are copied verbatim: the escapes \" and \\ of the template syntax are C++ escapes as well.
+# The tag scan mirrors the template engine, which ends a tag at the first "}}".
+
+cmake_minimum_required(VERSION 3.24)
+
+if(NOT TEMPLATE_DIR OR NOT OUTPUT)
+    message(FATAL_ERROR "ExtractReportTemplateStrings.cmake needs -DTEMPLATE_DIR and -DOUTPUT.")
+endif()
+
+file(GLOB templates "${TEMPLATE_DIR}/*.html")
+if(NOT templates)
+    message(FATAL_ERROR "No report templates in ${TEMPLATE_DIR}.")
+endif()
+list(SORT templates)
+
+set(entries "")
+foreach(template IN LISTS templates)
+    file(READ "${template}" rest)
+    while(TRUE)
+        string(FIND "${rest}" "{{" open)
+        if(open LESS 0)
+            break()
+        endif()
+        math(EXPR start "${open} + 2")
+        string(SUBSTRING "${rest}" ${start} -1 rest)
+        string(FIND "${rest}" "}}" close)
+        if(close LESS 0)
+            break()
+        endif()
+        string(SUBSTRING "${rest}" 0 ${close} tag)
+        math(EXPR next "${close} + 2")
+        string(SUBSTRING "${rest}" ${next} -1 rest)
+        if("${tag}" MATCHES "^[ \t]*tr[ \t]+\"")
+            string(REGEX REPLACE "^[ \t]*tr[ \t]+\"" "" body "${tag}")
+            string(FIND "${body}" "\"" last REVERSE)
+            if(last LESS 0)
+                message(FATAL_ERROR "${template}: unterminated {{tr}} text.")
+            endif()
+            string(SUBSTRING "${body}" 0 ${last} text)
+            string(APPEND entries "    QT_TRANSLATE_NOOP(\"report\", \"${text}\"),\n")
+        endif()
+    endwhile()
+endforeach()
+
+set(content "// Generated from the {{tr \"...\"}} texts of src/report/templates; do not edit.\n")
+string(APPEND content "static const char *const ReportTemplateTexts[] = {\n${entries}};\n")
+if(EXISTS "${OUTPUT}")
+    file(READ "${OUTPUT}" existing)
+endif()
+if(NOT "${existing}" STREQUAL "${content}")
+    file(WRITE "${OUTPUT}" "${content}")
+endif()

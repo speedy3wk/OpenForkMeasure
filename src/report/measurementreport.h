@@ -18,6 +18,18 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
 bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, const QByteArray &snapshotDigest,
                          int &pageCount, QString &error, QStringList *missingTranslations = nullptr);
 
+// Reads the template `name` of the built-in template set (the engine's Loader).
+bool loadReportTemplate(const QString &name, QString &source, QString &error);
+// Identifies the built-in template set; it is part of the export manifest.
+QString templateSetId();
+// The names of all template files, sorted by file name.
+QStringList templateNames();
+// The page template followed by the partial of each section in page order; every other template is
+// reached from these through partial includes.
+QStringList sectionTemplates();
+// SHA-256 (hex) over the template files concatenated in file-name order; empty when one cannot be read.
+QByteArray templateSetDigest();
+
 // English sentences of assessment reasons stored in snapshots; each is translated when rendering.
 QStringList assessmentReasons();
 

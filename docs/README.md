@@ -51,7 +51,7 @@ recording and archive owners. The tests verify the software's processing, not a 
 | Observation without recording | Input source, [Dashboard](../qml/Measurements/Dashboard.qml) | Bounded display-only history, no archive or new input. It is not recorded evidence. | UI / chart tests |
 | Recorded Live, profile preview and independent measurement windows | WorkerClient measurement subscriptions, Dashboard / [Measurements view](../qml/Measurements/MeasurementsView.qml) | Selected-measurement freshness and targeted Stop. Display-profile overrides do not edit the frozen recording. Closing a view releases its subscription, not capture. | UI / chart / client tests |
 | Finalized archive import, assessment, history and bounded timelines | Recording persistence, [TimeSeriesArchive](../src/storage/timeseriesarchive.cpp), Assessment, [TimelinePlot](../src/chart/timelineplot.cpp) | Digest verification; coverage and quality are reported. Committed Live and finalized History are separate. | [Archive tests](../tests/tst_timeseriesarchive.cpp), Workspace / UI tests |
-| Measurement report: PDF, JSON and manifest export | [Report persistence](../src/workspace/workspace_reports.cpp), [report renderer](../src/report/measurementreport.cpp), Measurements | One frozen snapshot/export pipeline with rollback and archive re-verification. Archive reads, rendering and hashing run on a worker thread; the UI thread only prepares the request and publishes the result. | [Report tests](../tests/tst_measurementreport.cpp), Workspace tests |
+| Measurement report: PDF, JSON and manifest export | [Report persistence](../src/workspace/workspace_reports.cpp), [report view model](../src/report/measurementreport.cpp), [report templates](../src/report/templates), Measurements | One frozen snapshot/export pipeline with rollback and archive re-verification. Archive reads, rendering and hashing run on a worker thread; the UI thread only prepares the request and publishes the result. | [Report tests](../tests/tst_measurementreport.cpp), Workspace tests |
 | Measurement/job/archive deletion and recovery | Measurement persistence, local Measurements / Preparation actions | Host-local only, with identity/path/lock guards and staged cleanup. The same transaction covers owned event clips and refuses changed or unowned evidence. | Workspace / Remote tests |
 | Remote discovery, pairing, roles, commands and multi-measurement status | [Remote server](../src/remote/server.cpp), [remote client](../src/remote/remoteclient.cpp), shared workspace views | Persistent trust, revocation, command deduplication and pending/unknown states. No Remote deletion or clip retrieval/playback. | Remote / client / worker tests |
 | Event-triggered audio, event review and human annotations | [SourceArchiveConsumer](../src/audio/capture/sourcearchiveconsumer.cpp), [EventAudioArchive](../src/storage/eventaudioarchive.cpp), [EventAudioPlayer](../src/audio/eventaudioplayer.cpp), [Event review](../qml/Measurements/EventReview.qml), workspace/report owners above | Opt-in capture, local review and event-audio export (selected clips, or all clips with the report). Event audio uses the shared capture, DSP and WAV code. | [Event-audio tests](../tests/tst_eventaudio.cpp), source / worker / UI tests |
@@ -694,7 +694,10 @@ from aggregate values.
 
 Complete source configuration, numerical evidence, check history and event
 payloads remain in the snapshot JSON (`<base>.json`, see the export folder layout), not as raw JSON pages in the PDF.
-`manifest.json` binds the PDF and snapshot bytes with SHA-256. The standard
+`manifest.json` binds the PDF and snapshot bytes with SHA-256 and records how the
+PDF was rendered: `rendering.templateSet` (the built-in HTML template set),
+`rendering.templateSha256` (SHA-256 of its template files) and `rendering.language`.
+The standard
 bundle excludes original audio and archives. The optional local
 **Include all event audio** switch adds every exportable, reverified clip of the
 recording; the separate event-audio export contains only the clips selected in
@@ -1015,7 +1018,7 @@ never overwritten. An event-audio export appends `_events` to the name.
 <job>_<measurement>_20261124-1155Z/
     <job>_<measurement>_20261124-1155Z.pdf     the report
     <job>_<measurement>_20261124-1155Z.json    the frozen snapshot
-    manifest.json                              names, sizes and SHA-256 of all files
+    manifest.json                              names, sizes and SHA-256 of all files, rendering template set and language
     event-audio/<point ID>/event-<clip ID>.wav and .ofmea   (only with event audio)
 ```
 

@@ -1,0 +1,19 @@
+<h2>{{tr "Measurement overview"}}</h2>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+    <thead>
+        <tr><th>{{tr "Point"}}</th><th>{{tr "Sample duration"}}</th><th>{{tr "Recorded values / limits"}}</th><th>{{tr "Checks"}}</th></tr>
+    </thead>
+    <tbody>
+{{#each points}}
+        <tr><td>{{name}}</td><td>{{#if recorded}}{{duration}}{{else}}{{tr "No recording"}}{{/if}}</td><td>{{values}}</td><td>{{> point-check-status}}</td></tr>
+{{/each}}
+    </tbody>
+</table>
+<p class="notice">{{tr "Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic."}}</p>
+{{#if overview.chart}}
+{{#with overview}}
+<h3>{{tr "Level overview / "}}{{name}}</h3>
+{{> chart}}
+<p class="muted">{{#if audience}}{{tr "Audience reference levels. Corrections A / C: "}}{{correctionA}} / {{correctionC}} dB.{{else}}{{tr "Microphone levels, without location corrections."}}{{/if}} {{tr "Overview bins, not assessment windows. Details and input gaps follow."}}</p>
+{{/with}}
+{{/if}}

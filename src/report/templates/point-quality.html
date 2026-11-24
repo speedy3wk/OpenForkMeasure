@@ -1,0 +1,13 @@
+<h3>{{tr "Recording quality"}}</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+    <thead>
+        <tr><th>{{tr "Recorded duration"}}</th><th>{{tr "Missing samples"}}</th><th>{{tr "Clipped samples"}}</th><th>{{tr "Invalid samples"}}</th><th>{{tr "Clock-uncertain intervals"}}</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>{{quality.duration}}</td><td>{{quality.missing}}</td><td>{{quality.clipped}}</td><td>{{quality.invalid}}</td><td>{{quality.uncertain}}</td></tr>
+    </tbody>
+</table>
+<p><b>{{tr "Sample rate / pressure scale"}}:</b> {{quality.scale}}</p>
+{{#if quality.error}}
+<p><b>{{tr "Capture error"}}:</b> {{quality.error}}</p>
+{{/if}}

@@ -22,6 +22,7 @@
 #include "report/measurementreport.h"
 #include "report/reportfiles.h"
 #include "report/reporttranslator.h"
+#include "report/templateengine.h"
 #include "storage/timeseriesarchive.h"
 #include "math/locationcorrection.h"
 #include "capturedcheck.h"
@@ -496,13 +497,21 @@ private slots:
             QSKIP("lupdate was not found; the committed catalog cannot be compared with the report sources.");
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
+        // The texts of the templates reach lupdate through the script that the update_translations target runs.
+        const auto templateTexts = QDir(directory.path()).filePath("report_template_strings.cpp");
+        QProcess script;
+        script.start(QStringLiteral(REPORT_CMAKE_COMMAND), {"-DTEMPLATE_DIR=" REPORT_TEMPLATE_DIR,
+                                                           "-DOUTPUT=" + templateTexts, "-P", REPORT_EXTRACT_SCRIPT});
+        QVERIFY2(script.waitForFinished(60000) && script.exitCode() == 0, qPrintable(script.readAllStandardError()));
+        QVERIFY(QFileInfo::exists(templateTexts));
+
         const auto extracted = QDir(directory.path()).filePath("report_de.ts");
         QStringList arguments{"-no-obsolete", "-locations", "none", "-source-language", "en",
                               "-target-language", "de", "-silent"};
         const QDir sources(QStringLiteral(REPORT_SOURCE_DIR));
         for (const auto &file : sources.entryList({"*.cpp", "*.h"}, QDir::Files))
             arguments << sources.filePath(file);
-        arguments << "-ts" << extracted;
+        arguments << templateTexts << "-ts" << extracted;
         QProcess process;
         process.start(lupdate, arguments);
         QVERIFY2(process.waitForFinished(60000) && process.exitCode() == 0, qPrintable(process.readAllStandardError()));
@@ -513,6 +522,7 @@ private slots:
         QVERIFY2(readCatalog(QDir(QStringLiteral(REPORT_CATALOG_DIR)).filePath("report_de.ts"), committed, error),
                  qPrintable(error));
         QVERIFY(!expected.messages.isEmpty());
+        QVERIFY(expected.messages.contains("report/Equipment")); // A text that only a template uses.
         const auto sourceKeys = expected.messages.keys(), catalogKeys = committed.messages.keys();
         QStringList missing, obsolete;
         std::set_difference(sourceKeys.begin(), sourceKeys.end(), catalogKeys.begin(), catalogKeys.end(),
@@ -527,13 +537,57 @@ private slots:
 
     void missingTemplatesFailExplicitly()
     {
-        setTemplatesEnabled(false);
+        QJsonObject snapshot;
+        QByteArray digest;
         QString html, error;
-        const auto rendered = report::measurementReportHtml({}, {}, html, error);
+        QVERIFY2(loadGoldenSnapshot("minimal-en", snapshot, digest, error), qPrintable(error));
+        setTemplatesEnabled(false);
+        const auto rendered = report::measurementReportHtml(snapshot, digest, html, error);
+        const auto emptyDigest = report::templateSetDigest();
         setTemplatesEnabled(true);
         QVERIFY(!rendered);
         QVERIFY(html.isEmpty());
-        QVERIFY(error.contains("Cannot load report template"));
+        QVERIFY2(error.contains("Cannot load report template"), qPrintable(error));
+        QVERIFY(emptyDigest.isEmpty());
+    }
+
+    void everyTemplateIsReachableAndEveryPartialExists()
+    {
+        const report::Translator translator("en");
+        report::TemplateEngine engine(report::loadReportTemplate, translator);
+        const auto names = report::templateNames();
+        QVERIFY(names.contains("report"));
+        QStringList reached, pending = report::sectionTemplates();
+        while (!pending.isEmpty()) {
+            const auto name = pending.takeFirst();
+            if (reached.contains(name))
+                continue;
+            reached.append(name);
+            QStringList partials;
+            QString error;
+            QVERIFY2(engine.partialReferences(name, partials, error), qPrintable(error));
+            for (const auto &partial : partials) {
+                QVERIFY2(names.contains(partial), qPrintable(name + " includes the missing partial " + partial));
+                pending.append(partial);
+            }
+        }
+        auto sorted = names;
+        sorted.sort();
+        reached.sort();
+        QCOMPARE(reached, sorted);
+    }
+
+    void templateSetDigestCoversTheTemplateFiles()
+    {
+        QDir directory(QStringLiteral(REPORT_TEMPLATE_DIR));
+        auto files = directory.entryList({"*.html"}, QDir::Files);
+        files.sort(Qt::CaseSensitive);
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        for (const auto &file : files)
+            hash.addData(readFile(directory.filePath(file)));
+        QCOMPARE(report::templateSetDigest(), hash.result().toHex());
+        QCOMPARE(report::templateNames().size(), files.size());
+        QCOMPARE(report::templateSetId(), QString("default"));
     }
 
     void exportingFrozenEvidence_data()
@@ -586,6 +640,11 @@ private slots:
         QCOMPARE(manifest.value("snapshotSha256").toString().toLatin1(), digest);
         QCOMPARE(manifest.value("pdfPages").toInt(), report.value("pages").toInt());
         QCOMPARE(manifest.value("signed").toBool(), false);
+        const auto rendering = manifest.value("rendering").toObject();
+        QCOMPARE(rendering.keys(), QStringList({"language", "templateSet", "templateSha256"}));
+        QCOMPARE(rendering.value("language").toString(), language);
+        QCOMPARE(rendering.value("templateSet").toString(), report::templateSetId());
+        QCOMPARE(rendering.value("templateSha256").toString().toLatin1(), report::templateSetDigest());
         QCOMPARE(manifest.value("files").toArray().size(), 2);
         for (const auto &value : manifest.value("files").toArray()) {
             const auto entry = value.toObject();

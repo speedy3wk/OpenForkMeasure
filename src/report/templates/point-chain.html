@@ -1,0 +1,31 @@
+<h3>{{tr "Measurement chain & locations"}}</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+    <thead>
+        <tr><th>{{tr "Equipment"}}</th><th>{{tr "Model / reference"}}</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>{{tr "Microphone"}}</td><td>{{chain.microphone}}</td></tr>
+        <tr><td>{{tr "Audio interface"}}</td><td>{{chain.interface}}</td></tr>
+        <tr><td>{{tr "Calibrator"}}</td><td>{{chain.calibrator}}</td></tr>
+    </tbody>
+</table>
+{{#if chain.location}}
+<p><b>{{tr "Microphone location"}}:</b> {{chain.location.measurementLocation}}</p>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+    <thead>
+        <tr><th>{{tr "Weighting"}}</th><th>{{tr "Audience reference location"}}</th><th>{{tr "Applied location correction"}}</th></tr>
+    </thead>
+    <tbody>
+{{#each chain.corrections}}
+        <tr><td>{{weighting}}</td><td>{{reference}}</td><td>{{correction}}</td></tr>
+{{/each}}
+    </tbody>
+</table>
+<p><b>{{tr "Correction evidence"}}:</b> {{#if chain.location.direct}}{{tr "Direct measurement, no transfer correction"}}{{else}}{{#if chain.location.evidence}}{{chain.location.evidence}}{{else}}{{tr "Not documented"}}{{/if}}{{/if}}</p>
+{{/if}}
+{{#if chain.calibration}}
+<p><b>{{tr "Explicit acoustic gain adjustment"}}:</b> {{chain.calibration.gain}} dB</p>
+<p><b>{{tr "Pressure at full scale"}}:</b> {{chain.calibration.pressure}} Pa</p>
+<p><b>{{tr "Based on check from"}}:</b> {{chain.calibration.basedOn}}</p>
+<p><b>SHA-256:</b> {{chain.calibration.digest}}</p>
+{{/if}}

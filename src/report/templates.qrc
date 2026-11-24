@@ -1,5 +1,22 @@
 <RCC>
     <qresource prefix="/measurement/report">
-        <file alias="preparation.html">templates/preparation.html</file>
+        <file alias="chart.html">templates/chart.html</file>
+        <file alias="point-chain.html">templates/point-chain.html</file>
+        <file alias="point-check-status.html">templates/point-check-status.html</file>
+        <file alias="point-checks.html">templates/point-checks.html</file>
+        <file alias="point-clipping.html">templates/point-clipping.html</file>
+        <file alias="point-clock.html">templates/point-clock.html</file>
+        <file alias="point-history.html">templates/point-history.html</file>
+        <file alias="point-input-gain.html">templates/point-input-gain.html</file>
+        <file alias="point-quality.html">templates/point-quality.html</file>
+        <file alias="point-results.html">templates/point-results.html</file>
+        <file alias="point.html">templates/point.html</file>
+        <file alias="report.html">templates/report.html</file>
+        <file alias="section-integrity.html">templates/section-integrity.html</file>
+        <file alias="section-metadata.html">templates/section-metadata.html</file>
+        <file alias="section-points.html">templates/section-points.html</file>
+        <file alias="section-profile.html">templates/section-profile.html</file>
+        <file alias="section-summary.html">templates/section-summary.html</file>
+        <file alias="status.html">templates/status.html</file>
     </qresource>
 </RCC>

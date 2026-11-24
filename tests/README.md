@@ -72,7 +72,8 @@ Covered behavior:
   occupational profiles, English and German, recorded, prepared and cancelled
   measurements, clipping and invalid samples, captured pre- and post-checks
   with an outdated pre-check, input-volume changes, and a minimal snapshot) are
-  rendered by `report::measurementReportHtml` and compared byte for byte with
+  rendered from the templates in `src/report/templates` by
+  `report::measurementReportHtml` and compared byte for byte with
   `<name>.html`; a mismatch reports the first differing line. The snapshot
   digest is the SHA-256 of the fixture file. The level chart is rasterized with
   platform fonts, so its PNG is checked to be 1280×420 and replaced by
@@ -90,10 +91,26 @@ Covered behavior:
   snapshot in an unavailable language is not rendered; the native names of the
   language list; `Translator` reporting an untranslated source text once; and
   the committed `translations/report_de.ts` against the messages `lupdate`
-  extracts from `src/report` in a temporary directory (nothing missing,
+  extracts from `src/report` and from the template texts in a temporary
+  directory (the texts are written by `cmake/ExtractReportTemplateStrings.cmake`,
+  the script of the `update_translations` target; nothing missing,
   nothing obsolete, nothing unfinished or empty; skipped with a message if
   `lupdate` is not found). The test executables embed the compiled catalogs
   like the application
+- Report templates (`tst_measurementreport`): every template file is reachable
+  from the page or a section and every included partial exists; a missing
+  template resource fails the rendering with the template name;
+  `templateSetDigest()` equals the SHA-256 of the template files in file-name
+  order. The export manifest carries `rendering` with the template set, that
+  digest and the report language
+- Template engine (`tst_templateengine`, in-memory templates): escaping of
+  values and line breaks, raw values, values containing `{{` that are never
+  interpreted, scope and dotted-path lookup, `if`/`unless`/negation with every
+  kind of false value, `each` with `@index`, nesting, empty lists and `else`,
+  `with`, standalone block lines, partial includes with scopes and the nesting
+  limit, `tr` with arguments, escapes and untranslated-text detection, strict and
+  lenient mode, and the error messages with template name and line for every
+  kind of template error
 - Report export (`tst_measurementreport`): the file-name sanitizer (umlauts,
   separators, dots, Windows device names, length, empty names), the UTC base
   name, collision suffixes without overwriting an existing folder, the readable

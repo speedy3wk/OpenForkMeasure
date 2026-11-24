@@ -2,7 +2,9 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QBuffer>
+#include <QCryptographicHash>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
 #include <QFont>
 #include <QHash>
@@ -14,74 +16,34 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPdfWriter>
-#include <QRegularExpression>
 #include <QTextDocument>
 #include <QTextOption>
 #include <QTimeZone>
+#include <QVariantMap>
 #include <algorithm>
 #include <cmath>
 #include <limits>
 
 #include "math/locationcorrection.h"
 #include "reporttranslator.h"
+#include "templateengine.h"
 
 namespace report {
 namespace {
 
-QString escaped(const QString &value)
-{
-    return value.toHtmlEscaped().replace("\n", "<br>");
-}
+using Model = QVariantMap;
+using Models = QVariantList;
 
-bool loadTemplate(const QString &name, QString &html, QString &error)
-{
-    QFile file(":/measurement/report/" + name + ".html");
-    if (!file.open(QIODevice::ReadOnly)) {
-        error = QString("Cannot load report template %1: %2").arg(name, file.errorString());
-        return false;
-    }
-    html = QString::fromUtf8(file.readAll());
-    if (file.error() != QFileDevice::NoError || html.isEmpty()) {
-        error = QString("Cannot read report template %1: %2").arg(name, file.errorString());
-        return false;
-    }
-    return true;
-}
+constexpr auto PageTemplate = "report";
+constexpr auto TemplateSet = "default";
+constexpr auto TemplateDirectory = ":/measurement/report/";
+// The sections of the report in page order. Each is rendered from the partial "section-<id>" with the
+// whole view model and reaches the page as {id, html}.
+constexpr const char *const SectionIds[] = {"metadata", "summary", "points", "profile", "integrity"};
 
-// Inserted user values are not interpreted as template tokens.
-QString render(const QString &source, const QHash<QString, QString> &values, QString &error)
+QString sectionTemplate(const char *id)
 {
-    static const QRegularExpression token("\\{\\{([A-Za-z][A-Za-z0-9]*)\\}\\}");
-    QString html;
-    qsizetype position = 0;
-    auto matches = token.globalMatch(source);
-    while (matches.hasNext()) {
-        const auto match = matches.next();
-        const auto value = values.constFind(match.captured(1));
-        if (value == values.cend()) {
-            error = QString("Unknown report template placeholder: %1").arg(match.captured(1));
-            return {};
-        }
-        html += source.mid(position, match.capturedStart() - position);
-        html += *value;
-        position = match.capturedEnd();
-    }
-    return html + source.mid(position);
-}
-
-QString row(const QStringList &cells, bool heading = false)
-{
-    const auto tag = heading ? QString("th") : QString("td");
-    QString result = "<tr>";
-    for (const auto &cell : cells)
-        result += "<" + tag + ">" + escaped(cell) + "</" + tag + ">";
-    return result + "</tr>";
-}
-
-QString table(const QStringList &headings, const QString &rows)
-{
-    return "<table width=\"100%\" class=\"measurement-table\" cellspacing=\"0\" cellpadding=\"5\"><thead>" +
-        row(headings, true) + "</thead><tbody>" + rows + "</tbody></table>";
+    return QString("section-") + id;
 }
 
 bool finiteLevel(const QJsonValue &value)
@@ -133,6 +95,7 @@ constexpr const char *const AssessmentReasons[] = {
     QT_TRANSLATE_NOOP("report", "The selected measurement profile does not match a supported revision.")
 };
 
+// The chart as a PNG data URI; empty when there is nothing to plot.
 QString trendImage(const QJsonArray &rows, double correctionA, double correctionC,
                    const Translator &translator, const QLocale &locale, QString &error)
 {
@@ -230,13 +193,7 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
         error = translator.translate("report", "Cannot encode the level chart.");
         return {};
     }
-    return "<img width=\"640\" height=\"210\" src=\"data:image/png;base64," +
-        QString::fromLatin1(bytes.toBase64()) + "\">";
-}
-
-QString field(const QString &label, const QString &value)
-{
-    return "<p><b>" + escaped(label) + ":</b> " + escaped(value) + "</p>";
+    return "data:image/png;base64," + QString::fromLatin1(bytes.toBase64());
 }
 
 QJsonObject findPoint(const QJsonArray &array, const QJsonValue &id)
@@ -315,14 +272,6 @@ struct ReportContext {
         return formatted == translate("report", "unavailable") ? formatted : formatted + unit;
     }
 
-    QString status(const QString &value) const
-    {
-        if (value == "under-limit") return translate("report", "Below limits in recorded data");
-        if (value == "over-limit") return translate("report", "LIMIT EXCEEDED");
-        if (value == "warning") return translate("report", "Warning level reached");
-        return translate("report", "Assessment unavailable");
-    }
-
     QString metricName(const QString &metric) const
     {
         const QHash<QString, QString> names{
@@ -399,30 +348,29 @@ struct PointReport {
     QString name;
     QJsonObject pre;
     QJsonObject post;
-    QString checkRows;
-    QString checkStatus;
 };
 
-QString metadataSection(const ReportContext &ctx)
+Model statusModel(const QString &value)
 {
-    const auto &snapshot = ctx.snapshot;
-    QString metadata;
-    metadata += field(ctx.translate("report", "Event / job"), snapshot.value("job").toObject().value("name").toString());
-    metadata += field(ctx.translate("report", "Measurement"), ctx.measurement.value("name").toString());
-    metadata += field(ctx.translate("report", "Operator"), ctx.measurement.value("operatorName").toString());
-    metadata += field(ctx.translate("report", "Measurement profile"), ctx.profileText("name").toString() +
-        ctx.translate("report", " / revision ") + ctx.number(ctx.profile.value("revision"), 0));
-    if (ctx.recorded) {
-        metadata += field(ctx.translate("report", "Start"), ctx.stamp(ctx.evidence.value("startedUtc")));
-        metadata += field(ctx.translate("report", "End"), ctx.stamp(ctx.evidence.value("endedUtc")));
-    } else {
-        metadata += field(ctx.translate("report", "Prepared"), ctx.stamp(ctx.measurement.value("createdUtc")));
-        for (const auto &event : snapshot.value("journal").toArray())
+    return {{"under", value == "under-limit"}, {"over", value == "over-limit"}, {"warning", value == "warning"}};
+}
+
+Model metadataModel(const ReportContext &ctx)
+{
+    QStringList cancellations;
+    if (!ctx.recorded)
+        for (const auto &event : ctx.snapshot.value("journal").toArray())
             if (event.toObject().value("kind") == "measurement-preparation-cancelled")
-                metadata += field(ctx.translate("report", "Cancellation reason"),
-                    event.toObject().value("payload").toObject().value("reason").toString());
-    }
-    return metadata;
+                cancellations.append(event.toObject().value("payload").toObject().value("reason").toString());
+    return {{"job", ctx.snapshot.value("job").toObject().value("name").toString()},
+            {"name", ctx.measurement.value("name").toString()},
+            {"operator", ctx.measurement.value("operatorName").toString()},
+            {"profile", ctx.profileText("name").toString()},
+            {"revision", ctx.number(ctx.profile.value("revision"), 0)},
+            {"start", ctx.recorded ? ctx.stamp(ctx.evidence.value("startedUtc")) : QString()},
+            {"end", ctx.recorded ? ctx.stamp(ctx.evidence.value("endedUtc")) : QString()},
+            {"prepared", ctx.recorded ? QString() : ctx.stamp(ctx.measurement.value("createdUtc"))},
+            {"cancellations", cancellations}};
 }
 
 PointReport pointReport(const ReportContext &ctx, const QJsonObject &point)
@@ -462,208 +410,173 @@ QString pointValues(const ReportContext &ctx, const PointReport &report)
     return values;
 }
 
-// Fills the check table rows and the current (not outdated) pre and post observations.
-void collectChecks(const ReportContext &ctx, PointReport &report)
+Model checkRow(const ReportContext &ctx, const QJsonObject &observation, bool outdated)
 {
+    const auto measured = observation.value("evidence").toObject();
+    const bool levels = observation.value("levelsAvailable").toBool();
+    const auto gain = observation.value("inputGain");
+    return {{"after", observation.value("phase") == "post"}, {"outdated", outdated},
+            {"observed", ctx.stamp(observation.value("observedUtc"))},
+            {"reference", ctx.number(measured.value("referenceDb"))},
+            {"reading", ctx.number(levels ? measured.value("leqDb") : QJsonValue())},
+            {"deviation", ctx.number(levels ? measured.value("deviationDb") : QJsonValue(), 2)},
+            {"range", ctx.number(observation.value("stabilityAvailable").toBool() ?
+                                     measured.value("stabilityRangeDb") : QJsonValue(), 2)},
+            {"sourceCalibration", observation.value("provenance") == "source-calibration"},
+            {"operator", observation.value("operatorName").toString()},
+            {"calibrator", observation.value("calibrator").toString()},
+            {"evidenceReference", observation.value("evidenceReference").toString()},
+            {"clipped", ctx.number(measured.value("clippedSampleCount"))},
+            {"invalid", ctx.number(measured.value("invalidSampleCount"))},
+            {"duration", ctx.withUnit(observation.value("durationSeconds"), " s")},
+            {"inputGain", gain.isObject() ? ctx.inputGain(gain.toObject().value("end")) : QString()},
+            {"digest", observation.value("capturedDigest").toString()}};
+}
+
+// The deviation between the current post and pre check, when both used the same calibrator and setting.
+QString deviationText(const ReportContext &ctx, const PointReport &report)
+{
+    const auto &pre = report.pre;
+    const auto &post = report.post;
+    const auto before = checkDeviation(pre), after = checkDeviation(post);
+    const bool comparable = finiteLevel(before) && finiteLevel(after) &&
+        pre.value("calibrator") == post.value("calibrator") &&
+        checkSetting(pre, "referenceDb", "referenceDb") == checkSetting(post, "referenceDb", "referenceDb") &&
+        checkSetting(pre, "frequencyHz", "nominalFrequencyHz") == checkSetting(post, "frequencyHz", "nominalFrequencyHz");
+    return comparable ? ctx.number(after.toDouble() - before.toDouble(), 2) : QString();
+}
+
+// Also records the current (not outdated) pre and post observations of the report.
+Model checksModel(const ReportContext &ctx, PointReport &report)
+{
+    Models rows;
     for (const auto &checkValue : report.point.value("checks").toArray()) {
         const auto check = checkValue.toObject();
         const auto observation = check.value("observation").toObject();
-        const bool after = observation.value("phase") == "post";
         const bool outdated = check.value("outdated").toBool();
-        if (!outdated) {
-            if (after) report.post = observation;
-            else report.pre = observation;
-        }
-        const auto measured = observation.value("evidence").toObject();
-        const bool levels = observation.value("levelsAvailable").toBool();
-        report.checkRows += row({
-            (after ? ctx.translate("report", "Post-check") : ctx.translate("report", "Pre-check")) +
-                (outdated ? ctx.translate("report", " / OUTDATED BY GAIN CHANGE") : ""),
-            ctx.stamp(observation.value("observedUtc")),
-            ctx.number(measured.value("referenceDb")),
-            ctx.number(levels ? measured.value("leqDb") : QJsonValue()),
-            ctx.number(levels ? measured.value("deviationDb") : QJsonValue(), 2),
-            ctx.number(observation.value("stabilityAvailable").toBool() ? measured.value("stabilityRangeDb") : QJsonValue(), 2)});
-        report.checkRows += "<tr><td colspan=\"6\">" + escaped(
-            (observation.value("provenance") == "source-calibration" ?
-                 ctx.translate("report", "Calibration of the source; measurement chain unchanged until recording") :
-                 ctx.translate("report", "Automatic capture")) +
-            " | " + observation.value("operatorName").toString() + " | " +
-            observation.value("calibrator").toString() + " | " + observation.value("evidenceReference").toString()) +
-            "</td></tr>";
-        report.checkRows += "<tr><td colspan=\"6\">" +
-            escaped(ctx.translate("report", "Clipped samples: ") + ctx.number(measured.value("clippedSampleCount")) +
-                " | " + ctx.translate("report", "Invalid samples: ") + ctx.number(measured.value("invalidSampleCount")) +
-                " | " + ctx.translate("report", "Duration: ") + ctx.withUnit(observation.value("durationSeconds"), " s") +
-                (observation.value("inputGain").isObject() ?
-                    " | " + ctx.translate("report", "Input volume: ") +
-                        ctx.inputGain(observation.value("inputGain").toObject().value("end")) : QString())) +
-            "<br>" + escaped("SHA-256: " + observation.value("capturedDigest").toString()) + "</td></tr>";
+        if (!outdated)
+            (observation.value("phase") == "post" ? report.post : report.pre) = observation;
+        rows.append(checkRow(ctx, observation, outdated));
     }
-    report.checkStatus = (report.pre.isEmpty() ? ctx.translate("report", "Pre-check: missing") :
-        ctx.translate("report", "Pre-check: documented")) + "\n" +
-        (report.post.isEmpty() ? ctx.translate("report", "Post-check: missing") :
-        ctx.translate("report", "Post-check: documented"));
+    return {{"rows", rows}, {"deviation", deviationText(ctx, report)}};
 }
 
-QString chainSection(const ReportContext &ctx, const PointReport &report)
+Model locationModel(const QJsonObject &location)
 {
-    const auto &chain = report.chain;
-    const auto &location = report.location;
-    QString detail = "<h3>" + escaped(ctx.translate("report", "Measurement chain & locations")) + "</h3>";
-    detail += table({ctx.translate("report", "Equipment"), ctx.translate("report", "Model / reference")},
-        row({ctx.translate("report", "Microphone"), chain.value("microphone").toString()}) +
-        row({ctx.translate("report", "Audio interface"), chain.value("interface").toString()}) +
-        row({ctx.translate("report", "Calibrator"), chain.value("calibrator").toString()}));
-    if (!location.isEmpty()) {
-        detail += field(ctx.translate("report", "Microphone location"), location.value("measurementLocation").toString());
-        QString correctionRows;
-        const auto correction = math::LocationCorrection::fromJson(location);
-        for (const auto curve : Weighting::allCurves)
-            correctionRows += row({Weighting::curveName(curve), location.value("referenceLocation").toString(),
-                ctx.number(correction.correctionDb(curve)) + " dB(" + Weighting::curveName(curve) + ")"});
-        detail += table({ctx.translate("report", "Weighting"), ctx.translate("report", "Audience reference location"),
-            ctx.translate("report", "Applied location correction")}, correctionRows);
-        detail += field(ctx.translate("report", "Correction evidence"), location.value("method") == "direct" ?
-            ctx.translate("report", "Direct measurement, no transfer correction") :
-            location.value("evidence").toString().isEmpty() ?
-                ctx.translate("report", "Not documented") : location.value("evidence").toString());
-    }
-    if (chain.contains("acousticCalibration")) {
-        const auto calibration = chain.value("acousticCalibration").toObject();
-        detail += field(ctx.translate("report", "Explicit acoustic gain adjustment"),
-            ctx.number(chain.value("sourceSnapshot").toObject().value("gain"), 3) + " dB");
-        detail += field(ctx.translate("report", "Pressure at full scale"),
-            ctx.number(calibration.value("pascalsPerFullScale"), 6) + " Pa");
-        QJsonValue originalCheckTime;
-        for (const auto &entry : report.point.value("checks").toArray())
-            if (entry.toObject().value("id") == calibration.value("checkId"))
-                originalCheckTime = entry.toObject().value("observation").toObject().value("observedUtc");
-        detail += field(ctx.translate("report", "Based on check from"), ctx.stamp(originalCheckTime));
-        detail += field("SHA-256", calibration.value("capturedDigest").toString());
-    }
-    return detail;
+    if (location.isEmpty())
+        return {};
+    return {{"measurementLocation", location.value("measurementLocation").toString()},
+            {"reference", location.value("referenceLocation").toString()},
+            {"direct", location.value("method") == "direct"},
+            {"evidence", location.value("evidence").toString()}};
 }
 
-QString checksSection(const ReportContext &ctx, const PointReport &report)
+Models correctionRows(const ReportContext &ctx, const QJsonObject &location)
 {
-    QString detail = "<h3>" + escaped(ctx.translate("report", "Calibrator checks")) + "</h3>";
-    detail += "<p class=\"notice\">" + escaped(report.checkStatus) + "</p>";
-    if (!report.point.value("checks").toArray().isEmpty())
-        detail += table({ctx.translate("report", "Phase"), ctx.translate("report", "Observation time"),
-            ctx.translate("report", "Ref. dB"), ctx.translate("report", "Reading dB"),
-            ctx.translate("report", "Dev. dB"), ctx.translate("report", "Range dB")}, report.checkRows);
-    const auto &pre = report.pre;
-    const auto &post = report.post;
-    const auto beforeDeviation = checkDeviation(pre), afterDeviation = checkDeviation(post);
-    if (finiteLevel(beforeDeviation) && finiteLevel(afterDeviation) &&
-        pre.value("calibrator") == post.value("calibrator") &&
-        checkSetting(pre, "referenceDb", "referenceDb") == checkSetting(post, "referenceDb", "referenceDb") &&
-        checkSetting(pre, "frequencyHz", "nominalFrequencyHz") == checkSetting(post, "frequencyHz", "nominalFrequencyHz")) {
-        detail += field(ctx.translate("report", "Post-minus-pre deviation (no automatic acceptance)"),
-            ctx.number(afterDeviation.toDouble() - beforeDeviation.toDouble(), 2) + " dB");
-    }
-    return detail;
-}
-
-QString ruleRows(const ReportContext &ctx, const PointReport &report)
-{
-    QString rows;
-    for (const auto &ruleValue : report.result.value("rules").toArray()) {
-        const auto rule = ruleValue.toObject();
-        rows += row({ctx.ruleName(rule),
-            atLeast(rule) +
-                ctx.number(rule.value("observedDb")),
-            ctx.number(rule.value("limitDb")), rule.value("unit").toString("dB"),
-            ctx.status(rule.value("status").toString())});
-        if (rule.value("dosePercent").isDouble())
-            rows += "<tr><td colspan=\"5\">" +
-                escaped(ctx.translate("report", "Integrated dose: ") +
-                        (rule.value("lowerBound").toBool() ? QString::fromUtf8("≥ ") : QString()) +
-                        ctx.number(rule.value("dosePercent")) + " %") + "</td></tr>";
-        if (!rule.value("reason").toString().isEmpty())
-            rows += "<tr><td colspan=\"5\">" + escaped(ctx.reasonText(rule.value("reason").toString())) + "</td></tr>";
-        if (rule.value("provisional").toBool())
-            rows += "<tr><td colspan=\"5\">" + escaped(ctx.translate("report", "Last 30-minute window incomplete (%1 of 30 min observed): its level is provisional.").arg(ctx.number(QJsonValue(
-                rule.value("window").toObject().value("currentObservedSeconds").toDouble() / 60.0)))) +
-                "</td></tr>";
+    Models rows;
+    if (location.isEmpty())
+        return rows;
+    const auto correction = math::LocationCorrection::fromJson(location);
+    for (const auto curve : Weighting::allCurves) {
+        const QString name = Weighting::curveName(curve);
+        rows.append(Model{{"weighting", name}, {"reference", location.value("referenceLocation").toString()},
+                          {"correction", ctx.number(correction.correctionDb(curve)) + " dB(" + name + ")"}});
     }
     return rows;
 }
 
-QString inputGainSection(const ReportContext &ctx, const PointReport &report)
+Model calibrationModel(const ReportContext &ctx, const PointReport &report)
+{
+    if (!report.chain.contains("acousticCalibration"))
+        return {};
+    const auto calibration = report.chain.value("acousticCalibration").toObject();
+    QJsonValue originalCheckTime;
+    for (const auto &entry : report.point.value("checks").toArray())
+        if (entry.toObject().value("id") == calibration.value("checkId"))
+            originalCheckTime = entry.toObject().value("observation").toObject().value("observedUtc");
+    return {{"gain", ctx.number(report.chain.value("sourceSnapshot").toObject().value("gain"), 3)},
+            {"pressure", ctx.number(calibration.value("pascalsPerFullScale"), 6)},
+            {"basedOn", ctx.stamp(originalCheckTime)},
+            {"digest", calibration.value("capturedDigest").toString()}};
+}
+
+Model chainModel(const ReportContext &ctx, const PointReport &report)
+{
+    return {{"microphone", report.chain.value("microphone").toString()},
+            {"interface", report.chain.value("interface").toString()},
+            {"calibrator", report.chain.value("calibrator").toString()},
+            {"location", locationModel(report.location)},
+            {"corrections", correctionRows(ctx, report.location)},
+            {"calibration", calibrationModel(ctx, report)}};
+}
+
+Model ruleModel(const ReportContext &ctx, const QJsonObject &rule)
+{
+    const auto reason = rule.value("reason").toString();
+    const bool provisional = rule.value("provisional").toBool();
+    const QString lowerBound = rule.value("lowerBound").toBool() ? QString::fromUtf8("≥ ") : QString();
+    return {{"name", ctx.ruleName(rule)},
+            {"observed", atLeast(rule) + ctx.number(rule.value("observedDb"))},
+            {"limit", ctx.number(rule.value("limitDb"))},
+            {"unit", rule.value("unit").toString("dB")},
+            {"status", statusModel(rule.value("status").toString())},
+            {"dose", rule.value("dosePercent").isDouble() ?
+                         lowerBound + ctx.number(rule.value("dosePercent")) + " %" : QString()},
+            {"reason", reason.isEmpty() ? QString() : ctx.reasonText(reason)},
+            {"provisional", provisional},
+            {"observedMinutes", provisional ? ctx.number(QJsonValue(rule.value("window").toObject()
+                .value("currentObservedSeconds").toDouble() / 60.0)) : QString()}};
+}
+
+Model inputGainModel(const ReportContext &ctx, const PointReport &report)
 {
     const auto gain = report.data.value("inputGain").toObject();
-    const auto calibratedInputGain = report.chain.value("sourceSnapshot").toObject().value("inputGainAtCalibration");
+    const auto calibrated = report.chain.value("sourceSnapshot").toObject().value("inputGainAtCalibration");
     const auto changes = gain.value("changes").toArray();
-    const bool sinceCalibration = calibratedInputGain.isObject() &&
-                                  calibratedInputGain != gain.value("start");
-    if (changes.isEmpty() && !gain.value("omittedChanges").toInt() && !sinceCalibration)
-        return field(ctx.translate("report", "Input volume (system)"),
-            ctx.inputGain(gain.value("start")) + ctx.translate("report", ", unchanged during the recording"));
-    QString detail;
-    QString notice;
-    if (sinceCalibration)
-        notice += ctx.translate("report", "The input volume at the start of the recording differs from the calibration: ") +
-                  ctx.inputGain(calibratedInputGain) + QString::fromUtf8(" → ") + ctx.inputGain(gain.value("start")) + ". ";
-    if (!changes.isEmpty() || gain.value("omittedChanges").toInt())
-        notice += ctx.translate("report", "The input volume changed during the recording.") + " ";
-    notice += ctx.translate("report", "Recorded levels are not corrected for this.");
-    detail += "<p class=\"notice\">" + escaped(notice) + "</p>";
-    QString changeRows;
+    const int omitted = gain.value("omittedChanges").toInt();
+    const bool sinceCalibration = calibrated.isObject() && calibrated != gain.value("start");
+    Models changeRows;
     for (const auto &changeValue : changes) {
         const auto change = changeValue.toObject();
-        changeRows += row({ctx.stamp(change.value("utc")), ctx.inputGain(change.value("from")),
-                           ctx.inputGain(change.value("to"))});
+        changeRows.append(Model{{"time", ctx.stamp(change.value("utc"))},
+                                {"from", ctx.inputGain(change.value("from"))},
+                                {"to", ctx.inputGain(change.value("to"))}});
     }
-    if (!changeRows.isEmpty())
-        detail += table({ctx.translate("report", "Time"), ctx.translate("report", "Input volume before"),
-                         ctx.translate("report", "after")}, changeRows);
-    if (gain.value("omittedChanges").toInt())
-        detail += field(ctx.translate("report", "Further changes (not listed)"),
-                        QString::number(gain.value("omittedChanges").toInt()));
-    return detail;
+    return {{"unchanged", changes.isEmpty() && !omitted && !sinceCalibration},
+            {"start", ctx.inputGain(gain.value("start"))},
+            {"sinceCalibration", sinceCalibration},
+            {"calibration", sinceCalibration ? ctx.inputGain(calibrated) : QString()},
+            {"changed", !changes.isEmpty() || omitted},
+            {"changes", changeRows},
+            {"omitted", omitted ? QString::number(omitted) : QString()}};
 }
 
-QString resultsSection(const ReportContext &ctx, const PointReport &report)
+Model resultsModel(const ReportContext &ctx, const PointReport &report)
 {
     const auto &data = report.data;
-    const auto rows = ruleRows(ctx, report);
-    QString detail = "<h3>" + escaped(ctx.translate("report", "Results at this point")) + "</h3>";
-    if (data.value("inputGain").isObject())
-        detail += inputGainSection(ctx, report);
-    if (!report.result.value("reason").toString().isEmpty())
-        detail += "<p class=\"notice\">" + escaped(ctx.reasonText(report.result.value("reason").toString())) + "</p>";
-    if (!rows.isEmpty())
-        detail += table({ctx.translate("report", "Profile metric"), ctx.translate("report", "Assessed value"),
-            ctx.translate("report", "Limit"), ctx.translate("report", "Unit"), ctx.translate("report", "Result")}, rows);
-    else
-        detail += "<p>" + escaped(ctx.translate("report", "No assessment thresholds saved; recording only.")) + "</p>";
-    detail += table({ctx.translate("report", "Microphone levels (before location corrections)"), "dB"},
-        row({"Leq dB(A)", ctx.number(data.value("leqADb"))}) +
-        row({"Leq dB(C)", ctx.number(data.value("leqCDb"))}) +
-        row({"Leq dB(Z)", ctx.number(data.value("leqZDb"))}) +
-        row({"LAFmax dB(A)", ctx.number(data.value("fastMaximumADb"))}) +
-        row({"LCpeak dB(C)", ctx.number(data.value("lcpeakInterpolatedEstimateDb"))}));
-    detail += "<p class=\"muted\">" + escaped(ctx.translate("report", "LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.")) + "</p>";
-    return detail;
+    Models rules;
+    for (const auto &rule : report.result.value("rules").toArray())
+        rules.append(ruleModel(ctx, rule.toObject()));
+    const auto reason = report.result.value("reason").toString();
+    return {{"gain", data.value("inputGain").isObject() ? inputGainModel(ctx, report) : Model{}},
+            {"reason", reason.isEmpty() ? QString() : ctx.reasonText(reason)},
+            {"rules", rules},
+            {"leqA", ctx.number(data.value("leqADb"))}, {"leqC", ctx.number(data.value("leqCDb"))},
+            {"leqZ", ctx.number(data.value("leqZDb"))}, {"fastMaximum", ctx.number(data.value("fastMaximumADb"))},
+            {"peak", ctx.number(data.value("lcpeakInterpolatedEstimateDb"))}};
 }
 
-QString qualitySection(const ReportContext &ctx, const PointReport &report)
+Model qualityModel(const ReportContext &ctx, const PointReport &report)
 {
     const auto &data = report.data;
-    QString detail = "<h3>" + escaped(ctx.translate("report", "Recording quality")) + "</h3>";
-    detail += table({ctx.translate("report", "Recorded duration"), ctx.translate("report", "Missing samples"),
-        ctx.translate("report", "Clipped samples"), ctx.translate("report", "Invalid samples"),
-        ctx.translate("report", "Clock-uncertain intervals")},
-        row({ctx.withUnit(data.value("durationSeconds"), " s"), ctx.number(data.value("missingSamples")),
-            ctx.number(data.value("clippedSamples")), ctx.number(data.value("invalidSamples")), ctx.number(data.value("uncertainIntervals"))}));
-    detail += field(ctx.translate("report", "Sample rate / pressure scale"),
-        ctx.withUnit(data.value("sampleRate"), " Hz", 0) + " | " +
-            ctx.withUnit(data.value("pascalsPerFullScale"), ctx.translate("report", " Pa at full scale"), 6));
-    if (!ctx.evidence.value("workerError").toString().isEmpty())
-        detail += field(ctx.translate("report", "Capture error"), ctx.evidence.value("workerError").toString());
-    return detail;
+    return {{"duration", ctx.withUnit(data.value("durationSeconds"), " s")},
+            {"missing", ctx.number(data.value("missingSamples"))},
+            {"clipped", ctx.number(data.value("clippedSamples"))},
+            {"invalid", ctx.number(data.value("invalidSamples"))},
+            {"uncertain", ctx.number(data.value("uncertainIntervals"))},
+            {"scale", ctx.withUnit(data.value("sampleRate"), " Hz", 0) + " | " +
+                ctx.withUnit(data.value("pascalsPerFullScale"), ctx.translate("report", " Pa at full scale"), 6)},
+            {"error", ctx.evidence.value("workerError").toString()}};
 }
 
 QString levelCorrected(const ReportContext &ctx, const QJsonObject &entry, const char *key, double correction)
@@ -674,189 +587,169 @@ QString levelCorrected(const ReportContext &ctx, const QJsonObject &entry, const
     return (clippedRow(entry) ? QString::fromUtf8("≥ ") : QString()) + ctx.number(level.toDouble() + correction);
 }
 
-QString levelHistoryTable(const ReportContext &ctx, const QJsonArray &timelineRows,
-                          double correctionA, double correctionC)
+Models historyRows(const ReportContext &ctx, const QJsonArray &timelineRows, double correctionA, double correctionC)
 {
-    QString historyRows;
+    Models rows;
     for (const auto &value : timelineRows) {
         const auto entry = value.toObject();
-        historyRows += row({ctx.number(entry.value("startSeconds")) + " - " + ctx.number(entry.value("endSeconds")),
-            levelCorrected(ctx, entry, "leqADb", correctionA), levelCorrected(ctx, entry, "leqCDb", correctionC),
-            levelCorrected(ctx, entry, "lcpeakInterpolatedEstimateDb", correctionC),
-            entry.value("inputClean").toBool() ? ctx.translate("report", "Recorded") :
-                clippedRow(entry) ? ctx.translate("report", "Clipped, lower bound") :
-                ctx.translate("report", "Input problem")});
+        rows.append(Model{{"range", ctx.number(entry.value("startSeconds")) + " - " + ctx.number(entry.value("endSeconds"))},
+                          {"a", levelCorrected(ctx, entry, "leqADb", correctionA)},
+                          {"c", levelCorrected(ctx, entry, "leqCDb", correctionC)},
+                          {"peak", levelCorrected(ctx, entry, "lcpeakInterpolatedEstimateDb", correctionC)},
+                          {"clean", entry.value("inputClean").toBool()}, {"clipped", clippedRow(entry)}});
     }
-    return table({ctx.translate("report", "Seconds since start"), "LAeq dB(A)", "LCeq dB(C)",
-        ctx.translate("report", "LC peak est. dB(C)"), ctx.translate("report", "Input")}, historyRows);
+    return rows;
 }
 
-QString clippingSection(const ReportContext &ctx, const QJsonObject &timeline)
+Models clippingRows(const QJsonObject &timeline)
 {
-    QString clippingRows;
+    Models rows;
     for (const auto &value : timeline.value("clipping").toArray()) {
         const auto event = value.toObject();
-        clippingRows += row({clockText(event.value("startSeconds").toDouble()) + " - " +
-                                 clockText(event.value("endSeconds").toDouble()),
-                             event.value("clippedSamples").toString()});
+        rows.append(Model{{"range", clockText(event.value("startSeconds").toDouble()) + " - " +
+                                        clockText(event.value("endSeconds").toDouble())},
+                          {"samples", event.value("clippedSamples").toString()}});
     }
-    if (clippingRows.isEmpty())
-        return {};
-    QString detail = "<h3>" + escaped(ctx.translate("report", "Overloads")) + "</h3>";
-    detail += "<p class=\"notice\">" + escaped(ctx.translate("report", "The input clipped at these times. Levels that include them are lower bounds.")) + "</p>";
-    detail += table({ctx.translate("report", "Time since start"),
-                     ctx.translate("report", "Clipped samples")}, clippingRows);
-    return detail;
+    return rows;
 }
 
 // The first chart of the report becomes the overview; later charts stay with their point.
-void chartBlock(const ReportContext &ctx, const PointReport &report, const QJsonArray &timelineRows,
-                double correctionA, double correctionC, QString &detail, QString &overviewChart,
-                QString &error)
-{
-    const auto chart = trendImage(timelineRows, correctionA, correctionC, ctx.translator, ctx.locale, error);
-    bool clippedHistory = false;
-    for (const auto &value : timelineRows)
-        clippedHistory |= clippedRow(value.toObject());
-    const auto legend = "<p><font color=\"#24658a\">LAeq</font> &nbsp; <font color=\"#637b38\">LCeq</font> &nbsp; <font color=\"#a74c37\">" +
-        QStringLiteral("LCpeak") + "</font>" + (clippedHistory ? " &nbsp; <font color=\"#b0503a\">" +
-        escaped(ctx.translate("report", "Shaded: input clipped, levels are lower bounds")) +
-        "</font>" : QString()) + "</p>";
-    if (overviewChart.isEmpty() && !chart.isEmpty()) {
-        overviewChart = "<h3>" + escaped(ctx.translate("report", "Level overview / ") + report.name) +
-            "</h3>" + chart + legend +
-            "<p class=\"muted\">" + escaped(ctx.audience ?
-                ctx.translate("report", "Audience reference levels. Corrections A / C: ") +
-                    ctx.number(correctionA) + " / " + ctx.number(correctionC) + " dB." :
-                ctx.translate("report", "Microphone levels, without location corrections.")) + " " +
-            escaped(ctx.translate("report", "Overview bins, not assessment windows. Details and input gaps follow.")) + "</p>";
-    } else if (!chart.isEmpty()) {
-        detail += chart + legend;
-    } else {
-        detail += "<p>" + escaped(ctx.translate("report", "No finite levels to plot; silence and unavailable values are listed below.")) + "</p>";
-    }
-}
-
-QString historySection(const ReportContext &ctx, const PointReport &report, QString &overviewChart,
-                       QString &error)
+Model historyModel(const ReportContext &ctx, const PointReport &report, Model &overview, QString &error)
 {
     const auto &timeline = report.timeline;
-    QString detail = "<h2 class=\"page-start\">" + escaped(ctx.translate("report", "Level history") + " / " + report.name) + "</h2>";
-    const auto timelineRows = timeline.value("rows").toArray();
+    const auto rows = timeline.value("rows").toArray();
+    Model model{{"available", timeline.value("available").toBool() && !rows.isEmpty()}, {"chart", QString()},
+                {"overview", false}, {"clipped", false}, {"bucketSeconds", QString()}, {"rows", Models{}},
+                {"clipping", Models{}}};
+    if (!model.value("available").toBool())
+        return model;
     const auto locationCorrection = ctx.audience ?
         math::LocationCorrection::fromJson(report.location) : math::LocationCorrection{};
     const double correctionA = locationCorrection.correctionDb(Weighting::A);
     const double correctionC = locationCorrection.correctionDb(Weighting::C);
-    if (!timeline.value("available").toBool() || timelineRows.isEmpty()) {
-        detail += "<p class=\"notice\">" + escaped(ctx.translate("report", "Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.")) + "</p>";
-        return detail;
-    }
-    chartBlock(ctx, report, timelineRows, correctionA, correctionC, detail, overviewChart, error);
-    detail += "<p class=\"muted\">" + escaped(ctx.translate("report", "Energy-weighted overview bins of at least ") +
-        ctx.number(timeline.value("bucketSeconds"), 0) + ctx.translate("report", " s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile's assessment windows.")) + "</p>";
-    detail += field(ctx.translate("report", "Displayed location"), ctx.audience ?
-        ctx.translate("report", "Audience references, with declared A/C corrections") :
-        ctx.translate("report", "Microphone, no location correction"));
-    detail += levelHistoryTable(ctx, timelineRows, correctionA, correctionC);
-    detail += clippingSection(ctx, timeline);
-    return detail;
+    const auto chart = trendImage(rows, correctionA, correctionC, ctx.translator, ctx.locale, error);
+    const bool clipped = std::any_of(rows.begin(), rows.end(), [](const QJsonValue &row) { return clippedRow(row.toObject()); });
+    const bool promoted = overview.value("chart").toString().isEmpty() && !chart.isEmpty();
+    if (promoted)
+        overview = {{"name", report.name}, {"chart", chart}, {"clipped", clipped},
+                    {"correctionA", ctx.number(correctionA)}, {"correctionC", ctx.number(correctionC)}};
+    model.insert("chart", chart);
+    model.insert("overview", promoted);
+    model.insert("clipped", clipped);
+    model.insert("bucketSeconds", ctx.number(timeline.value("bucketSeconds"), 0));
+    model.insert("rows", historyRows(ctx, rows, correctionA, correctionC));
+    model.insert("clipping", clippingRows(timeline));
+    return model;
 }
 
-QString clockSection(const ReportContext &ctx, const PointReport &report)
+Models clockWindows(const ReportContext &ctx, const QJsonObject &data)
 {
-    const auto &data = report.data;
-    QString detail;
-    const auto inputClock = data.value("profileLevels").toObject().value("inputClock").toObject();
-    if (inputClock.value("available").toBool()) {
-        const auto drift = inputClock.value("driftPpm").toDouble();
-        detail += field(ctx.translate("report", "Input clock against system clock"),
-            QString::asprintf("%+.1f ppm (%+.2f s/h)", drift, drift * 3600e-6) + ", " +
-            ctx.translate("report", "effective sample rate ") +
-            ctx.number(inputClock.value("effectiveSampleRate")) + " Hz, " +
-            ctx.translate("report", "determined over ") +
-            ctx.number(QJsonValue(inputClock.value("spanSeconds").toDouble() / 60.0)) + " min");
-    }
-    QString windows;
+    Models windows;
+    const double sampleRate = data.value("sampleRate").toDouble();
     for (const auto &value : data.value("halfHourLeqA").toArray()) {
         const auto window = value.toObject();
-        const double sampleRate = data.value("sampleRate").toDouble();
+        const bool complete = window.value("complete").toBool();
         const auto recordedSamples = window.value("recordedSamples").toString().toDouble();
         const auto expectedSamples = window.value("expectedSamples").toString().toDouble();
-        windows += row({window.value("startLocal").toString() + "\n" + window.value("endLocal").toString(),
-            window.value("complete").toBool() ? ctx.number(window.value("leqADb")) :
-                ctx.number(window.value("observedLeqADb")) + ctx.translate("report", " (observed time only)"),
-            sampleRate > 0 ? ctx.number(recordedSamples / sampleRate) + " / " +
-                ctx.number(expectedSamples / sampleRate) + " s" : ctx.number(QJsonValue()),
-            window.value("complete").toBool() ?
-                ctx.translate("report", "Complete") :
-                ctx.translate("report", "Partial or uncertain interval")});
+        windows.append(Model{{"start", window.value("startLocal").toString()}, {"end", window.value("endLocal").toString()},
+            {"complete", complete},
+            {"leq", ctx.number(window.value(complete ? "leqADb" : "observedLeqADb"))},
+            {"coverage", sampleRate > 0 ? ctx.number(recordedSamples / sampleRate) + " / " +
+                ctx.number(expectedSamples / sampleRate) + " s" : ctx.number(QJsonValue())}});
     }
-    if (!windows.isEmpty()) {
-        detail += "<h3>" + escaped(ctx.translate("report", "Clock-aligned half-hour LAeq(A) / microphone")) + "</h3>";
-        detail += field(ctx.translate("report", "Time zone"), data.value("measurementTimeZone").toString());
-        detail += table({ctx.translate("report", "Local interval"), "LAeq dB(A)",
-            ctx.translate("report", "Recorded / full duration"), ctx.translate("report", "Coverage")}, windows);
-    }
-    return detail;
+    return windows;
 }
 
-// Appends the detail pages of one point and its overview row.
-void appendPoint(const ReportContext &ctx, const QJsonObject &pointObject, QString &summaryRows,
-                 QString &pointSections, QString &overviewChart, QString &error)
+Model clockModel(const ReportContext &ctx, const PointReport &report)
+{
+    const auto &data = report.data;
+    const auto inputClock = data.value("profileLevels").toObject().value("inputClock").toObject();
+    QString drift, sampleRate, span;
+    if (inputClock.value("available").toBool()) {
+        const auto ppm = inputClock.value("driftPpm").toDouble();
+        drift = QString::asprintf("%+.1f ppm (%+.2f s/h)", ppm, ppm * 3600e-6);
+        sampleRate = ctx.number(inputClock.value("effectiveSampleRate"));
+        span = ctx.number(QJsonValue(inputClock.value("spanSeconds").toDouble() / 60.0));
+    }
+    return {{"drift", drift}, {"sampleRate", sampleRate}, {"span", span},
+            {"timeZone", data.value("measurementTimeZone").toString()}, {"windows", clockWindows(ctx, data)}};
+}
+
+Model pointModel(const ReportContext &ctx, const QJsonObject &pointObject, Model &overview, QString &error)
 {
     auto report = pointReport(ctx, pointObject);
-    const auto values = pointValues(ctx, report);
-    collectChecks(ctx, report);
-    summaryRows += row({report.name, ctx.recorded ? ctx.withUnit(report.data.value("durationSeconds"), " s") :
-        ctx.translate("report", "No recording"), values, report.checkStatus});
-    QString detail = "<h2 class=\"page-start\">" + escaped(report.name) + "</h2>";
-    detail += chainSection(ctx, report);
-    detail += checksSection(ctx, report);
+    Model model{{"name", report.name},
+                {"duration", ctx.recorded ? ctx.withUnit(report.data.value("durationSeconds"), " s") : QString()},
+                {"values", pointValues(ctx, report)}};
+    model.insert("checks", checksModel(ctx, report));
+    model.insert("hasPre", !report.pre.isEmpty());
+    model.insert("hasPost", !report.post.isEmpty());
+    model.insert("chain", chainModel(ctx, report));
     if (ctx.recorded) {
-        detail += resultsSection(ctx, report);
-        detail += qualitySection(ctx, report);
-        detail += historySection(ctx, report, overviewChart, error);
-        detail += clockSection(ctx, report);
+        model.insert("results", resultsModel(ctx, report));
+        model.insert("quality", qualityModel(ctx, report));
+        model.insert("history", historyModel(ctx, report, overview, error));
+        model.insert("clock", clockModel(ctx, report));
     }
-    pointSections += detail;
+    return model;
 }
 
-QString summarySection(const ReportContext &ctx, const QString &summaryRows, const QString &overviewChart)
-{
-    QString summary = "<h2>" + escaped(ctx.translate("report", "Measurement overview")) + "</h2>" +
-        table({ctx.translate("report", "Point"), ctx.translate("report", "Sample duration"),
-            ctx.translate("report", "Recorded values / limits"), ctx.translate("report", "Checks")}, summaryRows);
-    summary += "<p class=\"notice\">" + escaped(ctx.translate("report", "Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.")) + "</p>";
-    summary += overviewChart;
-    return summary;
-}
-
-QString profileSection(const ReportContext &ctx)
+Model profileModel(const ReportContext &ctx)
 {
     const auto &profile = ctx.profile;
-    QString profileDetails = field(ctx.translate("report", "Scope"), ctx.profileText("scope").toString()) +
-        field(ctx.translate("report", "Basis / source"), ctx.profileText("basis").toString() + "\n" + profile.value("source").toString());
-    if (ctx.audience || profile.value("kind") == "occupational") {
-        profileDetails += field(ctx.translate("report", "Legal status"), ctx.profileText("legalStatus").toString());
+    const bool occupational = profile.value("kind") == "occupational";
+    const bool legal = ctx.audience || occupational;
+    const bool assessed = occupational && ctx.recorded;
+    QStringList instructions;
+    if (legal)
         for (const auto &instruction : ctx.profileText("instructions").toArray())
-            profileDetails += "<p>" + escaped(instruction.toString()) + "</p>";
-    }
-    if (profile.value("kind") == "occupational" && ctx.recorded) {
-        profileDetails += field(ctx.translate("report", "Assessment scope"), ctx.reasonText(ctx.assessment.value("scope").toString()));
-        profileDetails += field(ctx.translate("report", "Duration basis"), ctx.reasonText(ctx.assessment.value("durationBasis").toString()));
-    }
-    return profileDetails;
+            instructions.append(instruction.toString());
+    return {{"scope", ctx.profileText("scope").toString()},
+            {"basis", ctx.profileText("basis").toString()},
+            {"source", profile.value("source").toString()},
+            {"legal", legal},
+            {"legalStatus", legal ? ctx.profileText("legalStatus").toString() : QString()},
+            {"instructions", instructions},
+            {"assessment", assessed},
+            {"assessmentScope", assessed ? ctx.reasonText(ctx.assessment.value("scope").toString()) : QString()},
+            {"durationBasis", assessed ? ctx.reasonText(ctx.assessment.value("durationBasis").toString()) : QString()}};
 }
 
-QString integritySection(const ReportContext &ctx, const QByteArray &snapshotDigest)
+Model integrityModel(const ReportContext &ctx, const QByteArray &snapshotDigest)
 {
-    const auto &snapshot = ctx.snapshot;
-    return field(ctx.translate("report", "Report ID"), snapshot.value("reportId").toString()) +
-        field(ctx.translate("report", "Exported"), ctx.stamp(snapshot.value("createdUtc"))) +
-        field("Snapshot SHA-256", QString::fromLatin1(snapshotDigest)) +
-        field(ctx.translate("report", "Software / version"), snapshot.value("software").toObject().value("name").toString() +
-            " / " + snapshot.value("software").toObject().value("version").toString()) +
-        "<p>" + escaped(ctx.translate("report", "The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.")) + "</p>";
+    const auto software = ctx.snapshot.value("software").toObject();
+    return {{"reportId", ctx.snapshot.value("reportId").toString()},
+            {"exported", ctx.stamp(ctx.snapshot.value("createdUtc"))},
+            {"digest", QString::fromLatin1(snapshotDigest)},
+            {"software", software.value("name").toString()},
+            {"version", software.value("version").toString()}};
+}
+
+// Everything the templates show: final strings and flags, no HTML.
+Model reportModel(const ReportContext &ctx, const QByteArray &snapshotDigest, QString &error)
+{
+    Model overview{{"name", QString()}, {"chart", QString()}, {"clipped", false},
+                   {"correctionA", QString()}, {"correctionC", QString()}};
+    Models points;
+    for (const auto &pointValue : ctx.measurement.value("points").toArray())
+        points.append(pointModel(ctx, pointValue.toObject(), overview, error));
+    return {{"recorded", ctx.recorded}, {"audience", ctx.audience},
+            {"cancelled", ctx.measurement.value("state") == "cancelled"},
+            {"status", statusModel(ctx.recorded ? ctx.assessment.value("status").toString() : QString())},
+            {"metadata", metadataModel(ctx)}, {"overview", overview}, {"points", points},
+            {"profile", profileModel(ctx)}, {"integrity", integrityModel(ctx, snapshotDigest)}};
+}
+
+Models renderSections(TemplateEngine &engine, const Model &model, QString &error)
+{
+    Models sections;
+    for (const char *id : SectionIds) {
+        QString html;
+        if (!engine.render(sectionTemplate(id), model, html, error))
+            return {};
+        sections.append(Model{{"id", id}, {"html", html}});
+    }
+    return sections;
 }
 
 void appendMissing(const Translator &translator, QStringList *missingTranslations)
@@ -883,31 +776,72 @@ bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapsh
 {
     html.clear();
     error.clear();
-    QString source;
-    if (!loadTemplate("preparation", source, error))
-        return false;
     const auto language = snapshot.value("language").toString();
     if (!isAvailableLanguage(language)) {
         error = QString("Unsupported report language: %1").arg(language);
         return false;
     }
     const ReportContext ctx(snapshot);
-    const auto metadata = metadataSection(ctx);
-    QString summaryRows, pointSections, overviewChart;
-    for (const auto &pointValue : ctx.measurement.value("points").toArray())
-        appendPoint(ctx, pointValue.toObject(), summaryRows, pointSections, overviewChart, error);
-    const auto outcome = ctx.recorded ? ctx.status(ctx.assessment.value("status").toString()) :
-        ctx.measurement.value("state") == "cancelled" ? ctx.translate("report", "Cancelled / no recording") :
-        ctx.translate("report", "Preparation / no recording");
-    const auto summary = summarySection(ctx, summaryRows, overviewChart);
-    const auto profileDetails = profileSection(ctx);
-    const auto integrity = integritySection(ctx, snapshotDigest);
-    html = render(source, {{"title", escaped(ctx.translate("report", "Measurement report"))}, {"outcome", escaped(outcome)}, {"metadata", metadata},
-        {"summary", summary}, {"points", pointSections}, {"profileDetails", profileDetails},
-        {"profileHeading", escaped(ctx.translate("report", "Measurement profile & responsibilities"))},
-        {"integrity", integrity}, {"integrityHeading", escaped(ctx.translate("report", "Export & traceability"))}}, error);
+    auto model = reportModel(ctx, snapshotDigest, error);
+    if (error.isEmpty()) {
+        TemplateEngine engine(loadReportTemplate, ctx.translator);
+        model.insert("sections", renderSections(engine, model, error));
+        if (error.isEmpty() && !engine.render(PageTemplate, model, html, error))
+            html.clear();
+    }
     appendMissing(ctx.translator, missingTranslations);
     return error.isEmpty();
+}
+
+bool loadReportTemplate(const QString &name, QString &source, QString &error)
+{
+    QFile file(TemplateDirectory + name + ".html");
+    if (!file.open(QIODevice::ReadOnly)) {
+        error = QString("Cannot load report template %1: %2").arg(name, file.errorString());
+        return false;
+    }
+    source = QString::fromUtf8(file.readAll());
+    if (file.error() != QFileDevice::NoError || source.isEmpty()) {
+        error = QString("Cannot read report template %1: %2").arg(name, file.errorString());
+        return false;
+    }
+    return true;
+}
+
+QString templateSetId()
+{
+    return TemplateSet;
+}
+
+QStringList templateNames()
+{
+    auto files = QDir(TemplateDirectory).entryList({"*.html"}, QDir::Files);
+    files.sort(Qt::CaseSensitive);
+    for (auto &file : files)
+        file.chop(5);
+    return files;
+}
+
+QStringList sectionTemplates()
+{
+    QStringList names{PageTemplate};
+    for (const char *id : SectionIds)
+        names.append(sectionTemplate(id));
+    return names;
+}
+
+QByteArray templateSetDigest()
+{
+    // Names are sorted with their extension, like `LC_ALL=C sort` of the file names.
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    bool any = false;
+    for (const auto &name : templateNames()) {
+        QFile file(TemplateDirectory + name + ".html");
+        if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file))
+            return {};
+        any = true;
+    }
+    return any ? hash.result().toHex() : QByteArray();
 }
 
 bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, const QByteArray &snapshotDigest,

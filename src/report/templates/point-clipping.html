@@ -1,0 +1,12 @@
+<h3>{{tr "Overloads"}}</h3>
+<p class="notice">{{tr "The input clipped at these times. Levels that include them are lower bounds."}}</p>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+    <thead>
+        <tr><th>{{tr "Time since start"}}</th><th>{{tr "Clipped samples"}}</th></tr>
+    </thead>
+    <tbody>
+{{#each history.clipping}}
+        <tr><td>{{range}}</td><td>{{samples}}</td></tr>
+{{/each}}
+    </tbody>
+</table>

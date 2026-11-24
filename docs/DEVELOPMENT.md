@@ -221,17 +221,86 @@ reference example. To see what the compiler cannot handle in a file, run
 but a touched file should not gain new ones. Only claim performance gains
 that were measured.
 
+## Report templates
+
+The page and every section of the report HTML are templates in
+[`src/report/templates/`](../src/report/templates) (resource prefix
+`/measurement/report`, listed in [`templates.qrc`](../src/report/templates.qrc)),
+rendered by the small engine `report::TemplateEngine`
+([`templateengine.h`](../src/report/templateengine.h)). A layout designer can
+change structure, CSS and wording in the templates; C++ only prepares data.
+
+- **View model.** [`measurementreport.cpp`](../src/report/measurementreport.cpp)
+  turns the frozen snapshot into a `QVariantMap` tree: one function per part
+  (`metadataModel`, `pointModel`, `chainModel`, `historyModel`, …) that returns
+  final strings and flags. Number, unit and date formatting stay in C++
+  (`ReportContext`); the model contains no HTML. The one exception is the level
+  chart: its PNG data URI is passed as a raw value.
+- **Sections.** `SectionIds` in `measurementreport.cpp` is the only place that
+  lists the sections and their order. Each id is rendered from the partial
+  `section-<id>.html` with the whole view model, and the results reach the page
+  `report.html` as `sections` (`{id, html}`), which only has to place them.
+  Points are rendered by `point.html` and its sub-partials (`point-chain`,
+  `point-checks`, `point-results`, `point-input-gain`, `point-quality`,
+  `point-history`, `point-clipping`, `point-clock`); `status`, `chart` and
+  `point-check-status` are shared partials.
+- **Syntax.**
+
+  | Tag | Meaning |
+  | --- | --- |
+  | `{{name}}`, `{{a.b}}` | HTML-escaped value; a line break becomes `<br>` |
+  | `{{{name}}}` | raw HTML; only for the chart data URI and sub-rendered sections |
+  | `{{tr "English text"}}` | text translated in the context `report` |
+  | `{{tr "Text %1 and %2" a b}}` | `%1`, `%2` are replaced by the values of the paths `a`, `b` after the translation; they are escaped and never rescanned |
+  | `{{#if path}}…{{else}}…{{/if}}`, `{{#if !path}}`, `{{#unless path}}` | condition; false, empty text, 0, empty list or map and missing values are false |
+  | `{{#each path}}…{{else}}…{{/each}}` | repeats for every list item; `{{this}}`, `{{@index}}`; `else` renders for an empty list |
+  | `{{#with path}}…{{/with}}` | the value becomes the scope; skipped when it is false or empty |
+  | `{{> name}}` | includes `name.html` with the current scope (at most 16 levels deep) |
+  | `{{! comment }}` | removed |
+
+  A name is looked up in the innermost scope that has it, then in the enclosing
+  scopes, and finally in the root. A `tr` text allows only the escapes `\"` and
+  `\\` and cannot contain `}}`. Block and comment tags alone on a line remove
+  the line, and the final line break of a template is dropped, so a partial can
+  sit inside a line. Whitespace next to text is output as written.
+  Inserted values are never interpreted as template syntax.
+- **Errors.** The engine runs strict: an unknown path, an unknown partial, an
+  unbalanced block or a bad `tr` makes the report fail with
+  `<template>:<line>: <message>`; it never renders an empty gap.
+- **Change a text:** edit the `{{tr "…"}}` source text and run
+  `update_translations`. **Add a field:** add the key to the model function of
+  its part (every key a template reads must exist, with an empty value when not
+  applicable), then use it in the partial. **Add a section:** create
+  `section-<id>.html`, add the file to `templates.qrc` and the id to
+  `SectionIds`. Every template must be reachable from the page or a section
+  through `{{> …}}` and every included partial must exist; `tst_measurementreport`
+  checks both.
+- **Rendering metadata.** `report::templateSetDigest()` is the SHA-256 of all
+  template files concatenated in file-name order
+  (`cat $(ls src/report/templates/*.html | LC_ALL=C sort) | shasum -a 256`).
+  The export `manifest.json` records it as `rendering.templateSha256` together
+  with `rendering.templateSet` (`templateSetId()`) and `rendering.language`.
+
 ## Report translations
 
 Report texts are translated with Qt Linguist catalogs, independent of the GUI
 language: the report language is chosen per report and stored in its snapshot.
 
-- English is the source language. Every report text is an English source string
-  in [`measurementreport.cpp`](../src/report/measurementreport.cpp), written as
-  `ctx.translate("report", "English text")` (context `report`; `%1` placeholders
-  stay in the source and `.arg()` is called after translating). `lupdate`
-  extracts `translate("report", …)` calls from any object, so no macro or alias
-  option is needed.
+- English is the source language. Static report text is an English source
+  string in a template, written as `{{tr "English text"}}` (`%1` placeholders
+  stay in the source and are filled by the engine after translating). Text that
+  depends on data and is built in C++ is written as
+  `ctx.translate("report", "English text")` in
+  [`measurementreport.cpp`](../src/report/measurementreport.cpp) (context `report`;
+  `.arg()` is called after translating). `lupdate` extracts
+  `translate("report", …)` calls from any object, so no macro or alias option
+  is needed.
+- `lupdate` does not read HTML.
+  [`cmake/ExtractReportTemplateStrings.cmake`](../cmake/ExtractReportTemplateStrings.cmake)
+  copies the `{{tr "…"}}` texts of the templates into a generated C++ file of
+  `QT_TRANSLATE_NOOP("report", …)` entries (`build/report_template_strings.cpp`),
+  which the `update_translations` target passes to `lupdate` together with
+  `src/report`. The catalog test runs the same script.
 - Assessment reasons are English sentences stored in snapshots. They are looked
   up as source texts when rendering and listed once in `AssessmentReasons`
   (`QT_TRANSLATE_NOOP`) so that `lupdate` extracts them. A new reason in
@@ -240,7 +309,7 @@ language: the report language is chosen per report and stored in its snapshot.
   `lrelease` compiles it into the resource `:/i18n/report_<language>.qm`.
   `report::Translator` loads that catalog without installing it, returns the
   source text for English and records source texts without a translation
-  (`missing()`).
+  (`missing()`); the template engine translates through it.
 - `report::availableLanguages()` is `en` plus every shipped catalog, read from
   the resource listing. Workspace, remote client and remote host validate the
   requested language with it, and `WorkspaceProxy::reportLanguages` offers the
@@ -249,11 +318,12 @@ language: the report language is chosen per report and stored in its snapshot.
   `openforkmeasure_add_report_translations(<target>)` from
   [`cmake/ReportTranslations.cmake`](../cmake/ReportTranslations.cmake).
 
-`cmake --build build --target update_translations` regenerates the catalogs from
-`src/report` (`-no-obsolete`, no source locations, messages sorted); translate
-the new `type="unfinished"` entries and commit the result. `tst_measurementreport`
-fails if a catalog lacks a source text, keeps an obsolete one or has an
-unfinished translation.
+`cmake --build build --target update_translations` extracts the template texts and
+regenerates the catalogs from `src/report` and the templates (`-no-obsolete`, no
+source locations, messages sorted); translate the new `type="unfinished"` entries
+and commit the result. `tst_measurementreport` fails if a catalog lacks a source
+text of the code or the templates, keeps an obsolete one or has an unfinished
+translation.
 
 To add a language, create `translations/report_<language>.ts` with an empty
 catalog element,
@@ -325,7 +395,7 @@ by whether a feature originated in Analyze or the Measurements UI:
 | `src/storage/` | Archive integrity, persistence and read-only archive queries |
 | `src/worker/` | Recording-process lifecycle, input transport and measurement coordination |
 | `src/assessment/` | Metric catalog, assessment rules and profile definitions |
-| `src/report/` | Reports, their templates and report translation lookup |
+| `src/report/` | Reports: view model, HTML templates and template engine, report translation lookup |
 | `translations/` | Linguist catalogs of the report texts (`report_<language>.ts`) |
 | `src/workspace/` | Jobs, points, frozen measurements and local/remote command routing |
 | `src/model/` | Qt item models and QML-facing list models (source list model, meter table, target trace) |

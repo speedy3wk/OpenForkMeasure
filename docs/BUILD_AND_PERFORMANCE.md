@@ -18,7 +18,12 @@ a cross-build takes them from `QT_HOST_PATH`, so the desktop Qt used as host
 tools for Android and iOS must contain them. CI uses the Linguist tools of the
 Qt installation of each job.
 The `update_translations` target runs `lupdate` and is not part of the default
-build.
+build. Because `lupdate` does not read the HTML templates in
+`src/report/templates`, the target first runs
+`cmake/ExtractReportTemplateStrings.cmake`, which writes their `{{tr "…"}}`
+texts to `build/report_template_strings.cpp` for `lupdate`. The templates are
+compiled into each executable through `src/report/templates.qrc`; a new template
+file must be added there.
 OpenSSL 3.5 or newer is required for in-process remote identity/certificate
 creation; the application does not invoke an external `openssl` executable.
 Use a currently maintained patch release. The OpenSSL license is included in
@@ -301,7 +306,8 @@ Original operator/Profile declarations stay in their stored language.
 
 The report snapshot is read from SQLite in one transaction, not assembled from
 mutable QML models. PDF and JSON use this same frozen snapshot. The manifest
-binds their exact byte sizes and SHA-256 digests, and an export event records the
+binds their exact byte sizes and SHA-256 digests and records the HTML template set,
+its SHA-256 and the language the PDF was rendered with (`rendering`), and an export event records the
 report identity/manifest in the Job journal. The complete file set is staged in
 the chosen directory and published by a directory rename; write/render/rename
 errors are reported. If journal persistence fails,

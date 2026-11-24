@@ -1,0 +1,13 @@
+<h2 class="page-start">{{tr "Measurement profile & responsibilities"}}</h2>
+<p><b>{{tr "Scope"}}:</b> {{profile.scope}}</p>
+<p><b>{{tr "Basis / source"}}:</b> {{profile.basis}}<br>{{profile.source}}</p>
+{{#if profile.legal}}
+<p><b>{{tr "Legal status"}}:</b> {{profile.legalStatus}}</p>
+{{#each profile.instructions}}
+<p>{{this}}</p>
+{{/each}}
+{{/if}}
+{{#if profile.assessment}}
+<p><b>{{tr "Assessment scope"}}:</b> {{profile.assessmentScope}}</p>
+<p><b>{{tr "Duration basis"}}:</b> {{profile.durationBasis}}</p>
+{{/if}}

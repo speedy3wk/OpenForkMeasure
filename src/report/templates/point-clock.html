@@ -1,0 +1,17 @@
+{{#if clock.drift}}
+<p><b>{{tr "Input clock against system clock"}}:</b> {{clock.drift}}, {{tr "effective sample rate "}}{{clock.sampleRate}} Hz, {{tr "determined over "}}{{clock.span}} min</p>
+{{/if}}
+{{#if clock.windows}}
+<h3>{{tr "Clock-aligned half-hour LAeq(A) / microphone"}}</h3>
+<p><b>{{tr "Time zone"}}:</b> {{clock.timeZone}}</p>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+    <thead>
+        <tr><th>{{tr "Local interval"}}</th><th>LAeq dB(A)</th><th>{{tr "Recorded / full duration"}}</th><th>{{tr "Coverage"}}</th></tr>
+    </thead>
+    <tbody>
+{{#each clock.windows}}
+        <tr><td>{{start}}<br>{{end}}</td><td>{{leq}}{{#unless complete}}{{tr " (observed time only)"}}{{/unless}}</td><td>{{coverage}}</td><td>{{#if complete}}{{tr "Complete"}}{{else}}{{tr "Partial or uncertain interval"}}{{/if}}</td></tr>
+{{/each}}
+    </tbody>
+</table>
+{{/if}}

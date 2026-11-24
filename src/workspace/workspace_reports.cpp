@@ -584,6 +584,9 @@ QJsonObject exportManifest(const ReportExportJob &job)
         return {{"schema", 1}, {"kind", "unvalidated-measurement-report-bundle"},
                 {"reportId", job.snapshot.value("reportId")},
                 {"snapshotSha256", QString::fromLatin1(job.snapshotDigest)},
+                {"rendering", QJsonObject{{"templateSet", report::templateSetId()},
+                                          {"templateSha256", QString::fromLatin1(report::templateSetDigest())},
+                                          {"language", job.language}}},
                 {"pdfPages", job.pages}, {"files", job.files}, {"signed", false}};
     return {{"schema", 1}, {"kind", "measurement-event-audio-bundle"}, {"measurementId", job.measurementId},
             {"createdUtc", job.createdUtc}, {"eventClips", job.audioClips}, {"files", job.files}, {"signed", false}};

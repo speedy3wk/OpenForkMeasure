@@ -1,0 +1,43 @@
+<h3>{{tr "Results at this point"}}</h3>
+{{#with results.gain}}
+{{> point-input-gain}}
+{{/with}}
+{{#if results.reason}}
+<p class="notice">{{results.reason}}</p>
+{{/if}}
+{{#if results.rules}}
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+    <thead>
+        <tr><th>{{tr "Profile metric"}}</th><th>{{tr "Assessed value"}}</th><th>{{tr "Limit"}}</th><th>{{tr "Unit"}}</th><th>{{tr "Result"}}</th></tr>
+    </thead>
+    <tbody>
+{{#each results.rules}}
+        <tr><td>{{name}}</td><td>{{observed}}</td><td>{{limit}}</td><td>{{unit}}</td><td>{{#with status}}{{> status}}{{/with}}</td></tr>
+{{#if dose}}
+        <tr><td colspan="5">{{tr "Integrated dose: "}}{{dose}}</td></tr>
+{{/if}}
+{{#if reason}}
+        <tr><td colspan="5">{{reason}}</td></tr>
+{{/if}}
+{{#if provisional}}
+        <tr><td colspan="5">{{tr "Last 30-minute window incomplete (%1 of 30 min observed): its level is provisional." observedMinutes}}</td></tr>
+{{/if}}
+{{/each}}
+    </tbody>
+</table>
+{{else}}
+<p>{{tr "No assessment thresholds saved; recording only."}}</p>
+{{/if}}
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+    <thead>
+        <tr><th>{{tr "Microphone levels (before location corrections)"}}</th><th>dB</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>Leq dB(A)</td><td>{{results.leqA}}</td></tr>
+        <tr><td>Leq dB(C)</td><td>{{results.leqC}}</td></tr>
+        <tr><td>Leq dB(Z)</td><td>{{results.leqZ}}</td></tr>
+        <tr><td>LAFmax dB(A)</td><td>{{results.fastMaximum}}</td></tr>
+        <tr><td>LCpeak dB(C)</td><td>{{results.peak}}</td></tr>
+    </tbody>
+</table>
+<p class="muted">{{tr "LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included."}}</p>

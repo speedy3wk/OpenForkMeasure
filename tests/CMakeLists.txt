@@ -123,6 +123,7 @@ add_executable(tst_workspace
     ../src/workspace/workspace_reports.cpp
     ../src/workspace/workspace_recording.cpp
     ../src/report/measurementreport.cpp
+    ../src/report/templateengine.cpp
     ../src/report/reporttranslator.cpp
     ../src/report/reportfiles.cpp
     ../src/storage/timeseriesarchive.cpp
@@ -202,6 +203,7 @@ add_executable(tst_measurementreport
     ../src/math/fieldcheckaccumulator.cpp
     ../src/math/energyaccumulator.cpp
     ../src/report/measurementreport.cpp
+    ../src/report/templateengine.cpp
     ../src/report/reporttranslator.cpp
     ../src/report/reportfiles.cpp
     ../src/report/templates.qrc
@@ -212,9 +214,21 @@ target_compile_definitions(tst_measurementreport PRIVATE
     TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
     REPORT_SOURCE_DIR="${PROJECT_SOURCE_DIR}/src/report"
     REPORT_CATALOG_DIR="${PROJECT_SOURCE_DIR}/translations"
+    REPORT_TEMPLATE_DIR="${PROJECT_SOURCE_DIR}/src/report/templates"
+    REPORT_EXTRACT_SCRIPT="${PROJECT_SOURCE_DIR}/cmake/ExtractReportTemplateStrings.cmake"
+    REPORT_CMAKE_COMMAND="${CMAKE_COMMAND}"
 )
 target_link_libraries(tst_measurementreport PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
 openforkmeasure_add_report_translations(tst_measurementreport)
+
+add_executable(tst_templateengine
+    tst_templateengine.cpp
+    ../src/report/templateengine.cpp
+    ../src/report/reporttranslator.cpp
+)
+target_include_directories(tst_templateengine PRIVATE ../src)
+target_link_libraries(tst_templateengine PRIVATE Qt6::Core Qt6::Test)
+openforkmeasure_add_report_translations(tst_templateengine)
 
 add_executable(tst_timeseriesarchive
     tst_timeseriesarchive.cpp
@@ -432,7 +446,7 @@ add_test(NAME commandline COMMAND tst_commandline)
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_fouriertransform tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_iec tst_fieldcheckaccumulator tst_workspace
     tst_measurementui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
-    tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_measurementreport tst_workerinput
+    tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_measurementreport tst_templateengine tst_workerinput
     tst_meterplot tst_remote tst_shortcutregistry tst_settings tst_commandline
 )
 foreach(test_target tst_eventaudio tst_sourcecapture
@@ -480,6 +494,7 @@ add_test(NAME outputstreamregistry COMMAND tst_outputstreamregistry)
 add_test(NAME measurementworker COMMAND tst_measurementworker)
 add_test(NAME workerclient COMMAND tst_workerclient)
 add_test(NAME measurementreport COMMAND tst_measurementreport)
+add_test(NAME templateengine COMMAND tst_templateengine)
 add_test(NAME workerinput COMMAND tst_workerinput)
 add_test(NAME settings COMMAND tst_settings)
 if(UNIX)

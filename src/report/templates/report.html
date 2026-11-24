@@ -2,7 +2,7 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>{{title}}</title>
+    <title>{{tr "Measurement report"}}</title>
     <style>
         body { font-family: Helvetica, sans-serif; font-size: 10pt; color: #23343e; }
         h1 { font-size: 26pt; color: #174e6c; margin-bottom: 10px; }
@@ -19,14 +19,10 @@
     </style>
 </head>
 <body>
-    <h1>{{title}}</h1>
-    <p class="outcome">{{outcome}}</p>
-    {{metadata}}
-    {{summary}}
-    {{points}}
-    <h2 class="page-start">{{profileHeading}}</h2>
-    {{profileDetails}}
-    <h2>{{integrityHeading}}</h2>
-    {{integrity}}
+    <h1>{{tr "Measurement report"}}</h1>
+    <p class="outcome">{{#if recorded}}{{#with status}}{{> status}}{{/with}}{{else}}{{#if cancelled}}{{tr "Cancelled / no recording"}}{{else}}{{tr "Preparation / no recording"}}{{/if}}{{/if}}</p>
+{{#each sections}}
+{{{html}}}
+{{/each}}
 </body>
 </html>

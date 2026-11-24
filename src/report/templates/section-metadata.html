@@ -1,0 +1,13 @@
+<p><b>{{tr "Event / job"}}:</b> {{metadata.job}}</p>
+<p><b>{{tr "Measurement"}}:</b> {{metadata.name}}</p>
+<p><b>{{tr "Operator"}}:</b> {{metadata.operator}}</p>
+<p><b>{{tr "Measurement profile"}}:</b> {{metadata.profile}}{{tr " / revision "}}{{metadata.revision}}</p>
+{{#if recorded}}
+<p><b>{{tr "Start"}}:</b> {{metadata.start}}</p>
+<p><b>{{tr "End"}}:</b> {{metadata.end}}</p>
+{{else}}
+<p><b>{{tr "Prepared"}}:</b> {{metadata.prepared}}</p>
+{{#each metadata.cancellations}}
+<p><b>{{tr "Cancellation reason"}}:</b> {{this}}</p>
+{{/each}}
+{{/if}}
