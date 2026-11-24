@@ -10,10 +10,11 @@ follow [AGENTS.md](../AGENTS.md).
 
 - CMake 3.24+, Ninja and a C++17 compiler
 - Qt 6.8 or newer with Qt Quick, Quick Controls and Qt Quick Effects
-  (Qt 5 and Qt5Compat are not supported)
+  (Qt 5 and Qt5Compat are not supported) and the Qt Linguist tools
+  (`Qt6LinguistTools`: `lupdate`, `lrelease`)
 - A maintained OpenSSL release, 3.5 or newer, for remote TLS identities
 
-With Homebrew on macOS: `brew install cmake ninja qtbase qtdeclarative openssl`.
+With Homebrew on macOS: `brew install cmake ninja qtbase qtdeclarative qttools openssl`.
 
 ### OpenSSL
 
@@ -220,6 +221,54 @@ reference example. To see what the compiler cannot handle in a file, run
 but a touched file should not gain new ones. Only claim performance gains
 that were measured.
 
+## Report translations
+
+Report texts are translated with Qt Linguist catalogs, independent of the GUI
+language: the report language is chosen per report and stored in its snapshot.
+
+- English is the source language. Every report text is an English source string
+  in [`measurementreport.cpp`](../src/report/measurementreport.cpp), written as
+  `ctx.translate("report", "English text")` (context `report`; `%1` placeholders
+  stay in the source and `.arg()` is called after translating). `lupdate`
+  extracts `translate("report", …)` calls from any object, so no macro or alias
+  option is needed.
+- Assessment reasons are English sentences stored in snapshots. They are looked
+  up as source texts when rendering and listed once in `AssessmentReasons`
+  (`QT_TRANSLATE_NOOP`) so that `lupdate` extracts them. A new reason in
+  `assessment.cpp` needs an entry there.
+- `translations/report_<language>.ts` holds the translation of one language;
+  `lrelease` compiles it into the resource `:/i18n/report_<language>.qm`.
+  `report::Translator` loads that catalog without installing it, returns the
+  source text for English and records source texts without a translation
+  (`missing()`).
+- `report::availableLanguages()` is `en` plus every shipped catalog, read from
+  the resource listing. Workspace, remote client and remote host validate the
+  requested language with it, and `WorkspaceProxy::reportLanguages` offers the
+  `{code, name}` list (native language names) to the export sheet.
+- Every target that renders reports calls
+  `openforkmeasure_add_report_translations(<target>)` from
+  [`cmake/ReportTranslations.cmake`](../cmake/ReportTranslations.cmake).
+
+`cmake --build build --target update_translations` regenerates the catalogs from
+`src/report` (`-no-obsolete`, no source locations, messages sorted); translate
+the new `type="unfinished"` entries and commit the result. `tst_measurementreport`
+fails if a catalog lacks a source text, keeps an obsolete one or has an
+unfinished translation.
+
+To add a language, create `translations/report_<language>.ts` with an empty
+catalog element,
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="fr" sourcelanguage="en">
+</TS>
+```
+
+re-run CMake, run `update_translations` and translate the entries. No code
+changes are needed; the language appears in the export sheet with its native
+name once `lrelease` has built the catalog.
+
 ## Keyboard shortcuts
 
 All application shortcuts are defined once in
@@ -276,7 +325,8 @@ by whether a feature originated in Analyze or the Measurements UI:
 | `src/storage/` | Archive integrity, persistence and read-only archive queries |
 | `src/worker/` | Recording-process lifecycle, input transport and measurement coordination |
 | `src/assessment/` | Metric catalog, assessment rules and profile definitions |
-| `src/report/` | Reports and their templates |
+| `src/report/` | Reports, their templates and report translation lookup |
+| `translations/` | Linguist catalogs of the report texts (`report_<language>.ts`) |
 | `src/workspace/` | Jobs, points, frozen measurements and local/remote command routing |
 | `src/model/` | Qt item models and QML-facing list models (source list model, meter table, target trace) |
 | `src/common/` | Application services and shared boundary helpers, including the timeline JSON projection |

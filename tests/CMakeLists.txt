@@ -123,6 +123,7 @@ add_executable(tst_workspace
     ../src/workspace/workspace_reports.cpp
     ../src/workspace/workspace_recording.cpp
     ../src/report/measurementreport.cpp
+    ../src/report/reporttranslator.cpp
     ../src/report/reportfiles.cpp
     ../src/storage/timeseriesarchive.cpp
     ../src/math/fieldcheckaccumulator.cpp
@@ -132,6 +133,7 @@ add_executable(tst_workspace
 target_sources(tst_workspace PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_workspace PRIVATE ../src)
 target_link_libraries(tst_workspace PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
+openforkmeasure_add_report_translations(tst_workspace)
 
 set(OPENFORKMEASURE_WORKER_INPUT_SOURCES
     ../src/common/wavfile.cpp
@@ -167,6 +169,7 @@ set(OPENFORKMEASURE_APP_TEST_RESOURCES ${OPENFORKMEASURE_RESOURCES})
 list(TRANSFORM OPENFORKMEASURE_APP_TEST_RESOURCES PREPEND "${PROJECT_SOURCE_DIR}/")
 function(openforkmeasure_add_app_test target)
     add_executable(${target} ${target}.cpp ${OPENFORKMEASURE_APP_TEST_RESOURCES})
+    openforkmeasure_add_report_translations(${target})
     target_link_libraries(${target} PRIVATE OpenForkMeasureQmlPlugins Qt6::Test)
     # The Metal renderer resolves lib.metallib through the main bundle, which a
     # plain test executable does not have. Without it every chart reports a
@@ -199,13 +202,19 @@ add_executable(tst_measurementreport
     ../src/math/fieldcheckaccumulator.cpp
     ../src/math/energyaccumulator.cpp
     ../src/report/measurementreport.cpp
+    ../src/report/reporttranslator.cpp
     ../src/report/reportfiles.cpp
     ../src/report/templates.qrc
 )
 target_sources(tst_measurementreport PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_measurementreport PRIVATE ../src)
-target_compile_definitions(tst_measurementreport PRIVATE TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+target_compile_definitions(tst_measurementreport PRIVATE
+    TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+    REPORT_SOURCE_DIR="${PROJECT_SOURCE_DIR}/src/report"
+    REPORT_CATALOG_DIR="${PROJECT_SOURCE_DIR}/translations"
+)
 target_link_libraries(tst_measurementreport PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
+openforkmeasure_add_report_translations(tst_measurementreport)
 
 add_executable(tst_timeseriesarchive
     tst_timeseriesarchive.cpp

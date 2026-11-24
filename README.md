@@ -86,7 +86,8 @@ monitoring against legal limits, event review and verifiable reports.
   windows per measurement
 - **Events**: opt-in clips around limit exceedances, operator notes, verified
   local playback on a confirmed headphone output and event-audio export
-- **Reports**: PDF (English/German) with JSON evidence and SHA-256 manifest
+- **Reports**: PDF (English, German and every added language catalog) with JSON
+  evidence and SHA-256 manifest
 
 </td>
 </tr>
@@ -123,11 +124,11 @@ are untested.
 ## Build from source
 
 **Requirements:** CMake 3.24+, Ninja, a C++17 compiler, Qt 6.8+ (Quick,
-Quick Controls, Quick Effects) and OpenSSL 3.5+.
+Quick Controls, Quick Effects, Linguist tools) and OpenSSL 3.5+.
 
 ```sh
 # macOS (Homebrew)
-brew install cmake ninja qtbase qtdeclarative openssl
+brew install cmake ninja qtbase qtdeclarative qttools openssl
 
 # macOS or Linux: build for this computer
 ./build.sh

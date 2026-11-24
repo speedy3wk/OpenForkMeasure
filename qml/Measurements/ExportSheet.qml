@@ -36,6 +36,7 @@ Design.Sheet {
         return text.startsWith("file://") ? decodeURIComponent(text.substring(7)) : text;
     }
     readonly property bool exporting: pendingRequestId.length > 0
+    readonly property string reportLanguage: language.currentIndex >= 0 ? String(language.currentValue) : ""
     property url folderUrl
     property url pdfUrl
     property string reportId: ""
@@ -165,7 +166,9 @@ Design.Sheet {
                 id: language
                 objectName: "measurementReportLanguage"
                 Layout.preferredWidth: 150
-                model: ["Deutsch", "English"]
+                model: dialog.backend.reportLanguages
+                textRole: "name"
+                valueRole: "code"
                 Accessible.name: qsTr("Report language")
             }
         }
@@ -308,7 +311,7 @@ Design.Sheet {
                 dialog.pendingRequestId = dialog.eventsMode ?
                     dialog.backend.exportEventAudio(dialog.measurementId, dialog.destination, dialog.selectedClips) :
                     dialog.backend.exportReport(dialog.measurementId, dialog.destination,
-                        language.currentIndex === 0 ? "de" : "en", dialog.recorded,
+                        dialog.reportLanguage, dialog.recorded,
                         dialog.carriesAudio ? dialog.allClips : []);
             }
         }

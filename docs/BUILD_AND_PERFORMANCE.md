@@ -10,7 +10,15 @@
 | iOS/iPadOS | AudioSession | Metal | CI compile without signing |
 | Android | Oboe/AAudio | OpenGL | CI arm64 APK build; API 29+; emulator-tested, real devices not validated |
 
-CMake is the only supported build system. Qt 6.8 or newer is required.
+CMake is the only supported build system. Qt 6.8 or newer is required,
+including the Qt Linguist tools (`Qt6LinguistTools`, `lupdate` and `lrelease`;
+Homebrew package `qttools`). Their `lrelease` compiles the report catalogs in
+`translations/` into each executable's `/i18n` resources. They are host tools:
+a cross-build takes them from `QT_HOST_PATH`, so the desktop Qt used as host
+tools for Android and iOS must contain them. CI uses the Linguist tools of the
+Qt installation of each job.
+The `update_translations` target runs `lupdate` and is not part of the default
+build.
 OpenSSL 3.5 or newer is required for in-process remote identity/certificate
 creation; the application does not invoke an external `openssl` executable.
 Use a currently maintained patch release. The OpenSSL license is included in
@@ -126,8 +134,8 @@ cmake -DBUILD_DIRECTORY=/tmp/openssl-android-build \
 	-DOPENSSL_TARGET=android-arm64 -P cmake/BuildOpenSSL.cmake
 ```
 
-Configure with Qt for Android and a desktop Qt as host tools; the minimum
-platform must be API 29 or newer:
+Configure with Qt for Android and a desktop Qt (including its Linguist tools) as
+host tools; the minimum platform must be API 29 or newer:
 
 ```sh
 /path/to/qt-android/bin/qt-cmake -S . -B build-android \
@@ -279,7 +287,8 @@ normative acceptance.
 
 Each Measurement offers **Export Report…** (*Measurement report* /
 *Messbericht*), also before Recording and for cancelled preparations. Select
-German or English and an existing local directory. A new readable
+a report language (English and every language with a catalog in `translations/`)
+and an existing local directory. A new readable
 `<job>_<measurement>_<yyyyMMdd-HHmm>Z` directory (UTC; `-2`, `-3` … if it exists)
 contains `<same name>.pdf`, `<same name>.json` and `manifest.json`; existing
 exports are not overwritten. The PDF has A4 pagination, report identity/digest and

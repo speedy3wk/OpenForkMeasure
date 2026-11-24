@@ -1,6 +1,7 @@
 #include "workspace.h"
 #include "report/measurementreport.h"
 #include "report/reportfiles.h"
+#include "report/reporttranslator.h"
 #include "storage/eventaudioarchive.h"
 #include "storage/timeseriesarchive.h"
 
@@ -534,8 +535,8 @@ bool removeUnjournaledReport(const QString &published, const QJsonArray &files, 
 
 QString exportRequestError(ExportKind kind, const QUrl &directory, const QFileInfo &target, const QString &language)
 {
-    if (kind == ExportKind::Report && language != "de" && language != "en")
-        return Workspace::tr("Select German or English for the report.");
+    if (kind == ExportKind::Report && !report::isAvailableLanguage(language))
+        return Workspace::tr("Select a supported language for the report.");
     if (!directory.isLocalFile() || directory.hasQuery() || directory.hasFragment() ||
         !target.isAbsolute() || !target.isDir())
         return Workspace::tr("Select an existing local export directory.");

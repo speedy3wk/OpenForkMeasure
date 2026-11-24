@@ -24,6 +24,7 @@
 #include "remote/items/groupitem.h"
 #include "remote/identity.h"
 #include "report/reportfiles.h"
+#include "report/reporttranslator.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFileInfo>
@@ -673,7 +674,7 @@ QString Client::exportReport(const QString &measurementId, const QUrl &directory
     const QFileInfo target(directory.toLocalFile());
     if (m_connectionState != "connected" || QUuid(measurementId).isNull() ||
         !directory.isLocalFile() || directory.hasQuery() || directory.hasFragment() ||
-        !target.isAbsolute() || !target.isDir() || (language != "en" && language != "de"))
+        !target.isAbsolute() || !target.isDir() || !report::isAvailableLanguage(language))
         return {};
     const auto download = std::make_shared<ReportDownload>();
     download->id = QUuid::createUuid().toString(QUuid::WithoutBraces);

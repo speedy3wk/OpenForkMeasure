@@ -666,7 +666,12 @@ results/limits and missing checks. The first available point's level chart is
 included in this overview. Subsequent pages document equipment, independent
 A/C audience corrections, pre/post calibrator readings and comparable
 post-minus-pre deviation (without automatic drift acceptance), input quality,
-and readable time-history tables. German and English use localized numbers.
+and readable time-history tables. The report language is chosen per report,
+independent of the GUI language; its texts come from the Linguist catalogs in
+`translations/` (English is the source text, `report_de.ts` the German
+translation) and numbers use the language's locale. The export sheet lists
+English and every shipped catalog by its native name; a remote host is asked
+for a language of this application and rejects one it lacks.
 
 Charts and tables are derived from the existing finalized energy archives:
 energy-weighted Leq and maximum interpolated C peak, grouped into at least
@@ -969,8 +974,8 @@ After a confirmed stop, the archive is verified and imported automatically.
 Failed verification remains visible with a retry action. Post-checks and
 the measurement report (*Messbericht*) follow. Each export creates a new
 readable folder (see the export folder layout). One export sheet serves both
-entries: **Export Report…** (Summary, also before recording) asks for language
-and destination and, for a verified local recording with event clips, offers
+entries: **Export Report…** (Summary, also before recording) asks for the report
+language and destination and, for a verified local recording with event clips, offers
 **Include all event audio** with the clip count (at most 4096 clips; more
 clips need a selection in Events); **Export Event Audio…** (Events) asks only for
 the destination. General limitations live under

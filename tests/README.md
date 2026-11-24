@@ -83,6 +83,17 @@ Covered behavior:
   with the environment variable `OFM_UPDATE_GOLDEN=1`, and review the diff;
   the page counts are updated in the test by hand
 
+- Report translations (`tst_measurementreport`): the German golden fixtures
+  and every assessment reason render without a missing translation (a
+  fixture's free-text duration basis is the one accepted exception);
+  `report::availableLanguages()` contains `en` and `de` and rejects `fr`, and a
+  snapshot in an unavailable language is not rendered; the native names of the
+  language list; `Translator` reporting an untranslated source text once; and
+  the committed `translations/report_de.ts` against the messages `lupdate`
+  extracts from `src/report` in a temporary directory (nothing missing,
+  nothing obsolete, nothing unfinished or empty; skipped with a message if
+  `lupdate` is not found). The test executables embed the compiled catalogs
+  like the application
 - Report export (`tst_measurementreport`): the file-name sanitizer (umlauts,
   separators, dots, Windows device names, length, empty names), the UTC base
   name, collision suffixes without overwriting an existing folder, the readable

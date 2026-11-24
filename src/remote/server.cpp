@@ -32,6 +32,7 @@
 #include "source/equalizer.h"
 #include "audio/client.h"
 #include "workspace/workspace.h"
+#include "report/reporttranslator.h"
 #include "worker/workerclient.h"
 #include <QDir>
 #include <QFile>
@@ -521,7 +522,7 @@ QString Server::reportBeginProblem(const QJsonObject &message)
     const auto measurementId = message.value("measurementId").toString();
     const auto language = message.value("language").toString();
     if (QUuid(measurementId).isNull() || !message.value("recorded").isBool() ||
-        (language != "en" && language != "de"))
+        !report::isAvailableLanguage(language))
         return tr("Invalid report request.");
     return {};
 }

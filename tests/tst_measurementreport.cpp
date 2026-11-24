@@ -6,17 +6,22 @@
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QLibraryInfo>
+#include <QProcess>
 #include <QSqlError>
 #include <QRegularExpression>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QStandardPaths>
 #include <QTextDocument>
+#include <QXmlStreamReader>
 #include <QUuid>
 
 #include "workspace/workspace.h"
 #include "assessment/assessment.h"
 #include "report/measurementreport.h"
 #include "report/reportfiles.h"
+#include "report/reporttranslator.h"
 #include "storage/timeseriesarchive.h"
 #include "math/locationcorrection.h"
 #include "capturedcheck.h"
@@ -143,6 +148,49 @@ bool loadGoldenSnapshot(const QString &name, QJsonObject &snapshot, QByteArray &
     snapshot = document.object();
     digest = QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
     return true;
+}
+
+// The messages of a Qt Linguist catalog: "context/source" -> translation, plus those without a final translation.
+struct Catalog {
+    QMap<QString, QString> messages;
+    QStringList unfinished;
+};
+
+bool readCatalog(const QString &path, Catalog &catalog, QString &error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        error = "Cannot read " + path + ": " + file.errorString();
+        return false;
+    }
+    QXmlStreamReader xml(&file);
+    QString context, source, translation, type;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isStartElement() && xml.name() == u"name")
+            context = xml.readElementText();
+        else if (xml.isStartElement() && xml.name() == u"source")
+            source = xml.readElementText();
+        else if (xml.isStartElement() && xml.name() == u"translation") {
+            type = xml.attributes().value("type").toString();
+            translation = xml.readElementText();
+        } else if (xml.isEndElement() && xml.name() == u"message") {
+            const auto key = context + "/" + source;
+            catalog.messages.insert(key, translation);
+            if (!type.isEmpty() || translation.isEmpty())
+                catalog.unfinished.append(key);
+            type.clear();
+        }
+    }
+    if (xml.hasError())
+        error = path + ": " + xml.errorString();
+    return !xml.hasError();
+}
+
+QString lupdatePath()
+{
+    const auto installed = QDir(QLibraryInfo::path(QLibraryInfo::BinariesPath)).filePath("lupdate");
+    return QFileInfo::exists(installed) ? installed : QStandardPaths::findExecutable("lupdate");
 }
 
 void addGoldenRows()
@@ -368,6 +416,113 @@ private slots:
         QVERIFY(pdf.startsWith("%PDF-"));
         QVERIFY(pdf.contains("%%EOF"));
         QCOMPARE(pages, pdfPages);
+    }
+
+    void germanReportsHaveNoMissingTranslations_data()
+    {
+        QTest::addColumn<QString>("name");
+        for (const auto &fixture : GoldenFixtures)
+            if (QString(fixture.name).endsWith("-de"))
+                QTest::newRow(fixture.name) << QString::fromLatin1(fixture.name);
+    }
+
+    void germanReportsHaveNoMissingTranslations()
+    {
+        QFETCH(QString, name);
+        QJsonObject snapshot;
+        QByteArray digest, pdf;
+        QString html, error;
+        QVERIFY2(loadGoldenSnapshot(name, snapshot, digest, error), qPrintable(error));
+        QStringList missing;
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, html, error, &missing), qPrintable(error));
+        QBuffer buffer(&pdf);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        int pages = 0;
+        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, pages, error, &missing), qPrintable(error));
+        // A free-text fixture value that is no assessment sentence; the report shows it unchanged.
+        missing.removeAll("No usable duration text");
+        QVERIFY2(missing.isEmpty(), qPrintable("Missing translations: " + missing.join(" | ")));
+    }
+
+    void assessmentReasonsAreTranslated()
+    {
+        const auto reasons = report::assessmentReasons();
+        QVERIFY(!reasons.isEmpty());
+        const report::Translator german("de");
+        for (const auto &reason : reasons)
+            QVERIFY2(german.translate("report", reason.toUtf8().constData()) != reason, qPrintable(reason));
+        QVERIFY(german.missing().isEmpty());
+        const report::Translator english("en");
+        QCOMPARE(english.translate("report", "Complete"), QString("Complete"));
+        QVERIFY(english.missing().isEmpty());
+    }
+
+    void missingTranslationsAreReported()
+    {
+        const report::Translator german("de");
+        QCOMPARE(german.translate("report", "Not in the catalog"), QString("Not in the catalog"));
+        QCOMPARE(german.translate("report", "Not in the catalog"), QString("Not in the catalog"));
+        QCOMPARE(german.missing(), QStringList{"Not in the catalog"});
+    }
+
+    void reportLanguagesComeFromTheCatalogs()
+    {
+        const auto languages = report::availableLanguages();
+        QVERIFY(languages.contains("en"));
+        QVERIFY(languages.contains("de"));
+        QVERIFY(!languages.contains("fr"));
+        QVERIFY(report::isAvailableLanguage("de"));
+        QVERIFY(!report::isAvailableLanguage("fr"));
+        QVERIFY(!report::isAvailableLanguage({}));
+        const auto choices = report::languageChoices();
+        QCOMPARE(choices.size(), languages.size());
+        QCOMPARE(choices.first().toMap().value("code").toString(), languages.first());
+        QCOMPARE(choices.first().toMap().value("name").toString(), QString("Deutsch"));
+        QCOMPARE(choices.last().toMap().value("name").toString(), QString("English"));
+
+        QJsonObject snapshot;
+        QByteArray digest;
+        QString html, error;
+        QVERIFY2(loadGoldenSnapshot("minimal-en", snapshot, digest, error), qPrintable(error));
+        snapshot.insert("language", "fr");
+        QVERIFY(!report::measurementReportHtml(snapshot, digest, html, error));
+        QVERIFY(error.contains("Unsupported report language"));
+    }
+
+    void germanCatalogCoversEveryReportText()
+    {
+        const auto lupdate = lupdatePath();
+        if (lupdate.isEmpty())
+            QSKIP("lupdate was not found; the committed catalog cannot be compared with the report sources.");
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto extracted = QDir(directory.path()).filePath("report_de.ts");
+        QStringList arguments{"-no-obsolete", "-locations", "none", "-source-language", "en",
+                              "-target-language", "de", "-silent"};
+        const QDir sources(QStringLiteral(REPORT_SOURCE_DIR));
+        for (const auto &file : sources.entryList({"*.cpp", "*.h"}, QDir::Files))
+            arguments << sources.filePath(file);
+        arguments << "-ts" << extracted;
+        QProcess process;
+        process.start(lupdate, arguments);
+        QVERIFY2(process.waitForFinished(60000) && process.exitCode() == 0, qPrintable(process.readAllStandardError()));
+
+        Catalog expected, committed;
+        QString error;
+        QVERIFY2(readCatalog(extracted, expected, error), qPrintable(error));
+        QVERIFY2(readCatalog(QDir(QStringLiteral(REPORT_CATALOG_DIR)).filePath("report_de.ts"), committed, error),
+                 qPrintable(error));
+        QVERIFY(!expected.messages.isEmpty());
+        const auto sourceKeys = expected.messages.keys(), catalogKeys = committed.messages.keys();
+        QStringList missing, obsolete;
+        std::set_difference(sourceKeys.begin(), sourceKeys.end(), catalogKeys.begin(), catalogKeys.end(),
+                            std::back_inserter(missing));
+        std::set_difference(catalogKeys.begin(), catalogKeys.end(), sourceKeys.begin(), sourceKeys.end(),
+                            std::back_inserter(obsolete));
+        QVERIFY2(missing.isEmpty(), qPrintable("Not in report_de.ts (run update_translations): " + missing.join(" | ")));
+        QVERIFY2(obsolete.isEmpty(), qPrintable("Not in the sources (run update_translations): " + obsolete.join(" | ")));
+        QVERIFY2(committed.unfinished.isEmpty(),
+                 qPrintable("Untranslated in report_de.ts: " + committed.unfinished.join(" | ")));
     }
 
     void missingTemplatesFailExplicitly()

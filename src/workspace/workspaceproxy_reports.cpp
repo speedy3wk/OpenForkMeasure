@@ -2,6 +2,7 @@
 
 #include "workspace.h"
 #include "remote/remoteclient.h"
+#include "report/reporttranslator.h"
 #include "worker/workerclient.h"
 
 namespace workspace {
@@ -107,6 +108,11 @@ QString WorkspaceProxy::registerExport(const QString &backendRequestId, const QS
         emit reportExportFinished(requestId, {{"error", error}});
     }, Qt::QueuedConnection);
     return requestId;
+}
+
+QVariantList WorkspaceProxy::reportLanguages() const
+{
+    return report::languageChoices();
 }
 
 QString WorkspaceProxy::exportReport(const QString &measurementId, const QUrl &directory,

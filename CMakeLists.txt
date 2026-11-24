@@ -49,7 +49,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
-set(OPENFORKMEASURE_QT_COMPONENTS Core Gui Network Qml Quick QuickControls2 Widgets Sql)
+set(OPENFORKMEASURE_QT_COMPONENTS Core Gui Network Qml Quick QuickControls2 Widgets Sql LinguistTools)
 if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "OPENGL")
     list(APPEND OPENFORKMEASURE_QT_COMPONENTS OpenGL)
 endif()
@@ -230,7 +230,10 @@ set(OPENFORKMEASURE_RESOURCES
     src/assessment/profiles/catalog.qrc
 )
 
+include(cmake/ReportTranslations.cmake)
+
 qt_add_executable(OpenForkMeasure MACOSX_BUNDLE src/main.cpp ${OPENFORKMEASURE_RESOURCES})
+openforkmeasure_add_report_translations(OpenForkMeasure)
 set_target_properties(OpenForkMeasure PROPERTIES OUTPUT_NAME OpenForkMeasure)
 target_link_libraries(OpenForkMeasure PRIVATE OpenForkMeasureQmlPlugins)
 

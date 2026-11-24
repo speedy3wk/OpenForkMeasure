@@ -23,6 +23,7 @@
 #include <limits>
 
 #include "math/locationcorrection.h"
+#include "reporttranslator.h"
 
 namespace report {
 namespace {
@@ -93,67 +94,47 @@ bool clippedRow(const QJsonObject &row)
     return row.value("clippedSamples").toString("0") != "0";
 }
 
-// Assessment reasons are stored as English sentences in the snapshot.
-QString germanReason(const QString &reason)
-{
-    static const QHash<QString, QString> sentences{
-        {"The input clipped, so this level is a lower bound and compliance cannot be confirmed.",
-         "Der Eingang war übersteuert. Dieser Pegel ist eine Untergrenze; die Einhaltung kann nicht bestätigt werden."},
-        {"The input clipped. The true level is at least this high and already exceeds the limit.",
-         "Der Eingang war übersteuert. Der wahre Pegel ist mindestens so hoch und überschreitet den Grenzwert bereits."},
-        {"The input clipped. Levels are lower bounds; compliance cannot be confirmed.",
-         "Der Eingang war übersteuert. Die Pegel sind Untergrenzen; die Einhaltung kann nicht bestätigt werden."},
-        {"A complete 30-minute window exceeded the limit.",
-         "Ein vollständiges 30-Minuten-Intervall hat den Grenzwert überschritten."},
-        {"The energy observed in a 30-minute window already exceeds the limit for the whole window.",
-         "Die in einem 30-Minuten-Intervall gemessene Schallenergie überschreitet bereits allein den Grenzwert für das ganze Intervall."},
-        {"At the current level the running 30-minute window ends above the limit.",
-         "Beim aktuellen Pegel endet das laufende 30-Minuten-Intervall über dem Grenzwert."},
-        {"The running 30-minute window is provisional until it completes.",
-         "Das laufende 30-Minuten-Intervall ist bis zu seinem Ende vorläufig."},
-        {"The 30-minute window has uncertain timing or input.", "Das 30-Minuten-Intervall hat eine unsichere Zeitbasis oder unsichere Eingangsdaten."},
-        {"The measurement window has uncertain timing or input.", "Das Messintervall hat eine unsichere Zeitbasis oder unsichere Eingangsdaten."},
-        {"Waiting for valid measured levels.", "Es liegen noch keine gültigen Messwerte vor."},
-        {"The integrated noise dose is unavailable for this recording.", "Die integrierte Lärmdosis ist für diese Aufzeichnung nicht verfügbar."},
-        {"Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Exceedances are definitive; results below a limit cover only the recorded period.",
-         "Arbeitsbereichspegel am Mikrofonort im aufgezeichneten Zeitraum; keine personenbezogene Expositionsmessung. Überschreitungen der Referenzwerte stehen fest; Unterschreitungen gelten nur für den aufgezeichneten Zeitraum."},
-        {"Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Action values are compared to unattenuated levels; exposure limits requiring hearing-protector attenuation are not assessable without attenuation data.",
-         "Arbeitsbereichspegel am Mikrofonort im aufgezeichneten Zeitraum; keine personenbezogene Expositionsmessung. Auslösewerte werden mit ungedämpften Pegeln verglichen; Expositionsgrenzwerte, die die Dämmung von Gehörschutz berücksichtigen, sind ohne Dämpfungsdaten nicht bewertbar."},
-        {"This exposure limit includes hearing-protector attenuation, which was not supplied.",
-         "Dieser Expositionsgrenzwert berücksichtigt die Dämmung durch Gehörschutz, für die keine Daten vorliegen."},
-        {"Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.",
-         "Nur aufgezeichnete Samples; keine Hochrechnung auf eine Schicht. Der nicht aufgezeichnete Schichtrest wird nicht bewertet."},
-        {"The limit comparison is invalid.", "Der Grenzwertvergleich ist ungültig."},
-        {"The recording does not cover the whole input.", "Die Aufzeichnung deckt den Eingang nicht vollständig ab."},
-        {"The recording has no usable duration.", "Die Aufzeichnung hat keine verwertbare Dauer."},
-        {"The clipping count of the input is unknown.", "Die Anzahl übersteuerter Samples ist unbekannt."},
-        {"The input delivered invalid samples.", "Der Eingang hat ungültige Samples geliefert."},
-        {"Parts of the input signal are missing.", "Teile des Eingangssignals fehlen."},
-        {"The input dropped or delivered invalid samples.", "Der Eingang hat Samples verloren oder ungültige Samples geliefert."},
-        {"The recorded short Leq window is unavailable or invalid.", "Das aufgezeichnete kurze Leq-Intervall ist nicht verfügbar oder ungültig."},
-        {"This value is unavailable for the recording.", "Dieser Wert ist für die Aufzeichnung nicht verfügbar."},
-        {"One or more values are unavailable for the recording.", "Ein oder mehrere Werte sind für die Aufzeichnung nicht verfügbar."},
-        {"One or more recorded points or rules are not assessable.", "Ein oder mehrere Messpunkte oder Regeln sind nicht bewertbar."},
-        {"No recorded points.", "Keine aufgezeichneten Messpunkte."},
-        {"The documented location correction is unavailable.", "Die dokumentierte Ortskorrektur ist nicht verfügbar."},
-        {"Document the microphone location, audience reference locations and correction method.",
-         "Mikrofonort, Publikums-Bezugsorte und Korrekturverfahren dokumentieren."},
-        {"Audience transfer corrections must be finite numbers between -60 and +60 dB.",
-         "Transferkorrekturen müssen Zahlen zwischen -60 und +60 dB sein."},
-        {"Select a direct measurement or a documented transfer correction.",
-         "Direkte Messung oder dokumentierte Transferkorrektur auswählen."},
-        {"Direct measurements require coincident microphone and audience locations with zero correction.",
-         "Eine direkte Messung setzt gleiche Mikrofon- und Publikumsorte ohne Korrektur voraus."},
-        {"Describe how the A/C transfer corrections were determined.",
-         "Beschreiben, wie die A-/C-Transferkorrekturen ermittelt wurden."},
-        {"Unsupported or unavailable measurement profile.", "Nicht unterstütztes oder nicht verfügbares Messprofil."},
-        {"The selected measurement profile does not match a supported revision.",
-         "Das gewählte Messprofil entspricht keiner unterstützten Revision."}};
-    return sentences.value(reason, reason);
-}
+// Assessment reasons are stored as English sentences in the snapshot and translated when rendering.
+constexpr const char *const AssessmentReasons[] = {
+    QT_TRANSLATE_NOOP("report", "The input clipped, so this level is a lower bound and compliance cannot be confirmed."),
+    QT_TRANSLATE_NOOP("report", "The input clipped. The true level is at least this high and already exceeds the limit."),
+    QT_TRANSLATE_NOOP("report", "The input clipped. Levels are lower bounds; compliance cannot be confirmed."),
+    QT_TRANSLATE_NOOP("report", "A complete 30-minute window exceeded the limit."),
+    QT_TRANSLATE_NOOP("report", "The energy observed in a 30-minute window already exceeds the limit for the whole window."),
+    QT_TRANSLATE_NOOP("report", "At the current level the running 30-minute window ends above the limit."),
+    QT_TRANSLATE_NOOP("report", "The running 30-minute window is provisional until it completes."),
+    QT_TRANSLATE_NOOP("report", "The 30-minute window has uncertain timing or input."),
+    QT_TRANSLATE_NOOP("report", "The measurement window has uncertain timing or input."),
+    QT_TRANSLATE_NOOP("report", "Waiting for valid measured levels."),
+    QT_TRANSLATE_NOOP("report", "The integrated noise dose is unavailable for this recording."),
+    QT_TRANSLATE_NOOP("report", "Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Exceedances are definitive; results below a limit cover only the recorded period."),
+    QT_TRANSLATE_NOOP("report", "Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Action values are compared to unattenuated levels; exposure limits requiring hearing-protector attenuation are not assessable without attenuation data."),
+    QT_TRANSLATE_NOOP("report", "This exposure limit includes hearing-protector attenuation, which was not supplied."),
+    QT_TRANSLATE_NOOP("report", "Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed."),
+    QT_TRANSLATE_NOOP("report", "The limit comparison is invalid."),
+    QT_TRANSLATE_NOOP("report", "The recording does not cover the whole input."),
+    QT_TRANSLATE_NOOP("report", "The recording has no usable duration."),
+    QT_TRANSLATE_NOOP("report", "The clipping count of the input is unknown."),
+    QT_TRANSLATE_NOOP("report", "The input delivered invalid samples."),
+    QT_TRANSLATE_NOOP("report", "Parts of the input signal are missing."),
+    QT_TRANSLATE_NOOP("report", "The input dropped or delivered invalid samples."),
+    QT_TRANSLATE_NOOP("report", "The recorded short Leq window is unavailable or invalid."),
+    QT_TRANSLATE_NOOP("report", "This value is unavailable for the recording."),
+    QT_TRANSLATE_NOOP("report", "One or more values are unavailable for the recording."),
+    QT_TRANSLATE_NOOP("report", "One or more recorded points or rules are not assessable."),
+    QT_TRANSLATE_NOOP("report", "No recorded points."),
+    QT_TRANSLATE_NOOP("report", "The documented location correction is unavailable."),
+    QT_TRANSLATE_NOOP("report", "Document the microphone location, audience reference locations and correction method."),
+    QT_TRANSLATE_NOOP("report", "Audience transfer corrections must be finite numbers between -60 and +60 dB."),
+    QT_TRANSLATE_NOOP("report", "Select a direct measurement or a documented transfer correction."),
+    QT_TRANSLATE_NOOP("report", "Direct measurements require coincident microphone and audience locations with zero correction."),
+    QT_TRANSLATE_NOOP("report", "Describe how the A/C transfer corrections were determined."),
+    QT_TRANSLATE_NOOP("report", "Unsupported or unavailable measurement profile."),
+    QT_TRANSLATE_NOOP("report", "The selected measurement profile does not match a supported revision.")
+};
 
 QString trendImage(const QJsonArray &rows, double correctionA, double correctionC,
-                   bool german, QString &error)
+                   const Translator &translator, const QLocale &locale, QString &error)
 {
     if (rows.isEmpty())
         return {};
@@ -173,7 +154,6 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
     }
     if (!std::isfinite(low) || end <= 0)
         return {};
-    const QLocale locale(german ? QLocale::German : QLocale::English);
     const bool secondsAxis = end < 120;
     low = std::floor((low - 3) / 10) * 10;
     high = std::ceil((high + 3) / 10) * 10;
@@ -215,8 +195,8 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
         painter.fillRect(QRectF(left, plot.top(), std::max(2.0, right - left), plot.height()), QColor("#f6dcd6"));
     }
     painter.drawText(QRectF(plot.left(), 385, plot.width(), 30), Qt::AlignCenter,
-        german ? (secondsAxis ? "Sekunden seit erstem archivierten Sample" : "Minuten seit erstem archivierten Sample") :
-                 (secondsAxis ? "Seconds since first archived sample" : "Minutes since first archived sample"));
+        secondsAxis ? translator.translate("report", "Seconds since first archived sample") :
+                      translator.translate("report", "Minutes since first archived sample"));
     for (const auto &curve : curves) {
         painter.setPen(QPen(curve.color, 3));
         QPainterPath path;
@@ -247,7 +227,7 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
     QByteArray bytes;
     QBuffer buffer(&bytes);
     if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG")) {
-        error = german ? "Das Pegeldiagramm konnte nicht erzeugt werden." : "Cannot encode the level chart.";
+        error = translator.translate("report", "Cannot encode the level chart.");
         return {};
     }
     return "<img width=\"640\" height=\"210\" src=\"data:image/png;base64," +
@@ -302,21 +282,22 @@ QJsonValue checkSetting(const QJsonObject &observation, const char *external, co
 struct ReportContext {
     explicit ReportContext(const QJsonObject &snapshotObject)
         : snapshot(snapshotObject),
-          german(snapshotObject.value("language") == "de"),
-          locale(german ? QLocale::German : QLocale::English),
+          language(snapshotObject.value("language").toString()),
+          translator(language),
+          locale(language),
           measurement(snapshotObject.value("measurement").toObject()),
           profile(measurement.value("profile").toObject()),
           assessment(measurement.value("profileAssessment").toObject()),
           evidence(measurement.value("recordingEvidence").toObject()),
-          translation(german ? profile.value("translations").toObject().value("de").toObject() : QJsonObject{}),
+          translation(profile.value("translations").toObject().value(language).toObject()),
           recorded(snapshotObject.value("measurementDataAvailable").toBool()),
           audience(profile.value("kind") == "audience")
     {
     }
 
-    QString text(const char *en, const char *de) const
+    QString translate(const char *context, const char *source) const
     {
-        return QString::fromUtf8(german ? de : en);
+        return translator.translate(context, source);
     }
 
     QString number(const QJsonValue &value, int precision = 1) const
@@ -325,21 +306,21 @@ struct ReportContext {
             return locale.toString(value.toDouble(), 'f', precision);
         if (value.isString() && !value.toString().isEmpty())
             return value.toString();
-        return text("unavailable", "nicht verfügbar");
+        return translate("report", "unavailable");
     }
 
     QString withUnit(const QJsonValue &value, const QString &unit, int precision = 1) const
     {
         const auto formatted = number(value, precision);
-        return formatted == text("unavailable", "nicht verfügbar") ? formatted : formatted + unit;
+        return formatted == translate("report", "unavailable") ? formatted : formatted + unit;
     }
 
     QString status(const QString &value) const
     {
-        if (value == "under-limit") return text("Below limits in recorded data", "Grenzwerte in den aufgezeichneten Daten unterschritten");
-        if (value == "over-limit") return text("LIMIT EXCEEDED", "GRENZWERT ÜBERSCHRITTEN");
-        if (value == "warning") return text("Warning level reached", "Warnpegel erreicht");
-        return text("Assessment unavailable", "Bewertung nicht verfügbar");
+        if (value == "under-limit") return translate("report", "Below limits in recorded data");
+        if (value == "over-limit") return translate("report", "LIMIT EXCEEDED");
+        if (value == "warning") return translate("report", "Warning level reached");
+        return translate("report", "Assessment unavailable");
     }
 
     QString metricName(const QString &metric) const
@@ -347,11 +328,11 @@ struct ReportContext {
         const QHash<QString, QString> names{
             {"leqADb", "LAeq"}, {"leqCDb", "LCeq"}, {"leqZDb", "LZeq"},
             {"clock30mA", "LAeq 30 min"}, {"clock30mC", "LCeq 30 min"},
-            {"sampledPeakCDb", text("C sample peak", "C-Sample-Peak")},
+            {"sampledPeakCDb", translate("report", "C sample peak")},
             {"lcpeakInterpolatedEstimateDb", "LCpeak"},
             {"fastMaximumADb", "LAFmax"}, {"slowMaximumADb", "LASmax"},
-            {"rollingLeqADb", text("Max LAeq,T (sliding)", "Max LAeq,T (gleitend)")},
-            {"rollingLeqCDb", text("Max LCeq,T (sliding)", "Max LCeq,T (gleitend)")},
+            {"rollingLeqADb", translate("report", "Max LAeq,T (sliding)")},
+            {"rollingLeqCDb", translate("report", "Max LCeq,T (sliding)")},
             {"laeDb", "LAE"}, {"lex8hDb", "LEX,8h"}, {"twaDb", "TWA"}};
         return names.value(metric, metric);
     }
@@ -360,7 +341,7 @@ struct ReportContext {
     {
         const auto metric = rule.value("metric").toString();
         if ((metric == "rollingLeqADb" || metric == "rollingLeqCDb") && rule.value("windowMinutes").toInt() > 0)
-            return text("Max L%1eq,%2 min (sliding)", "Max L%1eq,%2 min (gleitend)")
+            return translate("report", "Max L%1eq,%2 min (sliding)")
                 .arg(metric == "rollingLeqCDb" ? "C" : "A").arg(rule.value("windowMinutes").toInt());
         return rule.value("label").toString(metricName(rule.value("metric").toString()));
     }
@@ -373,14 +354,14 @@ struct ReportContext {
 
     QString reasonText(const QString &reason) const
     {
-        return german ? germanReason(reason) : reason;
+        return translator.translate("report", reason.toUtf8().constData());
     }
 
     QString stamp(const QJsonValue &value) const
     {
         const auto date = QDateTime::fromString(value.toString(), Qt::ISODateWithMs);
         return date.isValid() ? date.toUTC().toString("yyyy-MM-dd HH:mm:ss 'UTC'") :
-            text("unavailable", "nicht verfügbar");
+            translate("report", "unavailable");
     }
 
     QString inputGain(const QJsonValue &value) const
@@ -389,12 +370,13 @@ struct ReportContext {
         const auto dB = [&](const char *key) { return number(gain.value(key)) + " dB"; };
         const bool channel = gain.value("channel").isDouble(), device = gain.value("device").isDouble();
         if (channel && device)
-            return text("channel ", "Kanal ") + dB("channel") + text(", device ", ", Gerät ") + dB("device");
-        return channel ? dB("channel") : device ? dB("device") : text("not readable", "nicht lesbar");
+            return translate("report", "channel ") + dB("channel") + translate("report", ", device ") + dB("device");
+        return channel ? dB("channel") : device ? dB("device") : translate("report", "not readable");
     }
 
     const QJsonObject snapshot;
-    const bool german;
+    const QString language;
+    const Translator translator;
     const QLocale locale;
     const QJsonObject measurement;
     const QJsonObject profile;
@@ -425,19 +407,19 @@ QString metadataSection(const ReportContext &ctx)
 {
     const auto &snapshot = ctx.snapshot;
     QString metadata;
-    metadata += field(ctx.text("Event / job", "Veranstaltung / Auftrag"), snapshot.value("job").toObject().value("name").toString());
-    metadata += field(ctx.text("Measurement", "Messung"), ctx.measurement.value("name").toString());
-    metadata += field(ctx.text("Operator", "Bediener"), ctx.measurement.value("operatorName").toString());
-    metadata += field(ctx.text("Measurement profile", "Messprofil"), ctx.profileText("name").toString() +
-        ctx.text(" / revision ", " / Revision ") + ctx.number(ctx.profile.value("revision"), 0));
+    metadata += field(ctx.translate("report", "Event / job"), snapshot.value("job").toObject().value("name").toString());
+    metadata += field(ctx.translate("report", "Measurement"), ctx.measurement.value("name").toString());
+    metadata += field(ctx.translate("report", "Operator"), ctx.measurement.value("operatorName").toString());
+    metadata += field(ctx.translate("report", "Measurement profile"), ctx.profileText("name").toString() +
+        ctx.translate("report", " / revision ") + ctx.number(ctx.profile.value("revision"), 0));
     if (ctx.recorded) {
-        metadata += field(ctx.text("Start", "Beginn"), ctx.stamp(ctx.evidence.value("startedUtc")));
-        metadata += field(ctx.text("End", "Ende"), ctx.stamp(ctx.evidence.value("endedUtc")));
+        metadata += field(ctx.translate("report", "Start"), ctx.stamp(ctx.evidence.value("startedUtc")));
+        metadata += field(ctx.translate("report", "End"), ctx.stamp(ctx.evidence.value("endedUtc")));
     } else {
-        metadata += field(ctx.text("Prepared", "Vorbereitet"), ctx.stamp(ctx.measurement.value("createdUtc")));
+        metadata += field(ctx.translate("report", "Prepared"), ctx.stamp(ctx.measurement.value("createdUtc")));
         for (const auto &event : snapshot.value("journal").toArray())
             if (event.toObject().value("kind") == "measurement-preparation-cancelled")
-                metadata += field(ctx.text("Cancellation reason", "Abbruchgrund"),
+                metadata += field(ctx.translate("report", "Cancellation reason"),
                     event.toObject().value("payload").toObject().value("reason").toString());
     }
     return metadata;
@@ -470,7 +452,7 @@ QString pointValues(const ReportContext &ctx, const PointReport &report)
             ctx.number(rule.value("observedDb")) +
             " / " + ctx.number(rule.value("limitDb")) + " " + rule.value("unit").toString("dB");
         if (rule.value("dosePercent").isDouble())
-            values += ctx.text(" / dose ", " / Dosis ") +
+            values += ctx.translate("report", " / dose ") +
                 (rule.value("lowerBound").toBool() ? QString::fromUtf8("≥ ") : QString()) +
                 ctx.number(rule.value("dosePercent")) + " %";
     }
@@ -495,8 +477,8 @@ void collectChecks(const ReportContext &ctx, PointReport &report)
         const auto measured = observation.value("evidence").toObject();
         const bool levels = observation.value("levelsAvailable").toBool();
         report.checkRows += row({
-            (after ? ctx.text("Post-check", "Nachprüfung") : ctx.text("Pre-check", "Vorprüfung")) +
-                (outdated ? ctx.text(" / OUTDATED BY GAIN CHANGE", " / VERALTET DURCH VERSTÄRKUNGSÄNDERUNG") : ""),
+            (after ? ctx.translate("report", "Post-check") : ctx.translate("report", "Pre-check")) +
+                (outdated ? ctx.translate("report", " / OUTDATED BY GAIN CHANGE") : ""),
             ctx.stamp(observation.value("observedUtc")),
             ctx.number(measured.value("referenceDb")),
             ctx.number(levels ? measured.value("leqDb") : QJsonValue()),
@@ -504,61 +486,60 @@ void collectChecks(const ReportContext &ctx, PointReport &report)
             ctx.number(observation.value("stabilityAvailable").toBool() ? measured.value("stabilityRangeDb") : QJsonValue(), 2)});
         report.checkRows += "<tr><td colspan=\"6\">" + escaped(
             (observation.value("provenance") == "source-calibration" ?
-                 ctx.text("Calibration of the source; measurement chain unchanged until recording",
-                          "Kalibrierung der Quelle; Messkette bis zur Aufzeichnung unverändert") :
-                 ctx.text("Automatic capture", "Automatische Erfassung")) +
+                 ctx.translate("report", "Calibration of the source; measurement chain unchanged until recording") :
+                 ctx.translate("report", "Automatic capture")) +
             " | " + observation.value("operatorName").toString() + " | " +
             observation.value("calibrator").toString() + " | " + observation.value("evidenceReference").toString()) +
             "</td></tr>";
         report.checkRows += "<tr><td colspan=\"6\">" +
-            escaped(ctx.text("Clipped samples: ", "Übersteuerte Samples: ") + ctx.number(measured.value("clippedSampleCount")) +
-                " | " + ctx.text("Invalid samples: ", "Ungültige Samples: ") + ctx.number(measured.value("invalidSampleCount")) +
-                " | " + ctx.text("Duration: ", "Dauer: ") + ctx.withUnit(observation.value("durationSeconds"), " s") +
+            escaped(ctx.translate("report", "Clipped samples: ") + ctx.number(measured.value("clippedSampleCount")) +
+                " | " + ctx.translate("report", "Invalid samples: ") + ctx.number(measured.value("invalidSampleCount")) +
+                " | " + ctx.translate("report", "Duration: ") + ctx.withUnit(observation.value("durationSeconds"), " s") +
                 (observation.value("inputGain").isObject() ?
-                    " | " + ctx.text("Input volume: ", "Eingangslautstärke: ") +
+                    " | " + ctx.translate("report", "Input volume: ") +
                         ctx.inputGain(observation.value("inputGain").toObject().value("end")) : QString())) +
             "<br>" + escaped("SHA-256: " + observation.value("capturedDigest").toString()) + "</td></tr>";
     }
-    report.checkStatus = (report.pre.isEmpty() ? ctx.text("Pre-check: missing", "Vorprüfung: fehlt") :
-        ctx.text("Pre-check: documented", "Vorprüfung: dokumentiert")) + "\n" +
-        (report.post.isEmpty() ? ctx.text("Post-check: missing", "Nachprüfung: fehlt") :
-        ctx.text("Post-check: documented", "Nachprüfung: dokumentiert"));
+    report.checkStatus = (report.pre.isEmpty() ? ctx.translate("report", "Pre-check: missing") :
+        ctx.translate("report", "Pre-check: documented")) + "\n" +
+        (report.post.isEmpty() ? ctx.translate("report", "Post-check: missing") :
+        ctx.translate("report", "Post-check: documented"));
 }
 
 QString chainSection(const ReportContext &ctx, const PointReport &report)
 {
     const auto &chain = report.chain;
     const auto &location = report.location;
-    QString detail = "<h3>" + escaped(ctx.text("Measurement chain & locations", "Messkette und Messorte")) + "</h3>";
-    detail += table({ctx.text("Equipment", "Gerät"), ctx.text("Model / reference", "Modell / Referenz")},
-        row({ctx.text("Microphone", "Mikrofon"), chain.value("microphone").toString()}) +
-        row({ctx.text("Audio interface", "Audiointerface"), chain.value("interface").toString()}) +
-        row({ctx.text("Calibrator", "Kalibrator"), chain.value("calibrator").toString()}));
+    QString detail = "<h3>" + escaped(ctx.translate("report", "Measurement chain & locations")) + "</h3>";
+    detail += table({ctx.translate("report", "Equipment"), ctx.translate("report", "Model / reference")},
+        row({ctx.translate("report", "Microphone"), chain.value("microphone").toString()}) +
+        row({ctx.translate("report", "Audio interface"), chain.value("interface").toString()}) +
+        row({ctx.translate("report", "Calibrator"), chain.value("calibrator").toString()}));
     if (!location.isEmpty()) {
-        detail += field(ctx.text("Microphone location", "Mikrofonort"), location.value("measurementLocation").toString());
+        detail += field(ctx.translate("report", "Microphone location"), location.value("measurementLocation").toString());
         QString correctionRows;
         const auto correction = math::LocationCorrection::fromJson(location);
         for (const auto curve : Weighting::allCurves)
             correctionRows += row({Weighting::curveName(curve), location.value("referenceLocation").toString(),
                 ctx.number(correction.correctionDb(curve)) + " dB(" + Weighting::curveName(curve) + ")"});
-        detail += table({ctx.text("Weighting", "Bewertung"), ctx.text("Audience reference location", "Maßgeblicher Publikumsort"),
-            ctx.text("Applied location correction", "Angewendete Ortskorrektur")}, correctionRows);
-        detail += field(ctx.text("Correction evidence", "Korrekturmessung / Nachweis"), location.value("method") == "direct" ?
-            ctx.text("Direct measurement, no transfer correction", "Direkte Messung, keine Transferkorrektur") :
+        detail += table({ctx.translate("report", "Weighting"), ctx.translate("report", "Audience reference location"),
+            ctx.translate("report", "Applied location correction")}, correctionRows);
+        detail += field(ctx.translate("report", "Correction evidence"), location.value("method") == "direct" ?
+            ctx.translate("report", "Direct measurement, no transfer correction") :
             location.value("evidence").toString().isEmpty() ?
-                ctx.text("Not documented", "Nicht dokumentiert") : location.value("evidence").toString());
+                ctx.translate("report", "Not documented") : location.value("evidence").toString());
     }
     if (chain.contains("acousticCalibration")) {
         const auto calibration = chain.value("acousticCalibration").toObject();
-        detail += field(ctx.text("Explicit acoustic gain adjustment", "Expliziter akustischer Gain-Abgleich"),
+        detail += field(ctx.translate("report", "Explicit acoustic gain adjustment"),
             ctx.number(chain.value("sourceSnapshot").toObject().value("gain"), 3) + " dB");
-        detail += field(ctx.text("Pressure at full scale", "Schalldruck bei Vollaussteuerung"),
+        detail += field(ctx.translate("report", "Pressure at full scale"),
             ctx.number(calibration.value("pascalsPerFullScale"), 6) + " Pa");
         QJsonValue originalCheckTime;
         for (const auto &entry : report.point.value("checks").toArray())
             if (entry.toObject().value("id") == calibration.value("checkId"))
                 originalCheckTime = entry.toObject().value("observation").toObject().value("observedUtc");
-        detail += field(ctx.text("Based on check from", "Grundlage: Prüfung vom"), ctx.stamp(originalCheckTime));
+        detail += field(ctx.translate("report", "Based on check from"), ctx.stamp(originalCheckTime));
         detail += field("SHA-256", calibration.value("capturedDigest").toString());
     }
     return detail;
@@ -566,12 +547,12 @@ QString chainSection(const ReportContext &ctx, const PointReport &report)
 
 QString checksSection(const ReportContext &ctx, const PointReport &report)
 {
-    QString detail = "<h3>" + escaped(ctx.text("Calibrator checks", "Kalibrator-Funktionsprüfungen")) + "</h3>";
+    QString detail = "<h3>" + escaped(ctx.translate("report", "Calibrator checks")) + "</h3>";
     detail += "<p class=\"notice\">" + escaped(report.checkStatus) + "</p>";
     if (!report.point.value("checks").toArray().isEmpty())
-        detail += table({ctx.text("Phase", "Phase"), ctx.text("Observation time", "Beobachtungszeit"),
-            ctx.text("Ref. dB", "Ref. dB"), ctx.text("Reading dB", "Ablesung dB"),
-            ctx.text("Dev. dB", "Abw. dB"), ctx.text("Range dB", "Spanne dB")}, report.checkRows);
+        detail += table({ctx.translate("report", "Phase"), ctx.translate("report", "Observation time"),
+            ctx.translate("report", "Ref. dB"), ctx.translate("report", "Reading dB"),
+            ctx.translate("report", "Dev. dB"), ctx.translate("report", "Range dB")}, report.checkRows);
     const auto &pre = report.pre;
     const auto &post = report.post;
     const auto beforeDeviation = checkDeviation(pre), afterDeviation = checkDeviation(post);
@@ -579,7 +560,7 @@ QString checksSection(const ReportContext &ctx, const PointReport &report)
         pre.value("calibrator") == post.value("calibrator") &&
         checkSetting(pre, "referenceDb", "referenceDb") == checkSetting(post, "referenceDb", "referenceDb") &&
         checkSetting(pre, "frequencyHz", "nominalFrequencyHz") == checkSetting(post, "frequencyHz", "nominalFrequencyHz")) {
-        detail += field(ctx.text("Post-minus-pre deviation (no automatic acceptance)", "Abweichung nach minus vor (keine automatische Akzeptanz)"),
+        detail += field(ctx.translate("report", "Post-minus-pre deviation (no automatic acceptance)"),
             ctx.number(afterDeviation.toDouble() - beforeDeviation.toDouble(), 2) + " dB");
     }
     return detail;
@@ -597,15 +578,13 @@ QString ruleRows(const ReportContext &ctx, const PointReport &report)
             ctx.status(rule.value("status").toString())});
         if (rule.value("dosePercent").isDouble())
             rows += "<tr><td colspan=\"5\">" +
-                escaped(ctx.text("Integrated dose: ", "Integrierte Dosis: ") +
+                escaped(ctx.translate("report", "Integrated dose: ") +
                         (rule.value("lowerBound").toBool() ? QString::fromUtf8("≥ ") : QString()) +
                         ctx.number(rule.value("dosePercent")) + " %") + "</td></tr>";
         if (!rule.value("reason").toString().isEmpty())
             rows += "<tr><td colspan=\"5\">" + escaped(ctx.reasonText(rule.value("reason").toString())) + "</td></tr>";
         if (rule.value("provisional").toBool())
-            rows += "<tr><td colspan=\"5\">" + escaped(ctx.text(
-                "Last 30-minute window incomplete (%1 of 30 min observed): its level is provisional.", "Letztes 30-Minuten-Intervall unvollständig "
-                "(%1 von 30 min gemessen): sein Pegel ist vorläufig.").arg(ctx.number(QJsonValue(
+            rows += "<tr><td colspan=\"5\">" + escaped(ctx.translate("report", "Last 30-minute window incomplete (%1 of 30 min observed): its level is provisional.").arg(ctx.number(QJsonValue(
                 rule.value("window").toObject().value("currentObservedSeconds").toDouble() / 60.0)))) +
                 "</td></tr>";
     }
@@ -620,20 +599,16 @@ QString inputGainSection(const ReportContext &ctx, const PointReport &report)
     const bool sinceCalibration = calibratedInputGain.isObject() &&
                                   calibratedInputGain != gain.value("start");
     if (changes.isEmpty() && !gain.value("omittedChanges").toInt() && !sinceCalibration)
-        return field(ctx.text("Input volume (system)", "Eingangslautstärke (System)"),
-            ctx.inputGain(gain.value("start")) + ctx.text(", unchanged during the recording",
-                                                          ", während der Aufzeichnung unverändert"));
+        return field(ctx.translate("report", "Input volume (system)"),
+            ctx.inputGain(gain.value("start")) + ctx.translate("report", ", unchanged during the recording"));
     QString detail;
     QString notice;
     if (sinceCalibration)
-        notice += ctx.text("The input volume at the start of the recording differs from the calibration: ",
-                           "Die Eingangslautstärke zu Aufzeichnungsbeginn weicht von der Kalibrierung ab: ") +
+        notice += ctx.translate("report", "The input volume at the start of the recording differs from the calibration: ") +
                   ctx.inputGain(calibratedInputGain) + QString::fromUtf8(" → ") + ctx.inputGain(gain.value("start")) + ". ";
     if (!changes.isEmpty() || gain.value("omittedChanges").toInt())
-        notice += ctx.text("The input volume changed during the recording.",
-                           "Die Eingangslautstärke wurde während der Aufzeichnung geändert.") + " ";
-    notice += ctx.text("Recorded levels are not corrected for this.",
-                       "Die aufgezeichneten Pegel sind dafür nicht korrigiert.");
+        notice += ctx.translate("report", "The input volume changed during the recording.") + " ";
+    notice += ctx.translate("report", "Recorded levels are not corrected for this.");
     detail += "<p class=\"notice\">" + escaped(notice) + "</p>";
     QString changeRows;
     for (const auto &changeValue : changes) {
@@ -642,10 +617,10 @@ QString inputGainSection(const ReportContext &ctx, const PointReport &report)
                            ctx.inputGain(change.value("to"))});
     }
     if (!changeRows.isEmpty())
-        detail += table({ctx.text("Time", "Zeit"), ctx.text("Input volume before", "Eingangslautstärke vorher"),
-                         ctx.text("after", "nachher")}, changeRows);
+        detail += table({ctx.translate("report", "Time"), ctx.translate("report", "Input volume before"),
+                         ctx.translate("report", "after")}, changeRows);
     if (gain.value("omittedChanges").toInt())
-        detail += field(ctx.text("Further changes (not listed)", "Weitere Änderungen (nicht aufgeführt)"),
+        detail += field(ctx.translate("report", "Further changes (not listed)"),
                         QString::number(gain.value("omittedChanges").toInt()));
     return detail;
 }
@@ -654,42 +629,40 @@ QString resultsSection(const ReportContext &ctx, const PointReport &report)
 {
     const auto &data = report.data;
     const auto rows = ruleRows(ctx, report);
-    QString detail = "<h3>" + escaped(ctx.text("Results at this point", "Ergebnisse am Messpunkt")) + "</h3>";
+    QString detail = "<h3>" + escaped(ctx.translate("report", "Results at this point")) + "</h3>";
     if (data.value("inputGain").isObject())
         detail += inputGainSection(ctx, report);
     if (!report.result.value("reason").toString().isEmpty())
         detail += "<p class=\"notice\">" + escaped(ctx.reasonText(report.result.value("reason").toString())) + "</p>";
     if (!rows.isEmpty())
-        detail += table({ctx.text("Profile metric", "Profil-Messwert"), ctx.text("Assessed value", "Bewerteter Messwert"),
-            ctx.text("Limit", "Grenze"), ctx.text("Unit", "Einheit"), ctx.text("Result", "Ergebnis")}, rows);
+        detail += table({ctx.translate("report", "Profile metric"), ctx.translate("report", "Assessed value"),
+            ctx.translate("report", "Limit"), ctx.translate("report", "Unit"), ctx.translate("report", "Result")}, rows);
     else
-        detail += "<p>" + escaped(ctx.text("No assessment thresholds saved; recording only.", "Keine Grenzwerte gespeichert; reine Aufzeichnung.")) + "</p>";
-    detail += table({ctx.text("Microphone levels (before location corrections)", "Mikrofonpegel (vor Ortskorrektur)"), "dB"},
+        detail += "<p>" + escaped(ctx.translate("report", "No assessment thresholds saved; recording only.")) + "</p>";
+    detail += table({ctx.translate("report", "Microphone levels (before location corrections)"), "dB"},
         row({"Leq dB(A)", ctx.number(data.value("leqADb"))}) +
         row({"Leq dB(C)", ctx.number(data.value("leqCDb"))}) +
         row({"Leq dB(Z)", ctx.number(data.value("leqZDb"))}) +
         row({"LAFmax dB(A)", ctx.number(data.value("fastMaximumADb"))}) +
         row({"LCpeak dB(C)", ctx.number(data.value("lcpeakInterpolatedEstimateDb"))}));
-    detail += "<p class=\"muted\">" + escaped(ctx.text(
-        "LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.",
-        "LCpeak ist der größte C-bewertete Abtastbetrag, zwischen den Abtastwerten per Parabelinterpolation verfeinert; das Verfahren gibt die Referenzdifferenzen der Tonbursts nach IEC 61672-1 wieder. Teilintervalle vergleichen nur beobachtete Samples; unbeobachtete Exposition oder angenommene Stille gehen nicht ein.")) + "</p>";
+    detail += "<p class=\"muted\">" + escaped(ctx.translate("report", "LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.")) + "</p>";
     return detail;
 }
 
 QString qualitySection(const ReportContext &ctx, const PointReport &report)
 {
     const auto &data = report.data;
-    QString detail = "<h3>" + escaped(ctx.text("Recording quality", "Aufzeichnungsqualität")) + "</h3>";
-    detail += table({ctx.text("Recorded duration", "Aufgezeichnete Dauer"), ctx.text("Missing samples", "Fehlende Samples"),
-        ctx.text("Clipped samples", "Übersteuerte Samples"), ctx.text("Invalid samples", "Ungültige Samples"),
-        ctx.text("Clock-uncertain intervals", "Zeitunsichere Intervalle")},
+    QString detail = "<h3>" + escaped(ctx.translate("report", "Recording quality")) + "</h3>";
+    detail += table({ctx.translate("report", "Recorded duration"), ctx.translate("report", "Missing samples"),
+        ctx.translate("report", "Clipped samples"), ctx.translate("report", "Invalid samples"),
+        ctx.translate("report", "Clock-uncertain intervals")},
         row({ctx.withUnit(data.value("durationSeconds"), " s"), ctx.number(data.value("missingSamples")),
             ctx.number(data.value("clippedSamples")), ctx.number(data.value("invalidSamples")), ctx.number(data.value("uncertainIntervals"))}));
-    detail += field(ctx.text("Sample rate / pressure scale", "Abtastrate / Druckskalierung"),
+    detail += field(ctx.translate("report", "Sample rate / pressure scale"),
         ctx.withUnit(data.value("sampleRate"), " Hz", 0) + " | " +
-            ctx.withUnit(data.value("pascalsPerFullScale"), ctx.text(" Pa at full scale", " Pa bei Vollaussteuerung"), 6));
+            ctx.withUnit(data.value("pascalsPerFullScale"), ctx.translate("report", " Pa at full scale"), 6));
     if (!ctx.evidence.value("workerError").toString().isEmpty())
-        detail += field(ctx.text("Capture error", "Erfassungsfehler"), ctx.evidence.value("workerError").toString());
+        detail += field(ctx.translate("report", "Capture error"), ctx.evidence.value("workerError").toString());
     return detail;
 }
 
@@ -710,12 +683,12 @@ QString levelHistoryTable(const ReportContext &ctx, const QJsonArray &timelineRo
         historyRows += row({ctx.number(entry.value("startSeconds")) + " - " + ctx.number(entry.value("endSeconds")),
             levelCorrected(ctx, entry, "leqADb", correctionA), levelCorrected(ctx, entry, "leqCDb", correctionC),
             levelCorrected(ctx, entry, "lcpeakInterpolatedEstimateDb", correctionC),
-            entry.value("inputClean").toBool() ? ctx.text("Recorded", "Aufgezeichnet") :
-                clippedRow(entry) ? ctx.text("Clipped, lower bound", "Übersteuert, Untergrenze") :
-                ctx.text("Input problem", "Eingangsfehler")});
+            entry.value("inputClean").toBool() ? ctx.translate("report", "Recorded") :
+                clippedRow(entry) ? ctx.translate("report", "Clipped, lower bound") :
+                ctx.translate("report", "Input problem")});
     }
-    return table({ctx.text("Seconds since start", "Sekunden seit Beginn"), "LAeq dB(A)", "LCeq dB(C)",
-        ctx.text("LC peak est. dB(C)", "LC-Peak geschätzt dB(C)"), ctx.text("Input", "Eingang")}, historyRows);
+    return table({ctx.translate("report", "Seconds since start"), "LAeq dB(A)", "LCeq dB(C)",
+        ctx.translate("report", "LC peak est. dB(C)"), ctx.translate("report", "Input")}, historyRows);
 }
 
 QString clippingSection(const ReportContext &ctx, const QJsonObject &timeline)
@@ -729,12 +702,10 @@ QString clippingSection(const ReportContext &ctx, const QJsonObject &timeline)
     }
     if (clippingRows.isEmpty())
         return {};
-    QString detail = "<h3>" + escaped(ctx.text("Overloads", "Übersteuerungen")) + "</h3>";
-    detail += "<p class=\"notice\">" + escaped(ctx.text(
-        "The input clipped at these times. Levels that include them are lower bounds.",
-        "Der Eingang war zu diesen Zeiten übersteuert. Pegel, die sie enthalten, sind Untergrenzen.")) + "</p>";
-    detail += table({ctx.text("Time since start", "Zeit seit Beginn"),
-                     ctx.text("Clipped samples", "Übersteuerte Samples")}, clippingRows);
+    QString detail = "<h3>" + escaped(ctx.translate("report", "Overloads")) + "</h3>";
+    detail += "<p class=\"notice\">" + escaped(ctx.translate("report", "The input clipped at these times. Levels that include them are lower bounds.")) + "</p>";
+    detail += table({ctx.translate("report", "Time since start"),
+                     ctx.translate("report", "Clipped samples")}, clippingRows);
     return detail;
 }
 
@@ -743,29 +714,26 @@ void chartBlock(const ReportContext &ctx, const PointReport &report, const QJson
                 double correctionA, double correctionC, QString &detail, QString &overviewChart,
                 QString &error)
 {
-    const auto chart = trendImage(timelineRows, correctionA, correctionC, ctx.german, error);
+    const auto chart = trendImage(timelineRows, correctionA, correctionC, ctx.translator, ctx.locale, error);
     bool clippedHistory = false;
     for (const auto &value : timelineRows)
         clippedHistory |= clippedRow(value.toObject());
     const auto legend = "<p><font color=\"#24658a\">LAeq</font> &nbsp; <font color=\"#637b38\">LCeq</font> &nbsp; <font color=\"#a74c37\">" +
         QStringLiteral("LCpeak") + "</font>" + (clippedHistory ? " &nbsp; <font color=\"#b0503a\">" +
-        escaped(ctx.text("Shaded: input clipped, levels are lower bounds", "Hinterlegt: Eingang übersteuert, Pegel sind Untergrenzen")) +
+        escaped(ctx.translate("report", "Shaded: input clipped, levels are lower bounds")) +
         "</font>" : QString()) + "</p>";
     if (overviewChart.isEmpty() && !chart.isEmpty()) {
-        overviewChart = "<h3>" + escaped(ctx.text("Level overview / ", "Pegelüberblick / ") + report.name) +
+        overviewChart = "<h3>" + escaped(ctx.translate("report", "Level overview / ") + report.name) +
             "</h3>" + chart + legend +
             "<p class=\"muted\">" + escaped(ctx.audience ?
-                ctx.text("Audience reference levels. Corrections A / C: ", "Publikums-Referenzpegel. Korrekturen A / C: ") +
+                ctx.translate("report", "Audience reference levels. Corrections A / C: ") +
                     ctx.number(correctionA) + " / " + ctx.number(correctionC) + " dB." :
-                ctx.text("Microphone levels, without location corrections.", "Mikrofonpegel ohne Ortskorrekturen.")) + " " +
-            escaped(ctx.text("Overview bins, not assessment windows. Details and input gaps follow.",
-                             "Übersichtsintervalle, keine Bewertungsintervalle. Details und Eingangslücken folgen.")) + "</p>";
+                ctx.translate("report", "Microphone levels, without location corrections.")) + " " +
+            escaped(ctx.translate("report", "Overview bins, not assessment windows. Details and input gaps follow.")) + "</p>";
     } else if (!chart.isEmpty()) {
         detail += chart + legend;
     } else {
-        detail += "<p>" + escaped(ctx.text(
-            "No finite levels to plot; silence and unavailable values are listed below.",
-            "Keine endlichen Pegel für ein Diagramm; Stille und fehlende Werte stehen in der Tabelle.")) + "</p>";
+        detail += "<p>" + escaped(ctx.translate("report", "No finite levels to plot; silence and unavailable values are listed below.")) + "</p>";
     }
 }
 
@@ -773,27 +741,22 @@ QString historySection(const ReportContext &ctx, const PointReport &report, QStr
                        QString &error)
 {
     const auto &timeline = report.timeline;
-    QString detail = "<h2 class=\"page-start\">" + escaped(ctx.text("Level history", "Pegelverlauf") + " / " + report.name) + "</h2>";
+    QString detail = "<h2 class=\"page-start\">" + escaped(ctx.translate("report", "Level history") + " / " + report.name) + "</h2>";
     const auto timelineRows = timeline.value("rows").toArray();
     const auto locationCorrection = ctx.audience ?
         math::LocationCorrection::fromJson(report.location) : math::LocationCorrection{};
     const double correctionA = locationCorrection.correctionDb(Weighting::A);
     const double correctionC = locationCorrection.correctionDb(Weighting::C);
     if (!timeline.value("available").toBool() || timelineRows.isEmpty()) {
-        detail += "<p class=\"notice\">" + escaped(ctx.text(
-            "Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.",
-            "Detaillierter Zeitverlauf nicht verfügbar. Für das Diagramm werden die Originalarchive benötigt; die eingefrorenen Gesamtergebnisse oben bleiben erhalten.")) + "</p>";
+        detail += "<p class=\"notice\">" + escaped(ctx.translate("report", "Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.")) + "</p>";
         return detail;
     }
     chartBlock(ctx, report, timelineRows, correctionA, correctionC, detail, overviewChart, error);
-    detail += "<p class=\"muted\">" + escaped(ctx.text(
-        "Energy-weighted overview bins of at least ", "Energiegemittelte Übersichtsintervalle von mindestens ") +
-        ctx.number(timeline.value("bucketSeconds"), 0) + ctx.text(
-        " s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile's assessment windows.",
-        " s; ganze Archivintervalle bleiben erhalten. Lücken und ungültige Daten werden nicht interpoliert. Dies sind nicht die Bewertungsintervalle des Profils.")) + "</p>";
-    detail += field(ctx.text("Displayed location", "Dargestellter Ort"), ctx.audience ?
-        ctx.text("Audience references, with declared A/C corrections", "Publikumsorte mit deklarierten A-/C-Korrekturen") :
-        ctx.text("Microphone, no location correction", "Mikrofon, ohne Ortskorrektur"));
+    detail += "<p class=\"muted\">" + escaped(ctx.translate("report", "Energy-weighted overview bins of at least ") +
+        ctx.number(timeline.value("bucketSeconds"), 0) + ctx.translate("report", " s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile's assessment windows.")) + "</p>";
+    detail += field(ctx.translate("report", "Displayed location"), ctx.audience ?
+        ctx.translate("report", "Audience references, with declared A/C corrections") :
+        ctx.translate("report", "Microphone, no location correction"));
     detail += levelHistoryTable(ctx, timelineRows, correctionA, correctionC);
     detail += clippingSection(ctx, timeline);
     return detail;
@@ -806,11 +769,11 @@ QString clockSection(const ReportContext &ctx, const PointReport &report)
     const auto inputClock = data.value("profileLevels").toObject().value("inputClock").toObject();
     if (inputClock.value("available").toBool()) {
         const auto drift = inputClock.value("driftPpm").toDouble();
-        detail += field(ctx.text("Input clock against system clock", "Eingangstakt gegen Systemuhr"),
+        detail += field(ctx.translate("report", "Input clock against system clock"),
             QString::asprintf("%+.1f ppm (%+.2f s/h)", drift, drift * 3600e-6) + ", " +
-            ctx.text("effective sample rate ", "effektive Samplerate ") +
+            ctx.translate("report", "effective sample rate ") +
             ctx.number(inputClock.value("effectiveSampleRate")) + " Hz, " +
-            ctx.text("determined over ", "ermittelt über ") +
+            ctx.translate("report", "determined over ") +
             ctx.number(QJsonValue(inputClock.value("spanSeconds").toDouble() / 60.0)) + " min");
     }
     QString windows;
@@ -821,18 +784,18 @@ QString clockSection(const ReportContext &ctx, const PointReport &report)
         const auto expectedSamples = window.value("expectedSamples").toString().toDouble();
         windows += row({window.value("startLocal").toString() + "\n" + window.value("endLocal").toString(),
             window.value("complete").toBool() ? ctx.number(window.value("leqADb")) :
-                ctx.number(window.value("observedLeqADb")) + ctx.text(" (observed time only)", " (nur beobachtete Zeit)"),
+                ctx.number(window.value("observedLeqADb")) + ctx.translate("report", " (observed time only)"),
             sampleRate > 0 ? ctx.number(recordedSamples / sampleRate) + " / " +
                 ctx.number(expectedSamples / sampleRate) + " s" : ctx.number(QJsonValue()),
             window.value("complete").toBool() ?
-                ctx.text("Complete", "Vollständig") :
-                ctx.text("Partial or uncertain interval", "Teilintervall oder unsichere Daten")});
+                ctx.translate("report", "Complete") :
+                ctx.translate("report", "Partial or uncertain interval")});
     }
     if (!windows.isEmpty()) {
-        detail += "<h3>" + escaped(ctx.text("Clock-aligned half-hour LAeq(A) / microphone", "Halb-Stunden-Raster LAeq(A) / Mikrofon")) + "</h3>";
-        detail += field(ctx.text("Time zone", "Zeitzone"), data.value("measurementTimeZone").toString());
-        detail += table({ctx.text("Local interval", "Lokales Intervall"), "LAeq dB(A)",
-            ctx.text("Recorded / full duration", "Aufgezeichnete / volle Dauer"), ctx.text("Coverage", "Abdeckung")}, windows);
+        detail += "<h3>" + escaped(ctx.translate("report", "Clock-aligned half-hour LAeq(A) / microphone")) + "</h3>";
+        detail += field(ctx.translate("report", "Time zone"), data.value("measurementTimeZone").toString());
+        detail += table({ctx.translate("report", "Local interval"), "LAeq dB(A)",
+            ctx.translate("report", "Recorded / full duration"), ctx.translate("report", "Coverage")}, windows);
     }
     return detail;
 }
@@ -845,7 +808,7 @@ void appendPoint(const ReportContext &ctx, const QJsonObject &pointObject, QStri
     const auto values = pointValues(ctx, report);
     collectChecks(ctx, report);
     summaryRows += row({report.name, ctx.recorded ? ctx.withUnit(report.data.value("durationSeconds"), " s") :
-        ctx.text("No recording", "Keine Aufzeichnung"), values, report.checkStatus});
+        ctx.translate("report", "No recording"), values, report.checkStatus});
     QString detail = "<h2 class=\"page-start\">" + escaped(report.name) + "</h2>";
     detail += chainSection(ctx, report);
     detail += checksSection(ctx, report);
@@ -860,12 +823,10 @@ void appendPoint(const ReportContext &ctx, const QJsonObject &pointObject, QStri
 
 QString summarySection(const ReportContext &ctx, const QString &summaryRows, const QString &overviewChart)
 {
-    QString summary = "<h2>" + escaped(ctx.text("Measurement overview", "Messübersicht")) + "</h2>" +
-        table({ctx.text("Point", "Messpunkt"), ctx.text("Sample duration", "Sampledauer"),
-            ctx.text("Recorded values / limits", "Messwerte / Grenzen"), ctx.text("Checks", "Prüfungen")}, summaryRows);
-    summary += "<p class=\"notice\">" + escaped(ctx.text(
-        "Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.",
-        "Ergebnisse gelten nur für die aufgezeichneten Daten und deklarierten Messorte. Prüfungen dokumentieren erfasste oder extern angegebene Beobachtungen; fehlende Prüfungen bleiben fehlend, eine Akzeptanz erfolgt nicht automatisch.")) + "</p>";
+    QString summary = "<h2>" + escaped(ctx.translate("report", "Measurement overview")) + "</h2>" +
+        table({ctx.translate("report", "Point"), ctx.translate("report", "Sample duration"),
+            ctx.translate("report", "Recorded values / limits"), ctx.translate("report", "Checks")}, summaryRows);
+    summary += "<p class=\"notice\">" + escaped(ctx.translate("report", "Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.")) + "</p>";
     summary += overviewChart;
     return summary;
 }
@@ -873,16 +834,16 @@ QString summarySection(const ReportContext &ctx, const QString &summaryRows, con
 QString profileSection(const ReportContext &ctx)
 {
     const auto &profile = ctx.profile;
-    QString profileDetails = field(ctx.text("Scope", "Geltungsbereich"), ctx.profileText("scope").toString()) +
-        field(ctx.text("Basis / source", "Grundlage / Quelle"), ctx.profileText("basis").toString() + "\n" + profile.value("source").toString());
+    QString profileDetails = field(ctx.translate("report", "Scope"), ctx.profileText("scope").toString()) +
+        field(ctx.translate("report", "Basis / source"), ctx.profileText("basis").toString() + "\n" + profile.value("source").toString());
     if (ctx.audience || profile.value("kind") == "occupational") {
-        profileDetails += field(ctx.text("Legal status", "Rechtsstatus"), ctx.profileText("legalStatus").toString());
+        profileDetails += field(ctx.translate("report", "Legal status"), ctx.profileText("legalStatus").toString());
         for (const auto &instruction : ctx.profileText("instructions").toArray())
             profileDetails += "<p>" + escaped(instruction.toString()) + "</p>";
     }
     if (profile.value("kind") == "occupational" && ctx.recorded) {
-        profileDetails += field(ctx.text("Assessment scope", "Bewertungsumfang"), ctx.reasonText(ctx.assessment.value("scope").toString()));
-        profileDetails += field(ctx.text("Duration basis", "Dauerbezug"), ctx.reasonText(ctx.assessment.value("durationBasis").toString()));
+        profileDetails += field(ctx.translate("report", "Assessment scope"), ctx.reasonText(ctx.assessment.value("scope").toString()));
+        profileDetails += field(ctx.translate("report", "Duration basis"), ctx.reasonText(ctx.assessment.value("durationBasis").toString()));
     }
     return profileDetails;
 }
@@ -890,53 +851,74 @@ QString profileSection(const ReportContext &ctx)
 QString integritySection(const ReportContext &ctx, const QByteArray &snapshotDigest)
 {
     const auto &snapshot = ctx.snapshot;
-    return field(ctx.text("Report ID", "Berichts-ID"), snapshot.value("reportId").toString()) +
-        field(ctx.text("Exported", "Exportiert"), ctx.stamp(snapshot.value("createdUtc"))) +
+    return field(ctx.translate("report", "Report ID"), snapshot.value("reportId").toString()) +
+        field(ctx.translate("report", "Exported"), ctx.stamp(snapshot.value("createdUtc"))) +
         field("Snapshot SHA-256", QString::fromLatin1(snapshotDigest)) +
-        field(ctx.text("Software / version", "Software / Version"), snapshot.value("software").toObject().value("name").toString() +
+        field(ctx.translate("report", "Software / version"), snapshot.value("software").toObject().value("name").toString() +
             " / " + snapshot.value("software").toObject().value("version").toString()) +
-        "<p>" + escaped(ctx.text(
-            "The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.",
-            "Vollständige Quellenkonfiguration, numerische Nachweise, Prüfhistorie und Ereignisjournal stehen im JSON-Snapshot neben diesem PDF, nicht als JSON-Rohtext im PDF. manifest.json bindet PDF und Snapshot per SHA-256. Prüfsummen sind keine digitale Signatur. Originalarchive und Audio sind nicht enthalten.")) + "</p>";
+        "<p>" + escaped(ctx.translate("report", "The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.")) + "</p>";
+}
+
+void appendMissing(const Translator &translator, QStringList *missingTranslations)
+{
+    if (!missingTranslations)
+        return;
+    for (const auto &text : translator.missing())
+        if (!missingTranslations->contains(text))
+            missingTranslations->append(text);
 }
 
 } // namespace
 
+QStringList assessmentReasons()
+{
+    QStringList reasons;
+    for (const char *reason : AssessmentReasons)
+        reasons.append(QString::fromUtf8(reason));
+    return reasons;
+}
+
 bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapshotDigest,
-                           QString &html, QString &error)
+                           QString &html, QString &error, QStringList *missingTranslations)
 {
     html.clear();
     error.clear();
     QString source;
     if (!loadTemplate("preparation", source, error))
         return false;
+    const auto language = snapshot.value("language").toString();
+    if (!isAvailableLanguage(language)) {
+        error = QString("Unsupported report language: %1").arg(language);
+        return false;
+    }
     const ReportContext ctx(snapshot);
     const auto metadata = metadataSection(ctx);
     QString summaryRows, pointSections, overviewChart;
     for (const auto &pointValue : ctx.measurement.value("points").toArray())
         appendPoint(ctx, pointValue.toObject(), summaryRows, pointSections, overviewChart, error);
     const auto outcome = ctx.recorded ? ctx.status(ctx.assessment.value("status").toString()) :
-        ctx.measurement.value("state") == "cancelled" ? ctx.text("Cancelled / no recording", "Abgebrochen / keine Aufzeichnung") :
-        ctx.text("Preparation / no recording", "Vorbereitung / keine Aufzeichnung");
+        ctx.measurement.value("state") == "cancelled" ? ctx.translate("report", "Cancelled / no recording") :
+        ctx.translate("report", "Preparation / no recording");
     const auto summary = summarySection(ctx, summaryRows, overviewChart);
     const auto profileDetails = profileSection(ctx);
     const auto integrity = integritySection(ctx, snapshotDigest);
-    html = render(source, {{"title", escaped(ctx.text("Measurement report", "Messbericht"))}, {"outcome", escaped(outcome)}, {"metadata", metadata},
+    html = render(source, {{"title", escaped(ctx.translate("report", "Measurement report"))}, {"outcome", escaped(outcome)}, {"metadata", metadata},
         {"summary", summary}, {"points", pointSections}, {"profileDetails", profileDetails},
-        {"profileHeading", escaped(ctx.text("Measurement profile & responsibilities", "Messprofil und Verantwortlichkeiten"))},
-        {"integrity", integrity}, {"integrityHeading", escaped(ctx.text("Export & traceability", "Export und Nachvollziehbarkeit"))}}, error);
+        {"profileHeading", escaped(ctx.translate("report", "Measurement profile & responsibilities"))},
+        {"integrity", integrity}, {"integrityHeading", escaped(ctx.translate("report", "Export & traceability"))}}, error);
+    appendMissing(ctx.translator, missingTranslations);
     return error.isEmpty();
 }
 
 bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, const QByteArray &snapshotDigest,
-                         int &pageCount, QString &error)
+                         int &pageCount, QString &error, QStringList *missingTranslations)
 {
     pageCount = 0;
     QString html;
-    if (!measurementReportHtml(snapshot, snapshotDigest, html, error))
+    if (!measurementReportHtml(snapshot, snapshotDigest, html, error, missingTranslations))
         return false;
-    const bool german = snapshot.value("language") == "de";
-    const QString title = german ? "Messbericht" : "Measurement report";
+    const Translator translator(snapshot.value("language").toString());
+    const QString title = translator.translate("report", "Measurement report");
     QPdfWriter writer(&output);
     writer.setResolution(96);
     writer.setPageSize(QPageSize(QPageSize::A4));
@@ -980,12 +962,13 @@ bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, c
                          Qt::AlignLeft | Qt::AlignVCenter, snapshot.value("reportId").toString());
         painter.drawText(QRectF(area.width() - 110, area.height() - FooterHeight, 110, FooterHeight),
                          Qt::AlignRight | Qt::AlignVCenter,
-                         QString("%1 %2 / %3").arg(german ? "Seite" : "Page").arg(page + 1).arg(pages));
+                         translator.translate("report", "Page %1 / %2").arg(page + 1).arg(pages));
     }
     if (!painter.end()) {
         error = QStringLiteral("Cannot finalize the PDF painter.");
         return false;
     }
+    appendMissing(translator, missingTranslations);
     pageCount = pages;
     return true;
 }
