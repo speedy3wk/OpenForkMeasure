@@ -100,8 +100,6 @@ void Generator::loadSettings()
 
         setEvenPolarity(m_settings->reactValue<GeneratorThread, bool>(
                             "evenPolarity", &m_thread, &GeneratorThread::evenPolarityChanged, m_thread.evenPolarity()).toBool());
-
-        //@TODO: Add settings for SinSweep parameters
     }
 
 }

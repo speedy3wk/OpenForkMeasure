@@ -29,6 +29,19 @@ public:
 
 private:
     struct Point;
+    struct StartPlan;
+    struct PointSetup;
+    bool validateRequest(const QJsonObject &request, StartPlan &plan);
+    bool validateEventAudio(const QJsonObject &request, StartPlan &plan);
+    bool validatePoints(const QJsonObject &request, const StartPlan &plan);
+    bool validateEventPoint(const QJsonObject &request, const StartPlan &plan, const QJsonObject &point);
+    bool createArchiveDirectory(const QJsonObject &request, const StartPlan &plan);
+    bool startPoint(const QJsonObject &spec, const QJsonObject &request, const StartPlan &plan,
+                    const WorkerInputOpener &opener, const WorkerInputGainReader &inputGainReader);
+    bool openPointInput(const QJsonObject &spec, const StartPlan &plan,
+                        const WorkerInputOpener &opener, PointSetup &setup);
+    bool attachPointCapture(const QJsonObject &spec, const StartPlan &plan, const PointSetup &setup);
+    bool commitStart();
     bool persist(const QString &state, const QString &error = {});
     bool fail(const QString &error);
     void drain();

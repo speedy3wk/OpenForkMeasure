@@ -55,6 +55,13 @@ private:
     void acceptConnections();
     void readRequests(QLocalSocket *socket);
     void dispatch(QLocalSocket *socket, const QJsonObject &request);
+    void handleStatus(QLocalSocket *socket, const QString &id);
+    void handleMeasurementStart(QLocalSocket *socket, const QString &id, const QJsonObject &request);
+    void handleMeasurementQuery(QLocalSocket *socket, const QString &id, const QString &method,
+                                const QJsonObject &request);
+    void handleInputOpen(QLocalSocket *socket, const QString &id, const QJsonObject &request);
+    void handleShutdownWhenUnused(QLocalSocket *socket, const QString &id);
+    void handleShutdown(QLocalSocket *socket, const QString &id);
     bool reply(QLocalSocket *socket, const QString &id, const QJsonObject &result);
     void reject(QLocalSocket *socket, const QString &id, const QString &code, const QString &message,
                 bool disconnect = true);

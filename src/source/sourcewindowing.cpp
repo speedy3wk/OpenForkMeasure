@@ -168,7 +168,7 @@ void Windowing::resizeData()
         m_sampleRate = std::round(10.0 / (m_source->impulseTime(1) - m_source->impulseTime(0)));
         m_sampleRate *= 100;
         if (!m_sampleRate) {
-            m_sampleRate = 48'000; //TODO: get from source, apply default in the source
+            m_sampleRate = 48'000; //fallback when the source has no usable impulse time spacing
         }
         setTimeDomainSize(size);
         m_window.setSize(timeDomainSize());
@@ -480,7 +480,7 @@ void Windowing::setSource(const Shared::Source &newSource)
                 m_source.get(), &Abstract::Source::readyRead,
                 this, &Windowing::update,
 
-                //TODO: QueuedConnection when it will work on its own thread
+                //direct: the update runs in the thread that emits readyRead
                 Qt::DirectConnection
             );
         }

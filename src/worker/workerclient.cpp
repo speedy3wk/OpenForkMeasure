@@ -667,40 +667,7 @@ void WorkerClient::handleReply(const QJsonObject &reply)
     const auto method = m_pendingMethod;
     const auto requestedMeasurement = m_pendingMeasurement;
     if (reply.contains("error")) {
-        const auto error = reply.value("error").toObject();
-        if (method == "shutdown-when-unused") {
-            m_pendingId.clear();
-            m_pendingMethod.clear();
-            m_pendingMeasurement.clear();
-            if (error.value("code") == QJsonValue("measurement-busy")) {
-                m_recordingMayBeActive = true;
-                emit statusChanged();
-            }
-            const auto message = tr("Cannot prepare the worker for application exit: %1")
-                                     .arg(error.value("message").toString());
-            m_lastError = message;
-            emit lastErrorChanged();
-            finishExitPreparation(message);
-            dispatch();
-            return;
-        }
-        if (method.startsWith("measurement-")) {
-            m_pendingId.clear();
-            m_pendingMethod.clear();
-            m_pendingMeasurement.clear();
-            if (method == "measurement-start")
-                m_startingMeasurements.remove(requestedMeasurement);
-            auto snapshot = recordingFor(requestedMeasurement);
-            snapshot.insert("fresh", false);
-            snapshot.insert("pendingCommand", pendingCommandFor(requestedMeasurement));
-            publishRecording(requestedMeasurement, snapshot);
-            rejectRecording(requestedMeasurement, tr("Measurement command rejected (%1): %2")
-                .arg(error.value("code").toString(), error.value("message").toString()));
-            dispatch();
-            return;
-        }
-        fail(tr("Measurement worker rejected the request (%1): %2")
-                 .arg(error.value("code").toString(), error.value("message").toString()));
+        handleErrorReply(method, requestedMeasurement, reply.value("error").toObject());
         return;
     }
     if (!reply.value("result").isObject()) {
@@ -712,117 +679,12 @@ void WorkerClient::handleReply(const QJsonObject &reply)
     m_pendingMethod.clear();
     m_pendingMeasurement.clear();
     if (method == "authenticate") {
-        if (result.value("authenticated") != QJsonValue(true) ||
-            QUuid(result.value("instanceId").toString()).isNull()) {
-            fail(tr("The measurement worker did not confirm authentication."));
-            return;
-        }
-        m_instanceId = result.value("instanceId").toString();
-        send("status");
+        handleAuthenticateResult(result);
     } else if (method == "status") {
-        const auto devices = result.value("activeDevices").toInt(-1);
-        const auto state = result.value("state").toString();
-        const auto measurements = result.value("activeMeasurements").toInt(-1);
-        if (result.value("instanceId").toString() != m_instanceId ||
-            (state != "idle" && state != "observing" && state != "recording") || devices < 0 ||
-            result.value("activeDevices") != QJsonValue(devices) ||
-            (state == "idle") != (devices == 0) ||
-            result.value("captureAvailable") != QJsonValue(false) ||
-            measurements < 0 || measurements > 4 || result.value("activeMeasurements") != QJsonValue(measurements) ||
-            (state == "recording") != (measurements > 0)) {
-            fail(tr("The worker returned unsupported or invalid acquisition status."));
-            return;
-        }
-        if (result.contains("activeSourceIds")) {
-            const auto sources = result.value("activeSourceIds").toArray();
-            QSet<QString> known;
-            bool invalid = !result.value("activeSourceIds").isArray() || sources.size() > 8 ||
-                (measurements > 0 && sources.isEmpty());
-            for (const auto &source : sources) {
-                const auto id = source.toString();
-                invalid |= QUuid(id).isNull() || QUuid(id).toString(QUuid::WithoutBraces) != id || known.contains(id);
-                known.insert(id);
-            }
-            if (invalid) {
-                fail(tr("The worker returned invalid active source identifiers."));
-                return;
-            }
-        }
-        if (result.contains("activeCheckIds")) {
-            const auto checks = result.value("activeCheckIds").toArray();
-            const auto activeIds = result.value("measurementIds").toArray();
-            QSet<QString> known;
-            bool invalid = !result.value("activeCheckIds").isArray() ||
-                           !result.value("measurementIds").isArray() || checks.size() > measurements;
-            for (const auto &value : checks) {
-                const auto id = value.toString();
-                invalid |= QUuid(id).isNull() || QUuid(id).toString(QUuid::WithoutBraces) != id ||
-                           known.contains(id) || !activeIds.contains(id);
-                known.insert(id);
-            }
-            if (invalid) {
-                fail(tr("The worker returned invalid active guided-check identifiers."));
-                return;
-            }
-        }
-        m_status = result.toVariantMap();
-        m_recordingMayBeActive = measurements > 0 || !m_startingMeasurements.isEmpty();
-        m_lastUpdateUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
-        m_statusAge.start();
-        setState("ready");
-        m_statusWasFresh = true;
-        emit statusChanged();
-        if (!m_wanted)
-            return;
-        m_heartbeat.start();
-        if (m_exitPreparationPending) {
-            if (measurements > 0 || !m_startingMeasurements.isEmpty()) {
-                finishExitPreparation(tr("A recording or check is active. Stop it before closing."));
-                dispatch();
-            } else {
-                send("shutdown-when-unused");
-            }
-        } else if (m_shutdownRequested) {
-            if (devices != 0) {
-                m_shutdownRequested = false;
-                m_lastError = tr("Close active audio input subscriptions before idle shutdown.");
-                emit lastErrorChanged();
-            } else {
-                send("shutdown");
-            }
-        } else
-            dispatch();
+        if (validStatusResult(result))
+            applyStatusResult(result);
     } else if (method.startsWith("measurement-")) {
-        const auto measurementId = result.value("measurementId").toString();
-        const auto state = result.value("state").toString();
-        if (QUuid(measurementId).isNull() || measurementId != requestedMeasurement ||
-            !QStringList{"starting", "recording", "stopped", "incomplete", "failed", "interrupted", "persistence-error"}.contains(state)) {
-            fail(tr("The worker returned invalid recording state."));
-            return;
-        }
-        if (method == "measurement-start") {
-            m_startingMeasurements.remove(measurementId);
-            m_startedMeasurements.insert(measurementId);
-            m_statusAge.invalidate();
-        }
-        if (state == "starting" || state == "recording" || state == "persistence-error") {
-            m_recordingMayBeActive = true;
-            emit statusChanged();
-        } else
-            m_startedMeasurements.remove(measurementId);
-        auto snapshot = result.toVariantMap();
-        m_recordingAges[measurementId].start();
-        snapshot.insert("fresh", true);
-        snapshot.insert("lastUpdateUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
-        snapshot.insert("lastError", QString());
-        snapshot.insert("pendingCommand", pendingCommandFor(measurementId));
-        publishRecording(measurementId, snapshot);
-        updateObservation(measurementId);
-        m_lastError.clear();
-        emit lastErrorChanged();
-        if (method == "measurement-stop")
-            m_statusAge.invalidate();
-        dispatch();
+        handleMeasurementResult(method, requestedMeasurement, result);
     } else if (method == "shutdown-when-unused") {
         if (result.value("exitWhenUnused") != QJsonValue(true)) {
             fail(tr("The worker did not confirm application exit."));
@@ -836,6 +698,173 @@ void WorkerClient::handleReply(const QJsonObject &reply)
         }
         disconnectFromWorker();
     }
+}
+
+void WorkerClient::handleErrorReply(const QString &method, const QString &requestedMeasurement,
+                                    const QJsonObject &error)
+{
+    if (method == "shutdown-when-unused") {
+        m_pendingId.clear();
+        m_pendingMethod.clear();
+        m_pendingMeasurement.clear();
+        if (error.value("code") == QJsonValue("measurement-busy")) {
+            m_recordingMayBeActive = true;
+            emit statusChanged();
+        }
+        const auto message = tr("Cannot prepare the worker for application exit: %1")
+                                 .arg(error.value("message").toString());
+        m_lastError = message;
+        emit lastErrorChanged();
+        finishExitPreparation(message);
+        dispatch();
+        return;
+    }
+    if (method.startsWith("measurement-")) {
+        m_pendingId.clear();
+        m_pendingMethod.clear();
+        m_pendingMeasurement.clear();
+        if (method == "measurement-start")
+            m_startingMeasurements.remove(requestedMeasurement);
+        auto snapshot = recordingFor(requestedMeasurement);
+        snapshot.insert("fresh", false);
+        snapshot.insert("pendingCommand", pendingCommandFor(requestedMeasurement));
+        publishRecording(requestedMeasurement, snapshot);
+        rejectRecording(requestedMeasurement, tr("Measurement command rejected (%1): %2")
+            .arg(error.value("code").toString(), error.value("message").toString()));
+        dispatch();
+        return;
+    }
+    fail(tr("Measurement worker rejected the request (%1): %2")
+             .arg(error.value("code").toString(), error.value("message").toString()));
+}
+
+void WorkerClient::handleAuthenticateResult(const QJsonObject &result)
+{
+    if (result.value("authenticated") != QJsonValue(true) ||
+        QUuid(result.value("instanceId").toString()).isNull()) {
+        fail(tr("The measurement worker did not confirm authentication."));
+        return;
+    }
+    m_instanceId = result.value("instanceId").toString();
+    send("status");
+}
+
+bool WorkerClient::validStatusResult(const QJsonObject &result)
+{
+    const auto devices = result.value("activeDevices").toInt(-1);
+    const auto state = result.value("state").toString();
+    const auto measurements = result.value("activeMeasurements").toInt(-1);
+    if (result.value("instanceId").toString() != m_instanceId ||
+        (state != "idle" && state != "observing" && state != "recording") || devices < 0 ||
+        result.value("activeDevices") != QJsonValue(devices) ||
+        (state == "idle") != (devices == 0) ||
+        result.value("captureAvailable") != QJsonValue(false) ||
+        measurements < 0 || measurements > 4 || result.value("activeMeasurements") != QJsonValue(measurements) ||
+        (state == "recording") != (measurements > 0)) {
+        fail(tr("The worker returned unsupported or invalid acquisition status."));
+        return false;
+    }
+    if (result.contains("activeSourceIds")) {
+        const auto sources = result.value("activeSourceIds").toArray();
+        QSet<QString> known;
+        bool invalid = !result.value("activeSourceIds").isArray() || sources.size() > 8 ||
+            (measurements > 0 && sources.isEmpty());
+        for (const auto &source : sources) {
+            const auto id = source.toString();
+            invalid |= QUuid(id).isNull() || QUuid(id).toString(QUuid::WithoutBraces) != id || known.contains(id);
+            known.insert(id);
+        }
+        if (invalid) {
+            fail(tr("The worker returned invalid active source identifiers."));
+            return false;
+        }
+    }
+    if (result.contains("activeCheckIds")) {
+        const auto checks = result.value("activeCheckIds").toArray();
+        const auto activeIds = result.value("measurementIds").toArray();
+        QSet<QString> known;
+        bool invalid = !result.value("activeCheckIds").isArray() ||
+                       !result.value("measurementIds").isArray() || checks.size() > measurements;
+        for (const auto &value : checks) {
+            const auto id = value.toString();
+            invalid |= QUuid(id).isNull() || QUuid(id).toString(QUuid::WithoutBraces) != id ||
+                       known.contains(id) || !activeIds.contains(id);
+            known.insert(id);
+        }
+        if (invalid) {
+            fail(tr("The worker returned invalid active guided-check identifiers."));
+            return false;
+        }
+    }
+    return true;
+}
+
+void WorkerClient::applyStatusResult(const QJsonObject &result)
+{
+    const auto devices = result.value("activeDevices").toInt(-1);
+    const auto measurements = result.value("activeMeasurements").toInt(-1);
+    m_status = result.toVariantMap();
+    m_recordingMayBeActive = measurements > 0 || !m_startingMeasurements.isEmpty();
+    m_lastUpdateUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+    m_statusAge.start();
+    setState("ready");
+    m_statusWasFresh = true;
+    emit statusChanged();
+    if (!m_wanted)
+        return;
+    m_heartbeat.start();
+    if (m_exitPreparationPending) {
+        if (measurements > 0 || !m_startingMeasurements.isEmpty()) {
+            finishExitPreparation(tr("A recording or check is active. Stop it before closing."));
+            dispatch();
+        } else {
+            send("shutdown-when-unused");
+        }
+    } else if (m_shutdownRequested) {
+        if (devices != 0) {
+            m_shutdownRequested = false;
+            m_lastError = tr("Close active audio input subscriptions before idle shutdown.");
+            emit lastErrorChanged();
+        } else {
+            send("shutdown");
+        }
+    } else
+        dispatch();
+}
+
+void WorkerClient::handleMeasurementResult(const QString &method, const QString &requestedMeasurement,
+                                           const QJsonObject &result)
+{
+    const auto measurementId = result.value("measurementId").toString();
+    const auto state = result.value("state").toString();
+    if (QUuid(measurementId).isNull() || measurementId != requestedMeasurement ||
+        !QStringList{"starting", "recording", "stopped", "incomplete", "failed", "interrupted", "persistence-error"}.contains(state)) {
+        fail(tr("The worker returned invalid recording state."));
+        return;
+    }
+    if (method == "measurement-start") {
+        m_startingMeasurements.remove(measurementId);
+        m_startedMeasurements.insert(measurementId);
+        m_statusAge.invalidate();
+    }
+    if (state == "starting" || state == "recording" || state == "persistence-error") {
+        m_recordingMayBeActive = true;
+        emit statusChanged();
+    } else
+        m_startedMeasurements.remove(measurementId);
+    auto snapshot = result.toVariantMap();
+    m_recordingAges[measurementId].start();
+    snapshot.insert("fresh", true);
+    snapshot.insert("lastUpdateUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+    snapshot.insert("lastError", QString());
+    snapshot.insert("pendingCommand", pendingCommandFor(measurementId));
+    publishRecording(measurementId, snapshot);
+    updateObservation(measurementId);
+    m_lastError.clear();
+    emit lastErrorChanged();
+    if (method == "measurement-stop")
+        m_statusAge.invalidate();
+    dispatch();
 }
 
 bool WorkerClient::shutdownIdleWorker()

@@ -56,7 +56,7 @@ public:
 
     virtual             Shared::Source      clone() const = 0;
     virtual Q_INVOKABLE Shared::Source      store();
-    virtual             void                destroy(); //TODO: delete
+    virtual             void                destroy(); //!< Emits beforeDestroy and disconnects every signal of the source.
     virtual             QJsonObject         toJSON() const noexcept;
     virtual             void                fromJSON(QJsonObject data, const SourceList * = nullptr) noexcept;
     virtual             QJsonObject         levels();
@@ -108,7 +108,7 @@ signals:
     void    nameChanged(QString);
     void    colorChanged(QColor);
     void    sampleRateChanged(unsigned int);
-    void    beforeDestroy(Source *);   //TODO: delete
+    void    beforeDestroy(Source *);   //!< Emitted by destroy() so that users drop their reference first.
     void    splCorrectionChanged();
 
 protected:

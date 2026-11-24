@@ -40,7 +40,6 @@ InputSource::InputSource(QObject *parent, bool startActive) : Abstract::Source(p
     m_input(this),
     m_deviceId(audio::Client::defaultInputDeviceId()),
     m_audioStream(nullptr),
-    m_settings(nullptr),//TODO: alean and remove
     m_currentMode(Mode::FFT10),
     m_resetDelay(false), m_workingDelay(0), m_delayFinderCounter(0),
     m_estimatedDelay(0),
@@ -51,34 +50,6 @@ InputSource::InputSource(QObject *parent, bool startActive) : Abstract::Source(p
     setName("Input");
     setObjectName(name());
 
-    if (m_settings) {
-        setMode(        m_settings->reactValue<InputSource, Mode>(              "mode",         this,
-                                                                                &InputSource::modeChanged,          mode()));
-        setName(        m_settings->reactValue<InputSource, QString>(           "name",         this,
-                                                                                &InputSource::nameChanged,          name()).toString());
-        setColor(       m_settings->reactValue<InputSource, QColor>(            "color",        this,
-                                                                                &InputSource::colorChanged,         color()).value<QColor>());
-        setDelay(       m_settings->reactValue<InputSource, int>(      "delay",        this,
-                                                                       &InputSource::delayChanged,         delay()).toInt());
-        setGain(        m_settings->reactValue<InputSource, float>(             "gain",         this,
-                                                                                &InputSource::gainChanged,          gain()).toFloat());
-        setAverageType( m_settings->reactValue<InputSource, AverageType>(       "average/type", this,
-                                                                                &InputSource::averageTypeChanged,   averageType()));
-        setAverage(     m_settings->reactValue<InputSource, unsigned int>(      "average/fifo", this,
-                                                                                &InputSource::averageChanged,       average()).toUInt());
-        setFiltersFrequency(m_settings->reactValue<InputSource, Filter::Frequency>("average/lpf", this,
-                                                                                   &InputSource::filtersFrequencyChanged, filtersFrequency()));
-        setWindowFunctionType( m_settings->reactValue<InputSource, WindowFunction::Type>("window",     this,
-                                                                                         &InputSource::windowFunctionTypeChanged,    m_windowFunctionType));
-        setDataChanel(  m_settings->reactValue<InputSource, unsigned int>(      "route/data",   this,
-                                                                                &InputSource::dataChanelChanged,    dataChanel()).toUInt());
-        setReferenceChanel(m_settings->reactValue<InputSource, unsigned int>(   "route/reference", this,
-                                                                                &InputSource::referenceChanelChanged, referenceChanel()).toUInt());
-        setPolarity(    m_settings->reactValue<InputSource, bool>(              "polarity",     this,
-                                                                                &InputSource::polarityChanged,      polarity()).toBool());
-        selectDevice(   m_settings->reactValue<InputSource, QString>(           "device",       this,
-                                                                                &InputSource::deviceNameChanged,        deviceName()).toString());
-    }
     setTimeDomainSize(static_cast<unsigned int>(pow(2, 12)));
 
     updateFftPower();
@@ -1148,8 +1119,6 @@ void InputSource::averaging()
         j = static_cast<int>(i);
         float calibratedA = M_SQRT2 * m_dataFT.af(i).abs();
         float calibratedB = M_SQRT2 * m_dataFT.bf(i).abs();
-        //TODO: think and do
-        //if (calibratedA < someThresholdInDb ) continue;
 
         if (m_enableCalibration && m_calibrationGain.size() > j) {
             calibratedA /= m_calibrationGain[j];

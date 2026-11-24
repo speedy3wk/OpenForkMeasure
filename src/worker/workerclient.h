@@ -78,6 +78,12 @@ private:
     void onDisconnected();
     void readReplies();
     void handleReply(const QJsonObject &reply);
+    void handleErrorReply(const QString &method, const QString &requestedMeasurement, const QJsonObject &error);
+    void handleAuthenticateResult(const QJsonObject &result);
+    bool validStatusResult(const QJsonObject &result);
+    void applyStatusResult(const QJsonObject &result);
+    void handleMeasurementResult(const QString &method, const QString &requestedMeasurement,
+                                 const QJsonObject &result);
     bool send(const QString &method, const QJsonObject &arguments = {});
     void setState(const QString &state);
     void clearStatus();

@@ -237,77 +237,220 @@ bool Workspace::deleteJob(const QString &jobId)
     return deleteMeasurements(measurements, jobId);
 }
 
-bool Workspace::deleteMeasurements(const QVariantList &measurements, const QString &deletedJobId)
+struct Workspace::DeletionPlan
 {
+    QDir workspaceRoot;
     QStringList operationIds, roots, measurementIds;
     QHash<QString, QVariantMap> rootMeasurements;
     QHash<QString, QString> operationOwners;
-    const QDir workspaceRoot(QFileInfo(m_databasePath).canonicalPath());
-    const auto managedRecording = [&](const QString &id) {
+    QStringList files, managedRoots;
+    // Held until the deletion finished so no capture can reopen the archives.
+    std::vector<std::unique_ptr<QLockFile>> locks;
+    QString error;
+
+    QString managedRecording(const QString &id) const
+    {
         return workspaceRoot.filePath("worker/recordings/" + id);
-    };
+    }
+};
+
+struct Workspace::StagedDeletion
+{
+    QString suffix;
+    QStringList staged, markers;
+};
+
+bool Workspace::collectCaptureRequests(const QVariantMap &measurement, const DeletionPlan &plan,
+                                       QStringList &operations, QStringList &roots)
+{
+    const auto measurementId = measurement.value("id").toString();
+    QSqlQuery captures(m_database);
+    captures.prepare("SELECT payload FROM events WHERE job_id=? AND kind IN "
+                     "('acoustic-check-requested','location-check-requested')");
+    captures.addBindValue(measurement.value("jobId"));
+    if (!captures.exec())
+        return fail(tr("Cannot read the measurement's capture requests: %1").arg(captures.lastError().text()));
+    while (captures.next()) {
+        QJsonObject payload;
+        if (!readObject(captures.value(0), payload))
+            return fail(tr("An acoustic capture request is damaged."));
+        if (payload.value("measurementId").toString() == measurementId) {
+            const auto id = payload.value("request").toObject().value("measurementId").toString();
+            if (QUuid(id).isNull())
+                return fail(tr("An acoustic capture identifier is damaged."));
+            operations.append(id);
+            roots.append(plan.managedRecording(id));
+        }
+    }
+    if (captures.lastError().isValid())
+        return fail(tr("Cannot finish reading capture requests: %1").arg(captures.lastError().text()));
+    captures.finish();
+    return true;
+}
+
+bool Workspace::collectDeletionTargets(const QVariantList &measurements, DeletionPlan &plan)
+{
     for (const auto &value : measurements) {
         const auto measurement = value.toMap();
         const auto measurementId = measurement.value("id").toString();
-        measurementIds.append(measurementId);
+        plan.measurementIds.append(measurementId);
         const auto evidence = measurement.value("recordingEvidence").toMap();
         QStringList measurementOperations{measurementId}, measurementRoots;
         const auto evidenceDirectory = evidence.value("directory").toString();
         // Stored directories are absolute; a copied or moved database must never delete
         // raw data owned by another workspace, so foreign paths fall back to this workspace.
         if (!evidenceDirectory.isEmpty())
-            measurementRoots.append(QDir::cleanPath(evidenceDirectory).startsWith(workspaceRoot.absolutePath() + '/') ?
-                evidenceDirectory : managedRecording(measurementId));
-        QSqlQuery captures(m_database);
-        captures.prepare("SELECT payload FROM events WHERE job_id=? AND kind IN "
-                         "('acoustic-check-requested','location-check-requested')");
-        captures.addBindValue(measurement.value("jobId"));
-        if (!captures.exec())
-            return fail(tr("Cannot read the measurement's capture requests: %1").arg(captures.lastError().text()));
-        while (captures.next()) {
-            QJsonObject payload;
-            if (!readObject(captures.value(0), payload))
-                return fail(tr("An acoustic capture request is damaged."));
-            if (payload.value("measurementId").toString() == measurementId) {
-                const auto id = payload.value("request").toObject().value("measurementId").toString();
-                if (QUuid(id).isNull())
-                    return fail(tr("An acoustic capture identifier is damaged."));
-                measurementOperations.append(id);
-                measurementRoots.append(managedRecording(id));
-            }
-        }
-        if (captures.lastError().isValid())
-            return fail(tr("Cannot finish reading capture requests: %1").arg(captures.lastError().text()));
-        captures.finish();
+            measurementRoots.append(QDir::cleanPath(evidenceDirectory).startsWith(plan.workspaceRoot.absolutePath() + '/') ?
+                evidenceDirectory : plan.managedRecording(measurementId));
+        if (!collectCaptureRequests(measurement, plan, measurementOperations, measurementRoots))
+            return false;
         if (!m_measurementDeletionGuard &&
             (measurement.value("state").toString() == "recording-requested" || measurementOperations.size() > 1))
             return fail(tr("Active or unconfirmed recordings cannot be deleted."));
         if (measurement.value("state").toString() == "recording-requested") {
-            measurementRoots.append(managedRecording(measurementId));
+            measurementRoots.append(plan.managedRecording(measurementId));
         }
         for (const auto &id : measurementOperations) {
-            if (operationOwners.contains(id) && operationOwners.value(id) != measurementId)
+            if (plan.operationOwners.contains(id) && plan.operationOwners.value(id) != measurementId)
                 return fail(tr("Two measurements share a capture identifier. No files were deleted."));
-            operationOwners.insert(id, measurementId);
+            plan.operationOwners.insert(id, measurementId);
         }
         for (const auto &root : measurementRoots) {
-            if (rootMeasurements.contains(root) && rootMeasurements.value(root).value("id").toString() != measurementId)
+            if (plan.rootMeasurements.contains(root) && plan.rootMeasurements.value(root).value("id").toString() != measurementId)
                 return fail(tr("Two measurements share an archive directory. No files were deleted."));
-            rootMeasurements.insert(root, measurement);
+            plan.rootMeasurements.insert(root, measurement);
         }
-        operationIds.append(measurementOperations);
-        roots.append(measurementRoots);
+        plan.operationIds.append(measurementOperations);
+        plan.roots.append(measurementRoots);
     }
-    operationIds.removeDuplicates();
-    QString error;
-    if (!operationIds.isEmpty() && m_measurementDeletionGuard && !m_measurementDeletionGuard(operationIds, error))
-        return fail(error.isEmpty() ? tr("The capture state could not be verified before deletion.") : error);
-    roots.removeDuplicates();
-    QStringList files;
-    QStringList managedRoots;
-    std::vector<std::unique_ptr<QLockFile>> locks;
-    for (const auto &rootPath : roots) {
-        const auto measurement = rootMeasurements.value(rootPath);
+    return true;
+}
+
+bool Workspace::verifyFrozenEventAudio(const QVariantMap &measurement, const QString &measurementPointId,
+                                       const QVector<storage::EventAudioEvidence> &eventAudio)
+{
+    QVariantMap frozenAudio;
+    for (const auto &recorded : measurement.value("recordingEvidence").toMap().value("points").toList()) {
+        const auto recordedPoint = recorded.toMap();
+        if (recordedPoint.value("id").toString() == measurementPointId)
+            frozenAudio = recordedPoint.value("eventAudio").toMap();
+    }
+    if (!frozenAudio.contains("clips"))
+        return true;
+    QHash<QString, QString> frozenDigests;
+    for (const auto &clipValue : frozenAudio.value("clips").toList()) {
+        const auto clip = clipValue.toMap();
+        const auto id = clip.value("id").toString();
+        const auto digest = clip.value("metadataSha256").toString();
+        if (QUuid(id).isNull() || digest.size() != 64 || frozenDigests.contains(id))
+            return fail(tr("The frozen event-audio inventory is damaged. No files were deleted."));
+        frozenDigests.insert(id, digest);
+    }
+    if (frozenDigests.size() != eventAudio.size())
+        return fail(tr("The event-audio inventory changed. No files were deleted."));
+    for (const auto &event : eventAudio)
+        if (frozenDigests.value(event.metadata.value("id").toString()) !=
+            QString::fromLatin1(event.metadataDigest.toHex()))
+            return fail(tr("Event metadata changed after verification. No files were deleted."));
+    return true;
+}
+
+bool Workspace::collectPointArchiveFiles(const QDir &pointDirectory, QStringList &files)
+{
+    const auto entries = pointDirectory.entryInfoList(
+        {"????????????????????.ofmts", "source-start.ofmss", "source-closure.ofmsc", "field-check.ofmfc",
+         "location-spectrum.ofmls"},
+        QDir::Files | QDir::Hidden | QDir::System, QDir::Name);
+    for (const auto &entry : entries) {
+        const auto basename = entry.completeBaseName();
+        if (entry.suffix() == "ofmts" &&
+            !std::all_of(basename.cbegin(), basename.cend(),
+                         [](const QChar character) { return character >= '0' && character <= '9'; }))
+            continue;
+        if (entry.isSymLink() || !entry.isFile())
+            return fail(tr("Refusing to delete a symbolic or non-file archive entry."));
+        files.append(entry.absoluteFilePath());
+    }
+    return true;
+}
+
+bool Workspace::inspectDeletionPoint(const QVariantMap &measurement, const QVariantMap &preparedPoint,
+                                     const QFileInfo &root, bool managed, DeletionPlan &plan)
+{
+    const QDir directory(root.absoluteFilePath());
+    const auto measurementId = measurement.value("id").toString();
+    const auto measurementPointId = preparedPoint.value("id").toString();
+    if (QUuid(measurementPointId).isNull())
+        return fail(tr("A measurement point identifier is damaged."));
+    const QFileInfo point(directory.filePath(measurementPointId));
+    if (point.isSymLink())
+        return fail(tr("Refusing to delete a symbolic archive directory."));
+    if (!point.exists())
+        return true;
+    if (!point.isDir())
+        return fail(tr("The archive point is not a directory."));
+    auto lock = std::make_unique<QLockFile>(QDir(point.absoluteFilePath()).filePath(".writer.lock"));
+    lock->setStaleLockTime(0);
+    if (!lock->tryLock())
+        return fail(tr("The raw archive is in use. Stop its capture before deleting the measurement."));
+    plan.locks.push_back(std::move(lock));
+    const QDir pointDirectory(point.absoluteFilePath());
+    if (!collectPointArchiveFiles(pointDirectory, plan.files))
+        return false;
+    const auto firstPath = pointDirectory.filePath("00000000000000000000.ofmts");
+    if (QFileInfo::exists(firstPath)) {
+        storage::TimeSeriesFormat identity;
+        // Chunks are owned by either the capture identifier of their managed root or the measurement.
+        const auto archiveMeasurementId = managed ? QUuid(root.fileName()) : QUuid(measurementId);
+        if (!storage::TimeSeriesArchive::readChunkIdentity(firstPath, identity, plan.error) ||
+            (identity.measurementId != archiveMeasurementId && identity.measurementId != QUuid(measurementId)) ||
+            identity.measurementPointId != QUuid(measurementPointId))
+            return fail(tr("The raw archive's identity cannot be verified. No files were deleted."));
+    }
+    storage::EventAudioIdentity identity;
+    identity.measurementId = QUuid(measurementId);
+    identity.measurementPointId = QUuid(measurementPointId);
+    const auto sourceId = QUuid(preparedPoint.value("snapshot").toMap().value("sourceId").toString());
+    if (!sourceId.isNull())
+        identity.sourceId = sourceId;
+    identity.profileDigest = storage::EventAudioArchive::profileDigest(
+        QJsonObject::fromVariantMap(measurement.value("profile").toMap()));
+    QVector<storage::EventAudioEvidence> eventAudio;
+    if (!storage::EventAudioArchive::inspect(point.absoluteFilePath(), identity, eventAudio, plan.error,
+                                    storage::EventAudioArchive::Verification::MetadataOnly))
+        return fail(tr("Cannot verify event-audio ownership before deletion: %1").arg(plan.error));
+    if (!verifyFrozenEventAudio(measurement, measurementPointId, eventAudio))
+        return false;
+    for (const auto &event : eventAudio) {
+        plan.files.append(event.metadataPath);
+        if (!event.audioPath.isEmpty())
+            plan.files.append(event.audioPath);
+    }
+    return true;
+}
+
+bool Workspace::inspectDeletionManifest(const QDir &directory, const QString &measurementId, DeletionPlan &plan)
+{
+    const QFileInfo manifest(directory.filePath("measurement.json"));
+    if (manifest.isSymLink())
+        return fail(tr("Refusing to delete a symbolic recording manifest."));
+    if (manifest.exists()) {
+        QFile file(manifest.absoluteFilePath());
+        if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024)
+            return fail(tr("Cannot read the recording manifest before deletion."));
+        const auto document = QJsonDocument::fromJson(file.readAll());
+        const auto id = document.object().value("request").toObject().value("measurementId").toString();
+        if (!document.isObject() || plan.operationOwners.value(id) != measurementId)
+            return fail(tr("The recording manifest belongs to another measurement. No files were deleted."));
+        plan.files.append(manifest.absoluteFilePath());
+    }
+    return true;
+}
+
+bool Workspace::inspectDeletionRoots(DeletionPlan &plan)
+{
+    for (const auto &rootPath : plan.roots) {
+        const auto measurement = plan.rootMeasurements.value(rootPath);
         const auto measurementId = measurement.value("id").toString();
         const QFileInfo root(rootPath);
         if (root.isSymLink() || !root.isAbsolute())
@@ -317,204 +460,150 @@ bool Workspace::deleteMeasurements(const QVariantList &measurements, const QStri
         if (!root.isDir() || root.canonicalFilePath() != root.absoluteFilePath())
             return fail(tr("The recording directory changed. No files were deleted."));
         const QDir directory(root.absoluteFilePath());
-        const bool managed = operationIds.contains(root.fileName()) &&
-            root.absoluteFilePath() == managedRecording(root.fileName());
+        const bool managed = plan.operationIds.contains(root.fileName()) &&
+            root.absoluteFilePath() == plan.managedRecording(root.fileName());
         if (managed) {
             const QFileInfo marker(directory.filePath("measurement-deleted.ofmd"));
             if (marker.exists() || marker.isSymLink())
                 return fail(tr("The recording already has a deletion marker. Restore its interrupted deletion before retrying."));
-            managedRoots.append(root.absoluteFilePath());
+            plan.managedRoots.append(root.absoluteFilePath());
         }
-        for (const auto &value : measurement.value("points").toList()) {
-            const auto preparedPoint = value.toMap();
-            const auto measurementPointId = preparedPoint.value("id").toString();
-            if (QUuid(measurementPointId).isNull())
-                return fail(tr("A measurement point identifier is damaged."));
-            const QFileInfo point(directory.filePath(measurementPointId));
-            if (point.isSymLink())
-                return fail(tr("Refusing to delete a symbolic archive directory."));
-            if (!point.exists())
-                continue;
-            if (!point.isDir())
-                return fail(tr("The archive point is not a directory."));
-            auto lock = std::make_unique<QLockFile>(QDir(point.absoluteFilePath()).filePath(".writer.lock"));
-            lock->setStaleLockTime(0);
-            if (!lock->tryLock())
-                return fail(tr("The raw archive is in use. Stop its capture before deleting the measurement."));
-            locks.push_back(std::move(lock));
-            const QDir pointDirectory(point.absoluteFilePath());
-            const auto entries = pointDirectory.entryInfoList(
-                {"????????????????????.ofmts", "source-start.ofmss", "source-closure.ofmsc", "field-check.ofmfc",
-                 "location-spectrum.ofmls"},
-                QDir::Files | QDir::Hidden | QDir::System, QDir::Name);
-            for (const auto &entry : entries) {
-                const auto basename = entry.completeBaseName();
-                if (entry.suffix() == "ofmts" &&
-                    !std::all_of(basename.cbegin(), basename.cend(),
-                                 [](const QChar character) { return character >= '0' && character <= '9'; }))
-                    continue;
-                if (entry.isSymLink() || !entry.isFile())
-                    return fail(tr("Refusing to delete a symbolic or non-file archive entry."));
-                files.append(entry.absoluteFilePath());
-            }
-            const auto firstPath = pointDirectory.filePath("00000000000000000000.ofmts");
-            if (QFileInfo::exists(firstPath)) {
-                storage::TimeSeriesFormat identity;
-                // Chunks are owned by either the capture identifier of their managed root or the measurement.
-                const auto archiveMeasurementId = managed ? QUuid(root.fileName()) : QUuid(measurementId);
-                if (!storage::TimeSeriesArchive::readChunkIdentity(firstPath, identity, error) ||
-                    (identity.measurementId != archiveMeasurementId && identity.measurementId != QUuid(measurementId)) ||
-                    identity.measurementPointId != QUuid(measurementPointId))
-                    return fail(tr("The raw archive's identity cannot be verified. No files were deleted."));
-            }
-            storage::EventAudioIdentity identity;
-            identity.measurementId = QUuid(measurementId);
-            identity.measurementPointId = QUuid(measurementPointId);
-            const auto sourceId = QUuid(preparedPoint.value("snapshot").toMap().value("sourceId").toString());
-            if (!sourceId.isNull())
-                identity.sourceId = sourceId;
-            identity.profileDigest = storage::EventAudioArchive::profileDigest(
-                QJsonObject::fromVariantMap(measurement.value("profile").toMap()));
-            QVector<storage::EventAudioEvidence> eventAudio;
-            if (!storage::EventAudioArchive::inspect(point.absoluteFilePath(), identity, eventAudio, error,
-                                            storage::EventAudioArchive::Verification::MetadataOnly))
-                return fail(tr("Cannot verify event-audio ownership before deletion: %1").arg(error));
-            QVariantMap frozenAudio;
-            for (const auto &recorded : measurement.value("recordingEvidence").toMap().value("points").toList()) {
-                const auto recordedPoint = recorded.toMap();
-                if (recordedPoint.value("id").toString() == measurementPointId)
-                    frozenAudio = recordedPoint.value("eventAudio").toMap();
-            }
-            if (frozenAudio.contains("clips")) {
-                QHash<QString, QString> frozenDigests;
-                for (const auto &clipValue : frozenAudio.value("clips").toList()) {
-                    const auto clip = clipValue.toMap();
-                    const auto id = clip.value("id").toString();
-                    const auto digest = clip.value("metadataSha256").toString();
-                    if (QUuid(id).isNull() || digest.size() != 64 || frozenDigests.contains(id))
-                        return fail(tr("The frozen event-audio inventory is damaged. No files were deleted."));
-                    frozenDigests.insert(id, digest);
-                }
-                if (frozenDigests.size() != eventAudio.size())
-                    return fail(tr("The event-audio inventory changed. No files were deleted."));
-                for (const auto &event : eventAudio)
-                    if (frozenDigests.value(event.metadata.value("id").toString()) !=
-                        QString::fromLatin1(event.metadataDigest.toHex()))
-                        return fail(tr("Event metadata changed after verification. No files were deleted."));
-            }
-            for (const auto &event : eventAudio) {
-                files.append(event.metadataPath);
-                if (!event.audioPath.isEmpty())
-                    files.append(event.audioPath);
-            }
-        }
-        const QFileInfo manifest(directory.filePath("measurement.json"));
-        if (manifest.isSymLink())
-            return fail(tr("Refusing to delete a symbolic recording manifest."));
-        if (manifest.exists()) {
-            QFile file(manifest.absoluteFilePath());
-            if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024)
-                return fail(tr("Cannot read the recording manifest before deletion."));
-            const auto document = QJsonDocument::fromJson(file.readAll());
-            const auto id = document.object().value("request").toObject().value("measurementId").toString();
-            if (!document.isObject() || operationOwners.value(id) != measurementId)
-                return fail(tr("The recording manifest belongs to another measurement. No files were deleted."));
-            files.append(manifest.absoluteFilePath());
-        }
+        for (const auto &value : measurement.value("points").toList())
+            if (!inspectDeletionPoint(measurement, value.toMap(), root, managed, plan))
+                return false;
+        if (!inspectDeletionManifest(directory, measurementId, plan))
+            return false;
     }
-    files.removeDuplicates();
-    const auto suffix = ".deleting-" + newId();
-    QStringList staged;
-    QStringList markers;
-    const auto restore = [&]() {
-        QStringList failed;
-        for (const auto &path : markers)
-            if (!QFile::remove(path))
-                failed.append(path);
-        for (const auto &path : staged)
-            if (!QFile::rename(path + suffix, path))
-                failed.append(path);
-        if (!failed.isEmpty())
-            fail(tr("Deletion failed and these raw files could not be restored: %1").arg(failed.join(", ")));
-    };
-    for (const auto &path : files) {
-        if (!QFile::rename(path, path + suffix)) {
+    return true;
+}
+
+void Workspace::restoreStagedDeletion(const StagedDeletion &staged)
+{
+    QStringList failed;
+    for (const auto &path : staged.markers)
+        if (!QFile::remove(path))
+            failed.append(path);
+    for (const auto &path : staged.staged)
+        if (!QFile::rename(path + staged.suffix, path))
+            failed.append(path);
+    if (!failed.isEmpty())
+        fail(tr("Deletion failed and these raw files could not be restored: %1").arg(failed.join(", ")));
+}
+
+// Raw files are only renamed and marked here; they are removed after the database commit.
+bool Workspace::stageDeletion(const DeletionPlan &plan, StagedDeletion &staged)
+{
+    for (const auto &path : plan.files) {
+        if (!QFile::rename(path, path + staged.suffix)) {
             fail(tr("Cannot prepare raw file deletion: %1").arg(path));
-            restore();
+            restoreStagedDeletion(staged);
             return false;
         }
-        staged.append(path);
+        staged.staged.append(path);
     }
-    for (const auto &root : managedRoots) {
+    for (const auto &root : plan.managedRoots) {
         const auto marker = QDir(root).filePath("measurement-deleted.ofmd");
         QSaveFile file(marker);
         file.setDirectWriteFallback(false);
         const auto bytes = QFileInfo(root).fileName().toUtf8() + '\n';
         if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
             fail(tr("Cannot mark the managed recording as deleted: %1").arg(file.errorString()));
-            restore();
+            restoreStagedDeletion(staged);
             return false;
         }
-        markers.append(marker);
+        staged.markers.append(marker);
     }
-    if (!transact([&]() {
-        QSqlQuery query(m_database);
-        if (!deletedJobId.isEmpty()) {
-            query.prepare("SELECT id FROM measurements WHERE job_id=? ORDER BY id");
-            query.addBindValue(deletedJobId);
+    return true;
+}
+
+bool Workspace::verifyJobMeasurements(const QString &jobId, QStringList expected)
+{
+    QSqlQuery query(m_database);
+    query.prepare("SELECT id FROM measurements WHERE job_id=? ORDER BY id");
+    query.addBindValue(jobId);
+    if (!query.exec())
+        return fail(tr("Cannot verify the job's measurements: %1").arg(query.lastError().text()));
+    QStringList current;
+    while (query.next())
+        current.append(query.value(0).toString());
+    if (query.lastError().isValid())
+        return fail(tr("Cannot finish verifying the job's measurements: %1").arg(query.lastError().text()));
+    expected.sort();
+    if (current != expected)
+        return fail(tr("The job changed during deletion. Refresh before retrying."));
+    return true;
+}
+
+bool Workspace::deleteJobRows(const QString &jobId, qsizetype measurementCount)
+{
+    QSqlQuery query(m_database);
+    query.prepare("DELETE FROM points WHERE job_id=?");
+    query.addBindValue(jobId);
+    if (!query.exec())
+        return fail(tr("Cannot delete the job's points: %1").arg(query.lastError().text()));
+    // Keep the job identity for its retained journal, but remove it from planning.
+    query.prepare("UPDATE jobs SET state='archived',deleted_utc=? WHERE id=? AND deleted_utc IS NULL");
+    query.addBindValue(utcNow());
+    query.addBindValue(jobId);
+    if (!query.exec() || query.numRowsAffected() != 1)
+        return fail(tr("Cannot delete the job: %1").arg(query.lastError().text()));
+    return appendEvent(jobId, "job-deleted", {{"measurementCount", static_cast<qint64>(measurementCount)}});
+}
+
+// Runs inside the deletion transaction.
+bool Workspace::deleteMeasurementRows(const QVariantList &measurements, const QString &deletedJobId,
+                                      DeletionPlan &plan)
+{
+    if (!deletedJobId.isEmpty() && !verifyJobMeasurements(deletedJobId, plan.measurementIds))
+        return false;
+    if (!plan.operationIds.isEmpty() && m_measurementDeletionGuard &&
+        !m_measurementDeletionGuard(plan.operationIds, plan.error))
+        return fail(plan.error.isEmpty() ? tr("The capture state changed during deletion.") : plan.error);
+    QSqlQuery query(m_database);
+    for (const auto &value : measurements) {
+        const auto measurement = value.toMap();
+        const auto measurementId = measurement.value("id").toString();
+        for (const auto &statement : {
+             "DELETE FROM field_checks WHERE measurement_point_id IN (SELECT id FROM measurement_points WHERE measurement_id=?)",
+             "DELETE FROM measurement_points WHERE measurement_id=?",
+             "DELETE FROM measurements WHERE id=?"}) {
+            query.prepare(statement);
+            query.addBindValue(measurementId);
             if (!query.exec())
-                return fail(tr("Cannot verify the job's measurements: %1").arg(query.lastError().text()));
-            QStringList current;
-            while (query.next())
-                current.append(query.value(0).toString());
-            if (query.lastError().isValid())
-                return fail(tr("Cannot finish verifying the job's measurements: %1").arg(query.lastError().text()));
-            auto expected = measurementIds;
-            expected.sort();
-            if (current != expected)
-                return fail(tr("The job changed during deletion. Refresh before retrying."));
-            query.finish();
+                return fail(tr("Cannot delete the measurement: %1").arg(query.lastError().text()));
         }
-        if (!operationIds.isEmpty() && m_measurementDeletionGuard && !m_measurementDeletionGuard(operationIds, error))
-            return fail(error.isEmpty() ? tr("The capture state changed during deletion.") : error);
-        for (const auto &value : measurements) {
-            const auto measurement = value.toMap();
-            const auto measurementId = measurement.value("id").toString();
-            for (const auto &statement : {
-                 "DELETE FROM field_checks WHERE measurement_point_id IN (SELECT id FROM measurement_points WHERE measurement_id=?)",
-                 "DELETE FROM measurement_points WHERE measurement_id=?",
-                 "DELETE FROM measurements WHERE id=?"}) {
-                query.prepare(statement);
-                query.addBindValue(measurementId);
-                if (!query.exec())
-                    return fail(tr("Cannot delete the measurement: %1").arg(query.lastError().text()));
-            }
-            if (!appendEvent(measurement.value("jobId").toString(), "measurement-deleted", {{"measurementId", measurementId}}))
-                return false;
-        }
-        if (!deletedJobId.isEmpty()) {
-            query.prepare("DELETE FROM points WHERE job_id=?");
-            query.addBindValue(deletedJobId);
-            if (!query.exec())
-                return fail(tr("Cannot delete the job's points: %1").arg(query.lastError().text()));
-            // Keep the job identity for its retained journal, but remove it from planning.
-            query.prepare("UPDATE jobs SET state='archived',deleted_utc=? WHERE id=? AND deleted_utc IS NULL");
-            query.addBindValue(utcNow());
-            query.addBindValue(deletedJobId);
-            if (!query.exec() || query.numRowsAffected() != 1)
-                return fail(tr("Cannot delete the job: %1").arg(query.lastError().text()));
-            if (!appendEvent(deletedJobId, "job-deleted", {{"measurementCount", static_cast<qint64>(measurements.size())}}))
-                return false;
-        }
-        return true;
-    })) {
-        restore();
+        if (!appendEvent(measurement.value("jobId").toString(), "measurement-deleted", {{"measurementId", measurementId}}))
+            return false;
+    }
+    return deletedJobId.isEmpty() || deleteJobRows(deletedJobId, measurements.size());
+}
+
+bool Workspace::deleteMeasurements(const QVariantList &measurements, const QString &deletedJobId)
+{
+    DeletionPlan plan;
+    plan.workspaceRoot = QDir(QFileInfo(m_databasePath).canonicalPath());
+    if (!collectDeletionTargets(measurements, plan))
+        return false;
+    plan.operationIds.removeDuplicates();
+    if (!plan.operationIds.isEmpty() && m_measurementDeletionGuard &&
+        !m_measurementDeletionGuard(plan.operationIds, plan.error))
+        return fail(plan.error.isEmpty() ? tr("The capture state could not be verified before deletion.") : plan.error);
+    plan.roots.removeDuplicates();
+    if (!inspectDeletionRoots(plan))
+        return false;
+    plan.files.removeDuplicates();
+    StagedDeletion staged;
+    staged.suffix = ".deleting-" + newId();
+    if (!stageDeletion(plan, staged))
+        return false;
+    if (!transact([&]() { return deleteMeasurementRows(measurements, deletedJobId, plan); })) {
+        restoreStagedDeletion(staged);
         return false;
     }
     QStringList remaining;
-    for (const auto &path : staged)
-        if (!QFile::remove(path + suffix))
-            remaining.append(path + suffix);
+    for (const auto &path : staged.staged)
+        if (!QFile::remove(path + staged.suffix))
+            remaining.append(path + staged.suffix);
     if (!reload())
         return false;
     if (!remaining.isEmpty())

@@ -188,6 +188,20 @@ void Application::wireServices()
 
 void Application::wireWorkspaceResolvers()
 {
+    wireInputSourceResolvers();
+    wireRecordingPositionReader();
+    // Coalesces calibration chain changes; queued, because gain changes may happen inside a workspace transaction.
+    m_calibrationRefresh.setSingleShot(true);
+    m_calibrationRefresh.setInterval(0);
+    QObject::connect(&m_calibrationRefresh, &QTimer::timeout,
+                     m_workspace, &workspace::Workspace::refreshCalibrationStates);
+    wireCheckGuards();
+    wireSourceAccessors();
+    wireMeasurementDeletionGuard();
+}
+
+void Application::wireInputSourceResolvers()
+{
     const auto audioClient = audio::Client::getInstance();
     const auto sourceList = m_sourceList;
     const workspace::Workspace::RecordingSourceResolver resolveMeasurementInput =
@@ -247,6 +261,10 @@ void Application::wireWorkspaceResolvers()
             updated = source->toJSON();
             return true;
         });
+}
+
+void Application::wireRecordingPositionReader()
+{
     m_workspace->setRecordingPositionReader(
         [this](const QString &measurementId, const QString &measurementPointId, quint64 &frame,
                quint32 &sampleRate, QString &error) {
@@ -275,12 +293,11 @@ void Application::wireWorkspaceResolvers()
             error = tr("The current point's committed sample position or rate is unavailable.");
             return false;
         });
-    // Coalesces calibration chain changes; queued, because gain changes may happen inside a workspace transaction.
-    m_calibrationRefresh.setSingleShot(true);
-    m_calibrationRefresh.setInterval(0);
-    QObject::connect(&m_calibrationRefresh, &QTimer::timeout,
-                     m_workspace, &workspace::Workspace::refreshCalibrationStates);
+}
 
+void Application::wireCheckGuards()
+{
+    const auto audioClient = audio::Client::getInstance();
     m_workspace->setInputChannelNamer([audioClient](const QString &deviceName, int channel) {
         for (const auto &device : audioClient->getDeviceList()) {
             const auto channels = device.inputChannels();
@@ -300,6 +317,11 @@ void Application::wireWorkspaceResolvers()
         }
         return true;
     });
+}
+
+void Application::wireSourceAccessors()
+{
+    const auto sourceList = m_sourceList;
     m_workspace->setCalibrationStateReader([sourceList](const QString &id) {
         const auto source = std::dynamic_pointer_cast<InputSource>(sourceList->getByUUid(QUuid(id)));
         return source ? QJsonObject{{"chain", source->calibrationChain()},
@@ -370,6 +392,10 @@ void Application::wireWorkspaceResolvers()
             updated = source->toJSON();
             return true;
         });
+}
+
+void Application::wireMeasurementDeletionGuard()
+{
     m_workspace->setMeasurementDeletionGuard([this](const QStringList &ids, QString &error) {
         if (m_eventAudioPlayer->usesMeasurement(ids)) {
             m_eventAudioPlayer->stop();

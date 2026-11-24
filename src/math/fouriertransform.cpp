@@ -260,7 +260,7 @@ GNU_ALIGN void FourierTransform::fast(bool reverse, bool ultrafast)
                 //t1 = i + j
                 //t2 = i + j + len / 2
 
-                //TODO: investigate depth skips
+                //ultrafast: skip the final stage butterflies past the first half; the output is not reversible
                 if (ultrafast && len == m_size && t1 > ultraLimit) {
                     breakloop = true;
                     break;

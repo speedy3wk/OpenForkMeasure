@@ -17,7 +17,10 @@
 #include "storage/timeseriesarchive.h"
 
 namespace audio { class EventAudioPlayer; }
-namespace storage { struct EventAudioInventory; }
+namespace storage { struct EventAudioInventory; struct EventAudioEvidence; }
+
+class QDir;
+class QFileInfo;
 
 namespace workspace {
 
@@ -279,6 +282,31 @@ private:
     bool readMeasurementEvent(const QString &measurementId, const QString &kind, QJsonObject &payload);
     bool requireUnrecordedPreparation(const QString &measurementId);
     bool deleteMeasurements(const QVariantList &measurements, const QString &deletedJobId = {});
+    struct DeletionPlan;
+    struct StagedDeletion;
+    bool collectCaptureRequests(const QVariantMap &measurement, const DeletionPlan &plan,
+                                QStringList &operations, QStringList &roots);
+    bool collectDeletionTargets(const QVariantList &measurements, DeletionPlan &plan);
+    bool verifyFrozenEventAudio(const QVariantMap &measurement, const QString &measurementPointId,
+                                const QVector<storage::EventAudioEvidence> &eventAudio);
+    bool collectPointArchiveFiles(const QDir &pointDirectory, QStringList &files);
+    bool inspectDeletionPoint(const QVariantMap &measurement, const QVariantMap &preparedPoint,
+                              const QFileInfo &root, bool managed, DeletionPlan &plan);
+    bool inspectDeletionManifest(const QDir &directory, const QString &measurementId, DeletionPlan &plan);
+    bool inspectDeletionRoots(DeletionPlan &plan);
+    void restoreStagedDeletion(const StagedDeletion &staged);
+    bool stageDeletion(const DeletionPlan &plan, StagedDeletion &staged);
+    bool verifyJobMeasurements(const QString &jobId, QStringList expected);
+    bool deleteJobRows(const QString &jobId, qsizetype measurementCount);
+    bool deleteMeasurementRows(const QVariantList &measurements, const QString &deletedJobId, DeletionPlan &plan);
+    struct LocationCapture;
+    bool readLocationRequest(const QString &measurementPointId, const QString &captureId, LocationCapture &capture);
+    bool readLocationManifest(const QString &measurementPointId, const QString &captureId, LocationCapture &capture);
+    bool verifyLocationArchive(const QString &measurementPointId, storage::TimeSeriesArchive &archive,
+                               LocationCapture &capture);
+    bool verifyLocationStationarity(const storage::TimeSeriesArchive &archive);
+    bool verifyLocationStability(const QString &measurementPointId, const storage::TimeSeriesArchive &archive,
+                                 const LocationCapture &capture, double &variationA, double &variationC);
 
     QString m_databasePath;
     QSqlDatabase m_database;

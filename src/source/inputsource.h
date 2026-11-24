@@ -215,7 +215,6 @@ private:
     audio::Stream *m_audioStream;
     void handleInputTiming(qint64 len, const audio::InputTiming &timing);
 
-    Settings *m_settings;
     Mode m_currentMode;
 
     bool m_resetDelay;

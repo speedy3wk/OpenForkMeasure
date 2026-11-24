@@ -85,6 +85,11 @@ public:
 private:
     void wireServices();
     void wireWorkspaceResolvers();
+    void wireInputSourceResolvers();
+    void wireRecordingPositionReader();
+    void wireCheckGuards();
+    void wireSourceAccessors();
+    void wireMeasurementDeletionGuard();
     void wireSourceConfiguration();
     void wireGeneratorSignals();
 

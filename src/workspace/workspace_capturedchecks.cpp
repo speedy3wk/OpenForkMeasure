@@ -88,6 +88,59 @@ bool currentPreCheck(const QVariantMap &entry)
     return !entry.value("outdated").toBool() && entry.value("observation").toMap().value("phase") == "pre";
 }
 
+// Aggregates the intervals of a capture into windows of at least one second; the first second is
+// settling time. Intervals follow the device buffer size, so a window may span several of them.
+struct StabilityMeter
+{
+    StabilityMeter(quint32 sampleRate, double pascalsPerFullScale)
+        : rate(sampleRate), pascals(pascalsPerFullScale) {}
+
+    void add(const math::EnergyInterval &interval)
+    {
+        if (interval.firstSample != nextSample)
+            close();
+        nextSample = interval.firstSample + interval.sampleCount;
+        if (interval.firstSample < rate)
+            return;
+        usable = usable && interval.a.available && interval.c.available;
+        samples += interval.sampleCount;
+        sumA += interval.a.sumSquaredFullScale;
+        sumC += interval.c.sumSquaredFullScale;
+        peakA = std::max(peakA, double(interval.a.peakFullScale));
+        peakC = std::max(peakC, double(interval.c.peakFullScale));
+        if (samples >= rate)
+            close();
+    }
+
+    void close()
+    {
+        if (usable && samples >= rate) try {
+            const auto a = math::EnergyAccumulator::resultFromTotals(rate, pascals, samples, 0, 0, sumA, peakA);
+            const auto c = math::EnergyAccumulator::resultFromTotals(rate, pascals, samples, 0, 0, sumC, peakC);
+            if (std::isfinite(a.leqDb) && std::isfinite(c.leqDb)) {
+                minimumA = std::min(minimumA, a.leqDb);
+                maximumA = std::max(maximumA, a.leqDb);
+                minimumC = std::min(minimumC, c.leqDb);
+                maximumC = std::max(maximumC, c.leqDb);
+                ++windows;
+            }
+        } catch (const std::invalid_argument &) {
+        }
+        samples = 0;
+        sumA = sumC = peakA = peakC = 0;
+        usable = true;
+    }
+
+    quint32 rate;
+    double pascals;
+    double minimumA = std::numeric_limits<double>::infinity(), maximumA = -minimumA;
+    double minimumC = minimumA, maximumC = maximumA;
+    int windows = 0;
+    quint64 samples = 0, nextSample = 0;
+    double sumA = 0, sumC = 0, peakA = 0, peakC = 0;
+    bool usable = true;
+};
+
 } // namespace
 
 void Workspace::setCalibrationStateReader(const CalibrationStateReader &reader)
@@ -391,93 +444,92 @@ QVariantMap Workspace::prepareLocationCheck(const QString &measurementPointId, c
     return request.toVariantMap();
 }
 
-QVariantMap Workspace::inspectLocationCheck(const QString &measurementPointId, const QString &captureId)
+struct Workspace::LocationCapture
 {
-    clearError();
-    if (!m_ready || QUuid(captureId).isNull() || QUuid(captureId).toString(QUuid::WithoutBraces) != captureId) {
-        fail(tr("Select an identified location capture."));
-        return {};
-    }
+    QJsonObject request, manifest, spec, check, levels, inputGain;
+    QDateTime preparedUtc, started, ended;
+    QString root;
+    QByteArray manifestBytes, lastDigest;
+    QJsonArray spectrum;
+    double actualDuration = 0;
+    quint64 chunkCount = 0;
+};
+
+bool Workspace::readLocationRequest(const QString &measurementPointId, const QString &captureId,
+                                    LocationCapture &capture)
+{
     QSqlQuery query(m_database);
     query.prepare("SELECT e.payload,s.created_utc FROM events e JOIN measurements s ON s.job_id=e.job_id "
                   "JOIN measurement_points p ON p.measurement_id=s.id WHERE p.id=? AND e.kind='location-check-requested'");
     query.addBindValue(measurementPointId);
-    if (!query.exec()) {
-        fail(tr("Cannot read location capture requests: %1").arg(query.lastError().text()));
-        return {};
-    }
-    QJsonObject request;
-    QDateTime preparedUtc;
+    if (!query.exec())
+        return fail(tr("Cannot read location capture requests: %1").arg(query.lastError().text()));
     while (query.next()) {
         const auto payload = QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object();
         const auto candidate = payload.value("request").toObject();
         if (payload.value("measurementPointId") == QJsonValue(measurementPointId) &&
             candidate.value("measurementId") == QJsonValue(captureId))
         {
-            request = candidate;
-            preparedUtc = QDateTime::fromString(query.value(1).toString(), Qt::ISODateWithMs);
+            capture.request = candidate;
+            capture.preparedUtc = QDateTime::fromString(query.value(1).toString(), Qt::ISODateWithMs);
         }
     }
-    if (request.isEmpty()) {
-        fail(tr("This capture does not belong to the selected measurement point."));
-        return {};
-    }
+    if (capture.request.isEmpty())
+        return fail(tr("This capture does not belong to the selected measurement point."));
+    return true;
+}
+
+bool Workspace::readLocationManifest(const QString &measurementPointId, const QString &captureId,
+                                     LocationCapture &capture)
+{
     const auto root = QDir(QFileInfo(m_databasePath).absolutePath()).filePath("worker/recordings/" + captureId);
     const auto managed = QFileInfo(QFileInfo(root).absolutePath()).canonicalFilePath();
     if (QFileInfo(root).isSymLink() || QFileInfo(root).canonicalFilePath() != QDir(managed).filePath(captureId) ||
         QFileInfo(QDir(root).filePath(measurementPointId)).isSymLink() ||
-        QFileInfo(QDir(root).filePath("measurement.json")).isSymLink()) {
-        fail(tr("The location capture must remain in its managed recording directory."));
-        return {};
-    }
+        QFileInfo(QDir(root).filePath("measurement.json")).isSymLink())
+        return fail(tr("The location capture must remain in its managed recording directory."));
     QFile manifestFile(QDir(root).filePath("measurement.json"));
-    if (!manifestFile.open(QIODevice::ReadOnly) || manifestFile.size() > 1024 * 1024) {
-        fail(tr("Cannot read the location capture manifest."));
-        return {};
-    }
-    const auto bytes = manifestFile.readAll();
-    const auto manifest = QJsonDocument::fromJson(bytes).object();
-    const auto started = QDateTime::fromString(manifest.value("startedUtc").toString(), Qt::ISODateWithMs);
-    const auto ended = QDateTime::fromString(manifest.value("updatedUtc").toString(), Qt::ISODateWithMs);
-    if (manifestFile.error() != QFileDevice::NoError || manifest.value("request").toObject() != request ||
+    if (!manifestFile.open(QIODevice::ReadOnly) || manifestFile.size() > 1024 * 1024)
+        return fail(tr("Cannot read the location capture manifest."));
+    capture.root = root;
+    capture.manifestBytes = manifestFile.readAll();
+    capture.manifest = QJsonDocument::fromJson(capture.manifestBytes).object();
+    const auto &manifest = capture.manifest;
+    capture.started = QDateTime::fromString(manifest.value("startedUtc").toString(), Qt::ISODateWithMs);
+    capture.ended = QDateTime::fromString(manifest.value("updatedUtc").toString(), Qt::ISODateWithMs);
+    const auto &started = capture.started;
+    const auto &ended = capture.ended;
+    if (manifestFile.error() != QFileDevice::NoError || manifest.value("request").toObject() != capture.request ||
         manifest.value("state") != "stopped" || manifest.value("schema") != 1 ||
         manifest.value("kind") != "unvalidated-recording" || manifest.value("measurementId") != QJsonValue(captureId) ||
         !started.isValid() || !ended.isValid() || !manifest.value("startedUtc").toString().endsWith('Z') ||
         !manifest.value("updatedUtc").toString().endsWith('Z') ||
-        !preparedUtc.isValid() || started < preparedUtc || ended < started || ended > QDateTime::currentDateTimeUtc()) {
-        fail(tr("A complete, stopped capture matching the original request is required."));
-        return {};
-    }
-    const auto spec = request.value("points").toArray().first().toObject();
-    const auto check = request.value("locationCheck").toObject();
-    const auto signal = check.value("signalSettings").toObject().toVariantMap();
-    if (signal.value("kind").toString() == "internal-pink-noise" && signal != testSignalSettings()) {
-        fail(tr("The generator changed during the comparison. Repeat both positions with unchanged settings."));
-        return {};
-    }
-    storage::TimeSeriesArchive archive(QDir(root).filePath(measurementPointId),
-        {QUuid(check.value("captureId").toString()), QUuid(measurementPointId),
-         quint32(spec.value("sampleRate").toInt()), spec.value("pascalsPerFullScale").toDouble()});
-    if (!archive.open()) {
-        fail(archive.lastError());
-        return {};
-    }
+        !capture.preparedUtc.isValid() || started < capture.preparedUtc || ended < started ||
+        ended > QDateTime::currentDateTimeUtc())
+        return fail(tr("A complete, stopped capture matching the original request is required."));
+    capture.spec = capture.request.value("points").toArray().first().toObject();
+    capture.check = capture.request.value("locationCheck").toObject();
+    return true;
+}
+
+bool Workspace::verifyLocationArchive(const QString &measurementPointId, storage::TimeSeriesArchive &archive,
+                                      LocationCapture &capture)
+{
+    const auto &spec = capture.spec;
+    const auto &check = capture.check;
     const auto start = archive.sourceStart();
     const auto recovery = archive.recovery();
-    const auto levels = archive.levelMetrics(true);
-    const double actualDuration = double(recovery.nextSample) / archive.format().sampleRate;
-    if (recovery.clippedSamples) {
-        fail(tr("The input clipped during this capture. Lower the test noise level, then repeat this position."));
-        return {};
-    }
-    const auto inputGain = capturedInputGain(manifest, measurementPointId);
-    if (inputGainChanged(inputGain)) {
-        fail(tr("The input volume changed during this capture. Repeat this position."));
-        return {};
-    }
-    QJsonArray spectrum;
+    capture.levels = archive.levelMetrics(true);
+    const auto &levels = capture.levels;
+    capture.actualDuration = double(recovery.nextSample) / archive.format().sampleRate;
+    const double actualDuration = capture.actualDuration;
+    if (recovery.clippedSamples)
+        return fail(tr("The input clipped during this capture. Lower the test noise level, then repeat this position."));
+    capture.inputGain = capturedInputGain(capture.manifest, measurementPointId);
+    if (inputGainChanged(capture.inputGain))
+        return fail(tr("The input volume changed during this capture. Repeat this position."));
     for (const auto &band : archive.locationSpectrum())
-        spectrum.append(band.toJson());
+        capture.spectrum.append(band.toJson());
     if (!start || start->fieldCheck || start->sourceSnapshot != spec.value("sourceSnapshot").toObject() ||
         start->sourceId != QUuid(spec.value("sourceId").toString()) ||
         start->channelCount != quint32(spec.value("channels").toInt()) ||
@@ -485,107 +537,101 @@ QVariantMap Workspace::inspectLocationCheck(const QString &measurementPointId, c
         recovery.invalidSamples || recovery.uncertainIntervals ||
         actualDuration < check.value("durationSeconds").toInt() ||
         actualDuration > check.value("durationSeconds").toInt() + 1 ||
-        ended.toMSecsSinceEpoch() - started.toMSecsSinceEpoch() + 1000 < actualDuration * 1000 ||
+        capture.ended.toMSecsSinceEpoch() - capture.started.toMSecsSinceEpoch() + 1000 < actualDuration * 1000 ||
         !levels.value("leqADb").isDouble() || !levels.value("leqCDb").isDouble() ||
-        !std::isfinite(levels.value("leqADb").toDouble()) || !std::isfinite(levels.value("leqCDb").toDouble())) {
-        fail(tr("The capture was incomplete or shorter than %1 seconds. Repeat this position.").arg(check.value("durationSeconds").toInt()));
-        return {};
-    }
-    if (spectrum.isEmpty()) {
-        fail(tr("The capture has no third-octave spectrum. Repeat this position."));
-        return {};
-    }
-    // The transfer compares two captures taken one after the other, so it holds only if the
-    // noise did not drift during either of them.
+        !std::isfinite(levels.value("leqADb").toDouble()) || !std::isfinite(levels.value("leqCDb").toDouble()))
+        return fail(tr("The capture was incomplete or shorter than %1 seconds. Repeat this position.").arg(check.value("durationSeconds").toInt()));
+    if (capture.spectrum.isEmpty())
+        return fail(tr("The capture has no third-octave spectrum. Repeat this position."));
+    capture.lastDigest = recovery.lastDigest;
+    capture.chunkCount = recovery.chunkCount;
+    return true;
+}
+
+// The transfer compares two captures taken one after the other, so it holds only if the
+// noise did not drift during either of them.
+bool Workspace::verifyLocationStationarity(const storage::TimeSeriesArchive &archive)
+{
     const auto stationarity = math::LocationCorrection::stationarity(archive.locationSpectrum());
-    if (!stationarity.tested) {
-        fail(tr("The capture is too short to check the test noise for drift. Repeat this position."));
-        return {};
-    }
+    if (!stationarity.tested)
+        return fail(tr("The capture is too short to check the test noise for drift. Repeat this position."));
     if (!stationarity.drifting.isEmpty()) {
         QStringList frequencies;
         for (const auto frequency : stationarity.drifting.mid(0, 4))
             frequencies.append(QString::number(frequency, 'g', 4));
-        fail(tr("The test noise level drifted during this capture (%1 Hz). Keep the noise and the "
-                "surroundings steady, then repeat this position.").arg(frequencies.join(QStringLiteral(", "))));
-        return {};
+        return fail(tr("The test noise level drifted during this capture (%1 Hz). Keep the noise and the "
+                       "surroundings steady, then repeat this position.").arg(frequencies.join(QStringLiteral(", "))));
     }
-    double minimumA = std::numeric_limits<double>::infinity(), maximumA = -minimumA;
-    double minimumC = minimumA, maximumC = maximumA;
-    int stabilityWindows = 0;
-    const quint32 rate = archive.format().sampleRate;
-    // Intervals follow the device buffer size, so stability windows aggregate consecutive
-    // intervals until they span at least one second; the first second is settling time.
-    quint64 windowSamples = 0, nextSample = 0;
-    double windowA = 0, windowC = 0, windowPeakA = 0, windowPeakC = 0;
-    bool windowUsable = true;
-    const auto closeWindow = [&]() {
-        if (windowUsable && windowSamples >= rate) try {
-            const auto a = math::EnergyAccumulator::resultFromTotals(rate, archive.format().pascalsPerFullScale,
-                windowSamples, 0, 0, windowA, windowPeakA);
-            const auto c = math::EnergyAccumulator::resultFromTotals(rate, archive.format().pascalsPerFullScale,
-                windowSamples, 0, 0, windowC, windowPeakC);
-            if (std::isfinite(a.leqDb) && std::isfinite(c.leqDb)) {
-                minimumA = std::min(minimumA, a.leqDb);
-                maximumA = std::max(maximumA, a.leqDb);
-                minimumC = std::min(minimumC, c.leqDb);
-                maximumC = std::max(maximumC, c.leqDb);
-                ++stabilityWindows;
-            }
-        } catch (const std::invalid_argument &) {
-        }
-        windowSamples = 0;
-        windowA = windowC = windowPeakA = windowPeakC = 0;
-        windowUsable = true;
-    };
-    for (quint64 sequence = 0; sequence < recovery.chunkCount; ++sequence) {
+    return true;
+}
+
+bool Workspace::verifyLocationStability(const QString &measurementPointId, const storage::TimeSeriesArchive &archive,
+                                        const LocationCapture &capture, double &variationA, double &variationC)
+{
+    StabilityMeter meter(archive.format().sampleRate, archive.format().pascalsPerFullScale);
+    for (quint64 sequence = 0; sequence < capture.chunkCount; ++sequence) {
         storage::TimeSeriesChunk chunk;
         QString error;
-        if (!storage::TimeSeriesArchive::readChunk(QDir(root).filePath(measurementPointId + "/" +
-                QString("%1.ofmts").arg(sequence, 20, 10, QChar('0'))), chunk, error)) {
-            fail(error);
-            return {};
-        }
-        for (const auto &interval : chunk.intervals) {
-            if (interval.firstSample != nextSample)
-                closeWindow();
-            nextSample = interval.firstSample + interval.sampleCount;
-            if (interval.firstSample < rate)
-                continue;
-            windowUsable = windowUsable && interval.a.available && interval.c.available;
-            windowSamples += interval.sampleCount;
-            windowA += interval.a.sumSquaredFullScale;
-            windowC += interval.c.sumSquaredFullScale;
-            windowPeakA = std::max(windowPeakA, double(interval.a.peakFullScale));
-            windowPeakC = std::max(windowPeakC, double(interval.c.peakFullScale));
-            if (windowSamples >= rate)
-                closeWindow();
-        }
+        if (!storage::TimeSeriesArchive::readChunk(QDir(capture.root).filePath(measurementPointId + "/" +
+                QString("%1.ofmts").arg(sequence, 20, 10, QChar('0'))), chunk, error))
+            return fail(error);
+        for (const auto &interval : chunk.intervals)
+            meter.add(interval);
     }
-    if (stabilityWindows < 2) {
-        fail(tr("The stability of the test signal could not be determined. Repeat this position."));
-        return {};
-    }
-    const double variationA = maximumA - minimumA, variationC = maximumC - minimumC;
+    if (meter.windows < 2)
+        return fail(tr("The stability of the test signal could not be determined. Repeat this position."));
+    variationA = meter.maximumA - meter.minimumA;
+    variationC = meter.maximumC - meter.minimumC;
     if (variationA > 1.5 || variationC > 1.5) {
         const bool cWorse = variationC >= variationA;
-        fail(tr("The test signal varied by %1 dB (limit 1.5 dB) in %2-weighting. Raise the test noise further above "
-                "the background noise and keep it steady, then repeat this position.")
-                 .arg(QString::number(cWorse ? variationC : variationA, 'f', 1), cWorse ? QStringLiteral("C") : QStringLiteral("A")));
+        return fail(tr("The test signal varied by %1 dB (limit 1.5 dB) in %2-weighting. Raise the test noise further above "
+                       "the background noise and keep it steady, then repeat this position.")
+                        .arg(QString::number(cWorse ? variationC : variationA, 'f', 1), cWorse ? QStringLiteral("C") : QStringLiteral("A")));
+    }
+    return true;
+}
+
+QVariantMap Workspace::inspectLocationCheck(const QString &measurementPointId, const QString &captureId)
+{
+    clearError();
+    if (!m_ready || QUuid(captureId).isNull() || QUuid(captureId).toString(QUuid::WithoutBraces) != captureId) {
+        fail(tr("Select an identified location capture."));
         return {};
     }
-    return {{"captureId", captureId}, {"digest", QString::fromLatin1(recovery.lastDigest.toHex())},
-            {"stabilityADb", maximumA - minimumA}, {"stabilityCDb", maximumC - minimumC},
-            {"manifestDigest", QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())},
+    LocationCapture capture;
+    if (!readLocationRequest(measurementPointId, captureId, capture) ||
+        !readLocationManifest(measurementPointId, captureId, capture))
+        return {};
+    const auto &spec = capture.spec;
+    const auto &check = capture.check;
+    const auto signal = check.value("signalSettings").toObject().toVariantMap();
+    if (signal.value("kind").toString() == "internal-pink-noise" && signal != testSignalSettings()) {
+        fail(tr("The generator changed during the comparison. Repeat both positions with unchanged settings."));
+        return {};
+    }
+    storage::TimeSeriesArchive archive(QDir(capture.root).filePath(measurementPointId),
+        {QUuid(check.value("captureId").toString()), QUuid(measurementPointId),
+         quint32(spec.value("sampleRate").toInt()), spec.value("pascalsPerFullScale").toDouble()});
+    if (!archive.open()) {
+        fail(archive.lastError());
+        return {};
+    }
+    double variationA = 0, variationC = 0;
+    if (!verifyLocationArchive(measurementPointId, archive, capture) || !verifyLocationStationarity(archive) ||
+        !verifyLocationStability(measurementPointId, archive, capture, variationA, variationC))
+        return {};
+    return {{"captureId", captureId}, {"digest", QString::fromLatin1(capture.lastDigest.toHex())},
+            {"stabilityADb", variationA}, {"stabilityCDb", variationC},
+            {"manifestDigest", QString::fromLatin1(QCryptographicHash::hash(capture.manifestBytes, QCryptographicHash::Sha256).toHex())},
             {"position", check.value("position").toString()}, {"locationName", check.value("locationName").toString()},
-            {"durationSeconds", check.value("durationSeconds").toInt()}, {"observedSeconds", actualDuration},
+            {"durationSeconds", check.value("durationSeconds").toInt()}, {"observedSeconds", capture.actualDuration},
             {"signalSettings", check.value("signalSettings").toObject().toVariantMap()},
             {"sourceSnapshot", spec.value("sourceSnapshot").toObject().toVariantMap()},
             {"baselineId", check.value("baselineId").toString()},
-            {"leqADb", levels.value("leqADb").toDouble()}, {"leqCDb", levels.value("leqCDb").toDouble()},
-            {"spectrum", spectrum},
-            {"startedUtc", manifest.value("startedUtc").toString()},
-            {"endedUtc", manifest.value("updatedUtc").toString()}, {"inputGain", inputGain.toVariantMap()}};
+            {"leqADb", capture.levels.value("leqADb").toDouble()}, {"leqCDb", capture.levels.value("leqCDb").toDouble()},
+            {"spectrum", capture.spectrum},
+            {"startedUtc", capture.manifest.value("startedUtc").toString()},
+            {"endedUtc", capture.manifest.value("updatedUtc").toString()}, {"inputGain", capture.inputGain.toVariantMap()}};
 }
 
 QVariantMap Workspace::applyCapturedLocation(const QString &measurementPointId, const QString &baselineId,

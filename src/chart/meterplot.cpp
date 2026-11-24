@@ -18,7 +18,7 @@
 #include "meterplot.h"
 #include <utility>
 #include "source/sourcelist.h"
-#include "inputsource.h"//TODO: meta::measurement
+#include "inputsource.h"
 #include "remote/items/inputitem.h"
 #include "assessment/assessment.h"
 #include <QDebug>

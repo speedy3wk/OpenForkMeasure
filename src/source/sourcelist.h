@@ -44,7 +44,7 @@ class SourceList : public QObject
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     Q_PROPERTY(QUrl currentFile READ currentFile)
     Q_PROPERTY(QUuid first READ firstSource)
-    Q_PROPERTY(int selectedIndex READ selectedIndex WRITE setSelected NOTIFY selectedChanged)//TODO: toUUID
+    Q_PROPERTY(int selectedIndex READ selectedIndex WRITE setSelected NOTIFY selectedChanged)
     Q_PROPERTY(Shared::Source selected READ selected NOTIFY selectedChanged FINAL)
     Q_PROPERTY(QColor highlightColor READ highlightColor NOTIFY selectedChanged)
     Q_PROPERTY(bool isRoot READ isRoot CONSTANT)
@@ -201,7 +201,7 @@ private:
     bool importFile(const QUrl &fileName, QString separator);
     void appendItemsFrom(const SourceList *list, QUuid filter, bool unrollGroups);
 
-    QVector<Shared::Source> m_items; //TODO: unordered_map<uuid, shared_ptr>
+    QVector<Shared::Source> m_items;
     QList<QUuid> m_checked{};
     QUrl m_currentFile;
     const QList<QColor> m_colors {

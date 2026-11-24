@@ -352,176 +352,206 @@ void WorkerServer::dispatch(QLocalSocket *socket, const QJsonObject &request)
         reject(socket, id, "input-observer-only", tr("An input observer connection accepts no further commands."));
         return;
     }
-    if (method == "status") {
-        QSet<QString> devices;
-        QJsonArray active;
-        QJsonArray activeChecks;
-        QJsonArray activeSources;
-        for (const auto &entry : m_recordings) {
-            if (entry.second->active()) {
-                devices.unite(entry.second->devices());
-                active.append(entry.first);
-                const auto measurement = entry.second->status();
-                if (measurement.value("captureKind") != "measurement")
-                    activeChecks.append(entry.first);
-                for (const auto &value : measurement.value("points").toArray()) {
-                    const auto sourceId = value.toObject().value("sourceId");
-                    if (!activeSources.contains(sourceId))
-                        activeSources.append(sourceId);
-                }
-            }
-        }
-        for (const auto &entry : std::as_const(m_connections))
-            if (entry.input)
-                devices.insert(entry.input->device());
-        reply(socket, id, {{"instanceId", m_instanceId}, {"startedUtc", m_startedUtc},
-                          {"state", active.isEmpty() ? (devices.isEmpty() ? "idle" : "observing") : "recording"},
-                          {"captureAvailable", false}, {"measurementRecordingAvailable", bool(m_inputOpener)},
-                          {"activeMeasurements", int(active.size())}, {"measurementIds", active}, {"activeSourceIds", activeSources},
-                          {"activeCheckIds", activeChecks},
-                          {"exclusiveCheckPlayback", true},
-                          {"activeDevices", int(devices.size())},
-                          {"inputBridgeAvailable", bool(m_inputOpener)}});
-    } else if (method == "measurement-start") {
-        for (const auto &entry : std::as_const(m_connections)) {
-            if (entry.exitRequested) {
-                reject(socket, id, "client-closing", tr("Wait for the closing application to disconnect before starting a capture."), false);
-                return;
-            }
-        }
-        int active = 0;
-        int activePoints = 0;
-        for (const auto &entry : m_recordings) {
-            if (entry.second->active()) {
-                ++active;
-                activePoints += entry.second->status().value("points").toArray().size();
-            }
-        }
-        const auto spec = request.value("measurement").toObject();
-        const auto measurementId = spec.value("measurementId").toString();
-        if (active >= 4 || activePoints + spec.value("points").toArray().size() > 8 || m_recordings.count(measurementId)) {
-            reject(socket, id, "measurement-busy", tr("At most four measurements and eight points may record; existing measurements cannot be restarted."), false);
-            return;
-        }
-        const bool guidedCheck = spec.contains("fieldCheck") || spec.contains("locationCheck");
-        if (guidedCheck && !m_checkPlaybackLock) {
-            auto lock = std::make_unique<QLockFile>(checkPlaybackLockPath(m_directory));
-            lock->setStaleLockTime(0);
-            if (!lock->tryLock(0)) {
-                reject(socket, id, "check-playback-conflict",
-                       lock->error() == QLockFile::LockFailedError ?
-                           tr("Stop event-audio playback before starting a guided check.") :
-                           tr("Cannot establish exclusive ownership for the guided check."), false);
-                return;
-            }
-            m_checkPlaybackLock = std::move(lock);
-        }
-        auto measurement = std::make_unique<Recording>(QDir(m_directory).filePath("recordings"));
-        if (guidedCheck)
-            ++m_startingChecks;
-        const auto started = measurement->start(spec, m_inputOpener, m_inputGainReader);
-        if (guidedCheck)
-            --m_startingChecks;
-        if (!started) {
-            reject(socket, id, "measurement-start-failed", measurement->lastError(), false);
-            if (measurement->status().value("measurementId") == QJsonValue(measurementId))
-                m_recordings.emplace(measurementId, std::move(measurement));
-            if (guidedCheck)
-                releaseCheckLockIfIdle();
-            return;
-        }
-        const auto status = measurement->status();
-        m_recordings.emplace(measurementId, std::move(measurement));
-        if (guidedCheck)
-            m_checkLockTimer.start();
-        reply(socket, id, status);
-    } else if (method == "measurement-status" || method == "measurement-stop") {
-        const auto measurementId = request.value("measurementId").toString();
-        const auto entry = m_recordings.find(measurementId);
-        if (entry == m_recordings.end()) {
-            if (method == "measurement-status") {
-                for (const auto &value : m_recoveredRecordings) {
-                    if (value.toObject().value("measurementId") == QJsonValue(measurementId)) {
-                        reply(socket, id, value.toObject());
-                        return;
-                    }
-                }
-            }
-            reject(socket, id, "measurement-not-found", tr("This worker has no matching measurement."), false);
-            return;
-        }
-        if (method == "measurement-stop") {
-            const auto stopped = entry->second->stop();
-            releaseCheckLockIfIdle();
-            if (!stopped) {
-                reject(socket, id, "measurement-stop-failed", entry->second->lastError(), false);
-                return;
-            }
-        }
-        reply(socket, id, entry->second->status());
-    } else if (method == "input-open") {
-        const auto device = request.value("device").toString();
-        const auto rate = request.value("sampleRate").toInt();
-        const auto channels = request.value("channels").toInt();
-        if (!m_inputOpener || device.isEmpty() || device.size() > 2048 ||
-            rate <= 0 || rate > 1536000 || channels <= 0 || channels > int(worker::inputprotocol::MaximumChannels) ||
-            request.value("sampleRate") != QJsonValue(rate) || request.value("channels") != QJsonValue(channels)) {
-            reject(socket, id, "invalid-input", tr("A supported device and bounded input format are required."));
-            return;
-        }
-        audio::Format format;
-        format.sampleRate = rate;
-        format.channelCount = channels;
-        auto input = std::make_shared<WorkerInput>(socket, format);
-        QString error;
-        if (!input->open(device, m_inputOpener, error)) {
-            reject(socket, id, "input-open-failed", error);
-            return;
-        }
-        m_connections[socket].input = input;
-        if (reply(socket, id, {{"sampleRate", int(input->format().sampleRate)},
-                               {"channels", int(input->format().channelCount)}, {"depth", int(input->depth())},
-                               {"encoding", "float32-native"}, {"streamProtocol", 1}}))
-            input->start();
-    } else if (method == "shutdown-when-unused") {
-        if (hasUnfinishedRecording()) {
-            reject(socket, id, "measurement-busy",
-                   tr("Recording is active or has an uncommitted state. Resolve it before closing."), false);
-            return;
-        }
-        m_connections[socket].exitRequested = true;
-        if (!reply(socket, id, {{"exitWhenUnused", true}})) {
-            const auto current = m_connections.find(socket);
-            if (current != m_connections.end())
-                current->exitRequested = false;
-            return;
-        }
-        m_exitWhenUnused = true;
-        if (m_connections.isEmpty())
-            m_exitTimer.start();
-    } else if (method == "shutdown") {
-        if (hasUnfinishedRecording()) {
-            reject(socket, id, "measurement-busy",
-                   tr("Stop recordings and resolve uncommitted state before shutting down the worker."));
-            return;
-        }
-        for (const auto &entry : std::as_const(m_connections)) {
-            if (entry.input) {
-                reject(socket, id, "input-busy", tr("Close active input subscriptions before idle shutdown."));
-                return;
-            }
-        }
-        if (!reply(socket, id, {{"stopping", true}}))
-            return;
-        m_stopping = true;
-        m_server.close();
-        connect(socket, &QLocalSocket::disconnected, this, &WorkerServer::shutdownRequested,
-                Qt::SingleShotConnection);
-        socket->disconnectFromServer();
-        QTimer::singleShot(1000, this, &WorkerServer::shutdownRequested);
-    } else {
+    if (method == "status")
+        handleStatus(socket, id);
+    else if (method == "measurement-start")
+        handleMeasurementStart(socket, id, request);
+    else if (method == "measurement-status" || method == "measurement-stop")
+        handleMeasurementQuery(socket, id, method, request);
+    else if (method == "input-open")
+        handleInputOpen(socket, id, request);
+    else if (method == "shutdown-when-unused")
+        handleShutdownWhenUnused(socket, id);
+    else if (method == "shutdown")
+        handleShutdown(socket, id);
+    else
         reject(socket, id, "unsupported-method", tr("The worker method is not implemented."));
+}
+
+void WorkerServer::handleStatus(QLocalSocket *socket, const QString &id)
+{
+    QSet<QString> devices;
+    QJsonArray active;
+    QJsonArray activeChecks;
+    QJsonArray activeSources;
+    for (const auto &entry : m_recordings) {
+        if (entry.second->active()) {
+            devices.unite(entry.second->devices());
+            active.append(entry.first);
+            const auto measurement = entry.second->status();
+            if (measurement.value("captureKind") != "measurement")
+                activeChecks.append(entry.first);
+            for (const auto &value : measurement.value("points").toArray()) {
+                const auto sourceId = value.toObject().value("sourceId");
+                if (!activeSources.contains(sourceId))
+                    activeSources.append(sourceId);
+            }
+        }
     }
+    for (const auto &entry : std::as_const(m_connections))
+        if (entry.input)
+            devices.insert(entry.input->device());
+    reply(socket, id, {{"instanceId", m_instanceId}, {"startedUtc", m_startedUtc},
+                      {"state", active.isEmpty() ? (devices.isEmpty() ? "idle" : "observing") : "recording"},
+                      {"captureAvailable", false}, {"measurementRecordingAvailable", bool(m_inputOpener)},
+                      {"activeMeasurements", int(active.size())}, {"measurementIds", active}, {"activeSourceIds", activeSources},
+                      {"activeCheckIds", activeChecks},
+                      {"exclusiveCheckPlayback", true},
+                      {"activeDevices", int(devices.size())},
+                      {"inputBridgeAvailable", bool(m_inputOpener)}});
+}
+
+void WorkerServer::handleMeasurementStart(QLocalSocket *socket, const QString &id, const QJsonObject &request)
+{
+    for (const auto &entry : std::as_const(m_connections)) {
+        if (entry.exitRequested) {
+            reject(socket, id, "client-closing", tr("Wait for the closing application to disconnect before starting a capture."), false);
+            return;
+        }
+    }
+    int active = 0;
+    int activePoints = 0;
+    for (const auto &entry : m_recordings) {
+        if (entry.second->active()) {
+            ++active;
+            activePoints += entry.second->status().value("points").toArray().size();
+        }
+    }
+    const auto spec = request.value("measurement").toObject();
+    const auto measurementId = spec.value("measurementId").toString();
+    if (active >= 4 || activePoints + spec.value("points").toArray().size() > 8 || m_recordings.count(measurementId)) {
+        reject(socket, id, "measurement-busy", tr("At most four measurements and eight points may record; existing measurements cannot be restarted."), false);
+        return;
+    }
+    const bool guidedCheck = spec.contains("fieldCheck") || spec.contains("locationCheck");
+    if (guidedCheck && !m_checkPlaybackLock) {
+        auto lock = std::make_unique<QLockFile>(checkPlaybackLockPath(m_directory));
+        lock->setStaleLockTime(0);
+        if (!lock->tryLock(0)) {
+            reject(socket, id, "check-playback-conflict",
+                   lock->error() == QLockFile::LockFailedError ?
+                       tr("Stop event-audio playback before starting a guided check.") :
+                       tr("Cannot establish exclusive ownership for the guided check."), false);
+            return;
+        }
+        m_checkPlaybackLock = std::move(lock);
+    }
+    auto measurement = std::make_unique<Recording>(QDir(m_directory).filePath("recordings"));
+    if (guidedCheck)
+        ++m_startingChecks;
+    const auto started = measurement->start(spec, m_inputOpener, m_inputGainReader);
+    if (guidedCheck)
+        --m_startingChecks;
+    if (!started) {
+        reject(socket, id, "measurement-start-failed", measurement->lastError(), false);
+        if (measurement->status().value("measurementId") == QJsonValue(measurementId))
+            m_recordings.emplace(measurementId, std::move(measurement));
+        if (guidedCheck)
+            releaseCheckLockIfIdle();
+        return;
+    }
+    const auto status = measurement->status();
+    m_recordings.emplace(measurementId, std::move(measurement));
+    if (guidedCheck)
+        m_checkLockTimer.start();
+    reply(socket, id, status);
+}
+
+void WorkerServer::handleMeasurementQuery(QLocalSocket *socket, const QString &id, const QString &method,
+                                           const QJsonObject &request)
+{
+    const auto measurementId = request.value("measurementId").toString();
+    const auto entry = m_recordings.find(measurementId);
+    if (entry == m_recordings.end()) {
+        if (method == "measurement-status") {
+            for (const auto &value : m_recoveredRecordings) {
+                if (value.toObject().value("measurementId") == QJsonValue(measurementId)) {
+                    reply(socket, id, value.toObject());
+                    return;
+                }
+            }
+        }
+        reject(socket, id, "measurement-not-found", tr("This worker has no matching measurement."), false);
+        return;
+    }
+    if (method == "measurement-stop") {
+        const auto stopped = entry->second->stop();
+        releaseCheckLockIfIdle();
+        if (!stopped) {
+            reject(socket, id, "measurement-stop-failed", entry->second->lastError(), false);
+            return;
+        }
+    }
+    reply(socket, id, entry->second->status());
+}
+
+void WorkerServer::handleInputOpen(QLocalSocket *socket, const QString &id, const QJsonObject &request)
+{
+    const auto device = request.value("device").toString();
+    const auto rate = request.value("sampleRate").toInt();
+    const auto channels = request.value("channels").toInt();
+    if (!m_inputOpener || device.isEmpty() || device.size() > 2048 ||
+        rate <= 0 || rate > 1536000 || channels <= 0 || channels > int(worker::inputprotocol::MaximumChannels) ||
+        request.value("sampleRate") != QJsonValue(rate) || request.value("channels") != QJsonValue(channels)) {
+        reject(socket, id, "invalid-input", tr("A supported device and bounded input format are required."));
+        return;
+    }
+    audio::Format format;
+    format.sampleRate = rate;
+    format.channelCount = channels;
+    auto input = std::make_shared<WorkerInput>(socket, format);
+    QString error;
+    if (!input->open(device, m_inputOpener, error)) {
+        reject(socket, id, "input-open-failed", error);
+        return;
+    }
+    m_connections[socket].input = input;
+    if (reply(socket, id, {{"sampleRate", int(input->format().sampleRate)},
+                           {"channels", int(input->format().channelCount)}, {"depth", int(input->depth())},
+                           {"encoding", "float32-native"}, {"streamProtocol", 1}}))
+        input->start();
+}
+
+void WorkerServer::handleShutdownWhenUnused(QLocalSocket *socket, const QString &id)
+{
+    if (hasUnfinishedRecording()) {
+        reject(socket, id, "measurement-busy",
+               tr("Recording is active or has an uncommitted state. Resolve it before closing."), false);
+        return;
+    }
+    m_connections[socket].exitRequested = true;
+    if (!reply(socket, id, {{"exitWhenUnused", true}})) {
+        const auto current = m_connections.find(socket);
+        if (current != m_connections.end())
+            current->exitRequested = false;
+        return;
+    }
+    m_exitWhenUnused = true;
+    if (m_connections.isEmpty())
+        m_exitTimer.start();
+}
+
+void WorkerServer::handleShutdown(QLocalSocket *socket, const QString &id)
+{
+    if (hasUnfinishedRecording()) {
+        reject(socket, id, "measurement-busy",
+               tr("Stop recordings and resolve uncommitted state before shutting down the worker."));
+        return;
+    }
+    for (const auto &entry : std::as_const(m_connections)) {
+        if (entry.input) {
+            reject(socket, id, "input-busy", tr("Close active input subscriptions before idle shutdown."));
+            return;
+        }
+    }
+    if (!reply(socket, id, {{"stopping", true}}))
+        return;
+    m_stopping = true;
+    m_server.close();
+    connect(socket, &QLocalSocket::disconnected, this, &WorkerServer::shutdownRequested,
+            Qt::SingleShotConnection);
+    socket->disconnectFromServer();
+    QTimer::singleShot(1000, this, &WorkerServer::shutdownRequested);
 }
 
 int runMeasurementWorker(int argc, char **argv, const WorkerInputOpener &inputOpener,

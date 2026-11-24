@@ -46,7 +46,6 @@ const Complex Complex::normalize() const
     rc /= abs();
     return rc;
 }
-//TODO: use vector
 const Complex Complex::rotate(const float &a) const
 {
     Complex rc;
@@ -54,7 +53,6 @@ const Complex Complex::rotate(const float &a) const
     rc.imag = real * sin(a) + imag * cos(a);
     return rc;
 }
-//TODO: use vector
 void Complex::polar(const float &phase)
 {
     real = cos(phase);

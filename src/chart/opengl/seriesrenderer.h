@@ -58,7 +58,7 @@ class SeriesRenderer : public QQuickFramebufferObject::Renderer
 public:
     explicit SeriesRenderer();
     virtual ~SeriesRenderer() override;
-    virtual void init() {};//TODO: = 0;
+    virtual void init() = 0;
     void render() override final;
     virtual void renderSeries() = 0;
 
