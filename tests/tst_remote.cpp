@@ -754,6 +754,8 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QCOMPARE(response.value("jobs").toArray().size(), 1);
     QCOMPARE(response.value("jobs").toArray().first().toObject().value("name").toString(),
              QStringLiteral("Paired observer test"));
+    QCOMPARE(response.value("reportLayouts").toArray(), QJsonArray::fromVariantList(workspace.reportLayoutDetails()));
+    QCOMPARE(response.value("reportLayouts").toArray().first().toObject().value("id").toString(), QString("default"));
 
     request({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "requestData"},
              {"uuid", source->uuid().toString()}});
@@ -904,6 +906,24 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
         QCOMPARE(workspace.jobs().size(), 2);
         QCOMPARE(workspace.measurements().size(), 1);
     }
+    // Report layouts are listed to a remote client but changed and deleted only on the host.
+    const auto layoutId = workspace.saveReportLayout(
+        {{"schema", 1}, {"name", "Remote layout"},
+         {"sections", QVariantList{QVariantMap{{"id", "integrity"}}, QVariantMap{{"id", "summary"}},
+                                   QVariantMap{{"id", "metadata"}}}}});
+    QVERIFY2(!layoutId.isEmpty(), qPrintable(workspace.lastError()));
+    for (const auto &operation : {QString("deleteReportLayout"), QString("saveReportLayout")}) {
+        sendPlanningCommand(operation, {{"layoutId", layoutId}, {"layout", QJsonObject{{"name", "Remote"}}}});
+        QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
+        QCOMPARE(response.value("state").toString(), "denied");
+        QCOMPARE(workspace.reportLayouts().size(), 2);
+        QCOMPARE(workspace.reportLayout(layoutId).value("name").toString(), QString("Remote layout"));
+    }
+    request({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "reportBegin"},
+             {"measurementId", measurementId}, {"recorded", false}, {"language", "en"}, {"layoutId", 7}});
+    ++expectedReplies;
+    QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
+    QCOMPARE(response.value("message").toString(), QStringLiteral("error"));
     QCOMPARE(failures, 0);
 
     remote::Client realClient(nullptr);
@@ -927,6 +947,26 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QCOMPARE(downloaded.value("pdf").toUrl().toLocalFile(), exportedreport::pdfPath(saved));
     QVERIFY(QFileInfo::exists(exportedreport::pdfPath(saved)));
     QVERIFY(QFileInfo::exists(QDir(saved).filePath("manifest.json")));
+    const auto savedManifest = QJsonDocument::fromJson(
+        exportedreport::readAll(QDir(saved).filePath("manifest.json"))).object().value("rendering").toObject();
+    QCOMPARE(savedManifest.value("layoutId").toString(), QString("default"));
+
+    // The host renders the chosen layout and records it in the manifest it sends.
+    const auto layoutRequest = realClient.exportReport(measurementId, QUrl::fromLocalFile(output), "en", false, layoutId);
+    QVERIFY(!layoutRequest.isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(exported.size(), 1, 20000);
+    const auto layoutExport = exported.takeFirst().at(1).toMap();
+    QVERIFY2(layoutExport.value("error").toString().isEmpty(), qPrintable(layoutExport.value("error").toString()));
+    const auto layoutManifest = QJsonDocument::fromJson(exportedreport::readAll(
+        QDir(layoutExport.value("directory").toUrl().toLocalFile()).filePath("manifest.json"))).object()
+        .value("rendering").toObject();
+    QCOMPARE(layoutManifest.value("layoutId").toString(), layoutId);
+    QCOMPARE(layoutManifest.value("layoutSha256").toString(), workspace.reportLayout(layoutId).value("sha256").toString());
+    const auto missingLayout = realClient.exportReport(measurementId, QUrl::fromLocalFile(output), "en", false, "missing");
+    QVERIFY(!missingLayout.isEmpty());
+    QTRY_COMPARE_WITH_TIMEOUT(exported.size(), 1, 20000);
+    QVERIFY(!exported.takeFirst().at(1).toMap().value("error").toString().isEmpty());
+    QVERIFY(realClient.exportReport(measurementId, QUrl::fromLocalFile(output), "en", false, QString()).isEmpty());
 
     remote::Server otherService({});
     auto otherSources = std::make_shared<SourceList>(nullptr, false);
@@ -1496,6 +1536,16 @@ void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
     reply = commands.takeFirst();
     QCOMPARE(reply.at(0).toString(), deniedId);
     QCOMPARE(reply.at(2).toString(), QString("denied"));
+    // Report layouts are managed on the host: the proxy refuses to change them for a remote host.
+    commands.clear();
+    QVERIFY(!proxy.deleteReportLayout(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+    QVERIFY(proxy.saveReportLayout({{"name", "Remote"}}).isEmpty());
+    QTRY_COMPARE(commands.size(), 2);
+    QCOMPARE(commands.at(0).at(2).toString(), QString("denied"));
+    QCOMPARE(commands.at(1).at(2).toString(), QString("denied"));
+    QVERIFY(proxy.reportLayouts().isEmpty());
+    QVERIFY(proxy.reportLayout("default").isEmpty());
+    QCOMPARE(workspace.reportLayouts().size(), 1);
 
     QSignalSpy timelines(&proxy, &workspace::WorkspaceProxy::recordingTimelineFinished);
     const auto timelineId = proxy.recordingTimeline("measurement", "point", 0, 10, 360);

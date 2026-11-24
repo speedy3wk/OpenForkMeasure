@@ -91,6 +91,9 @@ class WorkspaceProxy : public QObject
     Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged FINAL)
     Q_PROPERTY(QVariantList measurements READ measurements NOTIFY measurementsChanged FINAL)
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged FINAL)
+    // [{id, name, builtIn}] of the report layouts: the built-in "default" first, then the custom ones.
+    // A remote host lists its own layouts.
+    Q_PROPERTY(QVariantList reportLayouts READ reportLayouts NOTIFY reportLayoutsChanged FINAL)
     Q_PROPERTY(QVariantList metricCatalog READ metricCatalog NOTIFY metricCatalogChanged FINAL)
     // [{code, name}] of the languages a report can be exported in. Always the languages of this
     // application, also for a remote host, which rejects a language it lacks.
@@ -135,6 +138,7 @@ public:
     QVariantList jobs() const;
     QVariantList measurements() const;
     QVariantList profiles() const;
+    QVariantList reportLayouts() const;
     QVariantList metricCatalog() const;
     QVariantList reportLanguages() const;
     QVariantList measurementSources() const;
@@ -176,6 +180,12 @@ public:
     Q_INVOKABLE bool saveProfile(const QString &name, const QVariantList &assessmentRules,
                                  const QString &rationale, const QString &profileId = {});
     Q_INVOKABLE bool deleteProfile(const QString &profileId);
+    // {id, name, builtIn, sha256, layout}; empty for an unknown id. A remote host answers from its snapshot.
+    Q_INVOKABLE QVariantMap reportLayout(const QString &layoutId);
+    // Saving and deleting custom layouts stays on the measurement host: a remote host is refused.
+    // saveReportLayout returns the layout id, or an empty string on failure.
+    Q_INVOKABLE QString saveReportLayout(const QVariantMap &layout);
+    Q_INVOKABLE bool deleteReportLayout(const QString &layoutId);
     Q_INVOKABLE bool addPoint(const QString &jobId, const QString &name,
                               const QString &sourceId, const QVariantMap &chain);
     Q_INVOKABLE bool updatePoint(const QString &jobId, const QString &jobPointId, const QString &name,
@@ -271,9 +281,11 @@ public:
     Q_INVOKABLE QVariantMap previewProfile(const QVariantMap &profile, const QVariantMap &point, bool current);
     // One report entry point for both backends; the reply arrives through reportExportFinished so the
     // caller does not branch on the backend. Always returns a request ID. `clips` add verified event
-    // audio on a local workspace; a remote host rejects them.
+    // audio on a local workspace; a remote host rejects them. `layoutId` selects a report layout of the
+    // backend that renders the report.
     Q_INVOKABLE QString exportReport(const QString &measurementId, const QUrl &directory,
-                                     const QString &language, bool recorded, const QVariantList &clips = {});
+                                     const QString &language, bool recorded, const QVariantList &clips = {},
+                                     const QString &layoutId = QStringLiteral("default"));
     // Local only, like the audio itself: exports the selected verified event clips without a report and
     // replies through reportExportFinished. A remote host is refused.
     Q_INVOKABLE QString exportEventAudio(const QString &measurementId, const QUrl &directory,
@@ -312,6 +324,7 @@ signals:
     void jobsChanged();
     void measurementsChanged();
     void profilesChanged();
+    void reportLayoutsChanged();
     void metricCatalogChanged();
     void measurementSourcesChanged();
     void workerStateChanged();

@@ -21,6 +21,7 @@
 #include "assessment/assessment.h"
 #include "report/measurementreport.h"
 #include "report/reportfiles.h"
+#include "report/reportlayout.h"
 #include "report/reporttranslator.h"
 #include "report/templateengine.h"
 #include "storage/timeseriesarchive.h"
@@ -44,6 +45,8 @@ QVariantMap chain()
     return {{"microphone", "Mic <test> & \"serial\""}, {"interface", "Interface / 456"},
             {"calibrator", "Calibrator / 789"}, {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChanel", 1}}}};
 }
+
+using exportedreport::defaultLayout;
 
 QByteArray readFile(const QString &path)
 {
@@ -321,7 +324,7 @@ private slots:
             {"recordingEvidence", QJsonObject{{"points", QJsonArray{point}}}}};
         const QJsonObject snapshot{{"language", language}, {"measurementDataAvailable", true}, {"measurement", measurement}};
         QString html, error;
-        QVERIFY2(report::measurementReportHtml(snapshot, {}, html, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
         QVERIFY(html.contains(language == "de" ? "Rechtsstatus" : "Legal status"));
         QVERIFY(html.contains(language == "de" ? "keine personenbezogene Expositionsmessung" : "not a personal exposure measurement"));
         QVERIFY(html.contains(language == "de" ? "nicht aufgezeichnete Schichtrest" : "unrecorded remainder of the shift"));
@@ -395,7 +398,7 @@ private slots:
                     {"endSeconds", 66.5}, {"clippedSamples", "37"}}}}}}},
             {"journal", QJsonArray{QJsonObject{{"payload", QJsonObject{{"rawPayload", "Not for PDF"}}}}}}};
         QString html, error;
-        QVERIFY2(report::measurementReportHtml(snapshot, "fixture-sha256", html, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, "fixture-sha256", defaultLayout(), html, error), qPrintable(error));
         QVERIFY(html.contains(language == "de" ? "GRENZWERT ÜBERSCHRITTEN" : "LIMIT EXCEEDED"));
         QVERIFY(html.contains(language == "de" ? "Bewerteter Messwert" : "Assessed value"));
         QVERIFY(html.contains(language == "de" ? "Max LAeq,10 min (gleitend)" : "Max LAeq,10 min (sliding)"));
@@ -425,7 +428,7 @@ private slots:
         QBuffer buffer(&pdf);
         QVERIFY(buffer.open(QIODevice::WriteOnly));
         int pages = 0;
-        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, "fixture-sha256", pages, error), qPrintable(error));
+        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, "fixture-sha256", defaultLayout(), pages, error), qPrintable(error));
         QVERIFY2(pages >= 3 && pages <= 7, qPrintable(QString::number(pages)));
         QVERIFY(pdf.startsWith("%PDF-"));
         const auto output = qEnvironmentVariable("OPENFORKMEASURE_TEST_REPORTS");
@@ -440,7 +443,7 @@ private slots:
             {"inputClean", true}, {"leqADb", "-inf"}, {"leqCDb", "-inf"},
             {"lcpeakInterpolatedEstimateDb", "-inf"}}});
         silent.insert("reportTimelines", QJsonArray{timeline});
-        QVERIFY2(report::measurementReportHtml(silent, {}, html, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(silent, {}, defaultLayout(), html, error), qPrintable(error));
         QVERIFY(!html.contains("data:image/png;base64,"));
         QVERIFY(html.contains(language == "de" ? "Keine endlichen Pegel" : "No finite levels to plot"));
         QVERIFY(html.contains("<td>-inf</td>"));
@@ -453,7 +456,7 @@ private slots:
         recording.insert("points", QJsonArray{steadyData});
         measurement.insert("recordingEvidence", recording);
         steady.insert("measurement", measurement);
-        QVERIFY2(report::measurementReportHtml(steady, {}, html, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(steady, {}, defaultLayout(), html, error), qPrintable(error));
         QVERIFY(html.contains(language == "de" ? "während der Aufzeichnung unverändert" : "unchanged during the recording"));
         QVERIFY(!html.contains(language == "de" ? "Die Eingangslautstärke wurde" : "The input volume changed"));
     }
@@ -467,7 +470,7 @@ private slots:
         QByteArray digest;
         QString html, error;
         QVERIFY2(loadGoldenSnapshot(name, snapshot, digest, error), qPrintable(error));
-        QVERIFY2(report::measurementReportHtml(snapshot, digest, html, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error), qPrintable(error));
         int charts = 0;
         QVERIFY2(normalizeCharts(html, charts, error), qPrintable(error));
         const auto path = goldenPath(name, ".html");
@@ -496,7 +499,7 @@ private slots:
         QBuffer buffer(&pdf);
         QVERIFY(buffer.open(QIODevice::WriteOnly));
         int pages = 0;
-        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, pages, error), qPrintable(error));
+        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error), qPrintable(error));
         QVERIFY(pdf.startsWith("%PDF-"));
         QVERIFY(pdf.contains("%%EOF"));
         QCOMPARE(pages, pdfPages);
@@ -518,14 +521,56 @@ private slots:
         QString html, error;
         QVERIFY2(loadGoldenSnapshot(name, snapshot, digest, error), qPrintable(error));
         QStringList missing;
-        QVERIFY2(report::measurementReportHtml(snapshot, digest, html, error, &missing), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing), qPrintable(error));
         QBuffer buffer(&pdf);
         QVERIFY(buffer.open(QIODevice::WriteOnly));
         int pages = 0;
-        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, pages, error, &missing), qPrintable(error));
+        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error, &missing), qPrintable(error));
         // A free-text fixture value that is no assessment sentence; the report shows it unchanged.
         missing.removeAll("No usable duration text");
         QVERIFY2(missing.isEmpty(), qPrintable("Missing translations: " + missing.join(" | ")));
+    }
+
+    void everyShippedLanguageRendersWithoutMissingTranslations_data()
+    {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<QString>("name");
+        for (const auto &language : report::availableLanguages()) {
+            if (language == "en")
+                continue;
+            for (const auto &fixture : GoldenFixtures)
+                if (QString(fixture.name).endsWith("-de"))
+                    QTest::newRow(qPrintable(language + "/" + fixture.name)) << language << QString::fromLatin1(fixture.name);
+        }
+    }
+
+    void everyShippedLanguageRendersWithoutMissingTranslations()
+    {
+        QFETCH(QString, language);
+        QFETCH(QString, name);
+        QJsonObject snapshot;
+        QByteArray digest;
+        QString html, error;
+        QVERIFY2(loadGoldenSnapshot(name, snapshot, digest, error), qPrintable(error));
+        snapshot["language"] = language;
+        QStringList missing;
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing), qPrintable(error));
+        missing.removeAll("No usable duration text");
+        QVERIFY2(missing.isEmpty(), qPrintable("Missing translations: " + missing.join(" | ")));
+    }
+
+    void assessmentReasonsAreTranslatedInEveryShippedLanguage()
+    {
+        const auto reasons = report::assessmentReasons();
+        for (const auto &language : report::availableLanguages()) {
+            if (language == "en")
+                continue;
+            const report::Translator translator(language);
+            for (const auto &reason : reasons)
+                QVERIFY2(translator.translate("report", reason.toUtf8().constData()) != reason,
+                         qPrintable(language + ": " + reason));
+            QVERIFY2(translator.missing().isEmpty(), qPrintable(language));
+        }
     }
 
     void assessmentReasonsAreTranslated()
@@ -588,7 +633,7 @@ private slots:
         measurement["profile"] = profile;
         snapshot["measurement"] = measurement;
         QStringList missing;
-        QVERIFY2(report::measurementReportHtml(snapshot, digest, html, error, &missing), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing), qPrintable(error));
         for (const auto *text : {"Eigenes Profil &lt;A&amp;B&gt;", "Own scope", "Own basis", "Own legal status",
                                  "Own instruction"})
             QVERIFY2(html.contains(text), text);
@@ -600,7 +645,7 @@ private slots:
         measurement["profile"] = profile;
         snapshot["measurement"] = measurement;
         missing.clear();
-        QVERIFY2(report::measurementReportHtml(snapshot, digest, html, error, &missing), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing), qPrintable(error));
         QCOMPARE(missing, QStringList{"Not in the profile catalog"});
     }
 
@@ -641,14 +686,18 @@ private slots:
         QCOMPARE(choices.size(), languages.size());
         QCOMPARE(choices.first().toMap().value("code").toString(), languages.first());
         QCOMPARE(choices.first().toMap().value("name").toString(), QString("Deutsch"));
-        QCOMPARE(choices.last().toMap().value("name").toString(), QString("English"));
+        const auto english = std::find_if(choices.cbegin(), choices.cend(), [](const QVariant &choice) {
+            return choice.toMap().value("code").toString() == "en";
+        });
+        QVERIFY(english != choices.cend());
+        QCOMPARE(english->toMap().value("name").toString(), QString("English"));
 
         QJsonObject snapshot;
         QByteArray digest;
         QString html, error;
         QVERIFY2(loadGoldenSnapshot("minimal-en", snapshot, digest, error), qPrintable(error));
         snapshot.insert("language", "xx");
-        QVERIFY(!report::measurementReportHtml(snapshot, digest, html, error));
+        QVERIFY(!report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error));
         QVERIFY(error.contains("Unsupported report language"));
     }
 
@@ -790,7 +839,7 @@ private slots:
         QString html, error;
         QVERIFY2(loadGoldenSnapshot("minimal-en", snapshot, digest, error), qPrintable(error));
         setTemplatesEnabled(false);
-        const auto rendered = report::measurementReportHtml(snapshot, digest, html, error);
+        const auto rendered = report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error);
         const auto emptyDigest = report::templateSetDigest();
         setTemplatesEnabled(true);
         QVERIFY(!rendered);
@@ -889,7 +938,11 @@ private slots:
         QCOMPARE(manifest.value("pdfPages").toInt(), report.value("pages").toInt());
         QCOMPARE(manifest.value("signed").toBool(), false);
         const auto rendering = manifest.value("rendering").toObject();
-        QCOMPARE(rendering.keys(), QStringList({"catalogSha256", "language", "templateSet", "templateSha256"}));
+        QCOMPARE(rendering.keys(), QStringList({"catalogSha256", "language", "layout", "layoutId", "layoutSha256",
+                                                "templateSet", "templateSha256"}));
+        QCOMPARE(rendering.value("layoutId").toString(), QString("default"));
+        QCOMPARE(rendering.value("layoutSha256").toString().toLatin1(), defaultLayout().sha256());
+        QCOMPARE(rendering.value("layout").toObject(), defaultLayout().toJson());
         QCOMPARE(rendering.value("catalogSha256").toString().toLatin1(), report::catalogDigest(language));
         QCOMPARE(rendering.value("catalogSha256").toString().isEmpty(), language == "en");
         QCOMPARE(rendering.value("language").toString(), language);
@@ -908,7 +961,7 @@ private slots:
         QVERIFY(pdf.startsWith("%PDF-"));
         QVERIFY(pdf.contains("%%EOF"));
         QString html, error;
-        QVERIFY2(report::measurementReportHtml(snapshot, digest, html, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error), qPrintable(error));
         QVERIFY(html.contains("&lt;script&gt;literal&lt;/script&gt;"));
         QVERIFY(!html.contains("<script>literal</script>"));
         QVERIFY(html.contains("{{points}}")); // A user token is literal, never a second template expansion.
@@ -929,7 +982,7 @@ private slots:
         QVERIFY(second.value("reportId") != report.value("reportId"));
         QCOMPARE(readFile(exportedreport::snapshotPath(exportedPath)), snapshotBytes);
         QString renderedAgain;
-        QVERIFY(report::measurementReportHtml(snapshot, digest, renderedAgain, error));
+        QVERIFY(report::measurementReportHtml(snapshot, digest, defaultLayout(), renderedAgain, error));
         QCOMPARE(renderedAgain, html);
         auto adjustedSnapshot = snapshot;
         auto adjustedMeasurement = adjustedSnapshot.value("measurement").toObject();
@@ -946,7 +999,7 @@ private slots:
         adjustedMeasurement["points"] = adjustedPoints;
         adjustedSnapshot["measurement"] = adjustedMeasurement;
         QString adjustedHtml;
-        QVERIFY(report::measurementReportHtml(adjustedSnapshot, {}, adjustedHtml, error));
+        QVERIFY(report::measurementReportHtml(adjustedSnapshot, {}, defaultLayout(), adjustedHtml, error));
         QVERIFY(adjustedHtml.contains(language == "de" ? "Expliziter akustischer Gain-Abgleich" :
                                                        "Explicit acoustic gain adjustment"));
         QVERIFY(adjustedHtml.contains(language == "de" ? "Schalldruck bei Vollaussteuerung" : "Pressure at full scale"));
@@ -959,6 +1012,244 @@ private slots:
             QVERIFY(QFile::copy(report.value("pdf").toUrl().toLocalFile(), prefix + ".pdf"));
             QVERIFY(QFile::copy(exportedreport::snapshotPath(exportedPath), prefix + ".json"));
         }
+    }
+
+    void builtInLayoutIsTheDefaultReport()
+    {
+        report::ReportLayout layout;
+        QString error;
+        QVERIFY2(report::ReportLayout::builtIn(layout, error), qPrintable(error));
+        QCOMPARE(layout.id(), report::ReportLayout::defaultId());
+        QCOMPARE(layout.id(), QString("default"));
+        QCOMPARE(layout.name(), QString("Default"));
+        QStringList ids;
+        for (const auto &section : layout.sections()) {
+            QVERIFY(section.enabled);
+            ids.append(section.id);
+        }
+        QCOMPARE(ids, QStringList({"metadata", "summary", "points", "profile", "integrity"}));
+        QCOMPARE(ids, report::ReportLayout::sectionIds());
+        QCOMPARE(report::ReportLayout::requiredSectionIds(), QStringList({"metadata", "summary", "integrity"}));
+        QCOMPARE(report::ReportLayout::pointParts(),
+                 QStringList({"chain", "checks", "results", "inputGain", "quality", "history", "clipping", "clock"}));
+        for (const auto &part : report::ReportLayout::pointParts())
+            QVERIFY(layout.pointPartEnabled(part));
+        const QByteArray canonical =
+            R"({"id":"default","name":"Default","options":{"points":{"chain":true,"checks":true,"clipping":true,)"
+            R"("clock":true,"history":true,"inputGain":true,"quality":true,"results":true}},"schema":1,)"
+            R"("sections":[{"enabled":true,"id":"metadata"},{"enabled":true,"id":"summary"},)"
+            R"({"enabled":true,"id":"points"},{"enabled":true,"id":"profile"},{"enabled":true,"id":"integrity"}]})";
+        QCOMPARE(layout.canonicalJson(), canonical);
+        QCOMPARE(layout.sha256(), QCryptographicHash::hash(canonical, QCryptographicHash::Sha256).toHex());
+        QCOMPARE(layout.sha256(), QByteArray("d6acf43429a002ea332252e0ac66ac3712f274f8082898406f8540ec66976525"));
+    }
+
+    void layoutCanonicalFormDoesNotDependOnTheInputFormatting()
+    {
+        const QByteArray loose = R"({ "sections": [ {"id":"integrity"}, {"id":"summary","enabled":true}, {"id":"metadata"} ],
+            "name": "  Short  ", "options": {"points": {"history": false}}, "id": "short-1", "schema": 1 })";
+        report::ReportLayout layout, again;
+        QString error;
+        QVERIFY2(report::ReportLayout::parse(loose, layout, error), qPrintable(error));
+        QCOMPARE(layout.name(), QString("Short"));
+        QVERIFY(!layout.pointPartEnabled("history"));
+        QVERIFY(layout.pointPartEnabled("results"));
+        QCOMPARE(layout.sections().first().id, QString("integrity"));
+        QCOMPARE(layout.canonicalJson(),
+                 QByteArray(R"({"id":"short-1","name":"Short","options":{"points":{"chain":true,"checks":true,)"
+                            R"("clipping":true,"clock":true,"history":false,"inputGain":true,"quality":true,)"
+                            R"("results":true}},"schema":1,"sections":[{"enabled":true,"id":"integrity"},)"
+                            R"({"enabled":true,"id":"summary"},{"enabled":true,"id":"metadata"}]})"));
+        QVERIFY2(report::ReportLayout::parse(layout.canonicalJson(), again, error), qPrintable(error));
+        QCOMPARE(again.canonicalJson(), layout.canonicalJson());
+        QCOMPARE(again.sha256(), layout.sha256());
+        QCOMPARE(again.toJson(), layout.toJson());
+    }
+
+    void invalidLayoutsAreRejectedWithTheirReason_data()
+    {
+        QTest::addColumn<QString>("json");
+        QTest::addColumn<QString>("message");
+        const auto head = QString(R"("schema":1,"id":"x","name":"X")");
+        const auto required = QString(R"({"id":"metadata"},{"id":"summary"},{"id":"integrity"})");
+        const auto with = [&](const QString &sections, const QString &more = {}) {
+            return "{" + head + R"(,"sections":[)" + sections + "]" + (more.isEmpty() ? QString() : "," + more) + "}";
+        };
+        QTest::newRow("not json") << QString("{") << "not valid JSON";
+        QTest::newRow("not an object") << QString("[]") << "must be a JSON object";
+        QTest::newRow("unknown key") << with(required, R"("extra":1)") << R"(Unknown key "extra" in the report layout)";
+        QTest::newRow("no schema") << QString(R"({"id":"x","name":"X","sections":[)" + required + "]}")
+                                   << "schema must be 1";
+        QTest::newRow("other schema") << QString(R"({"schema":2,"id":"x","name":"X","sections":[)" + required + "]}")
+                                      << "schema must be 1";
+        QTest::newRow("no id") << QString(R"({"schema":1,"name":"X","sections":[)" + required + "]}")
+                               << "layout id must be 1-64 characters";
+        QTest::newRow("id with space") << QString(R"({"schema":1,"id":"a b","name":"X","sections":[)" + required + "]}")
+                                       << "layout id must be 1-64 characters";
+        QTest::newRow("id not text") << QString(R"({"schema":1,"id":7,"name":"X","sections":[)" + required + "]}")
+                                     << "layout id must be 1-64 characters";
+        QTest::newRow("empty name") << QString(R"({"schema":1,"id":"x","name":"  ","sections":[)" + required + "]}")
+                                    << "name must be 1-200 characters";
+        QTest::newRow("name too long") << QString(R"({"schema":1,"id":"x","name":")" + QString(201, 'n') +
+                                                  R"(","sections":[)" + required + "]}")
+                                       << "name must be 1-200 characters";
+        QTest::newRow("name not text") << QString(R"({"schema":1,"id":"x","name":3,"sections":[)" + required + "]}")
+                                       << "name must be 1-200 characters";
+        QTest::newRow("no sections") << QString("{" + head + "}") << "sections must be a non-empty list";
+        QTest::newRow("empty sections") << with({}) << "sections must be a non-empty list";
+        QTest::newRow("sections not a list") << QString("{" + head + R"(,"sections":{}})") << "sections must be a non-empty list";
+        QTest::newRow("section not an object") << with(R"("metadata")") << "Section #1 must be an object";
+        QTest::newRow("section without id") << with(R"({"enabled":true})") << "Section #1 has no id";
+        QTest::newRow("section id not text") << with(required + R"(,{"id":4})") << "The id of section #4 must be text";
+        QTest::newRow("unknown section") << with(required + R"(,{"id":"footer"})") << R"(Unknown section "footer")";
+        QTest::newRow("duplicate section") << with(required + R"(,{"id":"summary"})") << R"(Duplicate section "summary")";
+        QTest::newRow("enabled not boolean") << with(required + R"(,{"id":"points","enabled":"yes"})")
+                                             << R"(Section "points": enabled must be true or false)";
+        QTest::newRow("unknown section key") << with(required + R"(,{"id":"points","title":"T"})")
+                                             << R"(Unknown key "title" in section "points")";
+        QTest::newRow("metadata missing") << with(R"({"id":"summary"},{"id":"integrity"})")
+                                          << R"(Required section "metadata" is missing)";
+        QTest::newRow("summary missing") << with(R"({"id":"metadata"},{"id":"integrity"})")
+                                         << R"(Required section "summary" is missing)";
+        QTest::newRow("integrity missing") << with(R"({"id":"metadata"},{"id":"summary"})")
+                                           << R"(Required section "integrity" is missing)";
+        QTest::newRow("integrity disabled") << with(R"({"id":"metadata"},{"id":"summary"},{"id":"integrity","enabled":false})")
+                                            << R"(Required section "integrity" cannot be disabled)";
+        QTest::newRow("options not an object") << with(required, R"("options":[])") << "options must be an object";
+        QTest::newRow("unknown option group") << with(required, R"("options":{"page":{}})")
+                                              << R"(Unknown key "page" in the report layout options)";
+        QTest::newRow("point options not an object") << with(required, R"("options":{"points":true})")
+                                                     << "point options must be an object";
+        QTest::newRow("unknown point part") << with(required, R"("options":{"points":{"footer":true}})")
+                                            << R"(Unknown point part "footer")";
+        QTest::newRow("point part not boolean") << with(required, R"("options":{"points":{"history":1}})")
+                                                << R"(Point part "history" must be true or false)";
+        QTest::newRow("results disabled") << with(required, R"("options":{"points":{"results":false}})")
+                                          << R"(Point part "results" is required and cannot be disabled)";
+    }
+
+    void invalidLayoutsAreRejectedWithTheirReason()
+    {
+        QFETCH(QString, json);
+        QFETCH(QString, message);
+        report::ReportLayout layout;
+        QString error;
+        QVERIFY(!report::ReportLayout::parse(json.toUtf8(), layout, error));
+        QVERIFY2(error.contains(message), qPrintable(error));
+        QVERIFY(!layout.isValid());
+        QString html;
+        QVERIFY(!report::measurementReportHtml(QJsonObject{{"language", "en"}}, {}, layout, html, error));
+        QVERIFY(error.contains("layout is not valid"));
+    }
+
+    void customLayoutOrdersSectionsAndSelectsPoints()
+    {
+        QJsonObject snapshot;
+        QByteArray digest;
+        QString error;
+        QVERIFY2(loadGoldenSnapshot("audience-recorded-en", snapshot, digest, error), qPrintable(error));
+        QString defaultHtml;
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), defaultHtml, error), qPrintable(error));
+        const QStringList markers{"Event / job", "Measurement overview", "Measurement chain", "Calibrator checks",
+                                  "Results at this point", "Recording quality", "Level history",
+                                  "Clock-aligned half-hour", "Input volume (system)",
+                                  "Measurement profile &amp; responsibilities", "Export &amp; traceability"};
+        for (const auto &marker : markers)
+            QVERIFY2(defaultHtml.contains(marker), qPrintable(marker));
+        QVERIFY(defaultHtml.indexOf("Measurement overview") < defaultHtml.indexOf("Measurement chain"));
+
+        const QByteArray custom = R"({"schema":1,"id":"custom","name":"Custom","sections":[
+            {"id":"metadata"},{"id":"points"},{"id":"summary"},{"id":"profile","enabled":false},{"id":"integrity"}],
+            "options":{"points":{"checks":false,"history":false,"clock":false,"inputGain":false}}})";
+        report::ReportLayout layout;
+        QVERIFY2(report::ReportLayout::parse(custom, layout, error), qPrintable(error));
+        QString html;
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, layout, html, error), qPrintable(error));
+        for (const auto &marker : {"Event / job", "Measurement overview", "Measurement chain", "Results at this point",
+                                   "Recording quality", "Export &amp; traceability"})
+            QVERIFY2(html.contains(marker), marker);
+        for (const auto &marker : {"Calibrator checks", "Level history", "Clock-aligned half-hour",
+                                   "Input volume (system)", "Measurement profile &amp; responsibilities"})
+            QVERIFY2(!html.contains(marker), marker);
+        const auto positions = QList<qsizetype>{html.indexOf("Event / job"), html.indexOf("Measurement chain"),
+                                                html.indexOf("Measurement overview"), html.indexOf("Export &amp; traceability")};
+        QVERIFY(std::is_sorted(positions.cbegin(), positions.cend()));
+        QVERIFY(positions.first() >= 0);
+
+        QByteArray pdf, defaultPdf;
+        QBuffer buffer(&pdf), defaultBuffer(&defaultPdf);
+        QVERIFY(buffer.open(QIODevice::WriteOnly) && defaultBuffer.open(QIODevice::WriteOnly));
+        int pages = 0, defaultPages = 0;
+        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, layout, pages, error), qPrintable(error));
+        QVERIFY2(report::writeMeasurementReportPdf(defaultBuffer, snapshot, digest, defaultLayout(), defaultPages, error),
+                 qPrintable(error));
+        QVERIFY(pdf.startsWith("%PDF-"));
+        QVERIFY(pages > 0);
+        QVERIFY(pages < defaultPages);
+    }
+
+    void clippingIsAPartOfTheHistory()
+    {
+        QJsonObject snapshot;
+        QByteArray digest;
+        QString error, html, hidden;
+        QVERIFY2(loadGoldenSnapshot("audience-clipping-en", snapshot, digest, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error), qPrintable(error));
+        QVERIFY(html.contains("Overloads"));
+        report::ReportLayout layout;
+        QVERIFY2(report::ReportLayout::parse(
+                     R"({"schema":1,"id":"quiet","name":"Quiet","sections":[{"id":"metadata"},{"id":"summary"},
+                         {"id":"points"},{"id":"integrity"}],"options":{"points":{"clipping":false}}})",
+                     layout, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, layout, hidden, error), qPrintable(error));
+        QVERIFY(hidden.contains("Level history"));
+        QVERIFY(!hidden.contains("Overloads"));
+    }
+
+    void exportRecordsTheChosenLayout()
+    {
+        QTemporaryDir directory;
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        const auto measurementId = prepare(workspace);
+        QVERIFY(!measurementId.isEmpty());
+        const auto target = QUrl::fromLocalFile(directory.path());
+        const auto layoutId = workspace.saveReportLayout(
+            {{"name", "Short"}, {"schema", 1},
+             {"sections", QVariantList{QVariantMap{{"id", "integrity"}}, QVariantMap{{"id", "summary"}},
+                                       QVariantMap{{"id", "metadata"}}, QVariantMap{{"id", "points"}}}},
+             {"options", QVariantMap{{"points", QVariantMap{{"chain", false}}}}}});
+        QVERIFY2(!layoutId.isEmpty(), qPrintable(workspace.lastError()));
+        QVERIFY(workspace.exportMeasurementReport(measurementId, target, "en", "missing-layout").isEmpty());
+        QVERIFY(!workspace.lastError().isEmpty());
+
+        const auto exported = workspace.exportMeasurementReport(measurementId, target, "en", layoutId);
+        QVERIFY2(!exported.isEmpty(), qPrintable(workspace.lastError()));
+        const auto folder = exported.value("directory").toUrl().toLocalFile();
+        const auto manifest = QJsonDocument::fromJson(readFile(QDir(folder).filePath("manifest.json"))).object();
+        const auto rendering = manifest.value("rendering").toObject();
+        const auto stored = workspace.reportLayout(layoutId);
+        QCOMPARE(rendering.value("layoutId").toString(), layoutId);
+        QCOMPARE(rendering.value("layoutSha256").toString(), stored.value("sha256").toString());
+        QCOMPARE(rendering.value("layout").toObject().toVariantMap(), stored.value("layout").toMap());
+
+        // The snapshot, the manifest's layout and the templates reproduce the exported report.
+        report::ReportLayout layout;
+        QString error, html;
+        QVERIFY2(report::ReportLayout::fromJson(rendering.value("layout").toObject(), layout, error), qPrintable(error));
+        QCOMPARE(QString::fromLatin1(layout.sha256()), rendering.value("layoutSha256").toString());
+        const auto snapshotBytes = readFile(exportedreport::snapshotPath(folder));
+        QVERIFY2(report::measurementReportHtml(QJsonDocument::fromJson(snapshotBytes).object(),
+                                               exported.value("snapshotSha256").toByteArray(), layout, html, error),
+                 qPrintable(error));
+        QVERIFY(html.indexOf("Export &amp; traceability") < html.indexOf("Event / job"));
+        QVERIFY(!html.contains("Measurement chain"));
+        QVERIFY(!html.contains("Measurement profile &amp; responsibilities"));
+
+        const auto explicitDefault = workspace.exportMeasurementReport(measurementId, target, "en", "default");
+        QVERIFY2(!explicitDefault.isEmpty(), qPrintable(workspace.lastError()));
+        const auto defaultManifest = QJsonDocument::fromJson(
+            readFile(QDir(explicitDefault.value("directory").toUrl().toLocalFile()).filePath("manifest.json"))).object();
+        QCOMPARE(defaultManifest.value("rendering").toObject().value("layoutId").toString(), QString("default"));
     }
 
     void fileNamesAreSanitizedForEveryPlatform_data()
@@ -1178,7 +1469,7 @@ private slots:
                                   .value("checks").toArray().first().toObject().value("observation").toObject();
         QCOMPARE(retained.value("evidence").toObject().toVariantMap(), preview.value("evidence").toMap());
         QString html, error;
-        QVERIFY(report::measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), html, error));
+        QVERIFY(report::measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), defaultLayout(), html, error));
         QTextDocument document;
         document.setHtml(html);
         const auto plain = document.toPlainText();
@@ -1324,7 +1615,7 @@ private slots:
         QVERIFY2(!exported.isEmpty(), qPrintable(workspace.lastError()));
         const auto snapshot = QJsonDocument::fromJson(readFile(exportedreport::snapshotPath(exported.value("directory").toUrl().toLocalFile()))).object();
         QString html, error;
-        QVERIFY(report::measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), html, error));
+        QVERIFY(report::measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), defaultLayout(), html, error));
         QVERIFY(html.contains("Pre-check: missing"));
         QVERIFY(html.contains("Cancelled / no recording"));
         QVERIFY(html.contains("Cancelled &lt;test&gt;"));

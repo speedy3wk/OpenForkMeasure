@@ -117,6 +117,8 @@ add_executable(tst_workspace
     ../src/assessment/profiles/catalog.qrc
     tst_workspace.cpp
     ../src/report/templates.qrc
+    ../src/report/layouts.qrc
+    ../src/report/reportlayout.cpp
     ../src/workspace/workspace.cpp
     ../src/workspace/workspace_measurements.cpp
     ../src/workspace/workspace_capturedchecks.cpp
@@ -207,6 +209,8 @@ add_executable(tst_measurementreport
     ../src/report/reporttranslator.cpp
     ../src/report/reportfiles.cpp
     ../src/report/templates.qrc
+    ../src/report/layouts.qrc
+    ../src/report/reportlayout.cpp
 )
 target_sources(tst_measurementreport PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_measurementreport PRIVATE ../src)

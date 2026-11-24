@@ -236,14 +236,17 @@ change structure, CSS and wording in the templates; C++ only prepares data.
   final strings and flags. Number, unit and date formatting stay in C++
   (`ReportContext`); the model contains no HTML. The one exception is the level
   chart: its PNG data URI is passed as a raw value.
-- **Sections.** `SectionIds` in `measurementreport.cpp` is the only place that
-  lists the sections and their order. Each id is rendered from the partial
-  `section-<id>.html` with the whole view model, and the results reach the page
-  `report.html` as `sections` (`{id, html}`), which only has to place them.
-  Points are rendered by `point.html` and its sub-partials (`point-chain`,
-  `point-checks`, `point-results`, `point-input-gain`, `point-quality`,
-  `point-history`, `point-clipping`, `point-clock`); `status`, `chart` and
-  `point-check-status` are shared partials.
+- **Sections.** `ReportLayout::sectionIds()` in
+  [`reportlayout.cpp`](../src/report/reportlayout.cpp) is the only list of
+  sections. The [report layout](#report-layouts) selects and orders them: each
+  enabled section is rendered from the partial `section-<id>.html` with the whole
+  view model, and the results reach the page `report.html` as `sections`
+  (`{id, html}`), which only has to place them. Points are rendered by
+  `point.html` and its sub-partials (`point-chain`, `point-checks`,
+  `point-results`, `point-input-gain`, `point-quality`, `point-history`,
+  `point-clipping`, `point-clock`); the layout's point parts reach them as
+  `parts` (`{{#if parts.history}}`). `status`, `chart` and `point-check-status`
+  are shared partials.
 - **Syntax.**
 
   | Tag | Meaning |
@@ -271,8 +274,9 @@ change structure, CSS and wording in the templates; C++ only prepares data.
   `update_translations`. **Add a field:** add the key to the model function of
   its part (every key a template reads must exist, with an empty value when not
   applicable), then use it in the partial. **Add a section:** create
-  `section-<id>.html`, add the file to `templates.qrc` and the id to
-  `SectionIds`. Every template must be reachable from the page or a section
+  `section-<id>.html`, add the file to `templates.qrc`, the id to
+  `SectionIdList` in `reportlayout.cpp` and a `{"id": "<id>", "enabled": true}`
+  entry to `layouts/default.json`. Every template must be reachable from the page or a section
   through `{{> …}}` and every included partial must exist; `tst_measurementreport`
   checks both.
 - **Rendering metadata.** `report::templateSetDigest()` is the SHA-256 of all
@@ -282,7 +286,89 @@ change structure, CSS and wording in the templates; C++ only prepares data.
   with `rendering.templateSet` (`templateSetId()`), `rendering.language` and
   `rendering.catalogSha256`, the SHA-256 of the compiled report and profile
   catalogs of the report language, report catalog first
-  (`report::catalogDigest()`; empty for English, which has no catalog).
+  (`report::catalogDigest()`; empty for English, which has no catalog). The
+  layout of the report is recorded in the same object (see Report layouts).
+
+## Report layouts
+
+A report layout is data that selects the sections of a report, their order and
+the parts of a point. `report::ReportLayout`
+([`reportlayout.h`](../src/report/reportlayout.h)) is the only place that parses,
+validates, completes with defaults and serializes a layout. The renderer takes it
+as an explicit parameter, `measurementReportHtml(snapshot, digest, layout, …)`
+and `writeMeasurementReportPdf(…, layout, …)`. C++ only builds the template data
+from it (`sections` for the page, `parts` for the point partials); the snapshot
+is not changed by a layout.
+
+```json
+{
+  "schema": 1,
+  "id": "default",
+  "name": "Default",
+  "sections": [
+    {"id": "metadata", "enabled": true},
+    {"id": "summary", "enabled": true},
+    {"id": "points", "enabled": true},
+    {"id": "profile", "enabled": true},
+    {"id": "integrity", "enabled": true}
+  ],
+  "options": {
+    "points": {"chain": true, "checks": true, "results": true, "inputGain": true,
+               "quality": true, "history": true, "clipping": true, "clock": true}
+  }
+}
+```
+
+- **Validation.** `schema` is 1. `id` has 1-64 characters (letters, digits, `.`,
+  `_`, `-`); `name` has 1-200 characters after trimming. `sections` is a
+  non-empty list of `{id, enabled}`; the list order is the report order, `enabled`
+  defaults to `true` and `false` hides the section. An id is one of
+  `ReportLayout::sectionIds()` and occurs once; a section that is not listed is
+  not rendered. `metadata`, `summary` and `integrity` are required: a layout that
+  omits or disables one is invalid. `options.points` lists the parts of a point;
+  an omitted part is shown, and `results` cannot be disabled. Unknown keys, wrong
+  types, unknown sections and unknown parts are rejected with a message that names
+  them (`The report layout schema must be 1.`, `Unknown section "x".`,
+  `Required section "integrity" cannot be disabled.`, …).
+- **Canonical form.** `toJson()` writes every default explicitly;
+  `canonicalJson()` is its compact serialization with sorted keys, and
+  `sha256()` its SHA-256 (hex). Layouts that differ only in formatting, key order
+  or omitted defaults have the same bytes and digest.
+- **Built-in layout.** [`layouts/default.json`](../src/report/layouts/default.json)
+  (resource `/measurement/report/layouts/default.json`, listed in
+  [`layouts.qrc`](../src/report/layouts.qrc)) has the id `default` and reproduces
+  the standard report. It cannot be changed or deleted.
+- **Storage.** Custom layouts are rows `(id, definition)` of the Workspace table
+  `saved_report_layouts`, next to the saved profiles, with the canonical JSON as
+  definition and a UUID as id; the Workspace validates them when it loads. At most
+  64 custom layouts are saved. `Workspace::reportLayouts()` lists
+  `{id, name, builtIn}` (built-in first), `reportLayout(id)` returns
+  `{id, name, builtIn, sha256, layout}`, `saveReportLayout(layout)` creates (no
+  id) or updates (id of a custom layout) and returns the id, and
+  `deleteReportLayout(id)` deletes a custom layout. `WorkspaceProxy` exposes the
+  same list as the property `reportLayouts` and the typed invokables
+  `reportLayout`, `saveReportLayout` and `deleteReportLayout`. Saving and deleting
+  are local only: the proxy refuses them for a remote host and the host answers
+  `saveReportLayout` and `deleteReportLayout` commands with `denied`.
+- **Export.** `exportReport(…, layoutId)` (proxy, Workspace and remote client; the
+  default is `default`) resolves the layout on the host that renders the report.
+  The remote workspace snapshot lists the host's layouts with their definitions
+  (`reportLayouts`) and `reportBegin` carries the `layoutId`. The manifest records
+  `rendering.layoutId`, `rendering.layoutSha256` and the canonical
+  `rendering.layout`, so `snapshot.json`, the manifest and the template set
+  reproduce the report.
+- **Add a section.** See Report templates; the layout accepts the new id once it
+  is in `SectionIdList`, and `layouts/default.json` lists where it appears.
+- **Add a part of a point.** Create the partial `point-<part>.html` (or wrap an
+  existing include), include it from `point.html` (or its parent partial) inside
+  `{{#if parts.<part>}}`, and add the key to `PointPartList` in
+  `reportlayout.cpp` and to `options.points` in `layouts/default.json`. The keys of
+  `parts` are `ReportLayout::pointParts()`, so no model code changes.
+- **Tests.** `tst_measurementreport` covers parsing, every validation message, the
+  canonical form and digest, the default layout against the golden files, a custom
+  layout (order, disabled sections, reduced parts, PDF) and the manifest;
+  `tst_workspace` covers storage and protection; `tst_remote` the remote list,
+  export and refusal; `tst_measurementui` the selector of the export sheet.
 
 ## Report translations
 
@@ -433,6 +519,7 @@ One word has one meaning. Use these terms in the UI, code, tests and docs.
 | Plot | The C++ data and rendering object of a chart type | `Chart::*Plot` |
 | Chart | The QML container and layout of plots | `qml/Charts` |
 | Layout | A saved arrangement of charts | `ViewLayout`, `LayoutSelector` |
+| Report layout | The sections of a report, their order and the parts of a point, as data; the export sheet calls it Layout | `report::ReportLayout`, `layoutId` |
 | History navigator | The bar above a History timeline that shows the whole recording and the range the timeline shows | `HistoryNavigator` |
 | Sheet / Dialog | A sheet edits or inspects; a dialog confirms or reports | `Design.Sheet`, `ModalDialog` |
 
@@ -453,7 +540,7 @@ by whether a feature originated in Analyze or the Measurements UI:
 | `src/storage/` | Archive integrity, persistence and read-only archive queries |
 | `src/worker/` | Recording-process lifecycle, input transport and measurement coordination |
 | `src/assessment/` | Metric catalog, assessment rules and profile definitions |
-| `src/report/` | Reports: view model, HTML templates and template engine, report translation lookup |
+| `src/report/` | Reports: view model, HTML templates and template engine, report layouts, report translation lookup |
 | `translations/` | Linguist catalogs of the report texts (`report_<language>.ts`) and the built-in profile texts (`profile_<language>.ts`), translator guide `TRANSLATING.md` |
 | `src/workspace/` | Jobs, points, frozen measurements and local/remote command routing |
 | `src/model/` | Qt item models and QML-facing list models (source list model, meter table, target trace) |

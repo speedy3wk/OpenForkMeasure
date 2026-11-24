@@ -669,12 +669,12 @@ QString Client::recordingTimeline(const QString &measurementId, const QString &m
 }
 
 QString Client::exportReport(const QString &measurementId, const QUrl &directory,
-                             const QString &language, bool recorded)
+                             const QString &language, bool recorded, const QString &layoutId)
 {
     const QFileInfo target(directory.toLocalFile());
     if (m_connectionState != "connected" || QUuid(measurementId).isNull() ||
         !directory.isLocalFile() || directory.hasQuery() || directory.hasFragment() ||
-        !target.isAbsolute() || !target.isDir() || !report::isAvailableLanguage(language))
+        !target.isAbsolute() || !target.isDir() || !report::isAvailableLanguage(language) || layoutId.isEmpty())
         return {};
     const auto download = std::make_shared<ReportDownload>();
     download->id = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -703,7 +703,8 @@ QString Client::exportReport(const QString &measurementId, const QUrl &directory
         },
         [this, download]() { finishReport(download, tr("Report request failed or connection was lost.")); }};
     const auto request = QJsonDocument(QJsonObject{{"message", "reportBegin"}, {"protocolVersion", PROTOCOL_VERSION},
-        {"measurementId", measurementId}, {"language", language}, {"recorded", recorded}}).toJson(QJsonDocument::Compact);
+        {"measurementId", measurementId}, {"language", language}, {"recorded", recorded},
+        {"layoutId", layoutId}}).toJson(QJsonDocument::Compact);
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
     return download->id;
 }

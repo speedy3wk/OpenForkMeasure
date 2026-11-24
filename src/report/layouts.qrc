@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/measurement/report/layouts">
+        <file alias="default.json">layouts/default.json</file>
+    </qresource>
+</RCC>

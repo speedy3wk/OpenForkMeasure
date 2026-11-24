@@ -1,9 +1,21 @@
 <h2 class="page-start">{{name}}</h2>
+{{#if parts.chain}}
 {{> point-chain}}
+{{/if}}
+{{#if parts.checks}}
 {{> point-checks}}
+{{/if}}
 {{#if recorded}}
+{{#if parts.results}}
 {{> point-results}}
+{{/if}}
+{{#if parts.quality}}
 {{> point-quality}}
+{{/if}}
+{{#if parts.history}}
 {{> point-history}}
+{{/if}}
+{{#if parts.clock}}
 {{> point-clock}}
+{{/if}}
 {{/if}}

@@ -26,7 +26,9 @@ texts to `build/report_template_strings.cpp` for `lupdate`. Likewise
 `src/assessment/profiles/catalog.json` to `build/profile_catalog_strings.cpp`.
 The templates are
 compiled into each executable through `src/report/templates.qrc`; a new template
-file must be added there.
+file must be added there. The built-in report layout
+(`src/report/layouts/default.json`) is compiled in through `src/report/layouts.qrc`,
+and `src/report/reportlayout.cpp` belongs to every target that renders reports.
 OpenSSL 3.5 or newer is required for in-process remote identity/certificate
 creation; the application does not invoke an external `openssl` executable.
 Use a currently maintained patch release. The OpenSSL license is included in
@@ -344,7 +346,7 @@ manifest integrity, frozen exports and failed-export rollback.
 The database is separate from project/autosave files, under the application's
 platform-specific data directory at `workspace/workspace.sqlite`. A project
 export does **not** include these drafts. Source UUIDs and a setup snapshot are
-retained, not a live/locked measurement-chain association. Workspace schema 4
+retained, not a live/locked measurement-chain association. Workspace schema 5
 is the only format; a database with any other or no schema version is
 discarded and recreated atomically as an empty Workspace. SQLite uses foreign
 keys, WAL and FULL synchronous commits; this is neither a power-loss

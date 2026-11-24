@@ -15,6 +15,7 @@
 #include <memory>
 #include <optional>
 
+#include "report/reportlayout.h"
 #include "storage/timeseriesarchive.h"
 
 namespace audio { class EventAudioPlayer; }
@@ -37,6 +38,7 @@ class Workspace : public QObject
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
     Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged)
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged)
+    Q_PROPERTY(QVariantList reportLayouts READ reportLayouts NOTIFY reportLayoutsChanged)
     Q_PROPERTY(QVariantList metricCatalog READ metricCatalog CONSTANT)
     Q_PROPERTY(QVariantList measurements READ measurements NOTIFY measurementsChanged)
 
@@ -48,6 +50,10 @@ public:
     QString lastError() const;
     QVariantList jobs() const;
     QVariantList profiles() const;
+    // [{id, name, builtIn}]: the built-in "default" layout first, then the saved custom layouts.
+    QVariantList reportLayouts() const;
+    // reportLayout() of every layout, in the order of reportLayouts().
+    QVariantList reportLayoutDetails() const;
     QVariantList metricCatalog() const;
     QVariantList measurements() const;
 
@@ -65,6 +71,14 @@ public:
     Q_INVOKABLE bool saveProfile(const QString &name, const QVariantList &assessmentRules,
                                 const QString &rationale, const QString &profileId = {});
     Q_INVOKABLE bool deleteProfile(const QString &profileId);
+    // One report layout: {id, name, builtIn, sha256, layout} with the canonical layout JSON as a map; an
+    // empty map and lastError for an unknown id. An empty id selects the built-in layout.
+    Q_INVOKABLE QVariantMap reportLayout(const QString &layoutId);
+    // Creates a custom layout (no id) or updates one (its id); the layout is validated by report::ReportLayout.
+    // Returns the id, or an empty string after setting lastError. The built-in layout cannot be saved over.
+    Q_INVOKABLE QString saveReportLayout(const QVariantMap &layout);
+    // Deletes a custom layout; the built-in layout cannot be deleted. Local only: the remote host refuses it.
+    Q_INVOKABLE bool deleteReportLayout(const QString &layoutId);
     Q_INVOKABLE bool addPoint(const QString &jobId, const QString &name,
                               const QString &sourceId, const QVariantMap &chain);
     Q_INVOKABLE bool updatePoint(const QString &jobId, const QString &jobPointId, const QString &name,
@@ -121,9 +135,11 @@ public:
                                               const QString &expectedDigest);
     // Exports the prepared (`recorded` false) or recorded report without blocking the UI thread and
     // answers through reportExportFinished. Non-empty `clips` add verified event audio (recorded only).
+    // `layoutId` selects the report layout; empty means the built-in "default" layout.
     // Returns an empty request ID after setting lastError when the export cannot start.
     Q_INVOKABLE QString exportReportAsync(const QString &measurementId, const QUrl &directory,
-                                          const QString &language, bool recorded, const QVariantList &clips = {});
+                                          const QString &language, bool recorded, const QVariantList &clips = {},
+                                          const QString &layoutId = {});
     // Exports only the selected verified event clips of a recorded measurement (no report), through the
     // same pipeline and the same reportExportFinished reply. `clips` hold 1-4096 measurementPointId/clipId
     // entries.
@@ -134,8 +150,9 @@ public:
     Q_INVOKABLE QVariantMap exportableEventClips(const QString &measurementId);
     // Blocking variants of the same pipeline for the remote host; an empty map means failure.
     QVariantMap exportMeasurementReport(const QString &measurementId, const QUrl &directory,
-                                        const QString &language);
-    QVariantMap exportRecordedReport(const QString &measurementId, const QUrl &directory, const QString &language);
+                                        const QString &language, const QString &layoutId = {});
+    QVariantMap exportRecordedReport(const QString &measurementId, const QUrl &directory, const QString &language,
+                                     const QString &layoutId = {});
     using RecordingSourceResolver = std::function<bool(const QString &, const QJsonObject &,
                                                         QJsonObject &, QString &)>;
     void setRecordingSourceResolver(const RecordingSourceResolver &resolver);
@@ -240,6 +257,7 @@ signals:
     void jobsChanged();
     void measurementsChanged();
     void profilesChanged();
+    void reportLayoutsChanged();
     void eventAudioInspectionFinished(const QString &requestId, const QVariantMap &result);
     void clippingEventsFinished(const QString &requestId, const QVariantMap &result);
     void recordingImportsChanged();
@@ -273,10 +291,13 @@ private:
                                QJsonObject &snapshot, QVariantMap &measurement);
     QString startExport(const std::shared_ptr<ReportExportJob> &job);
     QVariantMap exportReportBlocking(const QString &measurementId, const QUrl &directory,
-                                     const QString &language, bool recorded);
+                                     const QString &language, bool recorded, const QString &layoutId);
     std::shared_ptr<ReportExportJob> prepareReportExport(ExportKind kind, const QString &measurementId,
                                                          const QUrl &directory, const QString &language,
-                                                         bool recorded, const QVariantList &clips);
+                                                         bool recorded, const QVariantList &clips,
+                                                         const QString &layoutId = {});
+    bool resolveReportLayout(const QString &layoutId, report::ReportLayout &layout);
+    bool loadSavedReportLayouts(QVector<report::ReportLayout> &layouts);
     bool prepareExportSource(ReportExportJob &job);
     bool appendExportableClips(const QString &measurementId, const QVariantMap &point, QVariantList &clips);
     bool journalExport(const ReportExportJob &job);
@@ -344,6 +365,7 @@ private:
     QVariantList m_jobs;
     QVariantList m_measurements;
     QVariantList m_savedProfiles;
+    QVector<report::ReportLayout> m_savedReportLayouts;
     RecordingSourceResolver m_recordingSourceResolver;
     RecordingSourceResolver m_calibrationSourceResolver;
     QHash<QString, QJsonObject> m_sourceAcousticRequests;

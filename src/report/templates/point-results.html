@@ -1,7 +1,9 @@
 <h3>{{tr "Results at this point"}}</h3>
+{{#if parts.inputGain}}
 {{#with results.gain}}
 {{> point-input-gain}}
 {{/with}}
+{{/if}}
 {{#if results.reason}}
 <p class="notice">{{results.reason}}</p>
 {{/if}}

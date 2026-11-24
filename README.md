@@ -86,8 +86,8 @@ monitoring against legal limits, event review and verifiable reports.
   windows per measurement
 - **Events**: opt-in clips around limit exceedances, operator notes, verified
   local playback on a confirmed headphone output and event-audio export
-- **Reports**: PDF (English, German and every added language catalog) with JSON
-  evidence and SHA-256 manifest
+- **Reports**: PDF in English, German, Dutch, French, Italian, Swedish, Spanish
+  and Portuguese, with JSON evidence, a selectable layout and a SHA-256 manifest
 
 </td>
 </tr>

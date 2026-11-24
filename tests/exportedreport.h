@@ -3,10 +3,13 @@
 
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QString>
 #include <QStringList>
+
+#include "report/reportlayout.h"
 
 #ifndef Q_OS_WIN
 #include <sys/stat.h>
@@ -23,6 +26,22 @@ inline QString fileWithSuffix(const QString &directory, const QString &suffix)
             return QDir(directory).filePath(name);
     }
     return {};
+}
+
+// The built-in report layout, as the export uses it by default.
+inline report::ReportLayout defaultLayout()
+{
+    report::ReportLayout layout;
+    QString error;
+    if (!report::ReportLayout::builtIn(layout, error))
+        qFatal("%s", qPrintable(error));
+    return layout;
+}
+
+inline QByteArray readAll(const QString &path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
 inline QString snapshotPath(const QString &directory) { return fileWithSuffix(directory, ".json"); }

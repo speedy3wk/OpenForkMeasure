@@ -116,6 +116,19 @@ Covered behavior:
   `templateSetDigest()` equals the SHA-256 of the template files in file-name
   order. The export manifest carries `rendering` with the template set, that
   digest, the report language and the catalog digest
+- Report layouts (`tst_measurementreport`): the built-in layout (sections in
+  report order, all parts, canonical JSON and its SHA-256), a canonical form that
+  does not depend on formatting, key order or omitted defaults, and the message of
+  every validation error (JSON, schema, id, name, sections, duplicates, unknown
+  and required sections, options, point parts, the required `results`); a custom
+  layout with reordered and disabled sections and reduced point parts, asserting
+  presence, absence and order in the HTML and a PDF that renders with fewer pages;
+  clipping as a part of the history; and an export that records `layoutId`,
+  `layoutSha256` and `layout` in the manifest and reproduces the HTML from the
+  snapshot and the manifest's layout. The golden files are rendered with the
+  built-in layout. `tst_workspace` saves, lists, reads, updates and deletes
+  custom layouts, protects the built-in one, enforces the limit of 64, rejects
+  invalid definitions and reports a damaged stored layout
 - Template engine (`tst_templateengine`, in-memory templates): escaping of
   values and line breaks, raw values, values containing `{{` that are never
   interpreted, scope and dotted-path lookup, `if`/`unless`/negation with every
@@ -135,9 +148,12 @@ Covered behavior:
   hashes, no PDF/snapshot, names, modes, journal entry, rejection of a
   concurrent export, a changed Measurement, journal rollback), the list of
   exportable clips with its 4096 limit, the report with all clips and both
-  entries of the export sheet; `tst_remote` checks that a remote host refuses
-  the event-audio export `tests/exportedreport.h` locates the
-  exported files; `tst_remote` checks that the downloaded folder and files keep
+  entries of the export sheet, whose Layout choice appears only for a report
+  with more than one layout; `tst_remote` checks that a remote host refuses
+  the event-audio export, that the workspace snapshot lists the report layouts
+  and that `saveReportLayout` and `deleteReportLayout` are denied, and that a
+  remote export renders the chosen layout (`tests/exportedreport.h` locates the
+  exported files); `tst_remote` checks that the downloaded folder and files keep
   the host's names and that unsafe names from a host are rejected
 
 QML is additionally checked by the `all_qmllint` target, which must report no

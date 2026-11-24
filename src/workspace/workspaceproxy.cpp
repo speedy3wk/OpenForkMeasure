@@ -85,6 +85,7 @@ void WorkspaceProxy::connectWorkspace()
     connect(m_workspace, &Workspace::jobsChanged, this, &WorkspaceProxy::jobsChanged);
     connect(m_workspace, &Workspace::measurementsChanged, this, &WorkspaceProxy::measurementsChanged);
     connect(m_workspace, &Workspace::profilesChanged, this, &WorkspaceProxy::profilesChanged);
+    connect(m_workspace, &Workspace::reportLayoutsChanged, this, &WorkspaceProxy::reportLayoutsChanged);
     connect(m_workspace, &Workspace::operatorAnnotationsChanged, this,
             &WorkspaceProxy::operatorAnnotationsChanged);
     connect(m_workspace, &Workspace::eventAudioInspectionFinished, this,
@@ -171,6 +172,7 @@ void WorkspaceProxy::emitAllChanged()
     emit jobsChanged();
     emit measurementsChanged();
     emit profilesChanged();
+    emit reportLayoutsChanged();
     emit metricCatalogChanged();
     emit measurementSourcesChanged();
     emit workerStateChanged();
@@ -264,6 +266,20 @@ QVariantList WorkspaceProxy::profiles() const
     if (m_remoteHost)
         return listFrom(m_remoteHost->workspaceSnapshot(), "profiles");
     return m_workspace ? m_workspace->profiles() : QVariantList();
+}
+
+QVariantList WorkspaceProxy::reportLayouts() const
+{
+    if (m_remoteHost) {
+        QVariantList layouts;
+        for (const auto &entry : listFrom(m_remoteHost->workspaceSnapshot(), "reportLayouts")) {
+            const auto layout = entry.toMap();
+            layouts.append(QVariantMap{{"id", layout.value("id")}, {"name", layout.value("name")},
+                                       {"builtIn", layout.value("builtIn")}});
+        }
+        return layouts;
+    }
+    return m_workspace ? m_workspace->reportLayouts() : QVariantList();
 }
 
 QStringList WorkspaceProxy::availableChartTypes(const QString &profileId) const

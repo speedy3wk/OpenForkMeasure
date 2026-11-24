@@ -21,8 +21,10 @@
 {{/each}}
     </tbody>
 </table>
+{{#if parts.clipping}}
 {{#if history.clipping}}
 {{> point-clipping}}
+{{/if}}
 {{/if}}
 {{else}}
 <p class="notice">{{tr "Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available."}}</p>

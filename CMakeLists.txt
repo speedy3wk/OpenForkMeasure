@@ -227,6 +227,7 @@ set(OPENFORKMEASURE_RESOURCES
     images.qrc
     shaders/shaders.qrc
     src/report/templates.qrc
+    src/report/layouts.qrc
     src/assessment/profiles/catalog.qrc
 )
 

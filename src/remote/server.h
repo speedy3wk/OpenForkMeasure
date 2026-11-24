@@ -148,6 +148,7 @@ private:
     void commandImportRecordedMeasurement(const QJsonObject &args, CommandOutcome &out);
     QByteArray prepareWorkspaceSnapshot();
     QByteArray workspaceSnapshotReply();
+    QJsonArray reportLayoutsJson() const;
     QSet<QString> syncObservedRecordings();
     QVariantMap recordingSnapshots(const QSet<QString> &knownMeasurements) const;
     QJsonObject generatorSnapshot(const QJsonArray &outputDevices) const;

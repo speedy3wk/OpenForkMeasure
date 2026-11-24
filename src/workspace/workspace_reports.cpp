@@ -1,5 +1,6 @@
 #include "workspace.h"
 #include "report/measurementreport.h"
+#include "report/reportlayout.h"
 #include "report/reportfiles.h"
 #include "report/reporttranslator.h"
 #include "storage/eventaudioarchive.h"
@@ -8,6 +9,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -28,6 +30,153 @@
 #include <optional>
 
 namespace workspace {
+
+namespace {
+
+constexpr int MaxSavedReportLayouts = 64;
+
+QString newReportLayoutId()
+{
+    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+}
+
+QVariantMap layoutDetails(const report::ReportLayout &layout)
+{
+    return {{"id", layout.id()}, {"name", layout.name()}, {"builtIn", layout.id() == report::ReportLayout::defaultId()},
+            {"sha256", QString::fromLatin1(layout.sha256())}, {"layout", layout.toJson().toVariantMap()}};
+}
+
+} // namespace
+
+QVariantList Workspace::reportLayoutDetails() const
+{
+    QVariantList layouts;
+    report::ReportLayout builtIn;
+    QString error;
+    if (report::ReportLayout::builtIn(builtIn, error))
+        layouts.append(layoutDetails(builtIn));
+    else
+        qWarning().noquote() << "Workspace:" << error;
+    for (const auto &layout : m_savedReportLayouts)
+        layouts.append(layoutDetails(layout));
+    return layouts;
+}
+
+QVariantList Workspace::reportLayouts() const
+{
+    QVariantList layouts;
+    for (const auto &entry : reportLayoutDetails()) {
+        const auto details = entry.toMap();
+        layouts.append(QVariantMap{{"id", details.value("id")}, {"name", details.value("name")},
+                                   {"builtIn", details.value("builtIn")}});
+    }
+    return layouts;
+}
+
+bool Workspace::loadSavedReportLayouts(QVector<report::ReportLayout> &layouts)
+{
+    QSqlQuery query(m_database);
+    if (!query.exec("SELECT id,definition FROM saved_report_layouts ORDER BY rowid"))
+        return fail(tr("Cannot read saved report layouts: %1").arg(query.lastError().text()));
+    while (query.next()) {
+        report::ReportLayout layout;
+        QString error;
+        if (!report::ReportLayout::parse(query.value(1).toString().toUtf8(), layout, error) ||
+            layout.id() != query.value(0).toString() || QUuid(layout.id()).isNull())
+            return fail(tr("A saved report layout is damaged: %1").arg(error));
+        layouts.append(layout);
+    }
+    if (query.lastError().isValid())
+        return fail(tr("Cannot finish reading saved report layouts: %1").arg(query.lastError().text()));
+    return true;
+}
+
+bool Workspace::resolveReportLayout(const QString &layoutId, report::ReportLayout &layout)
+{
+    if (layoutId.isEmpty() || layoutId == report::ReportLayout::defaultId()) {
+        QString error;
+        return report::ReportLayout::builtIn(layout, error) || fail(error);
+    }
+    for (const auto &saved : std::as_const(m_savedReportLayouts)) {
+        if (saved.id() == layoutId) {
+            layout = saved;
+            return true;
+        }
+    }
+    return fail(tr("Select an existing report layout."));
+}
+
+QVariantMap Workspace::reportLayout(const QString &layoutId)
+{
+    clearError();
+    report::ReportLayout layout;
+    if (!resolveReportLayout(layoutId, layout))
+        return {};
+    return layoutDetails(layout);
+}
+
+QString Workspace::saveReportLayout(const QVariantMap &definition)
+{
+    clearError();
+    if (!m_ready) {
+        fail(tr("The workspace is not ready."));
+        return {};
+    }
+    auto object = QJsonObject::fromVariantMap(definition);
+    const bool create = object.value("id").toString().isEmpty();
+    const auto id = create ? newReportLayoutId() : object.value("id").toString();
+    if (id == report::ReportLayout::defaultId()) {
+        fail(tr("The built-in report layout cannot be changed."));
+        return {};
+    }
+    if (QUuid(id).isNull()) {
+        fail(tr("Select an existing saved report layout."));
+        return {};
+    }
+    if (create && m_savedReportLayouts.size() >= MaxSavedReportLayouts) {
+        fail(tr("At most %1 report layouts can be saved.").arg(MaxSavedReportLayouts));
+        return {};
+    }
+    object["id"] = id;
+    report::ReportLayout layout;
+    QString problem;
+    if (!report::ReportLayout::fromJson(object, layout, problem)) {
+        fail(tr("Invalid report layout: %1").arg(problem));
+        return {};
+    }
+    if (!transact([&]() {
+        QSqlQuery query(m_database);
+        query.prepare(create ? "INSERT INTO saved_report_layouts(definition,id) VALUES(?,?)" :
+                               "UPDATE saved_report_layouts SET definition=? WHERE id=?");
+        query.addBindValue(QString::fromUtf8(layout.canonicalJson()));
+        query.addBindValue(id);
+        if (!query.exec() || query.numRowsAffected() != 1)
+            return fail(create ? tr("Cannot save the report layout: %1").arg(query.lastError().text()) :
+                                 tr("Select an existing saved report layout."));
+        return true;
+    }))
+        return {};
+    return reload() ? id : QString();
+}
+
+bool Workspace::deleteReportLayout(const QString &layoutId)
+{
+    clearError();
+    if (layoutId == report::ReportLayout::defaultId())
+        return fail(tr("The built-in report layout cannot be deleted."));
+    if (!m_ready || QUuid(layoutId).isNull())
+        return fail(tr("Only saved custom report layouts can be deleted in a ready workspace."));
+    if (!transact([&]() {
+        QSqlQuery query(m_database);
+        query.prepare("DELETE FROM saved_report_layouts WHERE id=?");
+        query.addBindValue(layoutId);
+        if (!query.exec() || query.numRowsAffected() != 1)
+            return fail(tr("Cannot delete the saved report layout: %1").arg(query.lastError().text()));
+        return true;
+    }))
+        return false;
+    return reload();
+}
 
 Workspace::TimelineRead Workspace::prepareRecordingTimeline(const QString &measurementId,
                                                             const QString &measurementPointId, double fromSeconds,
@@ -373,6 +522,7 @@ struct ReportExportJob
     QString measurementId;
     QString jobId;
     QString language;
+    report::ReportLayout layout;
     QString targetPath;
     QString baseName;
     QString createdUtc;
@@ -490,14 +640,15 @@ QString writeReportFile(const QString &path, const QString &name, const QByteArr
     return {};
 }
 
-QString writeReportPdf(const QString &path, const QJsonObject &snapshot, const QByteArray &snapshotDigest, int &pages)
+QString writeReportPdf(const QString &path, const QJsonObject &snapshot, const QByteArray &snapshotDigest,
+                       const report::ReportLayout &layout, int &pages)
 {
     QSaveFile pdf(path);
     pdf.setDirectWriteFallback(false);
     QString error;
     if (!pdf.open(QIODevice::WriteOnly))
         return Workspace::tr("Cannot create the PDF: %1").arg(pdf.errorString());
-    if (!report::writeMeasurementReportPdf(pdf, snapshot, snapshotDigest, pages, error))
+    if (!report::writeMeasurementReportPdf(pdf, snapshot, snapshotDigest, layout, pages, error))
         return Workspace::tr("Cannot render the PDF: %1").arg(error);
     if (!pdf.commit())
         return Workspace::tr("Cannot commit the PDF: %1").arg(pdf.errorString());
@@ -566,7 +717,7 @@ QString writeReportBundle(ReportExportJob &job)
     job.snapshotDigest = QCryptographicHash::hash(snapshotBytes, QCryptographicHash::Sha256).toHex();
     auto error = writeReportFile(job.staging->filePath(job.snapshotName()), job.snapshotName(), snapshotBytes);
     if (error.isEmpty())
-        error = writeReportPdf(job.staging->filePath(job.pdfName()), job.snapshot, job.snapshotDigest, job.pages);
+        error = writeReportPdf(job.staging->filePath(job.pdfName()), job.snapshot, job.snapshotDigest, job.layout, job.pages);
     QJsonArray hashed;
     if (error.isEmpty())
         error = hashStagedReportFiles(*job.staging, {job.snapshotName(), job.pdfName()}, hashed);
@@ -587,7 +738,10 @@ QJsonObject exportManifest(const ReportExportJob &job)
                 {"rendering", QJsonObject{{"templateSet", report::templateSetId()},
                                           {"templateSha256", QString::fromLatin1(report::templateSetDigest())},
                                           {"catalogSha256", QString::fromLatin1(report::catalogDigest(job.language))},
-                                          {"language", job.language}}},
+                                          {"language", job.language},
+                                          {"layoutId", job.layout.id()},
+                                          {"layoutSha256", QString::fromLatin1(job.layout.sha256())},
+                                          {"layout", job.layout.toJson()}}},
                 {"pdfPages", job.pages}, {"files", job.files}, {"signed", false}};
     return {{"schema", 1}, {"kind", "measurement-event-audio-bundle"}, {"measurementId", job.measurementId},
             {"createdUtc", job.createdUtc}, {"eventClips", job.audioClips}, {"files", job.files}, {"signed", false}};
@@ -680,7 +834,8 @@ bool Workspace::prepareExportSource(ReportExportJob &job)
 
 std::shared_ptr<ReportExportJob> Workspace::prepareReportExport(ExportKind kind, const QString &measurementId,
                                                                 const QUrl &directory, const QString &language,
-                                                                bool recorded, const QVariantList &clips)
+                                                                bool recorded, const QVariantList &clips,
+                                                                const QString &layoutId)
 {
     clearError();
     if (!m_ready || m_reportExports) {
@@ -697,6 +852,8 @@ std::shared_ptr<ReportExportJob> Workspace::prepareReportExport(ExportKind kind,
         return {};
     }
     auto job = std::make_shared<ReportExportJob>();
+    if (kind == ExportKind::Report && !resolveReportLayout(layoutId, job->layout))
+        return {};
     job->kind = kind;
     job->measurementId = measurementId;
     job->language = language;
@@ -804,9 +961,10 @@ QString Workspace::startExport(const std::shared_ptr<ReportExportJob> &job)
 }
 
 QString Workspace::exportReportAsync(const QString &measurementId, const QUrl &directory, const QString &language,
-                                     bool recorded, const QVariantList &clips)
+                                     bool recorded, const QVariantList &clips, const QString &layoutId)
 {
-    return startExport(prepareReportExport(ExportKind::Report, measurementId, directory, language, recorded, clips));
+    return startExport(prepareReportExport(ExportKind::Report, measurementId, directory, language, recorded, clips,
+                                           layoutId));
 }
 
 QString Workspace::exportEventAudioAsync(const QString &measurementId, const QUrl &directory,
@@ -859,9 +1017,10 @@ QVariantMap Workspace::exportableEventClips(const QString &measurementId)
 }
 
 QVariantMap Workspace::exportReportBlocking(const QString &measurementId, const QUrl &directory,
-                                            const QString &language, bool recorded)
+                                            const QString &language, bool recorded, const QString &layoutId)
 {
-    const auto job = prepareReportExport(ExportKind::Report, measurementId, directory, language, recorded, {});
+    const auto job = prepareReportExport(ExportKind::Report, measurementId, directory, language, recorded, {},
+                                         layoutId);
     if (!job)
         return {};
     const auto result = publishReport(*job, stageReport(*job));
@@ -869,14 +1028,15 @@ QVariantMap Workspace::exportReportBlocking(const QString &measurementId, const 
 }
 
 QVariantMap Workspace::exportMeasurementReport(const QString &measurementId, const QUrl &directory,
-                                               const QString &language)
+                                               const QString &language, const QString &layoutId)
 {
-    return exportReportBlocking(measurementId, directory, language, false);
+    return exportReportBlocking(measurementId, directory, language, false, layoutId);
 }
 
-QVariantMap Workspace::exportRecordedReport(const QString &measurementId, const QUrl &directory, const QString &language)
+QVariantMap Workspace::exportRecordedReport(const QString &measurementId, const QUrl &directory,
+                                            const QString &language, const QString &layoutId)
 {
-    return exportReportBlocking(measurementId, directory, language, true);
+    return exportReportBlocking(measurementId, directory, language, true, layoutId);
 }
 
 } // namespace workspace

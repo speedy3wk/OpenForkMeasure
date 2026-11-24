@@ -25,6 +25,7 @@
 #include <limits>
 
 #include "math/locationcorrection.h"
+#include "reportlayout.h"
 #include "reporttranslator.h"
 #include "templateengine.h"
 
@@ -37,13 +38,12 @@ using Models = QVariantList;
 constexpr auto PageTemplate = "report";
 constexpr auto TemplateSet = "default";
 constexpr auto TemplateDirectory = ":/measurement/report/";
-// The sections of the report in page order. Each is rendered from the partial "section-<id>" with the
-// whole view model and reaches the page as {id, html}.
-constexpr const char *const SectionIds[] = {"metadata", "summary", "points", "profile", "integrity"};
 
-QString sectionTemplate(const char *id)
+// Each section is rendered from the partial "section-<id>" with the whole view model and reaches the page
+// as {id, html}.
+QString sectionTemplate(const QString &id)
 {
-    return QString("section-") + id;
+    return "section-" + id;
 }
 
 bool finiteLevel(const QJsonValue &value)
@@ -731,8 +731,18 @@ Model integrityModel(const ReportContext &ctx, const QByteArray &snapshotDigest)
             {"version", software.value("version").toString()}};
 }
 
+// The parts of a point the layout shows, read by point.html and its partials.
+Model partsModel(const ReportLayout &layout)
+{
+    Model parts;
+    for (const auto &part : ReportLayout::pointParts())
+        parts.insert(part, layout.pointPartEnabled(part));
+    return parts;
+}
+
 // Everything the templates show: final strings and flags, no HTML.
-Model reportModel(const ReportContext &ctx, const QByteArray &snapshotDigest, QString &error)
+Model reportModel(const ReportContext &ctx, const QByteArray &snapshotDigest, const ReportLayout &layout,
+                  QString &error)
 {
     Model overview{{"name", QString()}, {"chart", QString()}, {"clipped", false},
                    {"correctionA", QString()}, {"correctionC", QString()}};
@@ -743,13 +753,18 @@ Model reportModel(const ReportContext &ctx, const QByteArray &snapshotDigest, QS
             {"cancelled", ctx.measurement.value("state") == "cancelled"},
             {"status", statusModel(ctx.recorded ? ctx.assessment.value("status").toString() : QString())},
             {"metadata", metadataModel(ctx)}, {"overview", overview}, {"points", points},
-            {"profile", profileModel(ctx)}, {"integrity", integrityModel(ctx, snapshotDigest)}};
+            {"profile", profileModel(ctx)}, {"integrity", integrityModel(ctx, snapshotDigest)},
+            {"parts", partsModel(layout)}};
 }
 
-Models renderSections(TemplateEngine &engine, const Model &model, QString &error)
+// The enabled sections in layout order.
+Models renderSections(TemplateEngine &engine, const Model &model, const ReportLayout &layout, QString &error)
 {
     Models sections;
-    for (const char *id : SectionIds) {
+    for (const auto &section : layout.sections()) {
+        if (!section.enabled)
+            continue;
+        const auto &id = section.id;
         QString html;
         if (!engine.render(sectionTemplate(id), model, html, error))
             return {};
@@ -777,21 +792,25 @@ QStringList assessmentReasons()
     return reasons;
 }
 
-bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapshotDigest,
+bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapshotDigest, const ReportLayout &layout,
                            QString &html, QString &error, QStringList *missingTranslations)
 {
     html.clear();
     error.clear();
+    if (!layout.isValid()) {
+        error = QStringLiteral("The report layout is not valid.");
+        return false;
+    }
     const auto language = snapshot.value("language").toString();
     if (!isAvailableLanguage(language)) {
         error = QString("Unsupported report language: %1").arg(language);
         return false;
     }
     const ReportContext ctx(snapshot);
-    auto model = reportModel(ctx, snapshotDigest, error);
+    auto model = reportModel(ctx, snapshotDigest, layout, error);
     if (error.isEmpty()) {
         TemplateEngine engine(loadReportTemplate, ctx.translator);
-        model.insert("sections", renderSections(engine, model, error));
+        model.insert("sections", renderSections(engine, model, layout, error));
         if (error.isEmpty() && !engine.render(PageTemplate, model, html, error))
             html.clear();
     }
@@ -831,7 +850,7 @@ QStringList templateNames()
 QStringList sectionTemplates()
 {
     QStringList names{PageTemplate};
-    for (const char *id : SectionIds)
+    for (const auto &id : ReportLayout::sectionIds())
         names.append(sectionTemplate(id));
     return names;
 }
@@ -851,11 +870,12 @@ QByteArray templateSetDigest()
 }
 
 bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, const QByteArray &snapshotDigest,
-                         int &pageCount, QString &error, QStringList *missingTranslations)
+                               const ReportLayout &layout, int &pageCount, QString &error,
+                               QStringList *missingTranslations)
 {
     pageCount = 0;
     QString html;
-    if (!measurementReportHtml(snapshot, snapshotDigest, html, error, missingTranslations))
+    if (!measurementReportHtml(snapshot, snapshotDigest, layout, html, error, missingTranslations))
         return false;
     const Translator translator(snapshot.value("language").toString());
     const QString title = translator.translate("report", "Measurement report");

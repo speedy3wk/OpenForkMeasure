@@ -23,6 +23,15 @@
 
 namespace {
 
+QVariantMap reportLayoutDefinition(const QString &name, bool metadata = true)
+{
+    return {{"schema", 1}, {"name", name},
+            {"sections", QVariantList{QVariantMap{{"id", "metadata"}, {"enabled", metadata}},
+                                      QVariantMap{{"id", "integrity"}}, QVariantMap{{"id", "summary"}},
+                                      QVariantMap{{"id", "points"}, {"enabled", false}}}},
+            {"options", QVariantMap{{"points", QVariantMap{{"history", false}}}}}};
+}
+
 QVariantMap chain()
 {
     return {{"microphone", "Microphone / serial 123"},
@@ -822,6 +831,99 @@ private slots:
         QVERIFY(reopened.deleteProfile(savedId));
         QCOMPARE(reopened.measurements().first().toMap().value("profile").toMap(), original);
         QVERIFY(!reopened.createJob("Missing template", savedId));
+    }
+
+    void reportLayoutsAreSavedListedAndProtected()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        QString customId;
+        {
+            workspace::Workspace workspace(path);
+            QVERIFY(workspace.initialize());
+            auto layouts = workspace.reportLayouts();
+            QCOMPARE(layouts.size(), 1);
+            QCOMPARE(layouts.first().toMap(),
+                     QVariantMap({{"id", "default"}, {"name", "Default"}, {"builtIn", true}}));
+            const auto builtIn = workspace.reportLayout("default");
+            QCOMPARE(workspace.reportLayout({}), builtIn);
+            QVERIFY(builtIn.value("builtIn").toBool());
+            QCOMPARE(builtIn.value("layout").toMap().value("sections").toList().size(), 5);
+
+            customId = workspace.saveReportLayout(reportLayoutDefinition("  Short  "));
+            QVERIFY2(!QUuid(customId).isNull(), qPrintable(workspace.lastError()));
+            layouts = workspace.reportLayouts();
+            QCOMPARE(layouts.size(), 2);
+            QCOMPARE(layouts.first().toMap().value("id").toString(), QString("default"));
+            QCOMPARE(layouts.last().toMap(), QVariantMap({{"id", customId}, {"name", "Short"}, {"builtIn", false}}));
+            const auto custom = workspace.reportLayout(customId);
+            QVERIFY(!custom.value("builtIn").toBool());
+            QCOMPARE(custom.value("layout").toMap().value("id").toString(), customId);
+            QCOMPARE(custom.value("layout").toMap().value("sections").toList().first().toMap().value("id").toString(),
+                     QString("metadata"));
+            QVERIFY(!custom.value("layout").toMap().value("options").toMap().value("points").toMap()
+                         .value("history").toBool());
+            QCOMPARE(custom.value("sha256").toString().size(), 64);
+            QCOMPARE(workspace.reportLayoutDetails().last().toMap(), custom);
+
+            // An update keeps the id and replaces the definition.
+            auto changed = reportLayoutDefinition("Renamed");
+            changed["id"] = customId;
+            QCOMPARE(workspace.saveReportLayout(changed), customId);
+            QCOMPARE(workspace.reportLayouts().size(), 2);
+            QCOMPARE(workspace.reportLayout(customId).value("name").toString(), QString("Renamed"));
+
+            // Invalid definitions are rejected by the layout validation and change nothing.
+            QVERIFY(workspace.saveReportLayout(reportLayoutDefinition("Broken", false)).isEmpty());
+            QVERIFY2(workspace.lastError().contains("cannot be disabled"), qPrintable(workspace.lastError()));
+            QVERIFY(workspace.saveReportLayout({{"schema", 1}, {"name", "No sections"}}).isEmpty());
+            QCOMPARE(workspace.reportLayouts().size(), 2);
+
+            // The built-in layout can be neither overwritten nor deleted; unknown layouts are refused.
+            auto overwrite = reportLayoutDefinition("Mine");
+            overwrite["id"] = "default";
+            QVERIFY(workspace.saveReportLayout(overwrite).isEmpty());
+            QVERIFY(workspace.lastError().contains("built-in"));
+            overwrite["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            QVERIFY(workspace.saveReportLayout(overwrite).isEmpty());
+            QVERIFY(!workspace.deleteReportLayout("default"));
+            QVERIFY(workspace.lastError().contains("built-in"));
+            QVERIFY(!workspace.deleteReportLayout(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+            QVERIFY(workspace.reportLayout("missing").isEmpty());
+            QVERIFY(!workspace.lastError().isEmpty());
+            QCOMPARE(workspace.reportLayouts().size(), 2);
+        }
+        workspace::Workspace reopened(path);
+        QVERIFY(reopened.initialize());
+        QCOMPARE(reopened.reportLayouts().size(), 2);
+        QCOMPARE(reopened.reportLayout(customId).value("name").toString(), QString("Renamed"));
+        QVERIFY2(reopened.deleteReportLayout(customId), qPrintable(reopened.lastError()));
+        QCOMPARE(reopened.reportLayouts().size(), 1);
+        QVERIFY(reopened.reportLayout(customId).isEmpty());
+        QVERIFY(!reopened.deleteReportLayout(customId));
+    }
+
+    void savedReportLayoutsAreLimitedAndValidatedWhenLoaded()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        workspace::Workspace workspace(path);
+        QVERIFY(workspace.initialize());
+        for (int i = 0; i < 64; ++i)
+            QVERIFY2(!workspace.saveReportLayout(reportLayoutDefinition(QString("Layout %1").arg(i))).isEmpty(),
+                     qPrintable(workspace.lastError()));
+        QVERIFY(workspace.saveReportLayout(reportLayoutDefinition("One too many")).isEmpty());
+        QCOMPARE(workspace.reportLayouts().size(), 65);
+        const auto id = workspace.reportLayouts().last().toMap().value("id").toString();
+        withDatabase(path, [&](QSqlDatabase &database) {
+            QSqlQuery query(database);
+            query.prepare("UPDATE saved_report_layouts SET definition='{}' WHERE id=?");
+            query.addBindValue(id);
+            QVERIFY(query.exec());
+        });
+        QVERIFY(!workspace.reload());
+        QVERIFY(workspace.lastError().contains("report layout is damaged"));
+        QVERIFY(!workspace.ready());
     }
 
     void deletingJobsIsAtomic_data()
@@ -1978,7 +2080,7 @@ private slots:
         withDatabase(path, [](QSqlDatabase &database) {
             QSqlQuery query(database);
             QVERIFY(query.exec("CREATE TABLE jobs (id TEXT, name TEXT, profile TEXT, created_utc TEXT, state TEXT)"));
-            QVERIFY(query.exec("PRAGMA user_version=4"));
+            QVERIFY(query.exec("PRAGMA user_version=5"));
         });
         workspace::Workspace workspace(path);
         QVERIFY(!workspace.initialize());
@@ -2182,7 +2284,7 @@ private slots:
             QSqlQuery query(database);
             QVERIFY(query.exec("PRAGMA user_version"));
             QVERIFY(query.next());
-            QCOMPARE(query.value(0).toInt(), 4);
+            QCOMPARE(query.value(0).toInt(), 5);
             QVERIFY(query.exec("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('stale','stale_guard')"));
             QVERIFY(query.next());
             QCOMPARE(query.value(0).toInt(), 0);

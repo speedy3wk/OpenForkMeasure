@@ -676,6 +676,17 @@ profile is shown as stored. The export sheet lists
 English and every shipped language by its native name; a remote host is asked
 for a language of this application and rejects one it lacks.
 
+A report layout chooses which sections the report contains, in which order, and
+which parts of each point it shows (measurement chain, calibrator checks, results,
+input volume, recording quality, level history, overloads, clock-aligned
+windows). The metadata, overview and export sections and the point results are
+always part of a report. The built-in layout **Default** is the standard report.
+Further layouts are saved in the Workspace database next to the saved profiles,
+independent of Measurements and Jobs, and are changed or deleted on the
+measurement computer only. The export sheet shows a **Layout** choice for a
+report when more than one layout exists; a remote host renders the layout chosen
+from its own list. The layout used is recorded in `manifest.json`.
+
 Charts and tables are derived from the existing finalized energy archives:
 energy-weighted Leq and maximum interpolated C peak, grouped into at least
 10-second overview bins (at most about 720 bins per point). Whole archived
@@ -701,7 +712,8 @@ payloads remain in the snapshot JSON (`<base>.json`, see the export folder layou
 PDF was rendered: `rendering.templateSet` (the built-in HTML template set),
 `rendering.templateSha256` (SHA-256 of its template files), `rendering.language` and
 `rendering.catalogSha256` (SHA-256 of the compiled report and profile catalogs of that
-language; empty for English).
+language; empty for English), `rendering.layoutId`, `rendering.layoutSha256` and
+the layout itself (`rendering.layout`).
 The standard
 bundle excludes original audio and archives. The optional local
 **Include all event audio** switch adds every exportable, reverified clip of the
@@ -983,7 +995,7 @@ Failed verification remains visible with a retry action. Post-checks and
 the measurement report (*Messbericht*) follow. Each export creates a new
 readable folder (see the export folder layout). One export sheet serves both
 entries: **Export Report…** (Summary, also before recording) asks for the report
-language and destination and, for a verified local recording with event clips, offers
+language, layout (when several exist) and destination and, for a verified local recording with event clips, offers
 **Include all event audio** with the clip count (at most 4096 clips; more
 clips need a selection in Events); **Export Event Audio…** (Events) asks only for
 the destination. General limitations live under
@@ -1023,7 +1035,7 @@ never overwritten. An event-audio export appends `_events` to the name.
 <job>_<measurement>_20261124-1155Z/
     <job>_<measurement>_20261124-1155Z.pdf     the report
     <job>_<measurement>_20261124-1155Z.json    the frozen snapshot
-    manifest.json                              names, sizes and SHA-256 of all files, rendering template set and language
+    manifest.json                              names, sizes and SHA-256 of all files, rendering template set, language and layout
     event-audio/<point ID>/event-<clip ID>.wav and .ofmea   (only with event audio)
 ```
 

@@ -10,13 +10,17 @@ class QIODevice;
 
 namespace report {
 
+class ReportLayout;
+
 // Both outputs consume the same immutable JSON snapshot, never live UI state. The snapshot's
-// language must be one of availableLanguages(). `missingTranslations`, when given, receives the
-// source texts the language's catalog does not translate.
-bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapshotDigest,
+// language must be one of availableLanguages(). The layout selects and orders the sections and the
+// parts of a point. `missingTranslations`, when given, receives the source texts the language's catalog
+// does not translate.
+bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapshotDigest, const ReportLayout &layout,
                            QString &html, QString &error, QStringList *missingTranslations = nullptr);
 bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, const QByteArray &snapshotDigest,
-                         int &pageCount, QString &error, QStringList *missingTranslations = nullptr);
+                               const ReportLayout &layout, int &pageCount, QString &error,
+                               QStringList *missingTranslations = nullptr);
 
 // Reads the template `name` of the built-in template set (the engine's Loader).
 bool loadReportTemplate(const QString &name, QString &source, QString &error);
@@ -24,7 +28,7 @@ bool loadReportTemplate(const QString &name, QString &source, QString &error);
 QString templateSetId();
 // The names of all template files, sorted by file name.
 QStringList templateNames();
-// The page template followed by the partial of each section in page order; every other template is
+// The page template followed by the partial of each section in default order; every other template is
 // reached from these through partial includes.
 QStringList sectionTemplates();
 // SHA-256 (hex) over the template files concatenated in file-name order; empty when one cannot be read.

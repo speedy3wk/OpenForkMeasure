@@ -77,7 +77,8 @@ public:
     Q_INVOKABLE QString recordingTimeline(const QString &measurementId, const QString &measurementPointId,
                                           double fromSeconds, double toSeconds);
     Q_INVOKABLE QString exportReport(const QString &measurementId, const QUrl &directory,
-                                     const QString &language, bool recorded);
+                                     const QString &language, bool recorded,
+                                     const QString &layoutId = QStringLiteral("default"));
     QString connectionState() const { return m_connectionState; }
     QString lastError() const { return m_lastError; }
     QString discoveredHosts() const { return m_discoveredHosts; }

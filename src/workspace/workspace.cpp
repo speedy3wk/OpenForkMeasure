@@ -17,7 +17,7 @@
 namespace workspace {
 namespace {
 
-constexpr int WorkspaceSchemaVersion = 4;
+constexpr int WorkspaceSchemaVersion = 5;
 
 QString newId()
 {
@@ -200,6 +200,7 @@ bool Workspace::initialize()
                 "CREATE INDEX measurement_points_measurement ON measurement_points(measurement_id)",
                 "CREATE INDEX field_checks_point ON field_checks(measurement_point_id)",
                 "CREATE TABLE saved_profiles (id TEXT PRIMARY KEY, definition TEXT NOT NULL)",
+                "CREATE TABLE saved_report_layouts (id TEXT PRIMARY KEY, definition TEXT NOT NULL)",
                 QStringLiteral("PRAGMA user_version=%1").arg(WorkspaceSchemaVersion)
             };
             for (const auto &statement : statements) {
@@ -285,10 +286,14 @@ bool Workspace::reload()
     }
     if (profilesQuery.lastError().isValid())
         return fail(tr("Cannot finish reading saved profiles: %1").arg(profilesQuery.lastError().text()));
+    QVector<report::ReportLayout> savedReportLayouts;
+    if (!loadSavedReportLayouts(savedReportLayouts))
+        return false;
     m_jobs = loaded;
     describeCalibrationStates(measurements);
     m_measurements = measurements;
     m_savedProfiles = savedProfiles;
+    m_savedReportLayouts = savedReportLayouts;
     if (!m_ready) {
         m_ready = true;
         emit readyChanged();
@@ -296,6 +301,7 @@ bool Workspace::reload()
     emit jobsChanged();
     emit measurementsChanged();
     emit profilesChanged();
+    emit reportLayoutsChanged();
     return true;
 }
 

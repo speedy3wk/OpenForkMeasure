@@ -116,7 +116,8 @@ QVariantList WorkspaceProxy::reportLanguages() const
 }
 
 QString WorkspaceProxy::exportReport(const QString &measurementId, const QUrl &directory,
-                                     const QString &language, bool recorded, const QVariantList &clips)
+                                     const QString &language, bool recorded, const QVariantList &clips,
+                                     const QString &layoutId)
 {
     QString backendRequestId;
     QString error;
@@ -124,11 +125,11 @@ QString WorkspaceProxy::exportReport(const QString &measurementId, const QUrl &d
         // The measurement host exports no event audio; the clips never leave this computer.
         if (!clips.isEmpty())
             error = tr("Event-audio export is available only on the measurement host.");
-        else if ((backendRequestId = m_remoteHost->exportReport(measurementId, directory, language, recorded)).isEmpty())
+        else if ((backendRequestId = m_remoteHost->exportReport(measurementId, directory, language, recorded, layoutId)).isEmpty())
             error = tr("The remote report request could not be started.");
     } else if (!m_workspace) {
         error = tr("The measurement workspace is unavailable.");
-    } else if ((backendRequestId = m_workspace->exportReportAsync(measurementId, directory, language, recorded, clips))
+    } else if ((backendRequestId = m_workspace->exportReportAsync(measurementId, directory, language, recorded, clips, layoutId))
                    .isEmpty()) {
         error = m_workspace->lastError().isEmpty() ? tr("The report could not be exported.") : m_workspace->lastError();
     }

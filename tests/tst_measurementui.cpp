@@ -109,6 +109,13 @@ void provideTestAppearance(bool darkMode)
 
 namespace {
 
+QVariantMap shortReportLayout()
+{
+    return {{"schema", 1}, {"name", "Short"},
+            {"sections", QVariantList{QVariantMap{{"id", "metadata"}}, QVariantMap{{"id", "summary"}},
+                                      QVariantMap{{"id", "integrity"}}}}};
+}
+
 QObject *findVisual(QQuickItem *item, const QString &name, bool visibleOnly = false)
 {
     if (item->objectName() == name && (!visibleOnly || item->isVisible()))
@@ -1045,6 +1052,12 @@ private slots:
             QCOMPARE(reportDialog->property("title").toString(), QString("Export Event Audio"));
             QVERIFY(!reportDialog->findChild<QObject *>("measurementReportLanguage")->property("visible").toBool());
             QVERIFY(!reportDialog->findChild<QObject *>("includeAllEventAudio")->property("visible").toBool());
+            // The layout choice belongs to reports: events mode never shows it, even with several layouts.
+            QVERIFY(!reportDialog->findChild<QObject *>("measurementReportLayout")->property("visible").toBool());
+            const auto shortLayoutId = workspace.saveReportLayout(shortReportLayout());
+            QVERIFY2(!shortLayoutId.isEmpty(), qPrintable(workspace.lastError()));
+            QCOMPARE(workspace.reportLayouts().size(), 2);
+            QVERIFY(!reportDialog->findChild<QObject *>("measurementReportLayout")->property("visible").toBool());
             auto *exportButton = reportDialog->findChild<QObject *>("exportStart");
             QVERIFY(exportButton);
             QCOMPARE(exportButton->property("text").toString(), QString("Export Event Audio"));
@@ -1091,6 +1104,10 @@ private slots:
             QVERIFY(includeAll->property("visible").toBool());
             QVERIFY(!includeAll->property("checked").toBool());
             QVERIFY(summaryDialog->findChild<QObject *>("measurementReportLanguage")->property("visible").toBool());
+            auto *layoutChoice = summaryDialog->findChild<QObject *>("measurementReportLayout");
+            QVERIFY(layoutChoice && layoutChoice->property("visible").toBool());
+            QCOMPARE(layoutChoice->property("count").toInt(), 2);
+            QCOMPARE(summaryDialog->property("reportLayoutId").toString(), QString("default"));
             QCOMPARE(summaryExport->property("text").toString(), QString("Export Report"));
             QVERIFY(includeAll->setProperty("checked", true));
             QVERIFY(summaryDialog->setProperty("destination", QUrl::fromLocalFile(directory.path())));
@@ -4418,6 +4435,14 @@ private slots:
         QVERIFY(find("exportSheet")->setProperty("destination", QUrl::fromLocalFile(directory.path())));
         QVERIFY(find("measurementReportLanguage")->setProperty("currentIndex", 1));
         QVERIFY(!find("includeAllEventAudio")->property("visible").toBool());
+        // A single (built-in) layout offers no choice; a second one shows the selector.
+        QVERIFY(!find("measurementReportLayout")->property("visible").toBool());
+        QVERIFY(!find("exportSheet")->property("layoutChoiceAvailable").toBool());
+        const auto shortLayoutId = workspace.saveReportLayout(shortReportLayout());
+        QVERIFY2(!shortLayoutId.isEmpty(), qPrintable(workspace.lastError()));
+        QTRY_VERIFY(find("measurementReportLayout")->property("visible").toBool());
+        QVERIFY(find("measurementReportLayout")->setProperty("currentIndex", 1));
+        QCOMPARE(find("exportSheet")->property("reportLayoutId").toString(), shortLayoutId);
         QVERIFY(!find("confirmExport"));
         QTRY_VERIFY(find("exportStart")->property("enabled").toBool());
         QTRY_COMPARE(find("exportSheet")->property("opacity").toDouble(), 1.0);
@@ -4439,6 +4464,10 @@ private slots:
         const auto exportResult = find("exportSheet")->property("exportResult").toMap();
         QVERIFY(!exportResult.value("reportId").toString().isEmpty());
         QVERIFY(QFileInfo::exists(exportResult.value("pdf").toUrl().toLocalFile()));
+        QFile layoutManifest(QDir(exportResult.value("directory").toUrl().toLocalFile()).filePath("manifest.json"));
+        QVERIFY(layoutManifest.open(QIODevice::ReadOnly));
+        QCOMPARE(QJsonDocument::fromJson(layoutManifest.readAll()).object().value("rendering").toObject()
+                     .value("layoutId").toString(), shortLayoutId);
         QVERIFY(!find("exportStart")->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(find("exportSheet"), "close"));
         QTRY_VERIFY(!find("exportSheet")->property("visible").toBool());
@@ -4772,7 +4801,8 @@ private slots:
         QVERIFY(missingPostSnapshot.open(QIODevice::ReadOnly));
         QString germanHtml, germanError;
         QVERIFY(report::measurementReportHtml(
-            QJsonDocument::fromJson(missingPostSnapshot.readAll()).object(), {}, germanHtml, germanError));
+            QJsonDocument::fromJson(missingPostSnapshot.readAll()).object(), {},
+            exportedreport::defaultLayout(), germanHtml, germanError));
         QVERIFY(germanHtml.contains("Messbericht"));
         QVERIFY(germanHtml.contains("Nachprüfung: fehlt"));
         QVERIFY(germanHtml.contains("Halb-Stunden-Raster LAeq(A)"));
@@ -4837,7 +4867,7 @@ private slots:
         QVERIFY(reportTimeline.value("available").toBool());
         QVERIFY(!reportTimeline.value("rows").toArray().isEmpty());
         QString html, renderError;
-        QVERIFY(report::measurementReportHtml(recordedSnapshot, {}, html, renderError));
+        QVERIFY(report::measurementReportHtml(recordedSnapshot, {}, exportedreport::defaultLayout(), html, renderError));
         QVERIFY(html.contains("Measurement report"));
         QVERIFY(html.contains("Post-check"));
         QVERIFY(html.contains("Leq dB(Z)"));
@@ -4868,7 +4898,7 @@ private slots:
             const auto offline = QJsonDocument::fromJson(offlineSnapshot.readAll()).object();
             QVERIFY(!offline.value("reportTimelines").toArray().first().toObject().value("available").toBool());
             QString offlineHtml, offlineError;
-            QVERIFY(report::measurementReportHtml(offline, {}, offlineHtml, offlineError));
+            QVERIFY(report::measurementReportHtml(offline, {}, exportedreport::defaultLayout(), offlineHtml, offlineError));
             QVERIFY(offlineHtml.contains("Detailed time history unavailable"));
             QCOMPARE(offline.value("measurement").toObject().value("profileAssessment"),
                      recordedSnapshot.value("measurement").toObject().value("profileAssessment"));

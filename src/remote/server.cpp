@@ -521,8 +521,9 @@ QString Server::reportBeginProblem(const QJsonObject &message)
         return tr("Too many active report transfers.");
     const auto measurementId = message.value("measurementId").toString();
     const auto language = message.value("language").toString();
+    const auto layoutId = message.value("layoutId");
     if (QUuid(measurementId).isNull() || !message.value("recorded").isBool() ||
-        !report::isAvailableLanguage(language))
+        !report::isAvailableLanguage(language) || (message.contains("layoutId") && !layoutId.isString()))
         return tr("Invalid report request.");
     return {};
 }
@@ -539,9 +540,10 @@ QVariantMap Server::exportReport(const QJsonObject &message, QString &error)
         return {};
     }
     const auto target = QUrl::fromLocalFile(QFileInfo(root).absoluteFilePath());
+    const auto layoutId = message.value("layoutId").toString();
     const auto exported = message.value("recorded").toBool()
-        ? m_workspace->exportRecordedReport(measurementId, target, language)
-        : m_workspace->exportMeasurementReport(measurementId, target, language);
+        ? m_workspace->exportRecordedReport(measurementId, target, language, layoutId)
+        : m_workspace->exportMeasurementReport(measurementId, target, language, layoutId);
     if (exported.isEmpty())
         error = m_workspace->lastError();
     return exported;
@@ -1854,6 +1856,9 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
     if (operation == "deleteJob" || operation == "deleteMeasurement")
         return commandReply(id, operation, "denied",
                             tr("Measurements and jobs must be deleted locally on the measurement host."));
+    if (operation == "saveReportLayout" || operation == "deleteReportLayout")
+        return commandReply(id, operation, "denied",
+                            tr("Report layouts must be changed locally on the measurement host."));
 
     QByteArray response;
     if (!m_workspace || !m_worker || (!m_workspace->ready() && !m_workspace->initialize())) {
@@ -1964,6 +1969,12 @@ QJsonObject Server::generatorSnapshot(const QJsonArray &outputDevices) const
         {"channels", QJsonArray::fromVariantList(channels)}};
 }
 
+// Every layout of the host with its definition, so a remote client can list and read them.
+QJsonArray Server::reportLayoutsJson() const
+{
+    return QJsonArray::fromVariantList(m_workspace->reportLayoutDetails());
+}
+
 QByteArray Server::workspaceSnapshotReply()
 {
     const auto knownMeasurements = syncObservedRecordings();
@@ -1981,6 +1992,7 @@ QByteArray Server::workspaceSnapshotReply()
         {"jobs", QJsonArray::fromVariantList(m_workspace->jobs())},
         {"measurements", QJsonArray::fromVariantList(m_workspace->measurements())},
         {"profiles", QJsonArray::fromVariantList(m_workspace->profiles())},
+        {"reportLayouts", reportLayoutsJson()},
         {"metricCatalog", QJsonArray::fromVariantList(m_workspace->metricCatalog())},
         {"profileTemplatesAvailable", true},
         {"guidedCaptureWorkflows", true}, {"eventAudioRecordingAvailable", true},

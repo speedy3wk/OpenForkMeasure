@@ -57,6 +57,36 @@ bool WorkspaceProxy::deleteProfile(const QString &profileId)
                       [this, profileId]() { return m_workspace->deleteProfile(profileId); });
 }
 
+QVariantMap WorkspaceProxy::reportLayout(const QString &layoutId)
+{
+    if (m_remoteHost) {
+        const auto id = layoutId.isEmpty() ? QStringLiteral("default") : layoutId;
+        for (const auto &entry : m_remoteHost->workspaceSnapshot().value("reportLayouts").toList()) {
+            if (entry.toMap().value("id").toString() == id)
+                return entry.toMap();
+        }
+        return {};
+    }
+    return m_workspace ? m_workspace->reportLayout(layoutId) : QVariantMap();
+}
+
+QString WorkspaceProxy::saveReportLayout(const QVariantMap &layout)
+{
+    QString id;
+    runCommand(QStringLiteral("saveReportLayout"), {{"layout", layout}},
+               [this, layout, &id]() {
+                   id = m_workspace->saveReportLayout(layout);
+                   return !id.isEmpty();
+               }, true);
+    return id;
+}
+
+bool WorkspaceProxy::deleteReportLayout(const QString &layoutId)
+{
+    return runCommand(QStringLiteral("deleteReportLayout"), {{"layoutId", layoutId}},
+                      [this, layoutId]() { return m_workspace->deleteReportLayout(layoutId); }, true);
+}
+
 bool WorkspaceProxy::addPoint(const QString &jobId, const QString &name,
                                  const QString &sourceId, const QVariantMap &chain)
 {

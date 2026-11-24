@@ -37,6 +37,9 @@ Design.Sheet {
     }
     readonly property bool exporting: pendingRequestId.length > 0
     readonly property string reportLanguage: language.currentIndex >= 0 ? String(language.currentValue) : ""
+    // The selector appears only when the backend offers a choice.
+    readonly property bool layoutChoiceAvailable: !eventsMode && backend.reportLayouts.length > 1
+    readonly property string reportLayoutId: layoutChoice.currentIndex >= 0 ? String(layoutChoice.currentValue) : "default"
     property url folderUrl
     property url pdfUrl
     property string reportId: ""
@@ -88,6 +91,7 @@ Design.Sheet {
         includeAudio.checked = false;
         pendingRequestId = "";
         contextChanged = false;
+        layoutChoice.currentIndex = 0;
         remoteError = "";
         exportResult = null;
         destination = "";
@@ -170,6 +174,20 @@ Design.Sheet {
                 textRole: "name"
                 valueRole: "code"
                 Accessible.name: qsTr("Report language")
+            }
+        }
+        Design.Divider { visible: dialog.layoutChoiceAvailable }
+        Design.SettingRow {
+            visible: dialog.layoutChoiceAvailable
+            label: qsTr("Layout")
+            Design.ComboBox {
+                id: layoutChoice
+                objectName: "measurementReportLayout"
+                Layout.preferredWidth: 150
+                model: dialog.backend.reportLayouts
+                textRole: "name"
+                valueRole: "id"
+                Accessible.name: qsTr("Report layout")
             }
         }
         Design.Divider { visible: !dialog.eventsMode }
@@ -312,7 +330,7 @@ Design.Sheet {
                     dialog.backend.exportEventAudio(dialog.measurementId, dialog.destination, dialog.selectedClips) :
                     dialog.backend.exportReport(dialog.measurementId, dialog.destination,
                         dialog.reportLanguage, dialog.recorded,
-                        dialog.carriesAudio ? dialog.allClips : []);
+                        dialog.carriesAudio ? dialog.allClips : [], dialog.reportLayoutId);
             }
         }
     ]
