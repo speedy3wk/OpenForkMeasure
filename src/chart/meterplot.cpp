@@ -255,7 +255,8 @@ QString MeterPlot::statisticStatus() const
     const auto exponential = m_source->property("levelResponse").toInt() == Meter::Exponential;
     if (std::isnan(value.value)) {
         if (value.historical)
-            return tr("No valid recorded value");
+            return m_type == Leq && maximum() ? tr("No full %1 window recorded").arg(timeName().trimmed())
+                                              : tr("No valid recorded value");
         if (!exponential)
             return tr("Select exponential Fast / Slow in the input settings");
         if (m_type == Leq && maximum())
