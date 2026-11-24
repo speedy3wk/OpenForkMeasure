@@ -132,7 +132,9 @@ public:
         TRANSFER_CSV    = 1,
         IMPULSE_TXT     = 2,
         IMPULSE_CSV     = 3,
-        IMPULSE_WAV     = 4
+        IMPULSE_WAV     = 4,
+        TRANSFER_FRD    = 5,
+        SOURCE_FILE     = 6
     };
 
     QList<QUuid> checked() const;
@@ -196,9 +198,10 @@ private:
     bool failTrace(const QString &message);
     void clearTraceError();
     bool loadList(const QJsonDocument &document, const QUrl &fileName) noexcept;
+    bool importSourceFile(const QUrl &fileName) noexcept;
     template<typename T> bool loadObject(const QJsonObject &data, const SourceList *topList);
     template<typename T, typename... Ts> Shared::Source add(Ts...);
-    bool importFile(const QUrl &fileName, QString separator);
+    bool importFile(const QUrl &fileName, const QString &separator, bool splitWhitespace = false);
     void appendItemsFrom(const SourceList *list, QUuid filter, bool unrollGroups);
 
     QVector<Shared::Source> m_items;

@@ -592,8 +592,12 @@ ApplicationWindow {
         title: qsTr("Please choose a file's name")
         currentFolder: applicationWindow.homeFolder
         defaultSuffix: "ofm"
-        nameFilters: ["OpenForkMeasure (*.ofm)"]
-        onAccepted: function() {
+        nameFilters: [
+            "OpenForkMeasure & Open Sound Meter (*.ofm *.osm)",
+            "OpenForkMeasure (*.ofm)",
+            "Open Sound Meter (*.osm)"
+        ]
+        onAccepted: function(): void {
             bottomtab.clear();
             if (!Sources.load(openDialog.selectedFile)) {
                 message.showError(qsTr("could not open the file"));
@@ -612,11 +616,13 @@ ApplicationWindow {
             "csv transfer data file (*.csv)",
             "txt impulse data file (*.txt)",
             "csv impulse data file (*.csv)",
-            "wav impulse data file (*.wav)"
+            "wav impulse data file (*.wav)",
+            "frd transfer data file (*.frd)",
+            "Open Sound Meter (*.osm *.ofm)"
         ]
-        onAccepted: function() {
+        onAccepted: function(): void {
             bottomtab.clear();
-            if (!Sources.import(importDialog.selectedFile, selectedNameFilter.index)) {
+            if (!Sources.import(importDialog.selectedFile, importDialog.selectedNameFilter.index)) {
                 message.showError(qsTr("could not open the file"));
             }
         }

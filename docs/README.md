@@ -738,7 +738,9 @@ expand the bar. The Analysis and Measurements sidebars have the same chevron tab
 on their inner edge; collapsed, the thin strip restores the previous width.
 Both remember their state across restarts.
 Product labels use OpenForkMeasure; About names the upstream project, and
-project files use the `.ofm` format.
+project files use the `.ofm` format. Analysis also opens and imports Open Sound
+Meter `.osm` projects and exported `.osm` sources (`stored`, `Equalizer`)
+together with `.txt`, `.cal`, `.csv`, `.frd` and `.wav` data.
 
 A fresh workspace creates a persistent, renameable **General** job with a
 neutral profile and no assumed limits, measurement points or equipment. A job

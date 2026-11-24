@@ -100,8 +100,8 @@ monitoring against legal limits, event review and verifiable reports.
 separately granted permissions, also as a **headless server** (`--headless`) ·
 **light and dark mode** · **platform-native menus** with **configurable
 keyboard shortcuts** (*Help → Keyboard Shortcuts*) ·
-opens Open Fork Meter `.ofm` projects · imports transfer and impulse data
-(TXT, CSV, WAV)
+opens Open Fork Measure `.ofm` and Open Sound Meter `.osm` projects · imports transfer and impulse data
+(TXT, CAL, CSV, FRD, WAV, OSM)
 
 </td>
 </tr>

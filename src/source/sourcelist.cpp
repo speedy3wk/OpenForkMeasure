@@ -22,6 +22,7 @@
 #include <QJsonArray>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QSet>
 
 #include "common/wavfile.h"
@@ -57,6 +58,65 @@ bool safeForBulkRemoval(const Shared::Source &source)
                 return false;
     }
     return bool(source);
+}
+
+QJsonDocument readSourceJsonDocument(const QUrl &fileName) noexcept
+{
+    QFile loadFile(fileName.toLocalFile());
+    if (!loadFile.open(QIODevice::ReadOnly)) {
+        qWarning("Couldn't open file");
+        return {};
+    }
+    const QByteArray saveData = loadFile.readAll();
+    QJsonDocument loadedDocument(QJsonDocument::fromJson(saveData));
+    if (loadedDocument.isNull() || loadedDocument.isEmpty())
+        return {};
+    return loadedDocument;
+}
+
+// Maps upstream Open Sound Meter (.osm) source-list JSON to OpenForkMeasure's schema before
+// passing it to SourceList::fromJSON, so the core deserializer keeps only current OFM type keys:
+// - "Measurement" (upstream live audio source) -> "Input"
+// - Nested "Group" source lists are mapped recursively
+// - StandardLine without "transformMode" keeps StandardLine::fromJSON's FFT14 default
+// - Fork-only InputSource keys (locationCorrection, levelResponse, lastCalibration) and
+//   "analysis" trace flags are optional and take their defaults when absent.
+QJsonArray mapOsmSourceList(const QJsonArray &list) noexcept
+{
+    QJsonArray mapped;
+    for (const auto &entry : list) {
+        if (!entry.isObject()) {
+            mapped.append(entry);
+            continue;
+        }
+        QJsonObject object = entry.toObject();
+        const QString type = object.value(QLatin1String("type")).toString();
+        if (type == QLatin1String("Measurement")) {
+            object[QLatin1String("type")] = QLatin1String("Input");
+        } else if (type == QLatin1String("Group")) {
+            QJsonObject data = object.value(QLatin1String("data")).toObject();
+            if (data.value(QLatin1String("list")).isArray()) {
+                data[QLatin1String("list")] = mapOsmSourceList(data.value(QLatin1String("list")).toArray());
+                object[QLatin1String("data")] = data;
+            }
+        }
+        mapped.append(object);
+    }
+    return mapped;
+}
+
+QJsonDocument mapOsmDocument(const QJsonDocument &document, const QUrl &fileName) noexcept
+{
+    if (QFileInfo(fileName.toLocalFile()).suffix().compare(QLatin1String("osm"), Qt::CaseInsensitive) != 0)
+        return document;
+
+    QJsonObject root = document.object();
+    if (root.value(QLatin1String("type")).toString() == QLatin1String("sourcelsist") &&
+        root.value(QLatin1String("list")).isArray()) {
+        root[QLatin1String("list")] = mapOsmSourceList(root.value(QLatin1String("list")).toArray());
+        return QJsonDocument(root);
+    }
+    return document;
 }
 
 }
@@ -784,16 +844,10 @@ bool SourceList::save(const QUrl &fileName) const noexcept
 }
 bool SourceList::load(const QUrl &fileName) noexcept
 {
-    QFile loadFile(fileName.toLocalFile());
-    if (!loadFile.open(QIODevice::ReadOnly)) {
-        qWarning("Couldn't open file");
+    QJsonDocument loadedDocument = readSourceJsonDocument(fileName);
+    if (loadedDocument.isNull())
         return false;
-    }
-    QByteArray saveData = loadFile.readAll();
-
-    QJsonDocument loadedDocument(QJsonDocument::fromJson(saveData));
-    if (loadedDocument.isNull() || loadedDocument.isEmpty())
-        return false;
+    loadedDocument = mapOsmDocument(loadedDocument, fileName);
 
     enum LoadType {ListType, StoredType, EqualizerType};
     static std::map<QString, LoadType> typeMap = {
@@ -802,8 +856,9 @@ bool SourceList::load(const QUrl &fileName) noexcept
         {"Equalizer",   EqualizerType}
     };
 
-    if (typeMap.find(loadedDocument["type"].toString()) != typeMap.end()) {
-        switch (typeMap.at(loadedDocument["type"].toString())) {
+    const QString rootType = loadedDocument["type"].toString();
+    if (typeMap.find(rootType) != typeMap.end()) {
+        switch (typeMap.at(rootType)) {
         case ListType:
             m_currentFile = fileName;
             return loadList(loadedDocument, fileName);
@@ -819,17 +874,58 @@ bool SourceList::load(const QUrl &fileName) noexcept
     return false;
 }
 
+bool SourceList::importSourceFile(const QUrl &fileName) noexcept
+{
+    QJsonDocument loadedDocument = readSourceJsonDocument(fileName);
+    if (loadedDocument.isNull())
+        return false;
+    loadedDocument = mapOsmDocument(loadedDocument, fileName);
+
+    const QString rootType = loadedDocument["type"].toString();
+    if (rootType == QLatin1String("stored"))
+        return loadObject<Stored>(loadedDocument["data"].toObject(), this);
+    if (rootType == QLatin1String("Equalizer"))
+        return loadObject<Source::Equalizer>(loadedDocument["data"].toObject(), this);
+    if (rootType == QLatin1String("sourcelsist")) {
+        if (!loadedDocument.object().value("list").isArray())
+            return false;
+        // Load into a temporary SourceList so Union/Windowing UUID references resolve within
+        // the imported project before transferring items into the active list.
+        SourceList imported(nullptr, false);
+        if (!imported.loadList(loadedDocument, fileName))
+            return false;
+        while (imported.count() > 0) {
+            auto item = imported.get(0);
+            const auto flags = imported.traceFlags(item.uuid());
+            imported.removeItem(item, false);
+            if (!item || getByUUid(item->uuid()))
+                continue;
+            appendItem(item, false);
+            if (flags)
+                setTraceFlags(item.uuid(), flags);
+            nextColor();
+        }
+        return true;
+    }
+
+    return false;
+}
+
 bool SourceList::import(const QUrl &fileName, int type)
 {
     if (type == -1) {
         QFileInfo info(fileName.toLocalFile());
         auto ext = info.suffix().toLower();
-        if (ext == "txt") {
+        if (ext == "txt" || ext == "cal") {
             type = TRANSFER_TXT;
         } else if (ext == "csv") {
             type = TRANSFER_CSV;
+        } else if (ext == "frd") {
+            type = TRANSFER_FRD;
         } else if (ext == "wav") {
             type = IMPULSE_WAV;
+        } else if (ext == "osm" || ext == "ofm") {
+            type = SOURCE_FILE;
         } else {
             type = TRANSFER_TXT;
         }
@@ -850,11 +946,17 @@ bool SourceList::import(const QUrl &fileName, int type)
 
     case IMPULSE_WAV:
         return importWav(fileName);
+
+    case TRANSFER_FRD:
+        return importFile(fileName, QString(), true);
+
+    case SOURCE_FILE:
+        return importSourceFile(fileName);
     }
     return false;
 }
 
-bool SourceList::importFile(const QUrl &fileName, QString separator)
+bool SourceList::importFile(const QUrl &fileName, const QString &separator, bool splitWhitespace)
 {
     QFile file(fileName.toLocalFile());
     if (!file.open(QIODevice::ReadOnly)) {
@@ -871,10 +973,12 @@ bool SourceList::importFile(const QUrl &fileName, QString separator)
     std::vector<Abstract::Source::FTData> d;
     d.reserve(480); //48 ppo
     auto s = std::make_shared<Stored>();
+    static const QRegularExpression whitespace(QStringLiteral("\\s+"));
 
     while (file.readLine(line, 1024) > 0) {
         QString qLine(line);
-        auto list = qLine.split(separator);
+        auto list = splitWhitespace ? qLine.trimmed().split(whitespace, Qt::SkipEmptyParts)
+                                    : qLine.split(separator);
         fOk = mOk = false;
 
         if (list.size() > 1) {

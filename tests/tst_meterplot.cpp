@@ -5109,6 +5109,301 @@ private slots:
         QVERIFY(std::isnan(restoredUndefined.phase(0).imag));
     }
 
+    void openAndImportOsmAndExportedSourceFormats()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+
+        const QUuid measurementId = QUuid::createUuid();
+        const QUuid storedId = QUuid::createUuid();
+        const QUuid lineId = QUuid::createUuid();
+        const QUuid filterId = QUuid::createUuid();
+        const QUuid windowingId = QUuid::createUuid();
+        const QUuid unionId = QUuid::createUuid();
+        const QUuid groupId = QUuid::createUuid();
+        const QUuid groupedStoredId = QUuid::createUuid();
+        const QUuid equalizerId = QUuid::createUuid();
+        const QUuid eqFilterId = QUuid::createUuid();
+
+        const QJsonObject osmMeasurement{
+            {"uuid", measurementId.toString()},
+            {"active", false},
+            {"name", "Measurement"},
+            {"sampleRate", 48000},
+            {"color", QJsonObject{{"red", 10}, {"green", 20}, {"blue", 30}, {"alpha", 255}}},
+            {"delay", 12},
+            {"gain", 6.0},
+            {"offset", -3.0},
+            {"averageType", static_cast<int>(Meta::Input::FIFO)},
+            {"average", 8},
+            {"filtersFrequency", static_cast<int>(Filter::Frequency::HalfHz)},
+            {"window.type", static_cast<int>(WindowFunction::Type::Hann)},
+            {"dataChanel", 1},
+            {"referenceChanel", 0},
+            {"polarity", true},
+            {"deviceName", "Missing OSM Device"},
+            {"mode", static_cast<int>(Meta::Input::FFT12)},
+            {"inputFilters", static_cast<int>(Meta::Input::A)},
+            {"calibration", QJsonObject{
+                {"enabled", true},
+                {"list", QJsonArray{QJsonArray{1000.0, 1.5, 0.0}}}
+            }}
+        };
+
+        auto storedSource = std::make_shared<Stored>();
+        storedSource->setUuid(storedId);
+        storedSource->setName("OSM Stored");
+        storedSource->setActive(true);
+        storedSource->setSampleRate(48000);
+        storedSource->setColor(QColor(40, 50, 60));
+        storedSource->setNotes("From OSM");
+        storedSource->setFrequencyDomainData({
+            {100.f, 1.f, 0.5f, {std::cos(0.25f), std::sin(0.25f)}, 0.98f, 0.f, 0.f},
+            {1000.f, 1.f, 2.0f, {std::cos(-0.5f), std::sin(-0.5f)}, 0.95f, 0.f, 0.f}
+        });
+        storedSource->setTimeDomainData({
+            {-1.f / 48.f, 0.0f},
+            {0.0f, 0.75f},
+            {1.f / 48.f, -0.25f}
+        });
+
+        // Upstream OSM StandardLine omitted "transformMode".
+        const QJsonObject osmStandardLine{
+            {"uuid", lineId.toString()},
+            {"active", true},
+            {"name", "Flat"},
+            {"sampleRate", 48000},
+            {"color", QJsonObject{{"red", 70}, {"green", 80}, {"blue", 90}, {"alpha", 255}}},
+            {"mode", static_cast<int>(StandardLine::FLAT)},
+            {"loudness", 80.0}
+        };
+
+        FilterSource filterTemplate;
+        filterTemplate.setUuid(filterId);
+        filterTemplate.setName("OSM Filter");
+        filterTemplate.setType(Meta::Filter::Peak);
+        filterTemplate.setCornerFrequency(1000.f);
+        filterTemplate.setGain(3.f);
+
+        const QJsonObject osmWindowing{
+            {"uuid", windowingId.toString()},
+            {"active", false},
+            {"name", "OSM Windowing"},
+            {"sampleRate", 48000},
+            {"color", QJsonObject{{"red", 100}, {"green", 110}, {"blue", 120}, {"alpha", 255}}},
+            {"mode", static_cast<int>(Meta::Windowing::FFT10)},
+            {"domain", static_cast<int>(Meta::Windowing::Time)},
+            {"offset", 0.0},
+            {"wide", 2.0},
+            {"minFrequency", 20.0},
+            {"maxFrequency", 20000.0},
+            {"windowFunctionType", static_cast<int>(WindowFunction::Type::Hann)},
+            {"source", measurementId.toString()}
+        };
+
+        const QJsonObject osmUnion{
+            {"uuid", unionId.toString()},
+            {"active", false},
+            {"name", "OSM Union"},
+            {"sampleRate", 48000},
+            {"color", QJsonObject{{"red", 130}, {"green", 140}, {"blue", 150}, {"alpha", 255}}},
+            {"count", 2},
+            {"type", static_cast<int>(Union::Vector)},
+            {"operation", static_cast<int>(Union::Summation)},
+            {"autoName", false},
+            {"sources", QJsonArray{measurementId.toString(), storedId.toString()}}
+        };
+
+        auto groupedStored = std::make_shared<Stored>();
+        groupedStored->setUuid(groupedStoredId);
+        groupedStored->setName("Grouped Trace");
+        groupedStored->setActive(true);
+        const QUuid groupedMeasurementId = QUuid::createUuid();
+        QJsonObject groupedMeasurement = osmMeasurement;
+        groupedMeasurement["uuid"] = groupedMeasurementId.toString();
+        groupedMeasurement["name"] = "Grouped Measurement";
+
+        const QJsonObject osmGroup{
+            {"uuid", groupId.toString()},
+            {"active", true},
+            {"name", "OSM Group"},
+            {"sampleRate", 48000},
+            {"color", QJsonObject{{"red", 160}, {"green", 170}, {"blue", 180}, {"alpha", 255}}},
+            {"list", QJsonArray{
+                QJsonObject{{"type", "Stored"}, {"data", groupedStored->toJSON()}},
+                QJsonObject{{"type", "Measurement"}, {"data", groupedMeasurement}}
+            }}
+        };
+
+        FilterSource eqFilterTemplate;
+        eqFilterTemplate.setUuid(eqFilterId);
+        eqFilterTemplate.setType(Meta::Filter::Peak);
+        eqFilterTemplate.setGain(-2.5f);
+        const QJsonObject osmEqualizer{
+            {"uuid", equalizerId.toString()},
+            {"active", true},
+            {"name", "OSM EQ"},
+            {"sampleRate", 48000},
+            {"color", QJsonObject{{"red", 190}, {"green", 200}, {"blue", 210}, {"alpha", 255}}},
+            {"mode", static_cast<int>(Meta::Input::FFT14)},
+            {"list", QJsonArray{QJsonObject{{"type", "Filter"}, {"data", eqFilterTemplate.toJSON()}}}}
+        };
+
+        const QJsonObject osmProject{
+            {"type", "sourcelsist"},
+            {"selected", 0},
+            {"list", QJsonArray{
+                QJsonObject{{"type", "Measurement"}, {"data", osmMeasurement}},
+                QJsonObject{{"type", "Stored"}, {"data", storedSource->toJSON()}},
+                QJsonObject{{"type", "StandardLine"}, {"data", osmStandardLine}},
+                QJsonObject{{"type", "Filter"}, {"data", filterTemplate.toJSON()}},
+                QJsonObject{{"type", "Windowing"}, {"data", osmWindowing}},
+                QJsonObject{{"type", "Union"}, {"data", osmUnion}},
+                QJsonObject{{"type", "Group"}, {"data", osmGroup}},
+                QJsonObject{{"type", "Equalizer"}, {"data", osmEqualizer}}
+            }}
+        };
+
+        const QString osmProjectPath = directory.filePath("legacy.osm");
+        {
+            QFile file(osmProjectPath);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QVERIFY(file.write(QJsonDocument(osmProject).toJson(QJsonDocument::Compact)) != -1);
+        }
+
+        // Open via SourceList::load (File -> Open...)
+        SourceList opened(nullptr, false);
+        QVERIFY(opened.load(QUrl::fromLocalFile(osmProjectPath)));
+        QCOMPARE(opened.count(), 8);
+        QCOMPARE(opened.selectedIndex(), 0);
+
+        const auto restoredInput = std::dynamic_pointer_cast<InputSource>(opened.getByUUid(measurementId));
+        QVERIFY(restoredInput);
+        QCOMPARE(restoredInput->objectName(), QString("Input"));
+        QCOMPARE(restoredInput->name(), QString("Measurement"));
+        QCOMPARE(restoredInput->mode(), Meta::Input::FFT12);
+        QCOMPARE(restoredInput->inputFilter(), Meta::Input::A);
+        QCOMPARE(restoredInput->levelResponse(), Meter::Exponential);
+        QVERIFY(restoredInput->calibration());
+        QVERIFY(restoredInput->calibrationLoaded());
+        QVERIFY(restoredInput->locationCorrection().isEmpty());
+        QCOMPARE(restoredInput->gain(), 6.0f);
+
+        const auto restoredLine = std::dynamic_pointer_cast<StandardLine>(opened.getByUUid(lineId));
+        QVERIFY(restoredLine);
+        QCOMPARE(restoredLine->transformMode(), Meta::Input::FFT14);
+
+        const auto restoredWindowing = std::dynamic_pointer_cast<Windowing>(opened.getByUUid(windowingId));
+        QVERIFY(restoredWindowing);
+        QCOMPARE(restoredWindowing->source(), std::static_pointer_cast<Abstract::Source>(restoredInput));
+
+        const auto restoredUnion = std::dynamic_pointer_cast<Union>(opened.getByUUid(unionId));
+        QVERIFY(restoredUnion);
+        QCOMPARE(restoredUnion->getSource(0), std::static_pointer_cast<Abstract::Source>(restoredInput));
+        QCOMPARE(restoredUnion->getSource(1).uuid(), storedId);
+
+        const auto restoredGroup = std::dynamic_pointer_cast<Source::Group>(opened.getByUUid(groupId));
+        QVERIFY(restoredGroup);
+        QCOMPARE(restoredGroup->sourceList()->count(), 2);
+        QVERIFY(opened.getByUUid(groupedStoredId));
+        const auto restoredGroupedInput =
+            std::dynamic_pointer_cast<InputSource>(opened.getByUUid(groupedMeasurementId));
+        QVERIFY(restoredGroupedInput);
+        QCOMPARE(restoredGroupedInput->objectName(), QString("Input"));
+
+        const auto restoredEq = std::dynamic_pointer_cast<Source::Equalizer>(opened.getByUUid(equalizerId));
+        QVERIFY(restoredEq);
+        QCOMPARE(restoredEq->size(), 1u);
+
+        // Saving in OpenForkMeasure normalizes the live source type to "Input".
+        const QString ofmCopyPath = directory.filePath("converted.ofm");
+        QVERIFY(opened.save(QUrl::fromLocalFile(ofmCopyPath)));
+        QFile ofmFile(ofmCopyPath);
+        QVERIFY(ofmFile.open(QIODevice::ReadOnly));
+        const QJsonDocument ofmDoc = QJsonDocument::fromJson(ofmFile.readAll());
+        QCOMPARE(ofmDoc["list"].toArray().at(0).toObject()["type"].toString(), QString("Input"));
+
+        // Core OFM loading does not accept legacy "Measurement" entries outside .osm mapping.
+        const QString ofmWithLegacyKey = directory.filePath("legacy_key_in_ofm.ofm");
+        {
+            QFile file(ofmWithLegacyKey);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QVERIFY(file.write(QJsonDocument(osmProject).toJson(QJsonDocument::Compact)) != -1);
+        }
+        SourceList strictOfm(nullptr, false);
+        QVERIFY(strictOfm.load(QUrl::fromLocalFile(ofmWithLegacyKey)));
+        QVERIFY(!strictOfm.getByUUid(measurementId));
+
+        // Importing an .osm project via SourceList::import keeps existing sources and resolves internal links.
+        SourceList target(nullptr, false);
+        auto existing = std::make_shared<Stored>();
+        existing->setName("Existing");
+        target.appendItem(Shared::Source(existing));
+        QVERIFY(target.import(QUrl::fromLocalFile(osmProjectPath), SourceList::SOURCE_FILE));
+        QCOMPARE(target.count(), 9);
+        QCOMPARE(target.get(0).uuid(), existing->uuid());
+        const auto importedUnion = std::dynamic_pointer_cast<Union>(target.getByUUid(unionId));
+        QVERIFY(importedUnion);
+        QCOMPARE(importedUnion->getSource(0).uuid(), measurementId);
+
+        // Single exported .osm objects (stored and Equalizer) can be imported with auto-detection and filter index.
+        const QString singleStoredPath = directory.filePath("single_stored.osm");
+        QVERIFY(storedSource->save(QUrl::fromLocalFile(singleStoredPath)));
+        const QString singleEqPath = directory.filePath("single_eq.osm");
+        QVERIFY(restoredEq->save(QUrl::fromLocalFile(singleEqPath)));
+
+        SourceList singles(nullptr, false);
+        auto baseline = std::make_shared<Stored>();
+        singles.appendItem(Shared::Source(baseline));
+        QVERIFY(singles.import(QUrl::fromLocalFile(singleStoredPath), -1));
+        QVERIFY(singles.import(QUrl::fromLocalFile(singleEqPath), SourceList::SOURCE_FILE));
+        QCOMPARE(singles.count(), 3);
+        QVERIFY(std::dynamic_pointer_cast<Stored>(singles.get(1)));
+        QVERIFY(std::dynamic_pointer_cast<Source::Equalizer>(singles.get(2)));
+
+        // Invalid JSON or unsupported root type fails cleanly without modifying the list.
+        const QString invalidOsmPath = directory.filePath("invalid.osm");
+        {
+            QFile invalidFile(invalidOsmPath);
+            QVERIFY(invalidFile.open(QIODevice::WriteOnly));
+            invalidFile.write("{\"type\":\"unknown\",\"data\":{}}");
+        }
+        QVERIFY(!singles.import(QUrl::fromLocalFile(invalidOsmPath), SourceList::SOURCE_FILE));
+        QCOMPARE(singles.count(), 3);
+
+        // All Stored text/table/audio export formats (txt, cal, csv, frd, wav) round-trip through SourceList::import.
+        const QUrl txtUrl = QUrl::fromLocalFile(directory.filePath("export.txt"));
+        const QUrl calUrl = QUrl::fromLocalFile(directory.filePath("export.cal"));
+        const QUrl csvUrl = QUrl::fromLocalFile(directory.filePath("export.csv"));
+        const QUrl frdUrl = QUrl::fromLocalFile(directory.filePath("export.frd"));
+        const QUrl wavUrl = QUrl::fromLocalFile(directory.filePath("export.wav"));
+        QVERIFY(storedSource->saveTXT(txtUrl));
+        QVERIFY(storedSource->saveCal(calUrl));
+        QVERIFY(storedSource->saveCSV(csvUrl));
+        QVERIFY(storedSource->saveFRD(frdUrl));
+        QVERIFY(storedSource->saveWAV(wavUrl));
+
+        SourceList exported(nullptr, false);
+        QVERIFY(exported.import(txtUrl, SourceList::TRANSFER_TXT));
+        QVERIFY(exported.import(calUrl, -1));
+        QVERIFY(exported.import(csvUrl, SourceList::TRANSFER_CSV));
+        QVERIFY(exported.import(frdUrl, -1));
+        QVERIFY(exported.import(wavUrl, -1));
+        QCOMPARE(exported.count(), 5);
+
+        const auto importedFrd = std::dynamic_pointer_cast<Stored>(exported.get(3));
+        QVERIFY(importedFrd);
+        QCOMPARE(importedFrd->frequencyDomainSize(), 2u);
+        QCOMPARE(importedFrd->frequency(0), 100.f);
+        QCOMPARE(importedFrd->frequency(1), 1000.f);
+        QVERIFY(std::abs(importedFrd->magnitude(1) - storedSource->magnitude(1)) < 1e-3f);
+        QVERIFY(std::abs(importedFrd->coherence(0) - 0.98f) < 1e-4f);
+
+        const auto importedWav = std::dynamic_pointer_cast<Stored>(exported.get(4));
+        QVERIFY(importedWav);
+        QCOMPARE(importedWav->timeDomainSize(), 3u);
+    }
+
     void analysisSettingsPersistAfterChangingChartType()
     {
         Settings settings("analysis-chart-type-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
