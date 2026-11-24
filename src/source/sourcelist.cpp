@@ -329,6 +329,7 @@ void SourceList::clean() noexcept
             auto item = get_ref(0);
             emit preItemRemoved(item.uuid());
             m_items.removeAt(0);
+            unwatchItem(item);
             emit postItemRemoved();
             if (item)
                 item->destroy();
@@ -1296,8 +1297,33 @@ void SourceList::appendItem(const Shared::Source &item, bool autocolor)
         item->setColor(nextColor());
     }
     m_items.append(item);
+    watchItem(item);
     emit postItemAppended(item);
     emit countChanged();
+}
+
+void SourceList::watchItem(const Shared::Source &item)
+{
+    if (!item)
+        return;
+    const QUuid id = item->uuid();
+    m_itemConnections.insert(id, {
+        connect(item.get(), &Abstract::Source::nameChanged, this, [this, id]() {
+            emit itemNameChanged(id);
+        }),
+        connect(item.get(), &Abstract::Source::colorChanged, this, [this, id]() {
+            emit itemColorChanged(id);
+        })
+    });
+}
+
+void SourceList::unwatchItem(const Shared::Source &item)
+{
+    if (!item)
+        return;
+    const auto connections = m_itemConnections.take(item->uuid());
+    for (const auto &connection : connections)
+        disconnect(connection);
 }
 
 void SourceList::takeItem(Shared::Source item)
@@ -1321,6 +1347,7 @@ void SourceList::removeItem(const Shared::Source &item, bool deleteItem)
                 const int oldSelected = m_selected;
                 emit preItemRemoved(removedItem.uuid());
                 m_items.removeAt(i);
+                unwatchItem(removedItem);
                 setTraceFlags(removedItem.uuid(), 0);
                 if (deleteItem)
                     removedItem->destroy();

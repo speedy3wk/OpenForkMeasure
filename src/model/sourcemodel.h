@@ -88,6 +88,7 @@ public:
 
 public slots:
     void itemChanged(const Shared::Source &, const QVector<int> &roles);
+    void itemChanged(const QUuid &id, const QVector<int> &roles);
 
 signals:
     void changed();

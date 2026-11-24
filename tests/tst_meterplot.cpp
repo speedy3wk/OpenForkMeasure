@@ -4909,6 +4909,33 @@ private slots:
         QVERIFY(!sources.move(-1, 0));
     }
 
+    void sourceModelRefreshesTitleAndColorOfItsItems()
+    {
+        SourceList sources(nullptr, false);
+        auto inputSource = std::make_shared<InputSource>(nullptr, false);
+        sources.appendItem(Shared::Source(inputSource));
+        SourceModel model;
+        model.setList(&sources);
+        QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+        const auto title = model.index(0, 0);
+
+        inputSource->setName("FOH");
+        QCOMPARE(model.data(title, SourceModel::TitleRole).toString(), QString("FOH"));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(changed.last().at(2).value<QList<int>>(), QList<int>{SourceModel::TitleRole});
+
+        inputSource->setColor(QColor("#123456"));
+        QCOMPARE(model.data(title, SourceModel::ColorRole).value<QColor>(), QColor("#123456"));
+        QCOMPARE(changed.count(), 2);
+        QCOMPARE(changed.last().at(2).value<QList<int>>(), QList<int>{SourceModel::ColorRole});
+
+        // A source appended after the list was set is tracked as well.
+        auto laterSource = std::make_shared<InputSource>(nullptr, false);
+        sources.appendItem(Shared::Source(laterSource));
+        laterSource->setName("Stage");
+        QCOMPARE(model.data(model.index(1, 0), SourceModel::TitleRole).toString(), QString("Stage"));
+    }
+
     void analysisTraceMetadataPersistsOutsideMeasurementSnapshots()
     {
         SourceList sources(nullptr, false);

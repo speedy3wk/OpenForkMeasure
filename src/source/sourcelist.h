@@ -177,6 +177,9 @@ signals:
     void postItemMoved();
 
     void postItemChanged(const Shared::Source &, const QVector<int> &roles);
+    //! Emitted when an item's own name or color changes, so views can refresh that row.
+    void itemNameChanged(QUuid id);
+    void itemColorChanged(QUuid id);
 
     void selectedChanged();
     void loaded(QUrl fileName);
@@ -203,6 +206,8 @@ private:
     template<typename T, typename... Ts> Shared::Source add(Ts...);
     bool importFile(const QUrl &fileName, const QString &separator, bool splitWhitespace = false);
     void appendItemsFrom(const SourceList *list, QUuid filter, bool unrollGroups);
+    void watchItem(const Shared::Source &item);
+    void unwatchItem(const Shared::Source &item);
 
     QVector<Shared::Source> m_items;
     QList<QUuid> m_checked{};
@@ -220,6 +225,7 @@ private:
     mutable std::mutex m_mutex;
     mutable std::mutex m_traceMutex;
     QHash<QUuid, unsigned> m_traceFlags;
+    QHash<QUuid, QVector<QMetaObject::Connection>> m_itemConnections;
     QString m_traceError;
 };
 

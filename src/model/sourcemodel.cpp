@@ -152,7 +152,15 @@ void SourceModel::setList(SourceList *list)
             endMoveRows();
         });
 
-        connect(m_list, &SourceList::postItemChanged, this, &SourceModel::itemChanged);
+        connect(m_list, &SourceList::postItemChanged, this, [this](const Shared::Source &item, const QVector<int> &roles) {
+            itemChanged(item, roles);
+        });
+        connect(m_list, &SourceList::itemNameChanged, this, [this](QUuid id) {
+            itemChanged(id, {TitleRole});
+        });
+        connect(m_list, &SourceList::itemColorChanged, this, [this](QUuid id) {
+            itemChanged(id, {ColorRole});
+        });
         connect(m_list, &SourceList::countChanged, this, &SourceModel::countChanged);
     }
     endResetModel();
@@ -292,8 +300,16 @@ void SourceModel::setFilter(const QUuid filter)
 
 void SourceModel::itemChanged(const Shared::Source &item, const QVector<int> &roles)
 {
-    auto index = indexOf(item->uuid());
-    emit dataChanged(createIndex(index, 0), createIndex(index, 0), roles );
+    if (item)
+        itemChanged(item->uuid(), roles);
+}
+
+void SourceModel::itemChanged(const QUuid &id, const QVector<int> &roles)
+{
+    const int index = indexOf(id);
+    if (index < 0)
+        return;
+    emit dataChanged(createIndex(index, 0), createIndex(index, 0), roles);
 }
 
 bool SourceModel::unrollGroups() const
