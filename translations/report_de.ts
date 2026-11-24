@@ -40,6 +40,10 @@
         <translation>Ein vollständiges 30-Minuten-Intervall hat den Grenzwert überschritten.</translation>
     </message>
     <message>
+        <source>Actual recorded samples only; no gap filling, shift extrapolation or point summation.</source>
+        <translation>Nur tatsächlich aufgezeichnete Samples; keine Lückenfüllung, keine Hochrechnung auf eine Schicht und keine Summierung von Messpunkten.</translation>
+    </message>
+    <message>
         <source>Applied location correction</source>
         <translation>Angewendete Ortskorrektur</translation>
     </message>
@@ -78,10 +82,6 @@
     <message>
         <source>Audience references, with declared A/C corrections</source>
         <translation>Publikumsorte mit deklarierten A-/C-Korrekturen</translation>
-    </message>
-    <message>
-        <source>Audience transfer corrections must be finite numbers between -60 and +60 dB.</source>
-        <translation>Transferkorrekturen müssen Zahlen zwischen -60 und +60 dB sein.</translation>
     </message>
     <message>
         <source>Audio interface</source>
@@ -172,8 +172,16 @@
         <translation>Abdeckung</translation>
     </message>
     <message>
-        <source>Describe how the A/C transfer corrections were determined.</source>
-        <translation>Beschreiben, wie die A-/C-Transferkorrekturen ermittelt wurden.</translation>
+        <source>Custom rules require unique IDs, a supported metric, finite limitDb and a supported comparison.</source>
+        <translation>Benutzerdefinierte Regeln erfordern eindeutige IDs, eine unterstützte Messgröße, einen endlichen Wert für limitDb und einen unterstützten Vergleich.</translation>
+    </message>
+    <message>
+        <source>Custom thresholds require a saved source or user rationale.</source>
+        <translation>Benutzerdefinierte Schwellenwerte erfordern eine gespeicherte Quelle oder eine Begründung des Anwenders.</translation>
+    </message>
+    <message>
+        <source>Describe how the third-octave transfer was determined.</source>
+        <translation>Beschreiben, wie der Terzband-Transfer ermittelt wurde.</translation>
     </message>
     <message>
         <source>Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</source>
@@ -196,8 +204,8 @@
         <translation>Dargestellter Ort</translation>
     </message>
     <message>
-        <source>Document the microphone location, audience reference locations and correction method.</source>
-        <translation>Mikrofonort, Publikums-Bezugsorte und Korrekturverfahren dokumentieren.</translation>
+        <source>Document the microphone location, the audience reference location and the correction method.</source>
+        <translation>Mikrofonort, Publikums-Bezugsort und Korrekturverfahren dokumentieren.</translation>
     </message>
     <message>
         <source>Duration basis</source>
@@ -206,6 +214,10 @@
     <message>
         <source>Duration: </source>
         <translation>Dauer: </translation>
+    </message>
+    <message>
+        <source>Eight-hour-normalized contribution of this recording, not established daily personal exposure.</source>
+        <translation>Auf acht Stunden normierter Beitrag dieser Aufzeichnung; keine festgestellte tägliche personenbezogene Exposition.</translation>
     </message>
     <message>
         <source>End</source>
@@ -268,6 +280,10 @@
         <translation>Integrierte Dosis: </translation>
     </message>
     <message>
+        <source>Invalid custom rule.</source>
+        <translation>Ungültige benutzerdefinierte Regel.</translation>
+    </message>
+    <message>
         <source>Invalid samples</source>
         <translation>Ungültige Samples</translation>
     </message>
@@ -312,6 +328,10 @@
         <translation>Lokales Intervall</translation>
     </message>
     <message>
+        <source>Location correction enabled must be a boolean.</source>
+        <translation>Die Angabe zur aktivierten Ortskorrektur muss ein boolescher Wert sein.</translation>
+    </message>
+    <message>
         <source>Max L%1eq,%2 min (sliding)</source>
         <translation>Max L%1eq,%2 min (gleitend)</translation>
     </message>
@@ -322,6 +342,10 @@
     <message>
         <source>Max LCeq,T (sliding)</source>
         <translation>Max LCeq,T (gleitend)</translation>
+    </message>
+    <message>
+        <source>Measured level limits at the documented audience locations. Equipment suitability and operator duties are documented separately.</source>
+        <translation>Grenzwerte für gemessene Pegel an den dokumentierten Publikumsorten. Die Eignung der Geräte und die Pflichten des Betreibers werden gesondert dokumentiert.</translation>
     </message>
     <message>
         <source>Measurement</source>
@@ -372,12 +396,20 @@
         <translation>Minuten seit erstem archivierten Sample</translation>
     </message>
     <message>
+        <source>Missing or invalid assessment rules.</source>
+        <translation>Bewertungsregeln fehlen oder sind ungültig.</translation>
+    </message>
+    <message>
         <source>Missing samples</source>
         <translation>Fehlende Samples</translation>
     </message>
     <message>
         <source>Model / reference</source>
         <translation>Modell / Referenz</translation>
+    </message>
+    <message>
+        <source>No assessment limits are configured.</source>
+        <translation>Es sind keine Bewertungsgrenzwerte konfiguriert.</translation>
     </message>
     <message>
         <source>No assessment thresholds saved; recording only.</source>
@@ -404,6 +436,10 @@
         <translation>Beobachtungszeit</translation>
     </message>
     <message>
+        <source>Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage.</source>
+        <translation>Nur beobachtete Sample-Exposition; keine angenommene Stille, keine Lückenfüllung und keine Berücksichtigung nicht aufgezeichneter Veranstaltungsteile.</translation>
+    </message>
+    <message>
         <source>One or more recorded points or rules are not assessable.</source>
         <translation>Ein oder mehrere Messpunkte oder Regeln sind nicht bewertbar.</translation>
     </message>
@@ -414,6 +450,10 @@
     <message>
         <source>Operator</source>
         <translation>Bediener</translation>
+    </message>
+    <message>
+        <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
+        <translation>Eine Grenzwertüberschreitung setzt ein vollständiges Intervall über dem Grenzwert oder eine beobachtete Energie voraus, die allein den Grenzwert für die gesamten 30 Minuten überschreitet. Ein laufendes Intervall ist vorläufig; das verbleibende Budget ist der mittlere Pegel, den der Rest des Intervalls noch haben darf.</translation>
     </message>
     <message>
         <source>Overloads</source>
@@ -544,12 +584,20 @@
         <translation>Ergebnisse am Messpunkt</translation>
     </message>
     <message>
+        <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
+        <translation>Gleitende Leq-Regeln erfordern eine unterstützte Intervalllänge (1, 5, 10, 15, 30, 60 oder 120 Minuten).</translation>
+    </message>
+    <message>
         <source>Sample duration</source>
         <translation>Sampledauer</translation>
     </message>
     <message>
         <source>Sample rate / pressure scale</source>
         <translation>Abtastrate / Druckskalierung</translation>
+    </message>
+    <message>
+        <source>Saved custom thresholds; no regulatory compliance claim.</source>
+        <translation>Gespeicherte benutzerdefinierte Schwellenwerte; kein Nachweis der Einhaltung rechtlicher Vorgaben.</translation>
     </message>
     <message>
         <source>Scope</source>
@@ -592,10 +640,6 @@
         <translation>Vollständige Quellenkonfiguration, numerische Nachweise, Prüfhistorie und Ereignisjournal stehen im JSON-Snapshot neben diesem PDF, nicht als JSON-Rohtext im PDF. manifest.json bindet PDF und Snapshot per SHA-256. Prüfsummen sind keine digitale Signatur. Originalarchive und Audio sind nicht enthalten.</translation>
     </message>
     <message>
-        <source>The documented location correction is unavailable.</source>
-        <translation>Die dokumentierte Ortskorrektur ist nicht verfügbar.</translation>
-    </message>
-    <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
         <translation>Die in einem 30-Minuten-Intervall gemessene Schallenergie überschreitet bereits allein den Grenzwert für das ganze Intervall.</translation>
     </message>
@@ -620,10 +664,6 @@
         <translation>Der Eingang hat ungültige Samples geliefert.</translation>
     </message>
     <message>
-        <source>The input dropped or delivered invalid samples.</source>
-        <translation>Der Eingang hat Samples verloren oder ungültige Samples geliefert.</translation>
-    </message>
-    <message>
         <source>The input volume at the start of the recording differs from the calibration: </source>
         <translation>Die Eingangslautstärke zu Aufzeichnungsbeginn weicht von der Kalibrierung ab: </translation>
     </message>
@@ -640,20 +680,24 @@
         <translation>Der Grenzwertvergleich ist ungültig.</translation>
     </message>
     <message>
-        <source>The measurement window has uncertain timing or input.</source>
-        <translation>Das Messintervall hat eine unsichere Zeitbasis oder unsichere Eingangsdaten.</translation>
-    </message>
-    <message>
-        <source>The recorded short Leq window is unavailable or invalid.</source>
-        <translation>Das aufgezeichnete kurze Leq-Intervall ist nicht verfügbar oder ungültig.</translation>
+        <source>The measured transfer needs finite third-octave bands between -60 and +60 dB.</source>
+        <translation>Der gemessene Transfer benötigt endliche Terzbänder zwischen -60 und +60 dB.</translation>
     </message>
     <message>
         <source>The recording does not cover the whole input.</source>
         <translation>Die Aufzeichnung deckt den Eingang nicht vollständig ab.</translation>
     </message>
     <message>
+        <source>The recording has no complete valid %1-minute window.</source>
+        <translation>Die Aufzeichnung enthält kein vollständiges gültiges %1-Minuten-Intervall.</translation>
+    </message>
+    <message>
         <source>The recording has no usable duration.</source>
         <translation>Die Aufzeichnung hat keine verwertbare Dauer.</translation>
+    </message>
+    <message>
+        <source>The rolling window is unavailable for this recording.</source>
+        <translation>Das gleitende Intervall ist für diese Aufzeichnung nicht verfügbar.</translation>
     </message>
     <message>
         <source>The running 30-minute window is provisional until it completes.</source>
@@ -686,6 +730,14 @@
     <message>
         <source>Unit</source>
         <translation>Einheit</translation>
+    </message>
+    <message>
+        <source>Unknown or missing profile revision.</source>
+        <translation>Unbekannte oder fehlende Profilrevision.</translation>
+    </message>
+    <message>
+        <source>Unsupported or obsolete profile.</source>
+        <translation>Nicht unterstütztes oder veraltetes Profil.</translation>
     </message>
     <message>
         <source>Unsupported or unavailable measurement profile.</source>

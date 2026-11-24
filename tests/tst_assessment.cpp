@@ -3,8 +3,11 @@
 #include "math/calibration.h"
 #include "math/locationcorrection.h"
 #include "assessment/assessment.h"
+#include "assessment/assessmenttext.h"
 
+#include <QSet>
 #include <cmath>
+#include <functional>
 #include <limits>
 
 
@@ -82,6 +85,213 @@ static QJsonObject directLocation(const QString &location)
     return {{"enabled", true}, {"method", "direct"}, {"measurementLocation", location},
             {"referenceLocation", location}, {"bands", QJsonArray{}}, {"evidence", ""}};
 }
+
+namespace {
+
+// The fields of an assessment result that hold English sentences.
+bool sentenceField(const QString &key)
+{
+    return key == "reason" || key == "scope" || key == "durationBasis" || key == "lex8hScope" ||
+        key == "coverageNote";
+}
+
+// Appends every sentence of `value`; the embedded profile has its own texts and is skipped.
+void collectSentences(const QJsonValue &value, QSet<QString> &sentences)
+{
+    if (value.isArray()) {
+        for (const auto &entry : value.toArray())
+            collectSentences(entry, sentences);
+    } else if (value.isObject()) {
+        const auto object = value.toObject();
+        for (auto it = object.begin(); it != object.end(); ++it) {
+            if (it.key() == "profile")
+                continue;
+            if (sentenceField(it.key()) && it.value().isString() && !it.value().toString().isEmpty())
+                sentences.insert(it.value().toString());
+            else
+                collectSentences(it.value(), sentences);
+        }
+    }
+}
+
+const char *const LevelMetrics[] = {"leqADb", "leqCDb", "leqZDb", "fastMaximumADb", "slowMaximumADb",
+                                    "sampledPeakCDb", "lcpeakInterpolatedEstimateDb"};
+
+// A point whose levels are all `levelDb`, with the dose that follows from a level held for the whole recording.
+QJsonObject coveragePoint(double levelDb)
+{
+    auto result = point();
+    for (const auto *metric : LevelMetrics)
+        result[metric] = levelDb;
+    const double dose = std::pow(10.0, (levelDb - 85.0) / 10.0) * 100.0;
+    result["noiseDosePercent"] = QJsonObject{{"niosh", dose}, {"oshaPel", dose}, {"oshaHca", dose}, {"nr15", dose}};
+    return result;
+}
+
+enum class WindowState { Complete, CompleteOver, Running, AtRisk, ObservedEnergy, Uncertain, Waiting, Missing,
+                         RollingWithoutMaximum };
+
+QJsonObject clockWindow(WindowState state, double levelDb)
+{
+    switch (state) {
+    case WindowState::Complete:
+        return {{"valid", true}, {"complete", true}, {"currentDb", levelDb}, {"maximumDb", levelDb},
+                {"maximumCompleteDb", levelDb}};
+    case WindowState::CompleteOver:
+        return {{"valid", true}, {"complete", false}, {"currentDb", 40.0}, {"maximumCompleteDb", 150.0}};
+    case WindowState::Running:
+        return {{"valid", true}, {"complete", false}, {"currentDb", levelDb}, {"maximumDb", levelDb}};
+    case WindowState::AtRisk:
+        return {{"valid", true}, {"complete", false}, {"currentDb", levelDb}, {"currentLowerBoundDb", levelDb - 3},
+                {"currentRemainingSeconds", 600.0}, {"recentDb", levelDb + 20}};
+    case WindowState::ObservedEnergy:
+        return {{"valid", true}, {"complete", false}, {"currentDb", levelDb}, {"currentLowerBoundDb", levelDb},
+                {"maximumLowerBoundDb", 150.0}};
+    case WindowState::Uncertain:
+        return {{"valid", false}, {"maximumCompleteDb", levelDb}};
+    case WindowState::Waiting:
+        return {{"valid", false}};
+    case WindowState::Missing:
+    case WindowState::RollingWithoutMaximum:
+        break;
+    }
+    return {};
+}
+
+// The clock windows and every rolling window of the archive's profile levels in a state.
+QJsonObject profileLevels(WindowState state, double levelDb)
+{
+    QJsonObject levels;
+    if (state == WindowState::Missing)
+        return levels;
+    for (const auto *metric : {"clock30mA", "clock30mC"})
+        levels[metric] = clockWindow(state, levelDb);
+    for (const auto minutes : {1, 5, 10, 15, 30, 60, 120})
+        for (const auto *curve : {"A", "C"})
+            levels[QStringLiteral("rolling%1m%2").arg(minutes).arg(curve)] =
+                state == WindowState::RollingWithoutMaximum ? QJsonObject{{"valid", false}} :
+                rollingWindow(levelDb, levelDb);
+    return levels;
+}
+
+QJsonObject transferLocationWith(const std::function<void(QJsonObject &)> &change)
+{
+    auto location = transferLocation("FOH", "Audience", 2.0, 3.0);
+    change(location);
+    return location;
+}
+
+// No documentation, valid locations and every kind of invalid documentation.
+QList<QJsonObject> coverageLocations()
+{
+    return {
+        {},
+        directLocation("Audience"),
+        transferLocation("FOH", "Audience", 2.0, 3.0),
+        transferLocationWith([](QJsonObject &location) { location["enabled"] = "yes"; }),
+        transferLocationWith([](QJsonObject &location) { location["method"] = ""; }),
+        transferLocationWith([](QJsonObject &location) { location["method"] = "estimate"; }),
+        transferLocationWith([](QJsonObject &location) { location["referenceLocation"] = ""; }),
+        transferLocationWith([](QJsonObject &location) { location["evidence"] = " "; }),
+        transferLocationWith([](QJsonObject &location) {
+            location["bands"] = QJsonArray{QJsonObject{{"frequencyHz", 1000.0}, {"transferDb", 90.0}, {"monitorDb", 0.0}}};
+        }),
+        transferLocationWith([](QJsonObject &location) { location["method"] = "direct"; })};
+}
+
+// Points over the states of the evidence (complete, clipped, invalid, missing, partial, no duration, unknown
+// clipping), the windows, the levels and the location documentation, and points without doses or levels.
+QJsonArray coveragePoints()
+{
+    const std::function<void(QJsonObject &)> evidence[] = {
+        [](QJsonObject &) {},
+        [](QJsonObject &p) { p["clippedSamples"] = "7"; },
+        [](QJsonObject &p) { p["invalidSamples"] = "1"; },
+        [](QJsonObject &p) { p["missingSamples"] = "1"; },
+        [](QJsonObject &p) { p["inputComplete"] = false; },
+        [](QJsonObject &p) { p["durationSeconds"] = 0; },
+        [](QJsonObject &p) { p["clippedSamples"] = QJsonValue::Null; }};
+    QJsonArray points;
+    for (const double level : {40.0, 100.0, 150.0})
+        for (int state = 0; state <= int(WindowState::RollingWithoutMaximum); ++state)
+            for (const auto &change : evidence) {
+                auto p = coveragePoint(level);
+                p["profileLevels"] = profileLevels(WindowState(state), level);
+                change(p);
+                points.append(p);
+            }
+    for (const double level : {40.0, 150.0})
+        for (const auto &location : coverageLocations())
+            for (const auto *clipped : {"0", "3"}) {
+                auto p = coveragePoint(level);
+                p["profileLevels"] = profileLevels(WindowState::Complete, level);
+                p["clippedSamples"] = clipped;
+                if (!location.isEmpty())
+                    p["audienceLocation"] = location;
+                points.append(p);
+            }
+    auto withoutDose = coveragePoint(100.0);
+    withoutDose.remove("noiseDosePercent");
+    auto withoutLevels = coveragePoint(100.0);
+    for (const auto *metric : LevelMetrics)
+        withoutLevels.remove(metric);
+    points.append(withoutDose);
+    points.append(withoutLevels);
+    points.append(QJsonValue(QJsonValue::Null));
+    return points;
+}
+
+// The built-in profiles, profiles that are rejected, and custom profiles over every metric a custom rule accepts.
+QList<QJsonObject> coverageProfiles()
+{
+    QList<QJsonObject> profiles;
+    for (const auto &entry : assessment::profileCatalog())
+        profiles.append(entry.toObject());
+    auto saved = profile("din15905-5-2022");
+    saved["source"] = "Changed standard";
+    profiles.append(saved);
+    for (const auto &revision : {QJsonValue(), QJsonValue(1), QJsonValue(2.5)}) {
+        saved = custom();
+        saved["revision"] = revision;
+        profiles.append(saved);
+    }
+    saved = custom();
+    saved["id"] = "future-standard";
+    profiles.append(saved);
+    saved = custom();
+    saved.remove("assessmentRules");
+    profiles.append(saved);
+    saved = custom();
+    saved["source"] = "";
+    profiles.append(saved);
+    saved = custom();
+    saved["assessmentRules"] = QJsonArray{5};
+    profiles.append(saved);
+    saved = custom("not-a-metric");
+    profiles.append(saved);
+    saved = custom("rollingLeqADb");
+    auto rule = saved.value("assessmentRules").toArray().at(0).toObject();
+    rule["windowMinutes"] = 7;
+    saved["assessmentRules"] = QJsonArray{rule};
+    profiles.append(saved);
+    for (const auto &entry : assessment::metricCatalog()) {
+        const auto id = entry.toObject().value("id").toString();
+        if (!entry.toObject().value("customRule").toBool())
+            continue;
+        for (const double limit : {60.0, 120.0}) {
+            saved = custom(id, limit);
+            if (id.startsWith("rolling")) {
+                rule = saved.value("assessmentRules").toArray().at(0).toObject();
+                rule["windowMinutes"] = 15;
+                saved["assessmentRules"] = QJsonArray{rule};
+            }
+            profiles.append(saved);
+        }
+    }
+    return profiles;
+}
+
+} // namespace
 
 class TestAssessment : public QObject
 {
@@ -402,6 +612,8 @@ private slots:
     void metricCatalogMatchesProfileValidationAndAvailability();
     void thresholdComparisonsHonorBoundaries();
     void eventTriggerRulesFollowProfileAndLocation();
+    void everyAssessmentSentenceIsRegistered();
+    void registeredSentencesRoundTrip();
 };
 
 void TestAssessment::eventTriggerRulesFollowProfileAndLocation()
@@ -979,6 +1191,58 @@ void TestAssessment::immutableSnapshot()
     auto changed = custom("leqADb", 70);
     QCOMPARE(assessment::evaluate(changed, points).value("status"), QJsonValue("over-limit"));
     QCOMPARE(assessment::evaluate(saved, points).value("status"), QJsonValue("under-limit"));
+}
+
+// A sentence that is not registered is not translated by the report; every sentence the assessment stores is.
+void TestAssessment::everyAssessmentSentenceIsRegistered()
+{
+    QSet<QString> sentences;
+    const auto points = coveragePoints();
+    for (const auto &definition : coverageProfiles()) {
+        collectSentences(assessment::evaluate(definition, points), sentences);
+        collectSentences(assessment::evaluate(definition, {}), sentences);
+    }
+    QStringList unregistered;
+    QSet<QString> reached;
+    for (const auto &sentence : std::as_const(sentences)) {
+        const auto stored = assessment::parseText(sentence);
+        if (stored)
+            reached.insert(QString::fromUtf8(stored->sourceText));
+        else
+            unregistered << sentence;
+    }
+    QVERIFY2(unregistered.isEmpty(), qPrintable("Not registered in assessmenttext.cpp: " + unregistered.join(" | ")));
+    // Profile validation excludes an invalid comparison or limit, so only the live preview reaches this sentence.
+    reached.insert(assessment::sentence(assessment::Text::LimitComparisonInvalid));
+    QStringList unreached;
+    for (const auto &source : assessment::sourceTexts())
+        if (!reached.contains(source))
+            unreached << source;
+    QVERIFY2(unreached.isEmpty(), qPrintable("Never emitted by the coverage points: " + unreached.join(" | ")));
+}
+
+void TestAssessment::registeredSentencesRoundTrip()
+{
+    const auto sources = assessment::sourceTexts();
+    QCOMPARE(sources.size(), int(assessment::Text::Count));
+    QCOMPARE(QSet<QString>(sources.begin(), sources.end()).size(), sources.size());
+    for (int i = 0; i < int(assessment::Text::Count); ++i) {
+        const auto text = assessment::Text(i);
+        QVERIFY(!sources.at(i).isEmpty());
+        QStringList arguments;
+        for (int placeholder = 1; sources.at(i).contains(QStringLiteral("%%1").arg(placeholder)); ++placeholder)
+            arguments << QString::number(placeholder * 11);
+        const auto sentence = assessment::sentence(text, arguments);
+        QVERIFY2(!sentence.contains('%'), qPrintable(sentence));
+        const auto stored = assessment::parseText(sentence);
+        QVERIFY2(stored.has_value(), qPrintable(sentence));
+        QCOMPARE(QString::fromUtf8(stored->sourceText), sources.at(i));
+        QCOMPARE(stored->arguments, arguments);
+    }
+    QCOMPARE(assessment::sentence(assessment::Text::NoCompleteRollingWindow, {"15"}),
+             QString("The recording has no complete valid 15-minute window."));
+    QVERIFY(!assessment::parseText("Free text").has_value());
+    QVERIFY(!assessment::parseText({}).has_value());
 }
 
 QTEST_APPLESS_MAIN(TestAssessment)

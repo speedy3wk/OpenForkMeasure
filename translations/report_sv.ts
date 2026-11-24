@@ -40,6 +40,10 @@
         <translation>Ett komplett 30-minutersfönster överskred gränsvärdet.</translation>
     </message>
     <message>
+        <source>Actual recorded samples only; no gap filling, shift extrapolation or point summation.</source>
+        <translation>Endast faktiskt inspelade sampel; ingen fyllning av luckor, ingen skift-extrapolering och ingen summering av punkter.</translation>
+    </message>
+    <message>
         <source>Applied location correction</source>
         <translation>Tillämpad platskorrigering</translation>
     </message>
@@ -78,10 +82,6 @@
     <message>
         <source>Audience references, with declared A/C corrections</source>
         <translation>Publikreferenser, med deklarerade A/C-korrigeringar</translation>
-    </message>
-    <message>
-        <source>Audience transfer corrections must be finite numbers between -60 and +60 dB.</source>
-        <translation>Överföringskorrigeringar för publik måste vara finita tal mellan -60 och +60 dB.</translation>
     </message>
     <message>
         <source>Audio interface</source>
@@ -172,8 +172,16 @@
         <translation>Täckning</translation>
     </message>
     <message>
-        <source>Describe how the A/C transfer corrections were determined.</source>
-        <translation>Beskriv hur A/C-överföringskorrigeringarna bestämdes.</translation>
+        <source>Custom rules require unique IDs, a supported metric, finite limitDb and a supported comparison.</source>
+        <translation>Anpassade regler kräver unika ID:n, en mätstorhet som stöds, ett ändligt värde för limitDb och en jämförelse som stöds.</translation>
+    </message>
+    <message>
+        <source>Custom thresholds require a saved source or user rationale.</source>
+        <translation>Anpassade tröskelvärden kräver en sparad källa eller en motivering från användaren.</translation>
+    </message>
+    <message>
+        <source>Describe how the third-octave transfer was determined.</source>
+        <translation>Beskriv hur överföringen per tersband bestämdes.</translation>
     </message>
     <message>
         <source>Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</source>
@@ -196,8 +204,8 @@
         <translation>Visad plats</translation>
     </message>
     <message>
-        <source>Document the microphone location, audience reference locations and correction method.</source>
-        <translation>Dokumentera mikrofonplatsen, publikens referensplatser och korrigeringsmetoden.</translation>
+        <source>Document the microphone location, the audience reference location and the correction method.</source>
+        <translation>Dokumentera mikrofonplatsen, publikens referensplats och korrigeringsmetoden.</translation>
     </message>
     <message>
         <source>Duration basis</source>
@@ -206,6 +214,10 @@
     <message>
         <source>Duration: </source>
         <translation>Varaktighet: </translation>
+    </message>
+    <message>
+        <source>Eight-hour-normalized contribution of this recording, not established daily personal exposure.</source>
+        <translation>Åttatimmarsnormaliserat bidrag från denna inspelning, inte en fastställd daglig personlig exponering.</translation>
     </message>
     <message>
         <source>End</source>
@@ -268,6 +280,10 @@
         <translation>Integrerad dos: </translation>
     </message>
     <message>
+        <source>Invalid custom rule.</source>
+        <translation>Ogiltig anpassad regel.</translation>
+    </message>
+    <message>
         <source>Invalid samples</source>
         <translation>Ogiltiga sampel</translation>
     </message>
@@ -312,6 +328,10 @@
         <translation>Lokalt intervall</translation>
     </message>
     <message>
+        <source>Location correction enabled must be a boolean.</source>
+        <translation>Inställningen för aktiverad platskorrigering måste vara ett booleskt värde.</translation>
+    </message>
+    <message>
         <source>Max L%1eq,%2 min (sliding)</source>
         <translation>Max L%1eq,%2 min (glidande)</translation>
     </message>
@@ -322,6 +342,10 @@
     <message>
         <source>Max LCeq,T (sliding)</source>
         <translation>Max LCeq,T (glidande)</translation>
+    </message>
+    <message>
+        <source>Measured level limits at the documented audience locations. Equipment suitability and operator duties are documented separately.</source>
+        <translation>Gränsvärden för uppmätta nivåer vid de dokumenterade publikplatserna. Utrustningens lämplighet och operatörens skyldigheter dokumenteras separat.</translation>
     </message>
     <message>
         <source>Measurement</source>
@@ -372,12 +396,20 @@
         <translation>Minuter sedan första arkiverade sampel</translation>
     </message>
     <message>
+        <source>Missing or invalid assessment rules.</source>
+        <translation>Bedömningsregler saknas eller är ogiltiga.</translation>
+    </message>
+    <message>
         <source>Missing samples</source>
         <translation>Saknade sampel</translation>
     </message>
     <message>
         <source>Model / reference</source>
         <translation>Modell / referens</translation>
+    </message>
+    <message>
+        <source>No assessment limits are configured.</source>
+        <translation>Inga bedömningsgränsvärden är konfigurerade.</translation>
     </message>
     <message>
         <source>No assessment thresholds saved; recording only.</source>
@@ -404,6 +436,10 @@
         <translation>Observationstid</translation>
     </message>
     <message>
+        <source>Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage.</source>
+        <translation>Endast observerad samplingsexponering; ingen antagen tystnad, ingen fyllning av luckor och ingen täckning av ej inspelade delar av evenemanget.</translation>
+    </message>
+    <message>
         <source>One or more recorded points or rules are not assessable.</source>
         <translation>En eller flera inspelade punkter eller regler kan inte bedömas.</translation>
     </message>
@@ -414,6 +450,10 @@
     <message>
         <source>Operator</source>
         <translation>Operatör</translation>
+    </message>
+    <message>
+        <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
+        <translation>Ett överskridande kräver ett komplett fönster över gränsvärdet eller observerad energi som ensam överskrider gränsvärdet för hela 30 minuter. Ett löpande fönster är preliminärt; den återstående budgeten är den genomsnittliga nivå som resten av fönstret ännu får ha.</translation>
     </message>
     <message>
         <source>Overloads</source>
@@ -544,12 +584,20 @@
         <translation>Resultat vid denna punkt</translation>
     </message>
     <message>
+        <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
+        <translation>Glidande Leq-regler kräver en fönsterlängd som stöds (1, 5, 10, 15, 30, 60 eller 120 minuter).</translation>
+    </message>
+    <message>
         <source>Sample duration</source>
         <translation>Sampelvaraktighet</translation>
     </message>
     <message>
         <source>Sample rate / pressure scale</source>
         <translation>Sampelfrekvens / tryckskala</translation>
+    </message>
+    <message>
+        <source>Saved custom thresholds; no regulatory compliance claim.</source>
+        <translation>Sparade anpassade tröskelvärden; inget anspråk på regelefterlevnad.</translation>
     </message>
     <message>
         <source>Scope</source>
@@ -592,10 +640,6 @@
         <translation>Den kompletta källkonfigurationen, numeriska bevis, kontrollhistorik och händelsejournal behålls i JSON-snapshotet bredvid denna PDF, inte utskrivet som rå JSON. manifest.json binder PDF- och snapshot-bytes med SHA-256. Kontrollsummor är inte en digital signatur. Originalarkiv och ljud ingår inte.</translation>
     </message>
     <message>
-        <source>The documented location correction is unavailable.</source>
-        <translation>Den dokumenterade platskorrigeringen är otillgänglig.</translation>
-    </message>
-    <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
         <translation>Energin som observerats i ett 30-minutersfönster överskrider redan gränsvärdet för hela fönstret.</translation>
     </message>
@@ -620,10 +664,6 @@
         <translation>Ingången levererade ogiltiga sampel.</translation>
     </message>
     <message>
-        <source>The input dropped or delivered invalid samples.</source>
-        <translation>Ingången tappade eller levererade ogiltiga sampel.</translation>
-    </message>
-    <message>
         <source>The input volume at the start of the recording differs from the calibration: </source>
         <translation>Ingångsvolymen vid inspelningens start skiljer sig från kalibreringen: </translation>
     </message>
@@ -640,20 +680,24 @@
         <translation>Gränsvärdesjämförelsen är ogiltig.</translation>
     </message>
     <message>
-        <source>The measurement window has uncertain timing or input.</source>
-        <translation>Mätfönstret har osäker timing eller ingång.</translation>
-    </message>
-    <message>
-        <source>The recorded short Leq window is unavailable or invalid.</source>
-        <translation>Det inspelade korta Leq-fönstret är otillgängligt eller ogiltigt.</translation>
+        <source>The measured transfer needs finite third-octave bands between -60 and +60 dB.</source>
+        <translation>Den uppmätta överföringen kräver ändliga tersband mellan -60 och +60 dB.</translation>
     </message>
     <message>
         <source>The recording does not cover the whole input.</source>
         <translation>Inspelningen täcker inte hela ingången.</translation>
     </message>
     <message>
+        <source>The recording has no complete valid %1-minute window.</source>
+        <translation>Inspelningen har inget komplett giltigt %1-minutersfönster.</translation>
+    </message>
+    <message>
         <source>The recording has no usable duration.</source>
         <translation>Inspelningen har ingen användbar varaktighet.</translation>
+    </message>
+    <message>
+        <source>The rolling window is unavailable for this recording.</source>
+        <translation>Det glidande fönstret är inte tillgängligt för denna inspelning.</translation>
     </message>
     <message>
         <source>The running 30-minute window is provisional until it completes.</source>
@@ -686,6 +730,14 @@
     <message>
         <source>Unit</source>
         <translation>Enhet</translation>
+    </message>
+    <message>
+        <source>Unknown or missing profile revision.</source>
+        <translation>Okänd eller saknad profilrevision.</translation>
+    </message>
+    <message>
+        <source>Unsupported or obsolete profile.</source>
+        <translation>Profil som inte stöds eller är föråldrad.</translation>
     </message>
     <message>
         <source>Unsupported or unavailable measurement profile.</source>

@@ -40,6 +40,10 @@
         <translation>Een volledig 30-minutenvenster overschreed de limiet.</translation>
     </message>
     <message>
+        <source>Actual recorded samples only; no gap filling, shift extrapolation or point summation.</source>
+        <translation>Alleen daadwerkelijk opgenomen steekproeven; geen opvulling van hiaten, geen shiftextrapolatie en geen optelling van meetpunten.</translation>
+    </message>
+    <message>
         <source>Applied location correction</source>
         <translation>Toegepaste locatiecorrectie</translation>
     </message>
@@ -78,10 +82,6 @@
     <message>
         <source>Audience references, with declared A/C corrections</source>
         <translation>Publieksreferenties, met gedeclareerde A/C-correcties</translation>
-    </message>
-    <message>
-        <source>Audience transfer corrections must be finite numbers between -60 and +60 dB.</source>
-        <translation>Publieksoverdrachtscorrecties moeten eindige getallen zijn tussen -60 en +60 dB.</translation>
     </message>
     <message>
         <source>Audio interface</source>
@@ -172,8 +172,16 @@
         <translation>Dekking</translation>
     </message>
     <message>
-        <source>Describe how the A/C transfer corrections were determined.</source>
-        <translation>Beschrijf hoe de A/C-overdrachtscorrecties zijn bepaald.</translation>
+        <source>Custom rules require unique IDs, a supported metric, finite limitDb and a supported comparison.</source>
+        <translation>Aangepaste regels vereisen unieke ID&apos;s, een ondersteunde meetgrootheid, een eindige limitDb en een ondersteunde vergelijking.</translation>
+    </message>
+    <message>
+        <source>Custom thresholds require a saved source or user rationale.</source>
+        <translation>Aangepaste drempelwaarden vereisen een opgeslagen bron of een motivering van de gebruiker.</translation>
+    </message>
+    <message>
+        <source>Describe how the third-octave transfer was determined.</source>
+        <translation>Beschrijf hoe de overdracht per tertsband is bepaald.</translation>
     </message>
     <message>
         <source>Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</source>
@@ -196,8 +204,8 @@
         <translation>Weergegeven locatie</translation>
     </message>
     <message>
-        <source>Document the microphone location, audience reference locations and correction method.</source>
-        <translation>Documenteer de microfoonlocatie, publiekreferentielocaties en correctiemethode.</translation>
+        <source>Document the microphone location, the audience reference location and the correction method.</source>
+        <translation>Documenteer de microfoonlocatie, de referentielocatie van het publiek en de correctiemethode.</translation>
     </message>
     <message>
         <source>Duration basis</source>
@@ -206,6 +214,10 @@
     <message>
         <source>Duration: </source>
         <translation>Duur: </translation>
+    </message>
+    <message>
+        <source>Eight-hour-normalized contribution of this recording, not established daily personal exposure.</source>
+        <translation>Op acht uur genormaliseerde bijdrage van deze opname, geen vastgestelde dagelijkse persoonlijke blootstelling.</translation>
     </message>
     <message>
         <source>End</source>
@@ -268,6 +280,10 @@
         <translation>Geïntegreerde dosis: </translation>
     </message>
     <message>
+        <source>Invalid custom rule.</source>
+        <translation>Ongeldige aangepaste regel.</translation>
+    </message>
+    <message>
         <source>Invalid samples</source>
         <translation>Ongeldige steekproeven</translation>
     </message>
@@ -312,6 +328,10 @@
         <translation>Lokaal interval</translation>
     </message>
     <message>
+        <source>Location correction enabled must be a boolean.</source>
+        <translation>De instelling voor ingeschakelde locatiecorrectie moet een booleaanse waarde zijn.</translation>
+    </message>
+    <message>
         <source>Max L%1eq,%2 min (sliding)</source>
         <translation>Max L%1eq,%2 min (glijdend)</translation>
     </message>
@@ -322,6 +342,10 @@
     <message>
         <source>Max LCeq,T (sliding)</source>
         <translation>Max LCeq,T (glijdend)</translation>
+    </message>
+    <message>
+        <source>Measured level limits at the documented audience locations. Equipment suitability and operator duties are documented separately.</source>
+        <translation>Limieten voor gemeten niveaus op de gedocumenteerde publieksposities. Geschiktheid van de apparatuur en verplichtingen van de exploitant worden afzonderlijk gedocumenteerd.</translation>
     </message>
     <message>
         <source>Measurement</source>
@@ -372,12 +396,20 @@
         <translation>Minuten sinds eerste gearchiveerde steekproef</translation>
     </message>
     <message>
+        <source>Missing or invalid assessment rules.</source>
+        <translation>Beoordelingsregels ontbreken of zijn ongeldig.</translation>
+    </message>
+    <message>
         <source>Missing samples</source>
         <translation>Ontbrekende steekproeven</translation>
     </message>
     <message>
         <source>Model / reference</source>
         <translation>Model / referentie</translation>
+    </message>
+    <message>
+        <source>No assessment limits are configured.</source>
+        <translation>Er zijn geen beoordelingslimieten ingesteld.</translation>
     </message>
     <message>
         <source>No assessment thresholds saved; recording only.</source>
@@ -404,6 +436,10 @@
         <translation>Waarnemingstijd</translation>
     </message>
     <message>
+        <source>Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage.</source>
+        <translation>Alleen waargenomen blootstelling van steekproeven; geen aangenomen stilte, geen opvulling van hiaten en geen dekking van niet-opgenomen delen van het evenement.</translation>
+    </message>
+    <message>
         <source>One or more recorded points or rules are not assessable.</source>
         <translation>Een of meer opgenomen punten of regels zijn niet beoordeelbaar.</translation>
     </message>
@@ -414,6 +450,10 @@
     <message>
         <source>Operator</source>
         <translation>Operator</translation>
+    </message>
+    <message>
+        <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
+        <translation>Een overschrijding vereist een volledig venster boven de limiet of waargenomen energie die alleen al de limiet voor de volledige 30 minuten overschrijdt. Een lopend venster is voorlopig; het resterende budget is het gemiddelde niveau dat de rest van het venster nog mag hebben.</translation>
     </message>
     <message>
         <source>Overloads</source>
@@ -544,12 +584,20 @@
         <translation>Resultaten op dit punt</translation>
     </message>
     <message>
+        <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
+        <translation>Glijdende Leq-regels vereisen een ondersteunde vensterlengte (1, 5, 10, 15, 30, 60 of 120 minuten).</translation>
+    </message>
+    <message>
         <source>Sample duration</source>
         <translation>Steekproefduur</translation>
     </message>
     <message>
         <source>Sample rate / pressure scale</source>
         <translation>Steekproefsnelheid / drukschaal</translation>
+    </message>
+    <message>
+        <source>Saved custom thresholds; no regulatory compliance claim.</source>
+        <translation>Opgeslagen aangepaste drempelwaarden; geen aanspraak op naleving van regelgeving.</translation>
     </message>
     <message>
         <source>Scope</source>
@@ -592,10 +640,6 @@
         <translation>De complete bronconfiguratie, numeriek bewijs, controlegeschiedenis en gebeurtenisjournaal worden bewaard in de JSON-snapshot naast deze PDF, niet afgedrukt als ruwe JSON. manifest.json bindt de PDF en snapshot-bytes met SHA-256. Controlesommen zijn geen digitale handtekening. Oorspronkelijke archieven en audio zijn niet inbegrepen.</translation>
     </message>
     <message>
-        <source>The documented location correction is unavailable.</source>
-        <translation>De gedocumenteerde locatiecorrectie is niet beschikbaar.</translation>
-    </message>
-    <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
         <translation>De energie waargenomen in een 30-minutenvenster overschreedt al de limiet voor het hele venster.</translation>
     </message>
@@ -620,10 +664,6 @@
         <translation>De invoer leverde ongeldige steekproeven.</translation>
     </message>
     <message>
-        <source>The input dropped or delivered invalid samples.</source>
-        <translation>De invoer dropt of leverde ongeldige steekproeven.</translation>
-    </message>
-    <message>
         <source>The input volume at the start of the recording differs from the calibration: </source>
         <translation>Het invoervolume aan het begin van de opname verschilt van de kalibratie: </translation>
     </message>
@@ -640,20 +680,24 @@
         <translation>De limietvergelijking is ongeldig.</translation>
     </message>
     <message>
-        <source>The measurement window has uncertain timing or input.</source>
-        <translation>Het meetvenster heeft onzekere timing of invoer.</translation>
-    </message>
-    <message>
-        <source>The recorded short Leq window is unavailable or invalid.</source>
-        <translation>Het opgenomen korte Leq-venster is niet beschikbaar of ongeldig.</translation>
+        <source>The measured transfer needs finite third-octave bands between -60 and +60 dB.</source>
+        <translation>De gemeten overdracht vereist eindige tertsbanden tussen -60 en +60 dB.</translation>
     </message>
     <message>
         <source>The recording does not cover the whole input.</source>
         <translation>De opname dekt niet de hele invoer.</translation>
     </message>
     <message>
+        <source>The recording has no complete valid %1-minute window.</source>
+        <translation>De opname bevat geen volledig geldig venster van %1 minuten.</translation>
+    </message>
+    <message>
         <source>The recording has no usable duration.</source>
         <translation>De opname heeft geen bruikbare duur.</translation>
+    </message>
+    <message>
+        <source>The rolling window is unavailable for this recording.</source>
+        <translation>Het glijdende venster is niet beschikbaar voor deze opname.</translation>
     </message>
     <message>
         <source>The running 30-minute window is provisional until it completes.</source>
@@ -686,6 +730,14 @@
     <message>
         <source>Unit</source>
         <translation>Eenheid</translation>
+    </message>
+    <message>
+        <source>Unknown or missing profile revision.</source>
+        <translation>Onbekende of ontbrekende profielrevisie.</translation>
+    </message>
+    <message>
+        <source>Unsupported or obsolete profile.</source>
+        <translation>Niet-ondersteund of verouderd profiel.</translation>
     </message>
     <message>
         <source>Unsupported or unavailable measurement profile.</source>

@@ -40,16 +40,20 @@
         <translation>Uma janela completa de 30 minutos excedeu o limite.</translation>
     </message>
     <message>
+        <source>Actual recorded samples only; no gap filling, shift extrapolation or point summation.</source>
+        <translation>Apenas amostras efetivamente gravadas; sem preenchimento de lacunas, sem extrapolação de turno e sem soma de pontos.</translation>
+    </message>
+    <message>
         <source>Applied location correction</source>
         <translation>Correção de localização aplicada</translation>
     </message>
     <message>
         <source>Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Action values are compared to unattenuated levels; exposure limits requiring hearing-protector attenuation are not assessable without attenuation data.</source>
-        <translation>Nível de ruído ambiental na posição do microfone durante o período gravado; não é uma medição de exposição pessoal. Os valores de ação são comparados a níveis não atenuados</translation>
+        <translation>Nível de ruído ambiental na posição do microfone durante o período gravado; não é uma medição de exposição pessoal. Os valores de ação são comparados a níveis não atenuados; os limites de exposição que exigem atenuação do protetor auditivo não são avaliáveis sem dados de atenuação.</translation>
     </message>
     <message>
         <source>Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Exceedances are definitive; results below a limit cover only the recorded period.</source>
-        <translation>Nível de ruído ambiental na posição do microfone durante o período gravado; não é uma medição de exposição pessoal. As ultrapassagens são definitivas; resultados abaixo</translation>
+        <translation>Nível de ruído ambiental na posição do microfone durante o período gravado; não é uma medição de exposição pessoal. As ultrapassagens são definitivas; os resultados abaixo de um limite abrangem apenas o período gravado.</translation>
     </message>
     <message>
         <source>Assessed value</source>
@@ -78,10 +82,6 @@
     <message>
         <source>Audience references, with declared A/C corrections</source>
         <translation>Referências do público, com correções A/C declaradas</translation>
-    </message>
-    <message>
-        <source>Audience transfer corrections must be finite numbers between -60 and +60 dB.</source>
-        <translation>As correções de transferência do público devem ser números finitos entre -60 e +60 dB.</translation>
     </message>
     <message>
         <source>Audio interface</source>
@@ -172,8 +172,16 @@
         <translation>Cobertura</translation>
     </message>
     <message>
-        <source>Describe how the A/C transfer corrections were determined.</source>
-        <translation>Descreva como as correções de transferência A/C foram determinadas.</translation>
+        <source>Custom rules require unique IDs, a supported metric, finite limitDb and a supported comparison.</source>
+        <translation>As regras personalizadas exigem IDs exclusivos, uma grandeza suportada, um limitDb finito e uma comparação suportada.</translation>
+    </message>
+    <message>
+        <source>Custom thresholds require a saved source or user rationale.</source>
+        <translation>Os limiares personalizados exigem uma fonte salva ou uma justificativa do usuário.</translation>
+    </message>
+    <message>
+        <source>Describe how the third-octave transfer was determined.</source>
+        <translation>Descreva como a transferência por terços de oitava foi determinada.</translation>
     </message>
     <message>
         <source>Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</source>
@@ -196,8 +204,8 @@
         <translation>Localização exibida</translation>
     </message>
     <message>
-        <source>Document the microphone location, audience reference locations and correction method.</source>
-        <translation>Documente a localização do microfone, os locais de referência do público e o método de correção.</translation>
+        <source>Document the microphone location, the audience reference location and the correction method.</source>
+        <translation>Documente o local do microfone, o local de referência do público e o método de correção.</translation>
     </message>
     <message>
         <source>Duration basis</source>
@@ -206,6 +214,10 @@
     <message>
         <source>Duration: </source>
         <translation>Duração: </translation>
+    </message>
+    <message>
+        <source>Eight-hour-normalized contribution of this recording, not established daily personal exposure.</source>
+        <translation>Contribuição desta gravação normalizada para oito horas; não é uma exposição pessoal diária comprovada.</translation>
     </message>
     <message>
         <source>End</source>
@@ -268,6 +280,10 @@
         <translation>Dose integrada: </translation>
     </message>
     <message>
+        <source>Invalid custom rule.</source>
+        <translation>Regra personalizada inválida.</translation>
+    </message>
+    <message>
         <source>Invalid samples</source>
         <translation>Amostras inválidas</translation>
     </message>
@@ -312,6 +328,10 @@
         <translation>Intervalo local</translation>
     </message>
     <message>
+        <source>Location correction enabled must be a boolean.</source>
+        <translation>O indicador de correção de localização ativada deve ser um valor booleano.</translation>
+    </message>
+    <message>
         <source>Max L%1eq,%2 min (sliding)</source>
         <translation>Máx. L%1eq,%2 min (móvel)</translation>
     </message>
@@ -322,6 +342,10 @@
     <message>
         <source>Max LCeq,T (sliding)</source>
         <translation>Máx. LCeq,T (móvel)</translation>
+    </message>
+    <message>
+        <source>Measured level limits at the documented audience locations. Equipment suitability and operator duties are documented separately.</source>
+        <translation>Limites de nível medido nos locais do público documentados. A adequação do equipamento e as obrigações do operador são documentadas separadamente.</translation>
     </message>
     <message>
         <source>Measurement</source>
@@ -372,12 +396,20 @@
         <translation>Minutos desde a primeira amostra arquivada</translation>
     </message>
     <message>
+        <source>Missing or invalid assessment rules.</source>
+        <translation>Regras de avaliação ausentes ou inválidas.</translation>
+    </message>
+    <message>
         <source>Missing samples</source>
         <translation>Amostras ausentes</translation>
     </message>
     <message>
         <source>Model / reference</source>
         <translation>Modelo / referência</translation>
+    </message>
+    <message>
+        <source>No assessment limits are configured.</source>
+        <translation>Nenhum limite de avaliação está configurado.</translation>
     </message>
     <message>
         <source>No assessment thresholds saved; recording only.</source>
@@ -404,6 +436,10 @@
         <translation>Tempo de observação</translation>
     </message>
     <message>
+        <source>Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage.</source>
+        <translation>Apenas exposição das amostras observadas; sem silêncio presumido, sem preenchimento de lacunas e sem cobertura das partes não gravadas do evento.</translation>
+    </message>
+    <message>
         <source>One or more recorded points or rules are not assessable.</source>
         <translation>Um ou mais pontos gravados ou regras não são avaliáveis.</translation>
     </message>
@@ -414,6 +450,10 @@
     <message>
         <source>Operator</source>
         <translation>Operador</translation>
+    </message>
+    <message>
+        <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
+        <translation>Uma ultrapassagem exige uma janela completa acima do limite ou energia observada que, por si só, exceda o limite para os 30 minutos inteiros. Uma janela em andamento é provisória; o orçamento restante é o nível médio que o restante da janela ainda pode ter.</translation>
     </message>
     <message>
         <source>Overloads</source>
@@ -544,12 +584,20 @@
         <translation>Resultados neste ponto</translation>
     </message>
     <message>
+        <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
+        <translation>As regras de Leq móveis exigem um comprimento de janela suportado (1, 5, 10, 15, 30, 60 ou 120 minutos).</translation>
+    </message>
+    <message>
         <source>Sample duration</source>
         <translation>Duração da amostra</translation>
     </message>
     <message>
         <source>Sample rate / pressure scale</source>
         <translation>Taxa de amostragem / escala de pressão</translation>
+    </message>
+    <message>
+        <source>Saved custom thresholds; no regulatory compliance claim.</source>
+        <translation>Limiares personalizados salvos; sem alegação de conformidade regulatória.</translation>
     </message>
     <message>
         <source>Scope</source>
@@ -592,10 +640,6 @@
         <translation>A configuração completa da fonte, as evidências numéricas, o histórico de verificações e o diário de eventos são mantidos no instantâneo JSON ao lado deste PDF, não impressos</translation>
     </message>
     <message>
-        <source>The documented location correction is unavailable.</source>
-        <translation>A correção de localização documentada está indisponível.</translation>
-    </message>
-    <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
         <translation>A energia observada em uma janela de 30 minutos já excede o limite para a janela inteira.</translation>
     </message>
@@ -620,10 +664,6 @@
         <translation>A entrada forneceu amostras inválidas.</translation>
     </message>
     <message>
-        <source>The input dropped or delivered invalid samples.</source>
-        <translation>A entrada caiu ou forneceu amostras inválidas.</translation>
-    </message>
-    <message>
         <source>The input volume at the start of the recording differs from the calibration: </source>
         <translation>O volume de entrada no início da gravação difere da calibração: </translation>
     </message>
@@ -640,20 +680,24 @@
         <translation>A comparação com o limite é inválida.</translation>
     </message>
     <message>
-        <source>The measurement window has uncertain timing or input.</source>
-        <translation>A janela de medição tem temporização ou entrada incerta.</translation>
-    </message>
-    <message>
-        <source>The recorded short Leq window is unavailable or invalid.</source>
-        <translation>A janela curta de Leq gravada está indisponível ou é inválida.</translation>
+        <source>The measured transfer needs finite third-octave bands between -60 and +60 dB.</source>
+        <translation>A transferência medida exige bandas de terço de oitava finitas entre -60 e +60 dB.</translation>
     </message>
     <message>
         <source>The recording does not cover the whole input.</source>
         <translation>A gravação não cobre toda a entrada.</translation>
     </message>
     <message>
+        <source>The recording has no complete valid %1-minute window.</source>
+        <translation>A gravação não tem nenhuma janela completa válida de %1 minutos.</translation>
+    </message>
+    <message>
         <source>The recording has no usable duration.</source>
         <translation>A gravação não tem duração utilizável.</translation>
+    </message>
+    <message>
+        <source>The rolling window is unavailable for this recording.</source>
+        <translation>A janela móvel está indisponível para esta gravação.</translation>
     </message>
     <message>
         <source>The running 30-minute window is provisional until it completes.</source>
@@ -686,6 +730,14 @@
     <message>
         <source>Unit</source>
         <translation>Unidade</translation>
+    </message>
+    <message>
+        <source>Unknown or missing profile revision.</source>
+        <translation>Revisão do perfil desconhecida ou ausente.</translation>
+    </message>
+    <message>
+        <source>Unsupported or obsolete profile.</source>
+        <translation>Perfil não suportado ou obsoleto.</translation>
     </message>
     <message>
         <source>Unsupported or unavailable measurement profile.</source>

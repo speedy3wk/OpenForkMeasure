@@ -24,6 +24,7 @@
 #include <cmath>
 #include <limits>
 
+#include "assessment/assessmenttext.h"
 #include "math/locationcorrection.h"
 #include "reportlayout.h"
 #include "reporttranslator.h"
@@ -55,45 +56,6 @@ bool clippedRow(const QJsonObject &row)
 {
     return row.value("clippedSamples").toString("0") != "0";
 }
-
-// Assessment reasons are stored as English sentences in the snapshot and translated when rendering.
-constexpr const char *const AssessmentReasons[] = {
-    QT_TRANSLATE_NOOP("report", "The input clipped, so this level is a lower bound and compliance cannot be confirmed."),
-    QT_TRANSLATE_NOOP("report", "The input clipped. The true level is at least this high and already exceeds the limit."),
-    QT_TRANSLATE_NOOP("report", "The input clipped. Levels are lower bounds; compliance cannot be confirmed."),
-    QT_TRANSLATE_NOOP("report", "A complete 30-minute window exceeded the limit."),
-    QT_TRANSLATE_NOOP("report", "The energy observed in a 30-minute window already exceeds the limit for the whole window."),
-    QT_TRANSLATE_NOOP("report", "At the current level the running 30-minute window ends above the limit."),
-    QT_TRANSLATE_NOOP("report", "The running 30-minute window is provisional until it completes."),
-    QT_TRANSLATE_NOOP("report", "The 30-minute window has uncertain timing or input."),
-    QT_TRANSLATE_NOOP("report", "The measurement window has uncertain timing or input."),
-    QT_TRANSLATE_NOOP("report", "Waiting for valid measured levels."),
-    QT_TRANSLATE_NOOP("report", "The integrated noise dose is unavailable for this recording."),
-    QT_TRANSLATE_NOOP("report", "Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Exceedances are definitive; results below a limit cover only the recorded period."),
-    QT_TRANSLATE_NOOP("report", "Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Action values are compared to unattenuated levels; exposure limits requiring hearing-protector attenuation are not assessable without attenuation data."),
-    QT_TRANSLATE_NOOP("report", "This exposure limit includes hearing-protector attenuation, which was not supplied."),
-    QT_TRANSLATE_NOOP("report", "Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed."),
-    QT_TRANSLATE_NOOP("report", "The limit comparison is invalid."),
-    QT_TRANSLATE_NOOP("report", "The recording does not cover the whole input."),
-    QT_TRANSLATE_NOOP("report", "The recording has no usable duration."),
-    QT_TRANSLATE_NOOP("report", "The clipping count of the input is unknown."),
-    QT_TRANSLATE_NOOP("report", "The input delivered invalid samples."),
-    QT_TRANSLATE_NOOP("report", "Parts of the input signal are missing."),
-    QT_TRANSLATE_NOOP("report", "The input dropped or delivered invalid samples."),
-    QT_TRANSLATE_NOOP("report", "The recorded short Leq window is unavailable or invalid."),
-    QT_TRANSLATE_NOOP("report", "This value is unavailable for the recording."),
-    QT_TRANSLATE_NOOP("report", "One or more values are unavailable for the recording."),
-    QT_TRANSLATE_NOOP("report", "One or more recorded points or rules are not assessable."),
-    QT_TRANSLATE_NOOP("report", "No recorded points."),
-    QT_TRANSLATE_NOOP("report", "The documented location correction is unavailable."),
-    QT_TRANSLATE_NOOP("report", "Document the microphone location, audience reference locations and correction method."),
-    QT_TRANSLATE_NOOP("report", "Audience transfer corrections must be finite numbers between -60 and +60 dB."),
-    QT_TRANSLATE_NOOP("report", "Select a direct measurement or a documented transfer correction."),
-    QT_TRANSLATE_NOOP("report", "Direct measurements require coincident microphone and audience locations with zero correction."),
-    QT_TRANSLATE_NOOP("report", "Describe how the A/C transfer corrections were determined."),
-    QT_TRANSLATE_NOOP("report", "Unsupported or unavailable measurement profile."),
-    QT_TRANSLATE_NOOP("report", "The selected measurement profile does not match a supported revision.")
-};
 
 // The chart as a PNG data URI; empty when there is nothing to plot.
 QString trendImage(const QJsonArray &rows, double correctionA, double correctionC,
@@ -308,9 +270,17 @@ struct ReportContext {
         return profileString(profile.value(QLatin1StringView(key)).toString());
     }
 
+    // The assessment stores English sentences, with the values of the placeholders filled in; a text that
+    // is none of them is translated as it is (and reported missing).
     QString reasonText(const QString &reason) const
     {
-        return translator.translate("report", reason.toUtf8().constData());
+        const auto stored = assessment::parseText(reason);
+        if (!stored)
+            return translator.translate("report", reason.toUtf8().constData());
+        auto text = translator.translate("report", stored->sourceText);
+        for (const auto &argument : stored->arguments)
+            text = text.arg(argument);
+        return text;
     }
 
     QString stamp(const QJsonValue &value) const
@@ -783,14 +753,6 @@ void appendMissing(const Translator &translator, QStringList *missingTranslation
 }
 
 } // namespace
-
-QStringList assessmentReasons()
-{
-    QStringList reasons;
-    for (const char *reason : AssessmentReasons)
-        reasons.append(QString::fromUtf8(reason));
-    return reasons;
-}
 
 bool measurementReportHtml(const QJsonObject &snapshot, const QByteArray &snapshotDigest, const ReportLayout &layout,
                            QString &html, QString &error, QStringList *missingTranslations)

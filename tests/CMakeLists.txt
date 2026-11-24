@@ -3,6 +3,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Test)
 add_executable(tst_assessment
     tst_assessment.cpp
     ../src/assessment/assessment.cpp
+    ../src/assessment/assessmenttext.cpp
     ../src/math/dose.cpp
     ../src/math/weighting.cpp
     ../src/assessment/profiles/catalog.qrc
@@ -112,6 +113,7 @@ target_link_libraries(tst_fieldcheckaccumulator PRIVATE Qt6::Core Qt6::Test)
 
 add_executable(tst_workspace
     ../src/assessment/assessment.cpp
+    ../src/assessment/assessmenttext.cpp
     ../src/math/dose.cpp
     ../src/math/weighting.cpp
     ../src/assessment/profiles/catalog.qrc
@@ -192,6 +194,7 @@ openforkmeasure_add_app_test(tst_measurementui)
 
 add_executable(tst_measurementreport
     ../src/assessment/assessment.cpp
+    ../src/assessment/assessmenttext.cpp
     ../src/math/dose.cpp
     ../src/math/weighting.cpp
     ../src/assessment/profiles/catalog.qrc
@@ -217,6 +220,7 @@ target_include_directories(tst_measurementreport PRIVATE ../src)
 target_compile_definitions(tst_measurementreport PRIVATE
     TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
     REPORT_SOURCE_DIR="${PROJECT_SOURCE_DIR}/src/report"
+    ASSESSMENT_TEXT_SOURCE="${PROJECT_SOURCE_DIR}/src/assessment/assessmenttext.cpp"
     REPORT_CATALOG_DIR="${PROJECT_SOURCE_DIR}/translations"
     REPORT_TEMPLATE_DIR="${PROJECT_SOURCE_DIR}/src/report/templates"
     REPORT_EXTRACT_SCRIPT="${PROJECT_SOURCE_DIR}/cmake/ExtractReportTemplateStrings.cmake"
@@ -286,6 +290,7 @@ add_executable(tst_eventaudio
     tst_eventaudio.cpp
     ../src/common/wavfile.cpp
     ../src/assessment/assessment.cpp
+    ../src/assessment/assessmenttext.cpp
     ../src/math/dose.cpp
     ../src/assessment/profiles/catalog.qrc
     ../src/audio/capture/eventaudiorecorder.cpp
@@ -302,6 +307,7 @@ add_executable(tst_sourcecapture
     tst_sourcecapture.cpp
     ../src/common/wavfile.cpp
     ../src/assessment/assessment.cpp
+    ../src/assessment/assessmenttext.cpp
     ../src/math/dose.cpp
     ../src/assessment/profiles/catalog.qrc
     ../src/audio/inputstreamregistry.cpp
@@ -352,6 +358,7 @@ endif()
 add_executable(tst_measurementworker
     tst_measurementworker.cpp
     ../src/assessment/assessment.cpp
+    ../src/assessment/assessmenttext.cpp
     ../src/math/dose.cpp
     ../src/assessment/profiles/catalog.qrc
     ../src/worker/workerserver.cpp
@@ -365,6 +372,7 @@ target_link_libraries(tst_measurementworker PRIVATE Qt6::Core Qt6::Network Qt6::
 add_executable(tst_workerclient
     tst_workerclient.cpp
     ../src/assessment/assessment.cpp
+    ../src/assessment/assessmenttext.cpp
     ../src/math/dose.cpp
     ../src/assessment/profiles/catalog.qrc
     ../src/worker/workerserver.cpp
@@ -380,6 +388,7 @@ target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 add_executable(tst_workerinput
     tst_workerinput.cpp
     ../src/assessment/assessment.cpp
+    ../src/assessment/assessmenttext.cpp
     ../src/math/dose.cpp
     ../src/assessment/profiles/catalog.qrc
     ../src/worker/workerserver.cpp

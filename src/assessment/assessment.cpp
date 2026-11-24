@@ -1,4 +1,5 @@
 #include "assessment.h"
+#include "assessmenttext.h"
 #include "math/dose.h"
 #include "math/leq.h"
 #include "math/locationcorrection.h"
@@ -143,11 +144,6 @@ QJsonValue jsonLevel(double value)
     return std::isinf(value) && value < 0 ? QJsonValue("-inf") : QJsonValue(value);
 }
 
-const QString clippedLowerBound = QStringLiteral(
-    "The input clipped, so this level is a lower bound and compliance cannot be confirmed.");
-const QString clippedOverLimit = QStringLiteral(
-    "The input clipped. The true level is at least this high and already exceeds the limit.");
-
 bool sampleCount(const QJsonValue &value)
 {
     if (!value.isString())
@@ -161,16 +157,16 @@ bool sampleCount(const QJsonValue &value)
 QString evidenceProblem(const QJsonObject &point)
 {
     if (!point.value("inputComplete").isBool() || !point.value("inputComplete").toBool())
-        return "The recording does not cover the whole input.";
+        return sentence(Text::RecordingNotWholeInput);
     const auto duration = point.value("durationSeconds");
     if (!duration.isDouble() || !std::isfinite(duration.toDouble()) || duration.toDouble() <= 0)
-        return "The recording has no usable duration.";
+        return sentence(Text::RecordingNoDuration);
     if (!sampleCount(point.value("clippedSamples")))
-        return "The clipping count of the input is unknown.";
+        return sentence(Text::ClippingCountUnknown);
     if (point.value("invalidSamples") != QJsonValue("0"))
-        return "The input delivered invalid samples.";
+        return sentence(Text::InputInvalidSamples);
     if (point.value("missingSamples") != QJsonValue("0"))
-        return "Parts of the input signal are missing.";
+        return sentence(Text::InputSignalMissing);
     return {};
 }
 
@@ -199,12 +195,12 @@ RollingReading rollingReading(const QJsonObject &point, const QJsonObject &rule)
         QJsonObject();
     double value;
     if (window.isEmpty()) {
-        reading.reason = QStringLiteral("The rolling window is unavailable for this recording.");
+        reading.reason = sentence(Text::RollingWindowUnavailable);
     } else if (level(window.value("maximumFullDb"), value)) {
         reading.maximum = jsonLevel(value);
         reading.exact = window.value("maximumFullWindowExact").toBool(true);
     } else {
-        reading.reason = QStringLiteral("The recording has no complete valid %1-minute window.").arg(minutes);
+        reading.reason = sentence(Text::NoCompleteRollingWindow, {QString::number(minutes)});
     }
     if (window.value("valid").toBool() && window.value("fullWindow").toBool() &&
         level(window.value("currentDb"), value))
@@ -261,23 +257,23 @@ QString profileProblem(const QJsonObject &profile, bool &custom, QJsonArray &rul
                 return {};
             }
         }
-        return "The selected measurement profile does not match a supported revision.";
+        return sentence(Text::ProfileRevisionMismatch);
     }
     if (!profile.value("revision").isDouble() || profile.value("revision").toDouble() != 2.0)
-        return "Unknown or missing profile revision.";
+        return sentence(Text::ProfileRevisionUnknown);
     if (!custom)
-        return "Unsupported or obsolete profile.";
+        return sentence(Text::ProfileUnsupported);
     if (!profile.value("assessmentRules").isArray())
-        return "Missing or invalid assessment rules.";
+        return sentence(Text::RulesInvalid);
     rules = profile.value("assessmentRules").toArray();
     if (rules.isEmpty())
-        return "No assessment limits are configured.";
+        return sentence(Text::NoLimits);
     if (!profile.value("source").isString() || profile.value("source").toString().trimmed().isEmpty())
-        return "Custom thresholds require a saved source or user rationale.";
+        return sentence(Text::CustomSourceRequired);
     QSet<QString> ids;
     for (const auto &entry : rules) {
         if (!entry.isObject())
-            return "Invalid custom rule.";
+            return sentence(Text::CustomRuleInvalid);
         const auto rule = entry.toObject();
         const auto id = rule.value("id").toString();
         const auto *metric = metricDescriptor(rule.value("metric").toString());
@@ -285,13 +281,13 @@ QString profileProblem(const QJsonObject &profile, bool &custom, QJsonArray &rul
             !metric || !metric->customRule ||
             !rule.value("limitDb").isDouble() || !std::isfinite(rule.value("limitDb").toDouble()) ||
             (rule.value("comparison") != "less-or-equal" && rule.value("comparison") != "less-than"))
-            return "Custom rules require unique IDs, a supported metric, finite limitDb and a supported comparison.";
+            return sentence(Text::CustomRuleFields);
         if (rollingMetric(metric)) {
             const auto minutes = rule.value("windowMinutes");
             const auto whole = minutes.toInt(-1);
             if (!minutes.isDouble() || minutes.toDouble() != whole || whole <= 0 ||
                 !math::Leq::supportsWindowMinutes(unsigned(whole)))
-                return "Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).";
+                return sentence(Text::RollingWindowLength);
         }
         ids.insert(id);
     }
@@ -299,14 +295,6 @@ QString profileProblem(const QJsonObject &profile, bool &custom, QJsonArray &rul
 }
 
 enum class Verdict { Unknown, Under, Warning, Over };
-
-const QString completeWindowOverLimit = QStringLiteral("A complete 30-minute window exceeded the limit.");
-const QString observedEnergyOverLimit = QStringLiteral(
-    "The energy observed in a 30-minute window already exceeds the limit for the whole window.");
-const QString runningWindowAtRisk = QStringLiteral(
-    "At the current level the running 30-minute window ends above the limit.");
-const QString runningWindowProvisional = QStringLiteral(
-    "The running 30-minute window is provisional until it completes.");
 
 // Traffic light of a clock-window rule. Red needs certain evidence: a complete
 // window over the limit or observed energy that alone, spread over the whole
@@ -330,9 +318,7 @@ Verdict clockWindowVerdict(QJsonObject &rule, const QJsonObject &window, double 
         return verdict;
     };
     rule["window"] = window;
-    rule["coverageNote"] = "Over-limit needs a complete window above the limit or observed energy that alone exceeds "
-        "it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level "
-        "the rest of the window may still have.";
+    rule["coverageNote"] = sentence(Text::ClockWindowCoverage);
     rule["currentDb"] = QJsonValue::Null;
     rule["observedDb"] = QJsonValue::Null;
     rule["lowerBoundDb"] = QJsonValue::Null;
@@ -356,25 +342,25 @@ Verdict clockWindowVerdict(QJsonObject &rule, const QJsonObject &window, double 
     if (hasCertain) {
         const auto exceeded = exceedsLimit(certainDb, limit, comparison);
         if (!exceeded)
-            return finish(Verdict::Unknown, "The limit comparison is invalid.");
+            return finish(Verdict::Unknown, sentence(Text::LimitComparisonInvalid));
         if (*exceeded) {
             rule["observedDb"] = jsonLevel(certainDb);
             const bool fromComplete = hasComplete && certainDb == completeDb;
             rule["assessedWindow"] = fromComplete ? "complete" : "observed-energy";
-            return finish(Verdict::Over, clippedInput ? clippedOverLimit :
-                          fromComplete ? completeWindowOverLimit : observedEnergyOverLimit);
+            return finish(Verdict::Over, clippedInput ? sentence(Text::ClippedOverLimit) :
+                          fromComplete ? sentence(Text::CompleteWindowOverLimit) : sentence(Text::ObservedEnergyOverLimit));
         }
     }
     if (!valid)
         return finish(Verdict::Unknown, window.value("currentBasis") == QJsonValue("invalid-input") ||
-                      window.contains("maximumCompleteDb") ? "The 30-minute window has uncertain timing or input." :
-                      "Waiting for valid measured levels.");
+                      window.contains("maximumCompleteDb") ? sentence(Text::WindowUncertain) :
+                      sentence(Text::WaitingForLevels));
     if (!running && !hasComplete)
-        return finish(Verdict::Unknown, "Waiting for valid measured levels.");
+        return finish(Verdict::Unknown, sentence(Text::WaitingForLevels));
     rule["observedDb"] = jsonLevel(hasComplete ? completeDb : runningDb);
     rule["assessedWindow"] = hasComplete ? "complete" : "running";
     if (clippedInput)
-        return finish(Verdict::Unknown, clippedLowerBound);
+        return finish(Verdict::Unknown, sentence(Text::ClippedLowerBound));
     const bool provisional = running && !window.value("complete").toBool();
     rule["provisional"] = provisional;
     bool atRisk = false;
@@ -399,9 +385,9 @@ Verdict clockWindowVerdict(QJsonObject &rule, const QJsonObject &window, double 
         ((hasComplete && completeDb >= rule.value("warningDb").toDouble()) ||
          (running && runningDb >= rule.value("warningDb").toDouble()));
     if (atRisk || nearLimit)
-        return finish(Verdict::Warning, atRisk ? runningWindowAtRisk : provisional ? runningWindowProvisional : QString());
+        return finish(Verdict::Warning, atRisk ? sentence(Text::RunningWindowAtRisk) : provisional ? sentence(Text::RunningWindowProvisional) : QString());
     // Only a completed window establishes compliance; a running one alone stays open.
-    return finish(hasComplete ? Verdict::Under : Verdict::Unknown, provisional ? runningWindowProvisional : QString());
+    return finish(hasComplete ? Verdict::Under : Verdict::Unknown, provisional ? sentence(Text::RunningWindowProvisional) : QString());
 }
 
 struct PointFlags
@@ -420,7 +406,7 @@ const char *statusText(const PointFlags &flags)
 QString pointReason(const QString &problem, bool lowerBound)
 {
     return !problem.isEmpty() ? problem : lowerBound ?
-        QStringLiteral("The input clipped. Levels are lower bounds; compliance cannot be confirmed.") : QString();
+        sentence(Text::ClippedLevelsLowerBounds) : QString();
 }
 
 struct AudienceRuleContext
@@ -459,13 +445,13 @@ QString audienceLimitComparison(QJsonObject &rule, double value, bool lowerBound
     const auto exceeded = exceedsLimit(value, rule.value("limitDb").toDouble(),
                                        rule.value("comparison").toString());
     if (!exceeded)
-        return QStringLiteral("The limit comparison is invalid.");
+        return sentence(Text::LimitComparisonInvalid);
     rule["observedDb"] = jsonLevel(value);
     if (lowerBound) {
         if (!*exceeded)
-            return clippedLowerBound;
+            return sentence(Text::ClippedLowerBound);
         rule["status"] = "over-limit";
-        rule["reason"] = clippedOverLimit;
+        rule["reason"] = sentence(Text::ClippedOverLimit);
         flags.over = true;
         return {};
     }
@@ -488,7 +474,7 @@ void audienceLevelRule(QJsonObject &rule, const QString &metric, const MetricDes
     if (reason.isEmpty())
         reason = context.locationProblem;
     if (reason.isEmpty() && !level(observed, value))
-        reason = rolling ? reading.reason : QStringLiteral("Waiting for valid measured levels.");
+        reason = rolling ? reading.reason : sentence(Text::WaitingForLevels);
     if (rolling)
         rule["assessmentBasis"] = reading.exact ? "maximum-full-window" : "maximum-enclosing-full-window";
     rule["observedDb"] = QJsonValue::Null;
@@ -565,8 +551,8 @@ QJsonObject evaluateAudience(const QJsonObject &profile, const QJsonArray &point
     return {{"profile", profile}, {"points", results},
         {"status", statusText(total)},
         {"incompleteEvidence", total.unknown}, {"provisional", total.provisional},
-        {"scope", "Measured level limits at the documented audience locations. Equipment suitability and operator duties are documented separately."},
-        {"durationBasis", "Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage."}};
+        {"scope", sentence(Text::AudienceScope)},
+        {"durationBasis", sentence(Text::AudienceDurationBasis)}};
 }
 
 // Occupational rules assess the level at the microphone position over the recorded samples only.
@@ -581,7 +567,7 @@ QString occupationalObservedValue(QJsonObject &rule, const QString &metric, cons
         const auto id = dosimeterSettings(rule.value("dosimeter"), settings) ? doseId(settings) : QString();
         const auto percent = point.value("noiseDosePercent").toObject().value(id);
         if (id.isEmpty() || !percent.isDouble() || !std::isfinite(percent.toDouble()) || percent.toDouble() < 0)
-            return QStringLiteral("The integrated noise dose is unavailable for this recording.");
+            return sentence(Text::DoseUnavailable);
         rule["dosePercent"] = percent;
         value = percent.toDouble() > 0 ? settings.criterionLevelDb +
             settings.twaLog10FactorDb * std::log10(percent.toDouble() / 100.0) :
@@ -589,7 +575,7 @@ QString occupationalObservedValue(QJsonObject &rule, const QString &metric, cons
     } else if (level(metric == "lex8hDb" ? lex8hContribution(point) : point.value(metric), measured)) {
         value = measured;
     } else {
-        return QStringLiteral("Waiting for valid measured levels.");
+        return sentence(Text::WaitingForLevels);
     }
     return {};
 }
@@ -603,13 +589,13 @@ QString occupationalLimitVerdict(QJsonObject &rule, const QString &metric, doubl
                                        rule.value(doseRule ? "doseLimitPercent" : "limitDb").toDouble(),
                                        rule.value("comparison").toString());
     if (!exceeded)
-        return QStringLiteral("The limit comparison is invalid.");
+        return sentence(Text::LimitComparisonInvalid);
     const bool action = rule.value("action").toBool();
     if (lowerBound) {
         if (!*exceeded)
-            return clippedLowerBound;
+            return sentence(Text::ClippedLowerBound);
         rule["status"] = action ? "warning" : "over-limit";
-        rule["reason"] = clippedOverLimit;
+        rule["reason"] = sentence(Text::ClippedOverLimit);
         (action ? flags.warning : flags.over) = true;
     } else if (*exceeded) {
         rule["status"] = action ? "warning" : "over-limit";
@@ -645,7 +631,7 @@ QJsonObject occupationalRuleResult(const QJsonObject &profile, QJsonObject rule,
         rule["observedDb"] = jsonLevel(*value);
         rule["currentDb"] = jsonLevel(*value);
         if (rule.value("requiresHearingProtectionAttenuation").toBool())
-            reason = "This exposure limit includes hearing-protector attenuation, which was not supplied.";
+            reason = sentence(Text::AttenuationNotSupplied);
         else
             reason = occupationalLimitVerdict(rule, metric, *value, lowerBound, flags);
     }
@@ -656,14 +642,9 @@ QJsonObject occupationalRuleResult(const QJsonObject &profile, QJsonObject rule,
     return rule;
 }
 
-const char *occupationalScope(const QJsonObject &profile)
+QString occupationalScope(const QJsonObject &profile)
 {
-    return profile.value("id") == "eu-2003-10-ec" ?
-        "Area noise level at the microphone position during the recorded period; not a personal exposure "
-        "measurement. Action values are compared to unattenuated levels; exposure limits requiring hearing-protector "
-        "attenuation are not assessable without attenuation data." :
-        "Area noise level at the microphone position during the recorded period; not a personal exposure "
-        "measurement. Exceedances are definitive; results below a limit cover only the recorded period.";
+    return sentence(profile.value("id") == "eu-2003-10-ec" ? Text::OccupationalScopeEu : Text::OccupationalScope);
 }
 
 QJsonObject occupationalPointResult(const QJsonObject &profile, const QJsonObject &point, PointFlags &flags)
@@ -699,7 +680,7 @@ QJsonObject evaluateOccupational(const QJsonObject &profile, const QJsonArray &p
         {"status", statusText(total)},
         {"incompleteEvidence", total.unknown},
         {"scope", occupationalScope(profile)},
-        {"durationBasis", "Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed."}};
+        {"durationBasis", sentence(Text::OccupationalDurationBasis)}};
 }
 
 } // namespace
@@ -948,22 +929,22 @@ QString validateProfile(const QJsonObject &profile)
 QString validateAudienceLocation(const QJsonObject &location)
 {
     if (location.contains("enabled") && !location.value("enabled").isBool())
-        return QStringLiteral("Location correction enabled must be a boolean.");
+        return sentence(Text::LocationEnabledNotBoolean);
     for (const auto *key : {"measurementLocation", "referenceLocation", "method"})
         if (location.value(key).toString().trimmed().isEmpty())
-            return "Document the microphone location, the audience reference location and the correction method.";
+            return sentence(Text::LocationNotDocumented);
     if (location.value("method") != "direct" && location.value("method") != "transfer")
-        return "Select a direct measurement or a documented transfer correction.";
+        return sentence(Text::LocationMethodMissing);
     if (location.value("method") == "direct") {
         if (!location.value("bands").toArray().isEmpty() ||
             location.value("referenceLocation") != location.value("measurementLocation"))
-            return "Direct measurements require coincident microphone and audience locations with zero correction.";
+            return sentence(Text::DirectMeasurementCoincident);
     } else {
         if (location.value("evidence").toString().trimmed().isEmpty())
-            return "Describe how the third-octave transfer was determined.";
+            return sentence(Text::TransferNotDescribed);
         const auto correction = math::LocationCorrection::fromJson(location);
         if (!correction.valid())
-            return "The measured transfer needs finite third-octave bands between -60 and +60 dB.";
+            return sentence(Text::TransferBandsInvalid);
     }
     return {};
 }
@@ -1069,7 +1050,7 @@ QString applyAudienceLimitComparison(QJsonObject &rule, const AudiencePreview &s
     if (state.windowMetric) {
         const auto correctionDb = state.curve.isEmpty() ? 0.0 : state.correction.toDouble();
         if (!rule.value("limitDb").isDouble())
-            return "The limit comparison is invalid.";
+            return sentence(Text::LimitComparisonInvalid);
         clockWindowVerdict(rule, state.window, correctionDb, state.lowerBound);
         return {};
     }
@@ -1078,7 +1059,7 @@ QString applyAudienceLimitComparison(QJsonObject &rule, const AudiencePreview &s
         exceedsLimit(value, rule.value("limitDb").toDouble(), rule.value("comparison").toString()) :
         std::nullopt;
     if (!exceeded)
-        return "The limit comparison is invalid.";
+        return sentence(Text::LimitComparisonInvalid);
     rule["currentDb"] = jsonLevel(value);
     rule["observedDb"] = jsonLevel(value);
     const bool nearLimit = rule.value("warningDb").isDouble() &&
@@ -1086,7 +1067,7 @@ QString applyAudienceLimitComparison(QJsonObject &rule, const AudiencePreview &s
     rule["status"] = *exceeded ? "over-limit" : state.lowerBound ? "not-assessable" :
         nearLimit ? "warning" : "under-limit";
     if (state.lowerBound)
-        return *exceeded ? clippedOverLimit : clippedLowerBound;
+        return *exceeded ? sentence(Text::ClippedOverLimit) : sentence(Text::ClippedLowerBound);
     return {};
 }
 
@@ -1253,23 +1234,23 @@ void compareLegacyLimit(QJsonObject &comparison, LegacyPoint &state, const QJson
 {
     double value;
     if (reason.isEmpty() && !level(observed, value))
-        reason = "This value is unavailable for the recording.";
+        reason = sentence(Text::ValueUnavailable);
     if (!reason.isEmpty())
         return;
     const auto exceeded = exceedsLimit(value, comparison.value("limitDb").toDouble(),
                                         comparison.value("comparison").toString());
     if (!exceeded) {
-        reason = "The limit comparison is invalid.";
+        reason = sentence(Text::LimitComparisonInvalid);
         return;
     }
     comparison["observedDb"] = observed;
     if (state.lowerBound && !*exceeded) {
-        reason = clippedLowerBound;
+        reason = sentence(Text::ClippedLowerBound);
         return;
     }
     comparison.insert("status", *exceeded ? "over-limit" : "under-limit");
     if (state.lowerBound)
-        comparison.insert("reason", clippedOverLimit);
+        comparison.insert("reason", sentence(Text::ClippedOverLimit));
     state.flags.over |= *exceeded;
 }
 
@@ -1316,8 +1297,8 @@ QJsonObject legacyPointResult(const LegacyPoint &state, const QJsonArray &compar
     const QString status = flags.unknown ? "not-assessable" : flags.over ? "over-limit" :
         flags.warning ? "warning" : "under-limit";
     const QString pointReason = !state.problem.isEmpty() ? state.problem : !state.evidence.isEmpty() ? state.evidence
-        : state.lowerBound ? QStringLiteral("The input clipped. Levels are lower bounds; compliance cannot be confirmed.")
-        : flags.unknown ? QStringLiteral("One or more values are unavailable for the recording.") : QString();
+        : state.lowerBound ? sentence(Text::ClippedLevelsLowerBounds)
+        : flags.unknown ? sentence(Text::PointValuesUnavailable) : QString();
     const auto &point = state.point;
     return QJsonObject{{"id", point.value("id")}, {"status", status},
                        {"reason", pointReason},
@@ -1337,12 +1318,12 @@ QJsonObject legacyProfileResult(const QJsonObject &profile, const QString &probl
     return {{"profile", profile}, {"status", all.unknown ? "not-assessable" : all.over ? "over-limit" :
                                              all.warning ? "warning" : "under-limit"},
             {"provisional", all.provisional},
-            {"reason", !problem.isEmpty() ? problem : noPoints ? "No recorded points."
-                       : all.unknown ? "One or more recorded points or rules are not assessable." : ""},
-            {"scope", custom ? "Saved custom thresholds; no regulatory compliance claim."
-                             : "Unsupported or unavailable measurement profile."},
-            {"durationBasis", "Actual recorded samples only; no gap filling, shift extrapolation or point summation."},
-            {"lex8hScope", "Eight-hour-normalized contribution of this recording, not established daily personal exposure."},
+            {"reason", !problem.isEmpty() ? problem : noPoints ? sentence(Text::NoRecordedPoints)
+                       : all.unknown ? sentence(Text::PointsNotAssessable) : ""},
+            {"scope", custom ? sentence(Text::CustomScope)
+                             : sentence(Text::UnsupportedScope)},
+            {"durationBasis", sentence(Text::CustomDurationBasis)},
+            {"lex8hScope", sentence(Text::Lex8hScope)},
             {"points", results}};
 }
 

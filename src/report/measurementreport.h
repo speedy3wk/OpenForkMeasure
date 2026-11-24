@@ -34,9 +34,6 @@ QStringList sectionTemplates();
 // SHA-256 (hex) over the template files concatenated in file-name order; empty when one cannot be read.
 QByteArray templateSetDigest();
 
-// English sentences of assessment reasons stored in snapshots; each is translated when rendering.
-QStringList assessmentReasons();
-
 } // namespace report
 
 #endif

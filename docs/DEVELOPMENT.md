@@ -389,11 +389,32 @@ language: the report language is chosen per report and stored in its snapshot.
   copies the `{{tr "…"}}` texts of the templates into a generated C++ file of
   `QT_TRANSLATE_NOOP("report", …)` entries (`build/report_template_strings.cpp`),
   which the `update_translations` target passes to `lupdate` together with
-  `src/report`. The catalog test runs the same script.
-- Assessment reasons are English sentences stored in snapshots. They are looked
-  up as source texts when rendering and listed once in `AssessmentReasons`
-  (`QT_TRANSLATE_NOOP`) so that `lupdate` extracts them. A new reason in
-  `assessment.cpp` needs an entry there.
+  `src/report` and `src/assessment/assessmenttext.cpp`. The catalog test runs
+  the same script.
+- Assessment sentences (reasons, scopes, duration bases, notes and location
+  problems) are English sentences stored in snapshots. They are registered once
+  in [`assessmenttext.cpp`](../src/assessment/assessmenttext.cpp): the enum
+  `assessment::Text` names every sentence and the switch in `sourceText()`
+  holds its `QT_TRANSLATE_NOOP("report", …)` source text, which `lupdate`
+  extracts. `assessment.cpp` and every other emitter create a sentence only
+  through `assessment::sentence(Text, arguments)`, so a sentence that is not
+  registered cannot be emitted, and the compiler rejects an enum value without
+  a source text. Variable parts are `%1` placeholders in the source text; the
+  snapshot stores the sentence with the values filled in. The report finds the
+  registered source text of a stored sentence with `assessment::parseText()`,
+  translates it and fills the placeholders with the extracted values. A text
+  that is no registered sentence is translated as it is and reported missing.
+  **Add a sentence:** add a value to `assessment::Text` and a `case` with its
+  source text in `sourceText()`, emit it with `sentence()`, run
+  `update_translations` and translate the new messages in every
+  `report_<language>.ts`. The coverage test of `tst_assessment` evaluates every
+  built-in profile and custom profiles over recorded, clipped, invalid,
+  incomplete and missing evidence, partial and complete windows, unavailable
+  levels and doses and every kind of location documentation, and fails for a
+  stored sentence that is not registered and for a registered sentence that no
+  evaluation reaches (the invalid limit comparison, which only the live preview
+  reaches, is exempt). The texts of the live preview are not stored in
+  snapshots and are not registered.
 - `translations/report_<language>.ts` holds the translation of one language;
   `lrelease` compiles it into the resource `:/i18n/report_<language>.qm`.
   `report::Translator` loads that catalog without installing it, returns the

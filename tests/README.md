@@ -67,6 +67,15 @@ Covered behavior:
   releasing the lock for the next instance
 - `--data-dir` redirecting settings, autosave, log and instance lock paths
 - SIGTERM ending the headless event loop through the shutdown-signal handler
+- Assessment sentences (`tst_assessment`): every built-in profile and custom
+  profiles over every metric a custom rule accepts are evaluated with points
+  covering complete, clipped, invalid, missing, partial and unavailable
+  evidence, every window state, missing levels and doses and every kind of
+  location documentation; each `reason`, `scope`, `durationBasis`, `lex8hScope`
+  and `coverageNote` of the results is a registered sentence
+  (`assessment::parseText()`), each registered sentence is reached (the invalid
+  limit comparison, which only the live preview reaches, is exempt), and
+  `assessment::sentence()` and `parseText()` round-trip with placeholder values
 - Measurement report golden files (`tst_measurementreport`): eight synthetic
   snapshots in `tests/data/report/<name>.snapshot.json` (audience and
   occupational profiles, English and German, recorded, prepared and cancelled
@@ -85,8 +94,10 @@ Covered behavior:
   the page counts are updated in the test by hand
 
 - Report translations (`tst_measurementreport`): the German golden fixtures
-  and every assessment reason render without a missing translation (a
-  fixture's free-text duration basis is the one accepted exception);
+  render without a missing translation (a fixture's free-text duration basis
+  is the one accepted exception), every registered assessment sentence
+  (`assessment::sourceTexts()`) is translated in every shipped language, and a
+  sentence with a placeholder value is rendered translated with its value;
   `report::availableLanguages()` contains `en` and `de` and rejects an unknown
   language, a language is shipped exactly when both of its catalogs have no
   empty or unfinished translation, every catalog (also of languages that are
@@ -96,7 +107,8 @@ Covered behavior:
   snapshot in an unavailable language is not rendered; the native names of the
   language list; `Translator` reporting an untranslated source text once; and
   the committed `translations/report_de.ts` against the messages `lupdate`
-  extracts from `src/report` and from the template texts in a temporary
+  extracts from `src/report`, `src/assessment/assessmenttext.cpp` and from the
+  template texts in a temporary
   directory (the texts are written by `cmake/ExtractReportTemplateStrings.cmake`,
   the script of the `update_translations` target; nothing missing,
   nothing obsolete, nothing unfinished or empty; skipped with a message if

@@ -19,6 +19,7 @@
 
 #include "workspace/workspace.h"
 #include "assessment/assessment.h"
+#include "assessment/assessmenttext.h"
 #include "report/measurementreport.h"
 #include "report/reportfiles.h"
 #include "report/reportlayout.h"
@@ -561,7 +562,7 @@ private slots:
 
     void assessmentReasonsAreTranslatedInEveryShippedLanguage()
     {
-        const auto reasons = report::assessmentReasons();
+        const auto reasons = assessment::sourceTexts();
         for (const auto &language : report::availableLanguages()) {
             if (language == "en")
                 continue;
@@ -575,8 +576,8 @@ private slots:
 
     void assessmentReasonsAreTranslated()
     {
-        const auto reasons = report::assessmentReasons();
-        QVERIFY(!reasons.isEmpty());
+        const auto reasons = assessment::sourceTexts();
+        QVERIFY(reasons.size() > 40);
         const report::Translator german("de");
         for (const auto &reason : reasons)
             QVERIFY2(german.translate("report", reason.toUtf8().constData()) != reason, qPrintable(reason));
@@ -584,6 +585,43 @@ private slots:
         const report::Translator english("en");
         QCOMPARE(english.translate("report", "Complete"), QString("Complete"));
         QVERIFY(english.missing().isEmpty());
+    }
+
+    // A sentence with a placeholder is stored with its value and translated as the registered source text.
+    void assessmentSentencesWithValuesAreRenderedTranslated()
+    {
+        const QJsonObject definition{{"id", "custom"}, {"name", "Operator limits"}, {"revision", 2},
+            {"source", "Operator threshold"}, {"assessmentRules", QJsonArray{QJsonObject{{"id", "rule"},
+                {"metric", "rollingLeqADb"}, {"windowMinutes", 15}, {"limitDb", 90}, {"comparison", "less-or-equal"}}}}};
+        QJsonObject withoutWindow{{"id", "point-1"}, {"inputComplete", true}, {"durationSeconds", 600.0},
+            {"leqADb", 80.0}, {"clippedSamples", "0"}, {"invalidSamples", "0"}, {"missingSamples", "0"}};
+        auto withoutMaximum = withoutWindow;
+        withoutMaximum["id"] = "point-2";
+        withoutMaximum["profileLevels"] = QJsonObject{{"rolling15mA", QJsonObject{{"valid", false}}}};
+        const QJsonArray recorded{withoutWindow, withoutMaximum};
+        const auto result = assessment::evaluate(definition, recorded);
+        const QJsonObject measurement{{"profile", definition}, {"profileAssessment", result},
+            {"points", QJsonArray{QJsonObject{{"id", "point-1"}, {"snapshot", QJsonObject{{"name", "A"}}}},
+                                  QJsonObject{{"id", "point-2"}, {"snapshot", QJsonObject{{"name", "B"}}}}}},
+            {"recordingEvidence", QJsonObject{{"points", recorded}}}};
+        const auto unavailable = assessment::Text::RollingWindowUnavailable;
+        const auto noWindow = assessment::Text::NoCompleteRollingWindow;
+        for (const auto &language : report::availableLanguages()) {
+            QJsonObject snapshot{{"language", language}, {"measurementDataAvailable", true},
+                                 {"measurement", measurement}};
+            QString html, error;
+            QStringList missing;
+            QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error, &missing),
+                     qPrintable(error));
+            const report::Translator translator(language);
+            const auto escaped = [](const QString &text) { return text.toHtmlEscaped(); };
+            QVERIFY2(html.contains(escaped(translator.translate("report", assessment::sourceText(unavailable)))),
+                     qPrintable(language));
+            QVERIFY2(html.contains(escaped(translator.translate("report", assessment::sourceText(noWindow))
+                                               .arg("15"))), qPrintable(language));
+            QVERIFY2(!html.contains("%1"), qPrintable(language));
+            QVERIFY2(missing.isEmpty(), qPrintable(language + ": " + missing.join(" | ")));
+        }
     }
 
     void builtinProfileTextsAreTranslated()
@@ -782,7 +820,7 @@ private slots:
         const QDir sourceDirectory(QStringLiteral(REPORT_SOURCE_DIR));
         for (const auto &file : sourceDirectory.entryList({"*.cpp", "*.h"}, QDir::Files))
             sources << sourceDirectory.filePath(file);
-        sources << templateTexts;
+        sources << templateTexts << QStringLiteral(ASSESSMENT_TEXT_SOURCE);
         Catalog expected, committed;
         QVERIFY2(extractGermanMessages(sources, directory.path(), expected, error), qPrintable(error));
         QVERIFY2(readCatalog(QDir(QStringLiteral(REPORT_CATALOG_DIR)).filePath("report_de.ts"), committed, error),
