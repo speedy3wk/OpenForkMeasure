@@ -968,107 +968,158 @@ QString validateAudienceLocation(const QJsonObject &location)
     return {};
 }
 
+namespace {
+
+bool invalidInputSamples(const QJsonObject &point)
+{
+    return point.value("levelsValid") == QJsonValue(false) ||
+        point.value("invalidSamples").toString() != "0" ||
+        point.value("droppedFrames").toString() != "0";
+}
+
+QJsonObject occupationalPreview(const QJsonObject &profile, const QJsonObject &rule, const QJsonObject &point,
+                                bool current)
+{
+    const bool observation = point.value("observation").toBool();
+    QString reason;
+    if (!current)
+        reason = "Waiting for current input.";
+    else if (observation)
+        reason = "Occupational exposure requires a recording.";
+    else if (invalidInputSamples(point))
+        reason = "The input dropped or delivered invalid samples.";
+    PointFlags flags;
+    auto preview = occupationalRuleResult(profile, rule, point, reason, clipped(point), flags);
+    preview["referenceOnly"] = true;
+    if (const auto *descriptor = metricDescriptor(preview.value("metric").toString()))
+        preview["basis"] = QString::fromLatin1(descriptor->basis);
+    return preview;
+}
+
+struct AudiencePreview
+{
+    QString metric;
+    const MetricDescriptor *descriptor = nullptr;
+    bool windowMetric = false;
+    bool rolling = false;
+    QJsonObject window;
+    RollingReading rollingCurrent;
+    QString curve;
+    QJsonValue correction;
+    bool observation = false;
+    bool lowerBound = false;
+};
+
+AudiencePreview audiencePreviewState(QJsonObject &rule, const QJsonObject &point)
+{
+    AudiencePreview state;
+    state.metric = rule.value("metric").toString();
+    state.descriptor = metricDescriptor(state.metric);
+    state.windowMetric = state.descriptor && QLatin1StringView(state.descriptor->basis) == "clock-30-minute";
+    state.rolling = rollingMetric(state.descriptor);
+    state.window = point.value("profileLevels").toObject().value(state.metric).toObject();
+    state.rollingCurrent = state.rolling ? rollingReading(point, rule) : RollingReading{};
+    if (point.value("audienceLocation").toObject().value("enabled") == QJsonValue(true) &&
+        !rule.contains("correction"))
+        rule["correction"] = correctionCurve(rule.value("metric").toString());
+    state.curve = rule.value("correction").toString();
+    state.correction = locationCorrectionDb(point.value("audienceLocation").toObject(), state.curve);
+    state.observation = point.value("observation").toBool();
+    state.lowerBound = !state.observation && clipped(point);
+    return state;
+}
+
+// Also reads the live value of the rule's metric into `value` when it is assessable.
+QString audienceNotAssessableReason(const AudiencePreview &state, const QJsonObject &point, bool current,
+                                    double &value)
+{
+    if (!current)
+        return "Waiting for current input.";
+    if (!state.descriptor || (state.observation && !state.descriptor->observationAvailable && !state.windowMetric) ||
+        (state.windowMetric && state.window.isEmpty()) ||
+        (state.rolling && state.rollingCurrent.current.isNull()))
+        return "This metric is unavailable in the current live view.";
+    if (!state.observation && invalidInputSamples(point))
+        return "The input dropped or delivered invalid samples.";
+    if (!state.curve.isEmpty() && (!state.correction.isDouble() || !std::isfinite(state.correction.toDouble())))
+        return "The documented location correction is unavailable.";
+    if (state.rolling)
+        level(state.rollingCurrent.current, value);
+    else if (!state.windowMetric && !level(point.value(state.metric), value))
+        return "This metric is unavailable in the current live view.";
+    return {};
+}
+
+void applyAudienceDefaultFields(QJsonObject &rule, const AudiencePreview &state)
+{
+    if (!rule.contains("label"))
+        rule["label"] = state.observation && state.metric == "leqADb" ? QStringLiteral("LAeq 1 min") :
+            state.rolling ? rollingLabel(rule, *state.descriptor) :
+            state.descriptor ? QString::fromLatin1(state.descriptor->label) : state.metric;
+    if (!rule.contains("unit"))
+        rule["unit"] = state.descriptor ? QString::fromLatin1(state.descriptor->unit) : QString();
+    if (state.descriptor)
+        rule["basis"] = state.observation && state.descriptor->observationAvailable ?
+            QStringLiteral("sliding-1-minute") : QString::fromLatin1(state.descriptor->basis);
+}
+
+// Returns the reason the limit comparison is not possible, or an empty string.
+QString applyAudienceLimitComparison(QJsonObject &rule, const AudiencePreview &state, double value)
+{
+    if (state.windowMetric) {
+        const auto correctionDb = state.curve.isEmpty() ? 0.0 : state.correction.toDouble();
+        if (!rule.value("limitDb").isDouble())
+            return "The limit comparison is invalid.";
+        clockWindowVerdict(rule, state.window, correctionDb, state.lowerBound);
+        return {};
+    }
+    value += state.curve.isEmpty() ? 0 : state.correction.toDouble();
+    const auto exceeded = rule.value("limitDb").isDouble() ?
+        exceedsLimit(value, rule.value("limitDb").toDouble(), rule.value("comparison").toString()) :
+        std::nullopt;
+    if (!exceeded)
+        return "The limit comparison is invalid.";
+    rule["currentDb"] = jsonLevel(value);
+    rule["observedDb"] = jsonLevel(value);
+    const bool nearLimit = rule.value("warningDb").isDouble() &&
+        value >= rule.value("warningDb").toDouble();
+    rule["status"] = *exceeded ? "over-limit" : state.lowerBound ? "not-assessable" :
+        nearLimit ? "warning" : "under-limit";
+    if (state.lowerBound)
+        return *exceeded ? clippedOverLimit : clippedLowerBound;
+    return {};
+}
+
+QJsonObject audiencePreview(QJsonObject rule, const QJsonObject &point, bool current)
+{
+    const auto state = audiencePreviewState(rule, point);
+    double value = 0;
+    QString reason = audienceNotAssessableReason(state, point, current, value);
+    rule["currentDb"] = QJsonValue::Null;
+    rule["observedDb"] = QJsonValue::Null;
+    rule["referenceOnly"] = true;
+    rule["correctionDb"] = state.curve.isEmpty() ? QJsonValue(0) :
+        state.correction.isDouble() ? state.correction : QJsonValue(QJsonValue::Null);
+    rule["status"] = "not-assessable";
+    if (state.lowerBound)
+        rule["lowerBound"] = true;
+    applyAudienceDefaultFields(rule, state);
+    if (reason.isEmpty())
+        reason = applyAudienceLimitComparison(rule, state, value);
+    if (!reason.isEmpty())
+        rule["reason"] = reason;
+    return rule;
+}
+
+} // namespace
+
 QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bool current)
 {
     QJsonArray result;
     const bool occupational = occupationalProfile(profile);
-    for (const auto &entry : profile.value("assessmentRules").toArray()) {
-        auto rule = entry.toObject();
-        if (occupational) {
-            const bool observation = point.value("observation").toBool();
-            QString reason;
-            if (!current)
-                reason = "Waiting for current input.";
-            else if (observation)
-                reason = "Occupational exposure requires a recording.";
-            else if (point.value("levelsValid") == QJsonValue(false) ||
-                     point.value("invalidSamples").toString() != "0" ||
-                     point.value("droppedFrames").toString() != "0")
-                reason = "The input dropped or delivered invalid samples.";
-            PointFlags flags;
-            auto preview = occupationalRuleResult(profile, rule, point, reason, clipped(point), flags);
-            preview["referenceOnly"] = true;
-            if (const auto *descriptor = metricDescriptor(preview.value("metric").toString()))
-                preview["basis"] = QString::fromLatin1(descriptor->basis);
-            result.append(preview);
-            continue;
-        }
-        const auto metric = rule.value("metric").toString();
-        const auto *descriptor = metricDescriptor(metric);
-        const bool windowMetric = descriptor && QLatin1StringView(descriptor->basis) == "clock-30-minute";
-        const bool rolling = rollingMetric(descriptor);
-        const auto window = point.value("profileLevels").toObject().value(metric).toObject();
-        const auto rollingCurrent = rolling ? rollingReading(point, rule) : RollingReading{};
-        if (point.value("audienceLocation").toObject().value("enabled") == QJsonValue(true) &&
-            !rule.contains("correction"))
-            rule["correction"] = correctionCurve(rule.value("metric").toString());
-        const auto curve = rule.value("correction").toString();
-        const auto correction = locationCorrectionDb(point.value("audienceLocation").toObject(), curve);
-        const bool observation = point.value("observation").toBool();
-        double value = 0;
-        QString reason;
-        if (!current)
-            reason = "Waiting for current input.";
-        else if (!descriptor || (observation && !descriptor->observationAvailable && !windowMetric) ||
-                 (windowMetric && window.isEmpty()) || (rolling && rollingCurrent.current.isNull()))
-            reason = "This metric is unavailable in the current live view.";
-        else if (!observation &&
-                 (point.value("levelsValid") == QJsonValue(false) ||
-                  point.value("invalidSamples").toString() != "0" ||
-                  point.value("droppedFrames").toString() != "0"))
-            reason = "The input dropped or delivered invalid samples.";
-        else if (!curve.isEmpty() && (!correction.isDouble() || !std::isfinite(correction.toDouble())))
-            reason = "The documented location correction is unavailable.";
-        else if (rolling)
-            level(rollingCurrent.current, value);
-        else if (!windowMetric && !level(point.value(metric), value))
-            reason = "This metric is unavailable in the current live view.";
-        rule["currentDb"] = QJsonValue::Null;
-        rule["observedDb"] = QJsonValue::Null;
-        rule["referenceOnly"] = true;
-        rule["correctionDb"] = curve.isEmpty() ? QJsonValue(0) :
-            correction.isDouble() ? correction : QJsonValue(QJsonValue::Null);
-        rule["status"] = "not-assessable";
-        const bool lowerBound = !observation && clipped(point);
-        if (lowerBound)
-            rule["lowerBound"] = true;
-        if (!rule.contains("label"))
-            rule["label"] = observation && metric == "leqADb" ? QStringLiteral("LAeq 1 min") :
-                rolling ? rollingLabel(rule, *descriptor) :
-                descriptor ? QString::fromLatin1(descriptor->label) : metric;
-        if (!rule.contains("unit"))
-            rule["unit"] = descriptor ? QString::fromLatin1(descriptor->unit) : QString();
-        if (descriptor)
-            rule["basis"] = observation && descriptor->observationAvailable ?
-                QStringLiteral("sliding-1-minute") : QString::fromLatin1(descriptor->basis);
-        if (reason.isEmpty() && windowMetric) {
-            const auto correctionDb = curve.isEmpty() ? 0.0 : correction.toDouble();
-            if (!rule.value("limitDb").isDouble())
-                reason = "The limit comparison is invalid.";
-            else
-                clockWindowVerdict(rule, window, correctionDb, lowerBound);
-        } else if (reason.isEmpty()) {
-            value += curve.isEmpty() ? 0 : correction.toDouble();
-            const auto exceeded = rule.value("limitDb").isDouble() ?
-                exceedsLimit(value, rule.value("limitDb").toDouble(), rule.value("comparison").toString()) :
-                std::nullopt;
-            if (!exceeded) {
-                reason = "The limit comparison is invalid.";
-            } else {
-                rule["currentDb"] = jsonLevel(value);
-                rule["observedDb"] = jsonLevel(value);
-                const bool nearLimit = rule.value("warningDb").isDouble() &&
-                    value >= rule.value("warningDb").toDouble();
-                rule["status"] = *exceeded ? "over-limit" : lowerBound ? "not-assessable" :
-                    nearLimit ? "warning" : "under-limit";
-                if (lowerBound)
-                    reason = *exceeded ? clippedOverLimit : clippedLowerBound;
-            }
-        }
-        if (!reason.isEmpty())
-            rule["reason"] = reason;
-        result.append(rule);
-    }
+    for (const auto &entry : profile.value("assessmentRules").toArray())
+        result.append(occupational ? occupationalPreview(profile, entry.toObject(), point, current) :
+                                     audiencePreview(entry.toObject(), point, current));
     return result;
 }
 
