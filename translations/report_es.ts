@@ -24,6 +24,10 @@
         <translation> s; se conservan los intervalos archivados completos. Los vacíos y datos inválidos no se interpolan. Estas no son las ventanas de evaluación del perfil.</translation>
     </message>
     <message>
+        <source>%1: %2 dB needed, %3 dB available</source>
+        <translation>%1: se necesitan %2 dB, hay %3 dB disponibles</translation>
+    </message>
+    <message>
         <source>, device </source>
         <translation>, dispositivo </translation>
     </message>
@@ -38,6 +42,10 @@
     <message>
         <source>Actual recorded samples only; no gap filling, shift extrapolation or point summation.</source>
         <translation>Solo muestras realmente grabadas; sin relleno de lagunas, sin extrapolación de turno y sin suma de puntos.</translation>
+    </message>
+    <message>
+        <source>Age at the start of the recording</source>
+        <translation>Antigüedad al inicio de la grabación</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -88,6 +96,10 @@
         <translation>Interfaz de audio</translation>
     </message>
     <message>
+        <source>Author</source>
+        <translation>Autor</translation>
+    </message>
+    <message>
         <source>Automatic capture</source>
         <translation>Captura automática</translation>
     </message>
@@ -134,6 +146,10 @@
     <message>
         <source>Capture error</source>
         <translation>Error de captura</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Categoría</translation>
     </message>
     <message>
         <source>Checks</source>
@@ -184,6 +200,10 @@
         <translation>Los umbrales personalizados requieren una fuente guardada o una justificación del usuario.</translation>
     </message>
     <message>
+        <source>Dashed: limits of the profile</source>
+        <translation>Discontinuo: límites del perfil</translation>
+    </message>
+    <message>
         <source>Describe how the third-octave transfer was determined.</source>
         <translation>Describa cómo se determinó la transferencia por tercios de octava.</translation>
     </message>
@@ -230,6 +250,10 @@
     <message>
         <source>End</source>
         <translation>Fin</translation>
+    </message>
+    <message>
+        <source>End of report</source>
+        <translation>Fin del informe</translation>
     </message>
     <message>
         <source>Energy-weighted overview bins of at least </source>
@@ -476,6 +500,10 @@
         <translation>No documentado</translation>
     </message>
     <message>
+        <source>Note</source>
+        <translation>Nota</translation>
+    </message>
+    <message>
         <source>Observation time</source>
         <translation>Tiempo de observación</translation>
     </message>
@@ -494,6 +522,10 @@
     <message>
         <source>Operator</source>
         <translation>Operador</translation>
+    </message>
+    <message>
+        <source>Operator notes</source>
+        <translation>Notas del operador</translation>
     </message>
     <message>
         <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
@@ -526,6 +558,10 @@
     <message>
         <source>Phase</source>
         <translation>Fase</translation>
+    </message>
+    <message>
+        <source>Place, date, signature</source>
+        <translation>Lugar, fecha, firma</translation>
     </message>
     <message>
         <source>Point</source>
@@ -694,6 +730,14 @@
     <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
         <translation>La energía observada en una ventana de 30 minutos ya supera el límite para la ventana completa.</translation>
+    </message>
+    <message>
+        <source>The full-scale level covers every limit of the profile.</source>
+        <translation>El nivel a fondo de escala cubre todos los límites del perfil.</translation>
+    </message>
+    <message>
+        <source>The full-scale level is too low for these limits; peaks above it clip: </source>
+        <translation>El nivel a fondo de escala es demasiado bajo para estos límites; los picos por encima saturan: </translation>
     </message>
     <message>
         <source>The input clipped at these times. Levels that include them are lower bounds.</source>

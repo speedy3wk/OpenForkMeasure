@@ -1,0 +1,11 @@
+<h3>{{tr "Operator notes"}}</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <thead>
+        <tr><th>{{tr "Time"}}</th><th>{{tr "Author"}}</th><th>{{tr "Category"}}</th><th>{{tr "Note"}}</th></tr>
+    </thead>
+    <tbody>
+{{#each notes}}
+        <tr><td>{{time}}</td><td>{{author}}</td><td>{{category}}</td><td>{{text}}</td></tr>
+{{/each}}
+    </tbody>
+</table>

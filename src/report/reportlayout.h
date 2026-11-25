@@ -43,6 +43,8 @@ public:
     // Preferred length of a level-history bin in seconds; 0 lets the archive choose. The history of a long
     // recording is never longer than about 720 bins.
     int historySeconds() const { return m_historySeconds; }
+    // Whether the report ends with a line for place, date and signature.
+    bool signature() const { return m_signature; }
     static constexpr int DefaultHistorySeconds = 60;
     static constexpr int MaximumHistorySeconds = 3600;
 
@@ -58,6 +60,7 @@ private:
     QVector<Section> m_sections;
     QMap<QString, bool> m_pointParts;
     int m_historySeconds = DefaultHistorySeconds;
+    bool m_signature = true;
 };
 
 } // namespace report

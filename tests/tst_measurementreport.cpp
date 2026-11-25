@@ -104,8 +104,8 @@ struct GoldenFixture {
 };
 
 constexpr GoldenFixture GoldenFixtures[]{
-    {"audience-recorded-en", 8}, {"audience-recorded-de", 5}, {"occupational-recorded-en", 4},
-    {"occupational-recorded-de", 4}, {"audience-clipping-en", 5}, {"audience-prepared-en", 3},
+    {"audience-recorded-en", 6}, {"audience-recorded-de", 4}, {"occupational-recorded-en", 4},
+    {"occupational-recorded-de", 4}, {"audience-clipping-en", 4}, {"audience-prepared-en", 3},
     {"occupational-cancelled-de", 3}, {"minimal-en", 2}};
 
 QString goldenPath(const QString &name, const QString &suffix)
@@ -361,7 +361,7 @@ QJsonObject recordedSnapshot(const QString &language, const QJsonObject &evidenc
                              const QJsonObject &evidence = {})
 {
     const QJsonObject profile{{"name", "Audience test"}, {"kind", "audience"}, {"revision", 3},
-                              {"source", "Fixture source"}, {"scope", "Audience test scope"}};
+                              {"source", "Fixture source"}, {"scope", "Audience test scope"}, {"assessmentRules", rules}};
     const QJsonObject assessment{{"status", "under-limit"},
         {"points", QJsonArray{QJsonObject{{"id", "point"}, {"rules", rules}}}}};
     auto recording = evidence;
@@ -612,6 +612,12 @@ private slots:
         QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error), qPrintable(error));
         QVERIFY(pdf.startsWith("%PDF-"));
         QVERIFY(pdf.contains("%%EOF"));
+        const auto output = qEnvironmentVariable("OPENFORKMEASURE_TEST_REPORTS");
+        if (!output.isEmpty()) {
+            QFile file(QDir(output).filePath(name + ".pdf"));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(pdf), pdf.size());
+        }
         QCOMPARE(pages, pdfPages);
     }
 
@@ -1360,12 +1366,13 @@ private slots:
             QVERIFY(layout.pointPartEnabled(part));
         const QByteArray canonical =
             R"({"id":"default","name":"Default","options":{"historySeconds":60,"points":{"chain":true,"checks":true,)"
-            R"("clipping":true,"clock":true,"history":true,"inputGain":true,"quality":true,"results":true}},"schema":1,)"
+            R"("clipping":true,"clock":true,"history":true,"inputGain":true,"quality":true,"results":true},)"
+            R"("signature":true},"schema":1,)"
             R"("sections":[{"enabled":true,"id":"metadata"},{"enabled":true,"id":"summary"},)"
             R"({"enabled":true,"id":"points"},{"enabled":true,"id":"profile"},{"enabled":true,"id":"integrity"}]})";
         QCOMPARE(layout.canonicalJson(), canonical);
         QCOMPARE(layout.sha256(), QCryptographicHash::hash(canonical, QCryptographicHash::Sha256).toHex());
-        QCOMPARE(layout.sha256(), QByteArray("baff2eb7c8e4f70ed7441880ffb750924b893e761b96345afc83ac630b6ec8d2"));
+        QCOMPARE(layout.sha256(), QByteArray("0af9c004d2c4c0a402a51b9584fb53e990323f3b3bb4d6717d152d768f239c1b"));
     }
 
     // A level that equals the limit at one decimal is shown with enough decimals to tell them apart.
@@ -1442,6 +1449,68 @@ private slots:
         QVERIFY(!html.contains("11/4/26"));
     }
 
+    // The operator's notes, the age of the calibration and the range of the chain are part of a point.
+    void notesCalibrationAgeAndRangeAreReported()
+    {
+        const QJsonObject limits{{"metric", "lcpeakInterpolatedEstimateDb"}, {"observedDb", 120.0}, {"limitDb", 135},
+                                 {"unit", "dB(C)"}, {"status", "under-limit"}, {"label", "LCpeak"}};
+        for (const auto &scale : {2.0, 400.0}) {
+            auto point = QJsonObject{{"id", "point"}, {"durationSeconds", 60}, {"measurementTimeZone", "UTC"},
+                                     {"pascalsPerFullScale", scale}, {"sampleRate", 48000}};
+            auto snapshot = recordedSnapshot("en", point, {limits}, {{"startedUtc", "2026-11-03T12:00:00.000Z"}});
+            snapshot.insert("journal", QJsonArray{
+                QJsonObject{{"kind", "operator-annotation-recorded"}, {"utc", "2026-11-03T12:10:00.000Z"},
+                            {"payload", QJsonObject{{"measurementPointId", "point"}, {"author", "Ann"},
+                                                    {"category", "Stage"}, {"text", "Guitar swap"}}}},
+                QJsonObject{{"kind", "operator-annotation-recorded"}, {"utc", "2026-11-03T12:20:00.000Z"},
+                            {"payload", QJsonObject{{"measurementPointId", "other"}, {"author", "Bob"},
+                                                    {"category", "Stage"}, {"text", "Other point"}}}}});
+            auto measurement = snapshot.value("measurement").toObject();
+            auto prepared = measurement.value("points").toArray().first().toObject();
+            auto setup = prepared.value("snapshot").toObject();
+            setup.insert("chain", QJsonObject{{"microphone", "Mic"}, {"acousticCalibration", QJsonObject{
+                {"checkId", "check"}, {"pascalsPerFullScale", scale}, {"capturedDigest", "abc"}}}});
+            prepared.insert("snapshot", setup);
+            prepared.insert("checks", QJsonArray{QJsonObject{{"id", "check"}, {"observation", QJsonObject{
+                {"observedUtc", "2026-11-03T09:45:00.000Z"}, {"phase", "pre"}}}}});
+            measurement.insert("points", QJsonArray{prepared});
+            snapshot.insert("measurement", measurement);
+            QString html, error;
+            QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
+            QVERIFY(html.contains("Operator notes"));
+            QVERIFY(html.contains("<td>12:10:00</td><td>Ann</td><td>Stage</td><td>Guitar swap</td>"));
+            QVERIFY(!html.contains("Other point"));
+            QVERIFY(html.contains("Age at the start of the recording"));
+            QVERIFY(html.contains("2:15:00 h"));
+            // 2 Pa at full scale clips below the 135 dB(C) limit, 400 Pa does not.
+            if (scale < 10)
+                QVERIFY(html.contains("The full-scale level is too low for these limits; peaks above it clip: LCpeak:"));
+            else
+                QVERIFY(html.contains("The full-scale level covers every limit of the profile."));
+        }
+    }
+
+    // The signature line follows the layout; the end of the report is always marked.
+    void signatureLineFollowsTheLayout()
+    {
+        const QJsonObject point{{"id", "point"}, {"durationSeconds", 60}};
+        QString html, error;
+        QVERIFY2(report::measurementReportHtml(recordedSnapshot("en", point, {}), {}, defaultLayout(), html, error),
+                 qPrintable(error));
+        QVERIFY(html.contains("Place, date, signature"));
+        QVERIFY(html.contains("End of report"));
+        const auto json = QByteArray(R"({"schema":1,"id":"plain","name":"Plain","sections":[{"id":"metadata"},)"
+                                     R"({"id":"summary"},{"id":"integrity"}],"options":{"signature":false}})");
+        report::ReportLayout layout;
+        QVERIFY2(report::ReportLayout::parse(json, layout, error), qPrintable(error));
+        QVERIFY(!layout.signature());
+        QVERIFY2(report::measurementReportHtml(recordedSnapshot("en", point, {}), {}, layout, html, error), qPrintable(error));
+        QVERIFY(!html.contains("Place, date, signature"));
+        QVERIFY(html.contains("End of report"));
+        QVERIFY(!report::ReportLayout::parse(QByteArray(R"({"schema":1,"id":"bad","name":"Bad","sections":[{"id":"metadata"},)"
+            R"({"id":"summary"},{"id":"integrity"}],"options":{"signature":"yes"}})"), layout, error));
+    }
+
     // The preferred length of a history bin is part of the layout and is validated.
     void layoutHistoryBinLengthIsValidated_data()
     {
@@ -1490,7 +1559,7 @@ private slots:
         QCOMPARE(layout.canonicalJson(),
                  QByteArray(R"({"id":"short-1","name":"Short","options":{"historySeconds":60,"points":{"chain":true,"checks":true,)"
                             R"("clipping":true,"clock":true,"history":false,"inputGain":true,"quality":true,)"
-                            R"("results":true}},"schema":1,"sections":[{"enabled":true,"id":"integrity"},)"
+                            R"("results":true},"signature":true},"schema":1,"sections":[{"enabled":true,"id":"integrity"},)"
                             R"({"enabled":true,"id":"summary"},{"enabled":true,"id":"metadata"}]})"));
         QVERIFY2(report::ReportLayout::parse(layout.canonicalJson(), again, error), qPrintable(error));
         QCOMPARE(again.canonicalJson(), layout.canonicalJson());

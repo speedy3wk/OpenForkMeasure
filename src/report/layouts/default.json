@@ -11,6 +11,7 @@
     ],
     "options": {
         "historySeconds": 60,
+        "signature": true,
         "points": {
             "chain": true,
             "checks": true,

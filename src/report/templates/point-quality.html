@@ -8,6 +8,9 @@
     </tbody>
 </table>
 <p><b>{{tr "Sample rate / full-scale level"}}:</b> {{quality.scale}}</p>
+{{#if quality.rangeNote}}
+<p{{#if quality.rangeShortfall}} class="notice"{{/if}}>{{quality.rangeNote}}</p>
+{{/if}}
 {{#if quality.error}}
 <p><b>{{tr "Capture error"}}:</b> {{quality.error}}</p>
 {{/if}}

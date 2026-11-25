@@ -174,6 +174,11 @@ Design.Sheet {
                 textRole: "name"
                 valueRole: "code"
                 Accessible.name: qsTr("Report language")
+                // The language of the system, English when the report has none of it.
+                Component.onCompleted: {
+                    const system = indexOfValue(Qt.locale().name.split("_")[0]);
+                    currentIndex = system >= 0 ? system : Math.max(0, indexOfValue("en"));
+                }
             }
         }
         Design.Divider { visible: dialog.layoutChoiceAvailable }

@@ -31,5 +31,8 @@
 <p><b>{{tr "Explicit acoustic gain adjustment"}}:</b> {{chain.calibration.gain}} dB</p>
 <p><b>{{tr "Pressure at full scale"}}:</b> {{chain.calibration.pressure}} Pa</p>
 <p><b>{{tr "Based on check from"}}:</b> {{chain.calibration.basedOn}}</p>
+{{#if chain.calibration.age}}
+<p><b>{{tr "Age at the start of the recording"}}:</b> {{chain.calibration.age}}</p>
+{{/if}}
 <p><b>SHA-256:</b> {{chain.calibration.digest}}</p>
 {{/if}}

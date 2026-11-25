@@ -24,6 +24,10 @@
         <translation> s; gli intervalli archiviati completi sono conservati. I dati mancanti e non validi non vengono interpolati. Queste non sono le finestre di valutazione del profilo.</translation>
     </message>
     <message>
+        <source>%1: %2 dB needed, %3 dB available</source>
+        <translation>%1: servono %2 dB, disponibili %3 dB</translation>
+    </message>
+    <message>
         <source>, device </source>
         <translation>, dispositivo </translation>
     </message>
@@ -38,6 +42,10 @@
     <message>
         <source>Actual recorded samples only; no gap filling, shift extrapolation or point summation.</source>
         <translation>Solo campioni effettivamente registrati; nessun riempimento delle lacune, nessuna estrapolazione del turno e nessuna somma dei punti.</translation>
+    </message>
+    <message>
+        <source>Age at the start of the recording</source>
+        <translation>Anzianità all'inizio della registrazione</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -88,6 +96,10 @@
         <translation>Interfaccia audio</translation>
     </message>
     <message>
+        <source>Author</source>
+        <translation>Autore</translation>
+    </message>
+    <message>
         <source>Automatic capture</source>
         <translation>Acquisizione automatica</translation>
     </message>
@@ -136,6 +148,10 @@
         <translation>Errore di acquisizione</translation>
     </message>
     <message>
+        <source>Category</source>
+        <translation>Categoria</translation>
+    </message>
+    <message>
         <source>Checks</source>
         <translation>Verifiche</translation>
     </message>
@@ -153,11 +169,11 @@
     </message>
     <message>
         <source>Clock-aligned 30-minute window</source>
-        <translation>Finestra di 30 minuti sincronizzata con l'orologio</translation>
+        <translation>Finestra di 30 minuti sincronizzata con l&apos;orologio</translation>
     </message>
     <message>
         <source>Clock-aligned 30-minute windows</source>
-        <translation>Finestre di 30 minuti sincronizzate con l'orologio</translation>
+        <translation>Finestre di 30 minuti sincronizzate con l&apos;orologio</translation>
     </message>
     <message>
         <source>Clock-uncertain intervals</source>
@@ -182,6 +198,10 @@
     <message>
         <source>Custom thresholds require a saved source or user rationale.</source>
         <translation>Le soglie personalizzate richiedono una fonte salvata o una motivazione dell&apos;utente.</translation>
+    </message>
+    <message>
+        <source>Dashed: limits of the profile</source>
+        <translation>Tratteggiato: limiti del profilo</translation>
     </message>
     <message>
         <source>Describe how the third-octave transfer was determined.</source>
@@ -230,6 +250,10 @@
     <message>
         <source>End</source>
         <translation>Fine</translation>
+    </message>
+    <message>
+        <source>End of report</source>
+        <translation>Fine del rapporto</translation>
     </message>
     <message>
         <source>Energy-weighted overview bins of at least </source>
@@ -476,6 +500,10 @@
         <translation>Non documentato</translation>
     </message>
     <message>
+        <source>Note</source>
+        <translation>Nota</translation>
+    </message>
+    <message>
         <source>Observation time</source>
         <translation>Tempo di osservazione</translation>
     </message>
@@ -494,6 +522,10 @@
     <message>
         <source>Operator</source>
         <translation>Operatore</translation>
+    </message>
+    <message>
+        <source>Operator notes</source>
+        <translation>Note dell'operatore</translation>
     </message>
     <message>
         <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
@@ -526,6 +558,10 @@
     <message>
         <source>Phase</source>
         <translation>Fase</translation>
+    </message>
+    <message>
+        <source>Place, date, signature</source>
+        <translation>Luogo, data, firma</translation>
     </message>
     <message>
         <source>Point</source>
@@ -629,7 +665,7 @@
     </message>
     <message>
         <source>Results apply only to the recorded data. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
-        <translation>I risultati si applicano solo ai dati registrati. Le verifiche documentano osservazioni misurate o dichiarate esternamente; le verifiche mancanti rimangono mancanti e l'accettazione non è automatica.</translation>
+        <translation>I risultati si applicano solo ai dati registrati. Le verifiche documentano osservazioni misurate o dichiarate esternamente; le verifiche mancanti rimangono mancanti e l&apos;accettazione non è automatica.</translation>
     </message>
     <message>
         <source>Results at this point</source>
@@ -694,6 +730,14 @@
     <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
         <translation>L&apos;energia osservata in una finestra di 30 minuti supera già il limite per l&apos;intera finestra.</translation>
+    </message>
+    <message>
+        <source>The full-scale level covers every limit of the profile.</source>
+        <translation>Il livello a fondo scala copre tutti i limiti del profilo.</translation>
+    </message>
+    <message>
+        <source>The full-scale level is too low for these limits; peaks above it clip: </source>
+        <translation>Il livello a fondo scala è troppo basso per questi limiti; i picchi superiori saturano: </translation>
     </message>
     <message>
         <source>The input clipped at these times. Levels that include them are lower bounds.</source>

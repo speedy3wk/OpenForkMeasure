@@ -119,16 +119,23 @@ bool parseHistorySeconds(const QJsonValue &value, int &seconds, QString &error)
     return true;
 }
 
-bool parseOptions(const QJsonValue &value, QMap<QString, bool> &parts, int &historySeconds, QString &error)
+bool parseOptions(const QJsonValue &value, QMap<QString, bool> &parts, int &historySeconds, bool &signature,
+                  QString &error)
 {
+    signature = true;
     if (value.isUndefined())
         return parsePointParts(QJsonValue::Undefined, parts, error) &&
                parseHistorySeconds(QJsonValue::Undefined, historySeconds, error);
     if (!value.isObject())
         return fail(error, "Report layout options must be an object.");
     const auto options = value.toObject();
-    if (!checkKeys(options, {"points", "historySeconds"}, "the report layout options", error))
+    if (!checkKeys(options, {"points", "historySeconds", "signature"}, "the report layout options", error))
         return false;
+    if (options.contains("signature")) {
+        if (!options.value("signature").isBool())
+            return fail(error, "The report layout option signature must be true or false.");
+        signature = options.value("signature").toBool();
+    }
     return parsePointParts(options.value("points"), parts, error) &&
            parseHistorySeconds(options.value("historySeconds"), historySeconds, error);
 }
@@ -199,7 +206,7 @@ bool ReportLayout::fromJson(const QJsonObject &object, ReportLayout &layout, QSt
     parsed.m_id = id.toString();
     parsed.m_name = name;
     if (!parseSections(object.value("sections"), parsed.m_sections, error) ||
-        !parseOptions(object.value("options"), parsed.m_pointParts, parsed.m_historySeconds, error))
+        !parseOptions(object.value("options"), parsed.m_pointParts, parsed.m_historySeconds, parsed.m_signature, error))
         return false;
     layout = parsed;
     return true;
@@ -214,7 +221,7 @@ QJsonObject ReportLayout::toJson() const
     for (auto it = m_pointParts.cbegin(); it != m_pointParts.cend(); ++it)
         parts.insert(it.key(), it.value());
     return {{"schema", Schema}, {"id", m_id}, {"name", m_name}, {"sections", sections},
-            {"options", QJsonObject{{"points", parts}, {"historySeconds", m_historySeconds}}}};
+            {"options", QJsonObject{{"points", parts}, {"historySeconds", m_historySeconds}, {"signature", m_signature}}}};
 }
 
 QByteArray ReportLayout::canonicalJson() const

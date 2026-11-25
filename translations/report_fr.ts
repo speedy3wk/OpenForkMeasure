@@ -24,6 +24,10 @@
         <translation> s ; les intervalles archivés complets sont conservés. Les lacunes et données invalides ne sont pas interpolées. Ce ne sont pas les fenêtres d&apos;évaluation du profil.</translation>
     </message>
     <message>
+        <source>%1: %2 dB needed, %3 dB available</source>
+        <translation>%1 : %2 dB nécessaires, %3 dB disponibles</translation>
+    </message>
+    <message>
         <source>, device </source>
         <translation>, périphérique </translation>
     </message>
@@ -38,6 +42,10 @@
     <message>
         <source>Actual recorded samples only; no gap filling, shift extrapolation or point summation.</source>
         <translation>Seuls les échantillons réellement enregistrés ; ni comblement des lacunes, ni extrapolation de quart, ni sommation de points.</translation>
+    </message>
+    <message>
+        <source>Age at the start of the recording</source>
+        <translation>Ancienneté au début de l'enregistrement</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -88,6 +96,10 @@
         <translation>Interface audio</translation>
     </message>
     <message>
+        <source>Author</source>
+        <translation>Auteur</translation>
+    </message>
+    <message>
         <source>Automatic capture</source>
         <translation>Capture automatique</translation>
     </message>
@@ -136,6 +148,10 @@
         <translation>Erreur de capture</translation>
     </message>
     <message>
+        <source>Category</source>
+        <translation>Catégorie</translation>
+    </message>
+    <message>
         <source>Checks</source>
         <translation>Vérifications</translation>
     </message>
@@ -153,11 +169,11 @@
     </message>
     <message>
         <source>Clock-aligned 30-minute window</source>
-        <translation>Fenêtre de 30 minutes alignée sur l'horloge</translation>
+        <translation>Fenêtre de 30 minutes alignée sur l&apos;horloge</translation>
     </message>
     <message>
         <source>Clock-aligned 30-minute windows</source>
-        <translation>Fenêtres de 30 minutes alignées sur l'horloge</translation>
+        <translation>Fenêtres de 30 minutes alignées sur l&apos;horloge</translation>
     </message>
     <message>
         <source>Clock-uncertain intervals</source>
@@ -182,6 +198,10 @@
     <message>
         <source>Custom thresholds require a saved source or user rationale.</source>
         <translation>Les seuils personnalisés exigent une source enregistrée ou une justification de l&apos;utilisateur.</translation>
+    </message>
+    <message>
+        <source>Dashed: limits of the profile</source>
+        <translation>Pointillé : limites du profil</translation>
     </message>
     <message>
         <source>Describe how the third-octave transfer was determined.</source>
@@ -213,7 +233,7 @@
     </message>
     <message>
         <source>Dose of the recording</source>
-        <translation>Dose de l'enregistrement</translation>
+        <translation>Dose de l&apos;enregistrement</translation>
     </message>
     <message>
         <source>Duration basis</source>
@@ -230,6 +250,10 @@
     <message>
         <source>End</source>
         <translation>Fin</translation>
+    </message>
+    <message>
+        <source>End of report</source>
+        <translation>Fin du rapport</translation>
     </message>
     <message>
         <source>Energy-weighted overview bins of at least </source>
@@ -257,7 +281,7 @@
     </message>
     <message>
         <source>Exposure of the recording</source>
-        <translation>Exposition de l'enregistrement</translation>
+        <translation>Exposition de l&apos;enregistrement</translation>
     </message>
     <message>
         <source>Full-scale level %1 dB peak, %2 dB for Leq</source>
@@ -385,7 +409,7 @@
     </message>
     <message>
         <source>Maximum of the recording</source>
-        <translation>Maximum de l'enregistrement</translation>
+        <translation>Maximum de l&apos;enregistrement</translation>
     </message>
     <message>
         <source>Measured level limits at the documented audience locations. Equipment suitability and operator duties are documented separately.</source>
@@ -476,6 +500,10 @@
         <translation>Non documenté</translation>
     </message>
     <message>
+        <source>Note</source>
+        <translation>Note</translation>
+    </message>
+    <message>
         <source>Observation time</source>
         <translation>Temps d&apos;observation</translation>
     </message>
@@ -494,6 +522,10 @@
     <message>
         <source>Operator</source>
         <translation>Opérateur</translation>
+    </message>
+    <message>
+        <source>Operator notes</source>
+        <translation>Notes de l'opérateur</translation>
     </message>
     <message>
         <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
@@ -526,6 +558,10 @@
     <message>
         <source>Phase</source>
         <translation>Phase</translation>
+    </message>
+    <message>
+        <source>Place, date, signature</source>
+        <translation>Lieu, date, signature</translation>
     </message>
     <message>
         <source>Point</source>
@@ -605,7 +641,7 @@
     </message>
     <message>
         <source>Recording duration</source>
-        <translation>Durée de l'enregistrement</translation>
+        <translation>Durée de l&apos;enregistrement</translation>
     </message>
     <message>
         <source>Recording quality</source>
@@ -629,7 +665,7 @@
     </message>
     <message>
         <source>Results apply only to the recorded data. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
-        <translation>Les résultats s'appliquent seulement aux données enregistrées. Les vérifications documentent des observations mesurées ou déclarées externement ; les vérifications manquantes restent manquantes et l'acceptation n'est pas automatique.</translation>
+        <translation>Les résultats s&apos;appliquent seulement aux données enregistrées. Les vérifications documentent des observations mesurées ou déclarées externement ; les vérifications manquantes restent manquantes et l&apos;acceptation n&apos;est pas automatique.</translation>
     </message>
     <message>
         <source>Results at this point</source>
@@ -641,7 +677,7 @@
     </message>
     <message>
         <source>Sample rate / full-scale level</source>
-        <translation>Taux d'échantillonnage / niveau à pleine échelle</translation>
+        <translation>Taux d&apos;échantillonnage / niveau à pleine échelle</translation>
     </message>
     <message>
         <source>Saved custom thresholds; no regulatory compliance claim.</source>
@@ -694,6 +730,14 @@
     <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
         <translation>L&apos;énergie observée dans une fenêtre de 30 minutes dépasse déjà la limite pour la fenêtre entière.</translation>
+    </message>
+    <message>
+        <source>The full-scale level covers every limit of the profile.</source>
+        <translation>Le niveau à pleine échelle couvre toutes les limites du profil.</translation>
+    </message>
+    <message>
+        <source>The full-scale level is too low for these limits; peaks above it clip: </source>
+        <translation>Le niveau à pleine échelle est trop bas pour ces limites ; les crêtes au-dessus saturent : </translation>
     </message>
     <message>
         <source>The input clipped at these times. Levels that include them are lower bounds.</source>

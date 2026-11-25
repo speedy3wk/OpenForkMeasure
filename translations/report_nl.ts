@@ -24,6 +24,10 @@
         <translation> s; volledige gearchiveerde intervallen worden bewaard. Gaten en ongeldige data worden niet geïnterpoleerd. Dit zijn niet de beoordelingsvensters van het profiel.</translation>
     </message>
     <message>
+        <source>%1: %2 dB needed, %3 dB available</source>
+        <translation>%1: %2 dB nodig, %3 dB beschikbaar</translation>
+    </message>
+    <message>
         <source>, device </source>
         <translation>, apparaat </translation>
     </message>
@@ -38,6 +42,10 @@
     <message>
         <source>Actual recorded samples only; no gap filling, shift extrapolation or point summation.</source>
         <translation>Alleen daadwerkelijk opgenomen steekproeven; geen opvulling van hiaten, geen shiftextrapolatie en geen optelling van meetpunten.</translation>
+    </message>
+    <message>
+        <source>Age at the start of the recording</source>
+        <translation>Leeftijd bij het begin van de opname</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -88,6 +96,10 @@
         <translation>Audio-interface</translation>
     </message>
     <message>
+        <source>Author</source>
+        <translation>Auteur</translation>
+    </message>
+    <message>
         <source>Automatic capture</source>
         <translation>Automatische opname</translation>
     </message>
@@ -134,6 +146,10 @@
     <message>
         <source>Capture error</source>
         <translation>Opnamefout</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Categorie</translation>
     </message>
     <message>
         <source>Checks</source>
@@ -184,6 +200,10 @@
         <translation>Aangepaste drempelwaarden vereisen een opgeslagen bron of een motivering van de gebruiker.</translation>
     </message>
     <message>
+        <source>Dashed: limits of the profile</source>
+        <translation>Gestreept: grenzen van het profiel</translation>
+    </message>
+    <message>
         <source>Describe how the third-octave transfer was determined.</source>
         <translation>Beschrijf hoe de overdracht per tertsband is bepaald.</translation>
     </message>
@@ -230,6 +250,10 @@
     <message>
         <source>End</source>
         <translation>Einde</translation>
+    </message>
+    <message>
+        <source>End of report</source>
+        <translation>Einde van het rapport</translation>
     </message>
     <message>
         <source>Energy-weighted overview bins of at least </source>
@@ -476,6 +500,10 @@
         <translation>Niet gedocumenteerd</translation>
     </message>
     <message>
+        <source>Note</source>
+        <translation>Notitie</translation>
+    </message>
+    <message>
         <source>Observation time</source>
         <translation>Waarnemingstijd</translation>
     </message>
@@ -494,6 +522,10 @@
     <message>
         <source>Operator</source>
         <translation>Operator</translation>
+    </message>
+    <message>
+        <source>Operator notes</source>
+        <translation>Notities van de operator</translation>
     </message>
     <message>
         <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
@@ -526,6 +558,10 @@
     <message>
         <source>Phase</source>
         <translation>Fase</translation>
+    </message>
+    <message>
+        <source>Place, date, signature</source>
+        <translation>Plaats, datum, handtekening</translation>
     </message>
     <message>
         <source>Point</source>
@@ -694,6 +730,14 @@
     <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
         <translation>De energie waargenomen in een 30-minutenvenster overschreedt al de limiet voor het hele venster.</translation>
+    </message>
+    <message>
+        <source>The full-scale level covers every limit of the profile.</source>
+        <translation>Het niveau bij volle uitsturing dekt alle grenzen van het profiel.</translation>
+    </message>
+    <message>
+        <source>The full-scale level is too low for these limits; peaks above it clip: </source>
+        <translation>Het niveau bij volle uitsturing is te laag voor deze grenzen; pieken erboven klippen: </translation>
     </message>
     <message>
         <source>The input clipped at these times. Levels that include them are lower bounds.</source>

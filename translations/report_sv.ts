@@ -24,6 +24,10 @@
         <translation> s; hela arkiverade intervall behålls. Luckor och ogiltig data interpoleras inte. Dessa är inte profilens bedömningsfönster.</translation>
     </message>
     <message>
+        <source>%1: %2 dB needed, %3 dB available</source>
+        <translation>%1: %2 dB behövs, %3 dB tillgängligt</translation>
+    </message>
+    <message>
         <source>, device </source>
         <translation>, enhet </translation>
     </message>
@@ -38,6 +42,10 @@
     <message>
         <source>Actual recorded samples only; no gap filling, shift extrapolation or point summation.</source>
         <translation>Endast faktiskt inspelade sampel; ingen fyllning av luckor, ingen skift-extrapolering och ingen summering av punkter.</translation>
+    </message>
+    <message>
+        <source>Age at the start of the recording</source>
+        <translation>Ålder vid inspelningens början</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -88,6 +96,10 @@
         <translation>Ljudgränssnitt</translation>
     </message>
     <message>
+        <source>Author</source>
+        <translation>Författare</translation>
+    </message>
+    <message>
         <source>Automatic capture</source>
         <translation>Automatisk inspelning</translation>
     </message>
@@ -134,6 +146,10 @@
     <message>
         <source>Capture error</source>
         <translation>Inspelningsfel</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Kategori</translation>
     </message>
     <message>
         <source>Checks</source>
@@ -184,6 +200,10 @@
         <translation>Anpassade tröskelvärden kräver en sparad källa eller en motivering från användaren.</translation>
     </message>
     <message>
+        <source>Dashed: limits of the profile</source>
+        <translation>Streckat: profilens gränsvärden</translation>
+    </message>
+    <message>
         <source>Describe how the third-octave transfer was determined.</source>
         <translation>Beskriv hur överföringen per tersband bestämdes.</translation>
     </message>
@@ -230,6 +250,10 @@
     <message>
         <source>End</source>
         <translation>Slut</translation>
+    </message>
+    <message>
+        <source>End of report</source>
+        <translation>Slut på rapporten</translation>
     </message>
     <message>
         <source>Energy-weighted overview bins of at least </source>
@@ -476,6 +500,10 @@
         <translation>Ej dokumenterad</translation>
     </message>
     <message>
+        <source>Note</source>
+        <translation>Anteckning</translation>
+    </message>
+    <message>
         <source>Observation time</source>
         <translation>Observationstid</translation>
     </message>
@@ -494,6 +522,10 @@
     <message>
         <source>Operator</source>
         <translation>Operatör</translation>
+    </message>
+    <message>
+        <source>Operator notes</source>
+        <translation>Operatörens anteckningar</translation>
     </message>
     <message>
         <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
@@ -526,6 +558,10 @@
     <message>
         <source>Phase</source>
         <translation>Fas</translation>
+    </message>
+    <message>
+        <source>Place, date, signature</source>
+        <translation>Ort, datum, underskrift</translation>
     </message>
     <message>
         <source>Point</source>
@@ -694,6 +730,14 @@
     <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
         <translation>Energin som observerats i ett 30-minutersfönster överskrider redan gränsvärdet för hela fönstret.</translation>
+    </message>
+    <message>
+        <source>The full-scale level covers every limit of the profile.</source>
+        <translation>Nivån vid full utstyrning täcker alla gränsvärden i profilen.</translation>
+    </message>
+    <message>
+        <source>The full-scale level is too low for these limits; peaks above it clip: </source>
+        <translation>Nivån vid full utstyrning är för låg för dessa gränsvärden; toppar över den klipper: </translation>
     </message>
     <message>
         <source>The input clipped at these times. Levels that include them are lower bounds.</source>

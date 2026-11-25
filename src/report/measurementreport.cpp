@@ -62,8 +62,15 @@ bool clippedRow(const QJsonObject &row)
     return row.value("clippedSamples").toString("0") != "0";
 }
 
+// A limit of the profile drawn as a dashed line in the colour of the curve it applies to.
+struct ChartLimit {
+    QString label;
+    double db;
+    QColor color;
+};
+
 // The chart as a PNG data URI; empty when there is nothing to plot.
-QString trendImage(const QJsonArray &rows, double correctionA, double correctionC,
+QString trendImage(const QJsonArray &rows, double correctionA, double correctionC, const QList<ChartLimit> &limits,
                    const Translator &translator, const QLocale &locale, QString &error)
 {
     if (rows.isEmpty())
@@ -84,6 +91,10 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
     }
     if (!std::isfinite(low) || end <= 0)
         return {};
+    for (const auto &limit : limits) {
+        low = std::min(low, limit.db);
+        high = std::max(high, limit.db);
+    }
     const bool secondsAxis = end < 120;
     low = std::floor((low - 3) / 10) * 10;
     high = std::ceil((high + 3) / 10) * 10;
@@ -115,6 +126,13 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
         const double x = plot.left() + plot.width() * seconds / end;
         painter.drawText(QRectF(x - 55, 350, 110, 30), Qt::AlignCenter,
                          locale.toString(secondsAxis ? seconds : seconds / 60, 'f', 0));
+    }
+    for (const auto &limit : limits) {
+        painter.setPen(QPen(limit.color, 2, Qt::DashLine));
+        painter.drawLine(QPointF(plot.left(), y(limit.db)), QPointF(plot.right(), y(limit.db)));
+        painter.setPen(limit.color);
+        painter.drawText(QRectF(plot.left(), y(limit.db) - 24, plot.width() - 6, 22), Qt::AlignRight | Qt::AlignBottom,
+                         limit.label);
     }
     for (const auto &value : rows) {
         const auto point = value.toObject();
@@ -554,6 +572,17 @@ Models correctionRows(const ReportContext &ctx, const QJsonObject &location)
     return rows;
 }
 
+// The time from the calibration check to the start of the recording, empty when either is unknown.
+QString ageText(const ReportContext &ctx, const QJsonValue &from, const QJsonValue &to)
+{
+    const auto start = QDateTime::fromString(from.toString(), Qt::ISODateWithMs);
+    const auto end = QDateTime::fromString(to.toString(), Qt::ISODateWithMs);
+    if (!start.isValid() || !end.isValid() || end < start)
+        return {};
+    const double seconds = double(start.secsTo(end));
+    return seconds >= 2 * 86400 ? ctx.number(QJsonValue(seconds / 86400)) + " d" : durationText(ctx, QJsonValue(seconds));
+}
+
 Model calibrationModel(const ReportContext &ctx, const PointReport &report)
 {
     if (!report.chain.contains("acousticCalibration"))
@@ -566,6 +595,7 @@ Model calibrationModel(const ReportContext &ctx, const PointReport &report)
     return {{"gain", ctx.number(report.chain.value("sourceSnapshot").toObject().value("gain"), 3)},
             {"pressure", ctx.number(calibration.value("pascalsPerFullScale"), 6)},
             {"basedOn", ctx.stamp(originalCheckTime)},
+            {"age", ageText(ctx, originalCheckTime, ctx.evidence.value("startedUtc"))},
             {"digest", calibration.value("capturedDigest").toString()}};
 }
 
@@ -756,7 +786,29 @@ Model qualityModel(const ReportContext &ctx, const PointReport &report)
         range = ctx.translate("report", "Full-scale level %1 dB peak, %2 dB for Leq")
                     .arg(ctx.number(QJsonValue(clipDb)), ctx.number(QJsonValue(clipDb - 3.0)));
     }
-    return {{"duration", durationText(ctx, data.value("durationSeconds"))},
+    // Whether the chain can record the levels the profile's limits require, derived from the frozen profile,
+    // location and pressure scale.
+    QString rangeNote;
+    bool rangeShortfall = false;
+    if (finiteLevel(scale) && scale.toDouble() > 0) {
+        const auto check = assessment::measurementRange(ctx.profile, report.location, scale.toDouble());
+        if (check.value("sufficient").toBool()) {
+            rangeNote = ctx.translate("report", "The full-scale level covers every limit of the profile.");
+        } else if (check.contains("shortfalls")) {
+            rangeShortfall = true;
+            QStringList items;
+            for (const auto &entry : check.value("shortfalls").toArray()) {
+                const auto shortfall = entry.toObject();
+                items.append(ctx.translate("report", "%1: %2 dB needed, %3 dB available")
+                                 .arg(ctx.profileString(shortfall.value("label").toString()),
+                                      ctx.number(shortfall.value("requiredDb")), ctx.number(shortfall.value("availableDb"))));
+            }
+            rangeNote = ctx.translate("report", "The full-scale level is too low for these limits; peaks above it clip: ") +
+                items.join("; ");
+        }
+    }
+    return {{"rangeNote", rangeNote}, {"rangeShortfall", rangeShortfall},
+            {"duration", durationText(ctx, data.value("durationSeconds"))},
             {"missing", ctx.number(data.value("missingSamples"))},
             {"clipped", ctx.number(data.value("clippedSamples"))},
             {"invalid", ctx.number(data.value("invalidSamples"))},
@@ -800,6 +852,27 @@ Models clippingRows(const QJsonObject &timeline)
     return rows;
 }
 
+// The limits of the profile's rules that apply to one of the plotted curves, in the colour of that curve.
+QList<ChartLimit> chartLimits(const ReportContext &ctx, const PointReport &report)
+{
+    QList<ChartLimit> limits;
+    for (const auto &ruleValue : report.result.value("rules").toArray()) {
+        const auto rule = ruleValue.toObject();
+        const auto metric = rule.value("metric").toString();
+        QColor color;
+        if (metric == "leqADb" || metric == "clock30mA" || metric == "rollingLeqADb" || metric == "fastMaximumADb" ||
+            metric == "slowMaximumADb")
+            color = QColor("#24658a");
+        else if (metric == "leqCDb" || metric == "clock30mC" || metric == "rollingLeqCDb")
+            color = QColor("#637b38");
+        else if (metric == "lcpeakInterpolatedEstimateDb")
+            color = QColor("#a74c37");
+        if (color.isValid() && finiteLevel(rule.value("limitDb")))
+            limits.append({ctx.ruleName(rule) + " " + ctx.number(rule.value("limitDb"), 0), rule.value("limitDb").toDouble(), color});
+    }
+    return limits;
+}
+
 // The first chart of the report becomes the overview; later charts stay with their point.
 Model historyModel(const ReportContext &ctx, const PointReport &report, Model &overview, QString &error)
 {
@@ -814,16 +887,18 @@ Model historyModel(const ReportContext &ctx, const PointReport &report, Model &o
         math::LocationCorrection::fromJson(report.location) : math::LocationCorrection{};
     const double correctionA = locationCorrection.correctionDb(Weighting::A);
     const double correctionC = locationCorrection.correctionDb(Weighting::C);
-    const auto chart = trendImage(rows, correctionA, correctionC, ctx.translator, ctx.locale, error);
+    const auto limits = chartLimits(ctx, report);
+    const auto chart = trendImage(rows, correctionA, correctionC, limits, ctx.translator, ctx.locale, error);
     const bool clipped = std::any_of(rows.begin(), rows.end(), [](const QJsonValue &row) { return clippedRow(row.toObject()); });
     const bool promoted = overview.value("chart").toString().isEmpty() && !chart.isEmpty();
     if (promoted)
-        overview = {{"name", report.name}, {"chart", chart}, {"clipped", clipped},
+        overview = {{"name", report.name}, {"chart", chart}, {"clipped", clipped}, {"hasLimits", !limits.isEmpty()},
                     {"noCorrection", correctionA == 0 && correctionC == 0},
                     {"correctionA", ctx.number(correctionA)}, {"correctionC", ctx.number(correctionC)}};
     model.insert("chart", chart);
     model.insert("overview", promoted);
     model.insert("clipped", clipped);
+    model.insert("hasLimits", !limits.isEmpty());
     model.insert("bucketSeconds", ctx.number(timeline.value("bucketSeconds"), 0));
     const auto historyTable = historyRows(ctx, rows, correctionA, correctionC, report.data.value("measurementTimeZone"));
     model.insert("hasProblems", std::any_of(historyTable.begin(), historyTable.end(),
@@ -939,6 +1014,23 @@ Models summaryRows(const ReportContext &ctx, const QJsonArray &points)
     return rows;
 }
 
+// The operator's notes of the point from the journal, with the time they were entered.
+Models notesModel(const ReportContext &ctx, const PointReport &report)
+{
+    Models rows;
+    const auto zone = report.data.value("measurementTimeZone");
+    for (const auto &value : ctx.snapshot.value("journal").toArray()) {
+        const auto event = value.toObject();
+        const auto payload = event.value("payload").toObject();
+        if (event.value("kind") != "operator-annotation-recorded" ||
+            payload.value("measurementPointId") != report.point.value("id"))
+            continue;
+        rows.append(Model{{"time", ctx.localTime(event.value("utc"), zone)}, {"author", payload.value("author").toString()},
+                          {"category", payload.value("category").toString()}, {"text", payload.value("text").toString()}});
+    }
+    return rows;
+}
+
 Model pointModel(const ReportContext &ctx, const QJsonObject &pointObject, Model &overview, QString &error)
 {
     auto report = pointReport(ctx, pointObject);
@@ -952,6 +1044,7 @@ Model pointModel(const ReportContext &ctx, const QJsonObject &pointObject, Model
     if (ctx.recorded) {
         model.insert("results", resultsModel(ctx, report));
         model.insert("quality", qualityModel(ctx, report));
+        model.insert("notes", notesModel(ctx, report));
         model.insert("history", historyModel(ctx, report, overview, error));
         model.insert("clock", clockModel(ctx, report));
     }
@@ -1002,7 +1095,8 @@ Model partsModel(const ReportLayout &layout)
 Model reportModel(const ReportContext &ctx, const QByteArray &snapshotDigest, const ReportLayout &layout,
                   QString &error)
 {
-    Model overview{{"name", QString()}, {"chart", QString()}, {"clipped", false}, {"noCorrection", true},
+    Model overview{{"name", QString()}, {"chart", QString()}, {"clipped", false}, {"hasLimits", false},
+                   {"noCorrection", true},
                    {"correctionA", QString()}, {"correctionC", QString()}};
     Models points;
     for (const auto &pointValue : ctx.measurement.value("points").toArray())
@@ -1013,7 +1107,7 @@ Model reportModel(const ReportContext &ctx, const QByteArray &snapshotDigest, co
             {"metadata", metadataModel(ctx)}, {"overview", overview}, {"points", points},
             {"summary", Model{{"rows", ctx.recorded ? summaryRows(ctx, ctx.measurement.value("points").toArray()) : Models{}}}},
             {"profile", profileModel(ctx)}, {"integrity", integrityModel(ctx, snapshotDigest)},
-            {"parts", partsModel(layout)}};
+            {"parts", partsModel(layout)}, {"signature", layout.signature()}};
 }
 
 // The enabled sections in layout order.

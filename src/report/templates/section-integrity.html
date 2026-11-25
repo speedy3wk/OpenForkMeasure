@@ -4,3 +4,8 @@
 <p><b>Snapshot SHA-256:</b> {{integrity.digest}}</p>
 <p><b>{{tr "Software / version"}}:</b> {{integrity.software}} / {{integrity.version}}</p>
 <p>{{tr "The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included."}}</p>
+{{#if signature}}
+<p>&nbsp;</p>
+<p>{{tr "Place, date, signature"}}: ________________________________________</p>
+{{/if}}
+<p class="muted">{{tr "End of report"}}</p>

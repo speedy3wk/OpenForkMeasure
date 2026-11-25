@@ -706,6 +706,12 @@ The clock-aligned 30-minute windows are recorded and printed only for a profile
 with a clock-aligned rule. Each window shows the LAeq, the LCeq when the profile
 has an LCeq rule, the LCpeak of the window with its time, the time the input was
 overloaded and the coverage (100 % for a complete window).
+The level history charts show the profile's limits as dashed lines. Operator
+annotations of a point are listed with their time and author, the chain section
+shows the age of the calibration and a measurement range note when the
+profile's range was not covered, and the end of the report carries a signature
+line and an end marker (layout option `signature`, default on). The export
+sheet preselects the system language for the report.
 These overview bins are not normative profile windows. The current schema stores
 peaks by the sample at which they are determined: interpolation uses one
 subsequent sample, so the estimated peak can be up to 1.5 samples before its

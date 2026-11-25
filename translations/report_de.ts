@@ -24,6 +24,10 @@
         <translation> s; ganze Archivintervalle bleiben erhalten. Lücken und ungültige Daten werden nicht interpoliert. Dies sind nicht die Bewertungsintervalle des Profils.</translation>
     </message>
     <message>
+        <source>%1: %2 dB needed, %3 dB available</source>
+        <translation>%1: %2 dB nötig, %3 dB verfügbar</translation>
+    </message>
+    <message>
         <source>, device </source>
         <translation>, Gerät </translation>
     </message>
@@ -38,6 +42,10 @@
     <message>
         <source>Actual recorded samples only; no gap filling, shift extrapolation or point summation.</source>
         <translation>Nur tatsächlich aufgezeichnete Samples; keine Lückenfüllung, keine Hochrechnung auf eine Schicht und keine Summierung von Messpunkten.</translation>
+    </message>
+    <message>
+        <source>Age at the start of the recording</source>
+        <translation>Alter zu Beginn der Aufzeichnung</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -88,6 +96,10 @@
         <translation>Audiointerface</translation>
     </message>
     <message>
+        <source>Author</source>
+        <translation>Verfasser</translation>
+    </message>
+    <message>
         <source>Automatic capture</source>
         <translation>Automatische Erfassung</translation>
     </message>
@@ -134,6 +146,10 @@
     <message>
         <source>Capture error</source>
         <translation>Erfassungsfehler</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>Kategorie</translation>
     </message>
     <message>
         <source>Checks</source>
@@ -184,6 +200,10 @@
         <translation>Benutzerdefinierte Schwellenwerte erfordern eine gespeicherte Quelle oder eine Begründung des Anwenders.</translation>
     </message>
     <message>
+        <source>Dashed: limits of the profile</source>
+        <translation>Gestrichelt: Grenzen des Profils</translation>
+    </message>
+    <message>
         <source>Describe how the third-octave transfer was determined.</source>
         <translation>Beschreiben, wie der Terzband-Transfer ermittelt wurde.</translation>
     </message>
@@ -230,6 +250,10 @@
     <message>
         <source>End</source>
         <translation>Ende</translation>
+    </message>
+    <message>
+        <source>End of report</source>
+        <translation>Ende des Protokolls</translation>
     </message>
     <message>
         <source>Energy-weighted overview bins of at least </source>
@@ -476,6 +500,10 @@
         <translation>Nicht dokumentiert</translation>
     </message>
     <message>
+        <source>Note</source>
+        <translation>Notiz</translation>
+    </message>
+    <message>
         <source>Observation time</source>
         <translation>Beobachtungszeit</translation>
     </message>
@@ -494,6 +522,10 @@
     <message>
         <source>Operator</source>
         <translation>Bediener</translation>
+    </message>
+    <message>
+        <source>Operator notes</source>
+        <translation>Notizen des Bedieners</translation>
     </message>
     <message>
         <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
@@ -526,6 +558,10 @@
     <message>
         <source>Phase</source>
         <translation>Phase</translation>
+    </message>
+    <message>
+        <source>Place, date, signature</source>
+        <translation>Ort, Datum, Unterschrift</translation>
     </message>
     <message>
         <source>Point</source>
@@ -694,6 +730,14 @@
     <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
         <translation>Die in einem 30-Minuten-Intervall gemessene Schallenergie überschreitet bereits allein den Grenzwert für das ganze Intervall.</translation>
+    </message>
+    <message>
+        <source>The full-scale level covers every limit of the profile.</source>
+        <translation>Der Vollaussteuerungspegel deckt alle Grenzen des Profils ab.</translation>
+    </message>
+    <message>
+        <source>The full-scale level is too low for these limits; peaks above it clip: </source>
+        <translation>Der Vollaussteuerungspegel ist für diese Grenzen zu niedrig; Spitzen darüber übersteuern: </translation>
     </message>
     <message>
         <source>The input clipped at these times. Levels that include them are lower bounds.</source>
