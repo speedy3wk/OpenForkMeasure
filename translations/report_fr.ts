@@ -308,8 +308,8 @@
         <translation>Pic LC échantillonné</translation>
     </message>
     <message>
-        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
-        <translation>LCpeak est la plus grande magnitude d&apos;échantillon pondérée C, affinée entre échantillons par interpolation parabolique ; la méthode reproduit les différences de référence tonal IEC 61672-1. Les fenêtres partielles comparent seulement les échantillons observés ; aucune exposition non enregistrée ou silence supposé n&apos;est inclus.</translation>
+        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Its time is the start of the one-second interval that holds the maximum. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
+        <translation>LCpeak est la plus grande magnitude d&apos;échantillon pondérée C, affinée entre échantillons par interpolation parabolique ; la méthode reproduit les différences de référence tonal IEC 61672-1. Son heure est le début de l&apos;intervalle d&apos;une seconde qui contient le maximum. Les fenêtres partielles comparent seulement les échantillons observés ; aucune exposition non enregistrée ou silence supposé n&apos;est inclus.</translation>
     </message>
     <message>
         <source>LEX,8h contribution</source>

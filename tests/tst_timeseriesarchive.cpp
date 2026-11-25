@@ -1217,6 +1217,53 @@ private slots:
         QVERIFY(!metrics.contains("lcpeakThresholdExceeded"));
     }
 
+    // The LCpeak time is the interval that holds the maximum, not the last interval of the recording.
+    void lcpeakTimeFollowsTheIntervalOfTheMaximum()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.path();
+        const qint64 epoch = 1735689600000;
+        {
+            storage::TimeSeriesArchive archive(path, format());
+            QVERIFY2(archive.open(), qPrintable(archive.lastError()));
+            auto quiet = profileInterval(48000, 0, 48000, epoch);
+            quiet.c.interpolatedPeakAvailable = true;
+            quiet.c.interpolatedPeakFullScale = 0.3;
+            auto loud = profileInterval(48000, 48000, 48000, epoch);
+            loud.c.interpolatedPeakAvailable = true;
+            loud.c.interpolatedPeakFullScale = 0.8;
+            auto later = profileInterval(48000, 96000, 48000, epoch);
+            later.c.interpolatedPeakAvailable = true;
+            later.c.interpolatedPeakFullScale = 0.5;
+            QVERIFY(archive.append({quiet, loud, later}));
+            const auto metrics = archive.levelMetrics();
+            QCOMPARE(metrics.value("lcpeakPeakSample").toString(), QString::number(48000));
+            QCOMPARE(metrics.value("lcpeakPeakUtc").toString(),
+                     QDateTime::fromMSecsSinceEpoch(epoch + 1000, QTimeZone::UTC).toString(Qt::ISODateWithMs));
+        }
+        // The time is derived from the chunks, so it survives reopening the archive.
+        storage::TimeSeriesArchive reopened(path, format());
+        QVERIFY2(reopened.open(), qPrintable(reopened.lastError()));
+        QCOMPARE(reopened.levelMetrics().value("lcpeakPeakSample").toString(), QString::number(48000));
+    }
+
+    // Without a captured UTC time the level stays available and the time is reported as unavailable.
+    void lcpeakTimeIsUnavailableWithoutUtc()
+    {
+        QTemporaryDir directory;
+        storage::TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY2(archive.open(), qPrintable(archive.lastError()));
+        auto value = profileInterval(48000, 0, 48000, 0);
+        value.utcStartMs = 0;
+        value.c.interpolatedPeakAvailable = true;
+        value.c.interpolatedPeakFullScale = 0.6;
+        QVERIFY(archive.append({value}));
+        const auto metrics = archive.levelMetrics();
+        QVERIFY(metrics.value("lcpeakInterpolatedEstimateDb").isDouble());
+        QVERIFY(metrics.value("lcpeakPeakUtc").isNull());
+        QVERIFY(metrics.value("lcpeakPeakSample").isNull());
+    }
+
     void malformedWeightedIntervals_data()
     {
         QTest::addColumn<QString>("scenario");

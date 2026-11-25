@@ -33,7 +33,7 @@
       "startedUtc": "2026-11-05T08:00:00.000Z", "endedUtc": "2026-11-05T08:30:00.000Z",
       "points": [{
         "id": "point-1", "leqADb": 80.2, "leqCDb": 90.0, "leqZDb": 91.0, "fastMaximumADb": 95.0,
-        "lcpeakInterpolatedEstimateDb": 122.0, "durationSeconds": 1800.0,
+        "lcpeakInterpolatedEstimateDb": 122.0, "lcpeakPeakUtc": "2026-11-05T08:00:12.000Z", "lcpeakPeakSample": "576000", "durationSeconds": 1800.0,
         "missingSamples": "0", "clippedSamples": "0", "invalidSamples": "0", "uncertainIntervals": "0",
         "sampleRate": 48000, "pascalsPerFullScale": 1.0,
         "inputGain": {"start": {"channel": 0.0}, "end": {"channel": 0.0}, "changes": [], "omittedChanges": 0}

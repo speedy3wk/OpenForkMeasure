@@ -102,10 +102,10 @@
         <tr><td>Leq dB(C)</td><td>-inf</td></tr>
         <tr><td>Leq dB(Z)</td><td>111.0</td></tr>
         <tr><td>LAFmax dB(A)</td><td>112.0</td></tr>
-        <tr><td>LCpeak dB(C)</td><td>135.0</td></tr>
+        <tr><td>LCpeak dB(C)</td><td>135.0, 22:00:25</td></tr>
     </tbody>
 </table>
-<p class="muted">LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</p>
+<p class="muted">LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Its time is the start of the one-second interval that holds the maximum. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</p>
 <h3>Recording quality</h3>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
@@ -122,13 +122,13 @@
 <p><b>Displayed location:</b> Audience references, with declared A/C corrections</p>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
-        <tr><th>Seconds since start</th><th>LAeq dB(A)</th><th>LCeq dB(C)</th><th>LC peak est. dB(C)</th><th>Input</th></tr>
+        <tr><th>Time</th><th>Seconds since start</th><th>LAeq dB(A)</th><th>LCeq dB(C)</th><th>LC peak est. dB(C)</th><th>Input</th></tr>
     </thead>
     <tbody>
-        <tr><td>0.0 - 10.0</td><td>99.0</td><td>108.0</td><td>128.0</td><td>Recorded</td></tr>
-        <tr><td>10.0 - 20.0</td><td>≥ 104.0</td><td>≥ 112.0</td><td>≥ 135.0</td><td>Clipped, lower bound</td></tr>
-        <tr><td>20.0 - 30.0</td><td>unavailable</td><td>unavailable</td><td>unavailable</td><td>Input problem</td></tr>
-        <tr><td>30.0 - 40.0</td><td>-inf</td><td>-inf</td><td>-inf</td><td>Recorded</td></tr>
+        <tr><td>22:00:00</td><td>0.0 - 10.0</td><td>99.0</td><td>108.0</td><td>128.0</td><td>Recorded</td></tr>
+        <tr><td>22:00:10</td><td>10.0 - 20.0</td><td>≥ 104.0</td><td>≥ 112.0</td><td>≥ 135.0</td><td>Clipped, lower bound</td></tr>
+        <tr><td>22:00:20</td><td>20.0 - 30.0</td><td>unavailable</td><td>unavailable</td><td>unavailable</td><td>Input problem</td></tr>
+        <tr><td>22:00:30</td><td>30.0 - 40.0</td><td>-inf</td><td>-inf</td><td>-inf</td><td>Recorded</td></tr>
     </tbody>
 </table>
 <h3>Overloads</h3>
@@ -154,7 +154,7 @@
 <h2>Export &amp; traceability</h2>
 <p><b>Report ID:</b> 00000000-0000-4000-8000-000000000005</p>
 <p><b>Exported:</b> 2026-11-06 22:15:00 UTC</p>
-<p><b>Snapshot SHA-256:</b> 82bac3b15117d3c4cbae63b57ad7baf54de27eef5545032574e3e737cd9c4ba6</p>
+<p><b>Snapshot SHA-256:</b> 0b0ec576b9ccbe76c578bba74c733100cedb62b1bab7f1af607384c1a717e3c2</p>
 <p><b>Software / version:</b> OpenForkMeasure / 0.0.0-test</p>
 <p>The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.</p>
 </body>

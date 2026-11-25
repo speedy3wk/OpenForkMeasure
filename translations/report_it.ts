@@ -308,8 +308,8 @@
         <translation>Picco LC campionato</translation>
     </message>
     <message>
-        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
-        <translation>LCpeak è l&apos;ampiezza massima del campione con ponderazione C, raffinata tra i campioni mediante interpolazione parabolica; il metodo riproduce le differenze di riferimento del burst di tono della IEC 61672-1. Le finestre parziali confrontano solo i campioni osservati; non è inclusa esposizione non registrata o silenzio presunto.</translation>
+        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Its time is the start of the one-second interval that holds the maximum. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
+        <translation>LCpeak è l&apos;ampiezza massima del campione con ponderazione C, raffinata tra i campioni mediante interpolazione parabolica; il metodo riproduce le differenze di riferimento del burst di tono della IEC 61672-1. Il suo orario è l&apos;inizio dell&apos;intervallo di un secondo che contiene il massimo. Le finestre parziali confrontano solo i campioni osservati; non è inclusa esposizione non registrata o silenzio presunto.</translation>
     </message>
     <message>
         <source>LEX,8h contribution</source>

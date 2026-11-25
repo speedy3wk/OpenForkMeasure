@@ -39,7 +39,7 @@
         <tr><td>Leq dB(C)</td><td>{{results.leqC}}</td></tr>
         <tr><td>Leq dB(Z)</td><td>{{results.leqZ}}</td></tr>
         <tr><td>LAFmax dB(A)</td><td>{{results.fastMaximum}}</td></tr>
-        <tr><td>LCpeak dB(C)</td><td>{{results.peak}}</td></tr>
+        <tr><td>LCpeak dB(C)</td><td>{{results.peak}}{{results.peakTime}}</td></tr>
     </tbody>
 </table>
-<p class="muted">{{tr "LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included."}}</p>
+<p class="muted">{{tr "LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Its time is the start of the one-second interval that holds the maximum. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included."}}</p>

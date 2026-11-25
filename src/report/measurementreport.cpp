@@ -319,6 +319,18 @@ struct ReportContext {
             translate("report", "unavailable");
     }
 
+    // A UTC instant in the measurement's own time zone, as the clock windows show it. Without a
+    // captured zone the time stays UTC and says so.
+    QString localTime(const QJsonValue &value, const QJsonValue &timeZone) const
+    {
+        const auto date = QDateTime::fromString(value.toString(), Qt::ISODateWithMs);
+        if (!date.isValid())
+            return translate("report", "unavailable");
+        const auto zone = QTimeZone(timeZone.toString().toUtf8());
+        return zone.isValid() ? date.toTimeZone(zone).toString("HH:mm:ss") :
+            date.toUTC().toString("HH:mm:ss 'UTC'");
+    }
+
     QString inputGain(const QJsonValue &value) const
     {
         const auto gain = value.toObject();
@@ -393,6 +405,15 @@ PointReport pointReport(const ReportContext &ctx, const QJsonObject &point)
     return report;
 }
 
+// The local time of the recorded LCpeak, or an empty string when the archive did not record one.
+QString peakTime(const ReportContext &ctx, const PointReport &report)
+{
+    const auto utc = report.data.value("lcpeakPeakUtc");
+    if (!QDateTime::fromString(utc.toString(), Qt::ISODateWithMs).isValid())
+        return {};
+    return ", " + ctx.localTime(utc, report.data.value("measurementTimeZone"));
+}
+
 // Recorded values or limits of the point for the overview table.
 QString pointValues(const ReportContext &ctx, const PointReport &report)
 {
@@ -411,7 +432,8 @@ QString pointValues(const ReportContext &ctx, const PointReport &report)
     }
     if (values.isEmpty() && ctx.recorded)
         values = "LAeq: " + ctx.number(report.data.value("leqADb")) + " dB(A)\n" +
-            QStringLiteral("LCpeak: ") + ctx.number(report.data.value("lcpeakInterpolatedEstimateDb")) + " dB(C)";
+            QStringLiteral("LCpeak: ") + ctx.number(report.data.value("lcpeakInterpolatedEstimateDb")) + " dB(C)" +
+            peakTime(ctx, report);
     return values;
 }
 
@@ -568,7 +590,8 @@ Model resultsModel(const ReportContext &ctx, const PointReport &report)
             {"rules", rules},
             {"leqA", ctx.number(data.value("leqADb"))}, {"leqC", ctx.number(data.value("leqCDb"))},
             {"leqZ", ctx.number(data.value("leqZDb"))}, {"fastMaximum", ctx.number(data.value("fastMaximumADb"))},
-            {"peak", ctx.number(data.value("lcpeakInterpolatedEstimateDb"))}};
+            {"peak", ctx.number(data.value("lcpeakInterpolatedEstimateDb"))},
+            {"peakTime", peakTime(ctx, report)}};
 }
 
 Model qualityModel(const ReportContext &ctx, const PointReport &report)
@@ -592,12 +615,14 @@ QString levelCorrected(const ReportContext &ctx, const QJsonObject &entry, const
     return (clippedRow(entry) ? QString::fromUtf8("≥ ") : QString()) + ctx.number(level.toDouble() + correction);
 }
 
-Models historyRows(const ReportContext &ctx, const QJsonArray &timelineRows, double correctionA, double correctionC)
+Models historyRows(const ReportContext &ctx, const QJsonArray &timelineRows, double correctionA, double correctionC,
+                   const QJsonValue &timeZone)
 {
     Models rows;
     for (const auto &value : timelineRows) {
         const auto entry = value.toObject();
         rows.append(Model{{"range", ctx.number(entry.value("startSeconds")) + " - " + ctx.number(entry.value("endSeconds"))},
+                          {"time", ctx.localTime(entry.value("startUtc"), timeZone)},
                           {"a", levelCorrected(ctx, entry, "leqADb", correctionA)},
                           {"c", levelCorrected(ctx, entry, "leqCDb", correctionC)},
                           {"peak", levelCorrected(ctx, entry, "lcpeakInterpolatedEstimateDb", correctionC)},
@@ -642,7 +667,8 @@ Model historyModel(const ReportContext &ctx, const PointReport &report, Model &o
     model.insert("overview", promoted);
     model.insert("clipped", clipped);
     model.insert("bucketSeconds", ctx.number(timeline.value("bucketSeconds"), 0));
-    model.insert("rows", historyRows(ctx, rows, correctionA, correctionC));
+    model.insert("rows", historyRows(ctx, rows, correctionA, correctionC,
+                                     report.data.value("measurementTimeZone")));
     model.insert("clipping", clippingRows(timeline));
     return model;
 }

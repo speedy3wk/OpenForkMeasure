@@ -200,9 +200,14 @@ bool advanceWeighted(const math::WeightedInterval &interval, const math::EnergyI
     state.sumSquaredFullScale = sum;
     state.peakFullScale = std::max(state.peakFullScale, interval.peakFullScale);
     state.interpolatedPeakAvailable &= interval.interpolatedPeakAvailable;
-    if (interval.interpolatedPeakAvailable)
-        state.interpolatedPeakFullScale =
-            std::max(state.interpolatedPeakFullScale, interval.interpolatedPeakFullScale);
+    if (interval.interpolatedPeakAvailable &&
+        interval.interpolatedPeakFullScale > state.interpolatedPeakFullScale) {
+        state.interpolatedPeakFullScale = interval.interpolatedPeakFullScale;
+        // The estimate belongs to the interval's decision sample; its true maximum can lie up to
+        // 1.5 samples before it, which is below the interval's one-second resolution.
+        state.interpolatedPeakSample = raw.firstSample;
+        state.interpolatedPeakUtcMs = raw.utcStartMs;
+    }
     state.fastSquaredFullScale = interval.fastSquaredFullScale;
     state.slowSquaredFullScale = interval.slowSquaredFullScale;
     state.fastMaximumSquaredFullScale = interval.fastMaximumSquaredFullScale;
@@ -1845,6 +1850,15 @@ QJsonObject TimeSeriesArchive::levelMetrics(bool requireClosure) const
                 valid && weighted.interpolatedPeakAvailable);
             result["lcpeakPeakEstimateMethod"] = weighted.interpolatedPeakAvailable ?
                 QStringLiteral("parabolic-interpolation") : QStringLiteral("sampled-only");
+            // The time of the interval that holds the maximum; the estimate itself is attributed to
+            // that interval's decision sample.
+            const bool peakTimeValid = valid && weighted.interpolatedPeakAvailable &&
+                weighted.interpolatedPeakUtcMs > 0;
+            result["lcpeakPeakSample"] = peakTimeValid ?
+                QJsonValue(QString::number(weighted.interpolatedPeakSample)) : QJsonValue(QJsonValue::Null);
+            result["lcpeakPeakUtc"] = peakTimeValid ?
+                QJsonValue(QDateTime::fromMSecsSinceEpoch(weighted.interpolatedPeakUtcMs, QTimeZone::UTC)
+                               .toString(Qt::ISODateWithMs)) : QJsonValue(QJsonValue::Null);
         }
         result["fast" + entry.first + "Db"] = level(weighted.fastSquaredFullScale, valid);
         result["slow" + entry.first + "Db"] = level(weighted.slowSquaredFullScale, valid);

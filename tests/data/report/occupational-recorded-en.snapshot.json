@@ -36,7 +36,7 @@
       "workerError": "Input device removed",
       "points": [{
         "id": "point-1", "leqADb": 86.4, "leqCDb": 95.0, "leqZDb": 96.0, "fastMaximumADb": 99.0,
-        "lcpeakInterpolatedEstimateDb": 131.0, "durationSeconds": 3600.0,
+        "lcpeakInterpolatedEstimateDb": 131.0, "lcpeakPeakUtc": "2026-11-05T08:00:37.000Z", "lcpeakPeakSample": "1776000", "durationSeconds": 3600.0,
         "missingSamples": "480", "clippedSamples": "0", "invalidSamples": "0", "uncertainIntervals": "1",
         "sampleRate": 48000, "pascalsPerFullScale": 1.25,
         "profileLevels": {"inputClock": {"available": true, "driftPpm": -12.34, "effectiveSampleRate": 47999.4, "spanSeconds": 3600}}

@@ -308,8 +308,8 @@
         <translation>Pico LC amostrado</translation>
     </message>
     <message>
-        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
-        <translation>LCpeak é a maior magnitude de amostra com ponderação C, refinada entre amostras por interpolação parabólica; o método reproduz o tom de teste de explosão da IEC 61672-1</translation>
+        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Its time is the start of the one-second interval that holds the maximum. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
+        <translation>LCpeak é a maior magnitude de amostra com ponderação C, refinada entre amostras por interpolação parabólica; o método reproduz as diferenças de referência de rajada tonal da IEC 61672-1. A sua hora é o início do intervalo de um segundo que contém o máximo. As janelas parciais comparam apenas as amostras observadas; não é incluída exposição não registada nem silêncio presumido.</translation>
     </message>
     <message>
         <source>LEX,8h contribution</source>

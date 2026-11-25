@@ -308,8 +308,8 @@
         <translation>LC-toppvärde (samplat)</translation>
     </message>
     <message>
-        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
-        <translation>LCpeak är det största C-vägda sampelvärdet, förfinat mellan sampel genom parabolisk interpolering; metoden återger referensskillnaderna för tonburst enligt IEC 61672-1. Partiella fönster jämför endast observerade sampel; ingen oinspelad exponering eller antagen tystnad inkluderas.</translation>
+        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Its time is the start of the one-second interval that holds the maximum. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
+        <translation>LCpeak är det största C-vägda sampelvärdet, förfinat mellan sampel genom parabolisk interpolering; metoden återger referensskillnaderna för tonburst enligt IEC 61672-1. Dess tid är början av den ensekundslånga intervallet som innehåller maximumet. Partiella fönster jämför endast observerade sampel; ingen oinspelad exponering eller antagen tystnad inkluderas.</translation>
     </message>
     <message>
         <source>LEX,8h contribution</source>

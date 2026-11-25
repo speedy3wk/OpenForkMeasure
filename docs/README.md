@@ -695,6 +695,10 @@ These overview bins are not normative profile windows. The current schema stores
 peaks by the sample at which they are determined: interpolation uses one
 subsequent sample, so the estimated peak can be up to 1.5 samples before its
 decision sample and may belong to the preceding interval.
+The recorded LCpeak is printed with the local time of the one-second interval
+that holds the maximum (`lcpeakPeakUtc`, derived from the archive's intervals
+when it is opened). The level-history table shows
+the local start time of each bin next to its seconds since start.
 Unsupported archive schemas are rejected and left unchanged.
 Invalid bins and gaps are not connected in charts. Audience-profile
 charts apply the declared A/C corrections once; raw microphone results are

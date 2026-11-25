@@ -13,11 +13,11 @@
 <p><b>{{tr "Displayed location"}}:</b> {{#if audience}}{{tr "Audience references, with declared A/C corrections"}}{{else}}{{tr "Microphone, no location correction"}}{{/if}}</p>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
-        <tr><th>{{tr "Seconds since start"}}</th><th>LAeq dB(A)</th><th>LCeq dB(C)</th><th>{{tr "LC peak est. dB(C)"}}</th><th>{{tr "Input"}}</th></tr>
+        <tr><th>{{tr "Time"}}</th><th>{{tr "Seconds since start"}}</th><th>LAeq dB(A)</th><th>LCeq dB(C)</th><th>{{tr "LC peak est. dB(C)"}}</th><th>{{tr "Input"}}</th></tr>
     </thead>
     <tbody>
 {{#each history.rows}}
-        <tr><td>{{range}}</td><td>{{a}}</td><td>{{c}}</td><td>{{peak}}</td><td>{{#if clean}}{{tr "Recorded"}}{{else}}{{#if clipped}}{{tr "Clipped, lower bound"}}{{else}}{{tr "Input problem"}}{{/if}}{{/if}}</td></tr>
+        <tr><td>{{time}}</td><td>{{range}}</td><td>{{a}}</td><td>{{c}}</td><td>{{peak}}</td><td>{{#if clean}}{{tr "Recorded"}}{{else}}{{#if clipped}}{{tr "Clipped, lower bound"}}{{else}}{{tr "Input problem"}}{{/if}}{{/if}}</td></tr>
 {{/each}}
     </tbody>
 </table>

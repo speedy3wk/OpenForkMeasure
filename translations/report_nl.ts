@@ -308,8 +308,8 @@
         <translation>LC-piek (bemonsterd)</translation>
     </message>
     <message>
-        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
-        <translation>LCpeak is de grootste C-gewogen steekproefmagnitude, verfijnd tussen steekproeven door parabolische interpolatie; de methode reproduceert de IEC 61672-1 toonburst-referentieverschillen. Gedeeltelijke vensters vergelijken alleen waargenomen steekproeven; geen niet-opgenomen blootstelling of veronderstelde stilte is inbegrepen.</translation>
+        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Its time is the start of the one-second interval that holds the maximum. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
+        <translation>LCpeak is de grootste C-gewogen steekproefmagnitude, verfijnd tussen steekproeven door parabolische interpolatie; de methode reproduceert de IEC 61672-1 toonburst-referentieverschillen. De tijd is het begin van het interval van één seconde dat het maximum bevat. Gedeeltelijke vensters vergelijken alleen waargenomen steekproeven; geen niet-opgenomen blootstelling of veronderstelde stilte is inbegrepen.</translation>
     </message>
     <message>
         <source>LEX,8h contribution</source>

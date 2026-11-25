@@ -308,8 +308,8 @@
         <translation>LC-Spitzenwert (abgetastet)</translation>
     </message>
     <message>
-        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
-        <translation>LCpeak ist der größte C-bewertete Abtastbetrag, zwischen den Abtastwerten per Parabelinterpolation verfeinert; das Verfahren gibt die Referenzdifferenzen der Tonbursts nach IEC 61672-1 wieder. Teilintervalle vergleichen nur beobachtete Samples; unbeobachtete Exposition oder angenommene Stille gehen nicht ein.</translation>
+        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Its time is the start of the one-second interval that holds the maximum. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
+        <translation>LCpeak ist der größte C-bewertete Abtastbetrag, zwischen den Abtastwerten per Parabelinterpolation verfeinert; das Verfahren gibt die Referenzdifferenzen der Tonbursts nach IEC 61672-1 wieder. Seine Zeit ist der Beginn des einsekündigen Intervalls, das das Maximum enthält. Teilintervalle vergleichen nur beobachtete Samples; unbeobachtete Exposition oder angenommene Stille gehen nicht ein.</translation>
     </message>
     <message>
         <source>LEX,8h contribution</source>

@@ -56,6 +56,9 @@ struct WeightedRecovery
     double peakFullScale = 0;
     bool interpolatedPeakAvailable = true;
     double interpolatedPeakFullScale = 0;
+    //! Sample and UTC time of the interval that raised interpolatedPeakFullScale.
+    quint64 interpolatedPeakSample = 0;
+    qint64 interpolatedPeakUtcMs = 0;
     double fastSquaredFullScale = 0;
     double slowSquaredFullScale = 0;
     double fastMaximumSquaredFullScale = 0;
