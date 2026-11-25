@@ -206,7 +206,8 @@ bool advanceWeighted(const math::WeightedInterval &interval, const math::EnergyI
         // The estimate belongs to the interval's decision sample; its true maximum can lie up to
         // 1.5 samples before it, which is below the interval's one-second resolution.
         state.interpolatedPeakSample = raw.firstSample;
-        state.interpolatedPeakUtcMs = raw.utcStartMs;
+        // An uncertain clock gives no time, as in the level history.
+        state.interpolatedPeakUtcMs = (raw.quality & math::EnergyInterval::ClockUncertain) ? 0 : raw.utcStartMs;
     }
     state.fastSquaredFullScale = interval.fastSquaredFullScale;
     state.slowSquaredFullScale = interval.slowSquaredFullScale;

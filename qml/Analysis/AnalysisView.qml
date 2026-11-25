@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Templates as Templates
 import OpenForkMeasure.Elements as Elements
 
 // The analysis view: charts, source sidebar, and properties bar.
@@ -25,9 +26,9 @@ Item {
 
     // The sidebar needs these references from the host window; they are passed
     // in because the sidebar and dialog live at different levels of the tree.
-    required property var navigationMenu
-    required property var aboutPopup
-    required property var confirmDialog
+    required property Templates.Drawer navigationMenu
+    required property Templates.Popup aboutPopup
+    required property Templates.Dialog confirmDialog
     required property bool analysisActive
 
     // Persistence: the host reads the sizes from settings and passes them in as

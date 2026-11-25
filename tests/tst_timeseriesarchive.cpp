@@ -1264,6 +1264,22 @@ private slots:
         QVERIFY(metrics.value("lcpeakPeakSample").isNull());
     }
 
+    // The history leaves an uncertain clock without a time, so the peak does the same.
+    void lcpeakTimeIsUnavailableWithUncertainClock()
+    {
+        QTemporaryDir directory;
+        storage::TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY2(archive.open(), qPrintable(archive.lastError()));
+        auto value = profileInterval(48000, 0, 48000, 1735689600000);
+        value.quality |= math::EnergyInterval::ClockUncertain;
+        value.c.interpolatedPeakAvailable = true;
+        value.c.interpolatedPeakFullScale = 0.6;
+        QVERIFY(archive.append({value}));
+        const auto metrics = archive.levelMetrics();
+        QVERIFY(metrics.value("lcpeakInterpolatedEstimateDb").isDouble());
+        QVERIFY(metrics.value("lcpeakPeakUtc").isNull());
+    }
+
     void malformedWeightedIntervals_data()
     {
         QTest::addColumn<QString>("scenario");
