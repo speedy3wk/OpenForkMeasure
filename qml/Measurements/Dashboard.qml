@@ -60,6 +60,15 @@ Design.Pane {
         qsTr("Saved for History with this profile: charts and their settings.") :
         qsTr("Saved for Live views with this profile: charts and their settings.")
     property string observationError: ""
+    // A restarted worker leaves its error text in the manifest for good; once the recording is verified and
+    // imported as recorded, that text is stale and must not show as an error.
+    readonly property string workerRecordingError: {
+        if (!recording)
+            return "";
+        if (recording.state === "interrupted" && measurement && measurement.state === "recorded")
+            return "";
+        return recording.lastError || recording.error || "";
+    }
     property int nowSeconds: 0
     property var archiveTimeline: []
     // The timeline chart keeps its own settings, separate from the analysis charts.
@@ -749,8 +758,8 @@ Design.Pane {
                 Design.Label {
                     objectName: "recordingError"
                     Layout.fillWidth: true
-                    visible: dashboard.observationError.length > 0 || !!dashboard.recording && !!(dashboard.recording.lastError || dashboard.recording.error)
-                    text: dashboard.observationError || (dashboard.recording ? dashboard.recording.lastError || dashboard.recording.error || "" : "")
+                    visible: text.length > 0
+                    text: dashboard.observationError || dashboard.workerRecordingError
                     wrapMode: Text.WordWrap
                     color: Design.Theme.danger
                     Accessible.role: Accessible.AlertMessage
