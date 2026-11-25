@@ -170,11 +170,11 @@ private slots:
     void translatedTextTakesArgumentsAfterTheTranslation()
     {
         const auto data = map({{"a", "<1>"}, {"b", "%1 {{x}}"}, {"c", 3}});
-        verifyRendered(render("{{tr \"Complete\"}}", data), "Complete");
+        verifyRendered(render("{{tr \"Correction evidence\"}}", data), "Correction evidence");
         verifyRendered(render("{{tr \"%2, %1 & %1\" a b}}", data), "%1 {{x}}, &lt;1&gt; &amp; &lt;1&gt;");
         verifyRendered(render("{{tr \"%3 %9\" a}}", data), "%3 %9");
         verifyRendered(render("{{tr \"say \\\"hi\\\" \\\\ %1\" c}}", data), "say &quot;hi&quot; \\ 3");
-        verifyRendered(render("{{tr \"Complete\"}}", data, {}, "de"), "Vollständig");
+        verifyRendered(render("{{tr \"Correction evidence\"}}", data, {}, "de"), "Korrekturmessung / Nachweis");
         verifyRendered(render("{{tr \"Last 30-minute window incomplete (%1 of 30 min observed): its level is provisional.\" c}}",
                               data, {}, "de"),
                        "Letztes 30-Minuten-Intervall unvollständig (3 von 30 min gemessen): sein Pegel ist vorläufig.");
@@ -182,8 +182,8 @@ private slots:
 
     void missingTranslationsAreRecorded()
     {
-        const auto result = render("{{tr \"Complete\"}} {{tr \"Not in the catalog\"}} {{tr \"Not in the catalog\"}}", {}, {}, "de");
-        verifyRendered(result, "Vollständig Not in the catalog Not in the catalog");
+        const auto result = render("{{tr \"Correction evidence\"}} {{tr \"Not in the catalog\"}} {{tr \"Not in the catalog\"}}", {}, {}, "de");
+        verifyRendered(result, "Korrekturmessung / Nachweis Not in the catalog Not in the catalog");
         QCOMPARE(result.missing, QStringList{"Not in the catalog"});
         QVERIFY(render("{{tr \"Not in the catalog\"}}").missing.isEmpty());
     }

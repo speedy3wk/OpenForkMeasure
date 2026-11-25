@@ -4129,7 +4129,8 @@ private slots:
         const auto sealedPoint = sealed.value("points").toList().first().toMap();
         QVERIFY(sealedPoint.value("inputComplete").toBool());
         QVERIFY(!sealedPoint.contains("shortLeqWindowMinutes"));
-        QVERIFY(sealedPoint.value("halfHourLeqA").toList().size() > 0);
+        // Only a profile with a clock-aligned rule records the 30-minute windows.
+        QCOMPARE(sealedPoint.value("halfHourLeqA").toList().size() > 0, audience);
         QCOMPARE(sealedPoint.value("lcpeakSampledEstimateDb").typeId(), QMetaType::Double);
         QCOMPARE(sealedPoint.value("lcpeakInterpolatedEstimateDb").typeId(), QMetaType::Double);
         QVERIFY(std::abs(sealedPoint.value("leqZDb").toDouble() - levels.value("leqZDb").toDouble()) < 1e-10);
@@ -4305,7 +4306,7 @@ private slots:
             exportedreport::defaultLayout(), germanHtml, germanError));
         QVERIFY(germanHtml.contains("Messbericht"));
         QVERIFY(germanHtml.contains("Nachprüfung: fehlt"));
-        QVERIFY(germanHtml.contains("Halb-Stunden-Raster LAeq(A)"));
+        QCOMPARE(germanHtml.contains("Uhrzeitsynchrone 30-Minuten-Fenster"), audience);
         QVERIFY(germanHtml.contains("Parabelinterpolation"));
         auto priorPost = QDateTime::fromString(sealed.value("startedUtc").toString(), Qt::ISODateWithMs);
         QVERIFY(workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en").isEmpty());
