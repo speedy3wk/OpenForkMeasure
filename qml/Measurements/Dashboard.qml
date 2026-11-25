@@ -258,8 +258,12 @@ Design.Pane {
 
     function refreshObservation(): void {
         nowSeconds = Math.floor(Date.now() / 1000);
-        if (history || measurement || backend.remote)
+        if (history || measurement || backend.remote) {
+            // The observation belongs to the live input only; a recording or archive must not keep its last message.
+            if (observationError.length > 0)
+                observationError = "";
             return;
+        }
         if (!observedSource) {
             observation = {};
             observationError = "";
@@ -329,6 +333,7 @@ Design.Pane {
     onHistoryChanged: {
         refreshTimelineSource();
         timelineQuery.restart();
+        refreshObservation();
     }
     onSelectedPointIdChanged: selectPoint(selectedPointId)
     onPointsChanged: selectPoint(selectedPointId)
@@ -357,6 +362,7 @@ Design.Pane {
         chartCursor = NaN;
         navigatorCursor = NaN;
         timelineQuery.restart();
+        refreshObservation();
     }
     Connections {
         target: dashboard.backend
