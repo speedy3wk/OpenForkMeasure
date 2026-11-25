@@ -3,12 +3,12 @@
 {{#if checks.rows}}
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
-        <tr><th>{{tr "Phase"}}</th><th>{{tr "Observation time"}}</th><th>{{tr "Ref. dB"}}</th><th>{{tr "Reading dB"}}</th><th>{{tr "Dev. dB"}}</th><th>{{tr "Range dB"}}</th></tr>
+        <tr><th>{{tr "Phase"}}</th><th>{{tr "Observation time"}}</th><th>{{tr "Ref. dB"}}</th><th>{{tr "Reading dB"}}</th><th>{{tr "Dev. dB"}}</th>{{#if checks.hasRange}}<th>{{tr "Range dB"}}</th>{{/if}}</tr>
     </thead>
     <tbody>
 {{#each checks.rows}}
-        <tr><td>{{#if after}}{{tr "Post-check"}}{{else}}{{tr "Pre-check"}}{{/if}}{{#if outdated}}{{tr " / OUTDATED BY GAIN CHANGE"}}{{/if}}</td><td>{{observed}}</td><td>{{reference}}</td><td>{{reading}}</td><td>{{deviation}}</td><td>{{range}}</td></tr>
-        <tr><td colspan="6">{{#if sourceCalibration}}{{tr "Calibration of the source; measurement chain unchanged until recording"}}{{else}}{{tr "Automatic capture"}}{{/if}} | {{operator}} | {{calibrator}} | {{evidenceReference}}</td></tr>
+        <tr><td>{{#if after}}{{tr "Post-check"}}{{else}}{{tr "Pre-check"}}{{/if}}{{#if outdated}}{{tr " / OUTDATED BY GAIN CHANGE"}}{{/if}}</td><td>{{observed}}</td><td>{{reference}}</td><td>{{reading}}</td><td>{{deviation}}</td>{{#if checks.hasRange}}<td>{{range}}</td>{{/if}}</tr>
+        <tr><td colspan="6">{{#if sourceCalibration}}{{tr "Calibration of the source; measurement chain unchanged until recording"}}{{else}}{{tr "Automatic capture"}}{{/if}} | {{operator}} | {{calibrator}}</td></tr>
         <tr><td colspan="6">{{tr "Clipped samples: "}}{{clipped}} | {{tr "Invalid samples: "}}{{invalid}} | {{tr "Duration: "}}{{duration}}{{#if inputGain}} | {{tr "Input volume: "}}{{inputGain}}{{/if}}<br>SHA-256: {{digest}}</td></tr>
 {{/each}}
     </tbody>

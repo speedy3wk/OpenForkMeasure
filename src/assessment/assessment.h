@@ -50,6 +50,9 @@ std::optional<bool> exceedsLimit(double value, double limit, const QString &comp
 // Unsupported rules are reported separately; no lifetime maximum is used as a trigger.
 bool eventTriggerRules(const QJsonObject &profile, const QJsonObject &location,
                        QVector<EventTriggerRule> &rules, QStringList &unavailable, QString &error);
+// How a metric is evaluated: "recording", "recording-maximum", "clock-30-minute", "sliding", "recording-dose",
+// "recording-contribution" or "recording-exposure"; empty for an unknown metric.
+QString metricBasis(const QString &metric);
 // Whether a rule of the profile compares a clock-aligned 30-minute window.
 bool usesClockWindows(const QJsonObject &profile);
 QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points);

@@ -20,10 +20,6 @@
         <translation> / Revision </translation>
     </message>
     <message>
-        <source> Pa at full scale</source>
-        <translation> Pa bei Vollaussteuerung</translation>
-    </message>
-    <message>
         <source> s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile&apos;s assessment windows.</source>
         <translation> s; ganze Archivintervalle bleiben erhalten. Lücken und ungültige Daten werden nicht interpoliert. Dies sind nicht die Bewertungsintervalle des Profils.</translation>
     </message>
@@ -72,6 +68,10 @@
         <translation>Beim aktuellen Pegel endet das laufende 30-Minuten-Intervall über dem Grenzwert.</translation>
     </message>
     <message>
+        <source>Audience reference levels, no location correction.</source>
+        <translation>Publikums-Referenzpegel, ohne Ortskorrektur.</translation>
+    </message>
+    <message>
         <source>Audience reference levels. Corrections A / C: </source>
         <translation>Publikums-Referenzpegel. Korrekturen A / C: </translation>
     </message>
@@ -94,6 +94,10 @@
     <message>
         <source>Based on check from</source>
         <translation>Grundlage: Prüfung vom</translation>
+    </message>
+    <message>
+        <source>Basis</source>
+        <translation>Grundlage</translation>
     </message>
     <message>
         <source>Basis / source</source>
@@ -148,16 +152,20 @@
         <translation>Übersteuert, Untergrenze</translation>
     </message>
     <message>
-        <source>Clock-aligned half-hour LAeq(A) / microphone</source>
-        <translation>Halb-Stunden-Raster LAeq(A) / Mikrofon</translation>
+        <source>Clock-aligned 30-minute window</source>
+        <translation>Uhrzeitsynchrones 30-Minuten-Fenster</translation>
+    </message>
+    <message>
+        <source>Clock-aligned 30-minute windows</source>
+        <translation>Uhrzeitsynchrone 30-Minuten-Fenster</translation>
     </message>
     <message>
         <source>Clock-uncertain intervals</source>
         <translation>Zeitunsichere Intervalle</translation>
     </message>
     <message>
-        <source>Complete</source>
-        <translation>Vollständig</translation>
+        <source>Contribution to LEX,8h</source>
+        <translation>Beitrag zum LEX,8h</translation>
     </message>
     <message>
         <source>Correction evidence</source>
@@ -204,6 +212,10 @@
         <translation>Mikrofonort, Publikums-Bezugsort und Korrekturverfahren dokumentieren.</translation>
     </message>
     <message>
+        <source>Dose of the recording</source>
+        <translation>Dosis der Aufzeichnung</translation>
+    </message>
+    <message>
         <source>Duration basis</source>
         <translation>Dauerbezug</translation>
     </message>
@@ -242,6 +254,14 @@
     <message>
         <source>Exported</source>
         <translation>Exportiert</translation>
+    </message>
+    <message>
+        <source>Exposure of the recording</source>
+        <translation>Exposition der Aufzeichnung</translation>
+    </message>
+    <message>
+        <source>Full-scale level %1 dB peak, %2 dB for Leq</source>
+        <translation>Vollaussteuerungspegel %1 dB Spitze, %2 dB für Leq</translation>
     </message>
     <message>
         <source>Further changes (not listed)</source>
@@ -348,6 +368,10 @@
         <translation>Die Angabe zur aktivierten Ortskorrektur muss ein boolescher Wert sein.</translation>
     </message>
     <message>
+        <source>Margin</source>
+        <translation>Abstand</translation>
+    </message>
+    <message>
         <source>Max L%1eq,%2 min (sliding)</source>
         <translation>Max L%1eq,%2 min (gleitend)</translation>
     </message>
@@ -358,6 +382,10 @@
     <message>
         <source>Max LCeq,T (sliding)</source>
         <translation>Max LCeq,T (gleitend)</translation>
+    </message>
+    <message>
+        <source>Maximum of the recording</source>
+        <translation>Höchstwert der Aufzeichnung</translation>
     </message>
     <message>
         <source>Measured level limits at the documented audience locations. Equipment suitability and operator duties are documented separately.</source>
@@ -472,6 +500,10 @@
         <translation>Eine Grenzwertüberschreitung setzt ein vollständiges Intervall über dem Grenzwert oder eine beobachtete Energie voraus, die allein den Grenzwert für die gesamten 30 Minuten überschreitet. Ein laufendes Intervall ist vorläufig; das verbleibende Budget ist der mittlere Pegel, den der Rest des Intervalls noch haben darf.</translation>
     </message>
     <message>
+        <source>Overload</source>
+        <translation>Übersteuerung</translation>
+    </message>
+    <message>
         <source>Overloads</source>
         <translation>Übersteuerungen</translation>
     </message>
@@ -552,16 +584,12 @@
         <translation>Ablesung dB</translation>
     </message>
     <message>
-        <source>Recorded</source>
-        <translation>Aufgezeichnet</translation>
-    </message>
-    <message>
-        <source>Recorded / full duration</source>
-        <translation>Aufgezeichnete / volle Dauer</translation>
-    </message>
-    <message>
         <source>Recorded duration</source>
         <translation>Aufgezeichnete Dauer</translation>
+    </message>
+    <message>
+        <source>Recorded levels</source>
+        <translation>Aufgezeichnete Pegel</translation>
     </message>
     <message>
         <source>Recorded levels are not corrected for this.</source>
@@ -574,6 +602,10 @@
     <message>
         <source>Recorded values / limits</source>
         <translation>Messwerte / Grenzen</translation>
+    </message>
+    <message>
+        <source>Recording duration</source>
+        <translation>Aufzeichnungsdauer</translation>
     </message>
     <message>
         <source>Recording quality</source>
@@ -596,6 +628,10 @@
         <translation>Ergebnisse gelten nur für die aufgezeichneten Daten und deklarierten Messorte. Prüfungen dokumentieren erfasste oder extern angegebene Beobachtungen; fehlende Prüfungen bleiben fehlend, eine Akzeptanz erfolgt nicht automatisch.</translation>
     </message>
     <message>
+        <source>Results apply only to the recorded data. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
+        <translation>Ergebnisse gelten nur für die aufgezeichneten Daten. Prüfungen dokumentieren erfasste oder extern angegebene Beobachtungen; fehlende Prüfungen bleiben fehlend, eine Akzeptanz erfolgt nicht automatisch.</translation>
+    </message>
+    <message>
         <source>Results at this point</source>
         <translation>Ergebnisse am Messpunkt</translation>
     </message>
@@ -604,12 +640,8 @@
         <translation>Gleitende Leq-Regeln erfordern eine unterstützte Intervalllänge (1, 5, 10, 15, 30, 60 oder 120 Minuten).</translation>
     </message>
     <message>
-        <source>Sample duration</source>
-        <translation>Sampledauer</translation>
-    </message>
-    <message>
-        <source>Sample rate / pressure scale</source>
-        <translation>Abtastrate / Druckskalierung</translation>
+        <source>Sample rate / full-scale level</source>
+        <translation>Abtastrate / Vollaussteuerungspegel</translation>
     </message>
     <message>
         <source>Saved custom thresholds; no regulatory compliance claim.</source>
@@ -624,16 +656,16 @@
         <translation>Sekunden seit erstem archivierten Sample</translation>
     </message>
     <message>
-        <source>Seconds since start</source>
-        <translation>Sekunden seit Beginn</translation>
-    </message>
-    <message>
         <source>Select a direct measurement or a documented transfer correction.</source>
         <translation>Direkte Messung oder dokumentierte Transferkorrektur auswählen.</translation>
     </message>
     <message>
         <source>Shaded: input clipped, levels are lower bounds</source>
         <translation>Hinterlegt: Eingang übersteuert, Pegel sind Untergrenzen</translation>
+    </message>
+    <message>
+        <source>Sliding window</source>
+        <translation>Gleitendes Fenster</translation>
     </message>
     <message>
         <source>Software / version</source>
@@ -740,6 +772,10 @@
         <translation>Zeit</translation>
     </message>
     <message>
+        <source>Time not recorded</source>
+        <translation>Zeit nicht erfasst</translation>
+    </message>
+    <message>
         <source>Time since start</source>
         <translation>Zeit seit Beginn</translation>
     </message>
@@ -776,6 +812,10 @@
         <translation>Bewertung</translation>
     </message>
     <message>
+        <source>Whole recording</source>
+        <translation>Gesamte Aufzeichnung</translation>
+    </message>
+    <message>
         <source>after</source>
         <translation>nachher</translation>
     </message>
@@ -789,7 +829,11 @@
     </message>
     <message>
         <source>effective sample rate </source>
-        <translation>effektive Samplerate </translation>
+        <translation>effektive Abtastrate </translation>
+    </message>
+    <message>
+        <source>none, the microphone level stands for the reference location</source>
+        <translation>keine, der Mikrofonpegel gilt für den Referenzort</translation>
     </message>
     <message>
         <source>not readable</source>

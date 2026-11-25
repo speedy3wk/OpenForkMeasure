@@ -40,6 +40,11 @@ public:
     QString name() const { return m_name; }
     const QVector<Section> &sections() const { return m_sections; }
     bool pointPartEnabled(const QString &part) const { return m_pointParts.value(part, false); }
+    // Preferred length of a level-history bin in seconds; 0 lets the archive choose. The history of a long
+    // recording is never longer than about 720 bins.
+    int historySeconds() const { return m_historySeconds; }
+    static constexpr int DefaultHistorySeconds = 60;
+    static constexpr int MaximumHistorySeconds = 3600;
 
     // All defaults written out; keys are sorted, so equal layouts have equal bytes.
     QJsonObject toJson() const;
@@ -52,6 +57,7 @@ private:
     QString m_name;
     QVector<Section> m_sections;
     QMap<QString, bool> m_pointParts;
+    int m_historySeconds = DefaultHistorySeconds;
 };
 
 } // namespace report

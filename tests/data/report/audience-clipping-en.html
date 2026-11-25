@@ -16,6 +16,7 @@
         .measurement-table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 12px; }
         .measurement-table th, .measurement-table td { border-bottom: 1px solid #d5dfe5; text-align: left; }
         .measurement-table th { background-color: #eaf0f3; color: #174e6c; font-size: 9pt; }
+        .compact td { font-size: 9pt; }
     </style>
 </head>
 <body>
@@ -28,21 +29,29 @@
 <p><b>Start:</b> 2026-11-06 21:00:00 UTC</p>
 <p><b>End:</b> 2026-11-06 21:02:00 UTC</p>
 
-<h2>Measurement overview</h2>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+<h2>Result</h2>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="3">
     <thead>
-        <tr><th>Point</th><th>Sample duration</th><th>Recorded values / limits</th><th>Checks</th></tr>
+        <tr><th width="11%">Point</th><th width="15%">Profile metric</th><th width="17%">Basis</th><th width="13%">Assessed value</th><th width="14%">Time</th><th width="8%">Limit</th><th width="8%">Margin</th><th width="14%">Result</th></tr>
     </thead>
     <tbody>
-        <tr><td>Dance floor</td><td>120.0 s</td><td>LAeq 30 min: ≥ 103.4 / 99.0 dB(A)</td><td>Pre-check: documented<br>Post-check: missing</td></tr>
+        <tr><td>Dance floor</td><td>LAeq 30 min</td><td>Clock-aligned 30-minute window</td><td>≥ 103.4 dB(A)</td><td></td><td>99.0</td><td></td><td>LIMIT EXCEEDED</td></tr>
     </tbody>
 </table>
-<p class="notice">Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</p>
 <h3>Level overview / Dance floor</h3>
 <img width="640" height="210" src="data:image/png;base64,<chart>">
 <p><font color="#24658a">LAeq</font> &nbsp; <font color="#637b38">LCeq</font> &nbsp; <font color="#a74c37">LCpeak</font> &nbsp; <font color="#b0503a">Shaded: input clipped, levels are lower bounds</font></p>
-<p class="muted">Audience reference levels. Corrections A / C: 0.0 / 0.0 dB. Overview bins, not assessment windows. Details and input gaps follow.</p>
-
+<p class="muted">Audience reference levels, no location correction. Overview bins, not assessment windows. Details and input gaps follow.</p>
+<h2>Measurement overview</h2>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+    <thead>
+        <tr><th>Point</th><th>Recording duration</th><th>Checks</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>Dance floor</td><td>2:00 min</td><td>Pre-check: documented<br>Post-check: missing</td></tr>
+    </tbody>
+</table>
+<p class="notice">Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</p>
 <h2 class="page-start">Dance floor</h2>
 <h3>Measurement chain &amp; locations</h3>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
@@ -56,28 +65,18 @@
     </tbody>
 </table>
 <p><b>Microphone location:</b> Dance floor</p>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Weighting</th><th>Audience reference location</th><th>Applied location correction</th></tr>
-    </thead>
-    <tbody>
-        <tr><td>A</td><td>Dance floor</td><td>0.0 dB(A)</td></tr>
-        <tr><td>B</td><td>Dance floor</td><td>0.0 dB(B)</td></tr>
-        <tr><td>C</td><td>Dance floor</td><td>0.0 dB(C)</td></tr>
-        <tr><td>Z</td><td>Dance floor</td><td>0.0 dB(Z)</td></tr>
-    </tbody>
-</table>
+<p><b>Applied location correction:</b> none, the microphone level stands for the reference location (Dance floor)</p>
 <p><b>Correction evidence:</b> Direct measurement, no transfer correction</p>
 
 <h3>Calibrator checks</h3>
 <p class="notice">Pre-check: documented<br>Post-check: missing</p>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
-        <tr><th>Phase</th><th>Observation time</th><th>Ref. dB</th><th>Reading dB</th><th>Dev. dB</th><th>Range dB</th></tr>
+        <tr><th>Phase</th><th>Observation time</th><th>Ref. dB</th><th>Reading dB</th><th>Dev. dB</th></tr>
     </thead>
     <tbody>
-        <tr><td>Pre-check</td><td>2026-11-06 20:55:00 UTC</td><td>unavailable</td><td>unavailable</td><td>unavailable</td><td>unavailable</td></tr>
-        <tr><td colspan="6">Automatic capture | Operator | Calibrator | Paper protocol</td></tr>
+        <tr><td>Pre-check</td><td>2026-11-06 20:55:00 UTC</td><td>unavailable</td><td>unavailable</td><td>unavailable</td></tr>
+        <tr><td colspan="6">Automatic capture | Operator | Calibrator</td></tr>
         <tr><td colspan="6">Clipped samples: unavailable | Invalid samples: unavailable | Duration: 60.0 s<br>SHA-256: </td></tr>
     </tbody>
 </table>
@@ -86,11 +85,11 @@
 <p class="notice">The input clipped, so this level is a lower bound and compliance cannot be confirmed.</p>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
-        <tr><th>Profile metric</th><th>Assessed value</th><th>Limit</th><th>Unit</th><th>Result</th></tr>
+        <tr><th>Profile metric</th><th>Assessed value</th><th>Time</th><th>Limit</th><th>Unit</th><th>Result</th></tr>
     </thead>
     <tbody>
-        <tr><td>LAeq 30 min</td><td>≥ 103.4</td><td>99.0</td><td>dB(A)</td><td>LIMIT EXCEEDED</td></tr>
-        <tr><td colspan="5">The input clipped. The true level is at least this high and already exceeds the limit.</td></tr>
+        <tr><td>LAeq 30 min</td><td>≥ 103.4</td><td></td><td>99.0</td><td>dB(A)</td><td>LIMIT EXCEEDED</td></tr>
+        <tr><td colspan="6">The input clipped. The true level is at least this high and already exceeds the limit.</td></tr>
     </tbody>
 </table>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
@@ -112,23 +111,23 @@
         <tr><th>Recorded duration</th><th>Missing samples</th><th>Clipped samples</th><th>Invalid samples</th><th>Clock-uncertain intervals</th></tr>
     </thead>
     <tbody>
-        <tr><td>120.0 s</td><td>960</td><td>37</td><td>12</td><td>2</td></tr>
+        <tr><td>2:00 min</td><td>960</td><td>37</td><td>12</td><td>2</td></tr>
     </tbody>
 </table>
-<p><b>Sample rate / pressure scale:</b> 96,000 Hz | 1.000000 Pa at full scale</p>
+<p><b>Sample rate / full-scale level:</b> 96,000 Hz | Full-scale level 94.0 dB peak, 91.0 dB for Leq</p>
 
 <h2 class="page-start">Level history / Dance floor</h2>
 <p class="muted">Energy-weighted overview bins of at least 10 s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile's assessment windows.</p>
 <p><b>Displayed location:</b> Audience references, with declared A/C corrections</p>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+<table width="100%" class="measurement-table compact" cellspacing="0" cellpadding="2">
     <thead>
-        <tr><th>Time</th><th>Seconds since start</th><th>LAeq dB(A)</th><th>LCeq dB(C)</th><th>LC peak est. dB(C)</th><th>Input</th></tr>
+        <tr><th>Time</th><th>LAeq dB(A)</th><th>LCeq dB(C)</th><th>LC peak est. dB(C)</th><th>Input</th></tr>
     </thead>
     <tbody>
-        <tr><td>22:00:00</td><td>0.0 - 10.0</td><td>99.0</td><td>108.0</td><td>128.0</td><td>Recorded</td></tr>
-        <tr><td>22:00:10</td><td>10.0 - 20.0</td><td>≥ 104.0</td><td>≥ 112.0</td><td>≥ 135.0</td><td>Clipped, lower bound</td></tr>
-        <tr><td>22:00:20</td><td>20.0 - 30.0</td><td>unavailable</td><td>unavailable</td><td>unavailable</td><td>Input problem</td></tr>
-        <tr><td>22:00:30</td><td>30.0 - 40.0</td><td>-inf</td><td>-inf</td><td>-inf</td><td>Recorded</td></tr>
+        <tr><td>22:00:00</td><td>99.0</td><td>108.0</td><td>128.0</td><td></td></tr>
+        <tr><td>22:00:10</td><td>≥ 104.0</td><td>≥ 112.0</td><td>≥ 135.0</td><td>Clipped, lower bound</td></tr>
+        <tr><td>22:00:20</td><td>unavailable</td><td>unavailable</td><td>unavailable</td><td>Input problem</td></tr>
+        <tr><td>22:00:30</td><td>-inf</td><td>-inf</td><td>-inf</td><td></td></tr>
     </tbody>
 </table>
 <h3>Overloads</h3>

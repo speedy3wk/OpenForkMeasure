@@ -2,15 +2,15 @@
 <p><b>{{tr "Input clock against system clock"}}:</b> {{clock.drift}}, {{tr "effective sample rate "}}{{clock.sampleRate}} Hz, {{tr "determined over "}}{{clock.span}} min</p>
 {{/if}}
 {{#if clock.windows}}
-<h3>{{tr "Clock-aligned half-hour LAeq(A) / microphone"}}</h3>
+<h3>{{tr "Clock-aligned 30-minute windows"}}</h3>
 <p><b>{{tr "Time zone"}}:</b> {{clock.timeZone}}</p>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <thead>
-        <tr><th>{{tr "Local interval"}}</th><th>LAeq dB(A)</th><th>{{tr "Recorded / full duration"}}</th><th>{{tr "Coverage"}}</th></tr>
+        <tr><th>{{tr "Local interval"}}</th><th>LAeq dB(A)</th>{{#if clock.hasC}}<th>LCeq dB(C)</th>{{/if}}{{#if clock.hasPeak}}<th>LCpeak dB(C)</th>{{/if}}<th>{{tr "Overload"}}</th><th>{{tr "Coverage"}}</th></tr>
     </thead>
     <tbody>
 {{#each clock.windows}}
-        <tr><td>{{start}}<br>{{end}}</td><td>{{leq}}{{#unless complete}}{{tr " (observed time only)"}}{{/unless}}</td><td>{{coverage}}</td><td>{{#if complete}}{{tr "Complete"}}{{else}}{{tr "Partial or uncertain interval"}}{{/if}}</td></tr>
+        <tr><td>{{start}}<br>{{end}}</td><td>{{leq}}{{#unless complete}}{{tr " (observed time only)"}}{{/unless}}</td>{{#if clock.hasC}}<td>{{leqC}}{{#unless completeC}}{{tr " (observed time only)"}}{{/unless}}</td>{{/if}}{{#if clock.hasPeak}}<td>{{peak}}</td>{{/if}}<td>{{overload}}</td><td>{{coverage}}{{#unless complete}}<br>{{tr "Partial or uncertain interval"}}{{/unless}}</td></tr>
 {{/each}}
     </tbody>
 </table>

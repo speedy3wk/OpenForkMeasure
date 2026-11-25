@@ -430,7 +430,7 @@ QJsonObject reportSnapshotBase(const QJsonObject &measurement, const QString &la
 
 // Verifies the frozen archive against the recording evidence before deriving the timeline from it.
 bool reportPointTimeline(const QString &measurementId, const QJsonObject &evidence, const QJsonObject &point,
-                         QJsonObject &timeline, QString &error)
+                         quint64 binSeconds, QJsonObject &timeline, QString &error)
 {
     const auto id = point.value("id").toString();
     const auto path = QDir(evidence.value("directory").toString()).filePath(id);
@@ -452,7 +452,7 @@ bool reportPointTimeline(const QString &measurementId, const QJsonObject &eviden
         return false;
     }
     QString readError;
-    if (!archive.reportTimeline(timeline, readError)) {
+    if (!archive.reportTimeline(timeline, readError, binSeconds)) {
         error = Workspace::tr("Cannot calculate the report timeline: %1").arg(readError);
         return false;
     }
@@ -467,13 +467,13 @@ bool reportPointTimeline(const QString &measurementId, const QJsonObject &eviden
     return true;
 }
 
-bool reportTimelines(const QString &measurementId, const QJsonObject &measurement, QJsonArray &timelines,
-                     QString &error)
+bool reportTimelines(const QString &measurementId, const QJsonObject &measurement, quint64 binSeconds,
+                     QJsonArray &timelines, QString &error)
 {
     const auto evidence = measurement.value("recordingEvidence").toObject();
     for (const auto &value : evidence.value("points").toArray()) {
         QJsonObject timeline;
-        if (!reportPointTimeline(measurementId, evidence, value.toObject(), timeline, error))
+        if (!reportPointTimeline(measurementId, evidence, value.toObject(), binSeconds, timeline, error))
             return false;
         timelines.append(timeline);
     }
@@ -767,7 +767,8 @@ QString stageReport(ReportExportJob &job)
     if (job.isReport() && job.recorded) {
         QJsonArray timelines;
         QString error;
-        if (!reportTimelines(job.measurementId, job.snapshot.value("measurement").toObject(), timelines, error))
+        if (!reportTimelines(job.measurementId, job.snapshot.value("measurement").toObject(),
+                             quint64(job.layout.historySeconds()), timelines, error))
             return error;
         job.snapshot["reportTimelines"] = timelines;
     }

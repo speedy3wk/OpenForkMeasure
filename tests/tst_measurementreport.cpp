@@ -104,7 +104,7 @@ struct GoldenFixture {
 };
 
 constexpr GoldenFixture GoldenFixtures[]{
-    {"audience-recorded-en", 7}, {"audience-recorded-de", 5}, {"occupational-recorded-en", 4},
+    {"audience-recorded-en", 8}, {"audience-recorded-de", 5}, {"occupational-recorded-en", 4},
     {"occupational-recorded-de", 4}, {"audience-clipping-en", 5}, {"audience-prepared-en", 3},
     {"occupational-cancelled-de", 3}, {"minimal-en", 2}};
 
@@ -355,6 +355,23 @@ bool isSymbolLabel(QString label)
     return !label.remove("min").contains(word);
 }
 
+// A recorded audience measurement with one point, the given rules of its assessment and the given evidence of
+// the point; the report reads everything else from these.
+QJsonObject recordedSnapshot(const QString &language, const QJsonObject &evidencePoint, const QJsonArray &rules,
+                             const QJsonObject &evidence = {})
+{
+    const QJsonObject profile{{"name", "Audience test"}, {"kind", "audience"}, {"revision", 3},
+                              {"source", "Fixture source"}, {"scope", "Audience test scope"}};
+    const QJsonObject assessment{{"status", "under-limit"},
+        {"points", QJsonArray{QJsonObject{{"id", "point"}, {"rules", rules}}}}};
+    auto recording = evidence;
+    recording.insert("points", QJsonArray{evidencePoint});
+    return {{"language", language}, {"measurementDataAvailable", true}, {"reportId", "report-test"},
+            {"measurement", QJsonObject{{"profile", profile}, {"profileAssessment", assessment},
+                {"points", QJsonArray{QJsonObject{{"id", "point"}, {"snapshot", QJsonObject{{"name", "FOH"}}}}}},
+                {"recordingEvidence", recording}}}};
+}
+
 void addGoldenRows()
 {
     QTest::addColumn<QString>("name");
@@ -430,6 +447,12 @@ private slots:
             {"durationSeconds", 120.0}, {"missingSamples", "0"}, {"clippedSamples", "0"},
             {"invalidSamples", "0"}, {"uncertainIntervals", "0"},
             {"lcpeakInterpolatedEstimateDb", 120.0}, {"sampleRate", 48000}, {"pascalsPerFullScale", 1.0},
+            {"lcpeakPeakUtc", "2026-11-03T10:01:30.000Z"}, {"measurementTimeZone", "Europe/Berlin"},
+            {"profileLevels", QJsonObject{
+                {"clock30mA", QJsonObject{{"maximumCompleteStartUtc", "2026-11-03T09:30:00.000Z"},
+                                          {"maximumCompleteEndUtc", "2026-11-03T10:00:00.000Z"}}},
+                {"rolling10mA", QJsonObject{{"maximumStartUtc", "2026-11-03T10:00:00.000Z"},
+                                            {"maximumEndUtc", "2026-11-03T10:02:00.000Z"}}}}},
             {"inputGain", QJsonObject{{"start", QJsonObject{{"device", 2.0}}}, {"end", QJsonObject{{"device", 8.0}}},
                 {"changes", QJsonArray{QJsonObject{{"utc", "2026-11-03T10:01:00.000Z"},
                     {"from", QJsonObject{{"device", 2.0}}}, {"to", QJsonObject{{"device", 8.0}}}}}},
@@ -438,9 +461,12 @@ private slots:
                 QJsonObject{{"startLocal", "13:00"}, {"endLocal", "13:30"}, {"recordedSamples", "5760000"},
                     {"expectedSamples", "86400000"}, {"complete", false}, {"leqADb", QJsonValue()}},
                 QJsonObject{{"startLocal", "13:30"}, {"endLocal", "14:00"}, {"recordedSamples", "86400000"},
-                    {"expectedSamples", "86400000"}, {"complete", true}, {"leqADb", "-inf"}}}}};
+                    {"expectedSamples", "86400000"}, {"complete", true}, {"leqADb", "-inf"}, {"completeC", true},
+                    {"leqCDb", 101.5}, {"lcpeakDb", 128.4}, {"lcpeakUtc", "2026-11-03T10:01:00.000Z"},
+                    {"clippedSamples", "48000"}}}}};
         const QJsonObject profile{{"name", "Audience test"}, {"kind", "audience"}, {"revision", 3},
-            {"source", "Fixture source"}, {"scope", "Audience test scope"}};
+            {"source", "Fixture source"}, {"scope", "Audience test scope"},
+            {"assessmentRules", QJsonArray{QJsonObject{{"metric", "clock30mC"}}}}};
         QJsonArray bands;
         for (const auto frequency : math::LocationCorrection::BandFrequencies)
             bands.append(QJsonObject{{"frequencyHz", frequency}, {"transferDb", 0.0}, {"monitorDb", -60.0}});
@@ -455,7 +481,8 @@ private slots:
         secondPoint["id"] = "point-2";
         const QJsonObject assessment{{"status", "over-limit"}, {"points", QJsonArray{QJsonObject{
             {"id", "point-1"}, {"rules", QJsonArray{QJsonObject{{"metric", "clock30mA"},
-                {"observedDb", 100.2}, {"limitDb", 99}, {"unit", "dB(A)"}, {"status", "over-limit"}},
+                {"observedDb", 100.2}, {"limitDb", 99}, {"unit", "dB(A)"}, {"status", "over-limit"},
+                {"assessedWindow", "complete"}},
                 QJsonObject{{"metric", "clock30mC"}, {"observedDb", 118.4}, {"limitDb", 118}, {"unit", "dB(C)"},
                 {"status", "over-limit"}, {"assessedWindow", "observed-energy"}, {"provisional", true},
                 {"window", QJsonObject{{"currentObservedSeconds", 720.0}}}},
@@ -485,9 +512,17 @@ private slots:
         QVERIFY(html.contains("data:image/png;base64,"));
         QVERIFY(html.contains(language == "de" ? "Lücken" : "Gaps"));
         QVERIFY(html.contains(language == "de" ? "118,0" : "118.0"));
-        QVERIFY(html.contains(language == "de" ? "120,0 / 1.800,0 s" : "120.0 / 1,800.0 s"));
+        QVERIFY(html.contains(language == "de" ? "6,7 %" : "6.7 %"));
         QVERIFY(html.contains(language == "de" ? "Teilintervall oder unsichere Daten" : "Partial or uncertain interval"));
-        QVERIFY(html.contains(language == "de" ? "<td>Vollständig</td>" : "<td>Complete</td>"));
+        QVERIFY(html.contains("100 %"));
+        // The maximum of a sliding or clock-aligned rule and the peak name their time in the time zone of the recording.
+        QVERIFY(html.contains("11:00:00 – 11:02:00"));
+        QVERIFY(html.contains("10:30:00 – 11:00:00"));
+        QVERIFY(html.contains("11:01:30"));
+        // The 30-minute windows carry the C level, the C peak with its time and the overload time.
+        QVERIFY(html.contains("<th>LCeq dB(C)</th><th>LCpeak dB(C)</th>"));
+        QVERIFY(html.contains(language == "de" ? "128,4, 11:01:00" : "128.4, 11:01:00"));
+        QVERIFY(html.contains(language == "de" ? "1,00 s" : "1.00 s"));
         QVERIFY(html.contains(language == "de" ? "Übersteuerungen" : "Overloads"));
         QVERIFY(html.contains("1:05"));
         QVERIFY(!html.contains("secretTestKey"));
@@ -504,7 +539,7 @@ private slots:
         QVERIFY(buffer.open(QIODevice::WriteOnly));
         int pages = 0;
         QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, "fixture-sha256", defaultLayout(), pages, error), qPrintable(error));
-        QVERIFY2(pages >= 3 && pages <= 7, qPrintable(QString::number(pages)));
+        QVERIFY2(pages >= 3 && pages <= 8, qPrintable(QString::number(pages)));
         QVERIFY(pdf.startsWith("%PDF-"));
         const auto output = qEnvironmentVariable("OPENFORKMEASURE_TEST_REPORTS");
         if (!output.isEmpty()) {
@@ -1324,13 +1359,121 @@ private slots:
         for (const auto &part : report::ReportLayout::pointParts())
             QVERIFY(layout.pointPartEnabled(part));
         const QByteArray canonical =
-            R"({"id":"default","name":"Default","options":{"points":{"chain":true,"checks":true,"clipping":true,)"
-            R"("clock":true,"history":true,"inputGain":true,"quality":true,"results":true}},"schema":1,)"
+            R"({"id":"default","name":"Default","options":{"historySeconds":60,"points":{"chain":true,"checks":true,)"
+            R"("clipping":true,"clock":true,"history":true,"inputGain":true,"quality":true,"results":true}},"schema":1,)"
             R"("sections":[{"enabled":true,"id":"metadata"},{"enabled":true,"id":"summary"},)"
             R"({"enabled":true,"id":"points"},{"enabled":true,"id":"profile"},{"enabled":true,"id":"integrity"}]})";
         QCOMPARE(layout.canonicalJson(), canonical);
         QCOMPARE(layout.sha256(), QCryptographicHash::hash(canonical, QCryptographicHash::Sha256).toHex());
-        QCOMPARE(layout.sha256(), QByteArray("d6acf43429a002ea332252e0ac66ac3712f274f8082898406f8540ec66976525"));
+        QCOMPARE(layout.sha256(), QByteArray("baff2eb7c8e4f70ed7441880ffb750924b893e761b96345afc83ac630b6ec8d2"));
+    }
+
+    // A level that equals the limit at one decimal is shown with enough decimals to tell them apart.
+    void aLevelNextToItsLimitShowsMoreDecimals()
+    {
+        const QJsonObject point{{"id", "point"}, {"durationSeconds", 60}};
+        const QJsonArray rules{
+            QJsonObject{{"metric", "leqADb"}, {"label", "Near"}, {"observedDb", 99.04}, {"limitDb", 99},
+                        {"unit", "dB(A)"}, {"status", "over-limit"}},
+            QJsonObject{{"metric", "leqCDb"}, {"label", "Equal"}, {"observedDb", 99.0}, {"limitDb", 99},
+                        {"unit", "dB(C)"}, {"status", "under-limit"}},
+            QJsonObject{{"metric", "leqZDb"}, {"label", "Far"}, {"observedDb", 90.0}, {"limitDb", 99},
+                        {"unit", "dB(Z)"}, {"status", "under-limit"}}};
+        QString html, error;
+        QVERIFY2(report::measurementReportHtml(recordedSnapshot("en", point, rules), {}, defaultLayout(), html, error),
+                 qPrintable(error));
+        QVERIFY(html.contains("99.04 dB(A)</td><td></td><td>99.00</td><td>-0.04</td>"));
+        QVERIFY(html.contains("99.0 dB(C)</td><td></td><td>99.0</td><td>0.0</td>"));
+        QVERIFY(html.contains("90.0 dB(Z)</td><td></td><td>99.0</td><td>+9.0</td>"));
+    }
+
+    // A recording made before a time was captured says so instead of leaving the cell empty.
+    void recordingsWithoutTimesSayTheTimeWasNotRecorded_data()
+    {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<QString>("text");
+        QTest::newRow("english") << QString("en") << QString("Time not recorded");
+        QTest::newRow("german") << QString("de") << QString("Zeit nicht erfasst");
+    }
+
+    void recordingsWithoutTimesSayTheTimeWasNotRecorded()
+    {
+        QFETCH(QString, language);
+        QFETCH(QString, text);
+        const QJsonObject point{{"id", "point"}, {"durationSeconds", 60}, {"measurementTimeZone", "UTC"}};
+        const QJsonArray rules{
+            QJsonObject{{"metric", "rollingLeqADb"}, {"windowMinutes", 15}, {"observedDb", 90.0}, {"limitDb", 100},
+                        {"unit", "dB(A)"}, {"status", "under-limit"}},
+            QJsonObject{{"metric", "lcpeakInterpolatedEstimateDb"}, {"observedDb", 120.0}, {"limitDb", 135},
+                        {"unit", "dB(C)"}, {"status", "under-limit"}},
+            QJsonObject{{"metric", "fastMaximumADb"}, {"observedDb", 100.0}, {"limitDb", 115},
+                        {"unit", "dB(A)"}, {"status", "under-limit"}},
+            QJsonObject{{"metric", "leqADb"}, {"observedDb", 90.0}, {"limitDb", 99},
+                        {"unit", "dB(A)"}, {"status", "under-limit"}}};
+        QString html, error;
+        QVERIFY2(report::measurementReportHtml(recordedSnapshot(language, point, rules), {}, defaultLayout(), html, error),
+                 qPrintable(error));
+        // Three of the four metrics have a time, in the result table and at the point, and so has the peak line.
+        QCOMPARE(html.count("<span class=\"muted\">" + text + "</span>"), 7);
+        auto timed = point;
+        timed.insert("fastMaximumAUtc", "2026-11-03T10:00:30.000Z");
+        QVERIFY2(report::measurementReportHtml(recordedSnapshot(language, timed, rules), {}, defaultLayout(), html, error),
+                 qPrintable(error));
+        QCOMPARE(html.count("<span class=\"muted\">" + text + "</span>"), 5);
+        QVERIFY(html.contains("10:00:30"));
+    }
+
+    // A time carries its date when the recording runs over midnight of its time zone.
+    void timesCarryTheDateWhenTheRecordingCrossesMidnight()
+    {
+        const QJsonObject point{{"id", "point"}, {"durationSeconds", 3600}, {"measurementTimeZone", "Europe/Berlin"},
+                                {"lcpeakPeakUtc", "2026-11-03T23:15:00.000Z"}};
+        const QJsonArray rules{QJsonObject{{"metric", "lcpeakInterpolatedEstimateDb"}, {"observedDb", 120.0},
+                                           {"limitDb", 135}, {"unit", "dB(C)"}, {"status", "under-limit"}}};
+        QString html, error;
+        QJsonObject evidence{{"startedUtc", "2026-11-03T22:30:00.000Z"}, {"endedUtc", "2026-11-03T23:30:00.000Z"}};
+        QVERIFY2(report::measurementReportHtml(recordedSnapshot("en", point, rules, evidence), {}, defaultLayout(), html, error),
+                 qPrintable(error));
+        QVERIFY(html.contains("11/4/26 00:15:00"));
+        evidence = {{"startedUtc", "2026-11-03T20:30:00.000Z"}, {"endedUtc", "2026-11-03T21:30:00.000Z"}};
+        QVERIFY2(report::measurementReportHtml(recordedSnapshot("en", point, rules, evidence), {}, defaultLayout(), html, error),
+                 qPrintable(error));
+        QVERIFY(html.contains("00:15:00"));
+        QVERIFY(!html.contains("11/4/26"));
+    }
+
+    // The preferred length of a history bin is part of the layout and is validated.
+    void layoutHistoryBinLengthIsValidated_data()
+    {
+        QTest::addColumn<QString>("value");
+        QTest::addColumn<bool>("valid");
+        QTest::addColumn<int>("seconds");
+        QTest::newRow("default") << QString() << true << 60;
+        QTest::newRow("automatic") << QString("0") << true << 0;
+        QTest::newRow("five minutes") << QString("300") << true << 300;
+        QTest::newRow("too short") << QString("5") << false << 0;
+        QTest::newRow("too long") << QString("7200") << false << 0;
+        QTest::newRow("fraction") << QString("30.5") << false << 0;
+        QTest::newRow("text") << QString("\"60\"") << false << 0;
+    }
+
+    void layoutHistoryBinLengthIsValidated()
+    {
+        QFETCH(QString, value);
+        QFETCH(bool, valid);
+        QFETCH(int, seconds);
+        const QString options = value.isEmpty() ? QString() : QString(R"(,"options":{"historySeconds":%1})").arg(value);
+        const auto json = QString(R"({"schema":1,"id":"bins","name":"Bins","sections":[{"id":"metadata"},)"
+                                  R"({"id":"summary"},{"id":"integrity"}]%1})").arg(options).toUtf8();
+        report::ReportLayout layout;
+        QString error;
+        QCOMPARE(report::ReportLayout::parse(json, layout, error), valid);
+        if (valid) {
+            QCOMPARE(layout.historySeconds(), seconds);
+            QCOMPARE(layout.toJson().value("options").toObject().value("historySeconds").toInt(), seconds);
+        } else {
+            QVERIFY(error.contains("historySeconds"));
+        }
     }
 
     void layoutCanonicalFormDoesNotDependOnTheInputFormatting()
@@ -1345,7 +1488,7 @@ private slots:
         QVERIFY(layout.pointPartEnabled("results"));
         QCOMPARE(layout.sections().first().id, QString("integrity"));
         QCOMPARE(layout.canonicalJson(),
-                 QByteArray(R"({"id":"short-1","name":"Short","options":{"points":{"chain":true,"checks":true,)"
+                 QByteArray(R"({"id":"short-1","name":"Short","options":{"historySeconds":60,"points":{"chain":true,"checks":true,)"
                             R"("clipping":true,"clock":true,"history":false,"inputGain":true,"quality":true,)"
                             R"("results":true}},"schema":1,"sections":[{"enabled":true,"id":"integrity"},)"
                             R"({"enabled":true,"id":"summary"},{"enabled":true,"id":"metadata"}]})"));
@@ -1441,7 +1584,7 @@ private slots:
         QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), defaultHtml, error), qPrintable(error));
         const QStringList markers{"Event / job", "Measurement overview", "Measurement chain", "Calibrator checks",
                                   "Results at this point", "Recording quality", "Level history",
-                                  "Clock-aligned half-hour", "Input volume (system)",
+                                  "Clock-aligned 30-minute windows", "Input volume (system)",
                                   "Measurement profile &amp; responsibilities", "Export &amp; traceability"};
         for (const auto &marker : markers)
             QVERIFY2(defaultHtml.contains(marker), qPrintable(marker));
@@ -1798,7 +1941,7 @@ private slots:
         document.setHtml(html);
         const auto plain = document.toPlainText();
         QVERIFY(plain.contains("Reading dB"));
-        QVERIFY(plain.contains("Range dB"));
+        QVERIFY(!plain.contains("Range dB"));
         QVERIFY(plain.count("unavailable") >= 2);
         QVERIFY(plain.contains("Clipped samples: 1"));
         QVERIFY(plain.contains("Automatic capture"));

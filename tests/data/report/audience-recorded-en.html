@@ -16,6 +16,7 @@
         .measurement-table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 12px; }
         .measurement-table th, .measurement-table td { border-bottom: 1px solid #d5dfe5; text-align: left; }
         .measurement-table th { background-color: #eaf0f3; color: #174e6c; font-size: 9pt; }
+        .compact td { font-size: 9pt; }
     </style>
 </head>
 <body>
@@ -28,22 +29,34 @@
 <p><b>Start:</b> 2026-11-03 10:00:00 UTC</p>
 <p><b>End:</b> 2026-11-03 10:02:00 UTC</p>
 
-<h2>Measurement overview</h2>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+<h2>Result</h2>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="3">
     <thead>
-        <tr><th>Point</th><th>Sample duration</th><th>Recorded values / limits</th><th>Checks</th></tr>
+        <tr><th width="11%">Point</th><th width="15%">Profile metric</th><th width="17%">Basis</th><th width="13%">Assessed value</th><th width="14%">Time</th><th width="8%">Limit</th><th width="8%">Margin</th><th width="14%">Result</th></tr>
     </thead>
     <tbody>
-        <tr><td>FOH &lt;literal&gt;</td><td>120.0 s</td><td>LAeq 30 min: 100.2 / 99.0 dB(A)<br>LCeq 30 min: ≥ 118.4 / 118.0 dB(C)<br>Max LAeq,10 min (sliding): 97.0 / 100.0 dB(A)</td><td>Pre-check: documented<br>Post-check: documented</td></tr>
-        <tr><td>Stage left</td><td>unavailable</td><td>LAeq: unavailable dB(A)<br>LCpeak: unavailable dB(C)</td><td>Pre-check: missing<br>Post-check: missing</td></tr>
+        <tr><td>FOH &lt;literal&gt;</td><td>LAeq 30 min</td><td>Clock-aligned 30-minute window</td><td>100.2 dB(A)</td><td></td><td>99.0</td><td>-1.2</td><td>LIMIT EXCEEDED</td></tr>
+        <tr><td>FOH &lt;literal&gt;</td><td>LCeq 30 min</td><td>Clock-aligned 30-minute window</td><td>≥ 118.4 dB(C)</td><td></td><td>118.0</td><td></td><td>LIMIT EXCEEDED</td></tr>
+        <tr><td>FOH &lt;literal&gt;</td><td>Max LAeq,10 min (sliding)</td><td>Sliding window</td><td>97.0 dB(A)</td><td><span class="muted">Time not recorded</span></td><td>100.0</td><td>+3.0</td><td>Below limits in recorded data</td></tr>
+        <tr><td>Stage left</td><td>LAeq</td><td>Whole recording</td><td>unavailable dB(A)</td><td></td><td></td><td></td><td></td></tr>
+        <tr><td>Stage left</td><td>LCpeak</td><td>Maximum of the recording</td><td>unavailable dB(C)</td><td><span class="muted">Time not recorded</span></td><td></td><td></td><td></td></tr>
     </tbody>
 </table>
-<p class="notice">Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</p>
 <h3>Level overview / FOH &lt;literal&gt;</h3>
 <img width="640" height="210" src="data:image/png;base64,<chart>">
 <p><font color="#24658a">LAeq</font> &nbsp; <font color="#637b38">LCeq</font> &nbsp; <font color="#a74c37">LCpeak</font></p>
 <p class="muted">Audience reference levels. Corrections A / C: 3.5 / -2.0 dB. Overview bins, not assessment windows. Details and input gaps follow.</p>
-
+<h2>Measurement overview</h2>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+    <thead>
+        <tr><th>Point</th><th>Recording duration</th><th>Checks</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>FOH &lt;literal&gt;</td><td>2:00 min</td><td>Pre-check: documented<br>Post-check: documented</td></tr>
+        <tr><td>Stage left</td><td>unavailable</td><td>Pre-check: missing<br>Post-check: missing</td></tr>
+    </tbody>
+</table>
+<p class="notice">Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</p>
 <h2 class="page-start">FOH &lt;literal&gt;</h2>
 <h3>Measurement chain &amp; locations</h3>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
@@ -78,10 +91,10 @@
     </thead>
     <tbody>
         <tr><td>Pre-check</td><td>2026-11-03 09:50:00 UTC</td><td>94.0</td><td>94.2</td><td>0.20</td><td>0.05</td></tr>
-        <tr><td colspan="6">Calibration of the source; measurement chain unchanged until recording | Operator | Calibrator / 789 | Protocol / first</td></tr>
+        <tr><td colspan="6">Calibration of the source; measurement chain unchanged until recording | Operator | Calibrator / 789</td></tr>
         <tr><td colspan="6">Clipped samples: 0 | Invalid samples: 0 | Duration: 30.5 s<br>SHA-256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</td></tr>
         <tr><td>Post-check</td><td>2026-11-03 10:10:00 UTC</td><td>94.0</td><td>94.5</td><td>0.50</td><td>0.07</td></tr>
-        <tr><td colspan="6">Automatic capture | Operator | Calibrator / 789 | Protocol / second</td></tr>
+        <tr><td colspan="6">Automatic capture | Operator | Calibrator / 789</td></tr>
         <tr><td colspan="6">Clipped samples: 0 | Invalid samples: 0 | Duration: 31.0 s<br>SHA-256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</td></tr>
     </tbody>
 </table>
@@ -92,14 +105,14 @@
 
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
-        <tr><th>Profile metric</th><th>Assessed value</th><th>Limit</th><th>Unit</th><th>Result</th></tr>
+        <tr><th>Profile metric</th><th>Assessed value</th><th>Time</th><th>Limit</th><th>Unit</th><th>Result</th></tr>
     </thead>
     <tbody>
-        <tr><td>LAeq 30 min</td><td>100.2</td><td>99.0</td><td>dB(A)</td><td>LIMIT EXCEEDED</td></tr>
-        <tr><td colspan="5">A complete 30-minute window exceeded the limit.</td></tr>
-        <tr><td>LCeq 30 min</td><td>≥ 118.4</td><td>118.0</td><td>dB(C)</td><td>LIMIT EXCEEDED</td></tr>
-        <tr><td colspan="5">Last 30-minute window incomplete (12.0 of 30 min observed): its level is provisional.</td></tr>
-        <tr><td>Max LAeq,10 min (sliding)</td><td>97.0</td><td>100.0</td><td>dB(A)</td><td>Below limits in recorded data</td></tr>
+        <tr><td>LAeq 30 min</td><td>100.2</td><td></td><td>99.0</td><td>dB(A)</td><td>LIMIT EXCEEDED</td></tr>
+        <tr><td colspan="6">A complete 30-minute window exceeded the limit.</td></tr>
+        <tr><td>LCeq 30 min</td><td>≥ 118.4</td><td></td><td>118.0</td><td>dB(C)</td><td>LIMIT EXCEEDED</td></tr>
+        <tr><td colspan="6">Last 30-minute window incomplete (12.0 of 30 min observed): its level is provisional.</td></tr>
+        <tr><td>Max LAeq,10 min (sliding)</td><td>97.0</td><td><span class="muted">Time not recorded</span></td><td>100.0</td><td>dB(A)</td><td>Below limits in recorded data</td></tr>
     </tbody>
 </table>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
@@ -121,34 +134,34 @@
         <tr><th>Recorded duration</th><th>Missing samples</th><th>Clipped samples</th><th>Invalid samples</th><th>Clock-uncertain intervals</th></tr>
     </thead>
     <tbody>
-        <tr><td>120.0 s</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+        <tr><td>2:00 min</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
     </tbody>
 </table>
-<p><b>Sample rate / pressure scale:</b> 48,000 Hz | 1.000000 Pa at full scale</p>
+<p><b>Sample rate / full-scale level:</b> 48,000 Hz | Full-scale level 94.0 dB peak, 91.0 dB for Leq</p>
 
 <h2 class="page-start">Level history / FOH &lt;literal&gt;</h2>
 <p class="muted">Energy-weighted overview bins of at least 10 s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile's assessment windows.</p>
 <p><b>Displayed location:</b> Audience references, with declared A/C corrections</p>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+<table width="100%" class="measurement-table compact" cellspacing="0" cellpadding="2">
     <thead>
-        <tr><th>Time</th><th>Seconds since start</th><th>LAeq dB(A)</th><th>LCeq dB(C)</th><th>LC peak est. dB(C)</th><th>Input</th></tr>
+        <tr><th>Time</th><th>LAeq dB(A)</th><th>LCeq dB(C)</th><th>LC peak est. dB(C)</th></tr>
     </thead>
     <tbody>
-        <tr><td>11:00:00</td><td>0.0 - 10.0</td><td>91.5</td><td>96.0</td><td>116.0</td><td>Recorded</td></tr>
-        <tr><td>11:00:10</td><td>10.0 - 20.0</td><td>95.0</td><td>98.5</td><td>118.0</td><td>Recorded</td></tr>
-        <tr><td>11:00:20</td><td>20.0 - 30.0</td><td>93.5</td><td>97.0</td><td>115.5</td><td>Recorded</td></tr>
+        <tr><td>11:00:00</td><td>91.5</td><td>96.0</td><td>116.0</td></tr>
+        <tr><td>11:00:10</td><td>95.0</td><td>98.5</td><td>118.0</td></tr>
+        <tr><td>11:00:20</td><td>93.5</td><td>97.0</td><td>115.5</td></tr>
     </tbody>
 </table>
 
-<h3>Clock-aligned half-hour LAeq(A) / microphone</h3>
+<h3>Clock-aligned 30-minute windows</h3>
 <p><b>Time zone:</b> Europe/Berlin</p>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <thead>
-        <tr><th>Local interval</th><th>LAeq dB(A)</th><th>Recorded / full duration</th><th>Coverage</th></tr>
+        <tr><th>Local interval</th><th>LAeq dB(A)</th><th>Overload</th><th>Coverage</th></tr>
     </thead>
     <tbody>
-        <tr><td>11:00<br>11:30</td><td>91.2 (observed time only)</td><td>120.0 / 1,800.0 s</td><td>Partial or uncertain interval</td></tr>
-        <tr><td>11:30<br>12:00</td><td>90.1</td><td>1,800.0 / 1,800.0 s</td><td>Complete</td></tr>
+        <tr><td>11:00<br>11:30</td><td>91.2 (observed time only)</td><td>0.00 s</td><td>6.7 %<br>Partial or uncertain interval</td></tr>
+        <tr><td>11:30<br>12:00</td><td>90.1</td><td>0.00 s</td><td>100 %</td></tr>
     </tbody>
 </table>
 
@@ -180,7 +193,7 @@
         <tr><td>Leq dB(C)</td><td>unavailable</td></tr>
         <tr><td>Leq dB(Z)</td><td>unavailable</td></tr>
         <tr><td>LAFmax dB(A)</td><td>unavailable</td></tr>
-        <tr><td>LCpeak dB(C)</td><td>unavailable</td></tr>
+        <tr><td>LCpeak dB(C)</td><td>unavailable, <span class="muted">Time not recorded</span></td></tr>
     </tbody>
 </table>
 <p class="muted">LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Its time is the start of the one-second interval that holds the maximum. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</p>
@@ -193,7 +206,7 @@
         <tr><td>unavailable</td><td>unavailable</td><td>unavailable</td><td>unavailable</td><td>unavailable</td></tr>
     </tbody>
 </table>
-<p><b>Sample rate / pressure scale:</b> unavailable | unavailable</p>
+<p><b>Sample rate / full-scale level:</b> unavailable | unavailable</p>
 
 <h2 class="page-start">Level history / Stage left</h2>
 <p class="notice">Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</p>

@@ -16,6 +16,7 @@
         .measurement-table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 12px; }
         .measurement-table th, .measurement-table td { border-bottom: 1px solid #d5dfe5; text-align: left; }
         .measurement-table th { background-color: #eaf0f3; color: #174e6c; font-size: 9pt; }
+        .compact td { font-size: 9pt; }
     </style>
 </head>
 <body>
@@ -28,17 +29,27 @@
 <p><b>Start:</b> 2026-11-05 08:00:00 UTC</p>
 <p><b>End:</b> 2026-11-05 09:00:00 UTC</p>
 
+<h2>Result</h2>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="3">
+    <thead>
+        <tr><th width="11%">Point</th><th width="15%">Profile metric</th><th width="17%">Basis</th><th width="13%">Assessed value</th><th width="14%">Time</th><th width="8%">Limit</th><th width="8%">Margin</th><th width="14%">Result</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>Press 1</td><td>TWA</td><td>Dose of the recording</td><td>≥ 86.4 dB(A)</td><td></td><td>85.0</td><td></td><td>Warning level reached</td></tr>
+        <tr><td>Press 1</td><td>LCpeak</td><td>Maximum of the recording</td><td>131.0 dB(C)</td><td>09:00:37</td><td>135.0</td><td>+4.0</td><td>Below limits in recorded data</td></tr>
+        <tr><td>Press 1</td><td>LEX,8h</td><td>Contribution to LEX,8h</td><td>unavailable dB(A)</td><td></td><td>87.0</td><td></td><td>Assessment unavailable</td></tr>
+    </tbody>
+</table>
 <h2>Measurement overview</h2>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
-        <tr><th>Point</th><th>Sample duration</th><th>Recorded values / limits</th><th>Checks</th></tr>
+        <tr><th>Point</th><th>Recording duration</th><th>Checks</th></tr>
     </thead>
     <tbody>
-        <tr><td>Press 1</td><td>3,600.0 s</td><td>TWA: ≥ 86.4 / 85.0 dB(A) / dose ≥ 135.0 %<br>LCpeak: 131.0 / 135.0 dB(C)<br>LEX,8h: unavailable / 87.0 dB(A)</td><td>Pre-check: missing<br>Post-check: missing</td></tr>
+        <tr><td>Press 1</td><td>1:00:00 h</td><td>Pre-check: missing<br>Post-check: missing</td></tr>
     </tbody>
 </table>
-<p class="notice">Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</p>
-
+<p class="notice">Results apply only to the recorded data. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</p>
 <h2 class="page-start">Press 1</h2>
 <h3>Measurement chain &amp; locations</h3>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
@@ -59,20 +70,20 @@
 <p class="notice">One or more recorded points or rules are not assessable.</p>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
-        <tr><th>Profile metric</th><th>Assessed value</th><th>Limit</th><th>Unit</th><th>Result</th></tr>
+        <tr><th>Profile metric</th><th>Assessed value</th><th>Time</th><th>Limit</th><th>Unit</th><th>Result</th></tr>
     </thead>
     <tbody>
-        <tr><td>TWA</td><td>≥ 86.4</td><td>85.0</td><td>dB(A)</td><td>Warning level reached</td></tr>
-        <tr><td colspan="5">Integrated dose: ≥ 135.0 %</td></tr>
-        <tr><td colspan="5">The input clipped. Levels are lower bounds; compliance cannot be confirmed.</td></tr>
-        <tr><td>LCpeak</td><td>131.0</td><td>135.0</td><td>dB(C)</td><td>Below limits in recorded data</td></tr>
-        <tr><td>LEX,8h</td><td>unavailable</td><td>87.0</td><td>dB(A)</td><td>Assessment unavailable</td></tr>
-        <tr><td colspan="5">This value is unavailable for the recording.</td></tr>
+        <tr><td>TWA</td><td>≥ 86.4</td><td></td><td>85.0</td><td>dB(A)</td><td>Warning level reached</td></tr>
+        <tr><td colspan="6">Integrated dose: ≥ 135.0 %</td></tr>
+        <tr><td colspan="6">The input clipped. Levels are lower bounds; compliance cannot be confirmed.</td></tr>
+        <tr><td>LCpeak</td><td>131.0</td><td>09:00:37</td><td>135.0</td><td>dB(C)</td><td>Below limits in recorded data</td></tr>
+        <tr><td>LEX,8h</td><td>unavailable</td><td></td><td>87.0</td><td>dB(A)</td><td>Assessment unavailable</td></tr>
+        <tr><td colspan="6">This value is unavailable for the recording.</td></tr>
     </tbody>
 </table>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
-        <tr><th>Microphone levels (before location corrections)</th><th>dB</th></tr>
+        <tr><th>Recorded levels</th><th>dB</th></tr>
     </thead>
     <tbody>
         <tr><td>Leq dB(A)</td><td>86.4</td></tr>
@@ -89,10 +100,10 @@
         <tr><th>Recorded duration</th><th>Missing samples</th><th>Clipped samples</th><th>Invalid samples</th><th>Clock-uncertain intervals</th></tr>
     </thead>
     <tbody>
-        <tr><td>3,600.0 s</td><td>480</td><td>0</td><td>0</td><td>1</td></tr>
+        <tr><td>1:00:00 h</td><td>480</td><td>0</td><td>0</td><td>1</td></tr>
     </tbody>
 </table>
-<p><b>Sample rate / pressure scale:</b> 48,000 Hz | 1.250000 Pa at full scale</p>
+<p><b>Sample rate / full-scale level:</b> 48,000 Hz | Full-scale level 95.9 dB peak, 92.9 dB for Leq</p>
 <p><b>Capture error:</b> Input device removed</p>
 
 <h2 class="page-start">Level history / Press 1</h2>

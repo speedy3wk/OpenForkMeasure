@@ -1475,7 +1475,7 @@ bool TimeSeriesArchive::recoverLocationSpectrum()
     return true;
 }
 
-bool TimeSeriesArchive::reportTimeline(QJsonObject &result, QString &error) const
+bool TimeSeriesArchive::reportTimeline(QJsonObject &result, QString &error, quint64 preferredBucketSeconds) const
 {
     result = {};
     error.clear();
@@ -1483,8 +1483,9 @@ bool TimeSeriesArchive::reportTimeline(QJsonObject &result, QString &error) cons
         error = QStringLiteral("A finalized archive is required for a report timeline.");
         return false;
     }
-    const quint64 bucketSeconds = std::max<quint64>(10,
-        quint64(std::ceil(double(m_recovery.nextSample) / m_format.sampleRate / 720)));
+    const double recordedSeconds = double(m_recovery.nextSample) / m_format.sampleRate;
+    const quint64 bucketSeconds = std::max<quint64>({10, quint64(std::ceil(recordedSeconds / 720)),
+        std::min<quint64>(preferredBucketSeconds, quint64(std::ceil(recordedSeconds / 120)))});
     const quint64 bucketSamples = bucketSeconds * m_format.sampleRate;
     QJsonArray rows;
     quint64 bucket = 0;

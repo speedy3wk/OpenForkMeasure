@@ -16,6 +16,7 @@
         .measurement-table { width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 12px; }
         .measurement-table th, .measurement-table td { border-bottom: 1px solid #d5dfe5; text-align: left; }
         .measurement-table th { background-color: #eaf0f3; color: #174e6c; font-size: 9pt; }
+        .compact td { font-size: 9pt; }
     </style>
 </head>
 <body>
@@ -28,17 +29,26 @@
 <p><b>Beginn:</b> 2026-11-05 08:00:00 UTC</p>
 <p><b>Ende:</b> 2026-11-05 08:30:00 UTC</p>
 
+<h2>Ergebnis</h2>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="3">
+    <thead>
+        <tr><th width="11%">Messpunkt</th><th width="15%">Profil-Messwert</th><th width="17%">Grundlage</th><th width="13%">Bewerteter Messwert</th><th width="14%">Zeit</th><th width="8%">Grenze</th><th width="8%">Abstand</th><th width="14%">Ergebnis</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>Presse 1</td><td>LEX,8h</td><td>Beitrag zum LEX,8h</td><td>80,2 dB(A)</td><td></td><td>87,0</td><td></td><td>Grenzwerte in den aufgezeichneten Daten unterschritten</td></tr>
+        <tr><td>Presse 1</td><td>LAE</td><td>Exposition der Aufzeichnung</td><td>112,0 dB(A)</td><td></td><td>120,0</td><td>+8,0</td><td>Bewertung nicht verfügbar</td></tr>
+    </tbody>
+</table>
 <h2>Messübersicht</h2>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
-        <tr><th>Messpunkt</th><th>Sampledauer</th><th>Messwerte / Grenzen</th><th>Prüfungen</th></tr>
+        <tr><th>Messpunkt</th><th>Aufzeichnungsdauer</th><th>Prüfungen</th></tr>
     </thead>
     <tbody>
-        <tr><td>Presse 1</td><td>1.800,0 s</td><td>LEX,8h: 80,2 / 87,0 dB(A) / Dosis 21,5 %<br>LAE: 112,0 / 120,0 dB(A)</td><td>Vorprüfung: fehlt<br>Nachprüfung: fehlt</td></tr>
+        <tr><td>Presse 1</td><td>30:00 min</td><td>Vorprüfung: fehlt<br>Nachprüfung: fehlt</td></tr>
     </tbody>
 </table>
-<p class="notice">Ergebnisse gelten nur für die aufgezeichneten Daten und deklarierten Messorte. Prüfungen dokumentieren erfasste oder extern angegebene Beobachtungen; fehlende Prüfungen bleiben fehlend, eine Akzeptanz erfolgt nicht automatisch.</p>
-
+<p class="notice">Ergebnisse gelten nur für die aufgezeichneten Daten. Prüfungen dokumentieren erfasste oder extern angegebene Beobachtungen; fehlende Prüfungen bleiben fehlend, eine Akzeptanz erfolgt nicht automatisch.</p>
 <h2 class="page-start">Presse 1</h2>
 <h3>Messkette und Messorte</h3>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
@@ -60,18 +70,18 @@
 
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
-        <tr><th>Profil-Messwert</th><th>Bewerteter Messwert</th><th>Grenze</th><th>Einheit</th><th>Ergebnis</th></tr>
+        <tr><th>Profil-Messwert</th><th>Bewerteter Messwert</th><th>Zeit</th><th>Grenze</th><th>Einheit</th><th>Ergebnis</th></tr>
     </thead>
     <tbody>
-        <tr><td>LEX,8h</td><td>80,2</td><td>87,0</td><td>dB(A)</td><td>Grenzwerte in den aufgezeichneten Daten unterschritten</td></tr>
-        <tr><td colspan="5">Integrierte Dosis: 21,5 %</td></tr>
-        <tr><td>LAE</td><td>112,0</td><td>120,0</td><td>dB(A)</td><td>Bewertung nicht verfügbar</td></tr>
-        <tr><td colspan="5">Dieser Expositionsgrenzwert berücksichtigt die Dämmung durch Gehörschutz, für die keine Daten vorliegen.</td></tr>
+        <tr><td>LEX,8h</td><td>80,2</td><td></td><td>87,0</td><td>dB(A)</td><td>Grenzwerte in den aufgezeichneten Daten unterschritten</td></tr>
+        <tr><td colspan="6">Integrierte Dosis: 21,5 %</td></tr>
+        <tr><td>LAE</td><td>112,0</td><td></td><td>120,0</td><td>dB(A)</td><td>Bewertung nicht verfügbar</td></tr>
+        <tr><td colspan="6">Dieser Expositionsgrenzwert berücksichtigt die Dämmung durch Gehörschutz, für die keine Daten vorliegen.</td></tr>
     </tbody>
 </table>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
-        <tr><th>Mikrofonpegel (vor Ortskorrektur)</th><th>dB</th></tr>
+        <tr><th>Aufgezeichnete Pegel</th><th>dB</th></tr>
     </thead>
     <tbody>
         <tr><td>Leq dB(A)</td><td>80,2</td></tr>
@@ -88,10 +98,10 @@
         <tr><th>Aufgezeichnete Dauer</th><th>Fehlende Samples</th><th>Übersteuerte Samples</th><th>Ungültige Samples</th><th>Zeitunsichere Intervalle</th></tr>
     </thead>
     <tbody>
-        <tr><td>1.800,0 s</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+        <tr><td>30:00 min</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
     </tbody>
 </table>
-<p><b>Abtastrate / Druckskalierung:</b> 48.000 Hz | 1,000000 Pa bei Vollaussteuerung</p>
+<p><b>Abtastrate / Vollaussteuerungspegel:</b> 48.000 Hz | Vollaussteuerungspegel 94,0 dB Spitze, 91,0 dB für Leq</p>
 
 <h2 class="page-start">Pegelverlauf / Presse 1</h2>
 <p class="notice">Detaillierter Zeitverlauf nicht verfügbar. Für das Diagramm werden die Originalarchive benötigt; die eingefrorenen Gesamtergebnisse oben bleiben erhalten.</p>

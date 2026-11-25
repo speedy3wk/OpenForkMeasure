@@ -7,6 +7,7 @@
 #include <QJsonParseError>
 #include <QRegularExpression>
 #include <QSet>
+#include <cmath>
 
 namespace report {
 namespace {
@@ -104,16 +105,32 @@ bool parsePointParts(const QJsonValue &value, QMap<QString, bool> &parts, QStrin
     return true;
 }
 
-bool parseOptions(const QJsonValue &value, QMap<QString, bool> &parts, QString &error)
+bool parseHistorySeconds(const QJsonValue &value, int &seconds, QString &error)
+{
+    seconds = ReportLayout::DefaultHistorySeconds;
+    if (value.isUndefined())
+        return true;
+    const double number = value.toDouble(-1);
+    if (!value.isDouble() || number != std::floor(number) ||
+        (number != 0 && (number < 10 || number > ReportLayout::MaximumHistorySeconds)))
+        return fail(error, QString("historySeconds must be 0 (automatic) or a whole number of 10-%1 seconds.")
+                               .arg(ReportLayout::MaximumHistorySeconds));
+    seconds = int(number);
+    return true;
+}
+
+bool parseOptions(const QJsonValue &value, QMap<QString, bool> &parts, int &historySeconds, QString &error)
 {
     if (value.isUndefined())
-        return parsePointParts(QJsonValue::Undefined, parts, error);
+        return parsePointParts(QJsonValue::Undefined, parts, error) &&
+               parseHistorySeconds(QJsonValue::Undefined, historySeconds, error);
     if (!value.isObject())
         return fail(error, "Report layout options must be an object.");
     const auto options = value.toObject();
-    if (!checkKeys(options, {"points"}, "the report layout options", error))
+    if (!checkKeys(options, {"points", "historySeconds"}, "the report layout options", error))
         return false;
-    return parsePointParts(options.value("points"), parts, error);
+    return parsePointParts(options.value("points"), parts, error) &&
+           parseHistorySeconds(options.value("historySeconds"), historySeconds, error);
 }
 
 } // namespace
@@ -182,7 +199,7 @@ bool ReportLayout::fromJson(const QJsonObject &object, ReportLayout &layout, QSt
     parsed.m_id = id.toString();
     parsed.m_name = name;
     if (!parseSections(object.value("sections"), parsed.m_sections, error) ||
-        !parseOptions(object.value("options"), parsed.m_pointParts, error))
+        !parseOptions(object.value("options"), parsed.m_pointParts, parsed.m_historySeconds, error))
         return false;
     layout = parsed;
     return true;
@@ -197,7 +214,7 @@ QJsonObject ReportLayout::toJson() const
     for (auto it = m_pointParts.cbegin(); it != m_pointParts.cend(); ++it)
         parts.insert(it.key(), it.value());
     return {{"schema", Schema}, {"id", m_id}, {"name", m_name}, {"sections", sections},
-            {"options", QJsonObject{{"points", parts}}}};
+            {"options", QJsonObject{{"points", parts}, {"historySeconds", m_historySeconds}}}};
 }
 
 QByteArray ReportLayout::canonicalJson() const

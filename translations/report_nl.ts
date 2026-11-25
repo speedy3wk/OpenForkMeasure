@@ -20,10 +20,6 @@
         <translation> / revisie </translation>
     </message>
     <message>
-        <source> Pa at full scale</source>
-        <translation> Pa op volle schaal</translation>
-    </message>
-    <message>
         <source> s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile&apos;s assessment windows.</source>
         <translation> s; volledige gearchiveerde intervallen worden bewaard. Gaten en ongeldige data worden niet geïnterpoleerd. Dit zijn niet de beoordelingsvensters van het profiel.</translation>
     </message>
@@ -72,6 +68,10 @@
         <translation>Bij het huidige niveau eindigt het lopende 30-minutenvenster boven de limiet.</translation>
     </message>
     <message>
+        <source>Audience reference levels, no location correction.</source>
+        <translation>Publieksreferentieniveaus, zonder locatiecorrectie.</translation>
+    </message>
+    <message>
         <source>Audience reference levels. Corrections A / C: </source>
         <translation>Publieksreferentieniveaus. Correcties A / C: </translation>
     </message>
@@ -94,6 +94,10 @@
     <message>
         <source>Based on check from</source>
         <translation>Gebaseerd op controle van</translation>
+    </message>
+    <message>
+        <source>Basis</source>
+        <translation>Grondslag</translation>
     </message>
     <message>
         <source>Basis / source</source>
@@ -148,16 +152,20 @@
         <translation>Afgekapt, ondergrens</translation>
     </message>
     <message>
-        <source>Clock-aligned half-hour LAeq(A) / microphone</source>
-        <translation>Klok-uitgelijnd halfuur LAeq(A) / microfoon</translation>
+        <source>Clock-aligned 30-minute window</source>
+        <translation>Op de klok afgestemd venster van 30 minuten</translation>
+    </message>
+    <message>
+        <source>Clock-aligned 30-minute windows</source>
+        <translation>Op de klok afgestemde vensters van 30 minuten</translation>
     </message>
     <message>
         <source>Clock-uncertain intervals</source>
         <translation>Klok-onzekere intervallen</translation>
     </message>
     <message>
-        <source>Complete</source>
-        <translation>Compleet</translation>
+        <source>Contribution to LEX,8h</source>
+        <translation>Bijdrage aan LEX,8h</translation>
     </message>
     <message>
         <source>Correction evidence</source>
@@ -204,6 +212,10 @@
         <translation>Documenteer de microfoonlocatie, de referentielocatie van het publiek en de correctiemethode.</translation>
     </message>
     <message>
+        <source>Dose of the recording</source>
+        <translation>Dosis van de opname</translation>
+    </message>
+    <message>
         <source>Duration basis</source>
         <translation>Duurbasis</translation>
     </message>
@@ -242,6 +254,14 @@
     <message>
         <source>Exported</source>
         <translation>Geëxporteerd</translation>
+    </message>
+    <message>
+        <source>Exposure of the recording</source>
+        <translation>Blootstelling van de opname</translation>
+    </message>
+    <message>
+        <source>Full-scale level %1 dB peak, %2 dB for Leq</source>
+        <translation>Niveau bij volle uitsturing %1 dB piek, %2 dB voor Leq</translation>
     </message>
     <message>
         <source>Further changes (not listed)</source>
@@ -348,6 +368,10 @@
         <translation>De instelling voor ingeschakelde locatiecorrectie moet een booleaanse waarde zijn.</translation>
     </message>
     <message>
+        <source>Margin</source>
+        <translation>Marge</translation>
+    </message>
+    <message>
         <source>Max L%1eq,%2 min (sliding)</source>
         <translation>Max L%1eq,%2 min (glijdend)</translation>
     </message>
@@ -358,6 +382,10 @@
     <message>
         <source>Max LCeq,T (sliding)</source>
         <translation>Max LCeq,T (glijdend)</translation>
+    </message>
+    <message>
+        <source>Maximum of the recording</source>
+        <translation>Maximum van de opname</translation>
     </message>
     <message>
         <source>Measured level limits at the documented audience locations. Equipment suitability and operator duties are documented separately.</source>
@@ -472,6 +500,10 @@
         <translation>Een overschrijding vereist een volledig venster boven de limiet of waargenomen energie die alleen al de limiet voor de volledige 30 minuten overschrijdt. Een lopend venster is voorlopig; het resterende budget is het gemiddelde niveau dat de rest van het venster nog mag hebben.</translation>
     </message>
     <message>
+        <source>Overload</source>
+        <translation>Overbelasting</translation>
+    </message>
+    <message>
         <source>Overloads</source>
         <translation>Overbelasting</translation>
     </message>
@@ -552,16 +584,12 @@
         <translation>Leeswaarde dB</translation>
     </message>
     <message>
-        <source>Recorded</source>
-        <translation>Opgenomen</translation>
-    </message>
-    <message>
-        <source>Recorded / full duration</source>
-        <translation>Opgenomen / volledige duur</translation>
-    </message>
-    <message>
         <source>Recorded duration</source>
         <translation>Opgenomene duur</translation>
+    </message>
+    <message>
+        <source>Recorded levels</source>
+        <translation>Opgenomen niveaus</translation>
     </message>
     <message>
         <source>Recorded levels are not corrected for this.</source>
@@ -574,6 +602,10 @@
     <message>
         <source>Recorded values / limits</source>
         <translation>Opgenomen waarden / limieten</translation>
+    </message>
+    <message>
+        <source>Recording duration</source>
+        <translation>Opnameduur</translation>
     </message>
     <message>
         <source>Recording quality</source>
@@ -596,6 +628,10 @@
         <translation>Resultaten gelden alleen voor de opgenomen data en gedeclareerde meetlocaties. Controles documenteren gemeten of extern gedeclareerde waarnemingen; ontbrekende controles blijven ontbreken en acceptatie is niet automatisch.</translation>
     </message>
     <message>
+        <source>Results apply only to the recorded data. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
+        <translation>Resultaten gelden alleen voor de opgenomen data. Controles documenteren gemeten of extern gedeclareerde waarnemingen; ontbrekende controles blijven ontbreken en acceptatie is niet automatisch.</translation>
+    </message>
+    <message>
         <source>Results at this point</source>
         <translation>Resultaten op dit punt</translation>
     </message>
@@ -604,12 +640,8 @@
         <translation>Glijdende Leq-regels vereisen een ondersteunde vensterlengte (1, 5, 10, 15, 30, 60 of 120 minuten).</translation>
     </message>
     <message>
-        <source>Sample duration</source>
-        <translation>Steekproefduur</translation>
-    </message>
-    <message>
-        <source>Sample rate / pressure scale</source>
-        <translation>Steekproefsnelheid / drukschaal</translation>
+        <source>Sample rate / full-scale level</source>
+        <translation>Samplefrequentie / niveau bij volle uitsturing</translation>
     </message>
     <message>
         <source>Saved custom thresholds; no regulatory compliance claim.</source>
@@ -624,16 +656,16 @@
         <translation>Seconden sinds eerste gearchiveerde steekproef</translation>
     </message>
     <message>
-        <source>Seconds since start</source>
-        <translation>Seconden sinds start</translation>
-    </message>
-    <message>
         <source>Select a direct measurement or a documented transfer correction.</source>
         <translation>Selecteer een directe meting of een gedocumenteerde overdrachtscorrectie.</translation>
     </message>
     <message>
         <source>Shaded: input clipped, levels are lower bounds</source>
         <translation>Geschaduwd: invoer afgekap, niveaus zijn ondergrenzen</translation>
+    </message>
+    <message>
+        <source>Sliding window</source>
+        <translation>Voortschrijdend venster</translation>
     </message>
     <message>
         <source>Software / version</source>
@@ -740,6 +772,10 @@
         <translation>Tijd</translation>
     </message>
     <message>
+        <source>Time not recorded</source>
+        <translation>Tijd niet vastgelegd</translation>
+    </message>
+    <message>
         <source>Time since start</source>
         <translation>Tijd sinds start</translation>
     </message>
@@ -776,6 +812,10 @@
         <translation>Gewichting</translation>
     </message>
     <message>
+        <source>Whole recording</source>
+        <translation>Hele opname</translation>
+    </message>
+    <message>
         <source>after</source>
         <translation>na</translation>
     </message>
@@ -790,6 +830,10 @@
     <message>
         <source>effective sample rate </source>
         <translation>effectieve steekproefsnelheid </translation>
+    </message>
+    <message>
+        <source>none, the microphone level stands for the reference location</source>
+        <translation>geen, het microfoonniveau geldt voor de referentielocatie</translation>
     </message>
     <message>
         <source>not readable</source>

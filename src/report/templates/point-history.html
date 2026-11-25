@@ -11,13 +11,13 @@
 {{/if}}
 <p class="muted">{{tr "Energy-weighted overview bins of at least "}}{{history.bucketSeconds}}{{tr " s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile's assessment windows."}}</p>
 <p><b>{{tr "Displayed location"}}:</b> {{#if audience}}{{tr "Audience references, with declared A/C corrections"}}{{else}}{{tr "Microphone, no location correction"}}{{/if}}</p>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+<table width="100%" class="measurement-table compact" cellspacing="0" cellpadding="2">
     <thead>
-        <tr><th>{{tr "Time"}}</th><th>{{tr "Seconds since start"}}</th><th>LAeq dB(A)</th><th>LCeq dB(C)</th><th>{{tr "LC peak est. dB(C)"}}</th><th>{{tr "Input"}}</th></tr>
+        <tr><th>{{tr "Time"}}</th><th>LAeq dB(A)</th><th>LCeq dB(C)</th><th>{{tr "LC peak est. dB(C)"}}</th>{{#if history.hasProblems}}<th>{{tr "Input"}}</th>{{/if}}</tr>
     </thead>
     <tbody>
 {{#each history.rows}}
-        <tr><td>{{time}}</td><td>{{range}}</td><td>{{a}}</td><td>{{c}}</td><td>{{peak}}</td><td>{{#if clean}}{{tr "Recorded"}}{{else}}{{#if clipped}}{{tr "Clipped, lower bound"}}{{else}}{{tr "Input problem"}}{{/if}}{{/if}}</td></tr>
+        <tr><td>{{time}}</td><td>{{a}}</td><td>{{c}}</td><td>{{peak}}</td>{{#if history.hasProblems}}<td>{{#unless clean}}{{#if clipped}}{{tr "Clipped, lower bound"}}{{else}}{{tr "Input problem"}}{{/if}}{{/unless}}</td>{{/if}}</tr>
 {{/each}}
     </tbody>
 </table>

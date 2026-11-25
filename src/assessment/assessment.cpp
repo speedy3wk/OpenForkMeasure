@@ -1118,6 +1118,12 @@ QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bo
     return result;
 }
 
+QString metricBasis(const QString &metric)
+{
+    const auto *descriptor = metricDescriptor(metric);
+    return descriptor ? QString::fromLatin1(descriptor->basis) : QString();
+}
+
 bool usesClockWindows(const QJsonObject &profile)
 {
     for (const auto &entry : profile.value("assessmentRules").toArray()) {

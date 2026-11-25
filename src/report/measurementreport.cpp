@@ -26,6 +26,7 @@
 #include <limits>
 #include <mutex>
 
+#include "assessment/assessment.h"
 #include "assessment/assessmenttext.h"
 #include "math/locationcorrection.h"
 #include "reportlayout.h"
@@ -201,6 +202,22 @@ QJsonValue checkSetting(const QJsonObject &observation, const char *external, co
         observation.value("evidence").toObject().value(captured) : observation.value(external);
 }
 
+// Whether the recording runs over midnight of its time zone; its times then carry the date.
+bool crossesMidnight(const QJsonObject &evidence)
+{
+    const auto start = QDateTime::fromString(evidence.value("startedUtc").toString(), Qt::ISODateWithMs);
+    const auto end = QDateTime::fromString(evidence.value("endedUtc").toString(), Qt::ISODateWithMs);
+    if (!start.isValid() || !end.isValid())
+        return false;
+    auto zoneId = evidence.value("measurementTimeZone").toString();
+    for (const auto &point : evidence.value("points").toArray())
+        if (zoneId.isEmpty())
+            zoneId = point.toObject().value("measurementTimeZone").toString();
+    const QTimeZone zone(zoneId.toUtf8());
+    return zone.isValid() ? start.toTimeZone(zone).date() != end.toTimeZone(zone).date() :
+        start.toUTC().date() != end.toUTC().date();
+}
+
 // Language, number formatting and the frozen snapshot parts shared by all report sections.
 struct ReportContext {
     explicit ReportContext(const QJsonObject &snapshotObject)
@@ -213,7 +230,8 @@ struct ReportContext {
           assessment(measurement.value("profileAssessment").toObject()),
           evidence(measurement.value("recordingEvidence").toObject()),
           recorded(snapshotObject.value("measurementDataAvailable").toBool()),
-          audience(profile.value("kind") == "audience")
+          audience(profile.value("kind") == "audience"),
+          datedTimes(crossesMidnight(evidence))
     {
     }
 
@@ -319,16 +337,27 @@ struct ReportContext {
             translate("report", "unavailable");
     }
 
-    // A UTC instant in the measurement's own time zone, as the clock windows show it. Without a
-    // captured zone the time stays UTC and says so.
+    // A UTC instant in the measurement's own time zone, as the clock windows show it, with the date when the
+    // recording crosses midnight. Without a captured zone the time stays UTC and says so.
     QString localTime(const QJsonValue &value, const QJsonValue &timeZone) const
     {
         const auto date = QDateTime::fromString(value.toString(), Qt::ISODateWithMs);
         if (!date.isValid())
             return translate("report", "unavailable");
         const auto zone = QTimeZone(timeZone.toString().toUtf8());
-        return zone.isValid() ? date.toTimeZone(zone).toString("HH:mm:ss") :
-            date.toUTC().toString("HH:mm:ss 'UTC'");
+        const auto shown = zone.isValid() ? date.toTimeZone(zone) : date.toUTC();
+        const auto time = shown.toString(zone.isValid() ? "HH:mm:ss" : "HH:mm:ss 'UTC'");
+        return datedTimes ? locale.toString(shown.date(), QLocale::ShortFormat) + " " + time : time;
+    }
+
+    // A span between two UTC instants in the measurement's time zone, or an empty string without both.
+    QString localSpan(const QJsonValue &start, const QJsonValue &end, const QJsonValue &timeZone) const
+    {
+        const auto valid = [](const QJsonValue &value) {
+            return QDateTime::fromString(value.toString(), Qt::ISODateWithMs).isValid();
+        };
+        return valid(start) && valid(end) ? localTime(start, timeZone) + QString::fromUtf8(" – ") +
+            localTime(end, timeZone) : QString();
     }
 
     QString inputGain(const QJsonValue &value) const
@@ -351,6 +380,7 @@ struct ReportContext {
     const QJsonObject evidence;
     const bool recorded;
     const bool audience;
+    const bool datedTimes;
 };
 
 // One measurement point of the frozen snapshot with its evidence and calibrator checks.
@@ -366,6 +396,14 @@ struct PointReport {
     QJsonObject pre;
     QJsonObject post;
 };
+
+// A duration as h:mm:ss with its unit, or m:ss for less than an hour.
+QString durationText(const ReportContext &ctx, const QJsonValue &seconds)
+{
+    if (!finiteLevel(seconds))
+        return ctx.number(seconds);
+    return clockText(seconds.toDouble()) + (seconds.toDouble() >= 3600 ? " h" : " min");
+}
 
 Model statusModel(const QString &value)
 {
@@ -485,7 +523,11 @@ Model checksModel(const ReportContext &ctx, PointReport &report)
             (observation.value("phase") == "post" ? report.post : report.pre) = observation;
         rows.append(checkRow(ctx, observation, outdated));
     }
-    return {{"rows", rows}, {"deviation", deviationText(ctx, report)}};
+    const auto observations = report.point.value("checks").toArray();
+    const bool hasRange = std::any_of(observations.begin(), observations.end(), [](const QJsonValue &check) {
+        return check.toObject().value("observation").toObject().value("stabilityAvailable").toBool();
+    });
+    return {{"rows", rows}, {"hasRange", hasRange}, {"deviation", deviationText(ctx, report)}};
 }
 
 Model locationModel(const QJsonObject &location)
@@ -527,24 +569,132 @@ Model calibrationModel(const ReportContext &ctx, const PointReport &report)
             {"digest", calibration.value("capturedDigest").toString()}};
 }
 
+// No location correction: every weighting is shown unchanged.
+bool correctionsAreZero(const QJsonObject &location)
+{
+    if (location.isEmpty())
+        return true;
+    const auto correction = math::LocationCorrection::fromJson(location);
+    for (const auto curve : Weighting::allCurves)
+        if (correction.correctionDb(curve) != 0)
+            return false;
+    return true;
+}
+
 Model chainModel(const ReportContext &ctx, const PointReport &report)
 {
     return {{"microphone", report.chain.value("microphone").toString()},
             {"interface", report.chain.value("interface").toString()},
             {"calibrator", report.chain.value("calibrator").toString()},
             {"location", locationModel(report.location)},
+            {"noCorrection", correctionsAreZero(report.location)},
             {"corrections", correctionRows(ctx, report.location)},
             {"calibration", calibrationModel(ctx, report)}};
 }
 
-Model ruleModel(const ReportContext &ctx, const QJsonObject &rule)
+// How the metric of a rule is evaluated, in words.
+QString basisText(const ReportContext &ctx, const QString &metric)
+{
+    const auto basis = assessment::metricBasis(metric);
+    if (basis == "recording")
+        return ctx.translate("report", "Whole recording");
+    if (basis == "recording-maximum")
+        return ctx.translate("report", "Maximum of the recording");
+    if (basis == "clock-30-minute")
+        return ctx.translate("report", "Clock-aligned 30-minute window");
+    if (basis == "sliding")
+        return ctx.translate("report", "Sliding window");
+    if (basis == "recording-dose")
+        return ctx.translate("report", "Dose of the recording");
+    if (basis == "recording-contribution")
+        return ctx.translate("report", "Contribution to LEX,8h");
+    if (basis == "recording-exposure")
+        return ctx.translate("report", "Exposure of the recording");
+    return {};
+}
+
+// The time of the value a rule compares: the instant of a peak or maximum, or the window that holds it.
+// A time the recording did not capture (an older recording, an uncertain clock) is reported as missing.
+struct RuleTime {
+    QString text;
+    bool missing = false;
+};
+
+RuleTime ruleTime(const ReportContext &ctx, const PointReport &report, const QJsonObject &rule)
+{
+    const auto metric = rule.value("metric").toString();
+    const auto &data = report.data;
+    const auto zone = data.value("measurementTimeZone");
+    const auto levels = data.value("profileLevels").toObject();
+    QString text;
+    bool expected = true;
+    if (metric == "lcpeakInterpolatedEstimateDb" || metric == "fastMaximumADb" || metric == "slowMaximumADb") {
+        const char *key = metric == "fastMaximumADb" ? "fastMaximumAUtc" :
+                          metric == "slowMaximumADb" ? "slowMaximumAUtc" : "lcpeakPeakUtc";
+        const auto instant = data.value(QLatin1StringView(key));
+        if (QDateTime::fromString(instant.toString(), Qt::ISODateWithMs).isValid())
+            text = ctx.localTime(instant, zone);
+    } else if (metric == "clock30mA" || metric == "clock30mC") {
+        const auto window = levels.value(metric).toObject();
+        const auto assessed = rule.value("assessedWindow").toString();
+        if (assessed == "complete")
+            text = ctx.localSpan(window.value("maximumCompleteStartUtc"), window.value("maximumCompleteEndUtc"), zone);
+        else if (assessed == "running")
+            text = ctx.localSpan(window.value("currentStartUtc"), window.value("currentEndUtc"), zone);
+        else
+            expected = false;
+    } else if (metric == "rollingLeqADb" || metric == "rollingLeqCDb") {
+        const auto window = levels.value(QStringLiteral("rolling%1m%2").arg(rule.value("windowMinutes").toInt())
+            .arg(metric == "rollingLeqCDb" ? "C" : "A")).toObject();
+        text = ctx.localSpan(window.value("maximumStartUtc"), window.value("maximumEndUtc"), zone);
+    } else {
+        expected = false;
+    }
+    if (text.isEmpty() && expected)
+        return {ctx.translate("report", "Time not recorded"), true};
+    return {text, false};
+}
+
+// One decimal, more when the shown level would equal the limit although the level does not.
+int comparisonPrecision(const QJsonValue &observed, const QJsonValue &limit)
+{
+    if (!finiteLevel(observed) || !finiteLevel(limit) || observed.toDouble() == limit.toDouble())
+        return 1;
+    int precision = 1;
+    while (precision < 3) {
+        const double scale = std::pow(10.0, precision);
+        if (std::round(observed.toDouble() * scale) != std::round(limit.toDouble() * scale))
+            break;
+        ++precision;
+    }
+    return precision;
+}
+
+// The distance below the limit with its sign, or an empty string where it has no meaning.
+QString marginText(const ReportContext &ctx, const QJsonObject &rule, int precision)
+{
+    const auto observed = rule.value("observedDb"), limit = rule.value("limitDb");
+    if (!finiteLevel(observed) || !finiteLevel(limit) || rule.value("lowerBound").toBool() ||
+        rule.value("assessedWindow") == QJsonValue("observed-energy") || rule.value("dosePercent").isDouble())
+        return {};
+    const double scale = std::pow(10.0, precision);
+    const double margin = std::round((limit.toDouble() - observed.toDouble()) * scale) / scale;
+    return (margin > 0 ? "+" : "") + ctx.number(QJsonValue(margin == 0 ? 0.0 : margin), precision);
+}
+
+Model ruleModel(const ReportContext &ctx, const PointReport &report, const QJsonObject &rule)
 {
     const auto reason = rule.value("reason").toString();
     const bool provisional = rule.value("provisional").toBool();
     const QString lowerBound = rule.value("lowerBound").toBool() ? QString::fromUtf8("≥ ") : QString();
+    const int precision = comparisonPrecision(rule.value("observedDb"), rule.value("limitDb"));
+    const auto time = ruleTime(ctx, report, rule);
     return {{"name", ctx.ruleName(rule)},
-            {"observed", atLeast(rule) + ctx.number(rule.value("observedDb"))},
-            {"limit", ctx.number(rule.value("limitDb"))},
+            {"basis", basisText(ctx, rule.value("metric").toString())},
+            {"observed", atLeast(rule) + ctx.number(rule.value("observedDb"), precision)},
+            {"time", time.text}, {"timeMissing", time.missing},
+            {"limit", ctx.number(rule.value("limitDb"), precision)},
+            {"margin", marginText(ctx, rule, precision)},
             {"unit", rule.value("unit").toString("dB")},
             {"status", statusModel(rule.value("status").toString())},
             {"dose", rule.value("dosePercent").isDouble() ?
@@ -583,7 +733,7 @@ Model resultsModel(const ReportContext &ctx, const PointReport &report)
     const auto &data = report.data;
     Models rules;
     for (const auto &rule : report.result.value("rules").toArray())
-        rules.append(ruleModel(ctx, rule.toObject()));
+        rules.append(ruleModel(ctx, report, rule.toObject()));
     const auto reason = report.result.value("reason").toString();
     return {{"gain", data.value("inputGain").isObject() ? inputGainModel(ctx, report) : Model{}},
             {"reason", reason.isEmpty() ? QString() : ctx.reasonText(reason)},
@@ -591,19 +741,27 @@ Model resultsModel(const ReportContext &ctx, const PointReport &report)
             {"leqA", ctx.number(data.value("leqADb"))}, {"leqC", ctx.number(data.value("leqCDb"))},
             {"leqZ", ctx.number(data.value("leqZDb"))}, {"fastMaximum", ctx.number(data.value("fastMaximumADb"))},
             {"peak", ctx.number(data.value("lcpeakInterpolatedEstimateDb"))},
-            {"peakTime", peakTime(ctx, report)}};
+            {"peakTime", peakTime(ctx, report)}, {"peakTimeMissing", peakTime(ctx, report).isEmpty()}};
 }
 
 Model qualityModel(const ReportContext &ctx, const PointReport &report)
 {
     const auto &data = report.data;
-    return {{"duration", ctx.withUnit(data.value("durationSeconds"), " s")},
+    // The level at digital full scale: the highest peak the chain can record and, 3 dB below it, the highest
+    // sine level for energy values.
+    const auto scale = data.value("pascalsPerFullScale");
+    QString range = ctx.number(QJsonValue());
+    if (finiteLevel(scale) && scale.toDouble() > 0) {
+        const double clipDb = 20.0 * std::log10(scale.toDouble() / 20e-6);
+        range = ctx.translate("report", "Full-scale level %1 dB peak, %2 dB for Leq")
+                    .arg(ctx.number(QJsonValue(clipDb)), ctx.number(QJsonValue(clipDb - 3.0)));
+    }
+    return {{"duration", durationText(ctx, data.value("durationSeconds"))},
             {"missing", ctx.number(data.value("missingSamples"))},
             {"clipped", ctx.number(data.value("clippedSamples"))},
             {"invalid", ctx.number(data.value("invalidSamples"))},
             {"uncertain", ctx.number(data.value("uncertainIntervals"))},
-            {"scale", ctx.withUnit(data.value("sampleRate"), " Hz", 0) + " | " +
-                ctx.withUnit(data.value("pascalsPerFullScale"), ctx.translate("report", " Pa at full scale"), 6)},
+            {"scale", ctx.withUnit(data.value("sampleRate"), " Hz", 0) + " | " + range},
             {"error", ctx.evidence.value("workerError").toString()}};
 }
 
@@ -621,8 +779,7 @@ Models historyRows(const ReportContext &ctx, const QJsonArray &timelineRows, dou
     Models rows;
     for (const auto &value : timelineRows) {
         const auto entry = value.toObject();
-        rows.append(Model{{"range", ctx.number(entry.value("startSeconds")) + " - " + ctx.number(entry.value("endSeconds"))},
-                          {"time", ctx.localTime(entry.value("startUtc"), timeZone)},
+        rows.append(Model{{"time", ctx.localTime(entry.value("startUtc"), timeZone)},
                           {"a", levelCorrected(ctx, entry, "leqADb", correctionA)},
                           {"c", levelCorrected(ctx, entry, "leqCDb", correctionC)},
                           {"peak", levelCorrected(ctx, entry, "lcpeakInterpolatedEstimateDb", correctionC)},
@@ -662,31 +819,60 @@ Model historyModel(const ReportContext &ctx, const PointReport &report, Model &o
     const bool promoted = overview.value("chart").toString().isEmpty() && !chart.isEmpty();
     if (promoted)
         overview = {{"name", report.name}, {"chart", chart}, {"clipped", clipped},
+                    {"noCorrection", correctionA == 0 && correctionC == 0},
                     {"correctionA", ctx.number(correctionA)}, {"correctionC", ctx.number(correctionC)}};
     model.insert("chart", chart);
     model.insert("overview", promoted);
     model.insert("clipped", clipped);
     model.insert("bucketSeconds", ctx.number(timeline.value("bucketSeconds"), 0));
-    model.insert("rows", historyRows(ctx, rows, correctionA, correctionC,
-                                     report.data.value("measurementTimeZone")));
+    const auto historyTable = historyRows(ctx, rows, correctionA, correctionC, report.data.value("measurementTimeZone"));
+    model.insert("hasProblems", std::any_of(historyTable.begin(), historyTable.end(),
+                                            [](const QVariant &row) { return !row.toMap().value("clean").toBool(); }));
+    model.insert("rows", historyTable);
     model.insert("clipping", clippingRows(timeline));
     return model;
+}
+
+// Share of the window that was recorded; a complete window is exactly 100 %.
+QString coverageText(const ReportContext &ctx, double recordedSamples, double expectedSamples, bool complete)
+{
+    if (complete)
+        return ctx.number(QJsonValue(100.0), 0) + " %";
+    return expectedSamples > 0 ? ctx.number(QJsonValue(std::min(1.0, recordedSamples / expectedSamples) * 100.0)) + " %" :
+        ctx.number(QJsonValue());
+}
+
+bool ruleUsesMetric(const ReportContext &ctx, const char *metric)
+{
+    const auto rules = ctx.profile.value("assessmentRules").toArray();
+    return std::any_of(rules.begin(), rules.end(), [&](const QJsonValue &rule) {
+        return rule.toObject().value("metric") == QLatin1StringView(metric);
+    });
 }
 
 Models clockWindows(const ReportContext &ctx, const QJsonObject &data)
 {
     Models windows;
     const double sampleRate = data.value("sampleRate").toDouble();
+    const auto zone = data.value("measurementTimeZone");
     for (const auto &value : data.value("halfHourLeqA").toArray()) {
         const auto window = value.toObject();
         const bool complete = window.value("complete").toBool();
+        const bool completeC = window.value("completeC").toBool();
         const auto recordedSamples = window.value("recordedSamples").toString().toDouble();
         const auto expectedSamples = window.value("expectedSamples").toString().toDouble();
+        const auto peakTime = window.value("lcpeakUtc");
         windows.append(Model{{"start", window.value("startLocal").toString()}, {"end", window.value("endLocal").toString()},
             {"complete", complete},
             {"leq", ctx.number(window.value(complete ? "leqADb" : "observedLeqADb"))},
-            {"coverage", sampleRate > 0 ? ctx.number(recordedSamples / sampleRate) + " / " +
-                ctx.number(expectedSamples / sampleRate) + " s" : ctx.number(QJsonValue())}});
+            {"leqC", ctx.number(window.value(completeC ? "leqCDb" : "observedLeqCDb"))},
+            {"completeC", completeC},
+            {"peak", ctx.number(window.value("lcpeakDb")) +
+                (QDateTime::fromString(peakTime.toString(), Qt::ISODateWithMs).isValid() ?
+                     ", " + ctx.localTime(peakTime, zone) : QString())},
+            {"overload", sampleRate > 0 ? ctx.number(window.value("clippedSamples").toString().toDouble() / sampleRate, 2) + " s" :
+                 ctx.number(QJsonValue())},
+            {"coverage", coverageText(ctx, recordedSamples, expectedSamples, complete)}});
     }
     return windows;
 }
@@ -698,19 +884,66 @@ Model clockModel(const ReportContext &ctx, const PointReport &report)
     QString drift, sampleRate, span;
     if (inputClock.value("available").toBool()) {
         const auto ppm = inputClock.value("driftPpm").toDouble();
-        drift = QString::asprintf("%+.1f ppm (%+.2f s/h)", ppm, ppm * 3600e-6);
+        drift = QString("%1 ppm (%2 s/h)").arg(ppm >= 0 ? "+" + ctx.number(QJsonValue(ppm)) : ctx.number(QJsonValue(ppm)),
+                                                (ppm >= 0 ? "+" : "") + ctx.locale.toString(ppm * 3600e-6, 'f', 2));
         sampleRate = ctx.number(inputClock.value("effectiveSampleRate"));
         span = ctx.number(QJsonValue(inputClock.value("spanSeconds").toDouble() / 60.0));
     }
+    const auto windows = data.value("halfHourLeqA").toArray();
+    const bool hasPeak = std::any_of(windows.begin(), windows.end(), [](const QJsonValue &window) {
+        return window.toObject().contains("lcpeakDb");
+    });
     return {{"drift", drift}, {"sampleRate", sampleRate}, {"span", span},
-            {"timeZone", data.value("measurementTimeZone").toString()}, {"windows", clockWindows(ctx, data)}};
+            {"timeZone", data.value("measurementTimeZone").toString()}, {"windows", clockWindows(ctx, data)},
+            {"hasC", ruleUsesMetric(ctx, "clock30mC")}, {"hasPeak", hasPeak}};
+}
+
+// The rows of the result table on the first page: every rule of every point with its value, time and limit,
+// or, for a profile without limits, the recorded LAeq and LCpeak.
+Models summaryRows(const ReportContext &ctx, const QJsonArray &points)
+{
+    Models rows;
+    for (const auto &pointValue : points) {
+        const auto report = pointReport(ctx, pointValue.toObject());
+        const auto rules = report.result.value("rules").toArray();
+        for (const auto &ruleValue : rules) {
+            auto row = ruleModel(ctx, report, ruleValue.toObject());
+            row.insert("point", report.name);
+            row.insert("assessed", true);
+            rows.append(row);
+        }
+        if (rules.isEmpty()) {
+            const auto peak = report.data.value("lcpeakInterpolatedEstimateDb");
+            const auto peakTimeText = QDateTime::fromString(report.data.value("lcpeakPeakUtc").toString(), Qt::ISODateWithMs).isValid() ?
+                ctx.localTime(report.data.value("lcpeakPeakUtc"), report.data.value("measurementTimeZone")) : QString();
+            const Model unassessed{{"assessed", false}, {"limit", QString()}, {"margin", QString()},
+                                   {"point", report.name}, {"status", Model{}}};
+            auto level = unassessed;
+            level.insert("name", "LAeq");
+            level.insert("basis", basisText(ctx, "leqADb"));
+            level.insert("observed", ctx.number(report.data.value("leqADb")));
+            level.insert("unit", "dB(A)");
+            level.insert("time", QString());
+            level.insert("timeMissing", false);
+            rows.append(level);
+            auto peakRow = unassessed;
+            peakRow.insert("name", "LCpeak");
+            peakRow.insert("basis", basisText(ctx, "lcpeakInterpolatedEstimateDb"));
+            peakRow.insert("observed", ctx.number(peak));
+            peakRow.insert("unit", "dB(C)");
+            peakRow.insert("time", peakTimeText.isEmpty() ? ctx.translate("report", "Time not recorded") : peakTimeText);
+            peakRow.insert("timeMissing", peakTimeText.isEmpty());
+            rows.append(peakRow);
+        }
+    }
+    return rows;
 }
 
 Model pointModel(const ReportContext &ctx, const QJsonObject &pointObject, Model &overview, QString &error)
 {
     auto report = pointReport(ctx, pointObject);
     Model model{{"name", report.name},
-                {"duration", ctx.recorded ? ctx.withUnit(report.data.value("durationSeconds"), " s") : QString()},
+                {"duration", ctx.recorded ? durationText(ctx, report.data.value("durationSeconds")) : QString()},
                 {"values", pointValues(ctx, report)}};
     model.insert("checks", checksModel(ctx, report));
     model.insert("hasPre", !report.pre.isEmpty());
@@ -769,7 +1002,7 @@ Model partsModel(const ReportLayout &layout)
 Model reportModel(const ReportContext &ctx, const QByteArray &snapshotDigest, const ReportLayout &layout,
                   QString &error)
 {
-    Model overview{{"name", QString()}, {"chart", QString()}, {"clipped", false},
+    Model overview{{"name", QString()}, {"chart", QString()}, {"clipped", false}, {"noCorrection", true},
                    {"correctionA", QString()}, {"correctionC", QString()}};
     Models points;
     for (const auto &pointValue : ctx.measurement.value("points").toArray())
@@ -778,6 +1011,7 @@ Model reportModel(const ReportContext &ctx, const QByteArray &snapshotDigest, co
             {"cancelled", ctx.measurement.value("state") == "cancelled"},
             {"status", statusModel(ctx.recorded ? ctx.assessment.value("status").toString() : QString())},
             {"metadata", metadataModel(ctx)}, {"overview", overview}, {"points", points},
+            {"summary", Model{{"rows", ctx.recorded ? summaryRows(ctx, ctx.measurement.value("points").toArray()) : Models{}}}},
             {"profile", profileModel(ctx)}, {"integrity", integrityModel(ctx, snapshotDigest)},
             {"parts", partsModel(layout)}};
 }
@@ -954,7 +1188,7 @@ bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, c
         document.documentLayout()->draw(&painter, context);
         painter.restore();
         painter.drawText(QRectF(0, area.height() - FooterHeight, area.width() - 110, FooterHeight),
-                         Qt::AlignLeft | Qt::AlignVCenter, snapshot.value("reportId").toString());
+                         Qt::AlignLeft | Qt::AlignVCenter, snapshot.value("reportId").toString().left(8));
         painter.drawText(QRectF(area.width() - 110, area.height() - FooterHeight, 110, FooterHeight),
                          Qt::AlignRight | Qt::AlignVCenter,
                          translator.translate("report", "Page %1 / %2").arg(page + 1).arg(pages));

@@ -20,10 +20,6 @@
         <translation> / revision </translation>
     </message>
     <message>
-        <source> Pa at full scale</source>
-        <translation> Pa vid full skala</translation>
-    </message>
-    <message>
         <source> s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile&apos;s assessment windows.</source>
         <translation> s; hela arkiverade intervall behålls. Luckor och ogiltig data interpoleras inte. Dessa är inte profilens bedömningsfönster.</translation>
     </message>
@@ -72,6 +68,10 @@
         <translation>Vid nuvarande nivå slutar det löpande 30-minutersfönstret över gränsvärdet.</translation>
     </message>
     <message>
+        <source>Audience reference levels, no location correction.</source>
+        <translation>Referensnivåer för publik, utan platskorrigering.</translation>
+    </message>
+    <message>
         <source>Audience reference levels. Corrections A / C: </source>
         <translation>Referensnivåer för publik. Korrigeringar A / C: </translation>
     </message>
@@ -94,6 +94,10 @@
     <message>
         <source>Based on check from</source>
         <translation>Baserat på kontroll från</translation>
+    </message>
+    <message>
+        <source>Basis</source>
+        <translation>Underlag</translation>
     </message>
     <message>
         <source>Basis / source</source>
@@ -148,16 +152,20 @@
         <translation>Klippt, undre gräns</translation>
     </message>
     <message>
-        <source>Clock-aligned half-hour LAeq(A) / microphone</source>
-        <translation>Klocksynkroniserad halvtimmes LAeq(A) / mikrofon</translation>
+        <source>Clock-aligned 30-minute window</source>
+        <translation>Klocksynkroniserat 30-minutersfönster</translation>
+    </message>
+    <message>
+        <source>Clock-aligned 30-minute windows</source>
+        <translation>Klocksynkroniserade 30-minutersfönster</translation>
     </message>
     <message>
         <source>Clock-uncertain intervals</source>
         <translation>Klockosäkra intervall</translation>
     </message>
     <message>
-        <source>Complete</source>
-        <translation>Komplett</translation>
+        <source>Contribution to LEX,8h</source>
+        <translation>Bidrag till LEX,8h</translation>
     </message>
     <message>
         <source>Correction evidence</source>
@@ -204,6 +212,10 @@
         <translation>Dokumentera mikrofonplatsen, publikens referensplats och korrigeringsmetoden.</translation>
     </message>
     <message>
+        <source>Dose of the recording</source>
+        <translation>Dos av inspelningen</translation>
+    </message>
+    <message>
         <source>Duration basis</source>
         <translation>Varaktighetsbas</translation>
     </message>
@@ -242,6 +254,14 @@
     <message>
         <source>Exported</source>
         <translation>Exporterad</translation>
+    </message>
+    <message>
+        <source>Exposure of the recording</source>
+        <translation>Exponering under inspelningen</translation>
+    </message>
+    <message>
+        <source>Full-scale level %1 dB peak, %2 dB for Leq</source>
+        <translation>Nivå vid full utstyrning %1 dB topp, %2 dB för Leq</translation>
     </message>
     <message>
         <source>Further changes (not listed)</source>
@@ -348,6 +368,10 @@
         <translation>Inställningen för aktiverad platskorrigering måste vara ett booleskt värde.</translation>
     </message>
     <message>
+        <source>Margin</source>
+        <translation>Marginal</translation>
+    </message>
+    <message>
         <source>Max L%1eq,%2 min (sliding)</source>
         <translation>Max L%1eq,%2 min (glidande)</translation>
     </message>
@@ -358,6 +382,10 @@
     <message>
         <source>Max LCeq,T (sliding)</source>
         <translation>Max LCeq,T (glidande)</translation>
+    </message>
+    <message>
+        <source>Maximum of the recording</source>
+        <translation>Maximum under inspelningen</translation>
     </message>
     <message>
         <source>Measured level limits at the documented audience locations. Equipment suitability and operator duties are documented separately.</source>
@@ -472,6 +500,10 @@
         <translation>Ett överskridande kräver ett komplett fönster över gränsvärdet eller observerad energi som ensam överskrider gränsvärdet för hela 30 minuter. Ett löpande fönster är preliminärt; den återstående budgeten är den genomsnittliga nivå som resten av fönstret ännu får ha.</translation>
     </message>
     <message>
+        <source>Overload</source>
+        <translation>Överbelastning</translation>
+    </message>
+    <message>
         <source>Overloads</source>
         <translation>Överbelastningar</translation>
     </message>
@@ -552,16 +584,12 @@
         <translation>Avläsning dB</translation>
     </message>
     <message>
-        <source>Recorded</source>
-        <translation>Inspelad</translation>
-    </message>
-    <message>
-        <source>Recorded / full duration</source>
-        <translation>Inspelad / full varaktighet</translation>
-    </message>
-    <message>
         <source>Recorded duration</source>
         <translation>Inspelad varaktighet</translation>
+    </message>
+    <message>
+        <source>Recorded levels</source>
+        <translation>Inspelade nivåer</translation>
     </message>
     <message>
         <source>Recorded levels are not corrected for this.</source>
@@ -574,6 +602,10 @@
     <message>
         <source>Recorded values / limits</source>
         <translation>Inspelade värden / gränsvärden</translation>
+    </message>
+    <message>
+        <source>Recording duration</source>
+        <translation>Inspelningstid</translation>
     </message>
     <message>
         <source>Recording quality</source>
@@ -596,6 +628,10 @@
         <translation>Resultaten gäller endast för inspelad data och deklarerade mätplatser. Kontroller dokumenterar uppmätta eller externt deklarerade observationer; saknade kontroller förblir saknade och acceptans är inte automatisk.</translation>
     </message>
     <message>
+        <source>Results apply only to the recorded data. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
+        <translation>Resultaten gäller endast för inspelad data. Kontroller dokumenterar uppmätta eller externt deklarerade observationer; saknade kontroller förblir saknade och acceptans är inte automatisk.</translation>
+    </message>
+    <message>
         <source>Results at this point</source>
         <translation>Resultat vid denna punkt</translation>
     </message>
@@ -604,12 +640,8 @@
         <translation>Glidande Leq-regler kräver en fönsterlängd som stöds (1, 5, 10, 15, 30, 60 eller 120 minuter).</translation>
     </message>
     <message>
-        <source>Sample duration</source>
-        <translation>Sampelvaraktighet</translation>
-    </message>
-    <message>
-        <source>Sample rate / pressure scale</source>
-        <translation>Sampelfrekvens / tryckskala</translation>
+        <source>Sample rate / full-scale level</source>
+        <translation>Samplingsfrekvens / nivå vid full utstyrning</translation>
     </message>
     <message>
         <source>Saved custom thresholds; no regulatory compliance claim.</source>
@@ -624,16 +656,16 @@
         <translation>Sekunder sedan första arkiverade sampel</translation>
     </message>
     <message>
-        <source>Seconds since start</source>
-        <translation>Sekunder sedan start</translation>
-    </message>
-    <message>
         <source>Select a direct measurement or a documented transfer correction.</source>
         <translation>Välj en direktmätning eller en dokumenterad överföringskorrigering.</translation>
     </message>
     <message>
         <source>Shaded: input clipped, levels are lower bounds</source>
         <translation>Skuggad: ingång klippt, nivåer är undre gränser</translation>
+    </message>
+    <message>
+        <source>Sliding window</source>
+        <translation>Glidande fönster</translation>
     </message>
     <message>
         <source>Software / version</source>
@@ -740,6 +772,10 @@
         <translation>Tid</translation>
     </message>
     <message>
+        <source>Time not recorded</source>
+        <translation>Tid ej registrerad</translation>
+    </message>
+    <message>
         <source>Time since start</source>
         <translation>Tid sedan start</translation>
     </message>
@@ -776,6 +812,10 @@
         <translation>Viktning</translation>
     </message>
     <message>
+        <source>Whole recording</source>
+        <translation>Hela inspelningen</translation>
+    </message>
+    <message>
         <source>after</source>
         <translation>efter</translation>
     </message>
@@ -790,6 +830,10 @@
     <message>
         <source>effective sample rate </source>
         <translation>effektiv sampelfrekvens </translation>
+    </message>
+    <message>
+        <source>none, the microphone level stands for the reference location</source>
+        <translation>ingen, mikrofonnivån gäller för referensplatsen</translation>
     </message>
     <message>
         <source>not readable</source>

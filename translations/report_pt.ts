@@ -20,10 +20,6 @@
         <translation> / revisão </translation>
     </message>
     <message>
-        <source> Pa at full scale</source>
-        <translation> Pa na escala completa</translation>
-    </message>
-    <message>
         <source> s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile&apos;s assessment windows.</source>
         <translation> s; todos os intervalos arquivados são mantidos. Lacunas e dados inválidos não são interpolados. Estas não são as janelas de avaliação do perfil.</translation>
     </message>
@@ -72,6 +68,10 @@
         <translation>No nível atual, a janela móvel de 30 minutos termina acima do limite.</translation>
     </message>
     <message>
+        <source>Audience reference levels, no location correction.</source>
+        <translation>Níveis de referência do público, sem correção de localização.</translation>
+    </message>
+    <message>
         <source>Audience reference levels. Corrections A / C: </source>
         <translation>Níveis de referência do público. Correções A / C: </translation>
     </message>
@@ -94,6 +94,10 @@
     <message>
         <source>Based on check from</source>
         <translation>Com base na verificação de</translation>
+    </message>
+    <message>
+        <source>Basis</source>
+        <translation>Base</translation>
     </message>
     <message>
         <source>Basis / source</source>
@@ -148,16 +152,20 @@
         <translation>Recortado, limite inferior</translation>
     </message>
     <message>
-        <source>Clock-aligned half-hour LAeq(A) / microphone</source>
-        <translation>LAeq(A) de meia hora alinhado ao relógio / microfone</translation>
+        <source>Clock-aligned 30-minute window</source>
+        <translation>Janela de 30 minutos sincronizada com o relógio</translation>
+    </message>
+    <message>
+        <source>Clock-aligned 30-minute windows</source>
+        <translation>Janelas de 30 minutos sincronizadas com o relógio</translation>
     </message>
     <message>
         <source>Clock-uncertain intervals</source>
         <translation>Intervalos com incerteza de relógio</translation>
     </message>
     <message>
-        <source>Complete</source>
-        <translation>Completo</translation>
+        <source>Contribution to LEX,8h</source>
+        <translation>Contribuição para o LEX,8h</translation>
     </message>
     <message>
         <source>Correction evidence</source>
@@ -204,6 +212,10 @@
         <translation>Documente o local do microfone, o local de referência do público e o método de correção.</translation>
     </message>
     <message>
+        <source>Dose of the recording</source>
+        <translation>Dose da gravação</translation>
+    </message>
+    <message>
         <source>Duration basis</source>
         <translation>Base de duração</translation>
     </message>
@@ -242,6 +254,14 @@
     <message>
         <source>Exported</source>
         <translation>Exportado</translation>
+    </message>
+    <message>
+        <source>Exposure of the recording</source>
+        <translation>Exposição da gravação</translation>
+    </message>
+    <message>
+        <source>Full-scale level %1 dB peak, %2 dB for Leq</source>
+        <translation>Nível a fundo de escala %1 dB de pico, %2 dB para Leq</translation>
     </message>
     <message>
         <source>Further changes (not listed)</source>
@@ -348,6 +368,10 @@
         <translation>O indicador de correção de localização ativada deve ser um valor booleano.</translation>
     </message>
     <message>
+        <source>Margin</source>
+        <translation>Margem</translation>
+    </message>
+    <message>
         <source>Max L%1eq,%2 min (sliding)</source>
         <translation>Máx. L%1eq,%2 min (móvel)</translation>
     </message>
@@ -358,6 +382,10 @@
     <message>
         <source>Max LCeq,T (sliding)</source>
         <translation>Máx. LCeq,T (móvel)</translation>
+    </message>
+    <message>
+        <source>Maximum of the recording</source>
+        <translation>Máximo da gravação</translation>
     </message>
     <message>
         <source>Measured level limits at the documented audience locations. Equipment suitability and operator duties are documented separately.</source>
@@ -472,6 +500,10 @@
         <translation>Uma ultrapassagem exige uma janela completa acima do limite ou energia observada que, por si só, exceda o limite para os 30 minutos inteiros. Uma janela em andamento é provisória; o orçamento restante é o nível médio que o restante da janela ainda pode ter.</translation>
     </message>
     <message>
+        <source>Overload</source>
+        <translation>Sobrecarga</translation>
+    </message>
+    <message>
         <source>Overloads</source>
         <translation>Sobrecargas</translation>
     </message>
@@ -552,16 +584,12 @@
         <translation>Leitura dB</translation>
     </message>
     <message>
-        <source>Recorded</source>
-        <translation>Gravado</translation>
-    </message>
-    <message>
-        <source>Recorded / full duration</source>
-        <translation>Gravado / duração total</translation>
-    </message>
-    <message>
         <source>Recorded duration</source>
         <translation>Duração gravada</translation>
+    </message>
+    <message>
+        <source>Recorded levels</source>
+        <translation>Níveis gravados</translation>
     </message>
     <message>
         <source>Recorded levels are not corrected for this.</source>
@@ -574,6 +602,10 @@
     <message>
         <source>Recorded values / limits</source>
         <translation>Valores gravados / limites</translation>
+    </message>
+    <message>
+        <source>Recording duration</source>
+        <translation>Duração da gravação</translation>
     </message>
     <message>
         <source>Recording quality</source>
@@ -596,6 +628,10 @@
         <translation>Os resultados aplicam-se apenas aos dados gravados e aos locais de medição declarados. As verificações documentam observações medidas ou declaradas externamente; verificações ausentes</translation>
     </message>
     <message>
+        <source>Results apply only to the recorded data. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
+        <translation>Os resultados aplicam-se apenas aos dados gravados. As verificações documentam observações medidas ou declaradas externamente; verificações ausentes permanecem ausentes e a aceitação não é automática.</translation>
+    </message>
+    <message>
         <source>Results at this point</source>
         <translation>Resultados neste ponto</translation>
     </message>
@@ -604,12 +640,8 @@
         <translation>As regras de Leq móveis exigem um comprimento de janela suportado (1, 5, 10, 15, 30, 60 ou 120 minutos).</translation>
     </message>
     <message>
-        <source>Sample duration</source>
-        <translation>Duração da amostra</translation>
-    </message>
-    <message>
-        <source>Sample rate / pressure scale</source>
-        <translation>Taxa de amostragem / escala de pressão</translation>
+        <source>Sample rate / full-scale level</source>
+        <translation>Taxa de amostragem / nível a fundo de escala</translation>
     </message>
     <message>
         <source>Saved custom thresholds; no regulatory compliance claim.</source>
@@ -624,16 +656,16 @@
         <translation>Segundos desde a primeira amostra arquivada</translation>
     </message>
     <message>
-        <source>Seconds since start</source>
-        <translation>Segundos desde o início</translation>
-    </message>
-    <message>
         <source>Select a direct measurement or a documented transfer correction.</source>
         <translation>Selecione uma medição direta ou uma correção de transferência documentada.</translation>
     </message>
     <message>
         <source>Shaded: input clipped, levels are lower bounds</source>
         <translation>Sombreado: entrada recortada, níveis são limites inferiores</translation>
+    </message>
+    <message>
+        <source>Sliding window</source>
+        <translation>Janela deslizante</translation>
     </message>
     <message>
         <source>Software / version</source>
@@ -740,6 +772,10 @@
         <translation>Hora</translation>
     </message>
     <message>
+        <source>Time not recorded</source>
+        <translation>Hora não registada</translation>
+    </message>
+    <message>
         <source>Time since start</source>
         <translation>Tempo desde o início</translation>
     </message>
@@ -776,6 +812,10 @@
         <translation>Ponderação</translation>
     </message>
     <message>
+        <source>Whole recording</source>
+        <translation>Gravação completa</translation>
+    </message>
+    <message>
         <source>after</source>
         <translation>após</translation>
     </message>
@@ -790,6 +830,10 @@
     <message>
         <source>effective sample rate </source>
         <translation>taxa de amostragem efetiva </translation>
+    </message>
+    <message>
+        <source>none, the microphone level stands for the reference location</source>
+        <translation>nenhuma, o nível do microfone vale para o local de referência</translation>
     </message>
     <message>
         <source>not readable</source>

@@ -173,7 +173,9 @@ public:
     // A missing/unfrozen zone invalidates clock metrics, not rolling metrics.
     bool profileLevels(const QTimeZone &timeZone, QJsonObject &result, QString &error,
                        bool timeZoneCaptured = true) const;
-    bool reportTimeline(QJsonObject &result, QString &error) const;
+    // Overview bins of at least preferredBucketSeconds (but at least 10 s and at most about 720 bins); a short
+    // recording keeps about 120 bins so its chart stays detailed.
+    bool reportTimeline(QJsonObject &result, QString &error, quint64 preferredBucketSeconds = 0) const;
     // Read-only finalized-archive query. Requires finite 0 <= from < to and
     // 1..720 buckets; no negative "latest" sentinel. Empty coverage succeeds.
     // Boundaries are clipped to the requested range. Overlapping intervals'

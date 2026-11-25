@@ -271,6 +271,14 @@ LEX, LAE, LAS/LAF maxima, LCpeak and 30-minute clock window statistics, restart
 after a statistics reset without changing earlier entries, carry no dose and
 reach the live observation JSON unchanged; the picker offers only curves a
 source delivers.
+The archive test also checks the times of the maxima: the interval in which the
+running LAFmax / LASmax last rose, the UTC span of the sliding window that holds
+a maximum, the maximum clock-aligned window, and the C level, C peak with its
+time and clipped samples of each 30-minute window; the LCpeak time is omitted
+for an uncertain clock. The report tests check the time of each rule, the
+"Time not recorded" text of an older recording, the date of a recording over
+midnight, the extra decimals of a level next to its limit and the layout's
+`historySeconds`.
 Native snapshots also cover a reset followed by different energy at identical
 sample positions and clearing the timeline when switching to rolling meters.
 Deactivation and input-error notifications expose an already-cleared timeline,

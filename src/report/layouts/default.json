@@ -10,6 +10,7 @@
         {"id": "integrity", "enabled": true}
     ],
     "options": {
+        "historySeconds": 60,
         "points": {
             "chain": true,
             "checks": true,

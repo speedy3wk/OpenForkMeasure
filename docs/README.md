@@ -661,9 +661,18 @@ volume interface.
 
 ## PDF measurement protocols
 
-The PDF starts with event, operator, profile, recording times, per-point
-results/limits and missing checks. The first available point's level chart is
-included in this overview. Subsequent pages document equipment, independent
+The PDF starts with event, operator, profile, recording times and one **Result**
+table: every rule of every point with its basis (whole recording, maximum of
+the recording, clock-aligned 30-minute window, sliding window, dose), assessed
+value, **time** of that value, limit, margin to the limit and status. The time
+is the instant of a peak or maximum (LCpeak, LAFmax, LASmax) or the window that
+holds the maximum (clock-aligned and sliding windows), in the time zone of the
+recording and with the date when the recording runs over midnight. A time the
+recording did not capture (an older recording, an uncertain clock) is printed
+as "Time not recorded". The status always comes from the unrounded level; when
+a level and its limit are equal at one decimal, both are shown with more
+decimals. The first available point's level chart follows the table, then the
+per-point overview with duration and missing checks. Subsequent pages document equipment, independent
 A/C audience corrections, pre/post calibrator readings and comparable
 post-minus-pre deviation (without automatic drift acceptance), input quality,
 and readable time-history tables. The report language is chosen per report,
@@ -688,9 +697,15 @@ report when more than one layout exists; a remote host renders the layout chosen
 from its own list. The layout used is recorded in `manifest.json`.
 
 Charts and tables are derived from the existing finalized energy archives:
-energy-weighted Leq and maximum interpolated C peak, grouped into at least
-10-second overview bins (at most about 720 bins per point). Whole archived
-intervals are kept; there is no sample-level resolution.
+energy-weighted Leq and maximum interpolated C peak, grouped into overview bins
+of at least the layout's `historySeconds` (default 60 s; 0 lets the archive
+choose; never below 10 s or beyond about 720 bins per point; a short recording
+keeps about 120 bins). Whole archived intervals are kept; there is no
+sample-level resolution.
+The clock-aligned 30-minute windows are recorded and printed only for a profile
+with a clock-aligned rule. Each window shows the LAeq, the LCeq when the profile
+has an LCeq rule, the LCpeak of the window with its time, the time the input was
+overloaded and the coverage (100 % for a complete window).
 These overview bins are not normative profile windows. The current schema stores
 peaks by the sample at which they are determined: interpolation uses one
 subsequent sample, so the estimated peak can be up to 1.5 samples before its

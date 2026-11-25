@@ -11,6 +11,9 @@
 </table>
 {{#if chain.location}}
 <p><b>{{tr "Microphone location"}}:</b> {{chain.location.measurementLocation}}</p>
+{{#if chain.noCorrection}}
+<p><b>{{tr "Applied location correction"}}:</b> {{tr "none, the microphone level stands for the reference location"}} ({{chain.location.reference}})</p>
+{{else}}
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
         <tr><th>{{tr "Weighting"}}</th><th>{{tr "Audience reference location"}}</th><th>{{tr "Applied location correction"}}</th></tr>
@@ -21,6 +24,7 @@
 {{/each}}
     </tbody>
 </table>
+{{/if}}
 <p><b>{{tr "Correction evidence"}}:</b> {{#if chain.location.direct}}{{tr "Direct measurement, no transfer correction"}}{{else}}{{#if chain.location.evidence}}{{chain.location.evidence}}{{else}}{{tr "Not documented"}}{{/if}}{{/if}}</p>
 {{/if}}
 {{#if chain.calibration}}
