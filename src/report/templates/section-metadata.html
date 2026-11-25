@@ -1,4 +1,10 @@
 <p><b>{{tr "Event / job"}}:</b> {{metadata.job}}</p>
+{{#if metadata.venue}}
+<p><b>{{tr "Venue"}}:</b> {{metadata.venue}}</p>
+{{/if}}
+{{#if metadata.client}}
+<p><b>{{tr "Client"}}:</b> {{metadata.client}}</p>
+{{/if}}
 <p><b>{{tr "Measurement"}}:</b> {{metadata.name}}</p>
 <p><b>{{tr "Operator"}}:</b> {{metadata.operator}}</p>
 <p><b>{{tr "Measurement profile"}}:</b> {{metadata.profile}}{{tr " / revision "}}{{metadata.revision}}</p>

@@ -24,6 +24,14 @@
         <translation> s; volledige gearchiveerde intervallen worden bewaard. Gaten en ongeldige data worden niet geïnterpoleerd. Dit zijn niet de beoordelingsvensters van het profiel.</translation>
     </message>
     <message>
+        <source>%1 after start</source>
+        <translation>%1 na de start</translation>
+    </message>
+    <message>
+        <source>%1 more input overloads, listed in the level history</source>
+        <translation>%1 andere ingangsoverbelastingen, zie het niveauverloop</translation>
+    </message>
+    <message>
         <source>%1: %2 dB needed, %3 dB available</source>
         <translation>%1: %2 dB nodig, %3 dB beschikbaar</translation>
     </message>
@@ -46,6 +54,10 @@
     <message>
         <source>Age at the start of the recording</source>
         <translation>Leeftijd bij het begin van de opname</translation>
+    </message>
+    <message>
+        <source>Annex</source>
+        <translation>Bijlage</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -156,6 +168,10 @@
         <translation>Controles</translation>
     </message>
     <message>
+        <source>Client</source>
+        <translation>Opdrachtgever</translation>
+    </message>
+    <message>
         <source>Clipped samples</source>
         <translation>Afgekapte steekproeven</translation>
     </message>
@@ -264,8 +280,16 @@
         <translation>Apparatuur</translation>
     </message>
     <message>
+        <source>Event</source>
+        <translation>Gebeurtenis</translation>
+    </message>
+    <message>
         <source>Event / job</source>
         <translation>Evenement / job</translation>
+    </message>
+    <message>
+        <source>Events</source>
+        <translation>Gebeurtenissen</translation>
     </message>
     <message>
         <source>Explicit acoustic gain adjustment</source>
@@ -298,6 +322,14 @@
     <message>
         <source>Input clock against system clock</source>
         <translation>Invoerkloek tegen systeemklok</translation>
+    </message>
+    <message>
+        <source>Input gain changed from %1 dB to %2 dB</source>
+        <translation>Ingangsversterking gewijzigd van %1 dB naar %2 dB</translation>
+    </message>
+    <message>
+        <source>Input overload, %1 clipped samples</source>
+        <translation>Ingangsoverbelasting, %1 afgekapte samples</translation>
     </message>
     <message>
         <source>Input problem</source>
@@ -386,6 +418,10 @@
     <message>
         <source>Local interval</source>
         <translation>Lokaal interval</translation>
+    </message>
+    <message>
+        <source>Location correction applied</source>
+        <translation>Locatiecorrectie toegepast</translation>
     </message>
     <message>
         <source>Location correction enabled must be a boolean.</source>
@@ -572,6 +608,10 @@
         <translation>Na-controle</translation>
     </message>
     <message>
+        <source>Post-check documented</source>
+        <translation>Nacontrole gedocumenteerd</translation>
+    </message>
+    <message>
         <source>Post-check: documented</source>
         <translation>Na-controle: gedocumenteerd</translation>
     </message>
@@ -586,6 +626,10 @@
     <message>
         <source>Pre-check</source>
         <translation>Voor-controle</translation>
+    </message>
+    <message>
+        <source>Pre-check documented</source>
+        <translation>Voorcontrole gedocumenteerd</translation>
     </message>
     <message>
         <source>Pre-check: documented</source>
@@ -644,8 +688,16 @@
         <translation>Opnameduur</translation>
     </message>
     <message>
+        <source>Recording ended</source>
+        <translation>Opname beëindigd</translation>
+    </message>
+    <message>
         <source>Recording quality</source>
         <translation>Opnamekwaliteit</translation>
+    </message>
+    <message>
+        <source>Recording started</source>
+        <translation>Opname gestart</translation>
     </message>
     <message>
         <source>Ref. dB</source>
@@ -842,6 +894,10 @@
     <message>
         <source>Unsupported or unavailable measurement profile.</source>
         <translation>Niet-ondersteund of niet-beschikbaar meetprofiel.</translation>
+    </message>
+    <message>
+        <source>Venue</source>
+        <translation>Locatie</translation>
     </message>
     <message>
         <source>Waiting for valid measured levels.</source>

@@ -476,6 +476,26 @@ private slots:
         QCOMPARE(workspace.jobs().first().toMap().value("name").toString(), QString("Festival"));
     }
 
+    void jobDetailsAreOptionalTrimmedAndJournaled()
+    {
+        QTemporaryDir directory;
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        QVERIFY(workspace.ensureDefaultJob());
+        const auto id = workspace.jobs().first().toMap().value("id").toString();
+        QCOMPARE(workspace.jobs().first().toMap().value("venue").toString(), QString());
+        QCOMPARE(workspace.jobs().first().toMap().value("client").toString(), QString());
+        QVERIFY(workspace.updateJobDetails(id, "  Town hall ", " Culture office"));
+        QCOMPARE(workspace.jobs().first().toMap().value("venue").toString(), QString("Town hall"));
+        QCOMPARE(workspace.jobs().first().toMap().value("client").toString(), QString("Culture office"));
+        QVERIFY(!workspace.updateJobDetails(id, QString(201, 'x'), {}));
+        QVERIFY2(workspace.updateJobDetails(id, {}, {}), qPrintable(workspace.lastError()));
+        QCOMPARE(workspace.jobs().first().toMap().value("venue").toString(), QString());
+        QVERIFY(!workspace.updateJobDetails("missing", "Hall", {}));
+        QVERIFY(workspace.reload());
+        QCOMPARE(workspace.jobs().first().toMap().value("client").toString(), QString());
+    }
+
     void guidedCalibrationDocumentation_data()
     {
         QTest::addColumn<QString>("scenario");

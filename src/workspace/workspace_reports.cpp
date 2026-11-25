@@ -383,6 +383,19 @@ bool readReportJobName(QSqlDatabase &database, const QString &jobId, QString &jo
     return true;
 }
 
+bool readReportJobDetails(QSqlDatabase &database, const QString &jobId, QJsonObject &details, QString &error)
+{
+    QSqlQuery job(database);
+    job.prepare("SELECT venue,client FROM jobs WHERE id=?");
+    job.addBindValue(jobId);
+    if (!job.exec() || !job.next()) {
+        error = Workspace::tr("Cannot read the report's measurement job: %1").arg(job.lastError().text());
+        return false;
+    }
+    details = {{"venue", job.value(0).toString()}, {"client", job.value(1).toString()}};
+    return true;
+}
+
 bool readReportJournal(QSqlDatabase &database, const QString &jobId, const QString &measurementId,
                        QJsonArray &journal, QString &error)
 {
@@ -510,7 +523,14 @@ bool Workspace::measurementReportBase(const QString &measurementId, const QStrin
         QJsonArray journal;
         if (!readReportJournal(m_database, frozen.value("jobId").toString(), measurementId, journal, error))
             return fail(error);
+        QJsonObject details;
+        if (!readReportJobDetails(m_database, frozen.value("jobId").toString(), details, error))
+            return fail(error);
         snapshot = reportSnapshotBase(frozen, language, recorded, jobName, journal);
+        auto job = snapshot.value("job").toObject();
+        for (auto it = details.begin(); it != details.end(); ++it)
+            job.insert(it.key(), it.value());
+        snapshot["job"] = job;
         return true;
     });
 }

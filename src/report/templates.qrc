@@ -13,6 +13,8 @@
         <file alias="point-results.html">templates/point-results.html</file>
         <file alias="point.html">templates/point.html</file>
         <file alias="report.html">templates/report.html</file>
+        <file alias="section-annex.html">templates/section-annex.html</file>
+        <file alias="section-events.html">templates/section-events.html</file>
         <file alias="section-integrity.html">templates/section-integrity.html</file>
         <file alias="section-metadata.html">templates/section-metadata.html</file>
         <file alias="section-points.html">templates/section-points.html</file>

@@ -29,6 +29,12 @@ bool WorkspaceProxy::renameJob(const QString &jobId, const QString &name)
                       [this, jobId, name]() { return m_workspace->renameJob(jobId, name); });
 }
 
+bool WorkspaceProxy::updateJobDetails(const QString &jobId, const QString &venue, const QString &client)
+{
+    return runCommand(QStringLiteral("updateJobDetails"), {{"jobId", jobId}, {"venue", venue}, {"client", client}},
+                      [this, jobId, venue, client]() { return m_workspace->updateJobDetails(jobId, venue, client); });
+}
+
 bool WorkspaceProxy::updateJobProfile(const QString &jobId, const QString &profileId,
                                          const QVariantList &assessmentRules, const QString &rationale)
 {

@@ -18,7 +18,8 @@
 namespace workspace {
 namespace {
 
-constexpr int WorkspaceSchemaVersion = 5;
+constexpr int WorkspaceSchemaVersion = 6;
+constexpr int MaximumJobDetailLength = 200;
 
 QString newId()
 {
@@ -187,7 +188,8 @@ bool Workspace::initialize()
         if (!transact([&]() {
             const QStringList statements = {
                 "CREATE TABLE jobs (id TEXT PRIMARY KEY, name TEXT NOT NULL, "
-                "profile TEXT NOT NULL, created_utc TEXT NOT NULL, "
+                "profile TEXT NOT NULL, created_utc TEXT NOT NULL, venue TEXT NOT NULL DEFAULT '', "
+                "client TEXT NOT NULL DEFAULT '', "
                 "state TEXT NOT NULL CHECK(state IN ('draft','archived')), deleted_utc TEXT)",
                 "CREATE TABLE points (id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id), "
                 "name TEXT NOT NULL, source_id TEXT NOT NULL, chain TEXT NOT NULL, created_utc TEXT NOT NULL)",
@@ -244,7 +246,7 @@ bool Workspace::reload()
     }
     QVariantList loaded;
     QSqlQuery jobsQuery(m_database);
-    if (!jobsQuery.exec("SELECT id,name,profile,created_utc,state FROM jobs WHERE deleted_utc IS NULL ORDER BY created_utc,rowid"))
+    if (!jobsQuery.exec("SELECT id,name,profile,created_utc,state,venue,client FROM jobs WHERE deleted_utc IS NULL ORDER BY created_utc,rowid"))
         return fail(tr("Cannot read measurement jobs: %1").arg(jobsQuery.lastError().text()));
     while (jobsQuery.next()) {
         QJsonParseError parseError;
@@ -268,7 +270,8 @@ bool Workspace::reload()
             return fail(tr("Cannot finish reading measurement points: %1").arg(pointsQuery.lastError().text()));
         loaded.append(QVariantMap{{"id", jobsQuery.value(0)}, {"name", jobsQuery.value(1)},
                                   {"profile", profile.object().toVariantMap()}, {"createdUtc", jobsQuery.value(3)},
-                                  {"state", jobsQuery.value(4)}, {"points", points}});
+                                  {"state", jobsQuery.value(4)}, {"venue", jobsQuery.value(5)},
+                                  {"client", jobsQuery.value(6)}, {"points", points}});
     }
     if (jobsQuery.lastError().isValid())
         return fail(tr("Cannot finish reading measurement jobs: %1").arg(jobsQuery.lastError().text()));
@@ -513,6 +516,32 @@ bool Workspace::renameJob(const QString &jobId, const QString &name)
         if (!query.exec() || query.numRowsAffected() != 1)
             return fail(tr("Cannot rename measurement job: %1").arg(query.lastError().text()));
         return appendEvent(jobId, "job-renamed", {{"name", trimmed}});
+    }))
+        return false;
+    return reload();
+}
+
+bool Workspace::updateJobDetails(const QString &jobId, const QString &venue, const QString &client)
+{
+    clearError();
+    // An empty entry is stored as empty text, never as NULL.
+    const auto stored = [](const QString &text) { const auto trimmed = text.trimmed(); return trimmed.isNull() ? QStringLiteral("") : trimmed; };
+    const auto trimmedVenue = stored(venue), trimmedClient = stored(client);
+    if (trimmedVenue.size() > MaximumJobDetailLength || trimmedClient.size() > MaximumJobDetailLength)
+        return fail(tr("Enter at most %1 characters for the venue and the client.").arg(MaximumJobDetailLength));
+    if (!requireDraft(jobId))
+        return false;
+    if (!transact([&]() {
+        if (!requireDraft(jobId))
+            return false;
+        QSqlQuery query(m_database);
+        query.prepare("UPDATE jobs SET venue=?,client=? WHERE id=? AND state='draft' AND deleted_utc IS NULL");
+        query.addBindValue(trimmedVenue);
+        query.addBindValue(trimmedClient);
+        query.addBindValue(jobId);
+        if (!query.exec() || query.numRowsAffected() != 1)
+            return fail(tr("Cannot update the job details: %1").arg(query.lastError().text()));
+        return appendEvent(jobId, "job-details-updated", {{"venue", trimmedVenue}, {"client", trimmedClient}});
     }))
         return false;
     return reload();

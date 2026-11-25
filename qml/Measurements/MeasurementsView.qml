@@ -705,6 +705,12 @@ Design.Pane {
                                 enabled: preparation.measurementWorkspace.ready && !!preparation.selectedJob
                                 onTriggered: preparation.renameCurrentJob()
                             }
+                            Design.MenuItem {
+                                objectName: "measurementJobDetails"
+                                text: qsTr("Job Details…")
+                                enabled: preparation.jobEditable
+                                onTriggered: preparation.editCurrentJobDetails()
+                            }
                             Design.MenuSeparator {}
                             Design.MenuItem {
                                 text: qsTr("Profile & Limits…")

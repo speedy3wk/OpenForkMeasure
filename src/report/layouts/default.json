@@ -6,7 +6,9 @@
         {"id": "metadata", "enabled": true},
         {"id": "summary", "enabled": true},
         {"id": "points", "enabled": true},
+        {"id": "events", "enabled": true},
         {"id": "profile", "enabled": true},
+        {"id": "annex", "enabled": true},
         {"id": "integrity", "enabled": true}
     ],
     "options": {

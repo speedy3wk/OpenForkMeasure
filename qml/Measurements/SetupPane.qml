@@ -34,6 +34,7 @@ Page {
     function prepareNew(): void { measurementPreparation.prepareNew(); }
     function setUpRecording(measurement: var): void { measurementPreparation.setUpRecording(measurement); }
     function renameCurrentJob(): void { if (selectedJob) renameJob.openFor(selectedJob); }
+    function editCurrentJobDetails(): void { if (selectedJob) jobDetailsEditor.openFor(selectedJob); }
     function archiveCurrentJob(): void { if (selectedJob) archiveDialog.open(); }
     function deleteCurrentJob(): void { if (selectedJob) jobDeletion.openFor(selectedJob); }
     function editProfile(): void { if (selectedJob) profileDialog.openFor(selectedJob, null); }
@@ -83,6 +84,7 @@ Page {
         setupPane.awaitRemotePoint = false;
         newJob.close();
         renameJob.close();
+        jobDetailsEditor.close();
         pointDialog.close();
         archiveDialog.close();
         jobDeletion.close();
@@ -107,6 +109,8 @@ Page {
                 newJob.close();
             } else if (setupPane.pendingAction === "renameJob") {
                 renameJob.close();
+            } else if (setupPane.pendingAction === "updateJobDetails") {
+                jobDetailsEditor.close();
             } else if (setupPane.pendingAction === "addPoint") {
                 setupPane.awaitRemotePoint = pointDialog.continueToMeasurement;
                 pointDialog.close();
@@ -430,6 +434,60 @@ Page {
                     if (!enabled)
                         return;
                     setupPane.runCommand("renameJob", {jobId: renameJob.jobId, name: renamedJobName.text});
+                }
+            }
+        ]
+    }
+    Design.Sheet {
+        id: jobDetailsEditor
+        objectName: "measurementJobDetailsEditor"
+        property string jobId: ""
+        function openFor(job: var): void {
+            jobId = job.id;
+            jobVenue.text = job.venue || "";
+            jobClient.text = job.client || "";
+            open();
+        }
+        title: qsTr("Job details")
+        preferredWidth: 420
+        onOpened: jobVenue.forceActiveFocus()
+        Design.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTr("Both entries are optional and are printed in the report when given. The date comes from the recording.")
+        }
+        Design.TextField {
+            id: jobVenue
+            objectName: "measurementJobVenue"
+            Layout.fillWidth: true
+            maximumLength: 200
+            placeholderText: qsTr("Venue")
+            Accessible.name: qsTr("Venue")
+        }
+        Design.TextField {
+            id: jobClient
+            objectName: "measurementJobClient"
+            Layout.fillWidth: true
+            maximumLength: 200
+            placeholderText: qsTr("Client")
+            Accessible.name: qsTr("Client")
+            onAccepted: saveJobDetails.clicked()
+        }
+        actions: [
+            Design.Button {
+                text: qsTr("Cancel")
+                onClicked: jobDetailsEditor.close()
+            },
+            Design.Button {
+                id: saveJobDetails
+                objectName: "saveMeasurementJobDetails"
+                text: qsTr("Save")
+                highlighted: true
+                enabled: !setupPane.pendingRequestId
+                onClicked: {
+                    if (!enabled)
+                        return;
+                    setupPane.runCommand("updateJobDetails", {jobId: jobDetailsEditor.jobId, venue: jobVenue.text, client: jobClient.text});
                 }
             }
         ]

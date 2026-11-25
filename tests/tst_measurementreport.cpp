@@ -104,8 +104,8 @@ struct GoldenFixture {
 };
 
 constexpr GoldenFixture GoldenFixtures[]{
-    {"audience-recorded-en", 6}, {"audience-recorded-de", 4}, {"occupational-recorded-en", 4},
-    {"occupational-recorded-de", 4}, {"audience-clipping-en", 4}, {"audience-prepared-en", 3},
+    {"audience-recorded-en", 7}, {"audience-recorded-de", 5}, {"occupational-recorded-en", 5},
+    {"occupational-recorded-de", 5}, {"audience-clipping-en", 5}, {"audience-prepared-en", 3},
     {"occupational-cancelled-de", 3}, {"minimal-en", 2}};
 
 QString goldenPath(const QString &name, const QString &suffix)
@@ -490,7 +490,7 @@ private slots:
                 {"observedDb", 97.0}, {"limitDb", 100}, {"unit", "dB(A)"}, {"status", "under-limit"}}}}}}}};
         const QJsonObject snapshot{{"language", language}, {"reportId", "report-test"},
             {"createdUtc", "2026-11-03T12:00:00.000Z"}, {"measurementDataAvailable", true},
-            {"job", QJsonObject{{"name", "Event summary"}}},
+            {"job", QJsonObject{{"name", "Event summary"}, {"venue", "Town hall"}, {"client", "Culture office"}}},
             {"measurement", QJsonObject{{"id", "measurement-test"}, {"name", "Evening show"}, {"operatorName", "Operator"},
                 {"profile", profile}, {"points", QJsonArray{point, secondPoint}}, {"profileAssessment", assessment},
                 {"recordingEvidence", QJsonObject{{"startedUtc", "2026-11-03T10:00:00.000Z"},
@@ -498,10 +498,26 @@ private slots:
             {"reportTimelines", QJsonArray{QJsonObject{{"id", "point-1"}, {"available", true},
                 {"bucketSeconds", 10}, {"rows", rows}, {"clipping", QJsonArray{QJsonObject{{"startSeconds", 65.0},
                     {"endSeconds", 66.5}, {"clippedSamples", "37"}}}}}}},
-            {"journal", QJsonArray{QJsonObject{{"payload", QJsonObject{{"rawPayload", "Not for PDF"}}}}}}};
+            {"journal", QJsonArray{QJsonObject{{"payload", QJsonObject{{"rawPayload", "Not for PDF"}}}},
+                QJsonObject{{"kind", "captured-pre-check-documented"}, {"utc", "2026-11-03T09:55:00.000Z"},
+                    {"payload", QJsonObject{{"measurementPointId", "point-1"}}}},
+                QJsonObject{{"kind", "acoustic-gain-adjusted"}, {"utc", "2026-11-03T09:56:00.000Z"},
+                    {"payload", QJsonObject{{"measurementPointId", "point-1"}, {"oldGainDb", 2.0}, {"newGainDb", 8.0}}}}}}};
         QString html, error;
         QVERIFY2(report::measurementReportHtml(snapshot, "fixture-sha256", defaultLayout(), html, error), qPrintable(error));
         QVERIFY(html.contains(language == "de" ? "GRENZWERT ÜBERSCHRITTEN" : "LIMIT EXCEEDED"));
+        // Venue and client, the events in time order and the annex behind the profile section.
+        QVERIFY(html.contains("Town hall") && html.contains("Culture office"));
+        const auto eventsAt = html.indexOf(language == "de" ? "Ereignisse" : ">Events<");
+        QVERIFY(eventsAt > 0);
+        QVERIFY(html.indexOf(language == "de" ? "Vorprüfung dokumentiert" : "Pre-check documented", eventsAt) <
+                html.indexOf(language == "de" ? "Aufzeichnung gestartet" : "Recording started", eventsAt));
+        QVERIFY(html.indexOf(language == "de" ? "Eingangsübersteuerung, 37" : "Input overload, 37", eventsAt) <
+                html.indexOf(language == "de" ? "Aufzeichnung beendet" : "Recording ended", eventsAt));
+        QVERIFY(html.contains(language == "de" ? "von 2,0 dB auf 8,0 dB" : "from 2.0 dB to 8.0 dB"));
+        const auto annexAt = html.indexOf(language == "de" ? ">Anhang<" : ">Annex<");
+        QVERIFY(annexAt > 0);
+        QVERIFY(html.lastIndexOf(language == "de" ? "Pegelverlauf" : "Level history") > annexAt);
         QVERIFY(html.contains(language == "de" ? "Bewerteter Messwert" : "Assessed value"));
         QVERIFY(html.contains(language == "de" ? "Max LAeq,10 min (gleitend)" : "Max LAeq,10 min (sliding)"));
         QVERIFY(html.contains(language == "de" ? "≥ 118,4" : "≥ 118.4"));
@@ -539,7 +555,7 @@ private slots:
         QVERIFY(buffer.open(QIODevice::WriteOnly));
         int pages = 0;
         QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, "fixture-sha256", defaultLayout(), pages, error), qPrintable(error));
-        QVERIFY2(pages >= 3 && pages <= 8, qPrintable(QString::number(pages)));
+        QVERIFY2(pages >= 3 && pages <= 9, qPrintable(QString::number(pages)));
         QVERIFY(pdf.startsWith("%PDF-"));
         const auto output = qEnvironmentVariable("OPENFORKMEASURE_TEST_REPORTS");
         if (!output.isEmpty()) {
@@ -1241,6 +1257,7 @@ private slots:
         // A separate measurement's journal and operator declarations must not leak into this export.
         const auto jobId = workspace.jobs().last().toMap().value("id").toString();
         QVERIFY(workspace.prepareMeasurement(jobId, "Other measurement / private", "Other operator"));
+        QVERIFY(workspace.updateJobDetails(jobId, "Town hall", "Culture office"));
         const auto report = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), language);
         QVERIFY2(!report.isEmpty(), qPrintable(workspace.lastError()));
         QVERIFY(report.value("pages").toInt() > 1);
@@ -1253,6 +1270,8 @@ private slots:
         QCOMPARE(snapshot.value("kind").toString(), "unvalidated-measurement-report");
         QCOMPARE(snapshot.value("language").toString(), language);
         QCOMPARE(snapshot.value("release").toString(), "draft");
+        QCOMPARE(snapshot.value("job").toObject().value("venue").toString(), "Town hall");
+        QCOMPARE(snapshot.value("job").toObject().value("client").toString(), "Culture office");
         QCOMPARE(snapshot.value("measurementDataAvailable").toBool(), false);
         QCOMPARE(snapshot.value("originalArchivesIncluded").toBool(), false);
         QCOMPARE(snapshot.value("measurement").toObject().value("id").toString(), measurementId);
@@ -1357,7 +1376,7 @@ private slots:
             QVERIFY(section.enabled);
             ids.append(section.id);
         }
-        QCOMPARE(ids, QStringList({"metadata", "summary", "points", "profile", "integrity"}));
+        QCOMPARE(ids, QStringList({"metadata", "summary", "points", "events", "profile", "annex", "integrity"}));
         QCOMPARE(ids, report::ReportLayout::sectionIds());
         QCOMPARE(report::ReportLayout::requiredSectionIds(), QStringList({"metadata", "summary", "integrity"}));
         QCOMPARE(report::ReportLayout::pointParts(),
@@ -1369,10 +1388,11 @@ private slots:
             R"("clipping":true,"clock":true,"history":true,"inputGain":true,"quality":true,"results":true},)"
             R"("signature":true},"schema":1,)"
             R"("sections":[{"enabled":true,"id":"metadata"},{"enabled":true,"id":"summary"},)"
-            R"({"enabled":true,"id":"points"},{"enabled":true,"id":"profile"},{"enabled":true,"id":"integrity"}]})";
+            R"({"enabled":true,"id":"points"},{"enabled":true,"id":"events"},{"enabled":true,"id":"profile"},)"
+            R"({"enabled":true,"id":"annex"},{"enabled":true,"id":"integrity"}]})";
         QCOMPARE(layout.canonicalJson(), canonical);
         QCOMPARE(layout.sha256(), QCryptographicHash::hash(canonical, QCryptographicHash::Sha256).toHex());
-        QCOMPARE(layout.sha256(), QByteArray("0af9c004d2c4c0a402a51b9584fb53e990323f3b3bb4d6717d152d768f239c1b"));
+        QCOMPARE(layout.sha256(), QByteArray("e0b58580c57359ff5a81e6d2c314c804e598338c11938ae450bb42a0f975c2e4"));
     }
 
     // A level that equals the limit at one decimal is shown with enough decimals to tell them apart.
@@ -1488,6 +1508,67 @@ private slots:
             else
                 QVERIFY(html.contains("The full-scale level covers every limit of the profile."));
         }
+    }
+
+    // The venue and the client are optional: they are printed when given and never replaced by a placeholder.
+    void venueAndClientArePrintedOnlyWhenGiven()
+    {
+        const QJsonObject point{{"id", "point"}, {"durationSeconds", 60}};
+        auto snapshot = recordedSnapshot("en", point, {});
+        QString html, error;
+        QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
+        QVERIFY(!html.contains("Venue") && !html.contains("Client"));
+        snapshot["job"] = QJsonObject{{"name", "Show"}, {"venue", "Town hall"}, {"client", ""}};
+        QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
+        QVERIFY(html.contains("<b>Venue:</b> Town hall"));
+        QVERIFY(!html.contains("Client"));
+    }
+
+    // The level history and the clock windows move to the annex; a layout without the annex keeps them at the point.
+    void historyAndClockFollowTheAnnexSection()
+    {
+        const QJsonObject point{{"id", "point"}, {"durationSeconds", 60}};
+        auto snapshot = recordedSnapshot("en", point, {});
+        snapshot["reportTimelines"] = QJsonArray{QJsonObject{{"id", "point"}, {"available", true}, {"bucketSeconds", 10},
+            {"rows", QJsonArray{QJsonObject{{"startSeconds", 0}, {"endSeconds", 10}, {"inputClean", true},
+                {"leqADb", 90.0}, {"leqCDb", 95.0}, {"lcpeakInterpolatedEstimateDb", 110.0}}}},
+            {"clipping", QJsonArray{}}}};
+        QString html, error;
+        QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
+        const auto annexAt = html.indexOf(">Annex<");
+        QVERIFY(annexAt > 0);
+        QCOMPARE(html.count("Level history"), 1);
+        QVERIFY(html.indexOf("Level history") > annexAt);
+        QVERIFY(html.indexOf("Measurement profile &amp; responsibilities") < annexAt);
+        const auto json = QByteArray(R"({"schema":1,"id":"inline","name":"Inline","sections":[{"id":"metadata"},)"
+                                     R"({"id":"summary"},{"id":"points"},{"id":"integrity"}]})");
+        report::ReportLayout layout;
+        QVERIFY2(report::ReportLayout::parse(json, layout, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, {}, layout, html, error), qPrintable(error));
+        QVERIFY(!html.contains(">Annex<"));
+        QCOMPARE(html.count("Level history"), 1);
+    }
+
+    // Overloads sit in the event list by their position after the start; with an uncertain clock the time is the
+    // offset only, and a long list is cut after ten entries per point.
+    void eventsListOverloadsAndCutLongLists()
+    {
+        QJsonArray overloads;
+        for (int i = 0; i < 12; ++i)
+            overloads.append(QJsonObject{{"startSeconds", 10.0 * (i + 1)}, {"endSeconds", 10.0 * (i + 1) + 1},
+                                         {"clippedSamples", "5"}});
+        const QJsonObject point{{"id", "point"}, {"durationSeconds", 300}, {"uncertainIntervals", "2"}};
+        auto snapshot = recordedSnapshot("en", point, {}, QJsonObject{{"startedUtc", "2026-11-03T10:00:00.000Z"},
+            {"endedUtc", "2026-11-03T10:05:00.000Z"}, {"measurementTimeZone", "UTC"}});
+        snapshot["reportTimelines"] = QJsonArray{QJsonObject{{"id", "point"}, {"available", true}, {"bucketSeconds", 10},
+            {"rows", QJsonArray{}}, {"clipping", overloads}}};
+        QString html, error;
+        QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
+        QCOMPARE(html.count("Input overload, 5 clipped samples"), 10);
+        QVERIFY(html.contains("2 more input overloads, listed in the level history"));
+        QVERIFY(html.contains("0:10 after start"));
+        QVERIFY(html.indexOf("Recording started") < html.indexOf("0:10 after start"));
+        QVERIFY(html.indexOf("0:10 after start") < html.indexOf("Recording ended"));
     }
 
     // The signature line follows the layout; the end of the report is always marked.

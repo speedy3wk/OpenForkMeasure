@@ -15,7 +15,7 @@ namespace {
 constexpr auto DefaultId = "default";
 constexpr auto BuiltInResource = ":/measurement/report/layouts/default.json";
 // Order of the sections of the default report; the page shows the enabled sections in layout order.
-constexpr const char *const SectionIdList[] = {"metadata", "summary", "points", "profile", "integrity"};
+constexpr const char *const SectionIdList[] = {"metadata", "summary", "points", "events", "profile", "annex", "integrity"};
 constexpr const char *const RequiredSectionIdList[] = {"metadata", "summary", "integrity"};
 constexpr const char *const PointPartList[] = {"chain", "checks", "results", "inputGain", "quality",
                                                "history", "clipping", "clock"};
@@ -145,6 +145,15 @@ bool parseOptions(const QJsonValue &value, QMap<QString, bool> &parts, int &hist
 QString ReportLayout::defaultId()
 {
     return QString::fromLatin1(DefaultId);
+}
+
+bool ReportLayout::sectionEnabled(const QString &id) const
+{
+    for (const auto &section : m_sections) {
+        if (section.id == id)
+            return section.enabled;
+    }
+    return false;
 }
 
 QStringList ReportLayout::sectionIds()

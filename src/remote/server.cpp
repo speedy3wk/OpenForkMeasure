@@ -1856,6 +1856,8 @@ void Server::runWorkspaceOperation(const QString &operation, const QJsonObject &
         commandCreateJob(args, out);
     } else if (operation == "renameJob") {
         out.ok = m_workspace->renameJob(argString(args, "jobId"), argString(args, "name"));
+    } else if (operation == "updateJobDetails") {
+        out.ok = m_workspace->updateJobDetails(argString(args, "jobId"), argString(args, "venue"), argString(args, "client"));
     } else if (operation == "updateJobProfile") {
         out.ok = m_workspace->updateJobProfile(argString(args, "jobId"), argString(args, "profileId"),
             args.value("assessmentRules").toArray().toVariantList(), argString(args, "rationale"));

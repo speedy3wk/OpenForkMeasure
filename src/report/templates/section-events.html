@@ -1,0 +1,13 @@
+{{#if events.rows}}
+<h2>{{tr "Events"}}</h2>
+<table width="100%" class="measurement-table compact" cellspacing="0" cellpadding="3">
+    <thead>
+        <tr><th width="22%">{{tr "Time"}}</th><th width="22%">{{tr "Point"}}</th><th>{{tr "Event"}}</th></tr>
+    </thead>
+    <tbody>
+{{#each events.rows}}
+        <tr><td>{{time}}</td><td>{{point}}</td><td>{{text}}</td></tr>
+{{/each}}
+    </tbody>
+</table>
+{{/if}}

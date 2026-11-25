@@ -24,6 +24,14 @@
         <translation> s ; les intervalles archivés complets sont conservés. Les lacunes et données invalides ne sont pas interpolées. Ce ne sont pas les fenêtres d&apos;évaluation du profil.</translation>
     </message>
     <message>
+        <source>%1 after start</source>
+        <translation>%1 après le début</translation>
+    </message>
+    <message>
+        <source>%1 more input overloads, listed in the level history</source>
+        <translation>%1 autres surcharges d'entrée, voir l'historique des niveaux</translation>
+    </message>
+    <message>
         <source>%1: %2 dB needed, %3 dB available</source>
         <translation>%1 : %2 dB nécessaires, %3 dB disponibles</translation>
     </message>
@@ -45,7 +53,11 @@
     </message>
     <message>
         <source>Age at the start of the recording</source>
-        <translation>Ancienneté au début de l'enregistrement</translation>
+        <translation>Ancienneté au début de l&apos;enregistrement</translation>
+    </message>
+    <message>
+        <source>Annex</source>
+        <translation>Annexe</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -156,6 +168,10 @@
         <translation>Vérifications</translation>
     </message>
     <message>
+        <source>Client</source>
+        <translation>Client</translation>
+    </message>
+    <message>
         <source>Clipped samples</source>
         <translation>Échantillons écrêtés</translation>
     </message>
@@ -264,8 +280,16 @@
         <translation>Équipement</translation>
     </message>
     <message>
+        <source>Event</source>
+        <translation>Événement</translation>
+    </message>
+    <message>
         <source>Event / job</source>
         <translation>Événement / travail</translation>
+    </message>
+    <message>
+        <source>Events</source>
+        <translation>Événements</translation>
     </message>
     <message>
         <source>Explicit acoustic gain adjustment</source>
@@ -298,6 +322,14 @@
     <message>
         <source>Input clock against system clock</source>
         <translation>Horloge d&apos;entrée contre horloge système</translation>
+    </message>
+    <message>
+        <source>Input gain changed from %1 dB to %2 dB</source>
+        <translation>Gain d'entrée modifié de %1 dB à %2 dB</translation>
+    </message>
+    <message>
+        <source>Input overload, %1 clipped samples</source>
+        <translation>Surcharge d'entrée, %1 échantillons écrêtés</translation>
     </message>
     <message>
         <source>Input problem</source>
@@ -386,6 +418,10 @@
     <message>
         <source>Local interval</source>
         <translation>Intervalle local</translation>
+    </message>
+    <message>
+        <source>Location correction applied</source>
+        <translation>Correction de position appliquée</translation>
     </message>
     <message>
         <source>Location correction enabled must be a boolean.</source>
@@ -525,7 +561,7 @@
     </message>
     <message>
         <source>Operator notes</source>
-        <translation>Notes de l'opérateur</translation>
+        <translation>Notes de l&apos;opérateur</translation>
     </message>
     <message>
         <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
@@ -572,6 +608,10 @@
         <translation>Post-vérification</translation>
     </message>
     <message>
+        <source>Post-check documented</source>
+        <translation>Contrôle final documenté</translation>
+    </message>
+    <message>
         <source>Post-check: documented</source>
         <translation>Post-vérification : documentée</translation>
     </message>
@@ -586,6 +626,10 @@
     <message>
         <source>Pre-check</source>
         <translation>Pré-vérification</translation>
+    </message>
+    <message>
+        <source>Pre-check documented</source>
+        <translation>Contrôle initial documenté</translation>
     </message>
     <message>
         <source>Pre-check: documented</source>
@@ -644,8 +688,16 @@
         <translation>Durée de l&apos;enregistrement</translation>
     </message>
     <message>
+        <source>Recording ended</source>
+        <translation>Enregistrement terminé</translation>
+    </message>
+    <message>
         <source>Recording quality</source>
         <translation>Qualité d&apos;enregistrement</translation>
+    </message>
+    <message>
+        <source>Recording started</source>
+        <translation>Enregistrement démarré</translation>
     </message>
     <message>
         <source>Ref. dB</source>
@@ -842,6 +894,10 @@
     <message>
         <source>Unsupported or unavailable measurement profile.</source>
         <translation>Profil de mesure non supporté ou indisponible.</translation>
+    </message>
+    <message>
+        <source>Venue</source>
+        <translation>Lieu</translation>
     </message>
     <message>
         <source>Waiting for valid measured levels.</source>

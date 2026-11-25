@@ -24,6 +24,14 @@
         <translation> s; se conservan los intervalos archivados completos. Los vacíos y datos inválidos no se interpolan. Estas no son las ventanas de evaluación del perfil.</translation>
     </message>
     <message>
+        <source>%1 after start</source>
+        <translation>%1 después del inicio</translation>
+    </message>
+    <message>
+        <source>%1 more input overloads, listed in the level history</source>
+        <translation>%1 sobrecargas de entrada más, véase el historial de niveles</translation>
+    </message>
+    <message>
         <source>%1: %2 dB needed, %3 dB available</source>
         <translation>%1: se necesitan %2 dB, hay %3 dB disponibles</translation>
     </message>
@@ -46,6 +54,10 @@
     <message>
         <source>Age at the start of the recording</source>
         <translation>Antigüedad al inicio de la grabación</translation>
+    </message>
+    <message>
+        <source>Annex</source>
+        <translation>Anexo</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -156,6 +168,10 @@
         <translation>Verificaciones</translation>
     </message>
     <message>
+        <source>Client</source>
+        <translation>Cliente</translation>
+    </message>
+    <message>
         <source>Clipped samples</source>
         <translation>Muestras recortadas</translation>
     </message>
@@ -264,8 +280,16 @@
         <translation>Equipo</translation>
     </message>
     <message>
+        <source>Event</source>
+        <translation>Evento</translation>
+    </message>
+    <message>
         <source>Event / job</source>
         <translation>Evento / trabajo</translation>
+    </message>
+    <message>
+        <source>Events</source>
+        <translation>Eventos</translation>
     </message>
     <message>
         <source>Explicit acoustic gain adjustment</source>
@@ -298,6 +322,14 @@
     <message>
         <source>Input clock against system clock</source>
         <translation>Reloj de entrada contra reloj del sistema</translation>
+    </message>
+    <message>
+        <source>Input gain changed from %1 dB to %2 dB</source>
+        <translation>Ganancia de entrada cambiada de %1 dB a %2 dB</translation>
+    </message>
+    <message>
+        <source>Input overload, %1 clipped samples</source>
+        <translation>Sobrecarga de entrada, %1 muestras saturadas</translation>
     </message>
     <message>
         <source>Input problem</source>
@@ -386,6 +418,10 @@
     <message>
         <source>Local interval</source>
         <translation>Intervalo local</translation>
+    </message>
+    <message>
+        <source>Location correction applied</source>
+        <translation>Corrección de ubicación aplicada</translation>
     </message>
     <message>
         <source>Location correction enabled must be a boolean.</source>
@@ -572,6 +608,10 @@
         <translation>Posverificación</translation>
     </message>
     <message>
+        <source>Post-check documented</source>
+        <translation>Comprobación posterior documentada</translation>
+    </message>
+    <message>
         <source>Post-check: documented</source>
         <translation>Posverificación: documentada</translation>
     </message>
@@ -586,6 +626,10 @@
     <message>
         <source>Pre-check</source>
         <translation>Preverificación</translation>
+    </message>
+    <message>
+        <source>Pre-check documented</source>
+        <translation>Comprobación previa documentada</translation>
     </message>
     <message>
         <source>Pre-check: documented</source>
@@ -644,8 +688,16 @@
         <translation>Duración de la grabación</translation>
     </message>
     <message>
+        <source>Recording ended</source>
+        <translation>Grabación finalizada</translation>
+    </message>
+    <message>
         <source>Recording quality</source>
         <translation>Calidad de la grabación</translation>
+    </message>
+    <message>
+        <source>Recording started</source>
+        <translation>Grabación iniciada</translation>
     </message>
     <message>
         <source>Ref. dB</source>
@@ -842,6 +894,10 @@
     <message>
         <source>Unsupported or unavailable measurement profile.</source>
         <translation>Perfil de medición no compatible o no disponible.</translation>
+    </message>
+    <message>
+        <source>Venue</source>
+        <translation>Lugar</translation>
     </message>
     <message>
         <source>Waiting for valid measured levels.</source>

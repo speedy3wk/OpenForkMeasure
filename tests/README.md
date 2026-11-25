@@ -278,7 +278,9 @@ time and clipped samples of each 30-minute window; the LCpeak time is omitted
 for an uncertain clock. The report tests check the time of each rule, the
 "Time not recorded" text of an older recording, the date of a recording over
 midnight, the extra decimals of a level next to its limit and the layout's
-`historySeconds`, the notes, the calibration age, the measurement range note and the
+`historySeconds`, the optional venue and client, the annex and the event list (time
+order, offsets with an uncertain clock, cut after ten overloads), the notes, the
+calibration age, the measurement range note and the
 `signature` option.
 Native snapshots also cover a reset followed by different energy at identical
 sample positions and clearing the timeline when switching to rolling meters.

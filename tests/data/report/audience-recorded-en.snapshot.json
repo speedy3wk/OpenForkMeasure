@@ -6,7 +6,7 @@
   "language": "en",
   "measurementDataAvailable": true,
   "software": {"name": "OpenForkMeasure", "version": "0.0.0-test"},
-  "job": {"name": "Open air <festival> & \"main stage\""},
+  "job": {"name": "Open air <festival> & \"main stage\"", "venue": "Town <square>", "client": "Culture office"},
   "measurement": {
     "id": "measurement-1",
     "name": "Evening show",
@@ -75,7 +75,8 @@
           {"startLocal": "11:00", "endLocal": "11:30", "recordedSamples": "5760000", "expectedSamples": "86400000",
            "complete": false, "observedLeqADb": 91.2},
           {"startLocal": "11:30", "endLocal": "12:00", "recordedSamples": "86400000", "expectedSamples": "86400000",
-           "complete": true, "leqADb": 90.1}]
+           "complete": true, "leqADb": 90.1, "completeC": true, "leqCDb": 99.4,
+           "lcpeakDb": 119.2, "lcpeakUtc": "2026-11-03T10:00:15.000Z", "clippedSamples": "21"}]
       }]
     }
   },
@@ -84,7 +85,12 @@
     "rows": [
       {"startSeconds": 0, "endSeconds": 10, "startUtc": "2026-11-03T10:00:00.000Z", "inputClean": true, "leqADb": 88.0, "leqCDb": 98.0, "lcpeakInterpolatedEstimateDb": 118.0},
       {"startSeconds": 10, "endSeconds": 20, "startUtc": "2026-11-03T10:00:10.000Z", "inputClean": true, "leqADb": 91.5, "leqCDb": 100.5, "lcpeakInterpolatedEstimateDb": 120.0},
-      {"startSeconds": 20, "endSeconds": 30, "startUtc": "2026-11-03T10:00:20.000Z", "inputClean": true, "leqADb": 90.0, "leqCDb": 99.0, "lcpeakInterpolatedEstimateDb": 117.5}]
+      {"startSeconds": 20, "endSeconds": 30, "startUtc": "2026-11-03T10:00:20.000Z", "inputClean": true, "leqADb": 90.0, "leqCDb": 99.0, "lcpeakInterpolatedEstimateDb": 117.5}],
+    "clipping": [{"startSeconds": 12.5, "endSeconds": 13.0, "clippedSamples": "21"}]
   }],
-  "journal": [{"payload": {"rawPayload": "Not for the report"}}]
+  "journal": [
+    {"payload": {"rawPayload": "Not for the report"}},
+    {"kind": "captured-pre-check-documented", "utc": "2026-11-03T09:55:00.000Z", "payload": {"measurementPointId": "point-1"}},
+    {"kind": "acoustic-gain-adjusted", "utc": "2026-11-03T09:57:00.000Z", "payload": {"measurementPointId": "point-1", "oldGainDb": 0.0, "newGainDb": 2.0}},
+    {"kind": "operator-annotation-recorded", "utc": "2026-11-03T10:00:40.000Z", "payload": {"measurementPointId": "point-1", "author": "Operator", "category": "Stage", "text": "Guitar swap <3>"}}]
 }

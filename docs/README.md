@@ -689,7 +689,10 @@ A report layout chooses which sections the report contains, in which order, and
 which parts of each point it shows (measurement chain, calibrator checks, results,
 input volume, recording quality, level history, overloads, clock-aligned
 windows). The metadata, overview and export sections and the point results are
-always part of a report. The built-in layout **Default** is the standard report.
+always part of a report. The default order is metadata, summary, points, events,
+profile, annex and integrity. The **annex** holds the level history and the
+clock-aligned windows of every point; a layout without it keeps them at the
+point. The built-in layout **Default** is the standard report.
 Further layouts are saved in the Workspace database next to the saved profiles,
 independent of Measurements and Jobs, and are changed or deleted on the
 measurement computer only. The export sheet shows a **Layout** choice for a
@@ -710,8 +713,17 @@ The level history charts show the profile's limits as dashed lines. Operator
 annotations of a point are listed with their time and author, the chain section
 shows the age of the calibration and a measurement range note when the
 profile's range was not covered, and the end of the report carries a signature
-line and an end marker (layout option `signature`, default on). The export
-sheet preselects the system language for the report.
+line and an end marker (layout option `signature`, default on). The **events**
+section lists, in time order, the start and end of the recording, input
+overloads (at most ten per point; their time is the offset after the start when
+the clock of the point was uncertain), documented pre- and post-checks, input
+gain changes and applied location corrections. The export sheet preselects the
+language last chosen for a report, else the system language.
+A job can carry an optional **venue** and **client** (Job Details in the job menu,
+draft jobs only; the remote command is `updateJobDetails`). They are printed in
+the report when given. The date of the event is the start of the recording. A
+reason for a missing check is written as an operator note and printed with the
+notes of the point.
 These overview bins are not normative profile windows. The current schema stores
 peaks by the sample at which they are determined: interpolation uses one
 subsequent sample, so the estimated peak can be up to 1.5 samples before its

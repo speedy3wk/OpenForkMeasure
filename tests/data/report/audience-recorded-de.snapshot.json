@@ -6,7 +6,7 @@
   "language": "de",
   "measurementDataAvailable": true,
   "software": {"name": "OpenForkMeasure", "version": "0.0.0-test"},
-  "job": {"name": "Stadtfest"},
+  "job": {"name": "Stadtfest", "venue": "Marktplatz", "client": "Kulturamt"},
   "measurement": {
     "id": "measurement-2",
     "name": "Hauptbühne",
@@ -73,5 +73,9 @@
       }]
     }
   },
-  "reportTimelines": [{"id": "point-1", "available": false}]
+  "reportTimelines": [{"id": "point-1", "available": false}],
+  "journal": [
+    {"kind": "captured-pre-check-documented", "utc": "2026-11-04T07:55:00.000Z", "payload": {"measurementPointId": "point-1"}},
+    {"kind": "acoustic-gain-adjusted", "utc": "2026-11-04T08:03:00.000Z", "payload": {"measurementPointId": "point-1", "oldGainDb": 4.0, "newGainDb": 8.0}},
+    {"kind": "operator-annotation-recorded", "utc": "2026-11-04T08:04:00.000Z", "payload": {"measurementPointId": "point-1", "author": "Technik", "category": "Bühne", "text": "Gitarrenwechsel"}}]
 }

@@ -517,6 +517,10 @@ QString WorkspaceProxy::call(const QString &operation, const QVariantMap &argume
         renameJob(str("jobId"), str("name"));
         return m_lastRequestId;
     }
+    if (operation == QLatin1String("updateJobDetails")) {
+        updateJobDetails(str("jobId"), str("venue"), str("client"));
+        return m_lastRequestId;
+    }
     if (operation == QLatin1String("updateJobProfile")) {
         updateJobProfile(str("jobId"), str("profileId"), list("assessmentRules"), str("rationale"));
         return m_lastRequestId;

@@ -435,7 +435,10 @@ Model metadataModel(const ReportContext &ctx)
         for (const auto &event : ctx.snapshot.value("journal").toArray())
             if (event.toObject().value("kind") == "measurement-preparation-cancelled")
                 cancellations.append(event.toObject().value("payload").toObject().value("reason").toString());
-    return {{"job", ctx.snapshot.value("job").toObject().value("name").toString()},
+    const auto job = ctx.snapshot.value("job").toObject();
+    return {{"job", job.value("name").toString()},
+            {"venue", job.value("venue").toString()},
+            {"client", job.value("client").toString()},
             {"name", ctx.measurement.value("name").toString()},
             {"operator", ctx.measurement.value("operatorName").toString()},
             {"profile", ctx.profileText("name")},
@@ -1031,6 +1034,79 @@ Models notesModel(const ReportContext &ctx, const PointReport &report)
     return rows;
 }
 
+// The events of the recording in the order they happened: start and end, input overloads, checks, gain and
+// location changes. Overloads are placed by their sample position after the start of the recording.
+Model eventsModel(const ReportContext &ctx)
+{
+    struct Entry {
+        QDateTime when;
+        QString shown, point, text;
+    };
+    QList<Entry> entries;
+    if (!ctx.recorded)
+        return Model{{"rows", Models{}}};
+    constexpr int MaximumOverloadsPerPoint = 10;
+    const auto points = ctx.measurement.value("points").toArray();
+    const auto zone = ctx.evidence.value("measurementTimeZone");
+    const auto parse = [](const QJsonValue &value) { return QDateTime::fromString(value.toString(), Qt::ISODateWithMs); };
+    const auto shownTime = [&](const QDateTime &when) {
+        return ctx.localTime(when.toUTC().toString(Qt::ISODateWithMs), zone);
+    };
+    const auto add = [&](const QDateTime &when, const QString &point, const QString &text, const QString &shown = {}) {
+        if (when.isValid())
+            entries.append({when, shown.isEmpty() ? shownTime(when) : shown, point, text});
+    };
+    const auto started = parse(ctx.evidence.value("startedUtc"));
+    add(started, {}, ctx.translate("report", "Recording started"));
+    add(parse(ctx.evidence.value("endedUtc")), {}, ctx.translate("report", "Recording ended"));
+
+    QHash<QString, QString> names;
+    for (const auto &value : points) {
+        const auto report = pointReport(ctx, value.toObject());
+        names.insert(report.point.value("id").toString(), report.name);
+        const auto uncertain = report.data.value("uncertainIntervals");
+        const bool clockKnown = (uncertain.isString() ? uncertain.toString().toDouble() : uncertain.toDouble()) == 0;
+        const auto overloads = report.timeline.value("clipping").toArray();
+        int listed = 0;
+        for (const auto &overloadValue : overloads) {
+            const auto overload = overloadValue.toObject();
+            const auto when = started.isValid() ?
+                started.addMSecs(qRound64(overload.value("startSeconds").toDouble() * 1000.0)) : QDateTime();
+            if (listed == MaximumOverloadsPerPoint) {
+                add(when, report.name, ctx.translate("report", "%1 more input overloads, listed in the level history")
+                                           .arg(overloads.size() - listed),
+                    clockKnown ? QString() : ctx.translate("report", "%1 after start").arg(clockText(overload.value("startSeconds").toDouble())));
+                break;
+            }
+            ++listed;
+            add(when, report.name,
+                ctx.translate("report", "Input overload, %1 clipped samples").arg(overload.value("clippedSamples").toString()),
+                clockKnown ? QString() : ctx.translate("report", "%1 after start").arg(clockText(overload.value("startSeconds").toDouble())));
+        }
+    }
+    for (const auto &value : ctx.snapshot.value("journal").toArray()) {
+        const auto event = value.toObject();
+        const auto kind = event.value("kind").toString();
+        const auto payload = event.value("payload").toObject();
+        const auto point = names.value(payload.value("measurementPointId").toString());
+        const auto when = parse(event.value("utc"));
+        if (kind == "captured-pre-check-documented")
+            add(when, point, ctx.translate("report", "Pre-check documented"));
+        else if (kind == "captured-post-check-documented")
+            add(when, point, ctx.translate("report", "Post-check documented"));
+        else if (kind == "acoustic-gain-adjusted")
+            add(when, point, ctx.translate("report", "Input gain changed from %1 dB to %2 dB")
+                                 .arg(ctx.number(payload.value("oldGainDb")), ctx.number(payload.value("newGainDb"))));
+        else if (kind == "location-correction-applied")
+            add(when, point, ctx.translate("report", "Location correction applied"));
+    }
+    std::stable_sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) { return a.when < b.when; });
+    Models rows;
+    for (const auto &entry : std::as_const(entries))
+        rows.append(Model{{"time", entry.shown}, {"point", entry.point}, {"text", entry.text}});
+    return Model{{"rows", rows}};
+}
+
 Model pointModel(const ReportContext &ctx, const QJsonObject &pointObject, Model &overview, QString &error)
 {
     auto report = pointReport(ctx, pointObject);
@@ -1106,8 +1182,11 @@ Model reportModel(const ReportContext &ctx, const QByteArray &snapshotDigest, co
             {"status", statusModel(ctx.recorded ? ctx.assessment.value("status").toString() : QString())},
             {"metadata", metadataModel(ctx)}, {"overview", overview}, {"points", points},
             {"summary", Model{{"rows", ctx.recorded ? summaryRows(ctx, ctx.measurement.value("points").toArray()) : Models{}}}},
+            {"events", eventsModel(ctx)},
             {"profile", profileModel(ctx)}, {"integrity", integrityModel(ctx, snapshotDigest)},
-            {"parts", partsModel(layout)}, {"signature", layout.signature()}};
+            {"parts", partsModel(layout)}, {"signature", layout.signature()},
+            {"annexed", layout.sectionEnabled("annex")},
+            {"annex", Model{{"any", ctx.recorded && (layout.pointPartEnabled("history") || layout.pointPartEnabled("clock"))}}}};
 }
 
 // The enabled sections in layout order.

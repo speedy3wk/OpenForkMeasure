@@ -175,6 +175,7 @@ public:
     Q_INVOKABLE bool createJob(const QString &name, const QString &profileId,
                                const QVariantList &assessmentRules = {}, const QString &rationale = {});
     Q_INVOKABLE bool renameJob(const QString &jobId, const QString &name);
+    Q_INVOKABLE bool updateJobDetails(const QString &jobId, const QString &venue, const QString &client);
     Q_INVOKABLE bool updateJobProfile(const QString &jobId, const QString &profileId,
                                       const QVariantList &assessmentRules = {}, const QString &rationale = {});
     Q_INVOKABLE bool saveProfile(const QString &name, const QVariantList &assessmentRules,

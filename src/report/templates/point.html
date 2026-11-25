@@ -15,10 +15,12 @@
 {{#if notes}}
 {{> point-notes}}
 {{/if}}
+{{#unless annexed}}
 {{#if parts.history}}
 {{> point-history}}
 {{/if}}
 {{#if parts.clock}}
 {{> point-clock}}
 {{/if}}
+{{/unless}}
 {{/if}}

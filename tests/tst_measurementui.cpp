@@ -2346,6 +2346,15 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject *>("saveMeasurementJobName"), "clicked"));
         QTRY_COMPARE(workspace.jobs().first().toMap().value("name").toString(), QString("Festival"));
         QTRY_VERIFY(!renameEditor->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject *>("measurementJobDetails"), "triggered"));
+        auto *detailsEditor = root->findChild<QObject *>("measurementJobDetailsEditor");
+        QTRY_VERIFY(detailsEditor->property("visible").toBool());
+        QVERIFY(root->findChild<QObject *>("measurementJobVenue")->setProperty("text", "Town hall"));
+        QVERIFY(root->findChild<QObject *>("measurementJobClient")->setProperty("text", "Culture office"));
+        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject *>("saveMeasurementJobDetails"), "clicked"));
+        QTRY_COMPARE(workspace.jobs().first().toMap().value("venue").toString(), QString("Town hall"));
+        QCOMPARE(workspace.jobs().first().toMap().value("client").toString(), QString("Culture office"));
+        QTRY_VERIFY(!detailsEditor->property("visible").toBool());
         auto *dialog = root->findChild<QObject *>("newMeasurementJobDialog");
         QVERIFY(dialog);
         QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject *>("newMeasurementJob"), "clicked"));

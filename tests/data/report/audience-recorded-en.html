@@ -23,6 +23,8 @@
     <h1>Measurement report</h1>
     <p class="outcome">LIMIT EXCEEDED</p>
 <p><b>Event / job:</b> Open air &lt;festival&gt; &amp; &quot;main stage&quot;</p>
+<p><b>Venue:</b> Town &lt;square&gt;</p>
+<p><b>Client:</b> Culture office</p>
 <p><b>Measurement:</b> Evening show</p>
 <p><b>Operator:</b> Operator {{title}}</p>
 <p><b>Measurement profile:</b> Audience fixture / revision 3</p>
@@ -140,32 +142,15 @@
 <p><b>Sample rate / full-scale level:</b> 48,000 Hz | Full-scale level 94.0 dB peak, 91.0 dB for Leq</p>
 <p>The full-scale level covers every limit of the profile.</p>
 
-<h2>Level history / FOH &lt;literal&gt;</h2>
-<p class="muted">Energy-weighted overview bins of at least 10 s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile's assessment windows.</p>
-<p><b>Displayed location:</b> Audience references, with declared A/C corrections</p>
-<table width="100%" class="measurement-table compact" cellspacing="0" cellpadding="2">
-    <thead>
-        <tr><th>Time</th><th>LAeq dB(A)</th><th>LCeq dB(C)</th><th>LC peak est. dB(C)</th></tr>
-    </thead>
-    <tbody>
-        <tr><td>11:00:00</td><td>91.5</td><td>96.0</td><td>116.0</td></tr>
-        <tr><td>11:00:10</td><td>95.0</td><td>98.5</td><td>118.0</td></tr>
-        <tr><td>11:00:20</td><td>93.5</td><td>97.0</td><td>115.5</td></tr>
-    </tbody>
-</table>
-
-<h3>Clock-aligned 30-minute windows</h3>
-<p><b>Time zone:</b> Europe/Berlin</p>
+<h3>Operator notes</h3>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <thead>
-        <tr><th>Local interval</th><th>LAeq dB(A)</th><th>Overload</th><th>Coverage</th></tr>
+        <tr><th>Time</th><th>Author</th><th>Category</th><th>Note</th></tr>
     </thead>
     <tbody>
-        <tr><td>11:00<br>11:30</td><td>91.2 (observed time only)</td><td>0.00 s</td><td>6.7 %<br>Partial or uncertain interval</td></tr>
-        <tr><td>11:30<br>12:00</td><td>90.1</td><td>0.00 s</td><td>100 %</td></tr>
+        <tr><td>11:00:40</td><td>Operator</td><td>Stage</td><td>Guitar swap &lt;3&gt;</td></tr>
     </tbody>
 </table>
-
 
 <h2 class="page-start">Stage left</h2>
 <h3>Measurement chain &amp; locations</h3>
@@ -209,11 +194,21 @@
 </table>
 <p><b>Sample rate / full-scale level:</b> unavailable | unavailable</p>
 
-<h2>Level history / Stage left</h2>
-<p class="notice">Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</p>
 
 
-
+<h2>Events</h2>
+<table width="100%" class="measurement-table compact" cellspacing="0" cellpadding="3">
+    <thead>
+        <tr><th width="22%">Time</th><th width="22%">Point</th><th>Event</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>10:55:00</td><td>FOH &lt;literal&gt;</td><td>Pre-check documented</td></tr>
+        <tr><td>10:57:00</td><td>FOH &lt;literal&gt;</td><td>Input gain changed from 0.0 dB to 2.0 dB</td></tr>
+        <tr><td>11:00:00</td><td></td><td>Recording started</td></tr>
+        <tr><td>11:00:12</td><td>FOH &lt;literal&gt;</td><td>Input overload, 21 clipped samples</td></tr>
+        <tr><td>11:02:00</td><td></td><td>Recording ended</td></tr>
+    </tbody>
+</table>
 
 <h2 class="page-start">Measurement profile &amp; responsibilities</h2>
 <p><b>Scope:</b> Audience scope &lt;literal&gt;</p>
@@ -222,10 +217,52 @@
 <p>First instruction</p>
 <p>Second &amp; last instruction</p>
 
+<h2 class="page-start">Annex</h2>
+<h2>Level history / FOH &lt;literal&gt;</h2>
+<p class="muted">Energy-weighted overview bins of at least 10 s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile's assessment windows.</p>
+<p><b>Displayed location:</b> Audience references, with declared A/C corrections</p>
+<table width="100%" class="measurement-table compact" cellspacing="0" cellpadding="2">
+    <thead>
+        <tr><th>Time</th><th>LAeq dB(A)</th><th>LCeq dB(C)</th><th>LC peak est. dB(C)</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>11:00:00</td><td>91.5</td><td>96.0</td><td>116.0</td></tr>
+        <tr><td>11:00:10</td><td>95.0</td><td>98.5</td><td>118.0</td></tr>
+        <tr><td>11:00:20</td><td>93.5</td><td>97.0</td><td>115.5</td></tr>
+    </tbody>
+</table>
+<h3>Overloads</h3>
+<p class="notice">The input clipped at these times. Levels that include them are lower bounds.</p>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+    <thead>
+        <tr><th>Time since start</th><th>Clipped samples</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>0:12 - 0:13</td><td>21</td></tr>
+    </tbody>
+</table>
+
+<h3>Clock-aligned 30-minute windows / FOH &lt;literal&gt;</h3>
+<p><b>Time zone:</b> Europe/Berlin</p>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <thead>
+        <tr><th>Local interval</th><th>LAeq dB(A)</th><th>LCpeak dB(C)</th><th>Overload</th><th>Coverage</th></tr>
+    </thead>
+    <tbody>
+        <tr><td>11:00<br>11:30</td><td>91.2 (observed time only)</td><td>unavailable</td><td>0.00 s</td><td>6.7 %<br>Partial or uncertain interval</td></tr>
+        <tr><td>11:30<br>12:00</td><td>90.1</td><td>119.2, 11:00:15</td><td>0.00 s</td><td>100 %</td></tr>
+    </tbody>
+</table>
+
+<h2>Level history / Stage left</h2>
+<p class="notice">Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</p>
+
+
+
 <h2>Export &amp; traceability</h2>
 <p><b>Report ID:</b> 00000000-0000-4000-8000-000000000001</p>
 <p><b>Exported:</b> 2026-11-03 12:00:00 UTC</p>
-<p><b>Snapshot SHA-256:</b> 52f87ab0f7b90a567a38cd76022ff1b49d79176838b3af6d843852087cc76f83</p>
+<p><b>Snapshot SHA-256:</b> c716f236d6e458245fb5975d9be4abe3c43655964ce370c35e3c9df18f8370db</p>
 <p><b>Software / version:</b> OpenForkMeasure / 0.0.0-test</p>
 <p>The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.</p>
 <p>&nbsp;</p>

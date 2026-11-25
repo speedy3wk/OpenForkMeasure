@@ -39,6 +39,7 @@ public:
     QString id() const { return m_id; }
     QString name() const { return m_name; }
     const QVector<Section> &sections() const { return m_sections; }
+    bool sectionEnabled(const QString &id) const;
     bool pointPartEnabled(const QString &part) const { return m_pointParts.value(part, false); }
     // Preferred length of a level-history bin in seconds; 0 lets the archive choose. The history of a long
     // recording is never longer than about 720 bins.

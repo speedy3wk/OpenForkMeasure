@@ -1021,6 +1021,11 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
     QCOMPARE(response.value("state").toString(), "completed");
     QCOMPARE(workspace.jobs().first().toMap().value("name").toString(), QString("Remote rename"));
+    sendPlanningCommand("updateJobDetails", {{"jobId", jobId}, {"venue", "Remote hall"}, {"client", "Remote client"}});
+    QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
+    QCOMPARE(response.value("state").toString(), "completed");
+    QCOMPARE(workspace.jobs().first().toMap().value("venue").toString(), QString("Remote hall"));
+    QCOMPARE(workspace.jobs().first().toMap().value("client").toString(), QString("Remote client"));
     QCOMPARE(workspace.measurements().first().toMap().value("profile").toMap(), frozenProfile);
     sendPlanningCommand("saveProfile", {{"name", "Remote template"}, {"assessmentRules", QJsonArray{}},
                                        {"rationale", ""}, {"profileId", 42}});

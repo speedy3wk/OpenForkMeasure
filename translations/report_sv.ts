@@ -24,6 +24,14 @@
         <translation> s; hela arkiverade intervall behålls. Luckor och ogiltig data interpoleras inte. Dessa är inte profilens bedömningsfönster.</translation>
     </message>
     <message>
+        <source>%1 after start</source>
+        <translation>%1 efter start</translation>
+    </message>
+    <message>
+        <source>%1 more input overloads, listed in the level history</source>
+        <translation>%1 fler ingångsöverstyrningar, se nivåhistoriken</translation>
+    </message>
+    <message>
         <source>%1: %2 dB needed, %3 dB available</source>
         <translation>%1: %2 dB behövs, %3 dB tillgängligt</translation>
     </message>
@@ -46,6 +54,10 @@
     <message>
         <source>Age at the start of the recording</source>
         <translation>Ålder vid inspelningens början</translation>
+    </message>
+    <message>
+        <source>Annex</source>
+        <translation>Bilaga</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -156,6 +168,10 @@
         <translation>Kontroller</translation>
     </message>
     <message>
+        <source>Client</source>
+        <translation>Uppdragsgivare</translation>
+    </message>
+    <message>
         <source>Clipped samples</source>
         <translation>Klippta sampel</translation>
     </message>
@@ -264,8 +280,16 @@
         <translation>Utrustning</translation>
     </message>
     <message>
+        <source>Event</source>
+        <translation>Händelse</translation>
+    </message>
+    <message>
         <source>Event / job</source>
         <translation>Händelse / jobb</translation>
+    </message>
+    <message>
+        <source>Events</source>
+        <translation>Händelser</translation>
     </message>
     <message>
         <source>Explicit acoustic gain adjustment</source>
@@ -298,6 +322,14 @@
     <message>
         <source>Input clock against system clock</source>
         <translation>Ingångsklocka mot systemklocka</translation>
+    </message>
+    <message>
+        <source>Input gain changed from %1 dB to %2 dB</source>
+        <translation>Ingångsförstärkningen ändrades från %1 dB till %2 dB</translation>
+    </message>
+    <message>
+        <source>Input overload, %1 clipped samples</source>
+        <translation>Ingångsöverstyrning, %1 klippta samplingar</translation>
     </message>
     <message>
         <source>Input problem</source>
@@ -386,6 +418,10 @@
     <message>
         <source>Local interval</source>
         <translation>Lokalt intervall</translation>
+    </message>
+    <message>
+        <source>Location correction applied</source>
+        <translation>Platskorrektion tillämpad</translation>
     </message>
     <message>
         <source>Location correction enabled must be a boolean.</source>
@@ -572,6 +608,10 @@
         <translation>Efterkontroll</translation>
     </message>
     <message>
+        <source>Post-check documented</source>
+        <translation>Efterkontroll dokumenterad</translation>
+    </message>
+    <message>
         <source>Post-check: documented</source>
         <translation>Efterkontroll: dokumenterad</translation>
     </message>
@@ -586,6 +626,10 @@
     <message>
         <source>Pre-check</source>
         <translation>Förekontroll</translation>
+    </message>
+    <message>
+        <source>Pre-check documented</source>
+        <translation>Förkontroll dokumenterad</translation>
     </message>
     <message>
         <source>Pre-check: documented</source>
@@ -644,8 +688,16 @@
         <translation>Inspelningstid</translation>
     </message>
     <message>
+        <source>Recording ended</source>
+        <translation>Inspelningen avslutad</translation>
+    </message>
+    <message>
         <source>Recording quality</source>
         <translation>Inspelningskvalitet</translation>
+    </message>
+    <message>
+        <source>Recording started</source>
+        <translation>Inspelningen startad</translation>
     </message>
     <message>
         <source>Ref. dB</source>
@@ -842,6 +894,10 @@
     <message>
         <source>Unsupported or unavailable measurement profile.</source>
         <translation>Mätprofil som inte stöds eller är otillgänglig.</translation>
+    </message>
+    <message>
+        <source>Venue</source>
+        <translation>Plats</translation>
     </message>
     <message>
         <source>Waiting for valid measured levels.</source>
