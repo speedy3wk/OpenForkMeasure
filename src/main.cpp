@@ -16,6 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include <QApplication>
+#include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QFontDatabase>
 #include <QMessageBox>
@@ -172,6 +173,12 @@ int runWindowed(app::Application &services, const QElapsedTimer &startupTimer)
 
 int main(int argc, char *argv[])
 {
+    // With a Qt that fetches its OpenSSL digests, every hash made while no hasher is alive rebuilds
+    // the digest method and the process slows down with each call: hashing the 15000 chunks of a
+    // four-hour archive then takes minutes instead of seconds. One hasher kept for the whole
+    // process lets all later hashes reuse the fetched method.
+    const QCryptographicHash digestAnchor(QCryptographicHash::Sha256);
+
     // Arguments are read from argv before any application object exists.
     QStringList arguments;
     arguments.reserve(argc);

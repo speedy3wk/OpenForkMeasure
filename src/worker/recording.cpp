@@ -496,8 +496,9 @@ bool Recording::stop()
                         point->consumer->status().committedNextFrame > 0;
         }
     }
-    const bool saved = persist(complete ? "stopped" : "incomplete", error);
+    // Releasing first keeps the final status: persisting then reuses it instead of reading the whole archive again.
     releaseArchives();
+    const bool saved = persist(complete ? "stopped" : "incomplete", error);
     if (!saved)
         return false;
     return error.isEmpty() || fail(error);
