@@ -868,7 +868,7 @@ private slots:
             const auto builtIn = workspace.reportLayout("default");
             QCOMPARE(workspace.reportLayout({}), builtIn);
             QVERIFY(builtIn.value("builtIn").toBool());
-            QCOMPARE(builtIn.value("layout").toMap().value("sections").toList().size(), 5);
+            QCOMPARE(builtIn.value("layout").toMap().value("sections").toList().size(), 7);
 
             customId = workspace.saveReportLayout(reportLayoutDefinition("  Short  "));
             QVERIFY2(!QUuid(customId).isNull(), qPrintable(workspace.lastError()));
@@ -2100,7 +2100,7 @@ private slots:
         withDatabase(path, [](QSqlDatabase &database) {
             QSqlQuery query(database);
             QVERIFY(query.exec("CREATE TABLE jobs (id TEXT, name TEXT, profile TEXT, created_utc TEXT, state TEXT)"));
-            QVERIFY(query.exec("PRAGMA user_version=5"));
+            QVERIFY(query.exec("PRAGMA user_version=6"));
         });
         workspace::Workspace workspace(path);
         QVERIFY(!workspace.initialize());
@@ -2304,7 +2304,7 @@ private slots:
             QSqlQuery query(database);
             QVERIFY(query.exec("PRAGMA user_version"));
             QVERIFY(query.next());
-            QCOMPARE(query.value(0).toInt(), 5);
+            QCOMPARE(query.value(0).toInt(), 6);
             QVERIFY(query.exec("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('stale','stale_guard')"));
             QVERIFY(query.next());
             QCOMPARE(query.value(0).toInt(), 0);
