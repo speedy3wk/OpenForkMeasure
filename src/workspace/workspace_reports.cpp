@@ -289,10 +289,9 @@ QString Workspace::clippingEventsAsync(const QString &measurementId, const QStri
     QString state, directory;
     if (!resolveClippingDirectory(measurementId, measurementPointId, state, directory))
         return {};
-    if (m_clippingScansRunning >= 1) {
-        fail(tr("Clipping events are already being read. Wait for the current scan."));
+    // A running scan is not an error: the caller polls again, and a workspace error would flash in unrelated dialogs.
+    if (m_clippingScansRunning >= 1)
         return {};
-    }
     const bool live = state == "recording-requested";
     const auto requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     if (live && !QFileInfo::exists(directory)) {
