@@ -209,6 +209,12 @@ bool advanceWeighted(const math::WeightedInterval &interval, const math::EnergyI
         // An uncertain clock gives no time, as in the level history.
         state.interpolatedPeakUtcMs = (raw.quality & math::EnergyInterval::ClockUncertain) ? 0 : raw.utcStartMs;
     }
+    // The running maximum rose in this interval; an uncertain clock gives no time.
+    const qint64 intervalUtcMs = (raw.quality & math::EnergyInterval::ClockUncertain) ? 0 : raw.utcStartMs;
+    if (interval.fastMaximumSquaredFullScale > state.fastMaximumSquaredFullScale)
+        state.fastMaximumUtcMs = intervalUtcMs;
+    if (interval.slowMaximumSquaredFullScale > state.slowMaximumSquaredFullScale)
+        state.slowMaximumUtcMs = intervalUtcMs;
     state.fastSquaredFullScale = interval.fastSquaredFullScale;
     state.slowSquaredFullScale = interval.slowSquaredFullScale;
     state.fastMaximumSquaredFullScale = interval.fastMaximumSquaredFullScale;
@@ -817,6 +823,9 @@ struct TimeSeriesArchive::ProfileState
     std::array<double, 2> maximumCompleteClock{{std::numeric_limits<double>::quiet_NaN(),
                                                std::numeric_limits<double>::quiet_NaN()}};
     std::array<CompleteClock, 2> latestCompleteClock;
+    // The windows that hold the maximum (any valid window) and the maximum of the complete windows.
+    std::array<CompleteClock, 2> maximumClockWindow;
+    std::array<CompleteClock, 2> maximumCompleteClockWindow;
     std::array<double, 2> maximumLowerBoundClock{{std::numeric_limits<double>::quiet_NaN(),
                                                  std::numeric_limits<double>::quiet_NaN()}};
     std::array<bool, 2> maximumClockComplete{{false, false}};
@@ -913,7 +922,7 @@ struct TimeSeriesArchive::ProfileState
 
     void consume(const QVector<math::EnergyInterval> &intervals, const TimeSeriesFormat &format,
                  const QTimeZone &timeZone,
-                 const std::function<void(const Clock &)> &closedClockA = {},
+                 const std::function<void(const Clock &, const Clock &)> &closedClocks = {},
                  QVector<CompletedClockWindow> *completedClockWindows = nullptr)
     {
         for (const auto &interval : intervals) {
@@ -951,7 +960,7 @@ struct TimeSeriesArchive::ProfileState
                     rolling.emplace(format.sampleRate, requests);
                 }
                 rolling->add(interval.firstSample, interval.sampleCount, interval.a.sumSquaredFullScale,
-                             interval.c.sumSquaredFullScale, bad(false), bad(true));
+                             interval.c.sumSquaredFullScale, bad(false), bad(true), interval.utcStartMs);
             }
 
             const qint64 start = timeZone.isValid() && interval.utcStartMs > 0 ?
@@ -959,17 +968,21 @@ struct TimeSeriesArchive::ProfileState
             for (size_t curve = 0; curve < clocks.size(); ++curve) {
                 auto &clock = clocks[curve];
                 if (clock.startsNew(start)) {
-                    if (!curve && clock.samples() && closedClockA)
-                        closedClockA(clock);
+                    // Both curves close together; the C clock still holds the window of the A clock.
+                    if (!curve && clock.samples() && closedClocks)
+                        closedClocks(clock, clocks[1]);
                     const auto previous = validClockDb(clock, format);
                     if (!std::isnan(previous) &&
                         (std::isnan(maximumClock[curve]) || previous > maximumClock[curve])) {
                         maximumClock[curve] = previous;
                         maximumClockComplete[curve] = clockComplete(clock, format);
+                        maximumClockWindow[curve] = {clock.start(), clock.firstFrame(), clock.endFrame(), previous};
                     }
                     if (clock.samples())
                         maximize(maximumLowerBoundClock[curve], lowerBoundDb(clock, format));
                     if (clockComplete(clock, format) && !std::isnan(previous)) {
+                        if (std::isnan(maximumCompleteClock[curve]) || previous > maximumCompleteClock[curve])
+                            maximumCompleteClockWindow[curve] = {clock.start(), clock.firstFrame(), clock.endFrame(), previous};
                         maximize(maximumCompleteClock[curve], previous);
                         latestCompleteClock[curve] = {clock.start(), clock.firstFrame(), clock.endFrame(), previous};
                     }
@@ -1861,6 +1874,12 @@ QJsonObject TimeSeriesArchive::levelMetrics(bool requireClosure) const
                 QJsonValue(QDateTime::fromMSecsSinceEpoch(weighted.interpolatedPeakUtcMs, QTimeZone::UTC)
                                .toString(Qt::ISODateWithMs)) : QJsonValue(QJsonValue::Null);
         }
+        const auto maximumUtc = [&](qint64 ms) -> QJsonValue {
+            return valid && ms > 0 ? QJsonValue(QDateTime::fromMSecsSinceEpoch(ms, QTimeZone::UTC)
+                                                    .toString(Qt::ISODateWithMs)) : QJsonValue(QJsonValue::Null);
+        };
+        result["fastMaximum" + entry.first + "Utc"] = maximumUtc(weighted.fastMaximumUtcMs);
+        result["slowMaximum" + entry.first + "Utc"] = maximumUtc(weighted.slowMaximumUtcMs);
         result["fast" + entry.first + "Db"] = level(weighted.fastSquaredFullScale, valid);
         result["slow" + entry.first + "Db"] = level(weighted.slowSquaredFullScale, valid);
         result["fastMaximum" + entry.first + "Db"] = level(weighted.fastMaximumSquaredFullScale, valid);
@@ -1906,11 +1925,16 @@ bool TimeSeriesArchive::profileLevels(const QTimeZone &timeZone, QJsonObject &re
         auto maximumClockComplete = profile.maximumClockComplete[curve];
         auto maximumComplete = profile.maximumCompleteClock[curve];
         auto latestComplete = profile.latestCompleteClock[curve];
+        auto maximumWindow = profile.maximumClockWindow[curve];
+        auto maximumCompleteWindow = profile.maximumCompleteClockWindow[curve];
         if (!std::isnan(validLevel) && (std::isnan(maximumClock) || validLevel > maximumClock)) {
             maximumClock = validLevel;
             maximumClockComplete = complete;
+            maximumWindow = {clock.start(), clock.firstFrame(), clock.endFrame(), validLevel};
         }
         if (complete && !std::isnan(validLevel)) {
+            if (std::isnan(maximumComplete) || validLevel > maximumComplete)
+                maximumCompleteWindow = {clock.start(), clock.firstFrame(), clock.endFrame(), validLevel};
             ProfileState::maximize(maximumComplete, validLevel);
             latestComplete = {clock.start(), clock.firstFrame(), clock.endFrame(), validLevel};
         }
@@ -1924,6 +1948,10 @@ bool TimeSeriesArchive::profileLevels(const QTimeZone &timeZone, QJsonObject &re
             {"currentDb", levelValue(clockLevel)}, {"maximumDb", levelValue(maximumClock)},
             {"maximumObservedDb", levelValue(maximumClock)},
             {"maximumCompleteDb", levelValue(maximumComplete)},
+            {"maximumStartUtc", utc(maximumWindow.start)},
+            {"maximumEndUtc", utc(maximumWindow.start ? maximumWindow.start + 1800000 : 0)},
+            {"maximumCompleteStartUtc", utc(maximumCompleteWindow.start)},
+            {"maximumCompleteEndUtc", utc(maximumCompleteWindow.start ? maximumCompleteWindow.start + 1800000 : 0)},
             {"latestCompleteDb", levelValue(latestComplete.db)},
             {"latestCompleteStartUtc", utc(latestComplete.start)},
             {"latestCompleteEndUtc", utc(latestComplete.start ? latestComplete.start + 1800000 : 0)},
@@ -1977,6 +2005,8 @@ bool TimeSeriesArchive::profileLevels(const QTimeZone &timeZone, QJsonObject &re
                 QJsonObject{{"currentDb", levelValue(current)}, {"maximumDb", levelValue(maximum)},
                     {"maximumObservedDb", levelValue(maximumObserved)},
                     {"maximumFullDb", levelValue(maximumFull)},
+                    {"maximumStartUtc", utc(startup ? window.maximumObservedStartUtcMs : window.maximumFullStartUtcMs)},
+                    {"maximumEndUtc", utc(startup ? window.maximumObservedEndUtcMs : window.maximumFullEndUtcMs)},
                     {"observedSeconds", double(window.samples) / m_format.sampleRate},
                     {"fullWindow", window.full}, {"valid", valid},
                     {"exactWindow", window.exact},
@@ -2018,7 +2048,7 @@ bool TimeSeriesArchive::halfHourLeqA(const QTimeZone &timeZone, QJsonArray &wind
     profile.captured = timeZoneCaptured;
     QJsonArray decoded;
     const quint64 expectedSamples = quint64(m_format.sampleRate) * 1800;
-    const auto appendWindow = [&](const ProfileState::Clock &window) {
+    const auto appendWindow = [&](const ProfileState::Clock &window, const ProfileState::Clock &windowC) {
         if (window.start() <= 0 || !window.samples())
             return;
         const auto startUtc = QDateTime::fromMSecsSinceEpoch(window.start(), QTimeZone::UTC);
@@ -2026,7 +2056,14 @@ bool TimeSeriesArchive::halfHourLeqA(const QTimeZone &timeZone, QJsonArray &wind
         const auto startLocal = startUtc.toTimeZone(timeZone);
         const auto endLocal = endUtc.toTimeZone(timeZone);
         const auto value = profile.clockDb(window, m_format);
+        const auto valueC = profile.clockDb(windowC, m_format);
         const bool complete = profile.clockComplete(window, m_format) && !std::isnan(value);
+        const bool completeC = profile.clockComplete(windowC, m_format) && !std::isnan(valueC);
+        // The C peak of the window's intervals, with the start of the interval that holds it.
+        const bool peak = windowC.peakAvailable() && windowC.valid();
+        const auto peakDb = peak ? math::EnergyAccumulator::levelFromMeanSquare(
+            windowC.peakFullScale() * windowC.peakFullScale(), m_format.pascalsPerFullScale) :
+            std::numeric_limits<double>::quiet_NaN();
         decoded.append(QJsonObject{
             {"startUtc", startUtc.toString(Qt::ISODateWithMs)},
             {"endUtc", endUtc.toString(Qt::ISODateWithMs)},
@@ -2044,7 +2081,13 @@ bool TimeSeriesArchive::halfHourLeqA(const QTimeZone &timeZone, QJsonArray &wind
             {"qualityFlags", static_cast<qint64>(window.quality())},
             {"complete", complete}, {"leqADb", complete ? levelValue(value) : QJsonValue(QJsonValue::Null)},
             // A partial window's level over its observed time; it never counts as a completed window.
-            {"observedLeqADb", window.valid() ? levelValue(value) : QJsonValue(QJsonValue::Null)}});
+            {"observedLeqADb", window.valid() ? levelValue(value) : QJsonValue(QJsonValue::Null)},
+            {"completeC", completeC}, {"leqCDb", completeC ? levelValue(valueC) : QJsonValue(QJsonValue::Null)},
+            {"observedLeqCDb", windowC.valid() ? levelValue(valueC) : QJsonValue(QJsonValue::Null)},
+            {"lcpeakDb", peak ? levelValue(peakDb) : QJsonValue(QJsonValue::Null)},
+            {"lcpeakUtc", peak && windowC.peakUtcMs() > 0 ?
+                QJsonValue(QDateTime::fromMSecsSinceEpoch(windowC.peakUtcMs(), QTimeZone::UTC)
+                               .toString(Qt::ISODateWithMs)) : QJsonValue(QJsonValue::Null)}});
     };
     for (quint64 sequence = 0; sequence < m_recovery.chunkCount; ++sequence) {
         TimeSeriesChunk chunk;
@@ -2052,7 +2095,7 @@ bool TimeSeriesArchive::halfHourLeqA(const QTimeZone &timeZone, QJsonArray &wind
             return false;
         profile.consume(chunk.intervals, m_format, timeZone, appendWindow);
     }
-    appendWindow(profile.clocks[0]);
+    appendWindow(profile.clocks[0], profile.clocks[1]);
     windows = std::move(decoded);
     return true;
 }

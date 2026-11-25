@@ -55,8 +55,9 @@ QJsonObject exchange(QLocalSocket &socket, const QJsonObject &request)
     if (socket.write(bytes) != bytes.size())
         return {};
     socket.flush();
-    if (!socket.canReadLine() && !socket.waitForReadyRead(3000))
-        return {};
+    while (!socket.canReadLine())
+        if (!socket.waitForReadyRead(3000))
+            return {};
     return QJsonDocument::fromJson(socket.readLine()).object();
 }
 

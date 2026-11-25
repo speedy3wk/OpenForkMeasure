@@ -1280,6 +1280,97 @@ private slots:
         QVERIFY(metrics.value("lcpeakPeakUtc").isNull());
     }
 
+    // The running fast and slow maxima carry the time of the interval in which they last rose.
+    void fastAndSlowMaximumTimesFollowTheirRise()
+    {
+        QTemporaryDir directory;
+        const qint64 epoch = 1735689600000;
+        storage::TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY2(archive.open(), qPrintable(archive.lastError()));
+        QVector<math::EnergyInterval> values;
+        const double fast[]{0.1, 0.5, 0.5, 0.5};
+        const double slow[]{0.1, 0.1, 0.3, 0.3};
+        for (int second = 0; second < 4; ++second) {
+            auto value = profileInterval(48000, quint64(second) * 48000, 48000, epoch);
+            value.a.fastMaximumSquaredFullScale = fast[second];
+            value.a.slowMaximumSquaredFullScale = slow[second];
+            values.append(value);
+        }
+        QVERIFY2(archive.append(values), qPrintable(archive.lastError()));
+        const auto metrics = archive.levelMetrics();
+        const auto utc = [&](int second) {
+            return QDateTime::fromMSecsSinceEpoch(epoch + second * 1000, QTimeZone::UTC).toString(Qt::ISODateWithMs);
+        };
+        QCOMPARE(metrics.value("fastMaximumAUtc").toString(), utc(1));
+        QCOMPARE(metrics.value("slowMaximumAUtc").toString(), utc(2));
+    }
+
+    // A rolling maximum names the span of the window that holds it, from the start of its first
+    // interval to the end of its last.
+    void rollingMaximumCarriesItsWindowTimes()
+    {
+        QTemporaryDir directory;
+        const qint64 epoch = 1735689600000;
+        storage::TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY2(archive.open(), qPrintable(archive.lastError()));
+        QVector<math::EnergyInterval> values;
+        for (quint64 second = 0; second < 120; ++second)
+            values.append(profileInterval(48000, second * 48000, 48000, epoch, second == 70 ? 0.09 : 0.01));
+        QVERIFY2(archive.append(values), qPrintable(archive.lastError()));
+        QJsonObject profile;
+        QString error;
+        QVERIFY2(archive.profileLevels(QTimeZone::UTC, profile, error, true), qPrintable(error));
+        const auto window = profile.value("rolling1mA").toObject();
+        const auto parse = [](const QJsonValue &value) {
+            return QDateTime::fromString(value.toString(), Qt::ISODateWithMs).toMSecsSinceEpoch();
+        };
+        const auto start = parse(window.value("maximumStartUtc")), end = parse(window.value("maximumEndUtc"));
+        QCOMPARE(end - start, qint64(60000));
+        QVERIFY(start >= epoch + 11000 && start <= epoch + 70000);
+        QVERIFY(end >= epoch + 71000);
+    }
+
+    // The clock windows carry the C level, the C peak with its time, and the clipped samples of each window,
+    // and the profile levels name the windows that hold the maxima.
+    void clockWindowsReportCPeakAndMaximumWindows()
+    {
+        QTemporaryDir directory;
+        const qint64 epoch = 1735689600000;
+        storage::TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY2(archive.open(), qPrintable(archive.lastError()));
+        QVector<math::EnergyInterval> values;
+        for (quint64 second = 0; second < 3700; ++second) {
+            auto value = profileInterval(48000, second * 48000, 48000, epoch, second >= 1800 ? 0.02 : 0.01);
+            value.c.interpolatedPeakAvailable = true;
+            value.c.interpolatedPeakFullScale = second == 100 ? 0.8 : second == 2000 ? 0.5 : 0.3;
+            values.append(value);
+        }
+        QVERIFY2(archive.append(values), qPrintable(archive.lastError()));
+        QJsonArray windows;
+        QString error;
+        QVERIFY2(archive.halfHourLeqA(QTimeZone::UTC, windows, error), qPrintable(error));
+        QCOMPARE(windows.size(), 3);
+        const auto scale = format().pascalsPerFullScale;
+        const auto first = windows.at(0).toObject(), second = windows.at(1).toObject();
+        QVERIFY(first.value("complete").toBool() && first.value("completeC").toBool());
+        QVERIFY(std::abs(first.value("leqCDb").toDouble() - math::EnergyAccumulator::levelFromMeanSquare(0.04, scale)) < 1e-9);
+        QVERIFY(std::abs(first.value("lcpeakDb").toDouble() - math::EnergyAccumulator::levelFromMeanSquare(0.64, scale)) < 1e-9);
+        QCOMPARE(first.value("lcpeakUtc").toString(),
+                 QDateTime::fromMSecsSinceEpoch(epoch + 100000, QTimeZone::UTC).toString(Qt::ISODateWithMs));
+        QVERIFY(std::abs(second.value("lcpeakDb").toDouble() - math::EnergyAccumulator::levelFromMeanSquare(0.25, scale)) < 1e-9);
+        QCOMPARE(second.value("lcpeakUtc").toString(),
+                 QDateTime::fromMSecsSinceEpoch(epoch + 2000000, QTimeZone::UTC).toString(Qt::ISODateWithMs));
+        QVERIFY(!windows.at(2).toObject().value("complete").toBool());
+
+        QJsonObject profile;
+        QVERIFY2(archive.profileLevels(QTimeZone::UTC, profile, error, true), qPrintable(error));
+        const auto clock = profile.value("clock30mA").toObject();
+        QCOMPARE(clock.value("maximumCompleteStartUtc").toString(),
+                 QDateTime::fromMSecsSinceEpoch(epoch + 1800000, QTimeZone::UTC).toString(Qt::ISODateWithMs));
+        QCOMPARE(clock.value("maximumCompleteEndUtc").toString(),
+                 QDateTime::fromMSecsSinceEpoch(epoch + 3600000, QTimeZone::UTC).toString(Qt::ISODateWithMs));
+    }
+
     void malformedWeightedIntervals_data()
     {
         QTest::addColumn<QString>("scenario");

@@ -59,6 +59,9 @@ struct WeightedRecovery
     //! Sample and UTC time of the interval that raised interpolatedPeakFullScale.
     quint64 interpolatedPeakSample = 0;
     qint64 interpolatedPeakUtcMs = 0;
+    //! UTC start of the interval in which the running fast / slow maximum last rose; 0 when unknown.
+    qint64 fastMaximumUtcMs = 0;
+    qint64 slowMaximumUtcMs = 0;
     double fastSquaredFullScale = 0;
     double slowSquaredFullScale = 0;
     double fastMaximumSquaredFullScale = 0;
@@ -148,6 +151,7 @@ public:
     QString lastError() const;
     TimeSeriesRecovery recovery() const;
     QJsonObject levelMetrics(bool requireClosure = false) const;
+    // The clock-aligned 30-minute windows: A and C level, C peak with its time, clipped samples and coverage.
     bool halfHourLeqA(const QTimeZone &timeZone, QJsonArray &windows, QString &error,
                       bool timeZoneCaptured = true) const;
     // Archive-interval-end metrics, not per-sample rolling maxima. A fractional

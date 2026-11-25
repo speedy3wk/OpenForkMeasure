@@ -1118,6 +1118,16 @@ QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bo
     return result;
 }
 
+bool usesClockWindows(const QJsonObject &profile)
+{
+    for (const auto &entry : profile.value("assessmentRules").toArray()) {
+        const auto *descriptor = metricDescriptor(entry.toObject().value("metric").toString());
+        if (descriptor && QLatin1StringView(descriptor->basis) == QLatin1StringView("clock-30-minute"))
+            return true;
+    }
+    return false;
+}
+
 QJsonObject measurementRange(const QJsonObject &profile, const QJsonObject &location,
                              double pascalsPerFullScale)
 {

@@ -50,6 +50,8 @@ std::optional<bool> exceedsLimit(double value, double limit, const QString &comp
 // Unsupported rules are reported separately; no lifetime maximum is used as a trigger.
 bool eventTriggerRules(const QJsonObject &profile, const QJsonObject &location,
                        QVector<EventTriggerRule> &rules, QStringList &unavailable, QString &error);
+// Whether a rule of the profile compares a clock-aligned 30-minute window.
+bool usesClockWindows(const QJsonObject &profile);
 QJsonObject evaluate(const QJsonObject &profile, const QJsonArray &points);
 QJsonArray previewRules(const QJsonObject &profile, const QJsonObject &point, bool current);
 // Compares the clip level of a pressure scale (Pa at digital full scale) with the

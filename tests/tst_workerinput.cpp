@@ -1035,8 +1035,9 @@ private slots:
         const auto exchange = [](QLocalSocket &socket, const QJsonObject &request) {
             socket.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
             socket.flush();
-            if (!socket.canReadLine() && !socket.waitForReadyRead(5000))
-                return QJsonObject{};
+            while (!socket.canReadLine())
+                if (!socket.waitForReadyRead(5000))
+                    return QJsonObject{};
             return QJsonDocument::fromJson(socket.readLine()).object();
         };
         QFile key(worker::WorkerServer::keyPath(fixture.directory.path()));

@@ -779,15 +779,18 @@ void addEventAudioEvidence(const EvidenceContext &context, const storage::TimeSe
 bool addHalfHourEvidence(const EvidenceContext &context, const storage::TimeSeriesArchive &archive,
                          QJsonObject &recordedPoint, QString &failure)
 {
-    QString archiveError;
-    QJsonArray halfHourWindows;
-    if (!archive.halfHourLeqA(context.zone, halfHourWindows, archiveError, context.timeZoneCaptured)) {
-        failure = QCoreApplication::translate("workspace::Workspace",
-                                              "Cannot calculate synchronized 30-minute LAeq(A) values: %1")
-                      .arg(archiveError);
-        return false;
+    // Only a profile with a clock-aligned rule has 30-minute windows to report.
+    if (assessment::usesClockWindows(context.request.value("preparation").toObject().value("profile").toObject())) {
+        QString archiveError;
+        QJsonArray halfHourWindows;
+        if (!archive.halfHourLeqA(context.zone, halfHourWindows, archiveError, context.timeZoneCaptured)) {
+            failure = QCoreApplication::translate("workspace::Workspace",
+                                                  "Cannot calculate synchronized 30-minute LAeq(A) values: %1")
+                          .arg(archiveError);
+            return false;
+        }
+        recordedPoint["halfHourLeqA"] = halfHourWindows;
     }
-    recordedPoint["halfHourLeqA"] = halfHourWindows;
     recordedPoint["measurementTimeZone"] = context.timeZoneCaptured ?
         QJsonValue(QString::fromUtf8(context.zone.id())) : QJsonValue(QJsonValue::Null);
     return true;
