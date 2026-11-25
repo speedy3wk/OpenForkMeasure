@@ -696,7 +696,6 @@ bool Recording::recover(const QString &root, QJsonArray &measurements, QString &
         const bool interrupted = state == "starting" || state == "recording";
         if (interrupted) {
             manifest["state"] = "interrupted";
-            manifest["error"] = "The measurement worker restarted during this recording. The recording is not resumed; its archive is recovered.";
             manifest["updatedUtc"] = utcNow();
         }
         const auto request = manifest.value("request").toObject();
