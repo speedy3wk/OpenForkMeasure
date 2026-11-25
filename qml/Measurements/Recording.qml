@@ -664,10 +664,12 @@ Design.Sheet {
                     eventAudio.checked ? eventBudget.budgetMiB[eventBudget.currentIndex] * 1048576 : 1073741824);
                 if (request.measurementId) {
                     dialog.frozenRequest = request;
+                    // Queue the start first: observing the measurement polls the worker, which would
+                    // reject a measurement it has not been told to start yet.
+                    dialog.backend.startRecordingRequest(request);
                     dialog.measurement = Object.assign({}, dialog.measurement, {
                         state: "recording-requested"
                     });
-                    dialog.backend.startRecordingRequest(request);
                 }
             }
         }
