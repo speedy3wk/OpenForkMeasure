@@ -145,6 +145,9 @@ public:
     QVector<math::LocationBand> locationSpectrum() const;
     QJsonObject locationSpectrumEvidence() const;
     bool inputComplete() const;
+    //! An archive without a closure whose recovered chunks hold no gap or invalid sample: all that was
+    //! written is consistent, but nothing proves that the input ended there.
+    bool recoveredWithoutClosure() const;
     bool isOpen() const;
     QString directory() const;
     TimeSeriesFormat format() const;

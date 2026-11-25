@@ -1829,9 +1829,9 @@ void Server::commandImportRecordedMeasurement(const QJsonObject &args, CommandOu
     const auto recording = m_worker->recordingFor(measurementId);
     if (!recording.value("fresh").toBool() ||
         recording.value("measurementId").toString() != measurementId ||
-        recording.value("state").toString() != "stopped" ||
+        !QStringList{"stopped", "incomplete", "interrupted"}.contains(recording.value("state").toString()) ||
         recording.value("directory").toString().isEmpty())
-        out.error = tr("A fresh, stopped server recording is required.");
+        out.error = tr("A fresh, ended server recording is required.");
     else
         out.ok = m_workspace->importRecordedMeasurement(measurementId, recording.value("directory").toString());
 }

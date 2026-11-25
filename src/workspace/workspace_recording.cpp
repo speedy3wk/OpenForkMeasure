@@ -614,8 +614,8 @@ bool Workspace::prepareRecordingImport(const QString &measurementId, const QStri
             manifest.value("kind") != QJsonValue("unvalidated-recording") ||
             manifest.value("measurementId") != QJsonValue(measurementId) ||
             manifest.value("request").toObject() != request ||
-            !QStringList{"stopped", "incomplete"}.contains(manifest.value("state").toString()))
-            return fail(tr("Only a stopped recording matching the exact frozen request can be imported."));
+            !QStringList{"stopped", "incomplete", "interrupted"}.contains(manifest.value("state").toString()))
+            return fail(tr("Only a stopped or recovered recording matching the exact frozen request can be imported."));
         const auto started = QDateTime::fromString(manifest.value("startedUtc").toString(), Qt::ISODateWithMs);
         const auto ended = QDateTime::fromString(manifest.value("updatedUtc").toString(), Qt::ISODateWithMs);
         if (!started.isValid() || !ended.isValid() || started.timeSpec() == Qt::LocalTime ||
@@ -636,6 +636,8 @@ struct EvidenceContext
     const QJsonObject &manifest;
     const QTimeZone &zone;
     bool timeZoneCaptured;
+    //! The worker restarted before it saved the final state; the archive decides what is proven.
+    bool recovered;
 };
 
 bool readFirstChunk(const EvidenceContext &context, const QJsonObject &spec, const QString &measurementPointId,
@@ -663,7 +665,7 @@ bool readFirstChunk(const EvidenceContext &context, const QJsonObject &spec, con
     return true;
 }
 
-bool openBoundArchive(storage::TimeSeriesArchive &archive, const QJsonObject &spec, QString &failure)
+bool openBoundArchive(storage::TimeSeriesArchive &archive, const QJsonObject &spec, bool recovered, QString &failure)
 {
     if (!archive.open()) {
         failure = archive.lastError();
@@ -671,7 +673,8 @@ bool openBoundArchive(storage::TimeSeriesArchive &archive, const QJsonObject &sp
     }
     const auto source = archive.sourceStart();
     const auto closure = archive.closure();
-    if (!source || !closure || source->fieldCheck ||
+    // A recovered recording may lack its closure, but never the proof that its chunks are whole.
+    if (!source || (!closure && !(recovered && archive.recoveredWithoutClosure())) || source->fieldCheck ||
         source->sourceId != QUuid(spec.value("sourceId").toString()) ||
         source->sourceSnapshot != spec.value("sourceSnapshot").toObject() ||
         source->channel != quint32(spec.value("channel").toInt()) ||
@@ -687,12 +690,13 @@ QJsonObject recordedPointTotals(const storage::TimeSeriesArchive &archive, const
 {
     const auto closure = archive.closure();
     const auto recovery = archive.recovery();
+    const bool inputComplete = closure ? archive.inputComplete() : archive.recoveredWithoutClosure();
     const auto energy = math::EnergyAccumulator::resultFromTotals(
         first.format.sampleRate, first.format.pascalsPerFullScale,
         recovery.nextSample - recovery.missingSamples, recovery.invalidSamples,
         recovery.clippedSamples, recovery.sumSquaredFullScale, recovery.peakFullScale);
     const auto level = [&](double value) -> QJsonValue {
-        if (!archive.inputComplete() || !energy.valid)
+        if (!inputComplete || !energy.valid)
             return QJsonValue::Null;
         return std::isfinite(value) ? QJsonValue(value) :
             std::isinf(value) && value < 0 ? QJsonValue("-inf") : QJsonValue(QJsonValue::Null);
@@ -705,14 +709,15 @@ QJsonObject recordedPointTotals(const storage::TimeSeriesArchive &archive, const
         {"invalidSamples", QString::number(recovery.invalidSamples)},
         {"clippedSamples", QString::number(recovery.clippedSamples)},
         {"uncertainIntervals", QString::number(recovery.uncertainIntervals)},
-        {"droppedFrames", QString::number(closure->droppedFrames)},
-        {"rejectedBlocks", QString::number(closure->rejectedBlocks)},
-        {"closureReason", int(closure->reason)}, {"inputComplete", archive.inputComplete()},
+        {"droppedFrames", QString::number(closure ? closure->droppedFrames : recovery.missingSamples)},
+        {"rejectedBlocks", QString::number(closure ? closure->rejectedBlocks : 0)},
+        {"closureReason", closure ? int(closure->reason) : 0}, {"inputComplete", inputComplete},
+        {"endedIrregularly", !closure},
         {"chunkCount", QString::number(recovery.chunkCount)},
         {"lastDigest", QString::fromLatin1(recovery.lastDigest.toHex())},
         {"sumSquaredFullScale", recovery.sumSquaredFullScale}, {"peakFullScale", recovery.peakFullScale},
         {"leqZDb", level(energy.leqDb)}, {"sampledPeakZDb", level(energy.peakDb)}};
-    const auto metrics = archive.levelMetrics(true);
+    const auto metrics = archive.levelMetrics(bool(closure));
     for (auto it = metrics.begin(); it != metrics.end(); ++it)
         recordedPoint[it.key()] = it.value();
     return recordedPoint;
@@ -809,7 +814,7 @@ bool collectPointEvidence(const EvidenceContext &context, const QString &root, c
     if (!readFirstChunk(context, spec, measurementPointId, pointDirectory, first, failure))
         return false;
     storage::TimeSeriesArchive archive(pointDirectory, first.format);
-    if (!openBoundArchive(archive, spec, failure))
+    if (!openBoundArchive(archive, spec, context.recovered, failure))
         return false;
     recordedPoint = recordedPointTotals(archive, first, spec, measurementPointId);
     if (!addProfileEvidence(context, archive, measurementPointId, recordedPoint, failure))
@@ -825,7 +830,9 @@ bool Workspace::collectRecordingEvidence(const RecordingImport &input, QJsonObje
 {
     const auto &request = input.request;
     const auto &manifest = input.manifest;
-    const EvidenceContext context{input.measurementId, request, manifest, input.zone, input.timeZoneCaptured};
+    const bool recovered = manifest.value("state") == QJsonValue("interrupted");
+    const EvidenceContext context{input.measurementId, request, manifest, input.zone, input.timeZoneCaptured,
+                                  recovered};
     QJsonArray points;
     for (const auto &value : request.value("points").toArray()) {
         QJsonObject recordedPoint;
@@ -837,12 +844,22 @@ bool Workspace::collectRecordingEvidence(const RecordingImport &input, QJsonObje
         failure = tr("The frozen request has no recorded points.");
         return false;
     }
+    // The manifest of a recovered recording was last written when the worker restarted, long after
+    // the recording ended; its end follows from the recorded duration instead.
+    auto ended = input.ended;
+    if (recovered) {
+        double longest = 0;
+        for (const auto &point : points)
+            longest = std::max(longest, point.toObject().value("durationSeconds").toDouble());
+        ended = input.started.addMSecs(qint64(std::llround(longest * 1000)));
+    }
     evidence = QJsonObject{{"measurementId", input.measurementId}, {"directory", input.root},
         {"manifestSha256", QString::fromLatin1(QCryptographicHash::hash(input.manifestBytes, QCryptographicHash::Sha256).toHex())},
         {"startedUtc", input.started.toUTC().toString(Qt::ISODateWithMs)},
-        {"endedUtc", input.ended.toUTC().toString(Qt::ISODateWithMs)},
+        {"endedUtc", ended.toUTC().toString(Qt::ISODateWithMs)},
         {"timeProvenance", "worker-system-clock-not-independent-clock-validation"},
-        {"workerState", manifest.value("state")}, {"workerError", manifest.value("error")},
+        {"workerState", manifest.value("state")},
+        {"workerError", recovered ? QJsonValue(QString()) : manifest.value("error")},
         {"measurementTimeZone", input.timeZoneCaptured ? QJsonValue(QString::fromUtf8(input.zone.id())) :
             QJsonValue(QJsonValue::Null)},
         {"assessment", "unvalidated"}, {"points", points},

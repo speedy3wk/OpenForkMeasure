@@ -836,6 +836,10 @@
         <translation>Die Aufzeichnung deckt den Eingang nicht vollständig ab.</translation>
     </message>
     <message>
+        <source>The recording ended irregularly and was recovered from its archive.</source>
+        <translation>Die Aufnahme wurde unregelmäßig beendet und aus ihrem Archiv wiederhergestellt.</translation>
+    </message>
+    <message>
         <source>The recording has no complete valid %1-minute window.</source>
         <translation>Die Aufzeichnung enthält kein vollständiges gültiges %1-Minuten-Intervall.</translation>
     </message>

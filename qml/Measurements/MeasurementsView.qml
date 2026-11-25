@@ -264,7 +264,7 @@ Design.Pane {
             if (measurement.state !== "recording-requested")
                 continue;
             const recording = localProxy.recordings[measurement.id] || null;
-            if (!recording || recording.fresh !== true || (recording.state !== "stopped" && recording.state !== "incomplete") || !recording.directory)
+            if (!recording || recording.fresh !== true || !["stopped", "incomplete", "interrupted"].includes(recording.state) || !recording.directory)
                 continue;
             if (measurementsView.verificationAttempts[measurement.id] === recording.directory)
                 continue;
@@ -364,9 +364,9 @@ Design.Pane {
         switch (recording.state) {
         case "recording": return qsTr("Recording");
         case "stopped":
-        case "incomplete": return qsTr("Verifying");
+        case "incomplete":
+        case "interrupted": return qsTr("Verifying");
         case "failed": return qsTr("Failed");
-        case "interrupted": return qsTr("Interrupted");
         default: return qsTr("Starting");
         }
     }
@@ -1428,7 +1428,7 @@ Design.Pane {
         case "stopped": return qsTr("Stopped · verifying archive");
         case "incomplete": return qsTr("Incomplete · verifying archive");
         case "failed": return qsTr("Recording failed");
-        case "interrupted": return qsTr("Recording interrupted · can be deleted");
+        case "interrupted": return qsTr("Interrupted · verifying archive");
         default: return recording.state || qsTr("Awaiting capture confirmation");
         }
     }

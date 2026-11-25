@@ -433,13 +433,13 @@ void Recording::drain()
         if (checkInput) {
             const auto observed = point->capture->statistics().nextFrame;
             if (observed == point->lastObservedFrames) {
-                fail(tr("No recording input progress was observed across the health-check interval."));
+                fail(tr("The input stopped delivering audio."));
                 failed = true;
             }
             point->lastObservedFrames = observed;
         }
         if (point->changed.load(std::memory_order_acquire)) {
-            fail(tr("A recording input disappeared or its sample rate changed; continuity is lost."));
+            fail(tr("The input was disconnected or changed its sample rate."));
             failed = true;
         }
         if (!point->consumer->drain(128) || (flush && !point->consumer->flush())) {
@@ -447,7 +447,7 @@ void Recording::drain()
             failed = true;
         }
         if (point->capture->state() != audio::SourceCapture::State::Running) {
-            fail(tr("An input queue ended with an invalid packet, overflow or source change."));
+            fail(tr("The input delivered invalid data or could not be read fast enough."));
             failed = true;
         }
     }
@@ -696,7 +696,7 @@ bool Recording::recover(const QString &root, QJsonArray &measurements, QString &
         const bool interrupted = state == "starting" || state == "recording";
         if (interrupted) {
             manifest["state"] = "interrupted";
-            manifest["error"] = "Worker restarted without proven continuity; original archives are retained and not resumed.";
+            manifest["error"] = "The measurement worker restarted during this recording. The recording is not resumed; its archive is recovered.";
             manifest["updatedUtc"] = utcNow();
         }
         const auto request = manifest.value("request").toObject();

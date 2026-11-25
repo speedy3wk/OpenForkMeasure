@@ -128,7 +128,7 @@ Design.Sheet {
     }
     function reviewArchive() {
         if (!fresh || !recording || !measurement ||
-            (recording.state !== "stopped" && recording.state !== "incomplete") || measurement.state === "recorded")
+            !["stopped", "incomplete", "interrupted"].includes(recording.state) || measurement.state === "recorded")
             return;
         archiveInspected = true;
         if (backend.remote) {

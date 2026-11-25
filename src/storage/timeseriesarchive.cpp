@@ -1137,6 +1137,12 @@ bool TimeSeriesArchive::inputComplete() const
            !m_recovery.zTimeResponseInterrupted;
 }
 
+bool TimeSeriesArchive::recoveredWithoutClosure() const
+{
+    return m_open && !m_closure && m_recovery.nextSample != 0 && m_recovery.missingSamples == 0 &&
+           m_recovery.invalidSamples == 0 && !m_recovery.zTimeResponseInterrupted;
+}
+
 bool TimeSeriesArchive::fail(const QString &message)
 {
     m_lastError = message;

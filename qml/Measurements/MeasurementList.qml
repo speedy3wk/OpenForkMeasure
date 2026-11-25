@@ -277,7 +277,7 @@ Item {
         case "stopped": return qsTr("Stopped - review recording");
         case "incomplete": return qsTr("Incomplete - review recording");
         case "failed": return qsTr("Recording failed");
-        case "interrupted": return qsTr("Recording interrupted");
+        case "interrupted": return qsTr("Interrupted - review recording");
         default: return qsTr("Unknown recording state");
         }
     }

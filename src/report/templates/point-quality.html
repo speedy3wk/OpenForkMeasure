@@ -11,6 +11,9 @@
 {{#if quality.rangeNote}}
 <p{{#if quality.rangeShortfall}} class="notice"{{/if}}>{{quality.rangeNote}}</p>
 {{/if}}
+{{#if quality.irregularEnd}}
+<p class="notice">{{quality.irregularEnd}}</p>
+{{/if}}
 {{#if quality.error}}
 <p><b>{{tr "Capture error"}}:</b> {{quality.error}}</p>
 {{/if}}

@@ -250,7 +250,7 @@ Design.Pane {
         case "stopped": return qsTr("Recording stopped · verifying archive");
         case "incomplete": return qsTr("Recording incomplete · verifying archive");
         case "failed": return qsTr("Recording failed");
-        case "interrupted": return qsTr("Recording interrupted");
+        case "interrupted": return qsTr("Recording interrupted · verifying archive");
         case "persistence-error": return qsTr("Recording archive error · stop and review required");
         default: return qsTr("Waiting for capture confirmation");
         }
@@ -896,7 +896,7 @@ Design.Pane {
                         objectName: "importRecordedMeasurement"
                         text: qsTr("Retry Verification")
                         highlighted: true
-                        visible: !!dashboard.measurement && dashboard.measurement.state === "recording-requested" && !!dashboard.recording && (dashboard.recording.state === "stopped" || dashboard.recording.state === "incomplete")
+                        visible: !!dashboard.measurement && dashboard.measurement.state === "recording-requested" && !!dashboard.recording && (dashboard.recording.state === "stopped" || dashboard.recording.state === "incomplete" || dashboard.recording.state === "interrupted")
                         enabled: !dashboard.backend.remote || (dashboard.backend.controlEnabled && !dashboard.pendingRequestId)
                         onClicked: {
                             if (!dashboard.backend.remote) {

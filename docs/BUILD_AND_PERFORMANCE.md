@@ -662,9 +662,13 @@ After a confirmed stop, **Verify archives for post-checks and evidence report**
 opens each Point archive with its existing lock, recovery, hash-chain
 and closure validation. An active/locked archive, different immutable request,
 wrong Measurement/source/channel/pressure binding, absent data or damaged chain
-is rejected. `stopped` and finalized `incomplete` manifests are
-supported; interrupted or partially started Recordings need a separate
-recovery/review workflow. There is no automatic repair or invented closure.
+is rejected. `stopped`, finalized `incomplete` and `interrupted` manifests are
+verified the same way. An `interrupted` Recording whose archive has its closure
+is a normal verified Recording. Without a closure the archive is accepted when
+its hash chain is whole and holds no gap or invalid sample; the report then
+states that the Recording ended irregularly and was recovered. There is no
+automatic repair or invented closure, and a Recording that never wrote a chunk
+is rejected.
 
 The immutable SQLite import event retains manifest SHA-256, archive-chain roots,
 actual sample rates, pressure factors, sample durations, quality counters and

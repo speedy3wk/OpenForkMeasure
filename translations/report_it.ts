@@ -836,6 +836,10 @@
         <translation>La registrazione non copre l&apos;intero ingresso.</translation>
     </message>
     <message>
+        <source>The recording ended irregularly and was recovered from its archive.</source>
+        <translation>La registrazione è terminata in modo irregolare ed è stata recuperata dal suo archivio.</translation>
+    </message>
+    <message>
         <source>The recording has no complete valid %1-minute window.</source>
         <translation>La registrazione non contiene alcuna finestra completa valida di %1 minuti.</translation>
     </message>

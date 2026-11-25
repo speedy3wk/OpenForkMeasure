@@ -836,6 +836,10 @@
         <translation>De opname dekt niet de hele invoer.</translation>
     </message>
     <message>
+        <source>The recording ended irregularly and was recovered from its archive.</source>
+        <translation>De opname is onregelmatig beëindigd en hersteld uit het archief.</translation>
+    </message>
+    <message>
         <source>The recording has no complete valid %1-minute window.</source>
         <translation>De opname bevat geen volledig geldig venster van %1 minuten.</translation>
     </message>

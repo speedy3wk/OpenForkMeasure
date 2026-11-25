@@ -309,8 +309,9 @@ struct RecordedEventFixture
     QString clipId;
 };
 
-// Records a short loud tone with event audio enabled and imports it, which leaves one frozen event clip.
-void recordEventFixture(workspace::Workspace &workspace, const QString &directory, RecordedEventFixture &fixture)
+// Records a short loud tone with event audio enabled and leaves the stopped recording in `recordingDirectory`.
+void recordEventFixtureFiles(workspace::Workspace &workspace, const QString &directory, RecordedEventFixture &fixture,
+                             QString &recordingDirectory)
 {
     QVERIFY(workspace.initialize());
     const QVariantList rules{QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"},
@@ -359,7 +360,17 @@ void recordEventFixture(workspace::Workspace &workspace, const QString &director
     }
     QTest::qWait(30);
     QVERIFY2(recording.stop(), qPrintable(recording.lastError()));
-    QVERIFY2(workspace.importRecordedMeasurement(fixture.measurementId, recording.status().value("directory").toString()),
+    recordingDirectory = recording.status().value("directory").toString();
+}
+
+// Records the fixture and imports it, which leaves one frozen event clip.
+void recordEventFixture(workspace::Workspace &workspace, const QString &directory, RecordedEventFixture &fixture)
+{
+    QString recordingDirectory;
+    recordEventFixtureFiles(workspace, directory, fixture, recordingDirectory);
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY2(workspace.importRecordedMeasurement(fixture.measurementId, recordingDirectory),
              qPrintable(workspace.lastError()));
     const auto clips = workspace.exportableEventClips(fixture.measurementId).value("clips").toList();
     QCOMPARE(clips.size(), 1);
@@ -1238,6 +1249,49 @@ private slots:
         QVERIFY2(workspace.deleteMeasurement(measurementId), qPrintable(workspace.lastError()));
         QVERIFY(!QFileInfo::exists(clips.first().metadataPath));
         QVERIFY(!QFileInfo::exists(clips.first().audioPath));
+    }
+
+    void recordingOfARestartedWorkerIsVerifiedFromItsArchive_data()
+    {
+        QTest::addColumn<bool>("closureWritten");
+        QTest::newRow("closed archive") << true;
+        QTest::newRow("archive without closure") << false;
+    }
+
+    void recordingOfARestartedWorkerIsVerifiedFromItsArchive()
+    {
+        QFETCH(bool, closureWritten);
+        QTemporaryDir directory;
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        RecordedEventFixture fixture;
+        QString recordingDirectory;
+        recordEventFixtureFiles(workspace, directory.path(), fixture, recordingDirectory);
+        if (QTest::currentTestFailed())
+            return;
+        // A restarted worker marks a recording it found running as interrupted, whatever its archive holds.
+        QFile manifestFile(QDir(recordingDirectory).filePath("measurement.json"));
+        QVERIFY(manifestFile.open(QIODevice::ReadOnly));
+        auto manifest = QJsonDocument::fromJson(manifestFile.readAll()).object();
+        manifestFile.close();
+        manifest["state"] = "interrupted";
+        manifest["error"] = "The measurement worker restarted during this recording.";
+        QVERIFY(manifestFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QVERIFY(manifestFile.write(QJsonDocument(manifest).toJson()) > 0);
+        manifestFile.close();
+        if (!closureWritten)
+            QVERIFY(QFile::remove(QDir(recordingDirectory).filePath(fixture.measurementPointId + "/source-closure.ofmsc")));
+        QVERIFY2(workspace.importRecordedMeasurement(fixture.measurementId, recordingDirectory),
+                 qPrintable(workspace.lastError()));
+        const auto evidence = workspace.measurements().first().toMap().value("recordingEvidence").toMap();
+        QVERIFY(evidence.value("workerError").toString().isEmpty());
+        const auto point = evidence.value("points").toList().first().toMap();
+        QVERIFY(point.value("inputComplete").toBool());
+        QCOMPARE(point.value("endedIrregularly").toBool(), !closureWritten);
+        QCOMPARE(point.value("missingSamples").toString(), QString("0"));
+        QVERIFY(point.value("leqZDb").isValid() && !point.value("leqZDb").isNull());
+        QVERIFY(point.value("durationSeconds").toDouble() > 0);
+        QVERIFY(QDateTime::fromString(evidence.value("endedUtc").toString(), Qt::ISODateWithMs) >
+                QDateTime::fromString(evidence.value("startedUtc").toString(), Qt::ISODateWithMs));
     }
 
     void eventAudioExportContainsOnlyTheSelectedClips()

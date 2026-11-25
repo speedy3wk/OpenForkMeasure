@@ -817,7 +817,9 @@ Model qualityModel(const ReportContext &ctx, const PointReport &report)
             {"invalid", ctx.number(data.value("invalidSamples"))},
             {"uncertain", ctx.number(data.value("uncertainIntervals"))},
             {"scale", ctx.withUnit(data.value("sampleRate"), " Hz", 0) + " | " + range},
-            {"error", ctx.evidence.value("workerError").toString()}};
+            {"error", ctx.evidence.value("workerError").toString()},
+            {"irregularEnd", data.value("endedIrregularly").toBool() ?
+                ctx.translate("report", "The recording ended irregularly and was recovered from its archive.") : QString()}};
 }
 
 QString levelCorrected(const ReportContext &ctx, const QJsonObject &entry, const char *key, double correction)

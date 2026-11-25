@@ -836,6 +836,10 @@
         <translation>Inspelningen täcker inte hela ingången.</translation>
     </message>
     <message>
+        <source>The recording ended irregularly and was recovered from its archive.</source>
+        <translation>Inspelningen avslutades oregelbundet och återskapades från sitt arkiv.</translation>
+    </message>
+    <message>
         <source>The recording has no complete valid %1-minute window.</source>
         <translation>Inspelningen har inget komplett giltigt %1-minutersfönster.</translation>
     </message>
