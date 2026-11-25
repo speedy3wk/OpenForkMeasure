@@ -318,7 +318,7 @@ private slots:
         respond(peer, heldStart, {{"measurementId", active}, {"state", "recording"}});
         QTRY_VERIFY(stopped);
         QTRY_VERIFY(client.recordingFor(other).value("fresh").toBool());
-        QVERIFY(client.recordingFor(missing).value("lastError").toString().contains("not-found"));
+        QCOMPARE(client.recordingFor(missing).value("lastError").toString(), QString("Missing recording"));
         QVERIFY(!client.recordingFor(missing).value("fresh").toBool());
         QCOMPARE(client.recordingFor(active).value("state").toString(), "stopped");
         QCOMPARE(client.recording().value("measurementId").toString(), other);
@@ -409,7 +409,7 @@ private slots:
         QVERIFY(errors.isEmpty());
         QVERIFY(client.recordingFor(measurementId).value("fresh").toBool());
         QVERIFY(client.watchRecording(unknown));
-        QTRY_VERIFY(client.recordingFor(unknown).value("lastError").toString().contains("measurement-not-found"));
+        QTRY_COMPARE(client.recordingFor(unknown).value("lastError").toString(), QString("Unknown measurement"));
         QVERIFY(!errors.isEmpty());
     }
 
@@ -837,7 +837,7 @@ private slots:
         worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
         client.connectToWorker(false);
         QTRY_COMPARE_WITH_TIMEOUT(client.connectionState(), "error", 6500);
-        QVERIFY(client.lastError().contains("deadline"));
+        QVERIFY(client.lastError().contains("not responding"));
         QVERIFY(client.status().isEmpty());
     }
 };

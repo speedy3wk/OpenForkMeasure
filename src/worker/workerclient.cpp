@@ -36,7 +36,7 @@ WorkerClient::WorkerClient(const QString &stateDirectory, const QString &workerE
         if (m_applicationSuspended)
             return;
         const bool exiting = m_exitPreparationPending;
-        fail(tr("The measurement worker did not answer its request before the deadline."));
+        fail(tr("The measurement worker is not responding."));
         // The worker records on its own; a missed reply must not leave the state unconfirmed for good.
         if (!exiting)
             QTimer::singleShot(1000, this, [this]() {
@@ -596,7 +596,7 @@ bool WorkerClient::send(const QString &method, const QJsonObject &arguments)
 {
     if (m_socket.state() != QLocalSocket::ConnectedState || !m_pendingId.isEmpty() ||
         m_nextRequest == std::numeric_limits<quint64>::max()) {
-        fail(tr("Cannot send a worker request in the current connection state."));
+        fail(tr("The measurement worker is not connected."));
         return false;
     }
     auto request = arguments;
@@ -729,8 +729,9 @@ void WorkerClient::handleErrorReply(const QString &method, const QString &reques
         snapshot.insert("fresh", false);
         snapshot.insert("pendingCommand", pendingCommandFor(requestedMeasurement));
         publishRecording(requestedMeasurement, snapshot);
-        rejectRecording(requestedMeasurement, tr("Measurement command rejected (%1): %2")
-            .arg(error.value("code").toString(), error.value("message").toString()));
+        qWarning().noquote() << "Measurement worker rejected" << method << "for" << requestedMeasurement
+                             << "(" << error.value("code").toString() << ")";
+        rejectRecording(requestedMeasurement, error.value("message").toString());
         dispatch();
         return;
     }

@@ -471,7 +471,7 @@ void WorkerServer::handleMeasurementQuery(QLocalSocket *socket, const QString &i
                 }
             }
         }
-        reject(socket, id, "measurement-not-found", tr("This worker has no matching measurement."), false);
+        reject(socket, id, "measurement-not-found", tr("The measurement worker does not know this recording."), false);
         return;
     }
     if (method == "measurement-stop") {
