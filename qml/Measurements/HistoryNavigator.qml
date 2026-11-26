@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
+import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 
 // Overview of a whole verified recording above its History timeline. The block
@@ -17,6 +18,12 @@ Item {
     property real viewTo: 0
     // Cursor of the linked timeline in seconds; NaN without one.
     property real cursorSeconds: NaN
+    // Wall-clock time of recording second 0 in ms since the epoch; NaN without a trustworthy clock,
+    // which keeps the labels in elapsed time.
+    property real clockOriginMs: NaN
+    // IANA time zone of the clock times; empty selects this computer's.
+    property string timeZone: ""
+    readonly property bool clockAvailable: isFinite(clockOriginMs)
 
     readonly property real shownFrom: viewTo > viewFrom ? Math.max(0, viewFrom) : 0
     readonly property real shownTo: viewTo > viewFrom ? Math.min(duration, viewTo) : duration
@@ -39,7 +46,7 @@ Item {
     activeFocusOnTab: true
     Accessible.role: Accessible.Slider
     Accessible.name: qsTr("Recording navigator")
-    Accessible.description: qsTr("Shows %1 to %2 of %3").arg(timeText(shownFrom)).arg(timeText(shownTo))
+    Accessible.description: qsTr("Shows %1 to %2 of %3").arg(pointText(shownFrom)).arg(pointText(shownTo))
         .arg(timeText(duration))
 
     function timeText(seconds: real): string {
@@ -49,6 +56,11 @@ Item {
         const secs = total % 60;
         const pad = function(value: int): string { return value < 10 ? "0" + value : String(value); };
         return hours > 0 ? hours + ":" + pad(minutes) + ":" + pad(secs) : minutes + ":" + pad(secs);
+    }
+
+    // A point of the recording: its clock time, or the elapsed time without a trustworthy clock.
+    function pointText(seconds: real): string {
+        return clockAvailable ? ClockFormat.text(clockOriginMs, seconds, timeZone) : timeText(seconds);
     }
 
     function position(seconds: real): real {
@@ -240,27 +252,29 @@ Item {
         height: shownLabel.implicitHeight
         Design.Label {
             anchors.left: parent.left
-            text: navigator.timeText(0)
+            text: navigator.pointText(0)
             color: Design.Theme.secondary
         }
         Design.Label {
             id: shownLabel
             anchors.horizontalCenter: parent.horizontalCenter
-            text: qsTr("%1 – %2 (%3)").arg(navigator.timeText(navigator.shownFrom))
-                .arg(navigator.timeText(navigator.shownTo))
+            text: qsTr("%1 – %2 (%3)").arg(navigator.pointText(navigator.shownFrom))
+                .arg(navigator.pointText(navigator.shownTo))
                 .arg(navigator.timeText(navigator.shownTo - navigator.shownFrom))
         }
         Design.Label {
             id: durationLabel
             anchors.right: parent.right
-            text: navigator.timeText(navigator.duration)
+            text: navigator.clockAvailable ?
+                qsTr("%1 (%2)").arg(navigator.pointText(navigator.duration)).arg(navigator.timeText(navigator.duration)) :
+                navigator.timeText(navigator.duration)
             color: Design.Theme.secondary
         }
         Design.Label {
             visible: !isNaN(navigator.cursorSeconds)
             anchors.right: durationLabel.left
             anchors.rightMargin: Design.Theme.spacingSmall
-            text: navigator.timeText(navigator.cursorSeconds)
+            text: navigator.pointText(navigator.cursorSeconds)
             color: Design.Theme.accent
         }
     }

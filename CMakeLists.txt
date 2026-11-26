@@ -167,6 +167,7 @@ qt_add_qml_module(OpenForkMeasureCore
         src/chart/rtaplot.h
         src/chart/stepplot.h
         src/chart/timelineplot.h
+        src/common/clockformat.h
         src/common/qmlservices.h
         src/common/recentfilesmodel.h
         src/common/shortcutregistry.h

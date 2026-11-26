@@ -20,6 +20,9 @@
 #include "painteditem.h"
 #include "palette.h"
 
+#include <QTimeZone>
+
+#include <limits>
 #include <optional>
 #include <cmath>
 
@@ -67,6 +70,12 @@ public:
     void setLabels(std::vector<float> labels) noexcept;
     const std::vector<float> &labels() const noexcept { return m_labels; }
     void setTimeLabels(bool enabled) { m_timeLabels = enabled; }
+    //! Labels time axes as wall-clock times: originEpochSeconds is the time of the axis value 0.
+    //! A non-finite origin returns to elapsed-time labels.
+    void setClock(double originEpochSeconds, const QTimeZone &zone);
+    bool clockLabels() const noexcept { return std::isfinite(m_clockOrigin); }
+    double clockOrigin() const noexcept { return m_clockOrigin; }
+    const QTimeZone &clockZone() const noexcept { return m_clockZone; }
     //! m:ss below an hour, h:mm:ss above.
     static QString clockText(qint64 seconds);
 
@@ -121,6 +130,8 @@ private:
     float m_periodStart;
     QString m_unit;
     bool m_timeLabels = false;
+    double m_clockOrigin = std::numeric_limits<double>::quiet_NaN();
+    QTimeZone m_clockZone;
 
     struct {
         float min = 0;

@@ -28,6 +28,7 @@ public:
     bool resetLevelStatistics() override;
     bool canResetLevelStatistics() const override;
     std::shared_ptr<const math::EnergyTimeline> timelineSnapshot() const override;
+    QByteArray timelineTimeZoneId() const override;
     float level(Weighting::Curve curve, Meter::Time time) const override;
     float peak(Weighting::Curve curve, Meter::Time time) const override;
     float referenceLevel() const override;

@@ -123,6 +123,16 @@ std::shared_ptr<const math::EnergyTimeline> Source::timelineSnapshot() const
     return empty;
 }
 
+QByteArray Source::timelineTimeZoneId() const
+{
+    return {};
+}
+
+bool Source::liveInputTimeline() const
+{
+    return false;
+}
+
 QJsonObject Source::levels()
 {
     QJsonObject levels;

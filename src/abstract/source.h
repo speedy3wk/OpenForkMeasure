@@ -62,6 +62,10 @@ public:
     virtual             QJsonObject         levels();
     virtual             void                setLevels(const QJsonObject &data);
     virtual std::shared_ptr<const math::EnergyTimeline> timelineSnapshot() const;
+    //! IANA id of the zone the timeline's clock times belong to; empty selects this computer's zone.
+    virtual QByteArray timelineTimeZoneId() const;
+    //! Whether the timeline is the display history of a live input rather than a recording.
+    virtual bool liveInputTimeline() const;
     //! Calls f(statistic, time, minutes) for every level statistic a source can report.
     template <typename F> static void forEachStatistic(F &&f)
     {

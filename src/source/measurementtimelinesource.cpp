@@ -97,6 +97,12 @@ std::shared_ptr<const math::EnergyTimeline> MeasurementTimelineSource::timelineS
     return snapshot();
 }
 
+QByteArray MeasurementTimelineSource::timelineTimeZoneId() const
+{
+    const auto current = snapshot();
+    return current ? current->point.value(QStringLiteral("measurementTimeZone")).toString().toUtf8() : QByteArray();
+}
+
 Abstract::StatisticReading MeasurementTimelineSource::levelStatistic(Abstract::LevelStatistic statistic,
                                                                    Weighting::Curve curve, Meter::Time time,
                                                                    unsigned int minutes) const

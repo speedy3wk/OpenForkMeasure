@@ -22,6 +22,7 @@
 #include <QPainter>
 #include <QtMath>
 #include "axis.h"
+#include "clockformat.h"
 
 namespace Chart {
 class AxisGrid : public QQuickPaintedItem
@@ -73,6 +74,19 @@ QString Axis::clockText(qint64 seconds)
             .arg(seconds % 60, 2, 10, QLatin1Char('0'))
         : QStringLiteral("%1:%2").arg(seconds / 60)
             .arg(seconds % 60, 2, 10, QLatin1Char('0'));
+}
+
+void Axis::setClock(double originEpochSeconds, const QTimeZone &zone)
+{
+    const double origin = std::isfinite(originEpochSeconds) ? originEpochSeconds :
+                          std::numeric_limits<double>::quiet_NaN();
+    const bool same = (std::isnan(origin) && std::isnan(m_clockOrigin)) ||
+                      (origin == m_clockOrigin && zone == m_clockZone);
+    if (same)
+        return;
+    m_clockOrigin = origin;
+    m_clockZone = zone;
+    needUpdate();
 }
 
 void Axis::parentWidthChanged()
@@ -227,7 +241,12 @@ void Axis::paintLayer(QPainter *painter, bool grid) noexcept
     const QFontMetricsF labelMetrics(labelFont);
 
     QPoint p1, p2;
-    QRect textRect(0, 0, static_cast<int>(std::ceil(labelMetrics.horizontalAdvance("0000K"))),
+    const bool clockLabels = m_timeLabels && this->clockLabels();
+    // Whole minutes need no seconds.
+    const bool clockSeconds = clockLabels && !(m_labels.size() > 1 && (m_labels[1] - m_labels[0]) * scale() >= 60.f);
+    const int labelWidth = static_cast<int>(std::ceil(labelMetrics.horizontalAdvance(
+        clockLabels ? (clockSeconds ? "00:00:00" : "00:00") : "0000K")));
+    QRect textRect(0, 0, labelWidth,
                    static_cast<int>(std::ceil(labelMetrics.height()))), lastTextRect;
     float t;
     float size = (m_direction == Horizontal ? pwidth() : pheight());
@@ -286,6 +305,17 @@ void Axis::paintLayer(QPainter *painter, bool grid) noexcept
         }
 
         painter->setPen(textPen);
+        QString label;
+        if (clockLabels) {
+            label = ClockFormat::text(static_cast<qint64>(std::llround(m_clockOrigin + double(l) * scale())),
+                                      m_clockZone, clockSeconds);
+            // A time at midnight carries the date and is wider than the others.
+            textRect.setWidth(std::max(labelWidth, static_cast<int>(std::ceil(labelMetrics.horizontalAdvance(label))) + 4));
+        } else if (m_timeLabels) {
+            label = clockText(static_cast<qint64>(std::llround(l * scale())));
+        } else {
+            label = format(l * scale());
+        }
         textRect.moveTo(
             p1.x() - (m_direction == Horizontal ? textRect.width() / 2 : textRect.width() + 5),
             p1.y() - (m_direction == Horizontal ? 0 : textRect.height() / 2)
@@ -293,12 +323,6 @@ void Axis::paintLayer(QPainter *painter, bool grid) noexcept
 
         //don't draw next label if it intersects lastone
         if (lastTextRect.isEmpty() || !lastTextRect.intersects(textRect)) {
-            QString label;
-            if (m_timeLabels) {
-                label = clockText(static_cast<qint64>(std::llround(l * scale())));
-            } else {
-                label = format(l * scale());
-            }
             painter->drawText(textRect, alignFlag, label);
             lastTextRect = textRect;
         }

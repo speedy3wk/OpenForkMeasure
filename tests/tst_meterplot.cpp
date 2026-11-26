@@ -31,6 +31,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include "chart/seriesesitem.h"
+#include "common/clockformat.h"
 #include "chart/meterplot.h"
 #include "chart/variablechart.h"
 #include "remote/items/groupitem.h"
@@ -152,6 +153,8 @@ public:
     float referenceLevel() const override { return -50; }
     math::Leq::LiveValue liveLeq(Weighting::Curve, const QString &) const override { return live; }
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve, unsigned int) const override { return live; }
+    QByteArray timelineTimeZoneId() const override { return zoneId; }
+    bool liveInputTimeline() const override { return liveInput; }
     void correct(float a, float c)
     {
         math::LocationCorrection correction;
@@ -165,6 +168,8 @@ public:
     float rms = -60;
     float crest = 6;
     math::Leq::LiveValue live;
+    QByteArray zoneId;
+    bool liveInput = false;
     std::deque<math::EnergyInterval> timeline;
     std::deque<math::TimelineCurveValues> curves;
 signals:
@@ -1176,6 +1181,96 @@ private slots:
             plot.setViewport(end - 1800.0, end);
             QCOMPARE(plot.xAxis()->labels(), thirtyMinutes);
         }
+    }
+
+    // A recording's time axis shows the wall clock of its zone, with ticks on whole clock minutes;
+    // a live input stays in elapsed time while its visible span is short.
+    void timelineAxisFollowsTheWallClock()
+    {
+        const auto clockSource = [](qint64 originMs) {
+            auto source = std::make_shared<MeterSource>();
+            source->setSampleRate(48000);
+            source->zoneId = "Europe/Berlin";
+            for (const int minute : {0, 10}) {
+                math::EnergyInterval interval;
+                interval.firstSample = quint64(minute) * 60 * 48000;
+                interval.sampleCount = 48000;
+                interval.utcStartMs = originMs + qint64(minute) * 60000;
+                interval.a.available = true;
+                interval.a.sumSquaredFullScale = 0.048;
+                source->timeline.push_back(interval);
+            }
+            return source;
+        };
+        // 21:00:30 in Berlin.
+        const qint64 originMs = QDateTime(QDate(2026, 3, 1), QTime(20, 0, 30), QTimeZone::UTC).toMSecsSinceEpoch();
+        QQuickItem parent;
+        Chart::TimelinePlot plot(nullptr, &parent);
+        auto source = clockSource(originMs);
+        plot.appendDataSource(Shared::Source(source));
+        plot.setSelected({source->uuid()});
+        plot.setViewport(0, 600);
+        QVERIFY(plot.clockAvailable());
+        QVERIFY(plot.clockAxis());
+        QCOMPARE(plot.xAxis()->labels(), (std::vector<float>{90, 210, 330, 450, 570}));
+        QCOMPARE(plot.timeText(90), QStringLiteral("21:02:00 (+1:30)"));
+
+        plot.setTimeAxis(Chart::TimelinePlot::Relative);
+        QVERIFY(plot.clockAvailable());
+        QVERIFY(!plot.clockAxis());
+        QCOMPARE(plot.xAxis()->labels(), (std::vector<float>{0, 120, 240, 360, 480, 600}));
+        QCOMPARE(plot.timeText(90), QStringLiteral("1:30"));
+
+        // A live input keeps elapsed time until the visible span is long enough for the clock.
+        plot.setTimeAxis(Chart::TimelinePlot::Automatic);
+        source->liveInput = true;
+        plot.setViewport(0, 100);
+        QVERIFY(plot.clockAvailable());
+        QVERIFY(!plot.clockAxis());
+        plot.setViewport(0, 600);
+        QVERIFY(plot.clockAxis());
+        plot.setTimeAxis(Chart::TimelinePlot::Relative);
+        plot.setTimeAxis(Chart::TimelinePlot::Clock);
+        plot.setViewport(0, 100);
+        QVERIFY(plot.clockAxis());
+
+        // An uncertain clock never labels the axis.
+        source->timeline.front().quality |= math::EnergyInterval::ClockUncertain;
+        emit source->readyRead();
+        QVERIFY(plot.clockAxis());
+        for (auto &interval : source->timeline)
+            interval.quality |= math::EnergyInterval::ClockUncertain;
+        emit source->readyRead();
+        QVERIFY(!plot.clockAvailable());
+        QVERIFY(!plot.clockAxis());
+        QCOMPARE(plot.timeText(90), QStringLiteral("1:30"));
+
+        // Sources that count from different clock times have no common clock axis.
+        auto other = clockSource(originMs + 5000);
+        for (auto &interval : source->timeline)
+            interval.quality = 0;
+        plot.appendDataSource(Shared::Source(other));
+        plot.setSelected({source->uuid(), other->uuid()});
+        QVERIFY(!plot.clockAvailable());
+        plot.setSelected({other->uuid()});
+        QVERIFY(plot.clockAvailable());
+    }
+
+    void clockFormatReadsTheOriginFromTrustworthyRows()
+    {
+        ClockFormat format;
+        const QVariantList rows{
+            QVariantMap{{"startSeconds", 0.0}, {"utcStartMs", 1000000LL}, {"quality", 2}},
+            QVariantMap{{"startSeconds", 10.0}, {"utcStartMs", 1010500LL}, {"quality", 0}}};
+        QCOMPARE(format.origin(rows), 1000500.0);
+        QVERIFY(std::isnan(format.origin({})));
+        QVERIFY(std::isnan(format.origin({QVariantMap{{"startSeconds", 0.0}, {"utcStartMs", 0LL}}})));
+        const double origin = double(QDateTime(QDate(2026, 3, 1), QTime(22, 59, 50), QTimeZone::UTC).toMSecsSinceEpoch());
+        QCOMPARE(format.text(origin, 5, "Europe/Berlin"), QStringLiteral("23:59:55"));
+        QCOMPARE(format.text(origin, 5, "Europe/Berlin", false), QStringLiteral("23:59"));
+        // Midnight carries the date.
+        QCOMPARE(format.text(origin, 10, "Europe/Berlin"), QStringLiteral("02.03. 00:00:00"));
+        QVERIFY(format.text(ClockFormat::unavailable, 10, "Europe/Berlin").isEmpty());
     }
 
     void timelinePlotReadoutLegendAndReset()

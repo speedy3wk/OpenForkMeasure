@@ -859,6 +859,17 @@ itself, the same source as in Analysis, and are display only. History and
 remote views stay level-only because archives and worker snapshots carry level
 intervals, not spectra. In Live the time-range selector keeps its choice while
 the recording grows.
+The Timeline labels its time axis with the wall clock of the measurement
+computer (`HH:mm:ss`, whole minutes `HH:mm`, a tick at midnight with its date),
+placed on whole clock minutes or hours of its time zone. A recording uses the
+zone stored with it, a remote view the zone of the host. **Time axis** in the
+Timeline properties offers automatic, clock time and elapsed time: automatic
+shows the clock time, except for a visible span below three minutes of a live
+input, which stays elapsed time. The cursor readout and the History navigator
+show the clock time with the elapsed time beside it. The clock origin is taken
+from the first interval whose clock is trustworthy; without one, or when the
+shown sources do not share a clock, the axis shows elapsed time. Only the
+labels change: archive, assessment and reports are untouched.
 Numeric tiles are the same level meters as in Analysis. The type selector lists the profile's rule values first (`● `),
 then a divider and all level meters (RMS, Peak, Crest, Leq, Leq Raster, LE,
 LEX,8h, THD+N). Live, the meters run on the observed or recorded source; in

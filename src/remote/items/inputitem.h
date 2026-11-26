@@ -75,6 +75,10 @@ public:
     void setLiveLeqWindows(const QJsonObject &values) { m_liveLeqWindows = values; }
     void setTimeline(const QJsonArray &intervals, unsigned int sampleRate = 0);
     std::shared_ptr<const math::EnergyTimeline> timelineSnapshot() const override;
+    bool liveInputTimeline() const override { return true; }
+    //! The measurement computer's zone, so a remote view shows the host's clock times.
+    QByteArray timelineTimeZoneId() const override { return m_timeZoneId; }
+    void setTimeZoneId(const QByteArray &id) { m_timeZoneId = id; }
 
 signals:
     void polarityChanged(bool) override;
@@ -99,6 +103,7 @@ private:
     QVariantMap m_liveObservation;
     QJsonObject m_liveLeq;
     QJsonObject m_liveLeqWindows;
+    QByteArray m_timeZoneId;
     std::shared_ptr<const math::EnergyTimeline> m_timeline =
         std::make_shared<const math::EnergyTimeline>();
 };

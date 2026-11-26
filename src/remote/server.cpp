@@ -39,6 +39,7 @@
 #include <QFileInfo>
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QTimeZone>
 #include <algorithm>
 #include <cmath>
 #include <QSet>
@@ -1224,6 +1225,7 @@ QByteArray sourceDataReply(const Shared::Source &source)
         object["liveLeq"] = liveLevels(*inputSource);
         object["liveLeqWindows"] = liveLeqWindows(*inputSource);
         object["timeline"] = liveTimeline(*inputSource);
+        object["timeZone"] = QString::fromUtf8(QTimeZone::systemTimeZoneId());
         object["estimatedDelta"] = double(inputSource->estimatedDelta());
         object["sampleRate"] = double(inputSource->sampleRate());
     }

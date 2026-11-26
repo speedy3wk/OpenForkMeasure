@@ -55,6 +55,27 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Exceedance color")
                 }
+                Design.ComboBox {
+                    id: timeAxis
+                    objectName: "timelineTimeAxis"
+                    implicitContentWidthPolicy: ComboBox.WidestText
+                    readonly property list<var> choices: [
+                        {text: qsTr("Automatic"), mode: TimelinePlot.Automatic},
+                        {text: qsTr("Clock time"), mode: TimelinePlot.Clock},
+                        {text: qsTr("Elapsed time"), mode: TimelinePlot.Relative}
+                    ]
+                    model: choices.map(function(choice: var): string { return choice.text; })
+                    currentIndex: Math.max(0, choices.findIndex(function(choice: var): bool {
+                        return choice.mode === properties.dataObject.timeAxis;
+                    }))
+                    onActivated: function(index: int): void {
+                        properties.dataObject.timeAxis = timeAxis.choices[index].mode;
+                    }
+                    ToolTip.visible: hovered
+                    ToolTip.text: properties.dataObject.clockAvailable
+                        ? qsTr("Time axis: clock time of the recording or elapsed time. Automatic uses the clock time, except for the last minutes of a live input.")
+                        : qsTr("Time axis: no trustworthy clock for the shown sources, so it shows elapsed time.")
+                }
                 Design.Button {
                     objectName: "timelineReset"
                     text: qsTr("reset")

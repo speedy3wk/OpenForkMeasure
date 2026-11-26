@@ -168,6 +168,14 @@ class TimelinePlot : public XYPlot
     QML_UNCREATABLE("Plots are created by VariableChart")
 
 public:
+    //! Labels of the time axis. Automatic shows the wall clock, except for a short stretch of a live
+    //! input, which stays elapsed time; Clock and Relative fix the choice. Without a trustworthy
+    //! clock the axis shows elapsed time whatever the mode is.
+    enum TimeAxisMode { Automatic, Clock, Relative };
+    Q_ENUM(TimeAxisMode)
+    //! Shortest visible span of a live input timeline that is labeled with the wall clock.
+    static constexpr double liveClockSpanSeconds = 180;
+
     explicit TimelinePlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
 
     //! Evaluated profile rules; they supply limits, curve corrections and default curves.
@@ -187,6 +195,11 @@ public:
     Q_PROPERTY(QList<Chart::TimelineLegendEntry> legendSources READ legendSources NOTIFY legendChanged FINAL)
     Q_PROPERTY(double intervalSeconds READ intervalSeconds NOTIFY legendChanged FINAL)
     Q_PROPERTY(bool hasLimits READ hasLimits NOTIFY curvesChanged FINAL)
+    Q_PROPERTY(TimeAxisMode timeAxis READ timeAxis WRITE setTimeAxis NOTIFY timeAxisChanged FINAL)
+    //! The shown sources share one trustworthy wall clock.
+    Q_PROPERTY(bool clockAvailable READ clockAvailable NOTIFY clockChanged FINAL)
+    //! The time axis currently shows the wall clock.
+    Q_PROPERTY(bool clockAxis READ clockAxis NOTIFY clockChanged FINAL)
 
     QVariantList rules() const { return m_rules; }
     void setRules(const QVariantList &rules);
@@ -214,6 +227,10 @@ public:
     //! Whether the shown curves follow the profile instead of a stored choice.
     bool defaultCurves() const { return m_storedCurves.isEmpty(); }
     bool hasLimits() const { return !m_limits.isEmpty(); }
+    TimeAxisMode timeAxis() const { return m_timeAxis; }
+    void setTimeAxis(TimeAxisMode mode);
+    bool clockAvailable() const { return m_clockAvailable; }
+    bool clockAxis() const { return m_clockActive; }
 
     bool curveShown(int curve) const;
     //! Shown and delivered by a shown source; limits and traces follow this.
@@ -261,6 +278,8 @@ signals:
     void showExceedanceChanged(bool);
     void exceedanceColorChanged();
     void legendChanged();
+    void timeAxisChanged(int);
+    void clockChanged();
 
 protected:
     SeriesItem *createSeriesFromSource(const Shared::Source &source) override;
@@ -268,6 +287,8 @@ protected:
 private:
     void connectSource(const Shared::Source &source);
     void updateAxes();
+    //! Chooses the labels of the time axis from the mode, the visible span and the clock of the shown sources.
+    void updateClock();
     void updateLegend();
     void updateCurves();
     void updateCurveEntries();
@@ -301,6 +322,9 @@ private:
     double m_homeTo = std::numeric_limits<double>::quiet_NaN();
     QList<TimelineLegendEntry> m_legendSources;
     double m_intervalSeconds = 0;
+    TimeAxisMode m_timeAxis = Automatic;
+    bool m_clockAvailable = false;
+    bool m_clockActive = false;
     TimelineDecorations m_decorations;
 };
 

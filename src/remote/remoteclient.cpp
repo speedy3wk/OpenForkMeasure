@@ -1318,6 +1318,7 @@ void Client::requestData(const std::shared_ptr<Item> &item)
                 inputSource->setLiveObservation(document["liveObservation"].toObject().toVariantMap());
                 inputSource->setLiveLeq(document["liveLeq"].toObject());
                 inputSource->setLiveLeqWindows(document["liveLeqWindows"].toObject());
+                inputSource->setTimeZoneId(document["timeZone"].toString().toUtf8());
                 const auto rate = document["sampleRate"].toDouble(-1);
                 const auto delta = document["estimatedDelta"].toDouble(std::numeric_limits<double>::quiet_NaN());
                 if (rate >= 0 && rate <= 10000000 && rate == std::floor(rate) &&

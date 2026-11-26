@@ -686,6 +686,8 @@ Design.Pane {
                         visible: dashboard.history && dashboard.duration > 0
                         duration: dashboard.duration
                         overview: dashboard.archiveTimeline
+                        clockOriginMs: ClockFormat.origin(dashboard.archiveTimeline)
+                        timeZone: String(dashboard.point.measurementTimeZone || "")
                         viewFrom: dashboard.viewFrom
                         viewTo: dashboard.viewTo
                         trackHeight: dashboard.navigatorTrackHeight

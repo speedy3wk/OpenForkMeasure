@@ -265,6 +265,9 @@ positions above JavaScript's exact integer range, bit-identical linear energy,
 silent C energy, exact invalid counts, gaps, unavailable weightings,
 malformed-input rejection and retained immutable snapshots. A gap before a
 valid interval remains drawable, while an interrupted bucket does not.
+The timeline time axis follows the wall clock of the source's zone with ticks on
+whole clock minutes, stays elapsed for a short live span and for uncertain or
+unshared clocks, and the readout shows both times.
 The timeline readout reports corrected interval levels and no values in gaps;
 its legend data, reset to the home range or automatic range, and persisted
 exceedance highlighting are covered in the meter plot tests. Profile rules

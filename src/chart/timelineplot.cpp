@@ -17,10 +17,12 @@
  */
 #include "timelineplot.h"
 #include "abstract/source.h"
+#include "common/clockformat.h"
 #include "common/settings.h"
 #include "math/calibration.h"
 #include "math/energyinterval.h"
 
+#include <QDateTime>
 #include <QFontMetricsF>
 #include <QPainter>
 #include <QPainterPath>
@@ -36,7 +38,9 @@ namespace {
 
 // Axis::autoLabels spreads ticks over the configured limits, which stay wide so
 // the timeline can be panned; the labels must follow the visible range instead.
-std::vector<float> visibleLabels(float min, float max, std::initializer_list<double> steps)
+// The labels are multiples of the step of value + shift, so a clock axis can
+// place them on whole minutes or hours of its zone.
+std::vector<float> visibleLabels(float min, float max, std::initializer_list<double> steps, double shift = 0)
 {
     std::vector<float> labels;
     const double span = double(max) - double(min);
@@ -55,17 +59,37 @@ std::vector<float> visibleLabels(float min, float max, std::initializer_list<dou
     }
     while (span / step > maxSteps)
         step *= 2;
-    for (double value = std::ceil(double(min) / step) * step; value <= double(max) + step * 1e-6;
-         value += step)
+    for (double value = std::ceil((double(min) + shift) / step) * step - shift;
+         value <= double(max) + step * 1e-6; value += step)
         labels.push_back(float(value));
     return labels;
 }
 
 void updateTimeLabels(Axis &axis)
 {
+    double shift = 0;
+    if (axis.clockLabels()) {
+        const double middle = axis.clockOrigin() + (double(axis.min()) + double(axis.max())) / 2;
+        const auto zoneOffset = axis.clockZone().offsetFromUtc(
+            QDateTime::fromSecsSinceEpoch(qint64(std::llround(middle)), QTimeZone::UTC));
+        shift = axis.clockOrigin() + zoneOffset;
+    }
     axis.setLabels(visibleLabels(axis.min(), axis.max(),
                                  {1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600,
-                                  7200, 10800, 21600, 43200, 86400}));
+                                  7200, 10800, 21600, 43200, 86400}, shift));
+}
+
+//! Wall-clock time of the elapsed second 0 in ms since the epoch, from the first interval with
+//! a trustworthy clock; NaN without one.
+double clockOriginMs(const math::EnergyTimeline &timeline)
+{
+    if (timeline.sampleRate == 0)
+        return ClockFormat::unavailable;
+    for (const auto &interval : timeline.intervals) {
+        if (interval.utcStartMs > 0 && !(interval.quality & math::EnergyInterval::ClockUncertain))
+            return double(interval.utcStartMs) - double(interval.firstSample) * 1000.0 / timeline.sampleRate;
+    }
+    return ClockFormat::unavailable;
 }
 
 void updateLevelLabels(Axis &axis)
@@ -345,11 +369,11 @@ TimelinePlot::TimelinePlot(Settings *settings, QQuickItem *parent) : XYPlot(sett
     m_y.setMax(100.f);
     m_y.setReset(40.f, 100.f);
     m_y.setUnit(QStringLiteral("dB"));
-    connect(&m_x, &Axis::minChanged, this, [this] { updateTimeLabels(m_x); });
-    connect(&m_x, &Axis::maxChanged, this, [this] { updateTimeLabels(m_x); });
+    connect(&m_x, &Axis::minChanged, this, [this] { updateClock(); });
+    connect(&m_x, &Axis::maxChanged, this, [this] { updateClock(); });
     connect(&m_y, &Axis::minChanged, this, [this] { updateLevelLabels(m_y); });
     connect(&m_y, &Axis::maxChanged, this, [this] { updateLevelLabels(m_y); });
-    updateTimeLabels(m_x);
+    updateClock();
     updateLevelLabels(m_y);
     connect(this, &Plot::selectedChanged, this, &TimelinePlot::updateAxes);
     m_shown = profileCurves();
@@ -421,7 +445,56 @@ QString TimelinePlot::timeText(double seconds) const
 {
     if (!std::isfinite(seconds))
         return {};
-    return Axis::clockText(static_cast<qint64>(std::llround(std::max(seconds, 0.0))));
+    const auto elapsed = Axis::clockText(static_cast<qint64>(std::llround(std::max(seconds, 0.0))));
+    if (!m_x.clockLabels())
+        return elapsed;
+    const auto clock = ClockFormat::text(static_cast<qint64>(std::llround(m_x.clockOrigin() + seconds)),
+                                         m_x.clockZone());
+    return clock + QStringLiteral(" (+") + elapsed + QLatin1Char(')');
+}
+
+void TimelinePlot::setTimeAxis(TimeAxisMode mode)
+{
+    if (m_timeAxis == mode)
+        return;
+    m_timeAxis = mode;
+    emit timeAxisChanged(int(mode));
+    updateClock();
+    update();
+}
+
+void TimelinePlot::updateClock()
+{
+    double origin = ClockFormat::unavailable;
+    QByteArray zoneId;
+    bool live = false;
+    bool shared = true;
+    bool first = true;
+    for (const auto &source : visibleSources()) {
+        const auto sourceOrigin = clockOriginMs(*source->timelineSnapshot());
+        // Sources count from their own start; only a common clock can label them together.
+        if (!std::isfinite(sourceOrigin) || (!first && std::abs(sourceOrigin - origin) > 1000)) {
+            shared = false;
+            break;
+        }
+        if (first) {
+            origin = sourceOrigin;
+            zoneId = source->timelineTimeZoneId();
+            live = source->liveInputTimeline();
+            first = false;
+        }
+    }
+    const bool available = shared && !first;
+    const double span = double(m_x.max()) - double(m_x.min());
+    const bool active = available && (m_timeAxis == Clock ||
+                                      (m_timeAxis == Automatic && (!live || span >= liveClockSpanSeconds)));
+    const bool changed = available != m_clockAvailable || active != m_clockActive;
+    m_clockAvailable = available;
+    m_clockActive = active;
+    m_x.setClock(active ? origin / 1000.0 : ClockFormat::unavailable, ClockFormat::zone(zoneId));
+    updateTimeLabels(m_x);
+    if (changed)
+        emit clockChanged();
 }
 
 QString TimelinePlot::curveName(int curve)
@@ -964,6 +1037,9 @@ void TimelinePlot::setSettings(Settings *settings) noexcept
                    &TimelinePlot::autoRangeChanged, true).toBool());
     setAutoScale(m_settings->reactValue<TimelinePlot, bool>("autoScale", this,
                    &TimelinePlot::autoScaleChanged, true).toBool());
+    const auto storedAxis = m_settings->reactValue<TimelinePlot, int>("timeAxis", this,
+                                &TimelinePlot::timeAxisChanged, int(Automatic)).toInt();
+    setTimeAxis(storedAxis >= Automatic && storedAxis <= Relative ? TimeAxisMode(storedAxis) : Automatic);
     m_profileKey = profileKey();
     loadCurves();
     setShowExceedance(m_settings->reactValue<TimelinePlot, bool>("showExceedance", this,
@@ -983,6 +1059,7 @@ void TimelinePlot::storeSettings() noexcept
         return;
     m_settings->setValue("autoRange", autoRange());
     m_settings->setValue("autoScale", autoScale());
+    m_settings->setValue("timeAxis", int(m_timeAxis));
     m_settings->setValue(QStringLiteral("curves_") + m_profileKey, m_storedCurves);
     m_settings->setValue("showExceedance", showExceedance());
     m_settings->setValue("exceedanceColor", m_exceedanceColor.isValid() ?
@@ -1005,6 +1082,7 @@ void TimelinePlot::connectSource(const Shared::Source &source)
 
 void TimelinePlot::updateAxes()
 {
+    updateClock();
     updateLegend();
     m_decorations.update();
     double start = std::numeric_limits<double>::infinity();
