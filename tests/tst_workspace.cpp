@@ -311,6 +311,7 @@ private slots:
         };
         const auto measurementPointId = firstPoint().value("id").toString();
         QCOMPARE(firstPoint().value("preCheckStatus").toString(), QString("missing"));
+        QCOMPARE(firstPoint().value("calibrationState").toString(), QString("missing"));
 
         const auto request = workspace.prepareSourceAcousticCheck(sourceId, 94, 1000, 5);
         QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
@@ -360,6 +361,7 @@ private slots:
         QCOMPARE(record.value("captureId").toString(), captureId);
         workspace.refreshCalibrationStates();
         QCOMPARE(firstPoint().value("preCheckStatus").toString(), QString("unassessed"));
+        QCOMPARE(firstPoint().value("calibrationState").toString(), QString("calibrated"));
         QVERIFY(firstPoint().value("checks").toList().isEmpty());
 
         // A changed chain shows the point as not calibrated; undoing the change restores it.
@@ -374,6 +376,9 @@ private slots:
         workspace.refreshCalibrationStates();
         const bool changed = scenario != "unchanged";
         QCOMPARE(firstPoint().value("preCheckStatus").toString(), QString(changed ? "missing" : "unassessed"));
+        QCOMPARE(firstPoint().value("calibrationState").toString(), QString(changed ? "outdated" : "calibrated"));
+        // The reason names what changed since the calibration.
+        QCOMPARE(firstPoint().value("calibrationChanges").toString().isEmpty(), !changed);
         // The preparation follows source changes until recording; each change is journaled.
         QCOMPARE(firstPoint().value("snapshot").toMap().value("chain").toMap().value("sourceSnapshot").toMap(),
                  source.toVariantMap());

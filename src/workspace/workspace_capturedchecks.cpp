@@ -165,7 +165,10 @@ void Workspace::refreshCalibrationStates()
 }
 
 // A prepared point is calibrated while a current pre-check or the source's last calibration capture
-// matches its live chain. Display state only: the stored checks stay untouched.
+// matches its live chain. Display state only: the stored checks stay untouched. Besides preCheckStatus the point
+// gets calibrationState (calibrated, outdated: a calibration exists but the chain changed, missing),
+// calibrationChanges (what changed since), calibrationUtc (when the matching calibration was captured) and
+// quickAlignment (only an undocumented calibrator alignment, e.g. from Analysis, matches the chain).
 bool Workspace::describeCalibrationStates(QVariantList &measurements) const
 {
     if (!m_calibrationStateReader)
@@ -184,16 +187,50 @@ bool Workspace::describeCalibrationStates(QVariantList &measurements) const
                 continue;
             const auto chain = state.value("chain").toObject();
             const auto record = state.value("lastCalibration").toObject();
-            bool calibrated = !record.value("captureId").toString().isEmpty() &&
-                record.value("chain").toObject() == chain;
+            const bool documentedRecord = !record.value("captureId").toString().isEmpty();
+            QString calibratedUtc, lastUtc;
+            QJsonObject lastChain;
+            bool calibrated = false;
+            if (documentedRecord) {
+                lastChain = record.value("chain").toObject();
+                lastUtc = record.value("utc").toString();
+                calibrated = lastChain == chain;
+                if (calibrated)
+                    calibratedUtc = lastUtc;
+            }
             for (const auto &check : point.value("checks").toList()) {
                 const auto entry = check.toMap();
-                calibrated |= currentPreCheck(entry) && observedChain(entry.value("observation").toMap()) == chain;
+                if (!currentPreCheck(entry))
+                    continue;
+                const auto observation = entry.value("observation").toMap();
+                const auto observed = observedChain(observation);
+                const auto observedUtc = observation.value("observedUtc").toString();
+                if (lastChain.isEmpty() || observedUtc > lastUtc) {
+                    lastChain = observed;
+                    lastUtc = observedUtc;
+                }
+                if (observed != chain)
+                    continue;
+                calibrated = true;
+                calibratedUtc = std::max(calibratedUtc, observedUtc);
             }
+            const bool outdated = !calibrated && !lastChain.isEmpty();
+            const QString calibrationState = calibrated ? "calibrated" : outdated ? "outdated" : "missing";
+            const QString calibrationChanges = outdated ? calibrationchain::changes(lastChain, chain).join(" · ") : QString();
+            const bool quickAlignment = !calibrated && !record.isEmpty() && !documentedRecord &&
+                record.value("chain").toObject() == chain;
             const QString status = calibrated ? "unassessed" : "missing";
-            if (point.value("preCheckStatus").toString() == status)
+            if (point.value("preCheckStatus").toString() == status &&
+                point.value("calibrationState").toString() == calibrationState &&
+                point.value("calibrationChanges").toString() == calibrationChanges &&
+                point.value("calibrationUtc").toString() == calibratedUtc &&
+                point.value("quickAlignment").toBool() == quickAlignment)
                 continue;
             point["preCheckStatus"] = status;
+            point["calibrationState"] = calibrationState;
+            point["calibrationChanges"] = calibrationChanges;
+            point["calibrationUtc"] = calibratedUtc;
+            point["quickAlignment"] = quickAlignment;
             pointValue = point;
             measurementChanged = true;
         }

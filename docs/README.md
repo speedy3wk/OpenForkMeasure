@@ -616,13 +616,33 @@ gain and microphone correction file. Any calibrator alignment (94 dB/114 dB or
 **Guided…**) records the chain. When the chain differs, Analysis shows the
 changes in orange below **SPL calibration**, e.g. `Gain 0.00 → 6.04 dB`.
 
+A calibration has no expiry time; only a change of the chain ends it. Its age
+is shown for information.
+
 In Measurements, only a guided calibration capture that was complete, unclipped,
 stable (range at most 0.5 dB) and within 0.1 dB of the calibrator counts as
-pre-check. While its chain matches the current one, the point shows it as
-calibrated; otherwise the point, **Set Up Recording…** and the dashboard show
-**Not calibrated** in red with **Calibrate…**. Locally, **Calibrate…** opens the
-source calibration, so the result also applies in Analysis; remote controllers
-record a pre-check for the point. When recording is requested, the source
+pre-check, whether it was made in Measurements or with **Guided…** in Analysis.
+The quick 94 dB/114 dB alignment in Analysis records the chain but is no
+captured evidence and does not count. While the chain of a guided calibration
+matches the current one, the point shows **Calibrated** with its age. Otherwise
+the point, **Set Up Recording…** and the dashboard show, in red with
+**Calibrate…**:
+
+| Status | Meaning |
+| --- | --- |
+| **Calibrated** | A guided calibration or pre-check matches the current chain. |
+| **Calibration outdated** | There was one, but the chain changed; the text names the changes (e.g. `Gain 0.00 → 6.04 dB`). |
+| **Not calibrated** | There is none. A note says when only a quick alignment exists. |
+
+The report uses another wording because it describes evidence, not the live
+state: **Pre-check** and **Post-check** are *documented* or *missing* (with
+*n of m documented* for several points); a documented pre-check from the source
+is labelled "Calibration of the source; measurement chain unchanged until
+recording".
+
+Locally, **Calibrate…** opens the source calibration, so the result also
+applies in Analysis; remote controllers record a pre-check for the point. When
+recording is requested, the source
 calibration is stored as the point's pre-check with its original capture time;
 the report names it as a source calibration made before the preparation.
 Recording without a pre-check is possible.

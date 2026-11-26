@@ -101,6 +101,14 @@ Design.Pane {
         recording ? recording.points || [] : []
     readonly property var point: measurement ? points[pointIndex] || {} : observation
     readonly property var preparedPoint: measurement && points[pointIndex] ? measurement.points.find(function(p: var): bool { return p.id === points[pointIndex].id; }) || null : null
+    CalibrationState {
+        id: preparedCalibration
+        calibrationState: String((dashboard.preparedPoint || ({})).calibrationState || "")
+        preCheckStatus: String((dashboard.preparedPoint || ({})).preCheckStatus || "")
+        calibrationChanges: String((dashboard.preparedPoint || ({})).calibrationChanges || "")
+        calibrationUtc: String((dashboard.preparedPoint || ({})).calibrationUtc || "")
+        quickAlignment: (dashboard.preparedPoint || ({})).quickAlignment === true
+    }
     readonly property var location: preparedPoint ? preparedPoint.snapshot.chain.audienceLocation || {} :
         observation.audienceLocation || ({})
     readonly property int ageSeconds: {
@@ -774,7 +782,8 @@ Design.Pane {
                                 .arg(applied.referenceLocation || "") :
                             qsTr("No location correction");
                         return [correction,
-                            prepared.preCheckStatus === "missing" ? qsTr("Pre-check missing") : qsTr("Pre-check documented"),
+                            preparedCalibration.calibrationState.length > 0 ? preparedCalibration.label :
+                                prepared.preCheckStatus === "missing" ? qsTr("Pre-check missing") : qsTr("Pre-check documented"),
                             prepared.postCheckStatus === "missing" ? qsTr("Post-check missing") : qsTr("Post-check documented")].join(" · ");
                     }
                 }

@@ -230,10 +230,7 @@ Item {
                 .arg(levelText(observation.evidence.deviationDb))
                 .arg(observation.inputComplete ? "" : qsTr(" · incomplete"));
         }
-        if (phase === "pre" && point.preCheckStatus !== "missing")
-            return qsTr("Calibrated · measurement chain unchanged");
-        return checks.some(function(check) { return check.outdated && (check.observation || {}).phase === phase; }) ?
-            qsTr("Outdated after the gain change · calibrate again") : qsTr("Not documented");
+        return "";
     }
     // Locally the calibration belongs to the source and applies wherever the unchanged source is used;
     // a remote controller documents a check for this measurement point.
@@ -470,10 +467,21 @@ Item {
                             Design.Divider {}
                             Design.SettingRow {
                                 id: preCalibrationRow
-                                readonly property bool calibrated: measurementPoint.modelData.preCheckStatus !== "missing"
+                                readonly property bool calibrated: calibration.calibrated
+                                readonly property string captured: pane.latestCheck(measurementPoint.modelData, "pre")
                                 label: qsTr("Calibration")
-                                value: !measurementPoint.preparing || preCalibrationRow.calibrated ?
-                                    pane.latestCheck(measurementPoint.modelData, "pre") : ""
+                                value: measurementPoint.preparing ?
+                                    (preCalibrationRow.calibrated ? (preCalibrationRow.captured || calibration.summary) : "") :
+                                    (preCalibrationRow.captured || (calibration.calibrated ? qsTr("Pre-check documented") :
+                                        qsTr("No pre-check documented")))
+                                CalibrationState {
+                                    id: calibration
+                                    calibrationState: String(measurementPoint.modelData.calibrationState || "")
+                                    preCheckStatus: String(measurementPoint.modelData.preCheckStatus || "")
+                                    calibrationChanges: String(measurementPoint.modelData.calibrationChanges || "")
+                                    calibrationUtc: String(measurementPoint.modelData.calibrationUtc || "")
+                                    quickAlignment: measurementPoint.modelData.quickAlignment === true
+                                }
                                 Design.Button {
                                     objectName: "applyAcousticGain"
                                     text: qsTr("Apply Gain…")
@@ -488,13 +496,13 @@ Item {
                                 Design.Label {
                                     objectName: "preCheckMissing"
                                     visible: measurementPoint.preparing && !preCalibrationRow.calibrated
-                                    text: qsTr("Not calibrated")
+                                    text: calibration.summary
+                                    wrapMode: Text.WordWrap
                                     color: Design.Theme.danger
                                 }
                                 Design.Button {
                                     objectName: "capturedPreCheck"
-                                    text: measurementPoint.modelData.preCheckStatus === "missing" ?
-                                        qsTr("Calibrate…") : qsTr("Check Again…")
+                                    text: calibration.calibrated ? qsTr("Check Again…") : qsTr("Calibrate…")
                                     visible: measurementPoint.preparing
                                     enabled: measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
                                     onClicked: {
@@ -511,7 +519,7 @@ Item {
                             Design.SettingRow {
                                 visible: measurementPoint.recorded
                                 label: qsTr("Post-check")
-                                value: pane.latestCheck(measurementPoint.modelData, "post")
+                                value: pane.latestCheck(measurementPoint.modelData, "post") || qsTr("No post-check documented")
                                 Design.Button {
                                     objectName: "capturedPostCheck"
                                     text: qsTr("Check…")

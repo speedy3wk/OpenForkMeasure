@@ -254,8 +254,8 @@ without stopping the capture, its import into recording evidence, the report
 listing changes or confirming an unchanged volume, rejection of a source
 calibration captured across a change and the stored volume after applying it.
 App-wide calibration tests keep a guided source calibration valid for later
-preparations while the chain is unchanged, invalidate it after gain, sample
-rate or input volume changes, ignore unstable or deviating captures, and store
+preparations while the chain is unchanged, mark it outdated with the changes
+after gain, sample rate or input volume changes, ignore unstable or deviating captures, and store
 it as pre-check with its original capture time when recording is requested.
 Workspace, report and UI tests document pre-checks through `capturedcheck.h`,
 which writes a short synthetic calibrator capture and confirms it like a guided

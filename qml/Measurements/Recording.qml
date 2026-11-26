@@ -350,13 +350,23 @@ Design.Sheet {
             Design.Divider {}
             Design.SettingRow {
                 id: calibrationRow
-                readonly property bool current: point.modelData.preCheckStatus !== "missing"
+                readonly property var pointData: point.modelData
+                readonly property bool current: calibrationInfo.calibrated
                 label: qsTr("Calibration")
                 value: calibrationRow.current ? qsTr("Documented") : ""
                 valueObjectName: "recordingCalibrationStatus"
+                CalibrationState {
+                    id: calibrationInfo
+                    calibrationState: String(calibrationRow.pointData.calibrationState || "")
+                    preCheckStatus: String(calibrationRow.pointData.preCheckStatus || "")
+                    calibrationChanges: String(calibrationRow.pointData.calibrationChanges || "")
+                    calibrationUtc: String(calibrationRow.pointData.calibrationUtc || "")
+                    quickAlignment: calibrationRow.pointData.quickAlignment === true
+                }
                 Design.Label {
                     visible: !calibrationRow.current
-                    text: qsTr("Not calibrated")
+                    text: calibrationInfo.summary
+                    wrapMode: Text.WordWrap
                     color: Design.Theme.danger
                 }
                 Design.Button {
