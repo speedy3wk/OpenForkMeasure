@@ -27,6 +27,9 @@ Item {
     property var collapsedPointIds: []
     signal historyRequested(string measurementId)
     signal contextWarning(string warning)
+    // Ids of the inputs that exist; null while unknown (remote), which flags nothing.
+    property var availableSourceIds: null
+    signal chooseInputRequested(string jobPointId)
     function setPointExpanded(pointId: string, expanded: bool): void {
         const without = function(ids: var): var {
             return ids.filter(function(id: string): bool { return id !== pointId; });
@@ -413,6 +416,9 @@ Item {
                         readonly property var gainCheck: pane.gainCorrectionCheck(modelData)
                         readonly property bool preparing: measurementFrame?.preparing ?? false
                         readonly property bool recorded: measurementFrame?.recorded ?? false
+                        // Only a preparation records from its input; a recorded or cancelled point keeps its frozen snapshot.
+                        readonly property bool inputUnavailable: preparing && pane.availableSourceIds !== null &&
+                            pane.availableSourceIds.indexOf(String(modelData.snapshot.sourceId).replace(/[{}]/g, "")) < 0
                         readonly property bool expanded: pane.pointExpanded(String(modelData.id), preparing)
                         readonly property var recordedPoint: pane.recordedPoint(measurementFrame.modelData, String(modelData.id))
                         readonly property var qualityProblems: pane.dataQualityProblems(recordedPoint)
@@ -435,6 +441,26 @@ Item {
                                 text: measurementPoint.modelData.snapshot.name
                                 font.weight: Font.DemiBold
                                 wrapMode: Text.WordWrap
+                            }
+                            Design.Label {
+                                objectName: "measurementPointInputUnavailable"
+                                visible: measurementPoint.inputUnavailable
+                                text: qsTr("Input unavailable. Choose a new one.")
+                                font.pixelSize: Design.Theme.fontSizeCaption
+                                color: Design.Theme.danger
+                            }
+                            Design.Button {
+                                objectName: "measurementPointChooseInput"
+                                visible: measurementPoint.inputUnavailable
+                                text: qsTr("Choose input…")
+                                font.pixelSize: Design.Theme.fontSizeCaption
+                                implicitWidth: implicitContentWidth + leftPadding + rightPadding
+                                implicitHeight: Design.Theme.controlHeightSmall
+                                leftPadding: 8
+                                rightPadding: 8
+                                topPadding: 2
+                                bottomPadding: 2
+                                onClicked: pane.chooseInputRequested(String(measurementPoint.modelData.jobPointId))
                             }
                         }
                         ColumnLayout {
@@ -753,6 +779,8 @@ Item {
             qsTr("Uses the profile and the measurement point of “%1”. Calibration is done per measurement; recording starts later.").arg(pane.job.name) :
             qsTr("Uses the profile and the %1 measurement points of “%2”. Calibration is done per measurement; recording starts later.").arg((pane.job.points || []).length).arg(pane.job.name)
         preferredWidth: 480
+        // A dialog starts without the error of an earlier action.
+        onAboutToShow: measurementWorkspace.clearError()
         onOpened: {
             measurementName.forceActiveFocus();
             measurementName.selectAll();
@@ -819,6 +847,7 @@ Item {
         title: qsTr("Cancel this measurement?")
         subtitle: qsTr("The measurement stays in the list as cancelled, together with its checks. Nothing is deleted.")
         preferredWidth: 460
+        onAboutToShow: measurementWorkspace.clearError()
         onOpened: cancellationReason.forceActiveFocus()
         Design.SectionHeader { text: qsTr("Reason (optional)") }
         Design.TextField {

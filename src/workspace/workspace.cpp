@@ -18,7 +18,7 @@
 namespace workspace {
 namespace {
 
-constexpr int WorkspaceSchemaVersion = 6;
+constexpr int WorkspaceSchemaVersion = 7;
 constexpr int MaximumJobDetailLength = 200;
 
 QString newId()
@@ -192,7 +192,7 @@ bool Workspace::initialize()
                 "client TEXT NOT NULL DEFAULT '', "
                 "state TEXT NOT NULL CHECK(state IN ('draft','archived')), deleted_utc TEXT)",
                 "CREATE TABLE points (id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id), "
-                "name TEXT NOT NULL, source_id TEXT NOT NULL, chain TEXT NOT NULL, created_utc TEXT NOT NULL)",
+                "name TEXT NOT NULL, source_id TEXT NOT NULL, chain TEXT NOT NULL, created_utc TEXT NOT NULL, deleted_utc TEXT)",
                 "CREATE TABLE events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
                 "job_id TEXT NOT NULL REFERENCES jobs(id), kind TEXT NOT NULL, "
                 "utc TEXT NOT NULL, payload TEXT NOT NULL)",
@@ -238,7 +238,7 @@ bool Workspace::reload()
         return fail(tr("The workspace schema has not been accepted. Initialize the workspace first."));
     QSqlQuery schemaQuery(m_database);
     for (const auto &statement : {
-             "SELECT id,job_id,name,source_id,chain,created_utc FROM points LIMIT 0",
+             "SELECT id,job_id,name,source_id,chain,created_utc,deleted_utc FROM points LIMIT 0",
              "SELECT sequence,job_id,kind,utc,payload FROM events LIMIT 0"}) {
         if (!schemaQuery.exec(statement))
             return fail(tr("The workspace schema is damaged: %1").arg(schemaQuery.lastError().text()));
@@ -255,7 +255,7 @@ bool Workspace::reload()
             return fail(tr("The stored rule profile is damaged."));
         QVariantList points;
         QSqlQuery pointsQuery(m_database);
-        pointsQuery.prepare("SELECT id,name,source_id,chain FROM points WHERE job_id=? ORDER BY created_utc,id");
+        pointsQuery.prepare("SELECT id,name,source_id,chain FROM points WHERE job_id=? AND deleted_utc IS NULL ORDER BY created_utc,id");
         pointsQuery.addBindValue(jobsQuery.value(0));
         if (!pointsQuery.exec())
             return fail(tr("Cannot read measurement points: %1").arg(pointsQuery.lastError().text()));
@@ -671,14 +671,26 @@ bool Workspace::updatePoint(const QString &jobId, const QString &jobPointId, con
         if (!requireDraft(jobId))
             return false;
         QSqlQuery query(m_database);
-        query.prepare("UPDATE points SET name=?,source_id=?,chain=? WHERE id=? AND job_id=?");
+        query.prepare("SELECT source_id FROM points WHERE id=? AND job_id=? AND deleted_utc IS NULL");
+        query.addBindValue(jobPointId);
+        query.addBindValue(jobId);
+        if (!query.exec() || !query.next())
+            return fail(tr("Select an existing measurement point."));
+        const auto previousSourceId = query.value(0).toString();
+        query.finish();
+        const auto newSourceId = QUuid(sourceId).toString(QUuid::WithoutBraces);
+        query.prepare("UPDATE points SET name=?,source_id=?,chain=? WHERE id=? AND job_id=? AND deleted_utc IS NULL");
         query.addBindValue(name.trimmed());
-        query.addBindValue(QUuid(sourceId).toString(QUuid::WithoutBraces));
+        query.addBindValue(newSourceId);
         query.addBindValue(json(QJsonObject::fromVariantMap(chain)));
         query.addBindValue(jobPointId);
         query.addBindValue(jobId);
         if (!query.exec() || query.numRowsAffected() != 1)
             return fail(tr("Select an existing measurement point."));
+        query.finish();
+        if (previousSourceId != newSourceId &&
+            !movePreparationsToSource(jobId, jobPointId, newSourceId, QJsonObject::fromVariantMap(chain)))
+            return false;
         return appendEvent(jobId, "point-updated", {{"jobPointId", jobPointId}});
     }))
         return false;
@@ -694,20 +706,40 @@ bool Workspace::deletePoint(const QString &jobId, const QString &jobPointId)
         if (!requireDraft(jobId))
             return false;
         QSqlQuery query(m_database);
-        // A point that a prepared measurement already references cannot be removed,
-        // because the measurement snapshot would lose its measurement position.
-        query.prepare("SELECT COUNT(*) FROM measurement_points WHERE job_point_id=?");
+        // A preparation that is not recorded yet still follows its points, so the point
+        // stays until that preparation is cancelled or recorded. Recorded and cancelled
+        // measurements keep their own frozen snapshot and do not hold the point.
+        query.prepare("SELECT m.id,m.name FROM measurement_points p JOIN measurements m ON m.id=p.measurement_id "
+                      "WHERE p.job_point_id=? AND m.state='preparing' ORDER BY m.created_utc,m.rowid");
         query.addBindValue(jobPointId);
-        if (!query.exec() || !query.next())
+        if (!query.exec())
             return fail(tr("Cannot read the point's measurement references: %1").arg(query.lastError().text()));
-        if (query.value(0).toInt() > 0)
-            return fail(tr("This point is used by a prepared measurement. Cancel that preparation first."));
+        QList<QPair<QString, QString>> preparations;
+        while (query.next())
+            preparations.append({query.value(0).toString(), query.value(1).toString()});
         query.finish();
-        query.prepare("DELETE FROM points WHERE id=? AND job_id=?");
+        for (const auto &[measurementId, measurementName] : std::as_const(preparations)) {
+            QJsonObject recorded;
+            if (!readMeasurementEvent(measurementId, "measurement-recording-imported", recorded))
+                return false;
+            if (recorded.isEmpty())
+                return fail(tr("This point is used by the unrecorded measurement “%1”. Cancel that preparation or finish its recording first.")
+                                .arg(measurementName));
+        }
+        // A point no measurement ever referenced is removed. Otherwise it is only hidden, so the
+        // measurements that used it keep their reference; deleting the last of them removes it.
+        query.prepare("UPDATE points SET deleted_utc=? WHERE id=? AND job_id=? AND deleted_utc IS NULL");
+        query.addBindValue(utcNow());
         query.addBindValue(jobPointId);
         query.addBindValue(jobId);
         if (!query.exec() || query.numRowsAffected() != 1)
             return fail(tr("Select an existing measurement point."));
+        query.finish();
+        query.prepare("DELETE FROM points WHERE id=? AND NOT EXISTS "
+                      "(SELECT 1 FROM measurement_points WHERE job_point_id=points.id)");
+        query.addBindValue(jobPointId);
+        if (!query.exec())
+            return fail(tr("Cannot remove the measurement point: %1").arg(query.lastError().text()));
         return appendEvent(jobId, "point-deleted", {{"jobPointId", jobPointId}});
     }))
         return false;
@@ -727,7 +759,7 @@ bool Workspace::updateAudienceLocation(const QString &jobId, const QString &jobP
         if (!requireDraft(jobId))
             return false;
         QSqlQuery query(m_database);
-        query.prepare("SELECT chain FROM points WHERE id=? AND job_id=?");
+        query.prepare("SELECT chain FROM points WHERE id=? AND job_id=? AND deleted_utc IS NULL");
         query.addBindValue(jobPointId);
         query.addBindValue(jobId);
         if (!query.exec() || !query.next())
@@ -739,7 +771,7 @@ bool Workspace::updateAudienceLocation(const QString &jobId, const QString &jobP
         auto chain = document.object();
         chain["audienceLocation"] = jsonLocation;
         query.finish();
-        query.prepare("UPDATE points SET chain=? WHERE id=? AND job_id=?");
+        query.prepare("UPDATE points SET chain=? WHERE id=? AND job_id=? AND deleted_utc IS NULL");
         query.addBindValue(json(chain));
         query.addBindValue(jobPointId);
         query.addBindValue(jobId);

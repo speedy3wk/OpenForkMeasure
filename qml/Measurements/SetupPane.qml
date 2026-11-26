@@ -71,6 +71,29 @@ Page {
         return -1;
     }
 
+    // Ids of the inputs that exist now; a point or preparation whose input is missing is flagged.
+    // Rebuilt after the model finished each change, so it never reads a half-updated list.
+    property var availableSourceIds: []
+    function refreshAvailableSourceIds(): void {
+        const count = backend.remote ? (backend.measurementSources || []).length : sources.count;
+        const ids = [];
+        for (let index = 0; index < count; ++index)
+            ids.push(sourceUuidAt(index));
+        availableSourceIds = ids;
+    }
+    Component.onCompleted: refreshAvailableSourceIds()
+    Connections {
+        target: sources
+        function onRowsInserted(): void { setupPane.refreshAvailableSourceIds(); }
+        function onRowsRemoved(): void { setupPane.refreshAvailableSourceIds(); }
+        function onRowsMoved(): void { setupPane.refreshAvailableSourceIds(); }
+        function onModelReset(): void { setupPane.refreshAvailableSourceIds(); }
+    }
+    Connections {
+        target: setupPane.backend
+        function onMeasurementSourcesChanged(): void { setupPane.refreshAvailableSourceIds(); }
+    }
+
     // Every command returns a request id; only the reply carrying that id is
     // handled here, so a second pane issuing the same operation is unaffected.
     function runCommand(action: string, args: var): void {
@@ -91,7 +114,10 @@ Page {
         archiveDialog.close();
         jobDeletion.close();
     }
-    onBackendChanged: resetContext()
+    onBackendChanged: {
+        resetContext();
+        refreshAvailableSourceIds();
+    }
     Connections {
         target: setupPane.backend
         function onRemoteHostChanged(): void { setupPane.resetContext(); }
@@ -255,6 +281,9 @@ Page {
                         id: pointRow
                         required property var modelData
                         required property int index
+                        // A point never switches inputs by itself; one whose input is gone waits for a new choice.
+                        readonly property bool inputUnavailable: !setupPane.backend.remote &&
+                            setupPane.availableSourceIds.indexOf(String(modelData.sourceId).replace(/[{}]/g, "")) < 0
                         Layout.fillWidth: true
                         spacing: 2
                         Design.Divider { visible: pointRow.index > 0 }
@@ -288,10 +317,21 @@ Page {
                                 onClicked: pointDeletion.openFor(pointRow.modelData)
                             }
                         }
-                        Design.Disclosure {
-                            id: pointDetails
-                            text: qsTr("Equipment")
+                        RowLayout {
+                            Layout.fillWidth: true
                             Layout.bottomMargin: pointDetails.checked ? 0 : 6
+                            Design.Disclosure {
+                                id: pointDetails
+                                text: qsTr("Equipment")
+                            }
+                            Item { Layout.fillWidth: true }
+                            Design.Label {
+                                objectName: "pointInputUnavailable-" + pointRow.modelData.id
+                                visible: pointRow.inputUnavailable
+                                text: qsTr("Input unavailable. Choose a new one.")
+                                font.pixelSize: Design.Theme.fontSizeCaption
+                                color: Design.Theme.danger
+                            }
                         }
                         Design.Label {
                             Layout.fillWidth: true
@@ -324,6 +364,14 @@ Page {
                 onStopRequested: function(id) { setupPane.stopRequested(id); }
                 onHistoryRequested: function(id) { setupPane.historyRequested(id); }
                 onContextWarning: function(warning: string): void { setupPane.contextWarning(warning); }
+                availableSourceIds: setupPane.backend.remote ? null : setupPane.availableSourceIds
+                onChooseInputRequested: function(jobPointId: string): void {
+                    const point = (setupPane.selectedJob ? setupPane.selectedJob.points : []).find(function(entry: var): bool {
+                        return entry.id === jobPointId;
+                    });
+                    if (point && setupPane.jobEditable)
+                        pointDialog.openForEdit(point);
+                }
             }
         }
     }
@@ -608,6 +656,8 @@ Page {
             calibrator.text = "";
             inheritedInterface = "";
             pointError.text = "";
+            if (source.currentIndex < 0 && source.count > 0)
+                source.currentIndex = 0;
             inheritEquipment();
             open();
         }
@@ -620,9 +670,8 @@ Page {
             calibrator.text = (point.chain || {}).calibrator || "";
             inheritedInterface = "";
             pointError.text = "";
-            const index = setupPane.sourceIndexFor(point.sourceId);
-            if (index >= 0)
-                source.currentIndex = index;
+            // An input that no longer exists is not replaced by another one; the operator chooses.
+            source.currentIndex = setupPane.sourceIndexFor(point.sourceId);
             open();
         }
         title: editing ? qsTr("Edit measurement point") : qsTr("Add measurement point")
@@ -646,8 +695,16 @@ Page {
             Layout.fillWidth: true
             model: setupPane.sourceModel
             textRole: setupPane.sourceTextRole
+            displayText: source.currentIndex < 0 ? qsTr("Choose an input…") : source.currentText
             Accessible.name: qsTr("Input source")
             onActivated: pointDialog.inheritEquipment()
+        }
+        Design.Label {
+            Layout.fillWidth: true
+            visible: pointDialog.editing && source.currentIndex < 0
+            text: qsTr("The input this point used is no longer available. Choose a new input for it.")
+            color: Design.Theme.danger
+            wrapMode: Text.WordWrap
         }
         Design.SectionHeader { text: qsTr("Equipment") }
         Design.TextField {
@@ -761,8 +818,8 @@ Page {
         onAccepted: {
             if (!point)
                 return;
-            if (!setupPane.backend.deletePoint(setupPane.selectedJobId, point.id))
-                setupPane.contextWarning(setupPane.measurementWorkspace.lastError);
+            // A refusal stays in the workspace error, which the measurements page shows once.
+            setupPane.backend.deletePoint(setupPane.selectedJobId, point.id);
         }
     }
 

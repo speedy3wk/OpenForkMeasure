@@ -225,6 +225,20 @@ reference example. To see what the compiler cannot handle in a file, run
 but a touched file should not gain new ones. Only claim performance gains
 that were measured.
 
+### Showing errors
+
+Qt shows no errors by itself; every red text is one of our own labels bound to
+`lastError`. Follow one line:
+
+- A failed action shows its error once, where the operator acted: inside the
+  open dialog, otherwise in the page notice. Never bind the same error to a
+  second label, and never copy `lastError` into a context warning.
+- Dialogs clear the workspace error when they open (`onAboutToShow`), and a page
+  clears it when the page changes, so an old error never reappears.
+- A notice that can be acted on offers **Dismiss**, which clears its source.
+- Prefer a status in the affected item (for example "Input unavailable" with a
+  button that fixes it) over a transient error.
+
 ## Report templates
 
 The page and every section of the report HTML are templates in

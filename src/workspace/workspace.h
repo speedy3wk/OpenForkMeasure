@@ -164,17 +164,15 @@ public:
     using RecordingSourceResolver = std::function<bool(const QString &, const QJsonObject &,
                                                         QJsonObject &, QString &)>;
     void setRecordingSourceResolver(const RecordingSourceResolver &resolver);
+    // Switches an input source on before a recording uses it; false with a message if it cannot run.
+    using SourceActivator = std::function<bool(const QString &, QString &)>;
+    void setSourceActivator(const SourceActivator &activator);
     void setCalibrationSourceResolver(const RecordingSourceResolver &resolver);
     using RecordingPositionReader = std::function<bool(const QString &, const QString &, quint64 &,
                                                         quint32 &, QString &)>;
     void setRecordingPositionReader(const RecordingPositionReader &reader);
     using SourceSnapshotReader = std::function<bool(const QString &, QJsonObject &, QString &)>;
     void setSourceSnapshotReader(const SourceSnapshotReader &reader);
-    // Finds a replacement source for a point whose stored source id no longer
-    // resolves, for example after the analysis source was deleted and created
-    // again. It receives the point's last snapshot and returns the new id.
-    using SourceRebindResolver = std::function<bool(const QJsonObject &, QString &, QJsonObject &, QString &)>;
-    void setSourceRebindResolver(const SourceRebindResolver &resolver);
     using SourceActivityGuard = std::function<bool(const QString &, QString &)>;
     void setSourceActivityGuard(const SourceActivityGuard &guard);
     using TestSignalReader = std::function<QVariantMap()>;
@@ -327,6 +325,8 @@ private:
                                          QVariantMap &documentation);
     bool describeCalibrationStates(QVariantList &measurements) const;
     bool syncPreparedSources(const QString &measurementId = {}, bool outdateChangedChecks = false);
+    bool movePreparationsToSource(const QString &jobId, const QString &jobPointId, const QString &sourceId,
+                                  const QJsonObject &pointChain);
     bool adoptSourceCalibrations(const QString &measurementId);
     enum class CheckOrigin { Declared, Guided, SourceCalibration };
     // For a guided check `capture` is the archive directory, for a source calibration its capture id.
@@ -375,11 +375,12 @@ private:
     QVariantList m_savedProfiles;
     QVector<report::ReportLayout> m_savedReportLayouts;
     RecordingSourceResolver m_recordingSourceResolver;
+    SourceActivator m_sourceActivator;
+    bool activatePreparedSources(const QString &measurementId);
     RecordingSourceResolver m_calibrationSourceResolver;
     QHash<QString, QJsonObject> m_sourceAcousticRequests;
     RecordingPositionReader m_recordingPositionReader;
     SourceSnapshotReader m_sourceSnapshotReader;
-    SourceRebindResolver m_sourceRebindResolver;
     SourceActivityGuard m_sourceActivityGuard;
     TestSignalReader m_testSignalReader;
     InputChannelNamer m_inputChannelNamer;

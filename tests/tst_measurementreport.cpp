@@ -2369,57 +2369,93 @@ private slots:
         const auto jobPointId = workspace.jobs().last().toMap().value("points").toList().first().toMap()
                                  .value("id").toString();
         QVERIFY(!workspace.deletePoint(job, jobPointId));
-        QVERIFY(workspace.lastError().contains("prepared measurement"));
+        QVERIFY(workspace.lastError().contains("unrecorded measurement"));
         QCOMPARE(workspace.jobs().last().toMap().value("points").toList().size(), 1);
     }
 
-    void preparationRebindsAPointWhoseSourceWasRecreated()
+    void recordingNeedsRunningInputs()
     {
         QTemporaryDir directory;
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
-        QVERIFY(workspace.initialize());
-        QVERIFY(workspace.createJob("Job", "custom"));
-        const auto job = workspace.jobs().last().toMap().value("id").toString();
-        const auto oldSourceId = QUuid::createUuid().toString();
-        auto documented = chain();
-        documented["sourceSnapshot"] = QVariantMap{{"gain", 0}, {"dataChanel", 1},
-                                                   {"deviceName", "Usb Microphone"}};
-        QVERIFY2(workspace.addPoint(job, "FOH", oldSourceId, documented), qPrintable(workspace.lastError()));
-
-        // The analysis source was deleted and created again, so the stored id no
-        // longer resolves. The point must stay usable.
-        const auto newSourceId = QUuid::createUuid().toString();
-        QJsonObject reboundSnapshot{{"gain", 0}, {"dataChanel", 1}, {"deviceName", "Usb Microphone"}};
-        workspace.setSourceSnapshotReader(
-            [newSourceId](const QString &id, QJsonObject &snapshot, QString &error) {
-                if (id != newSourceId) {
-                    error = "The configured input source is unavailable.";
-                    return false;
-                }
-                snapshot = QJsonObject{{"gain", 0}, {"dataChanel", 1}, {"deviceName", "Usb Microphone"}};
-                return true;
-            });
-        workspace.setSourceRebindResolver(
-            [newSourceId, reboundSnapshot](const QJsonObject &previous, QString &id, QJsonObject &snapshot,
-                                           QString &error) {
-                if (previous.value("deviceName").toString() != reboundSnapshot.value("deviceName").toString()) {
-                    error = "No input source uses the documented device.";
-                    return false;
-                }
-                id = newSourceId;
-                snapshot = reboundSnapshot;
-                return true;
-            });
-
-        QVERIFY2(workspace.prepareMeasurement(job, "Measurement", "Operator"), qPrintable(workspace.lastError()));
-        const auto rebound = workspace.jobs().last().toMap().value("points").toList().first().toMap();
-        QCOMPARE(rebound.value("sourceId").toString(),
-                 QUuid(newSourceId).toString(QUuid::WithoutBraces));
-        QCOMPARE(rebound.value("chain").toMap().value("sourceSnapshot").toMap()
-                     .value("deviceName").toString(), QString("Usb Microphone"));
+        const auto measurementId = prepare(workspace);
+        QVERIFY(!measurementId.isEmpty());
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &, QString &) {
+            return true;
+        });
+        bool exists = false;
+        QStringList activated;
+        bool canStart = false;
+        workspace.setSourceSnapshotReader([&](const QString &, QJsonObject &snapshot, QString &error) {
+            if (!exists) {
+                error = "gone";
+                return false;
+            }
+            snapshot = QJsonObject{{"gain", 0}};
+            return true;
+        });
+        workspace.setSourceActivator([&](const QString &id, QString &error) {
+            activated.append(id);
+            if (!canStart)
+                error = "no device";
+            return canStart;
+        });
+        // A deleted input stops the recording before anything is frozen.
+        QVERIFY(workspace.prepareRecording(measurementId, true, false, 0).isEmpty());
+        QVERIFY(workspace.lastError().contains("no longer available"));
+        QVERIFY(activated.isEmpty());
+        // An input that cannot be switched on stops it as well.
+        exists = true;
+        QVERIFY(workspace.prepareRecording(measurementId, true, false, 0).isEmpty());
+        QVERIFY(workspace.lastError().contains("could not be switched on: no device"));
+        QCOMPARE(activated.size(), 1);
+        QCOMPARE(workspace.measurements().last().toMap().value("state").toString(), QString("preparing"));
     }
 
-    void preparationFailsClearlyWhenNoSourceMatches()
+    void preparationFollowsAPointThatGetsAnotherInput()
+    {
+        QTemporaryDir directory;
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        const auto measurementId = prepare(workspace);
+        QVERIFY(!measurementId.isEmpty());
+        const auto job = workspace.jobs().last().toMap().value("id").toString();
+        const auto jobPointId = workspace.jobs().last().toMap().value("points").toList().first().toMap()
+                                 .value("id").toString();
+        const auto newSourceId = QUuid::createUuid().toString();
+        auto edited = chain();
+        edited["sourceSnapshot"] = QVariantMap{{"name", "Replacement"}, {"gain", 0}};
+        QVERIFY2(workspace.updatePoint(job, jobPointId, "FOH", newSourceId, edited), qPrintable(workspace.lastError()));
+        const auto point = workspace.measurements().last().toMap().value("points").toList().first().toMap();
+        QCOMPARE(point.value("snapshot").toMap().value("sourceId").toString(),
+                 QUuid(newSourceId).toString(QUuid::WithoutBraces));
+        QCOMPARE(point.value("snapshot").toMap().value("chain").toMap().value("sourceSnapshot").toMap()
+                     .value("name").toString(), QString("Replacement"));
+    }
+
+    void pointOfACancelledPreparationCanBeDeleted()
+    {
+        QTemporaryDir directory;
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        const auto measurementId = prepare(workspace);
+        QVERIFY(!measurementId.isEmpty());
+        const auto job = workspace.jobs().last().toMap().value("id").toString();
+        const auto jobPointId = workspace.jobs().last().toMap().value("points").toList().first().toMap()
+                                 .value("id").toString();
+        QVERIFY(workspace.cancelPreparation(measurementId, "Test"));
+        QVERIFY2(workspace.deletePoint(job, jobPointId), qPrintable(workspace.lastError()));
+        QVERIFY(workspace.jobs().last().toMap().value("points").toList().isEmpty());
+        // The cancelled measurement keeps its own snapshot of the deleted point.
+        const auto measurement = workspace.measurements().last().toMap();
+        QCOMPARE(measurement.value("points").toList().size(), 1);
+        QCOMPARE(measurement.value("points").toList().first().toMap().value("snapshot").toMap()
+                     .value("name").toString(), QString("FOH"));
+        // A new point can reuse the name, and preparing sees only the new one.
+        QVERIFY2(workspace.addPoint(job, "FOH", QUuid::createUuid().toString(), chain()),
+                 qPrintable(workspace.lastError()));
+        QVERIFY2(workspace.prepareMeasurement(job, "Second", "Operator"), qPrintable(workspace.lastError()));
+        QCOMPARE(workspace.measurements().last().toMap().value("points").toList().size(), 1);
+    }
+
+    void preparationRefusesAPointWhoseSourceIsGone()
     {
         QTemporaryDir directory;
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
@@ -2433,13 +2469,9 @@ private slots:
                 error = "The configured input source is unavailable.";
                 return false;
             });
-        workspace.setSourceRebindResolver(
-            [](const QJsonObject &, QString &, QJsonObject &, QString &error) {
-                error = "No input source uses the documented device.";
-                return false;
-            });
         QVERIFY(!workspace.prepareMeasurement(job, "Measurement", "Operator"));
-        QVERIFY(workspace.lastError().contains("Choose a source for the point"));
+        QVERIFY(workspace.lastError().contains("“FOH” is no longer available"));
+        QVERIFY(workspace.lastError().contains("Choose an input"));
     }
 
     void missingChecksAndCancelledPreparation()

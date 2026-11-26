@@ -18,6 +18,7 @@ Basic.ComboBox {
     delegate: Basic.ItemDelegate {
         id: option
         required property int index
+        required property var model
         objectName: "comboBoxOption-" + index
         width: control.popup.availableWidth
         implicitHeight: Math.max(41, implicitContentHeight + topPadding + bottomPadding)
@@ -25,7 +26,12 @@ Basic.ComboBox {
         rightPadding: 12
         topPadding: 10
         bottomPadding: 10
-        text: control.textAt(index)
+        // Read the role through the delegate's model so a renamed entry refreshes while the list is open.
+        // Arrays and plain lists carry no roles and fall back to textAt().
+        text: {
+            const value = control.textRole && option.model ? option.model[control.textRole] : undefined;
+            return value !== undefined ? String(value) : control.textAt(option.index);
+        }
         font.pixelSize: Theme.fontSizeHeading
         highlighted: control.highlightedIndex === index
         contentItem: Text {

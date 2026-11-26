@@ -241,11 +241,6 @@ void Workspace::setSourceSnapshotReader(const SourceSnapshotReader &reader)
     m_sourceSnapshotReader = reader;
 }
 
-void Workspace::setSourceRebindResolver(const SourceRebindResolver &resolver)
-{
-    m_sourceRebindResolver = resolver;
-}
-
 void Workspace::setMeasurementDeletionGuard(const MeasurementDeletionGuard &guard)
 {
     m_measurementDeletionGuard = guard;
@@ -622,6 +617,10 @@ bool Workspace::deleteMeasurementRows(const QVariantList &measurements, const QS
         if (!appendEvent(measurement.value("jobId").toString(), "measurement-deleted", {{"measurementId", measurementId}}))
             return false;
     }
+    // Hidden points live only as long as a measurement still references them.
+    if (!query.exec("DELETE FROM points WHERE deleted_utc IS NOT NULL AND NOT EXISTS "
+                    "(SELECT 1 FROM measurement_points m WHERE m.job_point_id=points.id)"))
+        return fail(tr("Cannot remove hidden measurement points: %1").arg(query.lastError().text()));
     return deletedJobId.isEmpty() || deleteJobRows(deletedJobId, measurements.size());
 }
 
@@ -753,33 +752,17 @@ QString readJobProfile(QSqlDatabase &database, const QString &jobId, QVariant &p
     return {};
 }
 
-QString resolvePointSource(QSqlDatabase &database, const Workspace::SourceSnapshotReader &reader,
-                           const Workspace::SourceRebindResolver &rebindResolver, const QString &jobId,
-                           const QSqlQuery &points, const QJsonObject &previous, QJsonObject &current)
+// A point keeps the source it was configured with. A source that no longer exists is
+// never replaced silently; the operator chooses a new input for the point.
+QString resolvePointSource(const Workspace::SourceSnapshotReader &reader, const QSqlQuery &points,
+                           QJsonObject &current)
 {
     QString error;
-    auto sourceId = points.value(2).toString();
-    if (reader(sourceId, current, error))
+    if (reader(points.value(2).toString(), current, error))
         return {};
-    // The stored source id no longer resolves, which happens when the
-    // analysis source was deleted and created again. The point stays
-    // usable: rebind it to a matching source instead of failing.
-    QString reboundId;
-    QJsonObject rebound;
-    QString rebindError;
-    if (!rebindResolver || !rebindResolver(previous, reboundId, rebound, rebindError))
-        return Workspace::tr("The input source for this point is unavailable. "
-                             "Choose a source for the point before preparing the measurement.");
-    sourceId = reboundId;
-    current = rebound;
-    QSqlQuery rebind(database);
-    rebind.prepare("UPDATE points SET source_id=? WHERE id=? AND job_id=?");
-    rebind.addBindValue(QUuid(sourceId).toString(QUuid::WithoutBraces));
-    rebind.addBindValue(points.value(0));
-    rebind.addBindValue(jobId);
-    if (!rebind.exec() || rebind.numRowsAffected() != 1)
-        return Workspace::tr("Cannot rebind the measurement point: %1").arg(rebind.lastError().text());
-    return {};
+    return Workspace::tr("The input of the point “%1” is no longer available. "
+                         "Choose an input for it in the setup before preparing the measurement.")
+        .arg(points.value(1).toString());
 }
 
 QString storePointChain(QSqlDatabase &database, const QString &jobId, const QVariant &pointId,
@@ -836,7 +819,7 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
         return fail(error);
 
     QSqlQuery points(m_database);
-    points.prepare("SELECT id,name,source_id,chain FROM points WHERE job_id=? ORDER BY created_utc,id");
+    points.prepare("SELECT id,name,source_id,chain FROM points WHERE job_id=? AND deleted_utc IS NULL ORDER BY created_utc,id");
     points.addBindValue(jobId);
     if (!points.exec())
         return fail(tr("Cannot snapshot measurement points: %1").arg(points.lastError().text()));
@@ -848,8 +831,7 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
         if (m_sourceSnapshotReader) {
             QJsonObject current;
             const auto previous = chain.value("sourceSnapshot").toObject();
-            if (const auto error = resolvePointSource(m_database, m_sourceSnapshotReader, m_sourceRebindResolver,
-                                                      jobId, points, previous, current);
+            if (const auto error = resolvePointSource(m_sourceSnapshotReader, points, current);
                 !error.isEmpty())
                 return fail(error);
             if (current != previous) {

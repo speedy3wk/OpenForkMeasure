@@ -206,6 +206,78 @@ bool Workspace::describeCalibrationStates(QVariantList &measurements) const
     return changed;
 }
 
+// A point that gets another input moves its preparations that have not requested recording to that input. The
+// checks made on the former input are outdated; the change is journaled.
+bool Workspace::movePreparationsToSource(const QString &jobId, const QString &jobPointId, const QString &sourceId,
+                                         const QJsonObject &pointChain)
+{
+    QSqlQuery query(m_database);
+    query.prepare("SELECT p.id,p.snapshot,s.id FROM measurement_points p JOIN measurements s ON s.id=p.measurement_id "
+                  "WHERE p.job_point_id=? AND s.state='preparing' ORDER BY p.id");
+    query.addBindValue(jobPointId);
+    if (!query.exec())
+        return fail(tr("Cannot read measurement preparations: %1").arg(query.lastError().text()));
+    struct Move { QString id, measurementId; QJsonObject snapshot, previous; QJsonArray outdated; };
+    QList<Move> moves;
+    while (query.next()) {
+        const auto measurementId = query.value(2).toString();
+        QJsonObject request;
+        if (!readRecordingRequest(measurementId, request))
+            return false;
+        if (!request.isEmpty())
+            continue;
+        QJsonParseError error;
+        auto snapshot = QJsonDocument::fromJson(query.value(1).toString().toUtf8(), &error).object();
+        if (error.error != QJsonParseError::NoError)
+            return fail(tr("A measurement's chain snapshot is damaged."));
+        if (snapshot.value("sourceId").toString() == sourceId)
+            continue;
+        QJsonObject current = pointChain.value("sourceSnapshot").toObject();
+        QString readError;
+        if (m_sourceSnapshotReader)
+            m_sourceSnapshotReader(sourceId, current, readError);
+        auto chain = snapshot.value("chain").toObject();
+        const auto previous = chain.value("sourceSnapshot").toObject();
+        if (!current.isEmpty())
+            followSource(chain, current, snapshot.value("name").toString());
+        snapshot["sourceId"] = sourceId;
+        snapshot["chain"] = chain;
+        QJsonArray outdated = snapshot.value("outdatedCheckIds").toArray();
+        QJsonArray newlyOutdated;
+        QSqlQuery checks(m_database);
+        checks.prepare("SELECT id,observation FROM field_checks WHERE measurement_point_id=?");
+        checks.addBindValue(query.value(0));
+        if (!checks.exec())
+            return fail(tr("Cannot read earlier field checks: %1").arg(checks.lastError().text()));
+        while (checks.next()) {
+            const auto id = checks.value(0).toString();
+            const auto observation = QJsonDocument::fromJson(checks.value(1).toString().toUtf8()).object();
+            if (observation.value("phase") == "pre" && !outdated.contains(QJsonValue(id))) {
+                outdated.append(id);
+                newlyOutdated.append(id);
+            }
+        }
+        snapshot["outdatedCheckIds"] = outdated;
+        moves.append({query.value(0).toString(), measurementId, snapshot, previous, newlyOutdated});
+    }
+    query.finish();
+    for (const auto &move : std::as_const(moves)) {
+        query.prepare("UPDATE measurement_points SET snapshot=? WHERE id=?");
+        query.addBindValue(QString::fromUtf8(QJsonDocument(move.snapshot).toJson(QJsonDocument::Compact)));
+        query.addBindValue(move.id);
+        if (!query.exec() || query.numRowsAffected() != 1)
+            return fail(tr("Cannot move the preparation to the new input: %1").arg(query.lastError().text()));
+        QJsonObject payload{{"measurementId", move.measurementId}, {"measurementPointId", move.id},
+                            {"sourceId", sourceId}, {"oldSourceSnapshot", move.previous},
+                            {"newSourceSnapshot", move.snapshot.value("chain").toObject().value("sourceSnapshot").toObject()}};
+        if (!move.outdated.isEmpty())
+            payload["outdatedCheckIds"] = move.outdated;
+        if (!appendEvent(jobId, "prepared-source-updated", payload))
+            return false;
+    }
+    return true;
+}
+
 // Until recording is requested a preparation follows its sources; each change is journaled. Before recording,
 // pre-checks whose chain no longer matches the source are outdated.
 bool Workspace::syncPreparedSources(const QString &measurementId, bool outdateChangedChecks)

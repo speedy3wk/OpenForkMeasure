@@ -29,6 +29,7 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRegularExpression>
+#include <QStringListModel>
 #include <QTemporaryDir>
 #include <algorithm>
 #include <cmath>
@@ -319,6 +320,47 @@ private slots:
         QTRY_COMPARE(dropdown->property("currentIndex").toInt(), 2);
         QCOMPARE(dropdown->property("currentText").toString(), QString("Full archive"));
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
+
+    void dropdownEntryFollowsAModelRename()
+    {
+        provideTestQmlServices();
+        QQmlEngine engine;
+        provideTestAppearance(false);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import OpenForkMeasure.Design as Design
+            ApplicationWindow {
+                id: testWindow
+                width: 400; height: 300
+                property var options
+                Design.ComboBox {
+                    objectName: "dropdown"
+                    anchors.centerIn: parent
+                    width: 180
+                    model: testWindow.options
+                    textRole: "display"
+                }
+            }
+        )", inlineUrl("DropdownRenameTest.qml"));
+        QStringListModel model(QStringList{"Input", "Other"});
+        std::unique_ptr<QObject> root(component.createWithInitialProperties(
+            {{"options", QVariant::fromValue(static_cast<QObject *>(&model))}}));
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        window->show();
+        auto *popup = root->findChild<QObject *>("dropdown")->property("popup").value<QObject *>();
+        QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QTRY_VERIFY(findVisual(window->contentItem(), "comboBoxOption-0", true));
+        auto *option = findVisual(window->contentItem(), "comboBoxOption-0", true);
+        QCOMPARE(option->property("text").toString(), QString("Input"));
+        QVERIFY(model.setData(model.index(0), "Renamed"));
+        QTRY_COMPARE(option->property("text").toString(), QString("Renamed"));
     }
 
 

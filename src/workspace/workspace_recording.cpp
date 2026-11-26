@@ -409,6 +409,36 @@ void Workspace::setRecordingSourceResolver(const RecordingSourceResolver &resolv
     m_recordingSourceResolver = resolver;
 }
 
+void Workspace::setSourceActivator(const SourceActivator &activator)
+{
+    m_sourceActivator = activator;
+}
+
+// The recording needs running inputs. A missing or unstartable input stops the preparation before its
+// request is frozen, so the measurement stays in preparation.
+bool Workspace::activatePreparedSources(const QString &measurementId)
+{
+    if (!m_sourceActivator || !m_sourceSnapshotReader)
+        return true;
+    QVariantList measurements;
+    if (!loadMeasurements(measurements, measurementId))
+        return false;
+    if (measurements.size() != 1)
+        return true;
+    for (const auto &value : measurements.first().toMap().value("points").toList()) {
+        const auto snapshot = value.toMap().value("snapshot").toMap();
+        const auto sourceId = snapshot.value("sourceId").toString();
+        const auto name = snapshot.value("name").toString();
+        QJsonObject current;
+        QString error;
+        if (!m_sourceSnapshotReader(sourceId, current, error))
+            return fail(tr("The input of the point “%1” is no longer available. Choose a new input for it.").arg(name));
+        if (!m_sourceActivator(sourceId, error))
+            return fail(tr("The input of the point “%1” could not be switched on: %2").arg(name, error));
+    }
+    return true;
+}
+
 bool Workspace::readRecordingRequest(const QString &measurementId, QJsonObject &request)
 {
     return readMeasurementEvent(measurementId, "measurement-recording-requested", request);
@@ -475,6 +505,8 @@ bool Workspace::validateRecordingRequest(const QString &measurementId, QVariantM
         const auto point = QJsonObject::fromVariantMap(value.toMap());
         QJsonObject binding;
         QString error;
+        if (m_sourceActivator && !m_sourceActivator(point.value("sourceId").toString(), error))
+            return fail(tr("The input could not be switched on: %1").arg(error));
         if (!m_recordingSourceResolver(point.value("sourceId").toString(),
                                        point.value("sourceSnapshot").toObject(), binding, error))
             return fail(tr("The prepared input source cannot be bound: %1").arg(error));
@@ -952,6 +984,8 @@ QVariantMap Workspace::prepareRecording(const QString &measurementId, bool confi
         fail(tr("Event audio requires a budget of at least 48 bytes."));
         return {};
     }
+    if (!activatePreparedSources(measurementId))
+        return {};
     // The recording binds the current source; a matching calibration is documented with it.
     if (!syncPreparedSources(measurementId, true) || !adoptSourceCalibrations(measurementId))
         return {};

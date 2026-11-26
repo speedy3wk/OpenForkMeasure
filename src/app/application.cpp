@@ -241,6 +241,20 @@ void Application::wireInputSourceResolvers()
             }
             return resolveMeasurementInput(id, snapshot, binding, error);
         });
+    m_workspace->setSourceActivator([sourceList](const QString &id, QString &error) {
+        const auto source = std::dynamic_pointer_cast<InputSource>(sourceList->getByUUid(QUuid(id)));
+        if (!source) {
+            error = tr("The input is unavailable.");
+            return false;
+        }
+        if (!source->active())
+            source->setActive(true);
+        if (!source->active() || source->property("error").toBool()) {
+            error = tr("Check the audio device of the input.");
+            return false;
+        }
+        return true;
+    });
     m_workspace->setAcousticGainAdjuster(
         [sourceList](const QString &sourceId, const QJsonObject &expected, double gain,
                      const std::optional<QJsonObject> &restoreCalibration, QJsonObject &updated, QString &error) {
@@ -345,36 +359,6 @@ void Application::wireSourceAccessors()
                 return false;
             }
             snapshot = source->toJSON();
-            return true;
-        });
-    m_workspace->setSourceRebindResolver(
-        [sourceList](const QJsonObject &previous, QString &id, QJsonObject &snapshot, QString &error) {
-            // A point keeps its documented equipment when the analysis source is
-            // recreated. Match the replacement by device name, which survives a
-            // delete and re-add, and prefer an active source.
-            const auto deviceName = previous.value("deviceName").toString();
-            if (deviceName.isEmpty()) {
-                error = tr("The point has no documented device to match.");
-                return false;
-            }
-            std::shared_ptr<InputSource> fallback;
-            for (const auto &item : sourceList->items()) {
-                const auto source = std::dynamic_pointer_cast<InputSource>(item);
-                if (!source || source->deviceName() != deviceName)
-                    continue;
-                if (source->active()) {
-                    fallback = source;
-                    break;
-                }
-                if (!fallback)
-                    fallback = source;
-            }
-            if (!fallback) {
-                error = tr("No input source uses the documented device.");
-                return false;
-            }
-            id = fallback->uuid().toString(QUuid::WithoutBraces);
-            snapshot = fallback->toJSON();
             return true;
         });
     m_workspace->setLocationAdjuster(

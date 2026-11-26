@@ -2123,7 +2123,7 @@ private slots:
         withDatabase(path, [](QSqlDatabase &database) {
             QSqlQuery query(database);
             QVERIFY(query.exec("CREATE TABLE jobs (id TEXT, name TEXT, profile TEXT, created_utc TEXT, state TEXT)"));
-            QVERIFY(query.exec("PRAGMA user_version=6"));
+            QVERIFY(query.exec("PRAGMA user_version=7"));
         });
         workspace::Workspace workspace(path);
         QVERIFY(!workspace.initialize());
@@ -2292,6 +2292,31 @@ private slots:
         QCOMPARE(workspace.measurements().first().toMap().value("state").toString(), "preparing");
     }
 
+    void hiddenPointsLiveAsLongAsAMeasurementReferencesThem()
+    {
+        QTemporaryDir directory;
+        const auto path = directory.filePath("workspace.sqlite");
+        workspace::Workspace workspace(path);
+        QVERIFY(workspace.initialize());
+        const auto measurementId = addPreparedMeasurement(workspace);
+        QVERIFY(!measurementId.isEmpty());
+        const auto jobId = workspace.jobs().last().toMap().value("id").toString();
+        const auto pointId = workspace.jobs().last().toMap().value("points").toList().first().toMap()
+                                 .value("id").toString();
+        QVERIFY2(workspace.cancelPreparation(measurementId, "Test"), qPrintable(workspace.lastError()));
+        QVERIFY2(workspace.deletePoint(jobId, pointId), qPrintable(workspace.lastError()));
+        // The cancelled measurement still references the hidden point.
+        QCOMPARE(countRows(path, "points"), 1);
+        QVERIFY2(workspace.deleteMeasurement(measurementId), qPrintable(workspace.lastError()));
+        QCOMPARE(countRows(path, "points"), 0);
+        // A point that no measurement ever used is removed at once.
+        QVERIFY(workspace.addPoint(jobId, "Unused", QUuid::createUuid().toString(), chain()));
+        const auto unusedId = workspace.jobs().last().toMap().value("points").toList().first().toMap()
+                                  .value("id").toString();
+        QVERIFY(workspace.deletePoint(jobId, unusedId));
+        QCOMPARE(countRows(path, "points"), 0);
+    }
+
     void mismatchedWorkspaceSchemaIsRecreated_data()
     {
         QTest::addColumn<int>("storedVersion");
@@ -2327,7 +2352,7 @@ private slots:
             QSqlQuery query(database);
             QVERIFY(query.exec("PRAGMA user_version"));
             QVERIFY(query.next());
-            QCOMPARE(query.value(0).toInt(), 6);
+            QCOMPARE(query.value(0).toInt(), 7);
             QVERIFY(query.exec("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('stale','stale_guard')"));
             QVERIFY(query.next());
             QCOMPARE(query.value(0).toInt(), 0);

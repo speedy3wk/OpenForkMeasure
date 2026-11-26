@@ -20,6 +20,8 @@ Design.Pane {
     // measurement pages returns to Summary.
     property string measurementPage: ""
     onPageChanged: {
+        // A failed action's error belongs to the page where it happened. Context warnings stay until dismissed.
+        MeasurementWorkspace.clearError();
         if (page === "summary" || page === "live" || page === "events" || page === "history")
             measurementPage = page;
         else if (page === "overview" || page === "setup")
@@ -83,6 +85,10 @@ Design.Pane {
     }
     readonly property string visibleError: remoteMeasurementId ? "" : verificationErrors[selectedMeasurementId] || (
         Object.keys(verificationErrors).some(function(id: string): bool { return verificationErrors[id] === MeasurementWorkspace.lastError; }) ? "" : MeasurementWorkspace.lastError)
+    readonly property string notice: contextWarning || visibleError
+    // A failed verification stays until it is retried; every other notice can be dismissed.
+    readonly property bool noticeDismissible: contextWarning.length > 0 ||
+        (visibleError.length > 0 && visibleError === MeasurementWorkspace.lastError)
     readonly property var selectedJob: MeasurementWorkspace.jobs.find(function(job: var): bool { return job.id === selectedJobId; }) || null
     readonly property var selectedMeasurement: MeasurementWorkspace.measurements.find(function(measurement) { return measurement.id === selectedMeasurementId; }) || null
     RecordingTimes { id: recordingTimes }
@@ -934,16 +940,17 @@ Design.Pane {
                     }
                 }
             }
+            // One notice for the last failed action: the context warning, else the workspace error.
             RowLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: 20
                 Layout.rightMargin: 20
                 Layout.bottomMargin: 6
-                visible: measurementsView.contextWarning.length > 0
+                visible: measurementsView.notice.length > 0
                 Design.Label {
                     objectName: "measurementContextWarning"
                     Layout.fillWidth: true
-                    text: measurementsView.contextWarning
+                    text: measurementsView.notice
                     color: Design.Theme.danger
                     wrapMode: Text.WordWrap
                     Accessible.role: Accessible.AlertMessage
@@ -951,19 +958,12 @@ Design.Pane {
                 Design.Button {
                     objectName: "dismissMeasurementContextWarning"
                     text: qsTr("Dismiss")
-                    onClicked: measurementsView.contextWarning = ""
+                    visible: measurementsView.noticeDismissible
+                    onClicked: {
+                        measurementsView.contextWarning = "";
+                        MeasurementWorkspace.clearError();
+                    }
                 }
-            }
-            Design.Label {
-                Layout.fillWidth: true
-                Layout.leftMargin: 20
-                Layout.rightMargin: 20
-                Layout.bottomMargin: 6
-                visible: measurementsView.visibleError.length > 0
-                text: measurementsView.visibleError
-                color: Design.Theme.danger
-                wrapMode: Text.WordWrap
-                Accessible.role: Accessible.AlertMessage
             }
             Design.Label {
                 Layout.fillWidth: true

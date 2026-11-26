@@ -501,16 +501,27 @@ their rationale empty. Libraries belong to the measurement host's Workspace.
 Jobs, measurement points and preparations are created in place, without modal
 creation dialogs. A point has one name; equipment identification is reused from
 existing points on the same source when available. A point can be edited or
-deleted while its job is a draft; a point that a prepared measurement already
-references cannot be deleted until that preparation is cancelled.
+deleted while its job is a draft. A point no measurement ever used is removed
+at once; otherwise it is only hidden while cancelled or recorded measurements
+still reference it, and is removed with the last of them. Those measurements
+keep their own frozen snapshot of it. Only a preparation
+that is not recorded yet holds its points: cancel it or finish its recording
+first.
 
-A point stores the id of the analysis source that captures it. That id is only a
-convenience pointer, not measurement evidence: deleting the analysis source and
-creating it again leaves the point usable. When the stored id no longer resolves,
-preparing the measurement rebinds the point to a source with the same documented
-device name and refreshes its snapshot. If no source matches, preparation stops
-with a message asking for a source. Recorded measurements keep their own frozen
-snapshot and are unaffected.
+A point stores the id of the input that captures it. A point never switches to
+another input by itself. When that input no longer exists, the point row in the
+setup shows "Input unavailable. Choose a new one." beside its Equipment row.
+The point cards of a measurement in preparation on the Summary tab flag the same,
+with a **Choose input…** button that opens the point's setup sheet; recorded and
+cancelled measurements keep their frozen snapshot and show nothing.
+Preparing a measurement for such a point stops with a message naming the point.
+Choosing another input moves the preparations that have not requested recording
+to it, marks their earlier pre-checks outdated and journals the change.
+Recorded measurements keep their own frozen snapshot and are unaffected.
+
+A failed action shows its error once, in one notice at the top of the
+measurements page (or inside the dialog that was open), and the notice leaves
+when the page changes or the operator dismisses it.
 
 **Determine location correction** guides two 20-second measurements:
 monitoring location, then target location, with unchanged broadband pink noise
