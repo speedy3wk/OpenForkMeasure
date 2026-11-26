@@ -50,7 +50,8 @@ Design.Pane {
     property string displayProfileId: ""
     // Observation has no measurement; the job's profile is the default reference there.
     property var jobProfile: null
-    readonly property bool usesReference: !history && (displayProfileId.length > 0 || (!measurement && !!jobProfile?.id))
+    // Display references exist only in Live Observation; a measurement always shows its own profile.
+    readonly property bool usesReference: !history && !measurement && (displayProfileId.length > 0 || !!jobProfile?.id)
     readonly property var referenceProfile: !usesReference ? null : displayProfileId ? displayProfile : jobProfile
     // Set when the surrounding page shows the layout selector in its header.
     property bool layoutInHeader: false
@@ -138,8 +139,7 @@ Design.Pane {
     readonly property bool current: measurement ? !!recording && workerReady && recording.fresh === true && recording.state === "recording" && ageSeconds < 5 : observing && observation.available === true && ageSeconds < 5
     readonly property var assessment: measurement ? measurement.state === "recorded" ? measurement.profileAssessment : recording ? backend.remote ? recording.assessment || ({}) : backend.assessLiveRecording(measurement.id, current) : ({}) : ({})
     readonly property var availableProfiles: backend.profiles
-    readonly property var profileChoices: [{id: "", name: measurement ?
-        qsTr("Measurement profile: %1").arg(measurement.profile.name) : jobProfile?.id ?
+    readonly property var profileChoices: [{id: "", name: jobProfile?.id ?
         qsTr("Job profile: %1").arg(jobProfile.name) : qsTr("No display limits")}].concat(availableProfiles)
     readonly property var displayProfile: availableProfiles.find(function(profile: var): bool { return profile.id === displayProfileId; }) || null
     readonly property var displayPreview: usesReference ? referenceProfile ?
@@ -589,12 +589,12 @@ Design.Pane {
                     spacing: 8
                     // The conditions are repeated here: a child's visible is false while its parent is hidden,
                     // so deriving this from the child would keep the row hidden for good.
-                    visible: !dashboard.history && !dashboard.archiveAvailable
+                    visible: !dashboard.measurement && !dashboard.history && !dashboard.archiveAvailable
                     Design.ComboBox {
                         id: profileChoice
                         objectName: "liveDisplayProfile"
                         width: Math.min(320, viewOptions.width)
-                        visible: !dashboard.history && !dashboard.archiveAvailable
+                        visible: !dashboard.measurement && !dashboard.history && !dashboard.archiveAvailable
                         model: dashboard.profileChoices
                         textRole: "name"
                         currentIndex: dashboard.profileChoices.findIndex(function(profile) { return profile.id === dashboard.displayProfileId; })

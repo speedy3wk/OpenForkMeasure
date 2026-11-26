@@ -952,11 +952,10 @@ device, channel, input filter, level response, gain, microphone response and
 location correction are locked, so displayed meters cannot diverge from the
 recorded chain.
 
-**Live display profile** selects temporary display references from the profile
-library, independently in each view. The measurement's profile remains the
-default for recorded measurements; Live Observation, which has no measurement, uses the
-job's profile as its default reference, so its profile values appear next to
-the status line. Switching display references never edits a job,
+**Live display profile** is offered only in Live Observation. It selects
+temporary display references from the profile library; the job's profile is the
+default reference, so its profile values appear next to the status line. The
+measurement tabs never offer it: they always show the measurement's own profile. Switching display references never edits a job,
 recording request or archived assessment. Only available current metrics are
 compared; source-only LAeq is labelled as a one-minute value.
 Missing peak, duration, profile-window or location-correction data is shown as

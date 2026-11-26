@@ -2275,7 +2275,7 @@ private slots:
         QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
     }
 
-    void aDisplayReferenceComparesLimitsAndLeavesTheMeasurementAlone()
+    void aMeasurementLiveTabHasNoDisplayReference()
     {
         LiveMeasurements fixture;
         prepareLiveMeasurements(fixture);
@@ -2292,13 +2292,16 @@ private slots:
         QVERIFY(dashboard);
         QTRY_VERIFY_WITH_TIMEOUT(dashboard->property("recording").toMap().value("fresh").toBool(), 5000);
         const auto frozenMeasurements = fixture.workspace.measurements();
+        // Display references belong to Live Observation; a measurement keeps its own profile.
+        QVERIFY(!findVisual(windows.firstWindow->contentItem(), "liveDisplayProfile", true));
         QVERIFY(fixture.workspace.saveProfile("Live display", {QVariantMap{{"id", "leq"},
             {"metric", "leqADb"}, {"limitDb", 90.0}, {"comparison", "less-or-equal"}}}, "Display reference"));
+        const auto measurementProfileId = dashboard->property("activeProfile").toMap().value("id");
         QVERIFY(dashboard->setProperty("displayProfileId", fixture.workspace.profiles().last().toMap().value("id")));
-        QTRY_COMPARE(dashboard->property("rules").toList().first().toMap().value("status").toString(), "over-limit");
+        QVERIFY(!dashboard->property("usesReference").toBool());
+        QCOMPARE(dashboard->property("activeProfile").toMap().value("id"), measurementProfileId);
         auto *timeline = findVisual(windows.firstWindow->contentItem(), "measurementTimeline", true);
         QVERIFY(timeline);
-        // A display reference changes the compared limits, not the measured transfer.
         QCOMPARE(timeline->property("locationCorrection").toMap().value("enabled").toBool(), true);
         QCOMPARE(fixture.workspace.measurements(), frozenMeasurements);
         QVERIFY(fixture.worker.stoppedId.isEmpty());
