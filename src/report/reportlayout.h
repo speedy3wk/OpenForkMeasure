@@ -46,7 +46,7 @@ public:
     int historySeconds() const { return m_historySeconds; }
     // Whether the report ends with a line for place, date and signature.
     bool signature() const { return m_signature; }
-    static constexpr int DefaultHistorySeconds = 60;
+    static constexpr int DefaultHistorySeconds = 10;
     static constexpr int MaximumHistorySeconds = 3600;
 
     // All defaults written out; keys are sorted, so equal layouts have equal bytes.

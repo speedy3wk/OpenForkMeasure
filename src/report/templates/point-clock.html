@@ -1,17 +1,19 @@
-{{#if clock.drift}}
-<p><b>{{tr "Input clock against system clock"}}:</b> {{clock.drift}}, {{tr "effective sample rate "}}{{clock.sampleRate}} Hz, {{tr "determined over "}}{{clock.span}} min</p>
-{{/if}}
 {{#if clock.windows}}
-<h3>{{tr "Clock-aligned 30-minute windows"}} / {{name}}</h3>
-<p><b>{{tr "Time zone"}}:</b> {{clock.timeZone}}</p>
+<h3>{{tr "Clock-aligned 30-minute windows"}} / {{name}} <span class="muted">{{tr "Time zone"}}: {{clock.timeZone}}, {{tr "observed samples only"}}</span></h3>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <thead>
-        <tr><th>{{tr "Local interval"}}</th><th>LAeq dB(A)</th>{{#if clock.hasC}}<th>LCeq dB(C)</th>{{/if}}{{#if clock.hasPeak}}<th>LCpeak dB(C)</th>{{/if}}<th>{{tr "Overload"}}</th><th>{{tr "Coverage"}}</th></tr>
+        <tr><th>{{tr "Local interval"}}</th><th>LAeq dB(A)</th>{{#if clock.hasLimit}}<th>{{tr "Margin to limit"}}</th>{{/if}}{{#if clock.hasC}}<th>LCeq dB(C)</th>{{/if}}{{#if clock.hasPeak}}<th>LCpeak dB(C)</th>{{/if}}<th>{{tr "Overload"}}</th><th>{{tr "Coverage"}}</th><th>{{tr "Status"}}</th></tr>
     </thead>
     <tbody>
 {{#each clock.windows}}
-        <tr><td>{{start}}<br>{{end}}</td><td>{{leq}}{{#unless complete}}{{tr " (observed time only)"}}{{/unless}}</td>{{#if clock.hasC}}<td>{{leqC}}{{#unless completeC}}{{tr " (observed time only)"}}{{/unless}}</td>{{/if}}{{#if clock.hasPeak}}<td>{{peak}}</td>{{/if}}<td>{{overload}}</td><td>{{coverage}}{{#unless complete}}<br>{{tr "Partial or uncertain interval"}}{{/unless}}</td></tr>
+        <tr><td>{{start}} &ndash; {{end}}</td><td><b>{{leq}}</b></td>{{#if clock.hasLimit}}<td>{{#if reserveOver}}<b>{{reserve}}</b>{{else}}{{reserve}}{{/if}}</td>{{/if}}{{#if clock.hasC}}<td>{{leqC}}{{#unless completeC}} *{{/unless}}</td>{{/if}}{{#if clock.hasPeak}}<td>{{peak}}</td>{{/if}}<td>{{overload}}</td><td><table width="64" cellspacing="0" cellpadding="0" bgcolor="#e3e8eb"><tr>{{#if coverageFill}}<td width="{{coverageFill}}%" bgcolor="{{coverageColor}}" style="font-size: 3pt;">&nbsp;</td>{{/if}}{{#if coverageRest}}<td width="{{coverageRest}}%" style="font-size: 3pt;">&nbsp;</td>{{/if}}</tr></table><p style="margin-top: 4px; margin-bottom: 0;">{{coverage}}</p></td><td class="r-{{state}}">{{stateText}}</td></tr>
 {{/each}}
     </tbody>
 </table>
+{{#if clock.hasPartialC}}
+<p class="muted">* {{tr "observed time only"}}</p>
+{{/if}}
+{{/if}}
+{{#if clock.drift}}
+<p class="muted" style="margin-bottom: 12px;"><b>{{tr "Input clock against system clock"}}:</b> {{clock.drift}}, {{tr "effective sample rate "}}{{clock.sampleRate}} Hz, {{tr "determined over "}}{{clock.span}} min</p>
 {{/if}}

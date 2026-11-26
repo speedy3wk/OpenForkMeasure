@@ -9,7 +9,17 @@
         h2 { font-size: 16pt; color: #174e6c; margin-top: 18px; margin-bottom: 10px; }
         h3 { font-size: 11pt; color: #174e6c; margin-top: 14px; }
         p { margin-top: 4px; margin-bottom: 7px; }
-        .outcome { font-size: 12pt; font-weight: bold; background-color: #eaf0f3; padding: 10px; }
+        .banner-over { border: 2px solid #9b1c1c; color: #9b1c1c; }
+        .banner-warning { border: 2px solid #8a4b00; color: #8a4b00; }
+        .banner-under { border: 2px solid #0b5c8c; color: #0b5c8c; }
+        .banner-unavailable { border: 2px dotted #5c6b74; color: #34444d; }
+        .headline { font-size: 20pt; font-weight: bold; margin: 0; }
+        .banner-label { font-size: 8pt; font-weight: bold; margin: 0; }
+        .banner-value { font-size: 19pt; font-weight: bold; margin: 2px 0; }
+        .gate-incomplete { border: 1px dashed #8a4b00; background-color: #fff3dc; }
+        .gate-complete { border: 1px solid #0b5c8c; background-color: #e4f1f8; }
+        .gate-head { font-size: 8pt; font-weight: bold; }
+        .gate-label { font-size: 7pt; color: #526570; }
         .notice { background-color: #fff3dc; padding: 9px; }
         .muted { color: #526570; font-size: 9pt; }
         .page-start { page-break-before: always; }
@@ -17,61 +27,83 @@
         .measurement-table th, .measurement-table td { border-bottom: 1px solid #d5dfe5; text-align: left; }
         .measurement-table th { background-color: #eaf0f3; color: #174e6c; font-size: 9pt; }
         .compact td { font-size: 9pt; }
+        .mark-over { border-left: 4px solid #9b1c1c; }
+        .r-over { color: #9b1c1c; font-weight: bold; border: 1px solid #9b1c1c; }
+        .r-warning { color: #8a4b00; font-weight: bold; border: 1px dashed #8a4b00; background-color: #fff3dc; }
+        .r-under { color: #0b5c8c; font-weight: bold; border: 1px solid #0b5c8c; background-color: #e4f1f8; }
+        .r-unavailable { color: #34444d; font-weight: bold; border: 1px dotted #5c6b74; }
+        .ok-text { color: #0b5c8c; font-weight: bold; }
+        .warn-text { color: #8a4b00; font-weight: bold; }
+        .over-text { color: #9b1c1c; }
+        .kpi { border: 1px solid #c9d3d9; }
+        .kpi-over { border: 2px solid #9b1c1c; color: #9b1c1c; }
     </style>
 </head>
 <body>
-    <h1>Messbericht</h1>
-    <p class="outcome">Abgebrochen / keine Aufzeichnung</p>
-<p><b>Veranstaltung / Auftrag:</b> Werkstattprüfung</p>
-<p><b>Messung:</b> Abgebrochene Messung</p>
-<p><b>Bediener:</b> Fachkraft</p>
-<p><b>Messprofil:</b> Arbeitsschutzprofil / Revision 1</p>
-<p><b>Vorbereitet:</b> 2026-11-08 08:00:00 UTC</p>
+<table width="100%" cellspacing="0" cellpadding="0"><tr><td class="banner-unavailable">
+<table width="100%" cellspacing="0" cellpadding="9"><tr>
+<td width="56%" valign="middle">
+<p class="headline">– ABGEBROCHEN / KEINE AUFZEICHNUNG</p>
+<p>Arbeitsschutzprofil / Revision 1</p>
+</td>
+</tr></table>
+</td></tr></table>
+
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3" style="margin-top: 8px;">
+<tr>
+<td><span class="gate-label">Veranstaltung / Auftrag</span><br>Werkstattprüfung</td>
+<td><span class="gate-label">Messung</span><br>Abgebrochene Messung</td>
+<td><span class="gate-label">Bediener</span><br>Fachkraft</td>
+<td><span class="gate-label">Vorbereitet</span><br>2026-11-08 09:00:00</td>
+</tr>
+</table>
 <p><b>Abbruchgrund:</b> Mikrofon defekt &lt;ersetzt&gt;</p>
 
-<h2>Messübersicht</h2>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Messpunkt</th><th>Aufzeichnungsdauer</th><th>Messwerte / Grenzen</th><th>Prüfungen</th></tr>
-    </thead>
-    <tbody>
-        <tr><td>Presse 2</td><td>Keine Aufzeichnung</td><td></td><td>Vorprüfung: fehlt<br>Nachprüfung: fehlt</td></tr>
-    </tbody>
-</table>
-<p class="notice">Ergebnisse gelten nur für die aufgezeichneten Daten. Prüfungen dokumentieren erfasste oder extern angegebene Beobachtungen; fehlende Prüfungen bleiben fehlend, eine Akzeptanz erfolgt nicht automatisch.</p>
+
 <h2 class="page-start">Presse 2</h2>
 <h3>Messkette und Messorte</h3>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Gerät</th><th>Modell / Referenz</th></tr>
-    </thead>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <tbody>
         <tr><td>Mikrofon</td><td>Mikrofon</td></tr>
         <tr><td>Audiointerface</td><td></td></tr>
         <tr><td>Kalibrator</td><td></td></tr>
+        <tr><td>Vorprüfung</td><td><span class="warn-text">? fehlt</span></td></tr>
+        <tr><td>Nachprüfung</td><td><span class="warn-text">? fehlt</span></td></tr>
     </tbody>
 </table>
 
-<h3>Kalibrator-Funktionsprüfungen</h3>
-<p class="notice">Vorprüfung: fehlt<br>Nachprüfung: fehlt</p>
+
 
 
 
 
 <h2 class="page-start">Messprofil und Verantwortlichkeiten</h2>
-<p><b>Geltungsbereich:</b> Occupational scope</p>
-<p><b>Grundlage / Quelle:</b> Fixture basis<br>Fixture regulation</p>
-<p><b>Rechtsstatus:</b> Rechtsstatus Fixture</p>
-
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <tbody>
+        <tr><td width="22%">Messprofil</td><td><b>Arbeitsschutzprofil</b> / Revision 1</td></tr>
+        <tr><td>Geltungsbereich</td><td>Occupational scope</td></tr>
+        <tr><td>Rechtsstatus</td><td>Rechtsstatus Fixture</td></tr>
+        <tr><td>Grundlage / Quelle</td><td>Fixture basis<br>Fixture regulation</td></tr>
+    </tbody>
+</table>
 
 <h2>Export und Nachvollziehbarkeit</h2>
-<p><b>Berichts-ID:</b> 00000000-0000-4000-8000-000000000007</p>
-<p><b>Exportiert:</b> 2026-11-08 09:00:00 UTC</p>
-<p><b>Snapshot SHA-256:</b> 4854b9d0181b20fca42f1c03a4cb761786c5b28604a44b6a4638bd62d8e4b2f4</p>
-<p><b>Software / Version:</b> OpenForkMeasure / 0.0.0-test</p>
-<p>Vollständige Quellenkonfiguration, numerische Nachweise, Prüfhistorie und Ereignisjournal stehen im JSON-Snapshot neben diesem PDF, nicht als JSON-Rohtext im PDF. manifest.json bindet PDF und Snapshot per SHA-256. Prüfsummen sind keine digitale Signatur. Originalarchive und Audio sind nicht enthalten.</p>
-<p>&nbsp;</p>
-<p>Ort, Datum, Unterschrift: ________________________________________</p>
-<p class="muted">Ende des Protokolls</p>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <tbody>
+        <tr><td width="22%">Berichts-ID</td><td>00000000-0000-4000-8000-000000000007</td></tr>
+        <tr><td>Exportiert</td><td>2026-11-08 10:00:00 Europe/Berlin (09:00:00 UTC)</td></tr>
+        <tr><td>Snapshot SHA-256</td><td>4854b9d0181b20fca42f1c03a4cb761786c5b28604a44b6a4638bd62d8e4b2f4</td></tr>
+        <tr><td>Software / Version</td><td>OpenForkMeasure / 0.0.0-test</td></tr>
+    </tbody>
+</table>
+<p class="muted">Quellkonfiguration, Zahlenbelege und Ereignisjournal liegen im JSON-Snapshot; manifest.json bindet PDF und Snapshot per SHA-256 (keine digitale Signatur).</p>
+<h3>Bestätigung</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="8">
+    <tbody>
+        <tr><td width="50%"><span class="gate-label">Verfasser</span><br>Fachkraft</td><td width="50%"><span class="gate-label">Veranstalter</span><br>&nbsp;</td></tr>
+        <tr><td><span class="gate-label">Ort, Datum</span><br>&nbsp;</td><td><span class="gate-label">Unterschrift</span><br>&nbsp;</td></tr>
+    </tbody>
+</table>
+<p class="muted" align="center">Ende des Protokolls</p>
 </body>
 </html>

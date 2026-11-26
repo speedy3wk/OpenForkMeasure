@@ -232,7 +232,8 @@ change structure, CSS and wording in the templates; C++ only prepares data.
 
 - **View model.** [`measurementreport.cpp`](../src/report/measurementreport.cpp)
   turns the frozen snapshot into a `QVariantMap` tree: one function per part
-  (`metadataModel`, `pointModel`, `chainModel`, `historyModel`, …) that returns
+  (`metadataModel`, `pointModel`, `chainModel`, `historyModel`, `verdictModel`, `gateModel`,
+  `levelTable`, …) that returns
   final strings and flags. Number, unit and date formatting stay in C++
   (`ReportContext`); the model contains no HTML. The one exception is the level
   chart: its PNG data URI is passed as a raw value.
@@ -243,10 +244,17 @@ change structure, CSS and wording in the templates; C++ only prepares data.
   view model, and the results reach the page `report.html` as `sections`
   (`{id, html}`), which only has to place them. Points are rendered by
   `point.html` and its sub-partials (`point-chain`, `point-checks`,
-  `point-results`, `point-input-gain`, `point-quality`, `point-history`,
-  `point-clipping`, `point-clock`); the layout's point parts reach them as
-  `parts` (`{{#if parts.history}}`). `status`, `chart` and `point-check-status`
-  are shared partials.
+  `point-strip`, `point-chart`, `point-levels`, `point-results`, `point-input-gain`,
+  `point-quality`, `point-history` (the level table), `point-clipping`, `point-clock`);
+  the layout's point parts reach them as `parts` (`{{#if parts.history}}`). The page
+  `report.html` places the `banner` (verdict and evidence bar) before the sections.
+  `status`, `chart`, `bar` and `point-check-status` are shared partials.
+- **Rich text limits.** The PDF is rendered by `QTextDocument`: tables, `bgcolor`,
+  `border` and `border-style` (solid, dashed, dotted) carry the layout; there is no
+  flexbox, no rounded corner and no shape. Bars are tables of percentage cells
+  (`bar.html`); a state is carried by symbol, frame style and colour together.
+  Symbols are glyphs of Roboto (`×`, `!`, `√`, `–`); the arrows, check marks and
+  geometric shapes of other fonts are not.
 - **Syntax.**
 
   | Tag | Meaning |

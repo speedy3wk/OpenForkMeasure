@@ -4368,9 +4368,9 @@ private slots:
             QJsonDocument::fromJson(missingPostSnapshot.readAll()).object(), {},
             exportedreport::defaultLayout(), germanHtml, germanError));
         QVERIFY(germanHtml.contains("Messbericht"));
-        QVERIFY(germanHtml.contains("Nachprüfung: fehlt"));
+        QVERIFY(germanHtml.contains("Nachprüfung") && germanHtml.contains("? fehlt"));
         QCOMPARE(germanHtml.contains("Uhrzeitsynchrone 30-Minuten-Fenster"), audience);
-        QVERIFY(germanHtml.contains("Parabelinterpolation"));
+        QVERIFY(germanHtml.contains("parabolisch interpoliert"));
         auto priorPost = QDateTime::fromString(sealed.value("startedUtc").toString(), Qt::ISODateWithMs);
         QVERIFY(workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en").isEmpty());
         QVERIFY(QMetaObject::invokeMethod(find("recordingDialog"), "close"));

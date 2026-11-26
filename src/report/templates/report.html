@@ -9,7 +9,17 @@
         h2 { font-size: 16pt; color: #174e6c; margin-top: 18px; margin-bottom: 10px; }
         h3 { font-size: 11pt; color: #174e6c; margin-top: 14px; }
         p { margin-top: 4px; margin-bottom: 7px; }
-        .outcome { font-size: 12pt; font-weight: bold; background-color: #eaf0f3; padding: 10px; }
+        .banner-over { border: 2px solid #9b1c1c; color: #9b1c1c; }
+        .banner-warning { border: 2px solid #8a4b00; color: #8a4b00; }
+        .banner-under { border: 2px solid #0b5c8c; color: #0b5c8c; }
+        .banner-unavailable { border: 2px dotted #5c6b74; color: #34444d; }
+        .headline { font-size: 20pt; font-weight: bold; margin: 0; }
+        .banner-label { font-size: 8pt; font-weight: bold; margin: 0; }
+        .banner-value { font-size: 19pt; font-weight: bold; margin: 2px 0; }
+        .gate-incomplete { border: 1px dashed #8a4b00; background-color: #fff3dc; }
+        .gate-complete { border: 1px solid #0b5c8c; background-color: #e4f1f8; }
+        .gate-head { font-size: 8pt; font-weight: bold; }
+        .gate-label { font-size: 7pt; color: #526570; }
         .notice { background-color: #fff3dc; padding: 9px; }
         .muted { color: #526570; font-size: 9pt; }
         .page-start { page-break-before: always; }
@@ -17,11 +27,20 @@
         .measurement-table th, .measurement-table td { border-bottom: 1px solid #d5dfe5; text-align: left; }
         .measurement-table th { background-color: #eaf0f3; color: #174e6c; font-size: 9pt; }
         .compact td { font-size: 9pt; }
+        .mark-over { border-left: 4px solid #9b1c1c; }
+        .r-over { color: #9b1c1c; font-weight: bold; border: 1px solid #9b1c1c; }
+        .r-warning { color: #8a4b00; font-weight: bold; border: 1px dashed #8a4b00; background-color: #fff3dc; }
+        .r-under { color: #0b5c8c; font-weight: bold; border: 1px solid #0b5c8c; background-color: #e4f1f8; }
+        .r-unavailable { color: #34444d; font-weight: bold; border: 1px dotted #5c6b74; }
+        .ok-text { color: #0b5c8c; font-weight: bold; }
+        .warn-text { color: #8a4b00; font-weight: bold; }
+        .over-text { color: #9b1c1c; }
+        .kpi { border: 1px solid #c9d3d9; }
+        .kpi-over { border: 2px solid #9b1c1c; color: #9b1c1c; }
     </style>
 </head>
 <body>
-    <h1>{{tr "Measurement report"}}</h1>
-    <p class="outcome">{{#if recorded}}{{#with status}}{{> status}}{{/with}}{{else}}{{#if cancelled}}{{tr "Cancelled / no recording"}}{{else}}{{tr "Preparation / no recording"}}{{/if}}{{/if}}</p>
+{{> banner}}
 {{#each sections}}
 {{{html}}}
 {{/each}}

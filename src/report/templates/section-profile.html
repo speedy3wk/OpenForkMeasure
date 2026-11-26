@@ -1,13 +1,41 @@
 <h2 class="page-start">{{tr "Measurement profile & responsibilities"}}</h2>
-<p><b>{{tr "Scope"}}:</b> {{profile.scope}}</p>
-<p><b>{{tr "Basis / source"}}:</b> {{profile.basis}}<br>{{profile.source}}</p>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <tbody>
+        <tr><td width="22%">{{tr "Measurement profile"}}</td><td><b>{{profile.name}}</b>{{tr " / revision "}}{{profile.revision}}</td></tr>
+        <tr><td>{{tr "Scope"}}</td><td>{{profile.scope}}</td></tr>
 {{#if profile.legal}}
-<p><b>{{tr "Legal status"}}:</b> {{profile.legalStatus}}</p>
+        <tr><td>{{tr "Legal status"}}</td><td>{{profile.legalStatus}}</td></tr>
+{{/if}}
+        <tr><td>{{tr "Basis / source"}}</td><td>{{profile.basis}}<br>{{profile.source}}</td></tr>
+{{#if profile.assessment}}
+        <tr><td>{{tr "Assessment scope"}}</td><td>{{profile.assessmentScope}}</td></tr>
+        <tr><td>{{tr "Duration basis"}}</td><td>{{profile.durationBasis}}</td></tr>
+{{/if}}
+    </tbody>
+</table>
+{{#if profile.instructions}}
+<h3>{{tr "Notes of the profile"}}</h3>
 {{#each profile.instructions}}
 <p>{{this}}</p>
 {{/each}}
 {{/if}}
-{{#if profile.assessment}}
-<p><b>{{tr "Assessment scope"}}:</b> {{profile.assessmentScope}}</p>
-<p><b>{{tr "Duration basis"}}:</b> {{profile.durationBasis}}</p>
+{{#if profile.warnings}}
+<h3>{{tr "Warning levels"}}</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <thead>
+        <tr><th>{{tr "Profile metric"}}</th><th>{{tr "Warning level"}}</th><th>{{tr "Highest value"}}</th><th>{{tr "Status"}}</th></tr>
+    </thead>
+    <tbody>
+{{#each profile.warnings}}
+        <tr><td>{{#if point}}{{point}}: {{/if}}{{name}}</td><td>{{threshold}}</td><td>{{value}}</td><td>{{#if reached}}<span class="warn-text">! {{tr "reached"}}</span>{{else}}{{tr "not reached"}}{{/if}}</td></tr>
+{{/each}}
+    </tbody>
+</table>
+{{/if}}
+{{#if recorded}}
+<h3>{{tr "Method and limits"}}</h3>
+<ul>
+    <li>{{tr "LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation. Its time is the start of the one-second interval that holds the maximum."}}</li>
+    <li>{{tr "Partial windows compare observed samples only. Unrecorded time is neither interpolated nor assumed silent."}}</li>
+</ul>
 {{/if}}

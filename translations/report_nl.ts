@@ -4,10 +4,6 @@
 <context>
     <name>report</name>
     <message>
-        <source> (observed time only)</source>
-        <translation> (alleen waargenomen tijd)</translation>
-    </message>
-    <message>
         <source> / OUTDATED BY GAIN CHANGE</source>
         <translation> / VEROUDERD DOOR VERSTERKINGSWIJZIGING</translation>
     </message>
@@ -20,24 +16,52 @@
         <translation> / revisie </translation>
     </message>
     <message>
-        <source> s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile&apos;s assessment windows.</source>
-        <translation> s; volledige gearchiveerde intervallen worden bewaard. Gaten en ongeldige data worden niet geïnterpoleerd. Dit zijn niet de beoordelingsvensters van het profiel.</translation>
-    </message>
-    <message>
         <source>%1 after start</source>
         <translation>%1 na de start</translation>
+    </message>
+    <message>
+        <source>%1 dB over limit</source>
+        <translation>%1 dB boven de limiet</translation>
+    </message>
+    <message>
+        <source>%1 dB under limit</source>
+        <translation>%1 dB onder de limiet</translation>
     </message>
     <message>
         <source>%1 more input overloads, listed in the level history</source>
         <translation>%1 andere ingangsoverbelastingen, zie het niveauverloop</translation>
     </message>
     <message>
+        <source>%1 of %2</source>
+        <translation>%1 van %2</translation>
+    </message>
+    <message>
+        <source>%1 of %2 complete</source>
+        <translation>%1 van %2 compleet</translation>
+    </message>
+    <message>
+        <source>%1 of %2 documented</source>
+        <translation>%1 van %2 gedocumenteerd</translation>
+    </message>
+    <message>
+        <source>%1 samples</source>
+        <translation>%1 samples</translation>
+    </message>
+    <message>
         <source>%1: %2 dB needed, %3 dB available</source>
         <translation>%1: %2 dB nodig, %3 dB beschikbaar</translation>
     </message>
     <message>
+        <source>, changed</source>
+        <translation>, gewijzigd</translation>
+    </message>
+    <message>
         <source>, device </source>
         <translation>, apparaat </translation>
+    </message>
+    <message>
+        <source>, unchanged</source>
+        <translation>, ongewijzigd</translation>
     </message>
     <message>
         <source>, unchanged during the recording</source>
@@ -54,10 +78,6 @@
     <message>
         <source>Age at the start of the recording</source>
         <translation>Leeftijd bij het begin van de opname</translation>
-    </message>
-    <message>
-        <source>Annex</source>
-        <translation>Bijlage</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -88,20 +108,12 @@
         <translation>Bij het huidige niveau eindigt het lopende 30-minutenvenster boven de limiet.</translation>
     </message>
     <message>
-        <source>Audience reference levels, no location correction.</source>
-        <translation>Publieksreferentieniveaus, zonder locatiecorrectie.</translation>
-    </message>
-    <message>
         <source>Audience reference levels. Corrections A / C: </source>
         <translation>Publieksreferentieniveaus. Correcties A / C: </translation>
     </message>
     <message>
         <source>Audience reference location</source>
         <translation>Publieksreferentielocatie</translation>
-    </message>
-    <message>
-        <source>Audience references, with declared A/C corrections</source>
-        <translation>Publieksreferenties, met gedeclareerde A/C-correcties</translation>
     </message>
     <message>
         <source>Audio interface</source>
@@ -184,6 +196,10 @@
         <translation>Afgekapt, ondergrens</translation>
     </message>
     <message>
+        <source>Clock windows</source>
+        <translation>Klokvensters</translation>
+    </message>
+    <message>
         <source>Clock-aligned 30-minute window</source>
         <translation>Op de klok afgestemd venster van 30 minuten</translation>
     </message>
@@ -194,6 +210,14 @@
     <message>
         <source>Clock-uncertain intervals</source>
         <translation>Klok-onzekere intervallen</translation>
+    </message>
+    <message>
+        <source>Complete</source>
+        <translation>Compleet</translation>
+    </message>
+    <message>
+        <source>Confirmation</source>
+        <translation>Bevestiging</translation>
     </message>
     <message>
         <source>Contribution to LEX,8h</source>
@@ -240,16 +264,16 @@
         <translation>Directe metingen vereisen samenvallende microfoon- en publiekposities met nulcorrectie.</translation>
     </message>
     <message>
-        <source>Displayed location</source>
-        <translation>Weergegeven locatie</translation>
-    </message>
-    <message>
         <source>Document the microphone location, the audience reference location and the correction method.</source>
         <translation>Documenteer de microfoonlocatie, de referentielocatie van het publiek en de correctiemethode.</translation>
     </message>
     <message>
         <source>Dose of the recording</source>
         <translation>Dosis van de opname</translation>
+    </message>
+    <message>
+        <source>Duration</source>
+        <translation>Duur</translation>
     </message>
     <message>
         <source>Duration basis</source>
@@ -272,12 +296,12 @@
         <translation>Einde van het rapport</translation>
     </message>
     <message>
-        <source>Energy-weighted overview bins of at least </source>
-        <translation>Energie-gewogen overzichtsbakken van ten minste </translation>
+        <source>Energy average of the interval (A, C, Z weighted). Sustained load, not single events.</source>
+        <translation>Energetisch gemiddelde van het interval (A-, C-, Z-gewogen). Aanhoudende belasting, geen afzonderlijke gebeurtenissen.</translation>
     </message>
     <message>
-        <source>Equipment</source>
-        <translation>Apparatuur</translation>
+        <source>Energy average of the observed samples since the start of the window. At the end of the window it is the assessed LAeq,30min.</source>
+        <translation>Energetisch gemiddelde van de waargenomen samples sinds het begin van het venster. Aan het einde van het venster is dit de beoordeelde LAeq,30min.</translation>
     </message>
     <message>
         <source>Event</source>
@@ -288,8 +312,24 @@
         <translation>Evenement / job</translation>
     </message>
     <message>
+        <source>Event: %1 | Measurement: %2</source>
+        <translation>Gebeurtenis: %1 | Meting: %2</translation>
+    </message>
+    <message>
         <source>Events</source>
         <translation>Gebeurtenissen</translation>
+    </message>
+    <message>
+        <source>Evidence complete</source>
+        <translation>Bewijsvoering compleet</translation>
+    </message>
+    <message>
+        <source>Evidence incomplete</source>
+        <translation>Bewijsvoering incompleet</translation>
+    </message>
+    <message>
+        <source>Exceeded</source>
+        <translation>Overschreden</translation>
     </message>
     <message>
         <source>Explicit acoustic gain adjustment</source>
@@ -316,8 +356,20 @@
         <translation>Verder wijzigingen (niet vermeld)</translation>
     </message>
     <message>
-        <source>Input</source>
-        <translation>Invoer</translation>
+        <source>Highest C-weighted peak within the interval. Single events.</source>
+        <translation>Hoogste C-gewogen piek binnen het interval. Afzonderlijke gebeurtenissen.</translation>
+    </message>
+    <message>
+        <source>Highest C-weighted peak within the interval. Single events; checked against the peak limit of %1 dB(C).</source>
+        <translation>Hoogste C-gewogen piek binnen het interval. Afzonderlijke gebeurtenissen; getoetst aan de pieklimiet van %1 dB(C).</translation>
+    </message>
+    <message>
+        <source>Highest observed value</source>
+        <translation>Hoogste waargenomen waarde</translation>
+    </message>
+    <message>
+        <source>Highest value</source>
+        <translation>Hoogste waarde</translation>
     </message>
     <message>
         <source>Input clock against system clock</source>
@@ -336,6 +388,10 @@
         <translation>Invoerprobleem</translation>
     </message>
     <message>
+        <source>Input volume</source>
+        <translation>Invoervolume</translation>
+    </message>
+    <message>
         <source>Input volume (system)</source>
         <translation>Invoervolume (systeem)</translation>
     </message>
@@ -350,6 +406,14 @@
     <message>
         <source>Integrated dose: </source>
         <translation>Geïntegreerde dosis: </translation>
+    </message>
+    <message>
+        <source>Interval of %1 s</source>
+        <translation>Interval van %1 s</translation>
+    </message>
+    <message>
+        <source>Intervals of %1 s, not assessment windows</source>
+        <translation>Intervallen van %1 s, geen beoordelingsvensters</translation>
     </message>
     <message>
         <source>Invalid custom rule.</source>
@@ -376,16 +440,20 @@
         <translation>LA Slow-maximum</translation>
     </message>
     <message>
-        <source>LC peak est. dB(C)</source>
-        <translation>LC piek est. dB(C)</translation>
+        <source>LAeq &gt; %1 (info)</source>
+        <translation>LAeq &gt; %1 (info)</translation>
     </message>
     <message>
         <source>LC sampled peak</source>
         <translation>LC-piek (bemonsterd)</translation>
     </message>
     <message>
-        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Its time is the start of the one-second interval that holds the maximum. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
-        <translation>LCpeak is de grootste C-gewogen steekproefmagnitude, verfijnd tussen steekproeven door parabolische interpolatie; de methode reproduceert de IEC 61672-1 toonburst-referentieverschillen. De tijd is het begin van het interval van één seconde dat het maximum bevat. Gedeeltelijke vensters vergelijken alleen waargenomen steekproeven; geen niet-opgenomen blootstelling of veronderstelde stilte is inbegrepen.</translation>
+        <source>LCpeak &gt; %1</source>
+        <translation>LCpeak &gt; %1</translation>
+    </message>
+    <message>
+        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation. Its time is the start of the one-second interval that holds the maximum.</source>
+        <translation>LCpeak is de grootste C-gewogen samplewaarde in absolute waarde, tussen de samples verfijnd door parabolische interpolatie. Het tijdstip is het begin van het interval van één seconde dat het maximum bevat.</translation>
     </message>
     <message>
         <source>LEX,8h contribution</source>
@@ -412,12 +480,24 @@
         <translation>Niveauoverzicht / </translation>
     </message>
     <message>
+        <source>Level table</source>
+        <translation>Niveautabel</translation>
+    </message>
+    <message>
+        <source>Levels of the whole recording</source>
+        <translation>Niveaus van de hele opname</translation>
+    </message>
+    <message>
         <source>Limit</source>
         <translation>Limiet</translation>
     </message>
     <message>
         <source>Local interval</source>
         <translation>Lokaal interval</translation>
+    </message>
+    <message>
+        <source>Local time (%1)</source>
+        <translation>Lokale tijd (%1)</translation>
     </message>
     <message>
         <source>Location correction applied</source>
@@ -428,8 +508,8 @@
         <translation>De instelling voor ingeschakelde locatiecorrectie moet een booleaanse waarde zijn.</translation>
     </message>
     <message>
-        <source>Margin</source>
-        <translation>Marge</translation>
+        <source>Margin to limit</source>
+        <translation>Marge tot de limiet</translation>
     </message>
     <message>
         <source>Max L%1eq,%2 min (sliding)</source>
@@ -460,10 +540,6 @@
         <translation>Meetketen &amp; locaties</translation>
     </message>
     <message>
-        <source>Measurement overview</source>
-        <translation>Metingsoverzicht</translation>
-    </message>
-    <message>
         <source>Measurement profile</source>
         <translation>Meetprofiel</translation>
     </message>
@@ -476,6 +552,10 @@
         <translation>Metingsrapport</translation>
     </message>
     <message>
+        <source>Method and limits</source>
+        <translation>Methode en limieten</translation>
+    </message>
+    <message>
         <source>Microphone</source>
         <translation>Microfoon</translation>
     </message>
@@ -484,20 +564,16 @@
         <translation>Microfoonniveaus (vóór locatiecorrecties)</translation>
     </message>
     <message>
-        <source>Microphone levels, without location corrections.</source>
-        <translation>Microfoonniveaus, zonder locatiecorrecties.</translation>
-    </message>
-    <message>
         <source>Microphone location</source>
         <translation>Microfoonlocatie</translation>
     </message>
     <message>
-        <source>Microphone, no location correction</source>
-        <translation>Microfoon, geen locatiecorrectie</translation>
-    </message>
-    <message>
         <source>Minutes since first archived sample</source>
         <translation>Minuten sinds eerste gearchiveerde steekproef</translation>
+    </message>
+    <message>
+        <source>Missing / clipped / invalid samples</source>
+        <translation>Ontbrekende / afgekapte / ongeldige samples</translation>
     </message>
     <message>
         <source>Missing or invalid assessment rules.</source>
@@ -506,10 +582,6 @@
     <message>
         <source>Missing samples</source>
         <translation>Ontbrekende steekproeven</translation>
-    </message>
-    <message>
-        <source>Model / reference</source>
-        <translation>Model / referentie</translation>
     </message>
     <message>
         <source>No assessment limits are configured.</source>
@@ -528,16 +600,20 @@
         <translation>Geen opgenomen punten.</translation>
     </message>
     <message>
-        <source>No recording</source>
-        <translation>Geen opname</translation>
-    </message>
-    <message>
         <source>Not documented</source>
         <translation>Niet gedocumenteerd</translation>
     </message>
     <message>
+        <source>Not recorded %1 - %2</source>
+        <translation>Niet opgenomen %1 - %2</translation>
+    </message>
+    <message>
         <source>Note</source>
         <translation>Notitie</translation>
+    </message>
+    <message>
+        <source>Notes of the profile</source>
+        <translation>Notities bij het profiel</translation>
     </message>
     <message>
         <source>Observation time</source>
@@ -564,6 +640,10 @@
         <translation>Notities van de operator</translation>
     </message>
     <message>
+        <source>Organiser</source>
+        <translation>Organisator</translation>
+    </message>
+    <message>
         <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
         <translation>Een overschrijding vereist een volledig venster boven de limiet of waargenomen energie die alleen al de limiet voor de volledige 30 minuten overschrijdt. Een lopend venster is voorlopig; het resterende budget is het gemiddelde niveau dat de rest van het venster nog mag hebben.</translation>
     </message>
@@ -576,16 +656,16 @@
         <translation>Overbelasting</translation>
     </message>
     <message>
-        <source>Overview bins, not assessment windows. Details and input gaps follow.</source>
-        <translation>Overzichtsbakken, geen beoordelingsvensters. Details en invoergaten volgen.</translation>
-    </message>
-    <message>
         <source>Page %1 / %2</source>
         <translation>Pagina %1 / %2</translation>
     </message>
     <message>
-        <source>Partial or uncertain interval</source>
-        <translation>Gedeeltelijk of onzeker interval</translation>
+        <source>Partial</source>
+        <translation>Gedeeltelijk</translation>
+    </message>
+    <message>
+        <source>Partial windows compare observed samples only. Unrecorded time is neither interpolated nor assumed silent.</source>
+        <translation>Gedeeltelijke vensters vergelijken alleen waargenomen samples. Niet-opgenomen tijd wordt noch geïnterpoleerd noch als stilte aangenomen.</translation>
     </message>
     <message>
         <source>Parts of the input signal are missing.</source>
@@ -596,12 +676,16 @@
         <translation>Fase</translation>
     </message>
     <message>
-        <source>Place, date, signature</source>
-        <translation>Plaats, datum, handtekening</translation>
+        <source>Place, date</source>
+        <translation>Plaats, datum</translation>
     </message>
     <message>
         <source>Point</source>
         <translation>Punt</translation>
+    </message>
+    <message>
+        <source>Points</source>
+        <translation>Punten</translation>
     </message>
     <message>
         <source>Post-check</source>
@@ -680,16 +764,16 @@
         <translation>Alleen opgenomen steekproeven; geen shiftextrapolatie. Het niet-opgenomen restant van de shift wordt niet beoordeeld.</translation>
     </message>
     <message>
-        <source>Recorded values / limits</source>
-        <translation>Opgenomen waarden / limieten</translation>
-    </message>
-    <message>
         <source>Recording duration</source>
         <translation>Opnameduur</translation>
     </message>
     <message>
         <source>Recording ended</source>
         <translation>Opname beëindigd</translation>
+    </message>
+    <message>
+        <source>Recording ended %1</source>
+        <translation>Opname beëindigd %1</translation>
     </message>
     <message>
         <source>Recording quality</source>
@@ -704,6 +788,14 @@
         <translation>Ref. dB</translation>
     </message>
     <message>
+        <source>Reference location</source>
+        <translation>Referentielocatie</translation>
+    </message>
+    <message>
+        <source>Report %1 | SHA-256: %2</source>
+        <translation>Rapport %1 | SHA-256: %2</translation>
+    </message>
+    <message>
         <source>Report ID</source>
         <translation>Rapport-ID</translation>
     </message>
@@ -712,20 +804,16 @@
         <translation>Resultaat</translation>
     </message>
     <message>
-        <source>Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
-        <translation>Resultaten gelden alleen voor de opgenomen data en gedeclareerde meetlocaties. Controles documenteren gemeten of extern gedeclareerde waarnemingen; ontbrekende controles blijven ontbreken en acceptatie is niet automatisch.</translation>
-    </message>
-    <message>
-        <source>Results apply only to the recorded data. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
-        <translation>Resultaten gelden alleen voor de opgenomen data. Controles documenteren gemeten of extern gedeclareerde waarnemingen; ontbrekende controles blijven ontbreken en acceptatie is niet automatisch.</translation>
-    </message>
-    <message>
-        <source>Results at this point</source>
-        <translation>Resultaten op dit punt</translation>
-    </message>
-    <message>
         <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
         <translation>Glijdende Leq-regels vereisen een ondersteunde vensterlengte (1, 5, 10, 15, 30, 60 of 120 minuten).</translation>
+    </message>
+    <message>
+        <source>Running LAeq</source>
+        <translation>Lopend LAeq</translation>
+    </message>
+    <message>
+        <source>Running window (30 min raster)</source>
+        <translation>Lopend venster (30-minutenraster)</translation>
     </message>
     <message>
         <source>Sample rate / full-scale level</source>
@@ -752,6 +840,10 @@
         <translation>Geschaduwd: invoer afgekap, niveaus zijn ondergrenzen</translation>
     </message>
     <message>
+        <source>Signature</source>
+        <translation>Handtekening</translation>
+    </message>
+    <message>
         <source>Sliding window</source>
         <translation>Voortschrijdend venster</translation>
     </message>
@@ -760,8 +852,16 @@
         <translation>Software / versie</translation>
     </message>
     <message>
+        <source>Source configuration, numerical evidence and event journal are in the JSON snapshot; manifest.json binds the PDF and the snapshot with SHA-256 (not a digital signature).</source>
+        <translation>Broncongfiguratie, numeriek bewijs en gebeurtenissenjournaal staan in de JSON-momentopname; manifest.json koppelt de PDF en de momentopname met SHA-256 (geen digitale handtekening).</translation>
+    </message>
+    <message>
         <source>Start</source>
         <translation>Start</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Status</translation>
     </message>
     <message>
         <source>TWA (dosimeter)</source>
@@ -774,10 +874,6 @@
     <message>
         <source>The clipping count of the input is unknown.</source>
         <translation>Het afkapnummer van de invoer is onbekend.</translation>
-    </message>
-    <message>
-        <source>The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.</source>
-        <translation>De complete bronconfiguratie, numeriek bewijs, controlegeschiedenis en gebeurtenisjournaal worden bewaard in de JSON-snapshot naast deze PDF, niet afgedrukt als ruwe JSON. manifest.json bindt de PDF en snapshot-bytes met SHA-256. Controlesommen zijn geen digitale handtekening. Oorspronkelijke archieven en audio zijn niet inbegrepen.</translation>
     </message>
     <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
@@ -868,8 +964,16 @@
         <translation>Deze waarde is niet beschikbaar voor de opname.</translation>
     </message>
     <message>
+        <source>Tightest margin</source>
+        <translation>Kleinste marge</translation>
+    </message>
+    <message>
         <source>Time</source>
         <translation>Tijd</translation>
+    </message>
+    <message>
+        <source>Time (UTC)</source>
+        <translation>Tijd (UTC)</translation>
     </message>
     <message>
         <source>Time not recorded</source>
@@ -884,8 +988,12 @@
         <translation>Tijdzone</translation>
     </message>
     <message>
-        <source>Unit</source>
-        <translation>Eenheid</translation>
+        <source>Times in %1 (UTC%2)</source>
+        <translation>Tijden in %1 (UTC%2)</translation>
+    </message>
+    <message>
+        <source>Times in UTC</source>
+        <translation>Tijden in UTC</translation>
     </message>
     <message>
         <source>Unknown or missing profile revision.</source>
@@ -908,8 +1016,16 @@
         <translation>Wachten op geldige gemeten niveaus.</translation>
     </message>
     <message>
+        <source>Warning level</source>
+        <translation>Waarschuwingsniveau</translation>
+    </message>
+    <message>
         <source>Warning level reached</source>
         <translation>Waarschuwingsniveau bereikt</translation>
+    </message>
+    <message>
+        <source>Warning levels</source>
+        <translation>Waarschuwingsniveaus</translation>
     </message>
     <message>
         <source>Weighting</source>
@@ -920,8 +1036,32 @@
         <translation>Hele opname</translation>
     </message>
     <message>
+        <source>Window %1 closed | LAeq,30min %2 dB(A) | %3 | coverage %4 % | LCpeak %5 dB(C) | overload %6</source>
+        <translation>Venster %1 gesloten | LAeq,30min %2 dB(A) | %3 | dekking %4 % | LCpeak %5 dB(C) | overbelasting %6</translation>
+    </message>
+    <message>
+        <source>Window %1 provisional | LAeq,30min %2 dB(A), observed samples only | %3 | coverage %4 % | LCpeak %5 dB(C) | overload %6</source>
+        <translation>Venster %1 voorlopig | LAeq,30min %2 dB(A), alleen waargenomen samples | %3 | dekking %4 % | LCpeak %5 dB(C) | overbelasting %6</translation>
+    </message>
+    <message>
+        <source>Window %1 | %2 - %3 | recorded from %4</source>
+        <translation>Venster %1 | %2 - %3 | opgenomen vanaf %4</translation>
+    </message>
+    <message>
+        <source>Worst violation</source>
+        <translation>Grootste overschrijding</translation>
+    </message>
+    <message>
         <source>after</source>
         <translation>na</translation>
+    </message>
+    <message>
+        <source>at the microphone</source>
+        <translation>bij de microfoon</translation>
+    </message>
+    <message>
+        <source>at the microphone, before location corrections</source>
+        <translation>bij de microfoon, vóór locatiecorrecties</translation>
     </message>
     <message>
         <source>channel </source>
@@ -932,16 +1072,48 @@
         <translation>bepaald over </translation>
     </message>
     <message>
+        <source>documented</source>
+        <translation>gedocumenteerd</translation>
+    </message>
+    <message>
         <source>effective sample rate </source>
         <translation>effectieve steekproefsnelheid </translation>
     </message>
     <message>
-        <source>none, the microphone level stands for the reference location</source>
-        <translation>geen, het microfoonniveau geldt voor de referentielocatie</translation>
+        <source>missing</source>
+        <translation>ontbrekend</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>geen</translation>
+    </message>
+    <message>
+        <source>not reached</source>
+        <translation>niet bereikt</translation>
     </message>
     <message>
         <source>not readable</source>
         <translation>niet leesbaar</translation>
+    </message>
+    <message>
+        <source>not recorded</source>
+        <translation>niet opgenomen</translation>
+    </message>
+    <message>
+        <source>observed samples only</source>
+        <translation>alleen waargenomen samples</translation>
+    </message>
+    <message>
+        <source>observed time only</source>
+        <translation>alleen waargenomen tijd</translation>
+    </message>
+    <message>
+        <source>reached</source>
+        <translation>bereikt</translation>
+    </message>
+    <message>
+        <source>see table below</source>
+        <translation>zie tabel hieronder</translation>
     </message>
     <message>
         <source>unavailable</source>

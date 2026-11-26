@@ -15,7 +15,7 @@ namespace {
 constexpr auto DefaultId = "default";
 constexpr auto BuiltInResource = ":/measurement/report/layouts/default.json";
 // Order of the sections of the default report; the page shows the enabled sections in layout order.
-constexpr const char *const SectionIdList[] = {"metadata", "summary", "points", "events", "profile", "annex", "integrity"};
+constexpr const char *const SectionIdList[] = {"metadata", "summary", "points", "events", "annex", "profile", "integrity"};
 constexpr const char *const RequiredSectionIdList[] = {"metadata", "summary", "integrity"};
 constexpr const char *const PointPartList[] = {"chain", "checks", "results", "inputGain", "quality",
                                                "history", "clipping", "clock"};

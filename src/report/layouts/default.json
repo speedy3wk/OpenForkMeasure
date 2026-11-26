@@ -7,12 +7,12 @@
         {"id": "summary", "enabled": true},
         {"id": "points", "enabled": true},
         {"id": "events", "enabled": true},
-        {"id": "profile", "enabled": true},
         {"id": "annex", "enabled": true},
+        {"id": "profile", "enabled": true},
         {"id": "integrity", "enabled": true}
     ],
     "options": {
-        "historySeconds": 60,
+        "historySeconds": 10,
         "signature": true,
         "points": {
             "chain": true,

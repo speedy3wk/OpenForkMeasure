@@ -1,11 +1,20 @@
 <h2>{{tr "Export & traceability"}}</h2>
-<p><b>{{tr "Report ID"}}:</b> {{integrity.reportId}}</p>
-<p><b>{{tr "Exported"}}:</b> {{integrity.exported}}</p>
-<p><b>Snapshot SHA-256:</b> {{integrity.digest}}</p>
-<p><b>{{tr "Software / version"}}:</b> {{integrity.software}} / {{integrity.version}}</p>
-<p>{{tr "The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included."}}</p>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <tbody>
+        <tr><td width="22%">{{tr "Report ID"}}</td><td>{{integrity.reportId}}</td></tr>
+        <tr><td>{{tr "Exported"}}</td><td>{{integrity.exported}}</td></tr>
+        <tr><td>Snapshot SHA-256</td><td>{{integrity.digest}}</td></tr>
+        <tr><td>{{tr "Software / version"}}</td><td>{{integrity.software}} / {{integrity.version}}</td></tr>
+    </tbody>
+</table>
+<p class="muted">{{tr "Source configuration, numerical evidence and event journal are in the JSON snapshot; manifest.json binds the PDF and the snapshot with SHA-256 (not a digital signature)."}}</p>
 {{#if signature}}
-<p>&nbsp;</p>
-<p>{{tr "Place, date, signature"}}: ________________________________________</p>
+<h3>{{tr "Confirmation"}}</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="8">
+    <tbody>
+        <tr><td width="50%"><span class="gate-label">{{tr "Author"}}</span><br>{{metadata.operator}}</td><td width="50%"><span class="gate-label">{{tr "Organiser"}}</span><br>{{metadata.client}}&nbsp;</td></tr>
+        <tr><td><span class="gate-label">{{tr "Place, date"}}</span><br>&nbsp;</td><td><span class="gate-label">{{tr "Signature"}}</span><br>&nbsp;</td></tr>
+    </tbody>
+</table>
 {{/if}}
-<p class="muted">{{tr "End of report"}}</p>
+<p class="muted" align="center">{{tr "End of report"}}</p>

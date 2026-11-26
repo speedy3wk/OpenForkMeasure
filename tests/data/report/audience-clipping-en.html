@@ -9,7 +9,17 @@
         h2 { font-size: 16pt; color: #174e6c; margin-top: 18px; margin-bottom: 10px; }
         h3 { font-size: 11pt; color: #174e6c; margin-top: 14px; }
         p { margin-top: 4px; margin-bottom: 7px; }
-        .outcome { font-size: 12pt; font-weight: bold; background-color: #eaf0f3; padding: 10px; }
+        .banner-over { border: 2px solid #9b1c1c; color: #9b1c1c; }
+        .banner-warning { border: 2px solid #8a4b00; color: #8a4b00; }
+        .banner-under { border: 2px solid #0b5c8c; color: #0b5c8c; }
+        .banner-unavailable { border: 2px dotted #5c6b74; color: #34444d; }
+        .headline { font-size: 20pt; font-weight: bold; margin: 0; }
+        .banner-label { font-size: 8pt; font-weight: bold; margin: 0; }
+        .banner-value { font-size: 19pt; font-weight: bold; margin: 2px 0; }
+        .gate-incomplete { border: 1px dashed #8a4b00; background-color: #fff3dc; }
+        .gate-complete { border: 1px solid #0b5c8c; background-color: #e4f1f8; }
+        .gate-head { font-size: 8pt; font-weight: bold; }
+        .gate-label { font-size: 7pt; color: #526570; }
         .notice { background-color: #fff3dc; padding: 9px; }
         .muted { color: #526570; font-size: 9pt; }
         .page-start { page-break-before: always; }
@@ -17,104 +27,140 @@
         .measurement-table th, .measurement-table td { border-bottom: 1px solid #d5dfe5; text-align: left; }
         .measurement-table th { background-color: #eaf0f3; color: #174e6c; font-size: 9pt; }
         .compact td { font-size: 9pt; }
+        .mark-over { border-left: 4px solid #9b1c1c; }
+        .r-over { color: #9b1c1c; font-weight: bold; border: 1px solid #9b1c1c; }
+        .r-warning { color: #8a4b00; font-weight: bold; border: 1px dashed #8a4b00; background-color: #fff3dc; }
+        .r-under { color: #0b5c8c; font-weight: bold; border: 1px solid #0b5c8c; background-color: #e4f1f8; }
+        .r-unavailable { color: #34444d; font-weight: bold; border: 1px dotted #5c6b74; }
+        .ok-text { color: #0b5c8c; font-weight: bold; }
+        .warn-text { color: #8a4b00; font-weight: bold; }
+        .over-text { color: #9b1c1c; }
+        .kpi { border: 1px solid #c9d3d9; }
+        .kpi-over { border: 2px solid #9b1c1c; color: #9b1c1c; }
     </style>
 </head>
 <body>
-    <h1>Measurement report</h1>
-    <p class="outcome">LIMIT EXCEEDED</p>
-<p><b>Event / job:</b> Club night</p>
-<p><b>Measurement:</b> Late set</p>
-<p><b>Operator:</b> Operator</p>
-<p><b>Measurement profile:</b> Audience fixture / revision 3</p>
-<p><b>Start:</b> 2026-11-06 21:00:00 UTC</p>
-<p><b>End:</b> 2026-11-06 21:02:00 UTC</p>
+<table width="100%" cellspacing="0" cellpadding="0"><tr><td class="banner-over">
+<table width="100%" cellspacing="0" cellpadding="9"><tr>
+<td width="56%" valign="middle">
+<p class="headline">× LIMIT EXCEEDED</p>
+<p>Audience fixture / revision 3</p>
+</td>
+<td valign="middle">
+<p class="banner-label">Worst violation</p>
+<p class="banner-value">≥ 103.4 <span style="font-size: 9pt;">dB(A)</span> <span style="font-size: 9pt; font-weight: normal;">LAeq 30 min</span></p>
+<p>Limit 99.0 dB(A)<br>Dance floor</p>
+</td>
+</tr></table>
+</td></tr></table>
+<p style="margin: 0; font-size: 4pt;">&nbsp;</p>
+<table width="100%" cellspacing="0" cellpadding="0"><tr><td class="gate-incomplete">
+<table width="100%" cellspacing="0" cellpadding="5"><tr>
+<td width="16%" class="gate-head">Evidence incomplete</td>
+<td><span class="gate-label">Pre-check</span><br>documented</td>
+<td><span class="gate-label">Post-check</span><br>? missing</td>
+<td><span class="gate-label">Input volume</span><br>unavailable</td>
+<td><span class="gate-label">Overloads</span><br>37 samples</td>
+</tr></table>
+</td></tr></table>
+
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3" style="margin-top: 8px;">
+<tr>
+<td><span class="gate-label">Event / job</span><br>Club night</td>
+<td><span class="gate-label">Measurement</span><br>Late set</td>
+<td><span class="gate-label">Operator</span><br>Operator</td>
+<td><span class="gate-label">Start</span><br>2026-11-06 22:00:00</td>
+<td><span class="gate-label">End</span><br>2026-11-06 22:02:00</td>
+<td><span class="gate-label">Duration</span><br>2:00 min</td>
+</tr>
+</table>
 
 <h2>Result</h2>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="3">
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <thead>
-        <tr><th width="11%">Point</th><th width="15%">Profile metric</th><th width="17%">Basis</th><th width="13%">Assessed value</th><th width="14%">Time</th><th width="8%">Limit</th><th width="8%">Margin</th><th width="14%">Result</th></tr>
+        <tr><th width="8%">Point</th><th width="11%">Profile metric</th><th width="15%">Basis</th><th width="12%">Assessed value</th><th width="7%">Limit</th><th width="17%">Margin to limit</th><th width="12%">Time</th><th width="18%">Result</th></tr>
     </thead>
     <tbody>
-        <tr><td>Dance floor</td><td>LAeq 30 min</td><td>Clock-aligned 30-minute window</td><td>≥ 103.4 dB(A)</td><td></td><td>99.0</td><td></td><td>LIMIT EXCEEDED</td></tr>
+        <tr><td class="mark-over"><b>Dance floor</b></td><td>LAeq 30 min</td><td>Clock-aligned 30-minute window</td><td><b>≥ 103.4</b> dB(A)</td><td>99.0</td><td></td><td></td><td class="r-over">× LIMIT EXCEEDED</td></tr>
     </tbody>
 </table>
-<h3>Level overview / Dance floor</h3>
+<h3>Levels of the whole recording <span class="muted">at the microphone, before location corrections</span></h3>
+<table width="100%" cellspacing="6" cellpadding="0"><tr>
+<td class="kpi"><span class="gate-label">LAeq</span><br><b style="font-size: 14pt;">103.4</b> dB(A)</td>
+<td class="kpi"><span class="gate-label">LCeq</span><br><b style="font-size: 14pt;">-inf</b> dB(C)</td>
+<td class="kpi"><span class="gate-label">LZeq</span><br><b style="font-size: 14pt;">111.0</b> dB(Z)</td>
+<td class="kpi"><span class="gate-label">LAFmax</span><br><b style="font-size: 14pt;">112.0</b> dB(A)</td>
+<td class="kpi"><span class="gate-label">LCpeak</span><br><b style="font-size: 14pt;">135.0</b> dB(C), 22:00:25</td>
+</tr></table>
+<h3>Level overview / Dance floor <span class="muted">Intervals of 10 s, not assessment windows</span></h3>
 <img width="640" height="210" src="data:image/png;base64,<chart>">
 <p><font color="#24658a">LAeq</font> &nbsp; <font color="#637b38">LCeq</font> &nbsp; <font color="#a74c37">LCpeak</font> &nbsp; Dashed: limits of the profile &nbsp; <font color="#b0503a">Shaded: input clipped, levels are lower bounds</font></p>
-<p class="muted">Audience reference levels, no location correction. Overview bins, not assessment windows. Details and input gaps follow.</p>
-<h2>Measurement overview</h2>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Point</th><th>Recording duration</th><th>Checks</th></tr>
-    </thead>
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3" style="margin-top: 6px;"><tr>
+<td><span class="gate-label">Recording quality</span><br>2:00 min</td>
+<td><span class="gate-label">Missing / clipped / invalid samples</span><br>960 / 37 / 12</td>
+<td><span class="gate-label">Sample rate / full-scale level</span><br>96,000 Hz | Full-scale level 94.0 dB peak, 91.0 dB for Leq</td>
+</tr></table>
+
+<h2 class="page-start">Dance floor</h2>
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3"><tr>
+<td><span class="gate-label">Point</span><br><b>Dance floor</b> (1 of 1)</td>
+<td><span class="gate-label">Microphone location</span><br>Dance floor</td>
+<td><span class="gate-label">Reference location</span><br>Dance floor</td>
+<td><span class="gate-label">Applied location correction</span><br>none</td>
+<td><span class="gate-label">Correction evidence</span><br>Direct measurement, no transfer correction</td>
+</tr></table>
+<h3>Level history / Dance floor</h3>
+<img width="640" height="210" src="data:image/png;base64,<chart>">
+<p><font color="#24658a">LAeq</font> &nbsp; <font color="#637b38">LCeq</font> &nbsp; <font color="#a74c37">LCpeak</font> &nbsp; Dashed: limits of the profile &nbsp; <font color="#b0503a">Shaded: input clipped, levels are lower bounds</font></p>
+
+
+<table width="100%" cellspacing="0" cellpadding="0"><tr><td width="47%" valign="top">
+<h3>Microphone levels (before location corrections)</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <tbody>
-        <tr><td>Dance floor</td><td>2:00 min</td><td>Pre-check: documented<br>Post-check: missing</td></tr>
+        <tr><td>Leq dB(A)</td><td align="right"><b>103.4</b></td></tr>
+        <tr><td>Leq dB(C)</td><td align="right"><b>-inf</b></td></tr>
+        <tr><td>Leq dB(Z)</td><td align="right"><b>111.0</b></td></tr>
+        <tr><td>LAFmax dB(A)</td><td align="right"><b>112.0</b></td></tr>
+        <tr><td>LCpeak dB(C)</td><td align="right"><span><b>135.0</b>, 22:00:25</span></td></tr>
     </tbody>
 </table>
-<p class="notice">Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</p>
-<h2 class="page-start">Dance floor</h2>
+</td><td width="6%">&nbsp;</td><td valign="top">
 <h3>Measurement chain &amp; locations</h3>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Equipment</th><th>Model / reference</th></tr>
-    </thead>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <tbody>
         <tr><td>Microphone</td><td>Mic</td></tr>
         <tr><td>Audio interface</td><td>Interface</td></tr>
         <tr><td>Calibrator</td><td>Calibrator</td></tr>
+        <tr><td>Pre-check</td><td><span class="ok-text">documented</span></td></tr>
+        <tr><td>Post-check</td><td><span class="warn-text">? missing</span></td></tr>
     </tbody>
 </table>
-<p><b>Microphone location:</b> Dance floor</p>
-<p><b>Applied location correction:</b> none, the microphone level stands for the reference location (Dance floor)</p>
-<p><b>Correction evidence:</b> Direct measurement, no transfer correction</p>
 
+</td></tr></table>
 <h3>Calibrator checks</h3>
-<p class="notice">Pre-check: documented<br>Post-check: missing</p>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <thead>
         <tr><th>Phase</th><th>Observation time</th><th>Ref. dB</th><th>Reading dB</th><th>Dev. dB</th></tr>
     </thead>
     <tbody>
-        <tr><td>Pre-check</td><td>2026-11-06 20:55:00 UTC</td><td>unavailable</td><td>unavailable</td><td>unavailable</td></tr>
-        <tr><td colspan="6">Automatic capture | Operator | Calibrator</td></tr>
-        <tr><td colspan="6">Clipped samples: unavailable | Invalid samples: unavailable | Duration: 60.0 s<br>SHA-256: </td></tr>
+        <tr><td>Pre-check</td><td>2026-11-06 21:55:00</td><td>unavailable</td><td>unavailable</td><td>unavailable</td></tr>
+        <tr><td colspan="6" class="muted">Automatic capture | Operator | Calibrator<br>Clipped samples: unavailable | Invalid samples: unavailable | Duration: 60.0 s<br>SHA-256: </td></tr>
     </tbody>
 </table>
 
-<h3>Results at this point</h3>
 <p class="notice">The input clipped, so this level is a lower bound and compliance cannot be confirmed.</p>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Profile metric</th><th>Assessed value</th><th>Time</th><th>Limit</th><th>Unit</th><th>Result</th></tr>
-    </thead>
-    <tbody>
-        <tr><td>LAeq 30 min</td><td>≥ 103.4</td><td></td><td>99.0</td><td>dB(A)</td><td>LIMIT EXCEEDED</td></tr>
-        <tr><td colspan="6">The input clipped. The true level is at least this high and already exceeds the limit.</td></tr>
-    </tbody>
-</table>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Microphone levels (before location corrections)</th><th>dB</th></tr>
-    </thead>
-    <tbody>
-        <tr><td>Leq dB(A)</td><td>103.4</td></tr>
-        <tr><td>Leq dB(C)</td><td>-inf</td></tr>
-        <tr><td>Leq dB(Z)</td><td>111.0</td></tr>
-        <tr><td>LAFmax dB(A)</td><td>112.0</td></tr>
-        <tr><td>LCpeak dB(C)</td><td>135.0, 22:00:25</td></tr>
-    </tbody>
-</table>
-<p class="muted">LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Its time is the start of the one-second interval that holds the maximum. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</p>
+<p><b>LAeq 30 min:</b> The input clipped. The true level is at least this high and already exceeds the limit.</p>
+
 <h3>Recording quality</h3>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Recorded duration</th><th>Missing samples</th><th>Clipped samples</th><th>Invalid samples</th><th>Clock-uncertain intervals</th></tr>
-    </thead>
-    <tbody>
-        <tr><td>2:00 min</td><td>960</td><td>37</td><td>12</td><td>2</td></tr>
-    </tbody>
-</table>
-<p><b>Sample rate / full-scale level:</b> 96,000 Hz | Full-scale level 94.0 dB peak, 91.0 dB for Leq</p>
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3"><tr>
+<td><span class="gate-label">Recorded duration</span><br>2:00 min</td>
+<td><span class="gate-label">Missing samples</span><br>960</td>
+<td><span class="gate-label">Clipped samples</span><br>37</td>
+<td><span class="gate-label">Invalid samples</span><br>12</td>
+<td><span class="gate-label">Clock-uncertain intervals</span><br>2</td>
+<td><span class="gate-label">Sample rate / full-scale level</span><br>96,000 Hz | Full-scale level 94.0 dB peak, 91.0 dB for Leq</td>
+</tr></table>
 <p>The full-scale level covers every limit of the profile.</p>
 
 
@@ -132,24 +178,22 @@
     </tbody>
 </table>
 
-<h2 class="page-start">Measurement profile &amp; responsibilities</h2>
-<p><b>Scope:</b> Audience scope</p>
-<p><b>Basis / source:</b> Fixture basis<br>Fixture source</p>
-<p><b>Legal status:</b> Fixture legal status</p>
-
-<h2 class="page-start">Annex</h2>
-<h2>Level history / Dance floor</h2>
-<p class="muted">Energy-weighted overview bins of at least 10 s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile's assessment windows.</p>
-<p><b>Displayed location:</b> Audience references, with declared A/C corrections</p>
+<h2 class="page-start">Level table / Dance floor</h2>
+<table width="100%" cellspacing="0" cellpadding="5" bgcolor="#eef1f3"><tr>
+<td valign="top"><b>LAeq,10s / LCeq,10s / LZeq,10s</b> Energy average of the interval (A, C, Z weighted). Sustained load, not single events.</td>
+<td valign="top"><b>LCpeak</b> Highest C-weighted peak within the interval. Single events.</td>
+</tr></table>
 <table width="100%" class="measurement-table compact" cellspacing="0" cellpadding="2">
     <thead>
-        <tr><th>Time</th><th>LAeq dB(A)</th><th>LCeq dB(C)</th><th>LC peak est. dB(C)</th><th>Input</th></tr>
+        <tr><th rowspan="2" width="11%">Start</th><th colspan="4" align="center">Interval of 10 s</th><th rowspan="2">Note</th></tr>
+        <tr><th align="right" width="11%">LAeq dB(A)</th><th align="right" width="11%">LCeq dB(C)</th><th align="right" width="11%">LZeq dB(Z)</th><th align="right" width="11%">LCpeak dB(C)</th></tr>
     </thead>
     <tbody>
-        <tr><td>22:00:00</td><td>99.0</td><td>108.0</td><td>128.0</td><td></td></tr>
-        <tr><td>22:00:10</td><td>≥ 104.0</td><td>≥ 112.0</td><td>≥ 135.0</td><td>Clipped, lower bound</td></tr>
-        <tr><td>22:00:20</td><td>unavailable</td><td>unavailable</td><td>unavailable</td><td>Input problem</td></tr>
-        <tr><td>22:00:30</td><td>-inf</td><td>-inf</td><td>-inf</td><td></td></tr>
+        <tr><td>22:00:00</td><td align="right">99.0</td><td align="right">108.0</td><td align="right">109.0</td><td align="right">128.0</td><td></td></tr>
+        <tr><td>22:00:10</td><td align="right">≥ 104.0</td><td align="right">≥ 112.0</td><td align="right">≥ 113.0</td><td align="right">≥ 135.0</td><td>Clipped, lower bound</td></tr>
+        <tr><td>22:00:20</td><td align="right">unavailable</td><td align="right">unavailable</td><td align="right">unavailable</td><td align="right">unavailable</td><td>Input problem</td></tr>
+        <tr><td>22:00:30</td><td align="right">-inf</td><td align="right">-inf</td><td align="right">unavailable</td><td align="right">-inf</td><td></td></tr>
+        <tr><td colspan="6" bgcolor="#eaf0f3"><b>Recording ended 22:00:30</b></td></tr>
     </tbody>
 </table>
 <h3>Overloads</h3>
@@ -165,15 +209,38 @@
 </table>
 
 
+<h2 class="page-start">Measurement profile &amp; responsibilities</h2>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <tbody>
+        <tr><td width="22%">Measurement profile</td><td><b>Audience fixture</b> / revision 3</td></tr>
+        <tr><td>Scope</td><td>Audience scope</td></tr>
+        <tr><td>Legal status</td><td>Fixture legal status</td></tr>
+        <tr><td>Basis / source</td><td>Fixture basis<br>Fixture source</td></tr>
+    </tbody>
+</table>
+<h3>Method and limits</h3>
+<ul>
+    <li>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation. Its time is the start of the one-second interval that holds the maximum.</li>
+    <li>Partial windows compare observed samples only. Unrecorded time is neither interpolated nor assumed silent.</li>
+</ul>
 
 <h2>Export &amp; traceability</h2>
-<p><b>Report ID:</b> 00000000-0000-4000-8000-000000000005</p>
-<p><b>Exported:</b> 2026-11-06 22:15:00 UTC</p>
-<p><b>Snapshot SHA-256:</b> 0b0ec576b9ccbe76c578bba74c733100cedb62b1bab7f1af607384c1a717e3c2</p>
-<p><b>Software / version:</b> OpenForkMeasure / 0.0.0-test</p>
-<p>The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.</p>
-<p>&nbsp;</p>
-<p>Place, date, signature: ________________________________________</p>
-<p class="muted">End of report</p>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <tbody>
+        <tr><td width="22%">Report ID</td><td>00000000-0000-4000-8000-000000000005</td></tr>
+        <tr><td>Exported</td><td>2026-11-06 23:15:00 Europe/Berlin (22:15:00 UTC)</td></tr>
+        <tr><td>Snapshot SHA-256</td><td>399200709b9c0d4332a445689d75e369d60ca1edf098c83bae62fa3a94336c19</td></tr>
+        <tr><td>Software / version</td><td>OpenForkMeasure / 0.0.0-test</td></tr>
+    </tbody>
+</table>
+<p class="muted">Source configuration, numerical evidence and event journal are in the JSON snapshot; manifest.json binds the PDF and the snapshot with SHA-256 (not a digital signature).</p>
+<h3>Confirmation</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="8">
+    <tbody>
+        <tr><td width="50%"><span class="gate-label">Author</span><br>Operator</td><td width="50%"><span class="gate-label">Organiser</span><br>&nbsp;</td></tr>
+        <tr><td><span class="gate-label">Place, date</span><br>&nbsp;</td><td><span class="gate-label">Signature</span><br>&nbsp;</td></tr>
+    </tbody>
+</table>
+<p class="muted" align="center">End of report</p>
 </body>
 </html>

@@ -9,7 +9,17 @@
         h2 { font-size: 16pt; color: #174e6c; margin-top: 18px; margin-bottom: 10px; }
         h3 { font-size: 11pt; color: #174e6c; margin-top: 14px; }
         p { margin-top: 4px; margin-bottom: 7px; }
-        .outcome { font-size: 12pt; font-weight: bold; background-color: #eaf0f3; padding: 10px; }
+        .banner-over { border: 2px solid #9b1c1c; color: #9b1c1c; }
+        .banner-warning { border: 2px solid #8a4b00; color: #8a4b00; }
+        .banner-under { border: 2px solid #0b5c8c; color: #0b5c8c; }
+        .banner-unavailable { border: 2px dotted #5c6b74; color: #34444d; }
+        .headline { font-size: 20pt; font-weight: bold; margin: 0; }
+        .banner-label { font-size: 8pt; font-weight: bold; margin: 0; }
+        .banner-value { font-size: 19pt; font-weight: bold; margin: 2px 0; }
+        .gate-incomplete { border: 1px dashed #8a4b00; background-color: #fff3dc; }
+        .gate-complete { border: 1px solid #0b5c8c; background-color: #e4f1f8; }
+        .gate-head { font-size: 8pt; font-weight: bold; }
+        .gate-label { font-size: 7pt; color: #526570; }
         .notice { background-color: #fff3dc; padding: 9px; }
         .muted { color: #526570; font-size: 9pt; }
         .page-start { page-break-before: always; }
@@ -17,71 +27,94 @@
         .measurement-table th, .measurement-table td { border-bottom: 1px solid #d5dfe5; text-align: left; }
         .measurement-table th { background-color: #eaf0f3; color: #174e6c; font-size: 9pt; }
         .compact td { font-size: 9pt; }
+        .mark-over { border-left: 4px solid #9b1c1c; }
+        .r-over { color: #9b1c1c; font-weight: bold; border: 1px solid #9b1c1c; }
+        .r-warning { color: #8a4b00; font-weight: bold; border: 1px dashed #8a4b00; background-color: #fff3dc; }
+        .r-under { color: #0b5c8c; font-weight: bold; border: 1px solid #0b5c8c; background-color: #e4f1f8; }
+        .r-unavailable { color: #34444d; font-weight: bold; border: 1px dotted #5c6b74; }
+        .ok-text { color: #0b5c8c; font-weight: bold; }
+        .warn-text { color: #8a4b00; font-weight: bold; }
+        .over-text { color: #9b1c1c; }
+        .kpi { border: 1px solid #c9d3d9; }
+        .kpi-over { border: 2px solid #9b1c1c; color: #9b1c1c; }
     </style>
 </head>
 <body>
-    <h1>Measurement report</h1>
-    <p class="outcome">Preparation / no recording</p>
-<p><b>Event / job:</b> Concert hall</p>
-<p><b>Measurement:</b> Rehearsal</p>
-<p><b>Operator:</b> Operator</p>
-<p><b>Measurement profile:</b> Audience fixture / revision 3</p>
-<p><b>Prepared:</b> 2026-11-07 07:00:00 UTC</p>
+<table width="100%" cellspacing="0" cellpadding="0"><tr><td class="banner-unavailable">
+<table width="100%" cellspacing="0" cellpadding="9"><tr>
+<td width="56%" valign="middle">
+<p class="headline">– PREPARATION / NO RECORDING</p>
+<p>Audience fixture / revision 3</p>
+</td>
+</tr></table>
+</td></tr></table>
 
-<h2>Measurement overview</h2>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Point</th><th>Recording duration</th><th>Recorded values / limits</th><th>Checks</th></tr>
-    </thead>
-    <tbody>
-        <tr><td>Balcony</td><td>No recording</td><td></td><td>Pre-check: documented<br>Post-check: missing</td></tr>
-    </tbody>
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3" style="margin-top: 8px;">
+<tr>
+<td><span class="gate-label">Event / job</span><br>Concert hall</td>
+<td><span class="gate-label">Measurement</span><br>Rehearsal</td>
+<td><span class="gate-label">Operator</span><br>Operator</td>
+<td><span class="gate-label">Prepared</span><br>2026-11-07 08:00:00</td>
+</tr>
 </table>
-<p class="notice">Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</p>
+
+
 <h2 class="page-start">Balcony</h2>
 <h3>Measurement chain &amp; locations</h3>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Equipment</th><th>Model / reference</th></tr>
-    </thead>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <tbody>
         <tr><td>Microphone</td><td>Mic</td></tr>
         <tr><td>Audio interface</td><td>Interface</td></tr>
         <tr><td>Calibrator</td><td>Calibrator</td></tr>
+        <tr><td>Pre-check</td><td><span class="ok-text">documented</span></td></tr>
+        <tr><td>Post-check</td><td><span class="warn-text">? missing</span></td></tr>
     </tbody>
 </table>
 
 <h3>Calibrator checks</h3>
-<p class="notice">Pre-check: documented<br>Post-check: missing</p>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <thead>
         <tr><th>Phase</th><th>Observation time</th><th>Ref. dB</th><th>Reading dB</th><th>Dev. dB</th></tr>
     </thead>
     <tbody>
-        <tr><td>Pre-check</td><td>2026-11-07 07:20:00 UTC</td><td>94.0</td><td>unavailable</td><td>unavailable</td></tr>
-        <tr><td colspan="6">Automatic capture | Operator | Calibrator</td></tr>
-        <tr><td colspan="6">Clipped samples: unavailable | Invalid samples: unavailable | Duration: 10.0 s<br>SHA-256: 1111111111111111111111111111111111111111111111111111111111111111</td></tr>
+        <tr><td>Pre-check</td><td>2026-11-07 08:20:00</td><td>94.0</td><td>unavailable</td><td>unavailable</td></tr>
+        <tr><td colspan="6" class="muted">Automatic capture | Operator | Calibrator<br>Clipped samples: unavailable | Invalid samples: unavailable | Duration: 10.0 s<br>SHA-256: 1111111111111111111111111111111111111111111111111111111111111111</td></tr>
     </tbody>
 </table>
+
 
 
 
 
 <h2 class="page-start">Measurement profile &amp; responsibilities</h2>
-<p><b>Scope:</b> Audience scope</p>
-<p><b>Basis / source:</b> Fixture basis<br>Fixture source</p>
-<p><b>Legal status:</b> Fixture legal status</p>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <tbody>
+        <tr><td width="22%">Measurement profile</td><td><b>Audience fixture</b> / revision 3</td></tr>
+        <tr><td>Scope</td><td>Audience scope</td></tr>
+        <tr><td>Legal status</td><td>Fixture legal status</td></tr>
+        <tr><td>Basis / source</td><td>Fixture basis<br>Fixture source</td></tr>
+    </tbody>
+</table>
+<h3>Notes of the profile</h3>
 <p>Document the audience locations.</p>
 
-
 <h2>Export &amp; traceability</h2>
-<p><b>Report ID:</b> 00000000-0000-4000-8000-000000000006</p>
-<p><b>Exported:</b> 2026-11-07 07:30:00 UTC</p>
-<p><b>Snapshot SHA-256:</b> 9ebff66ac9c5f6c943ac2d84828673f7724eb99f9ffe00b0f80668bdb4a71636</p>
-<p><b>Software / version:</b> OpenForkMeasure / 0.0.0-test</p>
-<p>The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.</p>
-<p>&nbsp;</p>
-<p>Place, date, signature: ________________________________________</p>
-<p class="muted">End of report</p>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <tbody>
+        <tr><td width="22%">Report ID</td><td>00000000-0000-4000-8000-000000000006</td></tr>
+        <tr><td>Exported</td><td>2026-11-07 08:30:00 Europe/Berlin (07:30:00 UTC)</td></tr>
+        <tr><td>Snapshot SHA-256</td><td>9ebff66ac9c5f6c943ac2d84828673f7724eb99f9ffe00b0f80668bdb4a71636</td></tr>
+        <tr><td>Software / version</td><td>OpenForkMeasure / 0.0.0-test</td></tr>
+    </tbody>
+</table>
+<p class="muted">Source configuration, numerical evidence and event journal are in the JSON snapshot; manifest.json binds the PDF and the snapshot with SHA-256 (not a digital signature).</p>
+<h3>Confirmation</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="8">
+    <tbody>
+        <tr><td width="50%"><span class="gate-label">Author</span><br>Operator</td><td width="50%"><span class="gate-label">Organiser</span><br>&nbsp;</td></tr>
+        <tr><td><span class="gate-label">Place, date</span><br>&nbsp;</td><td><span class="gate-label">Signature</span><br>&nbsp;</td></tr>
+    </tbody>
+</table>
+<p class="muted" align="center">End of report</p>
 </body>
 </html>

@@ -1,0 +1,10 @@
+<h3>{{#if audience}}{{tr "Microphone levels (before location corrections)"}}{{else}}{{tr "Recorded levels"}}{{/if}}</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <tbody>
+        <tr><td>Leq dB(A)</td><td align="right"><b>{{results.leqA}}</b></td></tr>
+        <tr><td>Leq dB(C)</td><td align="right"><b>{{results.leqC}}</b></td></tr>
+        <tr><td>Leq dB(Z)</td><td align="right"><b>{{results.leqZ}}</b></td></tr>
+        <tr><td>LAFmax dB(A)</td><td align="right"><b>{{results.fastMaximum}}</b></td></tr>
+        <tr><td>LCpeak dB(C)</td><td align="right"><span{{#if results.peakOver}} class="over-text"{{/if}}><b>{{results.peak}}</b>{{results.peakTime}}</span>{{#if results.peakTimeMissing}}, <span class="muted">{{tr "Time not recorded"}}</span>{{/if}}</td></tr>
+    </tbody>
+</table>

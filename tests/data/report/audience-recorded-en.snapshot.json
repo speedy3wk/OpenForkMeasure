@@ -83,9 +83,9 @@
   "reportTimelines": [{
     "id": "point-1", "available": true, "bucketSeconds": 10,
     "rows": [
-      {"startSeconds": 0, "endSeconds": 10, "startUtc": "2026-11-03T10:00:00.000Z", "inputClean": true, "leqADb": 88.0, "leqCDb": 98.0, "lcpeakInterpolatedEstimateDb": 118.0},
-      {"startSeconds": 10, "endSeconds": 20, "startUtc": "2026-11-03T10:00:10.000Z", "inputClean": true, "leqADb": 91.5, "leqCDb": 100.5, "lcpeakInterpolatedEstimateDb": 120.0},
-      {"startSeconds": 20, "endSeconds": 30, "startUtc": "2026-11-03T10:00:20.000Z", "inputClean": true, "leqADb": 90.0, "leqCDb": 99.0, "lcpeakInterpolatedEstimateDb": 117.5}],
+      {"startSeconds": 0, "endSeconds": 10, "recordedSeconds": 10, "clockKnown": true, "startUtc": "2026-11-03T10:00:00.000Z", "inputClean": true, "leqADb": 88.0, "leqCDb": 98.0, "leqZDb": 99.0, "lcpeakInterpolatedEstimateDb": 118.0},
+      {"startSeconds": 10, "endSeconds": 20, "recordedSeconds": 10, "clockKnown": true, "startUtc": "2026-11-03T10:00:10.000Z", "inputClean": true, "leqADb": 91.5, "leqCDb": 100.5, "leqZDb": 101.5, "lcpeakInterpolatedEstimateDb": 120.0},
+      {"startSeconds": 20, "endSeconds": 30, "recordedSeconds": 10, "clockKnown": true, "startUtc": "2026-11-03T10:00:20.000Z", "inputClean": true, "leqADb": 90.0, "leqCDb": 99.0, "leqZDb": 100.0, "lcpeakInterpolatedEstimateDb": 117.5}],
     "clipping": [{"startSeconds": 12.5, "endSeconds": 13.0, "clippedSamples": "21"}]
   }],
   "journal": [

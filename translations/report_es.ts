@@ -4,10 +4,6 @@
 <context>
     <name>report</name>
     <message>
-        <source> (observed time only)</source>
-        <translation> (solo tiempo observado)</translation>
-    </message>
-    <message>
         <source> / OUTDATED BY GAIN CHANGE</source>
         <translation> / DESACTUALIZADO POR CAMBIO DE GANANCIA</translation>
     </message>
@@ -20,24 +16,52 @@
         <translation> / revisión </translation>
     </message>
     <message>
-        <source> s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile&apos;s assessment windows.</source>
-        <translation> s; se conservan los intervalos archivados completos. Los vacíos y datos inválidos no se interpolan. Estas no son las ventanas de evaluación del perfil.</translation>
-    </message>
-    <message>
         <source>%1 after start</source>
         <translation>%1 después del inicio</translation>
+    </message>
+    <message>
+        <source>%1 dB over limit</source>
+        <translation>%1 dB por encima del límite</translation>
+    </message>
+    <message>
+        <source>%1 dB under limit</source>
+        <translation>%1 dB por debajo del límite</translation>
     </message>
     <message>
         <source>%1 more input overloads, listed in the level history</source>
         <translation>%1 sobrecargas de entrada más, véase el historial de niveles</translation>
     </message>
     <message>
+        <source>%1 of %2</source>
+        <translation>%1 de %2</translation>
+    </message>
+    <message>
+        <source>%1 of %2 complete</source>
+        <translation>%1 de %2 completos</translation>
+    </message>
+    <message>
+        <source>%1 of %2 documented</source>
+        <translation>%1 de %2 documentados</translation>
+    </message>
+    <message>
+        <source>%1 samples</source>
+        <translation>%1 muestras</translation>
+    </message>
+    <message>
         <source>%1: %2 dB needed, %3 dB available</source>
         <translation>%1: se necesitan %2 dB, hay %3 dB disponibles</translation>
     </message>
     <message>
+        <source>, changed</source>
+        <translation>, cambiado</translation>
+    </message>
+    <message>
         <source>, device </source>
         <translation>, dispositivo </translation>
+    </message>
+    <message>
+        <source>, unchanged</source>
+        <translation>, sin cambios</translation>
     </message>
     <message>
         <source>, unchanged during the recording</source>
@@ -54,10 +78,6 @@
     <message>
         <source>Age at the start of the recording</source>
         <translation>Antigüedad al inicio de la grabación</translation>
-    </message>
-    <message>
-        <source>Annex</source>
-        <translation>Anexo</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -88,20 +108,12 @@
         <translation>Al nivel actual, la ventana móvil de 30 minutos termina por encima del límite.</translation>
     </message>
     <message>
-        <source>Audience reference levels, no location correction.</source>
-        <translation>Niveles de referencia del público, sin corrección de ubicación.</translation>
-    </message>
-    <message>
         <source>Audience reference levels. Corrections A / C: </source>
         <translation>Niveles de referencia del público. Correcciones A / C: </translation>
     </message>
     <message>
         <source>Audience reference location</source>
         <translation>Ubicación de referencia del público</translation>
-    </message>
-    <message>
-        <source>Audience references, with declared A/C corrections</source>
-        <translation>Referencias del público, con correcciones A/C declaradas</translation>
     </message>
     <message>
         <source>Audio interface</source>
@@ -184,6 +196,10 @@
         <translation>Recortado, cota inferior</translation>
     </message>
     <message>
+        <source>Clock windows</source>
+        <translation>Ventanas de reloj</translation>
+    </message>
+    <message>
         <source>Clock-aligned 30-minute window</source>
         <translation>Ventana de 30 minutos sincronizada con el reloj</translation>
     </message>
@@ -194,6 +210,14 @@
     <message>
         <source>Clock-uncertain intervals</source>
         <translation>Intervalos de reloj inciertos</translation>
+    </message>
+    <message>
+        <source>Complete</source>
+        <translation>Completo</translation>
+    </message>
+    <message>
+        <source>Confirmation</source>
+        <translation>Confirmación</translation>
     </message>
     <message>
         <source>Contribution to LEX,8h</source>
@@ -240,16 +264,16 @@
         <translation>Las mediciones directas requieren ubicaciones coincidentes de micrófono y público con corrección cero.</translation>
     </message>
     <message>
-        <source>Displayed location</source>
-        <translation>Ubicación mostrada</translation>
-    </message>
-    <message>
         <source>Document the microphone location, the audience reference location and the correction method.</source>
         <translation>Documente la ubicación del micrófono, la ubicación de referencia del público y el método de corrección.</translation>
     </message>
     <message>
         <source>Dose of the recording</source>
         <translation>Dosis de la grabación</translation>
+    </message>
+    <message>
+        <source>Duration</source>
+        <translation>Duración</translation>
     </message>
     <message>
         <source>Duration basis</source>
@@ -272,12 +296,12 @@
         <translation>Fin del informe</translation>
     </message>
     <message>
-        <source>Energy-weighted overview bins of at least </source>
-        <translation>Bins de resumen ponderados energéticamente de al menos </translation>
+        <source>Energy average of the interval (A, C, Z weighted). Sustained load, not single events.</source>
+        <translation>Promedio energético del intervalo (ponderado A, C, Z). Carga sostenida, no eventos aislados.</translation>
     </message>
     <message>
-        <source>Equipment</source>
-        <translation>Equipo</translation>
+        <source>Energy average of the observed samples since the start of the window. At the end of the window it is the assessed LAeq,30min.</source>
+        <translation>Promedio energético de las muestras observadas desde el inicio de la ventana. Al final de la ventana es el LAeq,30min evaluado.</translation>
     </message>
     <message>
         <source>Event</source>
@@ -288,8 +312,24 @@
         <translation>Evento / trabajo</translation>
     </message>
     <message>
+        <source>Event: %1 | Measurement: %2</source>
+        <translation>Evento: %1 | Medición: %2</translation>
+    </message>
+    <message>
         <source>Events</source>
         <translation>Eventos</translation>
+    </message>
+    <message>
+        <source>Evidence complete</source>
+        <translation>Evidencia completa</translation>
+    </message>
+    <message>
+        <source>Evidence incomplete</source>
+        <translation>Evidencia incompleta</translation>
+    </message>
+    <message>
+        <source>Exceeded</source>
+        <translation>Superado</translation>
     </message>
     <message>
         <source>Explicit acoustic gain adjustment</source>
@@ -316,8 +356,20 @@
         <translation>Cambios adicionales (no listados)</translation>
     </message>
     <message>
-        <source>Input</source>
-        <translation>Entrada</translation>
+        <source>Highest C-weighted peak within the interval. Single events.</source>
+        <translation>Pico más alto con ponderación C dentro del intervalo. Eventos aislados.</translation>
+    </message>
+    <message>
+        <source>Highest C-weighted peak within the interval. Single events; checked against the peak limit of %1 dB(C).</source>
+        <translation>Pico más alto con ponderación C dentro del intervalo. Eventos aislados; verificado contra el límite de pico de %1 dB(C).</translation>
+    </message>
+    <message>
+        <source>Highest observed value</source>
+        <translation>Valor más alto observado</translation>
+    </message>
+    <message>
+        <source>Highest value</source>
+        <translation>Valor más alto</translation>
     </message>
     <message>
         <source>Input clock against system clock</source>
@@ -336,6 +388,10 @@
         <translation>Problema de entrada</translation>
     </message>
     <message>
+        <source>Input volume</source>
+        <translation>Volumen de entrada</translation>
+    </message>
+    <message>
         <source>Input volume (system)</source>
         <translation>Volumen de entrada (sistema)</translation>
     </message>
@@ -350,6 +406,14 @@
     <message>
         <source>Integrated dose: </source>
         <translation>Dosis integrada: </translation>
+    </message>
+    <message>
+        <source>Interval of %1 s</source>
+        <translation>Intervalo de %1 s</translation>
+    </message>
+    <message>
+        <source>Intervals of %1 s, not assessment windows</source>
+        <translation>Intervalos de %1 s, no ventanas de evaluación</translation>
     </message>
     <message>
         <source>Invalid custom rule.</source>
@@ -376,16 +440,20 @@
         <translation>Máximo LA Slow</translation>
     </message>
     <message>
-        <source>LC peak est. dB(C)</source>
-        <translation>Pico LC estimado dB(C)</translation>
+        <source>LAeq &gt; %1 (info)</source>
+        <translation>LAeq &gt; %1 (info)</translation>
     </message>
     <message>
         <source>LC sampled peak</source>
         <translation>Pico LC muestreado</translation>
     </message>
     <message>
-        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Its time is the start of the one-second interval that holds the maximum. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
-        <translation>LCpeak es la magnitud de muestra C-ponderada más grande, refinada entre muestras mediante interpolación parabólica; el método reproduce las diferencias de referencia de ráfaga tonal de la IEC 61672-1. Su hora es el inicio del intervalo de un segundo que contiene el máximo. Las ventanas parciales comparan solo las muestras observadas; no se incluye exposición no grabada ni silencio asumido.</translation>
+        <source>LCpeak &gt; %1</source>
+        <translation>LCpeak &gt; %1</translation>
+    </message>
+    <message>
+        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation. Its time is the start of the one-second interval that holds the maximum.</source>
+        <translation>LCpeak es la mayor magnitud de muestra con ponderación C, refinada entre muestras mediante interpolación parabólica. Su hora es el inicio del intervalo de un segundo que contiene el máximo.</translation>
     </message>
     <message>
         <source>LEX,8h contribution</source>
@@ -412,12 +480,24 @@
         <translation>Resumen de niveles / </translation>
     </message>
     <message>
+        <source>Level table</source>
+        <translation>Tabla de niveles</translation>
+    </message>
+    <message>
+        <source>Levels of the whole recording</source>
+        <translation>Niveles de toda la grabación</translation>
+    </message>
+    <message>
         <source>Limit</source>
         <translation>Límite</translation>
     </message>
     <message>
         <source>Local interval</source>
         <translation>Intervalo local</translation>
+    </message>
+    <message>
+        <source>Local time (%1)</source>
+        <translation>Hora local (%1)</translation>
     </message>
     <message>
         <source>Location correction applied</source>
@@ -428,8 +508,8 @@
         <translation>El indicador de corrección de ubicación activada debe ser un valor booleano.</translation>
     </message>
     <message>
-        <source>Margin</source>
-        <translation>Margen</translation>
+        <source>Margin to limit</source>
+        <translation>Margen al límite</translation>
     </message>
     <message>
         <source>Max L%1eq,%2 min (sliding)</source>
@@ -460,10 +540,6 @@
         <translation>Cadena de medición y ubicaciones</translation>
     </message>
     <message>
-        <source>Measurement overview</source>
-        <translation>Resumen de la medición</translation>
-    </message>
-    <message>
         <source>Measurement profile</source>
         <translation>Perfil de medición</translation>
     </message>
@@ -476,6 +552,10 @@
         <translation>Informe de medición</translation>
     </message>
     <message>
+        <source>Method and limits</source>
+        <translation>Método y límites</translation>
+    </message>
+    <message>
         <source>Microphone</source>
         <translation>Micrófono</translation>
     </message>
@@ -484,20 +564,16 @@
         <translation>Niveles de micrófono (antes de correcciones de ubicación)</translation>
     </message>
     <message>
-        <source>Microphone levels, without location corrections.</source>
-        <translation>Niveles de micrófono, sin correcciones de ubicación.</translation>
-    </message>
-    <message>
         <source>Microphone location</source>
         <translation>Ubicación del micrófono</translation>
     </message>
     <message>
-        <source>Microphone, no location correction</source>
-        <translation>Micrófono, sin corrección de ubicación</translation>
-    </message>
-    <message>
         <source>Minutes since first archived sample</source>
         <translation>Minutos desde la primera muestra archivada</translation>
+    </message>
+    <message>
+        <source>Missing / clipped / invalid samples</source>
+        <translation>Muestras faltantes / recortadas / inválidas</translation>
     </message>
     <message>
         <source>Missing or invalid assessment rules.</source>
@@ -506,10 +582,6 @@
     <message>
         <source>Missing samples</source>
         <translation>Muestras faltantes</translation>
-    </message>
-    <message>
-        <source>Model / reference</source>
-        <translation>Modelo / referencia</translation>
     </message>
     <message>
         <source>No assessment limits are configured.</source>
@@ -528,16 +600,20 @@
         <translation>No hay puntos grabados.</translation>
     </message>
     <message>
-        <source>No recording</source>
-        <translation>Sin grabación</translation>
-    </message>
-    <message>
         <source>Not documented</source>
         <translation>No documentado</translation>
     </message>
     <message>
+        <source>Not recorded %1 - %2</source>
+        <translation>No grabado %1 - %2</translation>
+    </message>
+    <message>
         <source>Note</source>
         <translation>Nota</translation>
+    </message>
+    <message>
+        <source>Notes of the profile</source>
+        <translation>Notas del perfil</translation>
     </message>
     <message>
         <source>Observation time</source>
@@ -564,6 +640,10 @@
         <translation>Notas del operador</translation>
     </message>
     <message>
+        <source>Organiser</source>
+        <translation>Organizador</translation>
+    </message>
+    <message>
         <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
         <translation>Una superación requiere una ventana completa por encima del límite o energía observada que por sí sola supere el límite para los 30 minutos completos. Una ventana en curso es provisoria; el presupuesto restante es el nivel medio que el resto de la ventana aún puede tener.</translation>
     </message>
@@ -576,16 +656,16 @@
         <translation>Sobrecargas</translation>
     </message>
     <message>
-        <source>Overview bins, not assessment windows. Details and input gaps follow.</source>
-        <translation>Bins de resumen, no ventanas de evaluación. Los detalles y las brechas de entrada se muestran a continuación.</translation>
-    </message>
-    <message>
         <source>Page %1 / %2</source>
         <translation>Página %1 / %2</translation>
     </message>
     <message>
-        <source>Partial or uncertain interval</source>
-        <translation>Intervalo parcial o incierto</translation>
+        <source>Partial</source>
+        <translation>Parcial</translation>
+    </message>
+    <message>
+        <source>Partial windows compare observed samples only. Unrecorded time is neither interpolated nor assumed silent.</source>
+        <translation>Las ventanas parciales comparan solo las muestras observadas. El tiempo no grabado no se interpola ni se supone silencioso.</translation>
     </message>
     <message>
         <source>Parts of the input signal are missing.</source>
@@ -596,12 +676,16 @@
         <translation>Fase</translation>
     </message>
     <message>
-        <source>Place, date, signature</source>
-        <translation>Lugar, fecha, firma</translation>
+        <source>Place, date</source>
+        <translation>Lugar, fecha</translation>
     </message>
     <message>
         <source>Point</source>
         <translation>Punto</translation>
+    </message>
+    <message>
+        <source>Points</source>
+        <translation>Puntos</translation>
     </message>
     <message>
         <source>Post-check</source>
@@ -680,16 +764,16 @@
         <translation>Solo muestras grabadas; sin extrapolación de turno. El resto no grabado del turno no se evalúa.</translation>
     </message>
     <message>
-        <source>Recorded values / limits</source>
-        <translation>Valores grabados / límites</translation>
-    </message>
-    <message>
         <source>Recording duration</source>
         <translation>Duración de la grabación</translation>
     </message>
     <message>
         <source>Recording ended</source>
         <translation>Grabación finalizada</translation>
+    </message>
+    <message>
+        <source>Recording ended %1</source>
+        <translation>Grabación finalizada %1</translation>
     </message>
     <message>
         <source>Recording quality</source>
@@ -704,6 +788,14 @@
         <translation>Ref. dB</translation>
     </message>
     <message>
+        <source>Reference location</source>
+        <translation>Ubicación de referencia</translation>
+    </message>
+    <message>
+        <source>Report %1 | SHA-256: %2</source>
+        <translation>Informe %1 | SHA-256: %2</translation>
+    </message>
+    <message>
         <source>Report ID</source>
         <translation>ID del informe</translation>
     </message>
@@ -712,20 +804,16 @@
         <translation>Resultado</translation>
     </message>
     <message>
-        <source>Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
-        <translation>Los resultados se aplican solo a los datos grabados y a las ubicaciones de medición declaradas. Las verificaciones documentan observaciones medidas o declaradas externamente; las verificaciones faltantes siguen faltando y la aceptación no es automática.</translation>
-    </message>
-    <message>
-        <source>Results apply only to the recorded data. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
-        <translation>Los resultados se aplican solo a los datos grabados. Las verificaciones documentan observaciones medidas o declaradas externamente; las verificaciones faltantes siguen faltando y la aceptación no es automática.</translation>
-    </message>
-    <message>
-        <source>Results at this point</source>
-        <translation>Resultados en este punto</translation>
-    </message>
-    <message>
         <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
         <translation>Las reglas Leq móviles requieren una longitud de ventana compatible (1, 5, 10, 15, 30, 60 o 120 minutos).</translation>
+    </message>
+    <message>
+        <source>Running LAeq</source>
+        <translation>LAeq en curso</translation>
+    </message>
+    <message>
+        <source>Running window (30 min raster)</source>
+        <translation>Ventana en curso (trama de 30 min)</translation>
     </message>
     <message>
         <source>Sample rate / full-scale level</source>
@@ -752,6 +840,10 @@
         <translation>Sombreado: entrada recortada, los niveles son cotas inferiores</translation>
     </message>
     <message>
+        <source>Signature</source>
+        <translation>Firma</translation>
+    </message>
+    <message>
         <source>Sliding window</source>
         <translation>Ventana deslizante</translation>
     </message>
@@ -760,8 +852,16 @@
         <translation>Software / versión</translation>
     </message>
     <message>
+        <source>Source configuration, numerical evidence and event journal are in the JSON snapshot; manifest.json binds the PDF and the snapshot with SHA-256 (not a digital signature).</source>
+        <translation>La configuración de la fuente, la evidencia numérica y el diario de eventos están en la instantánea JSON; manifest.json vincula el PDF y la instantánea mediante SHA-256 (no es una firma digital).</translation>
+    </message>
+    <message>
         <source>Start</source>
         <translation>Inicio</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Estado</translation>
     </message>
     <message>
         <source>TWA (dosimeter)</source>
@@ -774,10 +874,6 @@
     <message>
         <source>The clipping count of the input is unknown.</source>
         <translation>Se desconoce el conteo de recorte de la entrada.</translation>
-    </message>
-    <message>
-        <source>The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.</source>
-        <translation>La configuración completa de la fuente, la evidencia numérica, el historial de verificaciones y el diario de eventos se conservan en la instantánea JSON junto a este PDF, no impresos como JSON sin procesar. manifest.json vincula el PDF y los bytes de la instantánea con SHA-256. Las sumas de verificación no son una firma digital. Los archivos originales y el audio no se incluyen.</translation>
     </message>
     <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
@@ -868,8 +964,16 @@
         <translation>Este valor no está disponible para la grabación.</translation>
     </message>
     <message>
+        <source>Tightest margin</source>
+        <translation>Margen más ajustado</translation>
+    </message>
+    <message>
         <source>Time</source>
         <translation>Hora</translation>
+    </message>
+    <message>
+        <source>Time (UTC)</source>
+        <translation>Hora (UTC)</translation>
     </message>
     <message>
         <source>Time not recorded</source>
@@ -884,8 +988,12 @@
         <translation>Zona horaria</translation>
     </message>
     <message>
-        <source>Unit</source>
-        <translation>Unidad</translation>
+        <source>Times in %1 (UTC%2)</source>
+        <translation>Horas en %1 (UTC%2)</translation>
+    </message>
+    <message>
+        <source>Times in UTC</source>
+        <translation>Horas en UTC</translation>
     </message>
     <message>
         <source>Unknown or missing profile revision.</source>
@@ -908,8 +1016,16 @@
         <translation>Esperando niveles medidos válidos.</translation>
     </message>
     <message>
+        <source>Warning level</source>
+        <translation>Nivel de advertencia</translation>
+    </message>
+    <message>
         <source>Warning level reached</source>
         <translation>Nivel de advertencia alcanzado</translation>
+    </message>
+    <message>
+        <source>Warning levels</source>
+        <translation>Niveles de advertencia</translation>
     </message>
     <message>
         <source>Weighting</source>
@@ -920,8 +1036,32 @@
         <translation>Grabación completa</translation>
     </message>
     <message>
+        <source>Window %1 closed | LAeq,30min %2 dB(A) | %3 | coverage %4 % | LCpeak %5 dB(C) | overload %6</source>
+        <translation>Ventana %1 cerrada | LAeq,30min %2 dB(A) | %3 | cobertura %4 % | LCpeak %5 dB(C) | sobrecarga %6</translation>
+    </message>
+    <message>
+        <source>Window %1 provisional | LAeq,30min %2 dB(A), observed samples only | %3 | coverage %4 % | LCpeak %5 dB(C) | overload %6</source>
+        <translation>Ventana %1 provisoria | LAeq,30min %2 dB(A), solo muestras observadas | %3 | cobertura %4 % | LCpeak %5 dB(C) | sobrecarga %6</translation>
+    </message>
+    <message>
+        <source>Window %1 | %2 - %3 | recorded from %4</source>
+        <translation>Ventana %1 | %2 - %3 | grabado desde %4</translation>
+    </message>
+    <message>
+        <source>Worst violation</source>
+        <translation>Peor exceso</translation>
+    </message>
+    <message>
         <source>after</source>
         <translation>después</translation>
+    </message>
+    <message>
+        <source>at the microphone</source>
+        <translation>en el micrófono</translation>
+    </message>
+    <message>
+        <source>at the microphone, before location corrections</source>
+        <translation>en el micrófono, antes de las correcciones de ubicación</translation>
     </message>
     <message>
         <source>channel </source>
@@ -932,16 +1072,48 @@
         <translation>determinado sobre </translation>
     </message>
     <message>
+        <source>documented</source>
+        <translation>documentada</translation>
+    </message>
+    <message>
         <source>effective sample rate </source>
         <translation>tasa de muestreo efectiva </translation>
     </message>
     <message>
-        <source>none, the microphone level stands for the reference location</source>
-        <translation>ninguna, el nivel del micrófono vale para la ubicación de referencia</translation>
+        <source>missing</source>
+        <translation>faltante</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>ninguna</translation>
+    </message>
+    <message>
+        <source>not reached</source>
+        <translation>no alcanzado</translation>
     </message>
     <message>
         <source>not readable</source>
         <translation>no legible</translation>
+    </message>
+    <message>
+        <source>not recorded</source>
+        <translation>no registrado</translation>
+    </message>
+    <message>
+        <source>observed samples only</source>
+        <translation>solo muestras observadas</translation>
+    </message>
+    <message>
+        <source>observed time only</source>
+        <translation>solo tiempo observado</translation>
+    </message>
+    <message>
+        <source>reached</source>
+        <translation>alcanzado</translation>
+    </message>
+    <message>
+        <source>see table below</source>
+        <translation>véase la tabla siguiente</translation>
     </message>
     <message>
         <source>unavailable</source>

@@ -703,7 +703,7 @@ bool decodeFieldCheck(const QJsonObject &object, math::FieldCheckResult &result,
 struct TimelineBucket
 {
     long double first = 0, end = 0, count = 0;
-    long double aEnergy = 0, cEnergy = 0;
+    long double aEnergy = 0, cEnergy = 0, zEnergy = 0;
     double cPeak = 0, resolution = 0;
     bool aValid = true, cValid = true, peakValid = true;
     bool clean = true, utcValid = true, gapBefore = false, hasGap = false;
@@ -740,6 +740,7 @@ struct TimelineBucket
         const auto fraction = samples / interval.sampleCount;
         aEnergy += interval.a.sumSquaredFullScale * fraction;
         cEnergy += interval.c.sumSquaredFullScale * fraction;
+        zEnergy += interval.sumSquaredFullScale * fraction;
         cPeak = std::max(cPeak, interval.c.interpolatedPeakFullScale);
         resolution = std::max(resolution, double(interval.sampleCount) / format.sampleRate);
         boundaryEstimated |= partial;
@@ -791,6 +792,7 @@ struct TimelineBucket
             {"timeResolutionSeconds", resolution},
             {"leqADb", clean && aValid ? db(aEnergy / count) : QJsonValue(QJsonValue::Null)},
             {"leqCDb", clean && cValid ? db(cEnergy / count) : QJsonValue(QJsonValue::Null)},
+            {"leqZDb", clean ? db(zEnergy / count) : QJsonValue(QJsonValue::Null)},
             {"lcpeakInterpolatedEstimateDb", clean && peakValid ? db(cPeak * cPeak) :
                 QJsonValue(QJsonValue::Null)}};
         for (auto it = details.begin(); it != details.end(); ++it)
@@ -1490,9 +1492,32 @@ bool TimeSeriesArchive::reportTimeline(QJsonObject &result, QString &error, quin
         return false;
     }
     const double recordedSeconds = double(m_recovery.nextSample) / m_format.sampleRate;
-    const quint64 bucketSeconds = std::max<quint64>({10, quint64(std::ceil(recordedSeconds / 720)),
+    const quint64 bucketSeconds = std::max<quint64>({10, quint64(std::ceil(recordedSeconds / ReportTimelineMaximumRows)),
         std::min<quint64>(preferredBucketSeconds, quint64(std::ceil(recordedSeconds / 120)))});
     const quint64 bucketSamples = bucketSeconds * m_format.sampleRate;
+    const quint64 bucketMilliseconds = bucketSeconds * 1000;
+    // A bucket holds the whole intervals that start in the same bucket of the wall clock, so that its rows begin at
+    // multiples of the bucket length. An interval whose clock is uncertain continues from the last trustworthy
+    // time; before any, it follows its sample position.
+    constexpr quint64 SamplePositionKey = quint64(1) << 62;
+    quint64 previousClockKey = 0;
+    bool anchored = false;
+    qint64 anchorUtcMs = 0;
+    quint64 anchorSample = 0;
+    const auto keyOf = [&](const math::EnergyInterval &interval) {
+        const bool clock = interval.utcStartMs > 0 && !(interval.quality & math::EnergyInterval::ClockUncertain);
+        if (clock) {
+            anchored = true;
+            anchorUtcMs = interval.utcStartMs;
+            anchorSample = interval.firstSample;
+        }
+        if (!anchored)
+            return SamplePositionKey | (interval.firstSample / bucketSamples);
+        const qint64 utcMs = anchorUtcMs + qint64((long double)(interval.firstSample - anchorSample) * 1000 /
+                                                  m_format.sampleRate);
+        previousClockKey = std::max(previousClockKey, quint64(std::max<qint64>(0, utcMs)) / bucketMilliseconds);
+        return previousClockKey;
+    };
     QJsonArray rows;
     quint64 bucket = 0;
     TimelineBucket aggregate;
@@ -1505,7 +1530,7 @@ bool TimeSeriesArchive::reportTimeline(QJsonObject &result, QString &error, quin
         if (!readChunk(QDir(m_directory).filePath(chunkName(sequence)), chunk, error))
             return false;
         for (const auto &interval : chunk.intervals) {
-            const auto nextBucket = interval.firstSample / bucketSamples;
+            const auto nextBucket = keyOf(interval);
             if (aggregate.count && nextBucket != bucket) {
                 flush();
                 aggregate = {};

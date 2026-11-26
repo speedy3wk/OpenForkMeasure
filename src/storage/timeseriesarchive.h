@@ -120,6 +120,8 @@ class TimeSeriesArchive
 public:
     enum class FieldCheckState { NotRequested, Pending, Recorded };
     static constexpr quint32 MaximumIntervalsPerChunk = 65536;
+    //! Most rows of a report timeline; longer recordings use longer buckets (10 s up to six hours).
+    static constexpr double ReportTimelineMaximumRows = 2160;
 
     TimeSeriesArchive(const QString &directory, const TimeSeriesFormat &format);
     ~TimeSeriesArchive();

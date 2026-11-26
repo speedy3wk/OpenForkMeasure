@@ -9,7 +9,17 @@
         h2 { font-size: 16pt; color: #174e6c; margin-top: 18px; margin-bottom: 10px; }
         h3 { font-size: 11pt; color: #174e6c; margin-top: 14px; }
         p { margin-top: 4px; margin-bottom: 7px; }
-        .outcome { font-size: 12pt; font-weight: bold; background-color: #eaf0f3; padding: 10px; }
+        .banner-over { border: 2px solid #9b1c1c; color: #9b1c1c; }
+        .banner-warning { border: 2px solid #8a4b00; color: #8a4b00; }
+        .banner-under { border: 2px solid #0b5c8c; color: #0b5c8c; }
+        .banner-unavailable { border: 2px dotted #5c6b74; color: #34444d; }
+        .headline { font-size: 20pt; font-weight: bold; margin: 0; }
+        .banner-label { font-size: 8pt; font-weight: bold; margin: 0; }
+        .banner-value { font-size: 19pt; font-weight: bold; margin: 2px 0; }
+        .gate-incomplete { border: 1px dashed #8a4b00; background-color: #fff3dc; }
+        .gate-complete { border: 1px solid #0b5c8c; background-color: #e4f1f8; }
+        .gate-head { font-size: 8pt; font-weight: bold; }
+        .gate-label { font-size: 7pt; color: #526570; }
         .notice { background-color: #fff3dc; padding: 9px; }
         .muted { color: #526570; font-size: 9pt; }
         .page-start { page-break-before: always; }
@@ -17,124 +27,156 @@
         .measurement-table th, .measurement-table td { border-bottom: 1px solid #d5dfe5; text-align: left; }
         .measurement-table th { background-color: #eaf0f3; color: #174e6c; font-size: 9pt; }
         .compact td { font-size: 9pt; }
+        .mark-over { border-left: 4px solid #9b1c1c; }
+        .r-over { color: #9b1c1c; font-weight: bold; border: 1px solid #9b1c1c; }
+        .r-warning { color: #8a4b00; font-weight: bold; border: 1px dashed #8a4b00; background-color: #fff3dc; }
+        .r-under { color: #0b5c8c; font-weight: bold; border: 1px solid #0b5c8c; background-color: #e4f1f8; }
+        .r-unavailable { color: #34444d; font-weight: bold; border: 1px dotted #5c6b74; }
+        .ok-text { color: #0b5c8c; font-weight: bold; }
+        .warn-text { color: #8a4b00; font-weight: bold; }
+        .over-text { color: #9b1c1c; }
+        .kpi { border: 1px solid #c9d3d9; }
+        .kpi-over { border: 2px solid #9b1c1c; color: #9b1c1c; }
     </style>
 </head>
 <body>
-    <h1>Messbericht</h1>
-    <p class="outcome">Grenzwerte in den aufgezeichneten Daten unterschritten</p>
-<p><b>Veranstaltung / Auftrag:</b> Stadtfest</p>
-<p><b>Veranstaltungsort:</b> Marktplatz</p>
-<p><b>Auftraggeber:</b> Kulturamt</p>
-<p><b>Messung:</b> Hauptbühne</p>
-<p><b>Bediener:</b> Bedienerin</p>
-<p><b>Messprofil:</b> Publikumsprofil / Revision 2</p>
-<p><b>Beginn:</b> 2026-11-04 08:00:00 UTC</p>
-<p><b>Ende:</b> 2026-11-04 08:10:00 UTC</p>
+<table width="100%" cellspacing="0" cellpadding="0"><tr><td class="banner-under">
+<table width="100%" cellspacing="0" cellpadding="9"><tr>
+<td width="56%" valign="middle">
+<p class="headline">√ GRENZWERTE IN DEN AUFGEZEICHNETEN DATEN UNTERSCHRITTEN</p>
+<p>Publikumsprofil / Revision 2</p>
+</td>
+<td valign="middle">
+<p class="banner-label">Engste Reserve</p>
+<p class="banner-value">96,0 <span style="font-size: 9pt;">dB(A)</span> <span style="font-size: 9pt; font-weight: normal;">Max LAeq,15 min (gleitend)</span></p>
+<p>Grenze 100,0 dB(A) &middot; <b>4,0 dB unter dem Grenzwert</b><br>Mischpult</p>
+</td>
+</tr></table>
+</td></tr></table>
+<p style="margin: 0; font-size: 4pt;">&nbsp;</p>
+<table width="100%" cellspacing="0" cellpadding="0"><tr><td class="gate-incomplete">
+<table width="100%" cellspacing="0" cellpadding="5"><tr>
+<td width="16%" class="gate-head">Nachweise unvollständig</td>
+<td><span class="gate-label">Vorprüfung</span><br>dokumentiert</td>
+<td><span class="gate-label">Nachprüfung</span><br>dokumentiert</td>
+<td><span class="gate-label">Eingangslautstärke</span><br>Kanal -1,0 dB, Gerät 4,0 dB, geändert</td>
+<td><span class="gate-label">Übersteuerungen</span><br>keine</td>
+</tr></table>
+</td></tr></table>
+
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3" style="margin-top: 8px;">
+<tr>
+<td><span class="gate-label">Veranstaltung / Auftrag</span><br>Stadtfest</td>
+<td><span class="gate-label">Veranstaltungsort</span><br>Marktplatz</td>
+<td><span class="gate-label">Auftraggeber</span><br>Kulturamt</td>
+<td><span class="gate-label">Messung</span><br>Hauptbühne</td>
+<td><span class="gate-label">Bediener</span><br>Bedienerin</td>
+<td><span class="gate-label">Beginn</span><br>2026-11-04 09:00:00</td>
+<td><span class="gate-label">Ende</span><br>2026-11-04 09:10:00</td>
+<td><span class="gate-label">Dauer</span><br>10:00 min</td>
+</tr>
+</table>
 
 <h2>Ergebnis</h2>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="3">
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <thead>
-        <tr><th width="11%">Messpunkt</th><th width="15%">Profil-Messwert</th><th width="17%">Grundlage</th><th width="13%">Bewerteter Messwert</th><th width="14%">Zeit</th><th width="8%">Grenze</th><th width="8%">Abstand</th><th width="14%">Ergebnis</th></tr>
+        <tr><th width="8%">Messpunkt</th><th width="11%">Profil-Messwert</th><th width="15%">Grundlage</th><th width="12%">Bewerteter Messwert</th><th width="7%">Grenze</th><th width="17%">Reserve zum Grenzwert</th><th width="12%">Zeit</th><th width="18%">Ergebnis</th></tr>
     </thead>
     <tbody>
-        <tr><td>Mischpult</td><td>Max LAeq,15 min (gleitend)</td><td>Gleitendes Fenster</td><td>96,0 dB(A)</td><td><span class="muted">Zeit nicht erfasst</span></td><td>100,0</td><td>+4,0</td><td>Grenzwerte in den aufgezeichneten Daten unterschritten</td></tr>
+        <tr><td class="mark-under"><b>Mischpult</b></td><td>Max LAeq,15 min (gleitend)</td><td>Gleitendes Fenster</td><td><b>96,0</b> dB(A)</td><td>100,0</td><td><table width="96" cellspacing="0" cellpadding="0"><tr><td width="70%" bgcolor="#0b5c8c" style="font-size: 3pt;">&nbsp;</td><td width="5%" bgcolor="#e3e8eb" style="font-size: 3pt;">&nbsp;</td><td width="1%" bgcolor="#1b2a33" style="font-size: 3pt;">&nbsp;</td><td width="24%" bgcolor="#e3e8eb" style="font-size: 3pt;">&nbsp;</td></tr></table><p style="margin-top: 3px; margin-bottom: 0;">4,0 dB unter dem Grenzwert</p></td><td><span class="muted">Zeit nicht erfasst</span></td><td class="r-under">√ Grenzwerte in den aufgezeichneten Daten unterschritten</td></tr>
     </tbody>
 </table>
-<h2>Messübersicht</h2>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Messpunkt</th><th>Aufzeichnungsdauer</th><th>Prüfungen</th></tr>
-    </thead>
-    <tbody>
-        <tr><td>Mischpult</td><td>10:00 min</td><td>Vorprüfung: dokumentiert<br>Nachprüfung: dokumentiert</td></tr>
-    </tbody>
-</table>
-<p class="notice">Ergebnisse gelten nur für die aufgezeichneten Daten und deklarierten Messorte. Prüfungen dokumentieren erfasste oder extern angegebene Beobachtungen; fehlende Prüfungen bleiben fehlend, eine Akzeptanz erfolgt nicht automatisch.</p>
+<h3>Pegel der ganzen Aufnahme <span class="muted">am Mikrofon, vor Ortskorrektur</span></h3>
+<table width="100%" cellspacing="6" cellpadding="0"><tr>
+<td class="kpi"><span class="gate-label">LAeq</span><br><b style="font-size: 14pt;">94,8</b> dB(A)</td>
+<td class="kpi"><span class="gate-label">LCeq</span><br><b style="font-size: 14pt;">104,0</b> dB(C)</td>
+<td class="kpi"><span class="gate-label">LZeq</span><br><b style="font-size: 14pt;">105,5</b> dB(Z)</td>
+<td class="kpi"><span class="gate-label">LAFmax</span><br><b style="font-size: 14pt;">108,0</b> dB(A)</td>
+<td class="kpi"><span class="gate-label">LCpeak</span><br><b style="font-size: 14pt;">125,5</b> dB(C), 09:00:04</td>
+</tr></table>
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3" style="margin-top: 6px;"><tr>
+<td><span class="gate-label">Aufzeichnungsqualität</span><br>10:00 min</td>
+<td><span class="gate-label">Fehlende / übersteuerte / ungültige Samples</span><br>0 / 0 / 0</td>
+<td><span class="gate-label">Abtastrate / Vollaussteuerungspegel</span><br>44.100 Hz | Vollaussteuerungspegel 100,0 dB Spitze, 97,0 dB für Leq</td>
+</tr></table>
+
 <h2 class="page-start">Mischpult</h2>
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3"><tr>
+<td><span class="gate-label">Messpunkt</span><br><b>Mischpult</b> (1 von 1)</td>
+<td><span class="gate-label">Mikrofonort</span><br>Mischpult</td>
+<td><span class="gate-label">Bezugsort</span><br>Mischpult</td>
+<td><span class="gate-label">Angewendete Ortskorrektur</span><br>keine</td>
+<td><span class="gate-label">Korrekturmessung / Nachweis</span><br>Direkte Messung, keine Transferkorrektur</td>
+</tr></table>
+<p class="notice">Detaillierter Zeitverlauf nicht verfügbar. Für das Diagramm werden die Originalarchive benötigt; die eingefrorenen Gesamtergebnisse oben bleiben erhalten.</p>
+
+
+<table width="100%" cellspacing="0" cellpadding="0"><tr><td width="47%" valign="top">
+<h3>Mikrofonpegel (vor Ortskorrektur)</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <tbody>
+        <tr><td>Leq dB(A)</td><td align="right"><b>94,8</b></td></tr>
+        <tr><td>Leq dB(C)</td><td align="right"><b>104,0</b></td></tr>
+        <tr><td>Leq dB(Z)</td><td align="right"><b>105,5</b></td></tr>
+        <tr><td>LAFmax dB(A)</td><td align="right"><b>108,0</b></td></tr>
+        <tr><td>LCpeak dB(C)</td><td align="right"><span><b>125,5</b>, 09:00:04</span></td></tr>
+    </tbody>
+</table>
+</td><td width="6%">&nbsp;</td><td valign="top">
 <h3>Messkette und Messorte</h3>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Gerät</th><th>Modell / Referenz</th></tr>
-    </thead>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <tbody>
         <tr><td>Mikrofon</td><td>Mikrofon</td></tr>
         <tr><td>Audiointerface</td><td>Interface</td></tr>
         <tr><td>Kalibrator</td><td>Kalibrator</td></tr>
+        <tr><td>Vorprüfung</td><td><span class="ok-text">dokumentiert</span></td></tr>
+        <tr><td>Nachprüfung</td><td><span class="ok-text">dokumentiert</span></td></tr>
     </tbody>
 </table>
-<p><b>Mikrofonort:</b> Mischpult</p>
-<p><b>Angewendete Ortskorrektur:</b> keine, der Mikrofonpegel gilt für den Referenzort (Mischpult)</p>
-<p><b>Korrekturmessung / Nachweis:</b> Direkte Messung, keine Transferkorrektur</p>
-<p><b>Expliziter akustischer Gain-Abgleich:</b> -3,000 dB</p>
-<p><b>Schalldruck bei Vollaussteuerung:</b> 2,000000 Pa</p>
-<p><b>Grundlage: Prüfung vom:</b> 2026-11-04 07:40:00 UTC</p>
-<p><b>Alter zu Beginn der Aufzeichnung:</b> 20:00 min</p>
-<p><b>SHA-256:</b> cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc</p>
+<p class="muted"><b>Expliziter akustischer Gain-Abgleich:</b> -3,000 dB<br>
+<b>Schalldruck bei Vollaussteuerung:</b> 2,000000 Pa<br>
+<b>Grundlage: Prüfung vom:</b> 2026-11-04 08:40:00 (Alter zu Beginn der Aufzeichnung: 20:00 min)<br>
+SHA-256: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc</p>
 
+</td></tr></table>
 <h3>Kalibrator-Funktionsprüfungen</h3>
-<p class="notice">Vorprüfung: dokumentiert<br>Nachprüfung: dokumentiert</p>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <thead>
         <tr><th>Phase</th><th>Beobachtungszeit</th><th>Ref. dB</th><th>Ablesung dB</th><th>Abw. dB</th><th>Spanne dB</th></tr>
     </thead>
     <tbody>
-        <tr><td>Vorprüfung / VERALTET DURCH VERSTÄRKUNGSÄNDERUNG</td><td>2026-11-04 07:40:00 UTC</td><td>94,0</td><td>93,0</td><td>-1,00</td><td>nicht verfügbar</td></tr>
-        <tr><td colspan="6">Automatische Erfassung | Bedienerin | Kalibrator</td></tr>
-        <tr><td colspan="6">Übersteuerte Samples: 0 | Ungültige Samples: 2 | Dauer: 20,0 s | Eingangslautstärke: Kanal -1,0 dB, Gerät 4,0 dB<br>SHA-256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd</td></tr>
-        <tr><td>Vorprüfung</td><td>2026-11-04 07:50:00 UTC</td><td>94,0</td><td>94,1</td><td>0,10</td><td>0,04</td></tr>
-        <tr><td colspan="6">Automatische Erfassung | Bedienerin | Kalibrator</td></tr>
-        <tr><td colspan="6">Übersteuerte Samples: 0 | Ungültige Samples: 0 | Dauer: 20,0 s | Eingangslautstärke: 8,0 dB<br>SHA-256: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee</td></tr>
-        <tr><td>Nachprüfung</td><td>2026-11-04 08:20:00 UTC</td><td>94,0</td><td>94,4</td><td>0,40</td><td>0,06</td></tr>
-        <tr><td colspan="6">Automatische Erfassung | Bedienerin | Kalibrator</td></tr>
-        <tr><td colspan="6">Übersteuerte Samples: 0 | Ungültige Samples: 0 | Dauer: 20,0 s | Eingangslautstärke: 8,0 dB<br>SHA-256: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff</td></tr>
+        <tr><td>Vorprüfung / VERALTET DURCH VERSTÄRKUNGSÄNDERUNG</td><td>2026-11-04 08:40:00</td><td>94,0</td><td>93,0</td><td>-1,00</td><td>nicht verfügbar</td></tr>
+        <tr><td colspan="6" class="muted">Automatische Erfassung | Bedienerin | Kalibrator<br>Übersteuerte Samples: 0 | Ungültige Samples: 2 | Dauer: 20,0 s | Eingangslautstärke: Kanal -1,0 dB, Gerät 4,0 dB<br>SHA-256: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd</td></tr>
+        <tr><td>Vorprüfung</td><td>2026-11-04 08:50:00</td><td>94,0</td><td>94,1</td><td>0,10</td><td>0,04</td></tr>
+        <tr><td colspan="6" class="muted">Automatische Erfassung | Bedienerin | Kalibrator<br>Übersteuerte Samples: 0 | Ungültige Samples: 0 | Dauer: 20,0 s | Eingangslautstärke: 8,0 dB<br>SHA-256: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee</td></tr>
+        <tr><td>Nachprüfung</td><td>2026-11-04 09:20:00</td><td>94,0</td><td>94,4</td><td>0,40</td><td>0,06</td></tr>
+        <tr><td colspan="6" class="muted">Automatische Erfassung | Bedienerin | Kalibrator<br>Übersteuerte Samples: 0 | Ungültige Samples: 0 | Dauer: 20,0 s | Eingangslautstärke: 8,0 dB<br>SHA-256: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff</td></tr>
     </tbody>
 </table>
 <p><b>Abweichung nach minus vor (keine automatische Akzeptanz):</b> 0,30 dB</p>
 
-<h3>Ergebnisse am Messpunkt</h3>
 <p class="notice">Die Eingangslautstärke zu Aufzeichnungsbeginn weicht von der Kalibrierung ab: 4,0 dB -&gt; Kanal -1,0 dB, Gerät 4,0 dB. Die Eingangslautstärke wurde während der Aufzeichnung geändert. Die aufgezeichneten Pegel sind dafür nicht korrigiert.</p>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
     <thead>
         <tr><th>Zeit</th><th>Eingangslautstärke vorher</th><th>nachher</th></tr>
     </thead>
     <tbody>
-        <tr><td>2026-11-04 08:03:00 UTC</td><td>Kanal -1,0 dB, Gerät 4,0 dB</td><td>Kanal -1,0 dB, Gerät 8,0 dB</td></tr>
-        <tr><td>2026-11-04 08:05:30 UTC</td><td>8,0 dB</td><td>nicht lesbar</td></tr>
+        <tr><td>2026-11-04 09:03:00</td><td>Kanal -1,0 dB, Gerät 4,0 dB</td><td>Kanal -1,0 dB, Gerät 8,0 dB</td></tr>
+        <tr><td>2026-11-04 09:05:30</td><td>8,0 dB</td><td>nicht lesbar</td></tr>
     </tbody>
 </table>
 <p><b>Weitere Änderungen (nicht aufgeführt):</b> 2</p>
 
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Profil-Messwert</th><th>Bewerteter Messwert</th><th>Zeit</th><th>Grenze</th><th>Einheit</th><th>Ergebnis</th></tr>
-    </thead>
-    <tbody>
-        <tr><td>Max LAeq,15 min (gleitend)</td><td>96,0</td><td><span class="muted">Zeit nicht erfasst</span></td><td>100,0</td><td>dB(A)</td><td>Grenzwerte in den aufgezeichneten Daten unterschritten</td></tr>
-    </tbody>
-</table>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Mikrofonpegel (vor Ortskorrektur)</th><th>dB</th></tr>
-    </thead>
-    <tbody>
-        <tr><td>Leq dB(A)</td><td>94,8</td></tr>
-        <tr><td>Leq dB(C)</td><td>104,0</td></tr>
-        <tr><td>Leq dB(Z)</td><td>105,5</td></tr>
-        <tr><td>LAFmax dB(A)</td><td>108,0</td></tr>
-        <tr><td>LCpeak dB(C)</td><td>125,5, 09:00:04</td></tr>
-    </tbody>
-</table>
-<p class="muted">LCpeak ist der größte C-bewertete Abtastbetrag, zwischen den Abtastwerten per Parabelinterpolation verfeinert; das Verfahren gibt die Referenzdifferenzen der Tonbursts nach IEC 61672-1 wieder. Seine Zeit ist der Beginn des einsekündigen Intervalls, das das Maximum enthält. Teilintervalle vergleichen nur beobachtete Samples; unbeobachtete Exposition oder angenommene Stille gehen nicht ein.</p>
+
 <h3>Aufzeichnungsqualität</h3>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Aufgezeichnete Dauer</th><th>Fehlende Samples</th><th>Übersteuerte Samples</th><th>Ungültige Samples</th><th>Zeitunsichere Intervalle</th></tr>
-    </thead>
-    <tbody>
-        <tr><td>10:00 min</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
-    </tbody>
-</table>
-<p><b>Abtastrate / Vollaussteuerungspegel:</b> 44.100 Hz | Vollaussteuerungspegel 100,0 dB Spitze, 97,0 dB für Leq</p>
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3"><tr>
+<td><span class="gate-label">Aufgezeichnete Dauer</span><br>10:00 min</td>
+<td><span class="gate-label">Fehlende Samples</span><br>0</td>
+<td><span class="gate-label">Übersteuerte Samples</span><br>0</td>
+<td><span class="gate-label">Ungültige Samples</span><br>0</td>
+<td><span class="gate-label">Zeitunsichere Intervalle</span><br>0</td>
+<td><span class="gate-label">Abtastrate / Vollaussteuerungspegel</span><br>44.100 Hz | Vollaussteuerungspegel 100,0 dB Spitze, 97,0 dB für Leq</td>
+</tr></table>
 <p>Der Vollaussteuerungspegel deckt alle Grenzen des Profils ab.</p>
 
 <h3>Notizen des Bedieners</h3>
@@ -161,26 +203,44 @@
     </tbody>
 </table>
 
-<h2 class="page-start">Messprofil und Verantwortlichkeiten</h2>
-<p><b>Geltungsbereich:</b> Geltungsbereich Publikum</p>
-<p><b>Grundlage / Quelle:</b> Grundlage<br>Fixture source</p>
-<p><b>Rechtsstatus:</b> Rechtsstatus Fixture</p>
-<p>Erste Anweisung</p>
-
-<h2 class="page-start">Anhang</h2>
-<h2>Pegelverlauf / Mischpult</h2>
+<h2 class="page-start">Pegeltabelle / Mischpult</h2>
 <p class="notice">Detaillierter Zeitverlauf nicht verfügbar. Für das Diagramm werden die Originalarchive benötigt; die eingefrorenen Gesamtergebnisse oben bleiben erhalten.</p>
 
 
+<h2 class="page-start">Messprofil und Verantwortlichkeiten</h2>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <tbody>
+        <tr><td width="22%">Messprofil</td><td><b>Publikumsprofil</b> / Revision 2</td></tr>
+        <tr><td>Geltungsbereich</td><td>Geltungsbereich Publikum</td></tr>
+        <tr><td>Rechtsstatus</td><td>Rechtsstatus Fixture</td></tr>
+        <tr><td>Grundlage / Quelle</td><td>Grundlage<br>Fixture source</td></tr>
+    </tbody>
+</table>
+<h3>Hinweise des Profils</h3>
+<p>Erste Anweisung</p>
+<h3>Methode und Grenzen</h3>
+<ul>
+    <li>LCpeak ist die größte C-bewertete Sample-Spitze, zwischen den Samples parabolisch interpoliert. Der Zeitpunkt ist der Beginn der Sekunde, die das Maximum enthält.</li>
+    <li>Teilfenster vergleichen nur gemessene Samples. Nicht aufgezeichnete Zeit wird weder interpoliert noch als still angenommen.</li>
+</ul>
 
 <h2>Export und Nachvollziehbarkeit</h2>
-<p><b>Berichts-ID:</b> 00000000-0000-4000-8000-000000000002</p>
-<p><b>Exportiert:</b> 2026-11-04 08:30:15 UTC</p>
-<p><b>Snapshot SHA-256:</b> 946e279b051ef2336daf343a1b580045f56a732193ce32b97ffff3c3bc12b1a8</p>
-<p><b>Software / Version:</b> OpenForkMeasure / 0.0.0-test</p>
-<p>Vollständige Quellenkonfiguration, numerische Nachweise, Prüfhistorie und Ereignisjournal stehen im JSON-Snapshot neben diesem PDF, nicht als JSON-Rohtext im PDF. manifest.json bindet PDF und Snapshot per SHA-256. Prüfsummen sind keine digitale Signatur. Originalarchive und Audio sind nicht enthalten.</p>
-<p>&nbsp;</p>
-<p>Ort, Datum, Unterschrift: ________________________________________</p>
-<p class="muted">Ende des Protokolls</p>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <tbody>
+        <tr><td width="22%">Berichts-ID</td><td>00000000-0000-4000-8000-000000000002</td></tr>
+        <tr><td>Exportiert</td><td>2026-11-04 09:30:15 Europe/Berlin (08:30:15 UTC)</td></tr>
+        <tr><td>Snapshot SHA-256</td><td>946e279b051ef2336daf343a1b580045f56a732193ce32b97ffff3c3bc12b1a8</td></tr>
+        <tr><td>Software / Version</td><td>OpenForkMeasure / 0.0.0-test</td></tr>
+    </tbody>
+</table>
+<p class="muted">Quellkonfiguration, Zahlenbelege und Ereignisjournal liegen im JSON-Snapshot; manifest.json bindet PDF und Snapshot per SHA-256 (keine digitale Signatur).</p>
+<h3>Bestätigung</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="8">
+    <tbody>
+        <tr><td width="50%"><span class="gate-label">Verfasser</span><br>Bedienerin</td><td width="50%"><span class="gate-label">Veranstalter</span><br>Kulturamt&nbsp;</td></tr>
+        <tr><td><span class="gate-label">Ort, Datum</span><br>&nbsp;</td><td><span class="gate-label">Unterschrift</span><br>&nbsp;</td></tr>
+    </tbody>
+</table>
+<p class="muted" align="center">Ende des Protokolls</p>
 </body>
 </html>

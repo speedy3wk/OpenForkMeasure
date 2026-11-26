@@ -9,7 +9,17 @@
         h2 { font-size: 16pt; color: #174e6c; margin-top: 18px; margin-bottom: 10px; }
         h3 { font-size: 11pt; color: #174e6c; margin-top: 14px; }
         p { margin-top: 4px; margin-bottom: 7px; }
-        .outcome { font-size: 12pt; font-weight: bold; background-color: #eaf0f3; padding: 10px; }
+        .banner-over { border: 2px solid #9b1c1c; color: #9b1c1c; }
+        .banner-warning { border: 2px solid #8a4b00; color: #8a4b00; }
+        .banner-under { border: 2px solid #0b5c8c; color: #0b5c8c; }
+        .banner-unavailable { border: 2px dotted #5c6b74; color: #34444d; }
+        .headline { font-size: 20pt; font-weight: bold; margin: 0; }
+        .banner-label { font-size: 8pt; font-weight: bold; margin: 0; }
+        .banner-value { font-size: 19pt; font-weight: bold; margin: 2px 0; }
+        .gate-incomplete { border: 1px dashed #8a4b00; background-color: #fff3dc; }
+        .gate-complete { border: 1px solid #0b5c8c; background-color: #e4f1f8; }
+        .gate-head { font-size: 8pt; font-weight: bold; }
+        .gate-label { font-size: 7pt; color: #526570; }
         .notice { background-color: #fff3dc; padding: 9px; }
         .muted { color: #526570; font-size: 9pt; }
         .page-start { page-break-before: always; }
@@ -17,41 +27,67 @@
         .measurement-table th, .measurement-table td { border-bottom: 1px solid #d5dfe5; text-align: left; }
         .measurement-table th { background-color: #eaf0f3; color: #174e6c; font-size: 9pt; }
         .compact td { font-size: 9pt; }
+        .mark-over { border-left: 4px solid #9b1c1c; }
+        .r-over { color: #9b1c1c; font-weight: bold; border: 1px solid #9b1c1c; }
+        .r-warning { color: #8a4b00; font-weight: bold; border: 1px dashed #8a4b00; background-color: #fff3dc; }
+        .r-under { color: #0b5c8c; font-weight: bold; border: 1px solid #0b5c8c; background-color: #e4f1f8; }
+        .r-unavailable { color: #34444d; font-weight: bold; border: 1px dotted #5c6b74; }
+        .ok-text { color: #0b5c8c; font-weight: bold; }
+        .warn-text { color: #8a4b00; font-weight: bold; }
+        .over-text { color: #9b1c1c; }
+        .kpi { border: 1px solid #c9d3d9; }
+        .kpi-over { border: 2px solid #9b1c1c; color: #9b1c1c; }
     </style>
 </head>
 <body>
-    <h1>Measurement report</h1>
-    <p class="outcome">Preparation / no recording</p>
-<p><b>Event / job:</b> </p>
-<p><b>Measurement:</b> </p>
-<p><b>Operator:</b> </p>
-<p><b>Measurement profile:</b>  / revision unavailable</p>
-<p><b>Prepared:</b> unavailable</p>
+<table width="100%" cellspacing="0" cellpadding="0"><tr><td class="banner-unavailable">
+<table width="100%" cellspacing="0" cellpadding="9"><tr>
+<td width="56%" valign="middle">
+<p class="headline">– PREPARATION / NO RECORDING</p>
+<p> / revision unavailable</p>
+</td>
+</tr></table>
+</td></tr></table>
 
-<h2>Measurement overview</h2>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>Point</th><th>Recording duration</th><th>Recorded values / limits</th><th>Checks</th></tr>
-    </thead>
-    <tbody>
-    </tbody>
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3" style="margin-top: 8px;">
+<tr>
+<td><span class="gate-label">Event / job</span><br></td>
+<td><span class="gate-label">Measurement</span><br></td>
+<td><span class="gate-label">Operator</span><br></td>
+<td><span class="gate-label">Prepared</span><br>unavailable</td>
+</tr>
 </table>
-<p class="notice">Results apply only to the recorded data. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</p>
+
+
+
 
 
 <h2 class="page-start">Measurement profile &amp; responsibilities</h2>
-<p><b>Scope:</b> </p>
-<p><b>Basis / source:</b> <br></p>
-
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <tbody>
+        <tr><td width="22%">Measurement profile</td><td><b></b> / revision unavailable</td></tr>
+        <tr><td>Scope</td><td></td></tr>
+        <tr><td>Basis / source</td><td><br></td></tr>
+    </tbody>
+</table>
 
 <h2>Export &amp; traceability</h2>
-<p><b>Report ID:</b> </p>
-<p><b>Exported:</b> unavailable</p>
-<p><b>Snapshot SHA-256:</b> 51fc871bba1e524000d7e8d3783e62c327dfaa4eadf18d6650f0f731f2f88914</p>
-<p><b>Software / version:</b>  / </p>
-<p>The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.</p>
-<p>&nbsp;</p>
-<p>Place, date, signature: ________________________________________</p>
-<p class="muted">End of report</p>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <tbody>
+        <tr><td width="22%">Report ID</td><td></td></tr>
+        <tr><td>Exported</td><td>unavailable</td></tr>
+        <tr><td>Snapshot SHA-256</td><td>51fc871bba1e524000d7e8d3783e62c327dfaa4eadf18d6650f0f731f2f88914</td></tr>
+        <tr><td>Software / version</td><td> / </td></tr>
+    </tbody>
+</table>
+<p class="muted">Source configuration, numerical evidence and event journal are in the JSON snapshot; manifest.json binds the PDF and the snapshot with SHA-256 (not a digital signature).</p>
+<h3>Confirmation</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="8">
+    <tbody>
+        <tr><td width="50%"><span class="gate-label">Author</span><br></td><td width="50%"><span class="gate-label">Organiser</span><br>&nbsp;</td></tr>
+        <tr><td><span class="gate-label">Place, date</span><br>&nbsp;</td><td><span class="gate-label">Signature</span><br>&nbsp;</td></tr>
+    </tbody>
+</table>
+<p class="muted" align="center">End of report</p>
 </body>
 </html>

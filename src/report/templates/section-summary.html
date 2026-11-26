@@ -1,32 +1,57 @@
 {{#if recorded}}
 <h2>{{tr "Result"}}</h2>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="3">
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <thead>
-        <tr><th width="11%">{{tr "Point"}}</th><th width="15%">{{tr "Profile metric"}}</th><th width="17%">{{tr "Basis"}}</th><th width="13%">{{tr "Assessed value"}}</th><th width="14%">{{tr "Time"}}</th><th width="8%">{{tr "Limit"}}</th><th width="8%">{{tr "Margin"}}</th><th width="14%">{{tr "Result"}}</th></tr>
+        <tr><th width="8%">{{tr "Point"}}</th><th width="11%">{{tr "Profile metric"}}</th><th width="15%">{{tr "Basis"}}</th><th width="12%">{{tr "Assessed value"}}</th><th width="7%">{{tr "Limit"}}</th><th width="17%">{{tr "Margin to limit"}}</th><th width="12%">{{tr "Time"}}</th><th width="18%">{{tr "Result"}}</th></tr>
     </thead>
     <tbody>
 {{#each summary.rows}}
-        <tr><td>{{point}}</td><td>{{name}}</td><td>{{basis}}</td><td>{{observed}} {{unit}}</td><td>{{#if timeMissing}}<span class="muted">{{time}}</span>{{else}}{{time}}{{/if}}</td><td>{{limit}}</td><td>{{margin}}</td><td>{{#if assessed}}{{#with status}}{{> status}}{{/with}}{{/if}}</td></tr>
+        <tr><td{{#if assessed}} class="mark-{{status.key}}"{{/if}}><b>{{point}}</b></td><td>{{name}}</td><td>{{basis}}</td><td><b>{{observed}}</b> {{unit}}</td><td>{{limit}}</td><td>{{#if bar.show}}{{#with bar}}{{> bar}}{{/with}}<p style="margin-top: 3px; margin-bottom: 0;">{{#if reserveOver}}<b>{{reserve}}</b>{{else}}{{reserve}}{{/if}}</p>{{/if}}</td><td>{{#if timeMissing}}<span class="muted">{{time}}</span>{{else}}{{time}}{{/if}}</td><td{{#if assessed}} class="r-{{status.key}}"{{/if}}>{{#if assessed}}{{#with status}}{{symbol}} {{> status}}{{/with}}{{/if}}</td></tr>
 {{/each}}
     </tbody>
 </table>
+{{#if summary.single}}
+{{#each points}}
+<h3>{{tr "Levels of the whole recording"}} <span class="muted">{{#if audience}}{{tr "at the microphone, before location corrections"}}{{else}}{{tr "at the microphone"}}{{/if}}</span></h3>
+<table width="100%" cellspacing="6" cellpadding="0"><tr>
+<td class="kpi"><span class="gate-label">LAeq</span><br><b style="font-size: 14pt;">{{results.leqA}}</b> dB(A)</td>
+<td class="kpi"><span class="gate-label">LCeq</span><br><b style="font-size: 14pt;">{{results.leqC}}</b> dB(C)</td>
+<td class="kpi"><span class="gate-label">LZeq</span><br><b style="font-size: 14pt;">{{results.leqZ}}</b> dB(Z)</td>
+<td class="kpi"><span class="gate-label">LAFmax</span><br><b style="font-size: 14pt;">{{results.fastMaximum}}</b> dB(A)</td>
+<td class="{{#if results.peakOver}}kpi-over{{else}}kpi{{/if}}"><span class="gate-label">LCpeak</span><br><b style="font-size: 14pt;">{{results.peak}}</b> dB(C){{results.peakTime}}</td>
+</tr></table>
+{{/each}}
+{{else}}
+<h3>{{tr "Points"}}</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <thead>
+        <tr><th>{{tr "Point"}}</th><th>{{tr "Recording duration"}}</th><th>{{tr "Tightest margin"}}</th><th>LCpeak</th><th>{{tr "Checks"}}</th><th>{{tr "Result"}}</th></tr>
+    </thead>
+    <tbody>
+{{#each summary.matrix}}
+        <tr><td><b>{{name}}</b></td><td>{{duration}}</td><td>{{#if tightest.name}}{{tightest.name}}: {{tightest.reserve}}{{/if}}</td><td>{{peak}}</td><td>{{> point-check-status}}</td><td class="r-{{status.key}}">{{#with status}}{{symbol}} {{> status}}{{/with}}</td></tr>
+{{/each}}
+    </tbody>
+</table>
+{{/if}}
 {{/if}}
 {{#if overview.chart}}
 {{#with overview}}
-<h3>{{tr "Level overview / "}}{{name}}</h3>
+<h3>{{tr "Level overview / "}}{{name}} <span class="muted">{{tr "Intervals of %1 s, not assessment windows" bucketSeconds}}{{#unless noCorrection}}. {{tr "Audience reference levels. Corrections A / C: "}}{{correctionA}} / {{correctionC}} dB.{{/unless}}</span></h3>
 {{> chart}}
-<p class="muted">{{#if audience}}{{#if noCorrection}}{{tr "Audience reference levels, no location correction."}}{{else}}{{tr "Audience reference levels. Corrections A / C: "}}{{correctionA}} / {{correctionC}} dB.{{/if}}{{else}}{{tr "Microphone levels, without location corrections."}}{{/if}} {{tr "Overview bins, not assessment windows. Details and input gaps follow."}}</p>
 {{/with}}
 {{/if}}
-<h2>{{tr "Measurement overview"}}</h2>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>{{tr "Point"}}</th><th>{{tr "Recording duration"}}</th>{{#unless recorded}}<th>{{tr "Recorded values / limits"}}</th>{{/unless}}<th>{{tr "Checks"}}</th></tr>
-    </thead>
-    <tbody>
+{{#if recorded}}
+{{#if summary.single}}
 {{#each points}}
-        <tr><td>{{name}}</td><td>{{#if recorded}}{{duration}}{{else}}{{tr "No recording"}}{{/if}}</td>{{#unless recorded}}<td>{{values}}</td>{{/unless}}<td>{{> point-check-status}}</td></tr>
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3" style="margin-top: 6px;"><tr>
+<td><span class="gate-label">{{tr "Recording quality"}}</span><br>{{quality.duration}}</td>
+<td><span class="gate-label">{{tr "Missing / clipped / invalid samples"}}</span><br>{{quality.missing}} / {{quality.clipped}} / {{quality.invalid}}</td>
+<td><span class="gate-label">{{tr "Sample rate / full-scale level"}}</span><br>{{quality.scale}}</td>
+{{#if clock.drift}}
+<td><span class="gate-label">{{tr "Input clock against system clock"}}</span><br>{{clock.drift}}</td>
+{{/if}}
+</tr></table>
 {{/each}}
-    </tbody>
-</table>
-<p class="notice">{{#if audience}}{{tr "Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic."}}{{else}}{{tr "Results apply only to the recorded data. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic."}}{{/if}}</p>
+{{/if}}
+{{/if}}

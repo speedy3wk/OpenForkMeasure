@@ -1,0 +1,34 @@
+{{#with verdict}}
+<table width="100%" cellspacing="0" cellpadding="0"><tr><td class="banner-{{state.key}}">
+<table width="100%" cellspacing="0" cellpadding="9"><tr>
+<td width="56%" valign="middle">
+<p class="headline">{{state.symbol}} {{headline}}</p>
+<p>{{metadata.profile}}{{tr " / revision "}}{{metadata.revision}}</p>
+</td>
+{{#if found}}
+<td valign="middle">
+<p class="banner-label">{{label}}</p>
+<p class="banner-value">{{rule.observed}} <span style="font-size: 9pt;">{{rule.unit}}</span> <span style="font-size: 9pt; font-weight: normal;">{{rule.name}}</span></p>
+<p>{{tr "Limit"}} {{rule.limit}} {{rule.unit}}{{#if rule.reserve}} &middot; <b>{{rule.reserve}}</b>{{/if}}<br>{{#unless rule.timeMissing}}{{#if rule.time}}{{rule.time}} &middot; {{/if}}{{/unless}}{{point}}</p>
+</td>
+{{/if}}
+</tr></table>
+</td></tr></table>
+{{/with}}
+{{#with gate}}
+{{#if show}}
+<p style="margin: 0; font-size: 4pt;">&nbsp;</p>
+<table width="100%" cellspacing="0" cellpadding="0"><tr><td class="{{#if complete}}gate-complete{{else}}gate-incomplete{{/if}}">
+<table width="100%" cellspacing="0" cellpadding="5"><tr>
+<td width="16%" class="gate-head">{{#if complete}}{{tr "Evidence complete"}}{{else}}{{tr "Evidence incomplete"}}{{/if}}</td>
+<td><span class="gate-label">{{tr "Pre-check"}}</span><br>{{#if preMissing}}? {{/if}}{{pre}}</td>
+<td><span class="gate-label">{{tr "Post-check"}}</span><br>{{#if postMissing}}? {{/if}}{{post}}</td>
+{{#if hasWindows}}
+<td><span class="gate-label">{{tr "Clock windows"}}</span><br>{{windows}}</td>
+{{/if}}
+<td><span class="gate-label">{{tr "Input volume"}}</span><br>{{input}}</td>
+<td><span class="gate-label">{{tr "Overloads"}}</span><br>{{overloads}}</td>
+</tr></table>
+</td></tr></table>
+{{/if}}
+{{/with}}

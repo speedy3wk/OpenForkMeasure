@@ -1,13 +1,12 @@
 <h3>{{tr "Recording quality"}}</h3>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="5">
-    <thead>
-        <tr><th>{{tr "Recorded duration"}}</th><th>{{tr "Missing samples"}}</th><th>{{tr "Clipped samples"}}</th><th>{{tr "Invalid samples"}}</th><th>{{tr "Clock-uncertain intervals"}}</th></tr>
-    </thead>
-    <tbody>
-        <tr><td>{{quality.duration}}</td><td>{{quality.missing}}</td><td>{{quality.clipped}}</td><td>{{quality.invalid}}</td><td>{{quality.uncertain}}</td></tr>
-    </tbody>
-</table>
-<p><b>{{tr "Sample rate / full-scale level"}}:</b> {{quality.scale}}</p>
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3"><tr>
+<td><span class="gate-label">{{tr "Recorded duration"}}</span><br>{{quality.duration}}</td>
+<td><span class="gate-label">{{tr "Missing samples"}}</span><br>{{quality.missing}}</td>
+<td><span class="gate-label">{{tr "Clipped samples"}}</span><br>{{quality.clipped}}</td>
+<td><span class="gate-label">{{tr "Invalid samples"}}</span><br>{{quality.invalid}}</td>
+<td><span class="gate-label">{{tr "Clock-uncertain intervals"}}</span><br>{{quality.uncertain}}</td>
+<td><span class="gate-label">{{tr "Sample rate / full-scale level"}}</span><br>{{quality.scale}}</td>
+</tr></table>
 {{#if quality.rangeNote}}
 <p{{#if quality.rangeShortfall}} class="notice"{{/if}}>{{quality.rangeNote}}</p>
 {{/if}}

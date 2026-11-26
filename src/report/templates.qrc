@@ -1,6 +1,11 @@
 <RCC>
     <qresource prefix="/measurement/report">
+        <file alias="banner.html">templates/banner.html</file>
+        <file alias="bar.html">templates/bar.html</file>
         <file alias="chart.html">templates/chart.html</file>
+        <file alias="point-strip.html">templates/point-strip.html</file>
+        <file alias="point-chart.html">templates/point-chart.html</file>
+        <file alias="point-levels.html">templates/point-levels.html</file>
         <file alias="point-chain.html">templates/point-chain.html</file>
         <file alias="point-check-status.html">templates/point-check-status.html</file>
         <file alias="point-checks.html">templates/point-checks.html</file>

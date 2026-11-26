@@ -4,10 +4,6 @@
 <context>
     <name>report</name>
     <message>
-        <source> (observed time only)</source>
-        <translation> (endast observerad tid)</translation>
-    </message>
-    <message>
         <source> / OUTDATED BY GAIN CHANGE</source>
         <translation> / FÖRÅLDRAD PÅ GRUND AV FÖRSTÄRKNINGSÄNDRING</translation>
     </message>
@@ -20,24 +16,52 @@
         <translation> / revision </translation>
     </message>
     <message>
-        <source> s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile&apos;s assessment windows.</source>
-        <translation> s; hela arkiverade intervall behålls. Luckor och ogiltig data interpoleras inte. Dessa är inte profilens bedömningsfönster.</translation>
-    </message>
-    <message>
         <source>%1 after start</source>
         <translation>%1 efter start</translation>
+    </message>
+    <message>
+        <source>%1 dB over limit</source>
+        <translation>%1 dB över gränsvärdet</translation>
+    </message>
+    <message>
+        <source>%1 dB under limit</source>
+        <translation>%1 dB under gränsvärdet</translation>
     </message>
     <message>
         <source>%1 more input overloads, listed in the level history</source>
         <translation>%1 fler ingångsöverstyrningar, se nivåhistoriken</translation>
     </message>
     <message>
+        <source>%1 of %2</source>
+        <translation>%1 av %2</translation>
+    </message>
+    <message>
+        <source>%1 of %2 complete</source>
+        <translation>%1 av %2 kompletta</translation>
+    </message>
+    <message>
+        <source>%1 of %2 documented</source>
+        <translation>%1 av %2 dokumenterade</translation>
+    </message>
+    <message>
+        <source>%1 samples</source>
+        <translation>%1 sampel</translation>
+    </message>
+    <message>
         <source>%1: %2 dB needed, %3 dB available</source>
         <translation>%1: %2 dB behövs, %3 dB tillgängligt</translation>
     </message>
     <message>
+        <source>, changed</source>
+        <translation>, ändrad</translation>
+    </message>
+    <message>
         <source>, device </source>
         <translation>, enhet </translation>
+    </message>
+    <message>
+        <source>, unchanged</source>
+        <translation>, oförändrad</translation>
     </message>
     <message>
         <source>, unchanged during the recording</source>
@@ -54,10 +78,6 @@
     <message>
         <source>Age at the start of the recording</source>
         <translation>Ålder vid inspelningens början</translation>
-    </message>
-    <message>
-        <source>Annex</source>
-        <translation>Bilaga</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -88,20 +108,12 @@
         <translation>Vid nuvarande nivå slutar det löpande 30-minutersfönstret över gränsvärdet.</translation>
     </message>
     <message>
-        <source>Audience reference levels, no location correction.</source>
-        <translation>Referensnivåer för publik, utan platskorrigering.</translation>
-    </message>
-    <message>
         <source>Audience reference levels. Corrections A / C: </source>
         <translation>Referensnivåer för publik. Korrigeringar A / C: </translation>
     </message>
     <message>
         <source>Audience reference location</source>
         <translation>Referensplats för publik</translation>
-    </message>
-    <message>
-        <source>Audience references, with declared A/C corrections</source>
-        <translation>Publikreferenser, med deklarerade A/C-korrigeringar</translation>
     </message>
     <message>
         <source>Audio interface</source>
@@ -184,6 +196,10 @@
         <translation>Klippt, undre gräns</translation>
     </message>
     <message>
+        <source>Clock windows</source>
+        <translation>Klockfönster</translation>
+    </message>
+    <message>
         <source>Clock-aligned 30-minute window</source>
         <translation>Klocksynkroniserat 30-minutersfönster</translation>
     </message>
@@ -194,6 +210,14 @@
     <message>
         <source>Clock-uncertain intervals</source>
         <translation>Klockosäkra intervall</translation>
+    </message>
+    <message>
+        <source>Complete</source>
+        <translation>Komplett</translation>
+    </message>
+    <message>
+        <source>Confirmation</source>
+        <translation>Bekräftelse</translation>
     </message>
     <message>
         <source>Contribution to LEX,8h</source>
@@ -240,16 +264,16 @@
         <translation>Direktmätningar kräver sammanfallande mikrofon- och publikplatser med nollkorrigering.</translation>
     </message>
     <message>
-        <source>Displayed location</source>
-        <translation>Visad plats</translation>
-    </message>
-    <message>
         <source>Document the microphone location, the audience reference location and the correction method.</source>
         <translation>Dokumentera mikrofonplatsen, publikens referensplats och korrigeringsmetoden.</translation>
     </message>
     <message>
         <source>Dose of the recording</source>
         <translation>Dos av inspelningen</translation>
+    </message>
+    <message>
+        <source>Duration</source>
+        <translation>Varaktighet</translation>
     </message>
     <message>
         <source>Duration basis</source>
@@ -272,12 +296,12 @@
         <translation>Slut på rapporten</translation>
     </message>
     <message>
-        <source>Energy-weighted overview bins of at least </source>
-        <translation>Energiviktade översiktsintervall om minst </translation>
+        <source>Energy average of the interval (A, C, Z weighted). Sustained load, not single events.</source>
+        <translation>Energimedelvärde för intervallet (A-, C-, Z-vägt). Varaktig belastning, inte enstaka händelser.</translation>
     </message>
     <message>
-        <source>Equipment</source>
-        <translation>Utrustning</translation>
+        <source>Energy average of the observed samples since the start of the window. At the end of the window it is the assessed LAeq,30min.</source>
+        <translation>Energimedelvärde för de observerade sampeln sedan fönstrets början. Vid fönstrets slut är det det bedömda LAeq,30min.</translation>
     </message>
     <message>
         <source>Event</source>
@@ -288,8 +312,24 @@
         <translation>Händelse / jobb</translation>
     </message>
     <message>
+        <source>Event: %1 | Measurement: %2</source>
+        <translation>Händelse: %1 | Mätning: %2</translation>
+    </message>
+    <message>
         <source>Events</source>
         <translation>Händelser</translation>
+    </message>
+    <message>
+        <source>Evidence complete</source>
+        <translation>Underlag komplett</translation>
+    </message>
+    <message>
+        <source>Evidence incomplete</source>
+        <translation>Underlag ofullständigt</translation>
+    </message>
+    <message>
+        <source>Exceeded</source>
+        <translation>Överskriden</translation>
     </message>
     <message>
         <source>Explicit acoustic gain adjustment</source>
@@ -316,8 +356,20 @@
         <translation>Ytterligare ändringar (ej listade)</translation>
     </message>
     <message>
-        <source>Input</source>
-        <translation>Ingång</translation>
+        <source>Highest C-weighted peak within the interval. Single events.</source>
+        <translation>Högsta C-vägda topp inom intervallet. Enstaka händelser.</translation>
+    </message>
+    <message>
+        <source>Highest C-weighted peak within the interval. Single events; checked against the peak limit of %1 dB(C).</source>
+        <translation>Högsta C-vägda topp inom intervallet. Enstaka händelser; kontrolleras mot toppvärdesgränsen på %1 dB(C).</translation>
+    </message>
+    <message>
+        <source>Highest observed value</source>
+        <translation>Högsta observerade värde</translation>
+    </message>
+    <message>
+        <source>Highest value</source>
+        <translation>Högsta värde</translation>
     </message>
     <message>
         <source>Input clock against system clock</source>
@@ -336,6 +388,10 @@
         <translation>Ingångsproblem</translation>
     </message>
     <message>
+        <source>Input volume</source>
+        <translation>Ingångsvolym</translation>
+    </message>
+    <message>
         <source>Input volume (system)</source>
         <translation>Ingångsvolym (system)</translation>
     </message>
@@ -350,6 +406,14 @@
     <message>
         <source>Integrated dose: </source>
         <translation>Integrerad dos: </translation>
+    </message>
+    <message>
+        <source>Interval of %1 s</source>
+        <translation>Intervall på %1 s</translation>
+    </message>
+    <message>
+        <source>Intervals of %1 s, not assessment windows</source>
+        <translation>Intervall på %1 s, inte bedömningsfönster</translation>
     </message>
     <message>
         <source>Invalid custom rule.</source>
@@ -376,16 +440,20 @@
         <translation>LA Slow-maximum</translation>
     </message>
     <message>
-        <source>LC peak est. dB(C)</source>
-        <translation>LC peak est. dB(C)</translation>
+        <source>LAeq &gt; %1 (info)</source>
+        <translation>LAeq &gt; %1 (info)</translation>
     </message>
     <message>
         <source>LC sampled peak</source>
         <translation>LC-toppvärde (samplat)</translation>
     </message>
     <message>
-        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation; the method reproduces the IEC 61672-1 tone-burst reference differences. Its time is the start of the one-second interval that holds the maximum. Partial windows compare observed samples only; no unrecorded exposure or assumed silence is included.</source>
-        <translation>LCpeak är det största C-vägda sampelvärdet, förfinat mellan sampel genom parabolisk interpolering; metoden återger referensskillnaderna för tonburst enligt IEC 61672-1. Dess tid är början av den ensekundslånga intervallet som innehåller maximumet. Partiella fönster jämför endast observerade sampel; ingen oinspelad exponering eller antagen tystnad inkluderas.</translation>
+        <source>LCpeak &gt; %1</source>
+        <translation>LCpeak &gt; %1</translation>
+    </message>
+    <message>
+        <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation. Its time is the start of the one-second interval that holds the maximum.</source>
+        <translation>LCpeak är den största C-vägda samplingsstorleken, förfinad mellan sampel genom parabolisk interpolation. Dess tidpunkt är starten på det en sekund långa intervall som innehåller maximum.</translation>
     </message>
     <message>
         <source>LEX,8h contribution</source>
@@ -412,12 +480,24 @@
         <translation>Nivåöversikt / </translation>
     </message>
     <message>
+        <source>Level table</source>
+        <translation>Nivåtabell</translation>
+    </message>
+    <message>
+        <source>Levels of the whole recording</source>
+        <translation>Nivåer för hela inspelningen</translation>
+    </message>
+    <message>
         <source>Limit</source>
         <translation>Gränsvärde</translation>
     </message>
     <message>
         <source>Local interval</source>
         <translation>Lokalt intervall</translation>
+    </message>
+    <message>
+        <source>Local time (%1)</source>
+        <translation>Lokal tid (%1)</translation>
     </message>
     <message>
         <source>Location correction applied</source>
@@ -428,8 +508,8 @@
         <translation>Inställningen för aktiverad platskorrigering måste vara ett booleskt värde.</translation>
     </message>
     <message>
-        <source>Margin</source>
-        <translation>Marginal</translation>
+        <source>Margin to limit</source>
+        <translation>Marginal till gränsvärdet</translation>
     </message>
     <message>
         <source>Max L%1eq,%2 min (sliding)</source>
@@ -460,10 +540,6 @@
         <translation>Mätkedja &amp; platser</translation>
     </message>
     <message>
-        <source>Measurement overview</source>
-        <translation>Mätöversikt</translation>
-    </message>
-    <message>
         <source>Measurement profile</source>
         <translation>Mätprofil</translation>
     </message>
@@ -476,6 +552,10 @@
         <translation>Mätrapport</translation>
     </message>
     <message>
+        <source>Method and limits</source>
+        <translation>Metod och gränsvärden</translation>
+    </message>
+    <message>
         <source>Microphone</source>
         <translation>Mikrofon</translation>
     </message>
@@ -484,20 +564,16 @@
         <translation>Mikrofonnivåer (före platskorrigeringar)</translation>
     </message>
     <message>
-        <source>Microphone levels, without location corrections.</source>
-        <translation>Mikrofonnivåer, utan platskorrigeringar.</translation>
-    </message>
-    <message>
         <source>Microphone location</source>
         <translation>Mikrofonplats</translation>
     </message>
     <message>
-        <source>Microphone, no location correction</source>
-        <translation>Mikrofon, ingen platskorrigering</translation>
-    </message>
-    <message>
         <source>Minutes since first archived sample</source>
         <translation>Minuter sedan första arkiverade sampel</translation>
+    </message>
+    <message>
+        <source>Missing / clipped / invalid samples</source>
+        <translation>Saknade / klippta / ogiltiga sampel</translation>
     </message>
     <message>
         <source>Missing or invalid assessment rules.</source>
@@ -506,10 +582,6 @@
     <message>
         <source>Missing samples</source>
         <translation>Saknade sampel</translation>
-    </message>
-    <message>
-        <source>Model / reference</source>
-        <translation>Modell / referens</translation>
     </message>
     <message>
         <source>No assessment limits are configured.</source>
@@ -528,16 +600,20 @@
         <translation>Inga inspelade punkter.</translation>
     </message>
     <message>
-        <source>No recording</source>
-        <translation>Ingen inspelning</translation>
-    </message>
-    <message>
         <source>Not documented</source>
         <translation>Ej dokumenterad</translation>
     </message>
     <message>
+        <source>Not recorded %1 - %2</source>
+        <translation>Ej inspelat %1 - %2</translation>
+    </message>
+    <message>
         <source>Note</source>
         <translation>Anteckning</translation>
+    </message>
+    <message>
+        <source>Notes of the profile</source>
+        <translation>Profilens anmärkningar</translation>
     </message>
     <message>
         <source>Observation time</source>
@@ -564,6 +640,10 @@
         <translation>Operatörens anteckningar</translation>
     </message>
     <message>
+        <source>Organiser</source>
+        <translation>Arrangör</translation>
+    </message>
+    <message>
         <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
         <translation>Ett överskridande kräver ett komplett fönster över gränsvärdet eller observerad energi som ensam överskrider gränsvärdet för hela 30 minuter. Ett löpande fönster är preliminärt; den återstående budgeten är den genomsnittliga nivå som resten av fönstret ännu får ha.</translation>
     </message>
@@ -576,16 +656,16 @@
         <translation>Överbelastningar</translation>
     </message>
     <message>
-        <source>Overview bins, not assessment windows. Details and input gaps follow.</source>
-        <translation>Översiktsintervall, inte bedömningsfönster. Detaljer och ingångsluckor följer.</translation>
-    </message>
-    <message>
         <source>Page %1 / %2</source>
         <translation>Sida %1 / %2</translation>
     </message>
     <message>
-        <source>Partial or uncertain interval</source>
-        <translation>Partiellt eller osäkert intervall</translation>
+        <source>Partial</source>
+        <translation>Delvis</translation>
+    </message>
+    <message>
+        <source>Partial windows compare observed samples only. Unrecorded time is neither interpolated nor assumed silent.</source>
+        <translation>Delvisa fönster jämför endast observerade sampel. Ej inspelad tid interpoleras inte och antas inte vara tyst.</translation>
     </message>
     <message>
         <source>Parts of the input signal are missing.</source>
@@ -596,12 +676,16 @@
         <translation>Fas</translation>
     </message>
     <message>
-        <source>Place, date, signature</source>
-        <translation>Ort, datum, underskrift</translation>
+        <source>Place, date</source>
+        <translation>Plats, datum</translation>
     </message>
     <message>
         <source>Point</source>
         <translation>Punkt</translation>
+    </message>
+    <message>
+        <source>Points</source>
+        <translation>Punkter</translation>
     </message>
     <message>
         <source>Post-check</source>
@@ -680,16 +764,16 @@
         <translation>Endast inspelade sampel; ingen skift-extrapolering. Den oinspelade återstoden av skiftet bedöms inte.</translation>
     </message>
     <message>
-        <source>Recorded values / limits</source>
-        <translation>Inspelade värden / gränsvärden</translation>
-    </message>
-    <message>
         <source>Recording duration</source>
         <translation>Inspelningstid</translation>
     </message>
     <message>
         <source>Recording ended</source>
         <translation>Inspelningen avslutad</translation>
+    </message>
+    <message>
+        <source>Recording ended %1</source>
+        <translation>Inspelningen avslutades %1</translation>
     </message>
     <message>
         <source>Recording quality</source>
@@ -704,6 +788,14 @@
         <translation>Ref. dB</translation>
     </message>
     <message>
+        <source>Reference location</source>
+        <translation>Referensplats</translation>
+    </message>
+    <message>
+        <source>Report %1 | SHA-256: %2</source>
+        <translation>Rapport %1 | SHA-256: %2</translation>
+    </message>
+    <message>
         <source>Report ID</source>
         <translation>Rapport-ID</translation>
     </message>
@@ -712,20 +804,16 @@
         <translation>Resultat</translation>
     </message>
     <message>
-        <source>Results apply only to the recorded data and declared measurement locations. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
-        <translation>Resultaten gäller endast för inspelad data och deklarerade mätplatser. Kontroller dokumenterar uppmätta eller externt deklarerade observationer; saknade kontroller förblir saknade och acceptans är inte automatisk.</translation>
-    </message>
-    <message>
-        <source>Results apply only to the recorded data. Checks document measured or externally declared observations; missing checks remain missing and acceptance is not automatic.</source>
-        <translation>Resultaten gäller endast för inspelad data. Kontroller dokumenterar uppmätta eller externt deklarerade observationer; saknade kontroller förblir saknade och acceptans är inte automatisk.</translation>
-    </message>
-    <message>
-        <source>Results at this point</source>
-        <translation>Resultat vid denna punkt</translation>
-    </message>
-    <message>
         <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
         <translation>Glidande Leq-regler kräver en fönsterlängd som stöds (1, 5, 10, 15, 30, 60 eller 120 minuter).</translation>
+    </message>
+    <message>
+        <source>Running LAeq</source>
+        <translation>Löpande LAeq</translation>
+    </message>
+    <message>
+        <source>Running window (30 min raster)</source>
+        <translation>Löpande fönster (30 min raster)</translation>
     </message>
     <message>
         <source>Sample rate / full-scale level</source>
@@ -752,6 +840,10 @@
         <translation>Skuggad: ingång klippt, nivåer är undre gränser</translation>
     </message>
     <message>
+        <source>Signature</source>
+        <translation>Underskrift</translation>
+    </message>
+    <message>
         <source>Sliding window</source>
         <translation>Glidande fönster</translation>
     </message>
@@ -760,8 +852,16 @@
         <translation>Programvara / version</translation>
     </message>
     <message>
+        <source>Source configuration, numerical evidence and event journal are in the JSON snapshot; manifest.json binds the PDF and the snapshot with SHA-256 (not a digital signature).</source>
+        <translation>Källkonfiguration, numeriskt underlag och händelsejournal finns i JSON-ögonblicksbilden; manifest.json knyter samman PDF-filen och ögonblicksbilden med SHA-256 (inte en digital signatur).</translation>
+    </message>
+    <message>
         <source>Start</source>
         <translation>Start</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Status</translation>
     </message>
     <message>
         <source>TWA (dosimeter)</source>
@@ -774,10 +874,6 @@
     <message>
         <source>The clipping count of the input is unknown.</source>
         <translation>Klippningsantalet för ingången är okänt.</translation>
-    </message>
-    <message>
-        <source>The complete source configuration, numerical evidence, check history and event journal are retained in the JSON snapshot next to this PDF, not printed as raw JSON. manifest.json binds the PDF and snapshot bytes with SHA-256. Checksums are not a digital signature. Original archives and audio are not included.</source>
-        <translation>Den kompletta källkonfigurationen, numeriska bevis, kontrollhistorik och händelsejournal behålls i JSON-snapshotet bredvid denna PDF, inte utskrivet som rå JSON. manifest.json binder PDF- och snapshot-bytes med SHA-256. Kontrollsummor är inte en digital signatur. Originalarkiv och ljud ingår inte.</translation>
     </message>
     <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
@@ -868,8 +964,16 @@
         <translation>Detta värde är otillgängligt för inspelningen.</translation>
     </message>
     <message>
+        <source>Tightest margin</source>
+        <translation>Minsta marginal</translation>
+    </message>
+    <message>
         <source>Time</source>
         <translation>Tid</translation>
+    </message>
+    <message>
+        <source>Time (UTC)</source>
+        <translation>Tid (UTC)</translation>
     </message>
     <message>
         <source>Time not recorded</source>
@@ -884,8 +988,12 @@
         <translation>Tidszon</translation>
     </message>
     <message>
-        <source>Unit</source>
-        <translation>Enhet</translation>
+        <source>Times in %1 (UTC%2)</source>
+        <translation>Tider i %1 (UTC%2)</translation>
+    </message>
+    <message>
+        <source>Times in UTC</source>
+        <translation>Tider i UTC</translation>
     </message>
     <message>
         <source>Unknown or missing profile revision.</source>
@@ -908,8 +1016,16 @@
         <translation>Väntar på giltiga uppmätta nivåer.</translation>
     </message>
     <message>
+        <source>Warning level</source>
+        <translation>Varningsnivå</translation>
+    </message>
+    <message>
         <source>Warning level reached</source>
         <translation>Varningsnivå nådd</translation>
+    </message>
+    <message>
+        <source>Warning levels</source>
+        <translation>Varningsnivåer</translation>
     </message>
     <message>
         <source>Weighting</source>
@@ -920,8 +1036,32 @@
         <translation>Hela inspelningen</translation>
     </message>
     <message>
+        <source>Window %1 closed | LAeq,30min %2 dB(A) | %3 | coverage %4 % | LCpeak %5 dB(C) | overload %6</source>
+        <translation>Fönster %1 avslutat | LAeq,30min %2 dB(A) | %3 | täckning %4 % | LCpeak %5 dB(C) | överbelastning %6</translation>
+    </message>
+    <message>
+        <source>Window %1 provisional | LAeq,30min %2 dB(A), observed samples only | %3 | coverage %4 % | LCpeak %5 dB(C) | overload %6</source>
+        <translation>Fönster %1 preliminärt | LAeq,30min %2 dB(A), endast observerade sampel | %3 | täckning %4 % | LCpeak %5 dB(C) | överbelastning %6</translation>
+    </message>
+    <message>
+        <source>Window %1 | %2 - %3 | recorded from %4</source>
+        <translation>Fönster %1 | %2 - %3 | inspelat från %4</translation>
+    </message>
+    <message>
+        <source>Worst violation</source>
+        <translation>Största överskridande</translation>
+    </message>
+    <message>
         <source>after</source>
         <translation>efter</translation>
+    </message>
+    <message>
+        <source>at the microphone</source>
+        <translation>vid mikrofonen</translation>
+    </message>
+    <message>
+        <source>at the microphone, before location corrections</source>
+        <translation>vid mikrofonen, före platskorrektioner</translation>
     </message>
     <message>
         <source>channel </source>
@@ -932,16 +1072,48 @@
         <translation>bestämd över </translation>
     </message>
     <message>
+        <source>documented</source>
+        <translation>dokumenterad</translation>
+    </message>
+    <message>
         <source>effective sample rate </source>
         <translation>effektiv sampelfrekvens </translation>
     </message>
     <message>
-        <source>none, the microphone level stands for the reference location</source>
-        <translation>ingen, mikrofonnivån gäller för referensplatsen</translation>
+        <source>missing</source>
+        <translation>saknas</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>ingen</translation>
+    </message>
+    <message>
+        <source>not reached</source>
+        <translation>ej nådd</translation>
     </message>
     <message>
         <source>not readable</source>
         <translation>ej läsbar</translation>
+    </message>
+    <message>
+        <source>not recorded</source>
+        <translation>ej registrerad</translation>
+    </message>
+    <message>
+        <source>observed samples only</source>
+        <translation>endast observerade sampel</translation>
+    </message>
+    <message>
+        <source>observed time only</source>
+        <translation>endast observerad tid</translation>
+    </message>
+    <message>
+        <source>reached</source>
+        <translation>nådd</translation>
+    </message>
+    <message>
+        <source>see table below</source>
+        <translation>se tabellen nedan</translation>
     </message>
     <message>
         <source>unavailable</source>

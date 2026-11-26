@@ -1,14 +1,27 @@
 <h2 class="page-start">{{name}}</h2>
 {{#if parts.chain}}
+{{#if chain.location}}
+{{> point-strip}}
+{{/if}}
+{{/if}}
+{{#if recorded}}
+{{#if parts.history}}
+{{> point-chart}}
+{{/if}}
+{{#if parts.clock}}
+{{> point-clock}}
+{{/if}}
+<table width="100%" cellspacing="0" cellpadding="0"><tr><td width="47%" valign="top">
+{{> point-levels}}
+</td><td width="6%">&nbsp;</td><td valign="top">
+{{#if parts.chain}}
 {{> point-chain}}
 {{/if}}
+</td></tr></table>
 {{#if parts.checks}}
 {{> point-checks}}
 {{/if}}
-{{#if recorded}}
-{{#if parts.results}}
 {{> point-results}}
-{{/if}}
 {{#if parts.quality}}
 {{> point-quality}}
 {{/if}}
@@ -19,8 +32,12 @@
 {{#if parts.history}}
 {{> point-history}}
 {{/if}}
-{{#if parts.clock}}
-{{> point-clock}}
-{{/if}}
 {{/unless}}
+{{else}}
+{{#if parts.chain}}
+{{> point-chain}}
+{{/if}}
+{{#if parts.checks}}
+{{> point-checks}}
+{{/if}}
 {{/if}}

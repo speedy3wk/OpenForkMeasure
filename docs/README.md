@@ -661,21 +661,39 @@ volume interface.
 
 ## PDF measurement protocols
 
-The PDF starts with event, operator, profile, recording times and one **Result**
+The PDF starts with a **banner**: the state of the whole assessment (limit
+exceeded, warning level reached, below limits in the recorded data, assessment
+unavailable) and the value that decides it - the worst violation, the tightest
+margin or, when nothing can be assessed, the highest observed value. The state is
+carried by symbol, frame style and colour (red solid, amber solid, blue solid,
+grey dotted), so a black-and-white print stays unambiguous; there is no filled
+alarm area. An **evidence bar** below it is computed on its own and never hidden:
+it is complete (blue) only when every point has a pre-check and a post-check,
+every clock window is complete, the input volume never changed and nothing
+clipped; in every other case it is incomplete (amber, dashed) and names the
+missing part. A strip with event, measurement, operator, start, end and duration
+follows, then one **Result**
 table: every rule of every point with its basis (whole recording, maximum of
 the recording, clock-aligned 30-minute window, sliding window, dose), assessed
-value, **time** of that value, limit, margin to the limit and status. The time
+value, limit, the **margin to the limit** as a bar and as "x dB under/over
+limit", the **time** of that value and the status. The time
 is the instant of a peak or maximum (LCpeak, LAFmax, LASmax) or the window that
 holds the maximum (clock-aligned and sliding windows), in the time zone of the
 recording and with the date when the recording runs over midnight. A time the
 recording did not capture (an older recording, an uncertain clock) is printed
 as "Time not recorded". The status always comes from the unrounded level; when
 a level and its limit are equal at one decimal, both are shown with more
-decimals. The first available point's level chart follows the table, then the
-per-point overview with duration and missing checks. Subsequent pages document equipment, independent
-A/C audience corrections, pre/post calibrator readings and comparable
-post-minus-pre deviation (without automatic drift acceptance), input quality,
-and readable time-history tables. The report language is chosen per report,
+decimals. For a single point the levels of the whole recording, the first
+available point's level chart and the recording quality follow; with several
+points a table compares them (duration, tightest margin, LCpeak, checks, result).
+All times are local times of the measurement's time zone (the footer names it);
+a recording without a captured zone is printed in UTC. The chart's x axis is the
+local clock; time that was not recorded is hatched, the 30-minute windows are
+separated and captioned with their level and coverage, and the loudest peak is
+marked. Each point has its own page: location and correction, the chart, the
+clock-aligned windows with a coverage bar, the levels of the whole recording
+beside the measurement chain with the check state, the calibrator readings,
+input quality and the **level table** in the annex. The report language is chosen per report,
 independent of the GUI language; its texts come from the Linguist catalogs in
 `translations/` (English is the source text, `report_<language>.ts` the
 translation of one language; the texts of the built-in profiles are translated
@@ -690,9 +708,12 @@ which parts of each point it shows (measurement chain, calibrator checks, result
 input volume, recording quality, level history, overloads, clock-aligned
 windows). The metadata, overview and export sections and the point results are
 always part of a report. The default order is metadata, summary, points, events,
-profile, annex and integrity. The **annex** holds the level history and the
-clock-aligned windows of every point; a layout without it keeps them at the
-point. The built-in layout **Default** is the standard report.
+annex, profile and integrity. The **annex** holds the level table of every point;
+a layout without it keeps the table at the point. The **profile** section lists
+scope, legal status, source, the notes of the profile, the warning levels of the
+rules with the highest value compared against them, and the method; the
+**integrity** section the traceability and, with the layout option `signature`,
+the confirmation block. The built-in layout **Default** is the standard report.
 Further layouts are saved in the Workspace database next to the saved profiles,
 independent of Measurements and Jobs, and are changed or deleted on the
 measurement computer only. The export sheet shows a **Layout** choice for a
@@ -701,14 +722,25 @@ from its own list. The layout used is recorded in `manifest.json`.
 
 Charts and tables are derived from the existing finalized energy archives:
 energy-weighted Leq and maximum interpolated C peak, grouped into overview bins
-of at least the layout's `historySeconds` (default 60 s; 0 lets the archive
-choose; never below 10 s or beyond about 720 bins per point; a short recording
-keeps about 120 bins). Whole archived intervals are kept; there is no
-sample-level resolution.
+of at least the layout's `historySeconds` (default 10 s; 0 lets the archive
+choose; never below 10 s or beyond about 2,160 bins per point; a short recording
+keeps about 120 bins). A bin holds the whole archived intervals that start in the
+same bucket of the wall clock, so its rows begin at multiples of its length (the
+first one is shorter); an interval with an uncertain clock continues from the last
+trustworthy time. There is no sample-level resolution. The **level table**
+lists one row per bin: LAeq, LCeq, LZeq and the LCpeak of the bin, and, for a
+profile with a clock-aligned rule, the running LAeq of the observed samples since
+the start of the 30-minute window with its margin to the limit. Each window starts
+with a heading and ends with its assessed result; a gap is a row of its own and
+is never interpolated. A bin whose LCpeak is above the peak limit is marked, a
+bin whose LAeq is above the window limit is noted for information only.
 The clock-aligned 30-minute windows are recorded and printed only for a profile
-with a clock-aligned rule. Each window shows the LAeq, the LCeq when the profile
-has an LCeq rule, the LCpeak of the window with its time, the time the input was
-overloaded and the coverage (100 % for a complete window).
+with a clock-aligned rule. Each window shows the LAeq with its margin to the limit,
+the LCeq when the profile has an LCeq rule, the LCpeak of the window with its time,
+the time the input was overloaded, the coverage (100 % for a complete window) and
+its state (complete, exceeded or partial). The warning level of a rule is not a
+separate verdict: it is the banner state "warning level reached" and a line of the
+profile section.
 The level history charts show the profile's limits as dashed lines. Operator
 annotations of a point are listed with their time and author, the chain section
 shows the age of the calibration and a measurement range note when the

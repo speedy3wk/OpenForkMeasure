@@ -1,23 +1,34 @@
-<h2>{{tr "Level history"}} / {{name}}</h2>
+<h2 class="page-start">{{tr "Level table"}} / {{name}}</h2>
 {{#if history.available}}
-{{#if history.chart}}
-{{#unless history.overview}}
-{{#with history}}
-{{> chart}}
-{{/with}}
-{{/unless}}
-{{else}}
-<p>{{tr "No finite levels to plot; silence and unavailable values are listed below."}}</p>
+<table width="100%" cellspacing="0" cellpadding="5" bgcolor="#eef1f3"><tr>
+<td valign="top"><b>LAeq,{{history.bucketSeconds}}s / LCeq,{{history.bucketSeconds}}s / LZeq,{{history.bucketSeconds}}s</b> {{tr "Energy average of the interval (A, C, Z weighted). Sustained load, not single events."}}</td>
+<td valign="top"><b>LCpeak</b> {{#if history.table.hasPeakLimit}}{{tr "Highest C-weighted peak within the interval. Single events; checked against the peak limit of %1 dB(C)." history.table.peakLimit}}{{else}}{{tr "Highest C-weighted peak within the interval. Single events."}}{{/if}}</td>
+{{#if history.table.windowed}}
+<td valign="top"><b>{{tr "Running LAeq"}}</b> {{tr "Energy average of the observed samples since the start of the window. At the end of the window it is the assessed LAeq,30min."}}</td>
 {{/if}}
-<p class="muted">{{tr "Energy-weighted overview bins of at least "}}{{history.bucketSeconds}}{{tr " s; whole archived intervals are retained. Gaps and invalid data are not interpolated. These are not the profile's assessment windows."}}</p>
-<p><b>{{tr "Displayed location"}}:</b> {{#if audience}}{{tr "Audience references, with declared A/C corrections"}}{{else}}{{tr "Microphone, no location correction"}}{{/if}}</p>
+</tr></table>
 <table width="100%" class="measurement-table compact" cellspacing="0" cellpadding="2">
     <thead>
-        <tr><th>{{tr "Time"}}</th><th>LAeq dB(A)</th><th>LCeq dB(C)</th><th>{{tr "LC peak est. dB(C)"}}</th>{{#if history.hasProblems}}<th>{{tr "Input"}}</th>{{/if}}</tr>
+        <tr><th rowspan="2" width="11%">{{tr "Start"}}</th><th colspan="4" align="center">{{tr "Interval of %1 s" history.bucketSeconds}}</th>{{#if history.table.windowed}}<th colspan="2" align="center" style="border-left: 1px solid #174e6c;">{{tr "Running window (30 min raster)"}}</th>{{/if}}<th rowspan="2">{{tr "Note"}}</th></tr>
+        <tr><th align="right" width="11%">LAeq dB(A)</th><th align="right" width="11%">LCeq dB(C)</th><th align="right" width="11%">LZeq dB(Z)</th><th align="right" width="11%">LCpeak dB(C)</th>{{#if history.table.windowed}}<th align="right" width="11%" style="border-left: 1px solid #174e6c;">LAeq dB(A)</th><th align="right" width="11%">{{tr "Margin to limit"}}{{#if history.table.hasLeqLimit}} {{history.table.leqLimit}}{{/if}}</th>{{/if}}</tr>
     </thead>
     <tbody>
-{{#each history.rows}}
-        <tr><td>{{time}}</td><td>{{a}}</td><td>{{c}}</td><td>{{peak}}</td>{{#if history.hasProblems}}<td>{{#unless clean}}{{#if clipped}}{{tr "Clipped, lower bound"}}{{else}}{{tr "Input problem"}}{{/if}}{{/unless}}</td>{{/if}}</tr>
+{{#each history.table.rows}}
+{{#if isRow}}
+        <tr><td{{#if hot}} class="mark-over"{{/if}}>{{#if hot}}<b>{{time}}</b>{{else}}{{time}}{{/if}}</td><td align="right"{{#if hot}} class="over-text"{{/if}}>{{#if hot}}<b>{{a}}</b>{{else}}{{a}}{{/if}}</td><td align="right">{{c}}</td><td align="right">{{z}}</td><td align="right"{{#if hot}} class="over-text"{{/if}}>{{#if hot}}<b>{{peak}}</b>{{else}}{{peak}}{{/if}}</td>{{#if history.table.windowed}}<td align="right" style="border-left: 1px solid #174e6c;">{{running}}</td><td align="right">{{reserve}}</td>{{/if}}<td{{#if hot}} class="over-text"{{/if}}{{#if info}} class="warn-text"{{/if}}>{{note}}</td></tr>
+{{/if}}
+{{#if isHead}}
+        <tr><td colspan="{{history.table.columns}}" bgcolor="#174e6c"><font color="#ffffff"><b>{{text}}</b></font></td></tr>
+{{/if}}
+{{#if isFoot}}
+        <tr><td colspan="{{history.table.columns}}" bgcolor="{{#if provisional}}#fff3dc{{else}}#eaf0f3{{/if}}"><b>{{text}}</b></td></tr>
+{{/if}}
+{{#if isGap}}
+        <tr><td colspan="{{history.table.columns}}" class="muted"><i>{{text}}</i></td></tr>
+{{/if}}
+{{#if isEnd}}
+        <tr><td colspan="{{history.table.columns}}" bgcolor="#eaf0f3"><b>{{text}}</b></td></tr>
+{{/if}}
 {{/each}}
     </tbody>
 </table>

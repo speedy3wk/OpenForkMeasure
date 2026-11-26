@@ -408,6 +408,38 @@ private slots:
         }
     }
 
+    // The rows of a report timeline begin at multiples of the bucket length of the wall clock, the first one shorter,
+    // and carry the unweighted level of their interval.
+    void reportTimelineBucketsFollowTheWallClock()
+    {
+        QTemporaryDir directory;
+        storage::TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        constexpr qint64 epoch = 1735689600000 + 3000;
+        QVector<math::EnergyInterval> values;
+        for (quint64 i = 0; i < 25; ++i)
+            values.append(profileInterval(48000, i * 48000, 48000, epoch, 0.01, 0.04));
+        QVERIFY(archive.append(values));
+        storage::SourceArchiveClosure closure;
+        closure.sourceId = QUuid::createUuid();
+        closure.sourceSnapshot = {{"name", "Report test"}};
+        closure.channelCount = 1;
+        closure.observedFrames = 25 * 48000;
+        QVERIFY(archive.finalize(closure));
+        QJsonObject timeline;
+        QString error;
+        QVERIFY2(archive.reportTimeline(timeline, error, 10), qPrintable(error));
+        const auto rows = timeline.value("rows").toArray();
+        QCOMPARE(rows.size(), 3);
+        QCOMPARE(rows.at(0).toObject().value("endSeconds").toDouble(), 7.0);
+        QCOMPARE(rows.at(1).toObject().value("startSeconds").toDouble(), 7.0);
+        QCOMPARE(rows.at(1).toObject().value("endSeconds").toDouble(), 17.0);
+        QCOMPARE(rows.at(2).toObject().value("startSeconds").toDouble(), 17.0);
+        QCOMPARE(rows.at(1).toObject().value("startUtc").toString(), QStringLiteral("2025-01-01T00:00:10.000Z"));
+        const double expected = 10 * std::log10(0.25) + 20 * std::log10(2.0 / 20e-6);
+        QVERIFY(std::abs(rows.at(1).toObject().value("leqZDb").toDouble() - expected) < 1e-10);
+    }
+
     void clippingScanIsIncrementalAndMatchesFullScan()
     {
         QTemporaryDir directory;

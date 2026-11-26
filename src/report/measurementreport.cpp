@@ -25,6 +25,7 @@
 #include <cmath>
 #include <limits>
 #include <mutex>
+#include <optional>
 
 #include "assessment/assessment.h"
 #include "assessment/assessmenttext.h"
@@ -69,9 +70,48 @@ struct ChartLimit {
     QColor color;
 };
 
-// The chart as a PNG data URI; empty when there is nothing to plot.
+// A clock-aligned assessment window with its caption, in three lengths for the width the window has on the chart.
+struct ChartWindow {
+    QDateTime start, end;
+    QString full, medium, brief;
+};
+
+// The loudest peak of the recording, marked on the chart.
+struct ChartMarker {
+    bool valid = false;
+    bool over = false;
+    QDateTime utc;
+    double db = 0;
+    QString text;
+};
+
+// What the chart needs besides the levels: the time zone of the clock axis, the assessment windows and the peak.
+struct ChartOptions {
+    QTimeZone zone;
+    bool dated = false;
+    QList<ChartWindow> windows;
+    ChartMarker marker;
+};
+
+constexpr qint64 MillisecondsPerMinute = 60000;
+
+// The first multiple of step at or after value (or at or before, with floor).
+qint64 alignedTo(qint64 value, qint64 step, bool floor)
+{
+    const qint64 down = (value >= 0 ? value / step : -((-value + step - 1) / step)) * step;
+    return floor || down == value ? down : down + step;
+}
+
+QString elided(QPainter &painter, const QString &text, double width)
+{
+    return painter.fontMetrics().elidedText(text, Qt::ElideRight, int(width));
+}
+
+// The chart as a PNG data URI; empty when there is nothing to plot. The x axis is the local clock when the
+// archive knows the time of its first sample, otherwise the time since that sample. Time that was not recorded
+// is hatched, assessment windows are separated and captioned, and the loudest peak is marked.
 QString trendImage(const QJsonArray &rows, double correctionA, double correctionC, const QList<ChartLimit> &limits,
-                   const Translator &translator, const QLocale &locale, QString &error)
+                   const ChartOptions &options, const Translator &translator, const QLocale &locale, QString &error)
 {
     if (rows.isEmpty())
         return {};
@@ -80,9 +120,15 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
                          {"leqCDb", QColor("#637b38"), correctionC},
                          {"lcpeakInterpolatedEstimateDb", QColor("#a74c37"), correctionC}};
     double low = std::numeric_limits<double>::infinity(), high = -low, end = 0;
+    QDateTime origin;
     for (const auto &value : rows) {
         const auto point = value.toObject();
         end = std::max(end, point.value("endSeconds").toDouble());
+        if (!origin.isValid()) {
+            const auto first = QDateTime::fromString(point.value("startUtc").toString(), Qt::ISODateWithMs);
+            if (first.isValid() && point.value("clockKnown").toBool())
+                origin = first.addMSecs(-qRound64(point.value("startSeconds").toDouble() * 1000.0));
+        }
         for (const auto &curve : curves)
             if (finiteLevel(point.value(curve.metric))) {
                 low = std::min(low, point.value(curve.metric).toDouble() + curve.correction);
@@ -95,17 +141,75 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
         low = std::min(low, limit.db);
         high = std::max(high, limit.db);
     }
-    const bool secondsAxis = end < 120;
+    if (options.marker.valid) {
+        low = std::min(low, options.marker.db);
+        high = std::max(high, options.marker.db);
+    }
     low = std::floor((low - 3) / 10) * 10;
     high = std::ceil((high + 3) / 10) * 10;
     high = std::max(high, low + 20);
+
+    // The x axis in seconds since the first sample: the span of the recording, rounded out to whole clock ticks.
+    const bool clock = origin.isValid();
+    const qint64 offsetMs = clock ? qint64(options.zone.isValid() ? options.zone.offsetFromUtc(origin) : 0) * 1000 : 0;
+    const qint64 originLocalMs = clock ? origin.toMSecsSinceEpoch() + offsetMs : 0;
+    double axisFrom = 0, axisTo = end, timeStep = 1;
+    qint64 stepMs = MillisecondsPerMinute;
+    if (clock) {
+        for (const qint64 minutes : {1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720}) {
+            stepMs = minutes * MillisecondsPerMinute;
+            if (end * 1000.0 / double(stepMs) <= 7)
+                break;
+        }
+        const qint64 roundMs = std::min(stepMs, 30 * MillisecondsPerMinute);
+        axisFrom = double(alignedTo(originLocalMs, roundMs, true) - originLocalMs) / 1000.0;
+        axisTo = double(alignedTo(originLocalMs + qRound64(end * 1000.0), roundMs, false) - originLocalMs) / 1000.0;
+    } else {
+        const bool secondsAxis = end < 120;
+        for (const double candidate : {1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 900.0, 1800.0, 3600.0, 7200.0})
+            if ((secondsAxis || candidate >= 60) && end / candidate <= 8) {
+                timeStep = candidate;
+                break;
+            }
+        if (end / timeStep > 8)
+            timeStep = std::ceil(end / 8 / 3600) * 3600;
+    }
+    const bool secondsAxis = !clock && end < 120;
+
     QImage image(1280, 420, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::white);
     QPainter painter(&image);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setFont(QFont(reportFontFamily(), 17));
-    const QRectF plot(95, 25, 1130, 320);
+    const bool captions = clock && !options.windows.isEmpty();
+    const QRectF plot(95, captions ? 52 : 25, 1130, captions ? 293 : 320);
     const auto y = [&](double db) { return plot.bottom() - (db - low) / (high - low) * plot.height(); };
+    const auto x = [&](double seconds) { return plot.left() + (seconds - axisFrom) / (axisTo - axisFrom) * plot.width(); };
+    const auto seconds = [&](const QDateTime &utc) {
+        return double(utc.toMSecsSinceEpoch() - origin.toMSecsSinceEpoch()) / 1000.0;
+    };
+
+    // Time that has no row: before the first and after the last interval of the recording and every gap between.
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QBrush(QColor("#b4bfc6"), Qt::BDiagPattern));
+    double covered = axisFrom, widest = 0, widestFrom = 0;
+    const auto hatch = [&](double from, double to) {
+        if (to - from <= 0.001)
+            return;
+        painter.drawRect(QRectF(x(from), plot.top(), x(to) - x(from), plot.height()));
+        if (x(to) - x(from) > widest) {
+            widest = x(to) - x(from);
+            widestFrom = from;
+        }
+    };
+    for (const auto &value : rows) {
+        const auto point = value.toObject();
+        hatch(covered, point.value("startSeconds").toDouble());
+        covered = std::max(covered, point.value("endSeconds").toDouble());
+    }
+    hatch(covered, axisTo);
+    painter.setBrush(Qt::NoBrush);
+
     const double dbStep = high - low > 60 ? 20 : 10;
     for (double db = low; db <= high + 0.001; db += dbStep) {
         painter.setPen(QColor("#dde4e8"));
@@ -113,19 +217,52 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
         painter.setPen(QColor("#465661"));
         painter.drawText(QRectF(0, y(db) - 13, 80, 26), Qt::AlignRight, locale.toString(db, 'f', 0));
     }
-    painter.drawText(QRectF(plot.left(), 0, 80, 22), Qt::AlignLeft, "dB");
-    double timeStep = 1;
-    for (const double candidate : {1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 900.0, 1800.0, 3600.0, 7200.0})
-        if ((secondsAxis || candidate >= 60) && end / candidate <= 8) {
-            timeStep = candidate;
-            break;
+    painter.drawText(QRectF(plot.left(), captions ? 28 : 0, 80, 22), Qt::AlignLeft, "dB");
+    if (clock) {
+        const bool dated = options.dated;
+        for (qint64 tick = alignedTo(originLocalMs + qRound64(axisFrom * 1000.0), stepMs, false);
+             double(tick - originLocalMs) / 1000.0 <= axisTo + 0.001; tick += stepMs) {
+            const double position = x(double(tick - originLocalMs) / 1000.0);
+            painter.setPen(QColor("#e8edf0"));
+            painter.drawLine(QPointF(position, plot.top()), QPointF(position, plot.bottom()));
+            painter.setPen(QColor("#465661"));
+            painter.drawText(QRectF(position - 70, plot.bottom() + 6, 140, 30), Qt::AlignCenter,
+                             QDateTime::fromMSecsSinceEpoch(tick, QTimeZone::UTC).toString(dated ? "dd.MM. HH:mm" : "HH:mm"));
         }
-    if (end / timeStep > 8)
-        timeStep = std::ceil(end / 8 / 3600) * 3600;
-    for (double seconds = 0; seconds <= end + 0.001; seconds += timeStep) {
-        const double x = plot.left() + plot.width() * seconds / end;
-        painter.drawText(QRectF(x - 55, 350, 110, 30), Qt::AlignCenter,
-                         locale.toString(secondsAxis ? seconds : seconds / 60, 'f', 0));
+    } else {
+        for (double position = 0; position <= end + 0.001; position += timeStep)
+            painter.drawText(QRectF(x(position) - 55, 350, 110, 30), Qt::AlignCenter,
+                             locale.toString(secondsAxis ? position : position / 60, 'f', 0));
+    }
+    if (widest > 170) {
+        painter.setPen(QColor("#6a7a84"));
+        painter.setFont(QFont(reportFontFamily(), 14));
+        painter.drawText(QRectF(x(widestFrom) + 4, plot.bottom() - 26, widest - 8, 24), Qt::AlignLeft | Qt::AlignVCenter,
+                         translator.translate("report", "not recorded"));
+        painter.setFont(QFont(reportFontFamily(), 17));
+    }
+
+    // Window boundaries and captions.
+    if (captions) {
+        painter.setFont(QFont(reportFontFamily(), 14, QFont::Bold));
+        for (const auto &window : options.windows) {
+            const double from = std::clamp(seconds(window.start), axisFrom, axisTo);
+            const double to = std::clamp(seconds(window.end), axisFrom, axisTo);
+            if (to - from <= 0)
+                continue;
+            const QRectF band(x(from), 25, x(to) - x(from), 22);
+            painter.setPen(QPen(QColor("#9fb3bf"), 1));
+            painter.setBrush(QColor("#eaf0f3"));
+            painter.drawRect(band);
+            painter.setBrush(Qt::NoBrush);
+            painter.setPen(QColor("#23343e"));
+            const auto &text = band.width() >= 330 ? window.full : band.width() >= 150 ? window.medium : window.brief;
+            if (band.width() >= 60)
+                painter.drawText(band.adjusted(4, 0, -4, 0), Qt::AlignCenter, elided(painter, text, band.width() - 8));
+            painter.setPen(QPen(QColor("#6a7a84"), 1.5, Qt::DotLine));
+            painter.drawLine(QPointF(band.right(), plot.top()), QPointF(band.right(), plot.bottom()));
+        }
+        painter.setFont(QFont(reportFontFamily(), 17));
     }
     for (const auto &limit : limits) {
         painter.setPen(QPen(limit.color, 2, Qt::DashLine));
@@ -138,13 +275,16 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
         const auto point = value.toObject();
         if (!clippedRow(point))
             continue;
-        const double left = plot.left() + point.value("startSeconds").toDouble() / end * plot.width();
-        const double right = plot.left() + point.value("endSeconds").toDouble() / end * plot.width();
+        const double left = x(point.value("startSeconds").toDouble());
+        const double right = x(point.value("endSeconds").toDouble());
         painter.fillRect(QRectF(left, plot.top(), std::max(2.0, right - left), plot.height()), QColor("#f6dcd6"));
     }
-    painter.drawText(QRectF(plot.left(), 385, plot.width(), 30), Qt::AlignCenter,
-        secondsAxis ? translator.translate("report", "Seconds since first archived sample") :
-                      translator.translate("report", "Minutes since first archived sample"));
+    painter.setPen(QColor("#465661"));
+    const auto axisTitle = !clock ? (secondsAxis ? translator.translate("report", "Seconds since first archived sample") :
+                                                   translator.translate("report", "Minutes since first archived sample")) :
+        options.zone.isValid() ? translator.translate("report", "Local time (%1)").arg(QString::fromLatin1(options.zone.id())) :
+                                 translator.translate("report", "Time (UTC)");
+    painter.drawText(QRectF(plot.left(), 385, plot.width(), 30), Qt::AlignCenter, axisTitle);
     for (const auto &curve : curves) {
         painter.setPen(QPen(curve.color, 3));
         QPainterPath path;
@@ -159,8 +299,7 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
             }
             const double start = point.value("startSeconds").toDouble();
             const double finish = point.value("endSeconds").toDouble();
-            const double x = plot.left() + (start + finish) / 2 / end * plot.width();
-            const QPointF next(x, y(point.value(curve.metric).toDouble() + curve.correction));
+            const QPointF next(x((start + finish) / 2), y(point.value(curve.metric).toDouble() + curve.correction));
             if (!connected || start > previousEnd + 0.001)
                 path.moveTo(next);
             else
@@ -170,6 +309,34 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
             connected = true;
         }
         painter.drawPath(path);
+    }
+    if (clock && options.marker.valid) {
+        const double at = seconds(options.marker.utc);
+        if (at >= axisFrom && at <= axisTo) {
+            const QColor color = options.marker.over ? QColor("#9b1c1c") : QColor("#34444d");
+            const QPointF center(x(at), y(options.marker.db));
+            QPainterPath diamond;
+            diamond.moveTo(center + QPointF(0, -9));
+            diamond.lineTo(center + QPointF(9, 0));
+            diamond.lineTo(center + QPointF(0, 9));
+            diamond.lineTo(center + QPointF(-9, 0));
+            diamond.closeSubpath();
+            painter.setPen(QPen(Qt::white, 2));
+            painter.setBrush(color);
+            painter.drawPath(diamond);
+            painter.setBrush(Qt::NoBrush);
+            painter.setFont(QFont(reportFontFamily(), 14, QFont::Bold));
+            const double width = painter.fontMetrics().horizontalAdvance(options.marker.text) + 16;
+            QRectF box(center.x() - 16 - width, std::max(plot.top() + 2, center.y() - 11), width, 24);
+            if (box.left() < plot.left() + 2)
+                box.moveLeft(center.x() + 16);
+            painter.setPen(QPen(color, 1.5));
+            painter.setBrush(Qt::white);
+            painter.drawRect(box);
+            painter.setBrush(Qt::NoBrush);
+            painter.setPen(color);
+            painter.drawText(box, Qt::AlignCenter, options.marker.text);
+        }
     }
     painter.end();
     QByteArray bytes;
@@ -220,6 +387,17 @@ QJsonValue checkSetting(const QJsonObject &observation, const char *external, co
         observation.value("evidence").toObject().value(captured) : observation.value(external);
 }
 
+// The time zone the recording was measured in; invalid when none was captured.
+QTimeZone measurementZone(const QJsonObject &evidence)
+{
+    auto zoneId = evidence.value("measurementTimeZone").toString();
+    for (const auto &point : evidence.value("points").toArray())
+        if (zoneId.isEmpty())
+            zoneId = point.toObject().value("measurementTimeZone").toString();
+    const QTimeZone zone(zoneId.toUtf8());
+    return zone.isValid() ? zone : QTimeZone();
+}
+
 // Whether the recording runs over midnight of its time zone; its times then carry the date.
 bool crossesMidnight(const QJsonObject &evidence)
 {
@@ -227,11 +405,7 @@ bool crossesMidnight(const QJsonObject &evidence)
     const auto end = QDateTime::fromString(evidence.value("endedUtc").toString(), Qt::ISODateWithMs);
     if (!start.isValid() || !end.isValid())
         return false;
-    auto zoneId = evidence.value("measurementTimeZone").toString();
-    for (const auto &point : evidence.value("points").toArray())
-        if (zoneId.isEmpty())
-            zoneId = point.toObject().value("measurementTimeZone").toString();
-    const QTimeZone zone(zoneId.toUtf8());
+    const auto zone = measurementZone(evidence);
     return zone.isValid() ? start.toTimeZone(zone).date() != end.toTimeZone(zone).date() :
         start.toUTC().date() != end.toUTC().date();
 }
@@ -249,7 +423,8 @@ struct ReportContext {
           evidence(measurement.value("recordingEvidence").toObject()),
           recorded(snapshotObject.value("measurementDataAvailable").toBool()),
           audience(profile.value("kind") == "audience"),
-          datedTimes(crossesMidnight(evidence))
+          datedTimes(crossesMidnight(evidence)),
+          zone(measurementZone(evidence))
     {
     }
 
@@ -348,11 +523,14 @@ struct ReportContext {
         return storedText(*stored);
     }
 
+    // A UTC instant with its date, in the measurement's time zone, or in UTC when none was captured.
     QString stamp(const QJsonValue &value) const
     {
         const auto date = QDateTime::fromString(value.toString(), Qt::ISODateWithMs);
-        return date.isValid() ? date.toUTC().toString("yyyy-MM-dd HH:mm:ss 'UTC'") :
-            translate("report", "unavailable");
+        if (!date.isValid())
+            return translate("report", "unavailable");
+        return zone.isValid() ? date.toTimeZone(zone).toString("yyyy-MM-dd HH:mm:ss") :
+            date.toUTC().toString("yyyy-MM-dd HH:mm:ss 'UTC'");
     }
 
     // A UTC instant in the measurement's own time zone, as the clock windows show it, with the date when the
@@ -399,6 +577,7 @@ struct ReportContext {
     const bool recorded;
     const bool audience;
     const bool datedTimes;
+    const QTimeZone zone;
 };
 
 // One measurement point of the frozen snapshot with its evidence and calibrator checks.
@@ -423,9 +602,24 @@ QString durationText(const ReportContext &ctx, const QJsonValue &seconds)
     return clockText(seconds.toDouble()) + (seconds.toDouble() >= 3600 ? " h" : " min");
 }
 
+// The state of a rule or of the whole assessment. The symbol is a glyph of the report font; the border style of
+// the template carries the state as well, so a black-and-white print stays unambiguous.
 Model statusModel(const QString &value)
 {
-    return {{"under", value == "under-limit"}, {"over", value == "over-limit"}, {"warning", value == "warning"}};
+    const bool over = value == "over-limit", warning = value == "warning", under = value == "under-limit";
+    return {{"under", under}, {"over", over}, {"warning", warning},
+            {"key", over ? "over" : warning ? "warning" : under ? "under" : "unavailable"},
+            {"symbol", over ? QString::fromUtf8("×") : warning ? QString("!") : under ? QString::fromUtf8("√") :
+                                  QString::fromUtf8("–")}};
+}
+
+// The longest recorded duration of the points.
+QString recordingDuration(const ReportContext &ctx)
+{
+    double longest = 0;
+    for (const auto &point : ctx.evidence.value("points").toArray())
+        longest = std::max(longest, point.toObject().value("durationSeconds").toDouble());
+    return durationText(ctx, QJsonValue(longest));
 }
 
 Model metadataModel(const ReportContext &ctx)
@@ -445,6 +639,7 @@ Model metadataModel(const ReportContext &ctx)
             {"revision", ctx.number(ctx.profile.value("revision"), 0)},
             {"start", ctx.recorded ? ctx.stamp(ctx.evidence.value("startedUtc")) : QString()},
             {"end", ctx.recorded ? ctx.stamp(ctx.evidence.value("endedUtc")) : QString()},
+            {"duration", ctx.recorded ? recordingDuration(ctx) : QString()},
             {"prepared", ctx.recorded ? QString() : ctx.stamp(ctx.measurement.value("createdUtc"))},
             {"cancellations", cancellations}};
 }
@@ -703,16 +898,55 @@ int comparisonPrecision(const QJsonValue &observed, const QJsonValue &limit)
     return precision;
 }
 
-// The distance below the limit with its sign, or an empty string where it has no meaning.
-QString marginText(const ReportContext &ctx, const QJsonObject &rule, int precision)
+// How far the value of a rule is from its limit: "7.5 dB over limit" or "13.8 dB under limit". Empty where the
+// distance has no meaning (a lower bound, observed energy of a partial window, a dose).
+struct Reserve {
+    QString text;
+    bool over = false;
+    bool valid = false;
+};
+
+Reserve reserveOf(const ReportContext &ctx, const QJsonObject &rule, int precision)
 {
+    Reserve reserve;
     const auto observed = rule.value("observedDb"), limit = rule.value("limitDb");
     if (!finiteLevel(observed) || !finiteLevel(limit) || rule.value("lowerBound").toBool() ||
         rule.value("assessedWindow") == QJsonValue("observed-energy") || rule.value("dosePercent").isDouble())
-        return {};
+        return reserve;
     const double scale = std::pow(10.0, precision);
     const double margin = std::round((limit.toDouble() - observed.toDouble()) * scale) / scale;
-    return (margin > 0 ? "+" : "") + ctx.number(QJsonValue(margin == 0 ? 0.0 : margin), precision);
+    reserve.valid = true;
+    reserve.over = margin < 0;
+    const auto amount = ctx.number(QJsonValue(std::abs(margin)), precision);
+    reserve.text = reserve.over ? ctx.translate("report", "%1 dB over limit").arg(amount) :
+                                  ctx.translate("report", "%1 dB under limit").arg(amount);
+    return reserve;
+}
+
+// The reserve bar: the filled part grows with the level, the dark tick marks the limit at three quarters. The
+// cells are percentages of a table (rich text has no shapes); a zero cell is left out by the template.
+Model barModel(const QJsonObject &rule, const Reserve &reserve)
+{
+    const auto observed = rule.value("observedDb"), limit = rule.value("limitDb");
+    if (!reserve.valid || !finiteLevel(observed) || !finiteLevel(limit))
+        return {{"show", false}, {"a", 0}, {"b", 0}, {"c", 0}, {"d", 0}, {"color", QString()}};
+    const auto status = rule.value("status").toString();
+    const int fill = std::clamp(int(std::lround(75.0 * (observed.toDouble() - (limit.toDouble() - 60.0)) / 60.0)), 2, 100);
+    const QString color = status == "over-limit" ? "#9b1c1c" : status == "warning" ? "#8a4b00" :
+                          status == "under-limit" ? "#0b5c8c" : "#8a979f";
+    Model bar{{"show", true}, {"color", color}};
+    if (fill < 76) {
+        bar.insert("a", fill);
+        bar.insert("b", 75 - fill);
+        bar.insert("c", 0);
+        bar.insert("d", 24);
+    } else {
+        bar.insert("a", 75);
+        bar.insert("b", 0);
+        bar.insert("c", fill - 76);
+        bar.insert("d", 100 - fill);
+    }
+    return bar;
 }
 
 Model ruleModel(const ReportContext &ctx, const PointReport &report, const QJsonObject &rule)
@@ -722,12 +956,13 @@ Model ruleModel(const ReportContext &ctx, const PointReport &report, const QJson
     const QString lowerBound = rule.value("lowerBound").toBool() ? QString::fromUtf8("≥ ") : QString();
     const int precision = comparisonPrecision(rule.value("observedDb"), rule.value("limitDb"));
     const auto time = ruleTime(ctx, report, rule);
+    const auto reserve = reserveOf(ctx, rule, precision);
     return {{"name", ctx.ruleName(rule)},
             {"basis", basisText(ctx, rule.value("metric").toString())},
             {"observed", atLeast(rule) + ctx.number(rule.value("observedDb"), precision)},
             {"time", time.text}, {"timeMissing", time.missing},
             {"limit", ctx.number(rule.value("limitDb"), precision)},
-            {"margin", marginText(ctx, rule, precision)},
+            {"reserve", reserve.text}, {"reserveOver", reserve.over}, {"bar", barModel(rule, reserve)},
             {"unit", rule.value("unit").toString("dB")},
             {"status", statusModel(rule.value("status").toString())},
             {"dose", rule.value("dosePercent").isDouble() ?
@@ -768,7 +1003,13 @@ Model resultsModel(const ReportContext &ctx, const PointReport &report)
     for (const auto &rule : report.result.value("rules").toArray())
         rules.append(ruleModel(ctx, report, rule.toObject()));
     const auto reason = report.result.value("reason").toString();
+    const auto ruleList = report.result.value("rules").toArray();
+    const bool peakOver = std::any_of(ruleList.begin(), ruleList.end(), [](const QJsonValue &rule) {
+        return rule.toObject().value("metric") == "lcpeakInterpolatedEstimateDb" &&
+            rule.toObject().value("status") == "over-limit";
+    });
     return {{"gain", data.value("inputGain").isObject() ? inputGainModel(ctx, report) : Model{}},
+            {"peakOver", peakOver},
             {"reason", reason.isEmpty() ? QString() : ctx.reasonText(reason)},
             {"rules", rules},
             {"leqA", ctx.number(data.value("leqADb"))}, {"leqC", ctx.number(data.value("leqCDb"))},
@@ -830,19 +1071,162 @@ QString levelCorrected(const ReportContext &ctx, const QJsonObject &entry, const
     return (clippedRow(entry) ? QString::fromUtf8("≥ ") : QString()) + ctx.number(level.toDouble() + correction);
 }
 
-Models historyRows(const ReportContext &ctx, const QJsonArray &timelineRows, double correctionA, double correctionC,
-                   const QJsonValue &timeZone)
+// A level with its sign for a column of reserves: "+42.0" below the limit, "-1.2" above.
+QString signedLevel(const ReportContext &ctx, double value)
 {
+    const auto text = ctx.number(QJsonValue(value));
+    return value > 0 ? "+" + text : text;
+}
+
+bool ruleUsesMetric(const ReportContext &ctx, const char *metric);
+std::optional<double> clockLimit(const ReportContext &ctx);
+
+// The limit of the first rule of the profile that compares this metric, if it has one.
+std::optional<double> ruleLimit(const ReportContext &ctx, const char *metric)
+{
+    for (const auto &rule : ctx.profile.value("assessmentRules").toArray())
+        if (rule.toObject().value("metric") == QLatin1StringView(metric) && finiteLevel(rule.toObject().value("limitDb")))
+            return rule.toObject().value("limitDb").toDouble();
+    return std::nullopt;
+}
+
+// The level table of a point: one row per interval of the overview timeline. With a clock-aligned window rule
+// the rows are grouped by window, each window starting with a heading and closing with its assessed result,
+// and every row carries the running level of its window. Gaps are rows of their own, never interpolated.
+Model levelTable(const ReportContext &ctx, const PointReport &report, const QJsonArray &timelineRows,
+                 double correctionA, double correctionC)
+{
+    const QTimeZone pointZone(report.data.value("measurementTimeZone").toString().toUtf8());
+    const auto zone = pointZone.isValid() ? pointZone : ctx.zone;
+    const auto clockText = [&](const QDateTime &utc) {
+        return ctx.localTime(utc.toUTC().toString(Qt::ISODateWithMs), report.data.value("measurementTimeZone"));
+    };
+    const auto leqLimit = clockLimit(ctx);
+    const auto peakLimit = ruleLimit(ctx, "lcpeakInterpolatedEstimateDb");
+    struct Window { QDateTime start, end; QJsonObject data; };
+    QList<Window> windows;
+    if (leqLimit || ruleUsesMetric(ctx, "clock30mA"))
+        for (const auto &value : report.data.value("halfHourLeqA").toArray()) {
+            const auto data = value.toObject();
+            const Window window{QDateTime::fromString(data.value("startUtc").toString(), Qt::ISODateWithMs),
+                                QDateTime::fromString(data.value("endUtc").toString(), Qt::ISODateWithMs), data};
+            if (window.start.isValid() && window.end.isValid())
+                windows.append(window);
+        }
+    const bool windowed = !windows.isEmpty();
     Models rows;
+    const auto separator = [&](const char *kind, const QString &text, bool provisional = false) {
+        return Model{{"isHead", QByteArray(kind) == "head"}, {"isFoot", QByteArray(kind) == "foot"},
+                     {"isGap", QByteArray(kind) == "gap"}, {"isEnd", QByteArray(kind) == "end"}, {"isRow", false},
+                     {"text", text}, {"provisional", provisional}};
+    };
+    int current = -1;
+    double energy = 0, observedSeconds = 0;
+    QDateTime firstRow, lastRowEnd;
+    const auto closeWindow = [&] {
+        if (current < 0)
+            return;
+        const auto &window = windows.at(current).data;
+        const bool complete = window.value("complete").toBool();
+        const auto leq = window.value(complete ? "leqADb" : "observedLeqADb");
+        const double expected = window.value("expectedSamples").toString().toDouble();
+        const double recorded = window.value("recordedSamples").toString().toDouble();
+        const auto coverage = complete ? ctx.number(QJsonValue(100.0), 0) :
+            ctx.number(QJsonValue(expected > 0 ? std::min(1.0, recorded / expected) * 100.0 : 0.0));
+        const double corrected = finiteLevel(leq) ? leq.toDouble() + correctionA : 0;
+        QString reserve;
+        if (leqLimit && finiteLevel(leq)) {
+            const double margin = std::round((*leqLimit - corrected) * 10) / 10;
+            const auto amount = ctx.number(QJsonValue(std::abs(margin)));
+            reserve = margin < 0 ? ctx.translate("report", "%1 dB over limit").arg(amount) :
+                                   ctx.translate("report", "%1 dB under limit").arg(amount);
+        }
+        const auto peakTime = window.value("lcpeakUtc");
+        const auto peak = ctx.number(window.value("lcpeakDb")) +
+            (QDateTime::fromString(peakTime.toString(), Qt::ISODateWithMs).isValid() ?
+                 ", " + ctx.localTime(peakTime, report.data.value("measurementTimeZone")) : QString());
+        const double rate = report.data.value("sampleRate").toDouble();
+        const auto overload = rate > 0 ?
+            ctx.number(window.value("clippedSamples").toString().toDouble() / rate, 2) + " s" : ctx.number(QJsonValue());
+        const auto level = ctx.number(finiteLevel(leq) ? QJsonValue(corrected) : leq);
+        const auto text = complete ?
+            ctx.translate("report", "Window %1 closed | LAeq,30min %2 dB(A) | %3 | coverage %4 % | LCpeak %5 dB(C) | overload %6")
+                .arg(current + 1).arg(level, reserve, coverage, peak, overload) :
+            ctx.translate("report", "Window %1 provisional | LAeq,30min %2 dB(A), observed samples only | %3 | coverage %4 % | LCpeak %5 dB(C) | overload %6")
+                .arg(current + 1).arg(level, reserve, coverage, peak, overload);
+        rows.append(separator("foot", text, !complete));
+    };
+    const auto openWindow = [&](int index, const QDateTime &firstStart) {
+        current = index;
+        energy = observedSeconds = 0;
+        const auto &window = windows.at(index);
+        rows.append(separator("head", ctx.translate("report", "Window %1 | %2 - %3 | recorded from %4")
+            .arg(index + 1).arg(clockText(window.start), clockText(window.end), clockText(firstStart)),
+            !window.data.value("complete").toBool()));
+    };
+    double previousEnd = 0;
+    QDateTime previousEndTime;
+    bool first = true;
     for (const auto &value : timelineRows) {
         const auto entry = value.toObject();
-        rows.append(Model{{"time", ctx.localTime(entry.value("startUtc"), timeZone)},
+        const auto start = QDateTime::fromString(entry.value("startUtc").toString(), Qt::ISODateWithMs);
+        const double startSeconds = entry.value("startSeconds").toDouble();
+        const double recordedSeconds = entry.value("recordedSeconds").toDouble();
+        if (windowed && start.isValid()) {
+            int index = current;
+            while (index + 1 < windows.size() && start >= windows.at(index + 1).start)
+                ++index;
+            if (index != current) {
+                closeWindow();
+                openWindow(index, start);
+            }
+        }
+        if (!first && startSeconds > previousEnd + 0.5 && previousEndTime.isValid() && start.isValid())
+            rows.append(separator("gap", ctx.translate("report", "Not recorded %1 - %2")
+                                              .arg(clockText(previousEndTime), clockText(start))));
+        first = false;
+        const bool clean = entry.value("inputClean").toBool() || clippedRow(entry);
+        const auto a = entry.value("leqADb");
+        double running = std::numeric_limits<double>::quiet_NaN();
+        if (windowed && current >= 0) {
+            if (clean && finiteLevel(a)) {
+                energy += std::pow(10.0, (a.toDouble() + correctionA) / 10.0) * recordedSeconds;
+                observedSeconds += recordedSeconds;
+            }
+            if (observedSeconds > 0)
+                running = 10.0 * std::log10(energy / observedSeconds);
+        }
+        const auto peakValue = entry.value("lcpeakInterpolatedEstimateDb");
+        const bool overPeak = peakLimit && finiteLevel(peakValue) && peakValue.toDouble() + correctionC > *peakLimit;
+        const bool overLeq = leqLimit && finiteLevel(a) && a.toDouble() + correctionA > *leqLimit;
+        QString note;
+        if (overPeak)
+            note = ctx.translate("report", "LCpeak > %1").arg(ctx.number(QJsonValue(*peakLimit)));
+        else if (overLeq)
+            note = ctx.translate("report", "LAeq > %1 (info)").arg(ctx.number(QJsonValue(*leqLimit)));
+        else if (!entry.value("inputClean").toBool())
+            note = clippedRow(entry) ? ctx.translate("report", "Clipped, lower bound") : ctx.translate("report", "Input problem");
+        rows.append(Model{{"isHead", false}, {"isFoot", false}, {"isGap", false}, {"isEnd", false}, {"isRow", true},
+                          {"time", start.isValid() ? clockText(start) : ctx.number(QJsonValue())},
                           {"a", levelCorrected(ctx, entry, "leqADb", correctionA)},
                           {"c", levelCorrected(ctx, entry, "leqCDb", correctionC)},
+                          {"z", levelCorrected(ctx, entry, "leqZDb", 0)},
                           {"peak", levelCorrected(ctx, entry, "lcpeakInterpolatedEstimateDb", correctionC)},
-                          {"clean", entry.value("inputClean").toBool()}, {"clipped", clippedRow(entry)}});
+                          {"running", std::isfinite(running) ? ctx.number(QJsonValue(running)) : QString::fromUtf8("–")},
+                          {"reserve", std::isfinite(running) && leqLimit ? signedLevel(ctx, std::round((*leqLimit - running) * 10) / 10) :
+                                                                          QString()},
+                          {"note", note}, {"hot", overPeak}, {"info", !overPeak && overLeq}});
+        previousEnd = entry.value("endSeconds").toDouble();
+        previousEndTime = start.isValid() ? start.addMSecs(qRound64(recordedSeconds * 1000.0)) : QDateTime();
+        lastRowEnd = previousEndTime;
     }
-    return rows;
+    closeWindow();
+    if (lastRowEnd.isValid())
+        rows.append(separator("end", ctx.translate("report", "Recording ended %1").arg(clockText(lastRowEnd))));
+    return Model{{"rows", rows}, {"windowed", windowed}, {"columns", windowed ? 8 : 6},
+                 {"hasLeqLimit", leqLimit.has_value()}, {"hasPeakLimit", peakLimit.has_value()},
+                 {"leqLimit", leqLimit ? ctx.number(QJsonValue(*leqLimit)) : QString()},
+                 {"peakLimit", peakLimit ? ctx.number(QJsonValue(*peakLimit)) : QString()}};
 }
 
 Models clippingRows(const QJsonObject &timeline)
@@ -878,13 +1262,68 @@ QList<ChartLimit> chartLimits(const ReportContext &ctx, const PointReport &repor
     return limits;
 }
 
+bool ruleUsesMetric(const ReportContext &ctx, const char *metric);
+
+// The zone, assessment windows and loudest peak of a point for its chart.
+ChartOptions chartOptions(const ReportContext &ctx, const PointReport &report, double correctionC)
+{
+    ChartOptions options;
+    const QTimeZone pointZone(report.data.value("measurementTimeZone").toString().toUtf8());
+    options.zone = pointZone.isValid() ? pointZone : ctx.zone;
+    options.dated = ctx.datedTimes;
+    const auto shown = [&](const QDateTime &utc) {
+        return options.zone.isValid() ? utc.toTimeZone(options.zone).toString("HH:mm") : utc.toUTC().toString("HH:mm");
+    };
+    if (ruleUsesMetric(ctx, "clock30mA")) {
+        int index = 0;
+        for (const auto &value : report.data.value("halfHourLeqA").toArray()) {
+            const auto window = value.toObject();
+            ChartWindow entry;
+            entry.start = QDateTime::fromString(window.value("startUtc").toString(), Qt::ISODateWithMs);
+            entry.end = QDateTime::fromString(window.value("endUtc").toString(), Qt::ISODateWithMs);
+            ++index;
+            if (!entry.start.isValid() || !entry.end.isValid())
+                continue;
+            const bool complete = window.value("complete").toBool();
+            const double expected = window.value("expectedSamples").toString().toDouble();
+            const double recorded = window.value("recordedSamples").toString().toDouble();
+            const auto level = ctx.number(window.value(complete ? "leqADb" : "observedLeqADb"));
+            const auto coverage = complete ? ctx.number(QJsonValue(100.0), 0) :
+                ctx.number(QJsonValue(expected > 0 ? std::min(1.0, recorded / expected) * 100.0 : 0.0));
+            entry.full = QString("W%1 %2-%3 | LAeq %4 dB(A) | %5 %").arg(index).arg(shown(entry.start), shown(entry.end),
+                                                                               level, coverage);
+            entry.medium = QString("%1 dB(A) | %2 %").arg(level, coverage);
+            entry.brief = level;
+            options.windows.append(entry);
+        }
+    }
+    const auto peakUtc = QDateTime::fromString(report.data.value("lcpeakPeakUtc").toString(), Qt::ISODateWithMs);
+    const auto peak = report.data.value("lcpeakInterpolatedEstimateDb");
+    if (peakUtc.isValid() && finiteLevel(peak)) {
+        options.marker.valid = true;
+        options.marker.utc = peakUtc;
+        options.marker.db = peak.toDouble() + correctionC;
+        options.marker.text = ctx.number(QJsonValue(options.marker.db)) + " dB(C) | " +
+            ctx.localTime(report.data.value("lcpeakPeakUtc"), report.data.value("measurementTimeZone"));
+        for (const auto &ruleValue : report.result.value("rules").toArray()) {
+            const auto rule = ruleValue.toObject();
+            if (rule.value("metric") != "lcpeakInterpolatedEstimateDb" || rule.value("status") != "over-limit")
+                continue;
+            options.marker.over = true;
+            options.marker.text += " | " + reserveOf(ctx, rule, comparisonPrecision(rule.value("observedDb"),
+                                                                                    rule.value("limitDb"))).text;
+        }
+    }
+    return options;
+}
+
 // The first chart of the report becomes the overview; later charts stay with their point.
 Model historyModel(const ReportContext &ctx, const PointReport &report, Model &overview, QString &error)
 {
     const auto &timeline = report.timeline;
     const auto rows = timeline.value("rows").toArray();
     Model model{{"available", timeline.value("available").toBool() && !rows.isEmpty()}, {"chart", QString()},
-                {"overview", false}, {"clipped", false}, {"bucketSeconds", QString()}, {"rows", Models{}},
+                {"overview", false}, {"clipped", false}, {"bucketSeconds", QString()}, {"table", Model{}},
                 {"clipping", Models{}}};
     if (!model.value("available").toBool())
         return model;
@@ -893,11 +1332,13 @@ Model historyModel(const ReportContext &ctx, const PointReport &report, Model &o
     const double correctionA = locationCorrection.correctionDb(Weighting::A);
     const double correctionC = locationCorrection.correctionDb(Weighting::C);
     const auto limits = chartLimits(ctx, report);
-    const auto chart = trendImage(rows, correctionA, correctionC, limits, ctx.translator, ctx.locale, error);
+    const auto chart = trendImage(rows, correctionA, correctionC, limits, chartOptions(ctx, report, correctionC),
+                                  ctx.translator, ctx.locale, error);
     const bool clipped = std::any_of(rows.begin(), rows.end(), [](const QJsonValue &row) { return clippedRow(row.toObject()); });
     const bool promoted = overview.value("chart").toString().isEmpty() && !chart.isEmpty();
     if (promoted)
         overview = {{"name", report.name}, {"chart", chart}, {"clipped", clipped}, {"hasLimits", !limits.isEmpty()},
+                    {"bucketSeconds", ctx.number(timeline.value("bucketSeconds"), 0)},
                     {"noCorrection", correctionA == 0 && correctionC == 0},
                     {"correctionA", ctx.number(correctionA)}, {"correctionC", ctx.number(correctionC)}};
     model.insert("chart", chart);
@@ -905,10 +1346,7 @@ Model historyModel(const ReportContext &ctx, const PointReport &report, Model &o
     model.insert("clipped", clipped);
     model.insert("hasLimits", !limits.isEmpty());
     model.insert("bucketSeconds", ctx.number(timeline.value("bucketSeconds"), 0));
-    const auto historyTable = historyRows(ctx, rows, correctionA, correctionC, report.data.value("measurementTimeZone"));
-    model.insert("hasProblems", std::any_of(historyTable.begin(), historyTable.end(),
-                                            [](const QVariant &row) { return !row.toMap().value("clean").toBool(); }));
-    model.insert("rows", historyTable);
+    model.insert("table", levelTable(ctx, report, rows, correctionA, correctionC));
     model.insert("clipping", clippingRows(timeline));
     return model;
 }
@@ -930,9 +1368,19 @@ bool ruleUsesMetric(const ReportContext &ctx, const char *metric)
     });
 }
 
+// The limit of the first clock-aligned 30-minute LAeq rule of the profile, if it has one.
+std::optional<double> clockLimit(const ReportContext &ctx)
+{
+    for (const auto &rule : ctx.profile.value("assessmentRules").toArray())
+        if (rule.toObject().value("metric") == "clock30mA" && finiteLevel(rule.toObject().value("limitDb")))
+            return rule.toObject().value("limitDb").toDouble();
+    return std::nullopt;
+}
+
 Models clockWindows(const ReportContext &ctx, const QJsonObject &data)
 {
     Models windows;
+    const auto limit = clockLimit(ctx);
     const double sampleRate = data.value("sampleRate").toDouble();
     const auto zone = data.value("measurementTimeZone");
     for (const auto &value : data.value("halfHourLeqA").toArray()) {
@@ -942,8 +1390,26 @@ Models clockWindows(const ReportContext &ctx, const QJsonObject &data)
         const auto recordedSamples = window.value("recordedSamples").toString().toDouble();
         const auto expectedSamples = window.value("expectedSamples").toString().toDouble();
         const auto peakTime = window.value("lcpeakUtc");
-        windows.append(Model{{"start", window.value("startLocal").toString()}, {"end", window.value("endLocal").toString()},
+        const auto leqValue = window.value(complete ? "leqADb" : "observedLeqADb");
+        const bool over = limit && finiteLevel(leqValue) && leqValue.toDouble() > *limit;
+        const int coverageFill = complete ? 100 : expectedSamples > 0 ?
+            std::clamp(int(std::lround(recordedSamples / expectedSamples * 100.0)), 1, 99) : 0;
+        QString reserve;
+        if (limit && finiteLevel(leqValue)) {
+            const double margin = std::round((*limit - leqValue.toDouble()) * 10) / 10;
+            const auto amount = ctx.number(QJsonValue(std::abs(margin)));
+            reserve = margin < 0 ? ctx.translate("report", "%1 dB over limit").arg(amount) :
+                                   ctx.translate("report", "%1 dB under limit").arg(amount);
+        }
+        windows.append(Model{{"start", ctx.localTime(window.value("startUtc"), zone)},
+            {"end", ctx.localTime(window.value("endUtc"), zone)},
             {"complete", complete},
+            {"reserve", reserve}, {"reserveOver", over},
+            {"state", !complete ? "warning" : over ? "over" : "under"},
+            {"stateText", !complete ? ctx.translate("report", "Partial") : over ? ctx.translate("report", "Exceeded") :
+                                      ctx.translate("report", "Complete")},
+            {"coverageFill", coverageFill}, {"coverageRest", 100 - coverageFill},
+            {"coverageColor", complete ? "#0b5c8c" : "#8a4b00"},
             {"leq", ctx.number(window.value(complete ? "leqADb" : "observedLeqADb"))},
             {"leqC", ctx.number(window.value(completeC ? "leqCDb" : "observedLeqCDb"))},
             {"completeC", completeC},
@@ -973,9 +1439,146 @@ Model clockModel(const ReportContext &ctx, const PointReport &report)
     const bool hasPeak = std::any_of(windows.begin(), windows.end(), [](const QJsonValue &window) {
         return window.toObject().contains("lcpeakDb");
     });
+    const auto clockRows = clockWindows(ctx, data);
+    const bool hasPartialC = std::any_of(clockRows.begin(), clockRows.end(), [](const QVariant &row) {
+        return !row.toMap().value("completeC").toBool();
+    });
     return {{"drift", drift}, {"sampleRate", sampleRate}, {"span", span},
-            {"timeZone", data.value("measurementTimeZone").toString()}, {"windows", clockWindows(ctx, data)},
+            {"timeZone", data.value("measurementTimeZone").toString()}, {"windows", clockRows},
+            {"hasLimit", clockLimit(ctx).has_value()}, {"hasPartialC", hasPartialC && ruleUsesMetric(ctx, "clock30mC")},
             {"hasC", ruleUsesMetric(ctx, "clock30mC")}, {"hasPeak", hasPeak}};
+}
+
+QString statusText(const ReportContext &ctx, const QString &key)
+{
+    if (key == "over")
+        return ctx.translate("report", "LIMIT EXCEEDED");
+    if (key == "warning")
+        return ctx.translate("report", "Warning level reached");
+    if (key == "under")
+        return ctx.translate("report", "Below limits in recorded data");
+    return ctx.translate("report", "Assessment unavailable");
+}
+
+// Whether the point has a current (not outdated) pre-check and post-check.
+void currentChecks(const QJsonObject &point, bool &pre, bool &post)
+{
+    pre = post = false;
+    for (const auto &checkValue : point.value("checks").toArray()) {
+        const auto check = checkValue.toObject();
+        if (!check.value("outdated").toBool())
+            (check.value("observation").toObject().value("phase") == "post" ? post : pre) = true;
+    }
+}
+
+quint64 sampleCount(const QJsonValue &value)
+{
+    return value.isString() ? value.toString().toULongLong() : quint64(std::max(0.0, value.toDouble()));
+}
+
+// The banner of the first page: the state of the whole assessment and the value that decides it - the worst
+// violation, the tightest margin or, when nothing can be assessed, the highest observed value.
+Model verdictModel(const ReportContext &ctx)
+{
+    const auto state = statusModel(ctx.recorded ? ctx.assessment.value("status").toString() : QString());
+    const auto key = state.value("key").toString();
+    Model model{{"state", state}, {"headline", QString()}, {"label", QString()}, {"found", false},
+                {"rule", Model{}}, {"point", QString()}};
+    if (!ctx.recorded) {
+        model.insert("headline", ctx.locale.toUpper(ctx.measurement.value("state") == "cancelled" ?
+            ctx.translate("report", "Cancelled / no recording") : ctx.translate("report", "Preparation / no recording")));
+        return model;
+    }
+    model.insert("headline", ctx.locale.toUpper(statusText(ctx, key)));
+    double best = -std::numeric_limits<double>::infinity();
+    for (const auto &pointValue : ctx.measurement.value("points").toArray()) {
+        const auto report = pointReport(ctx, pointValue.toObject());
+        for (const auto &ruleValue : report.result.value("rules").toArray()) {
+            const auto rule = ruleValue.toObject();
+            const auto observed = rule.value("observedDb"), limit = rule.value("limitDb");
+            if (!finiteLevel(observed) || !finiteLevel(limit))
+                continue;
+            const auto ruleStatus = rule.value("status").toString();
+            const auto reserve = reserveOf(ctx, rule, comparisonPrecision(observed, limit));
+            // A rule without a comparable distance (a dose, a lower bound) only decides when no other can.
+            const double fallback = reserve.valid ? 0.0 : -1e6;
+            double score;
+            if (key == "over")
+                score = ruleStatus == "over-limit" ? observed.toDouble() - limit.toDouble() :
+                    -std::numeric_limits<double>::infinity();
+            else if (key == "warning")
+                score = ruleStatus == "warning" ? observed.toDouble() - limit.toDouble() + fallback :
+                    -std::numeric_limits<double>::infinity();
+            else if (key == "under")
+                score = observed.toDouble() - limit.toDouble() + fallback;
+            else
+                score = observed.toDouble();
+            if (score > best) {
+                best = score;
+                model.insert("found", true);
+                model.insert("rule", ruleModel(ctx, report, rule));
+                model.insert("point", report.name);
+            }
+        }
+    }
+    model.insert("label", key == "over" ? ctx.translate("report", "Worst violation") :
+                          key == "unavailable" ? ctx.translate("report", "Highest observed value") :
+                                                 ctx.translate("report", "Tightest margin"));
+    return model;
+}
+
+// The evidence bar under the banner. It is complete only when every point has a pre-check and a post-check, every
+// clock window is complete, the input volume never changed and nothing clipped; everything else is incomplete. It is
+// computed independently of the verdict and never hidden.
+Model gateModel(const ReportContext &ctx)
+{
+    Model model{{"show", ctx.recorded}, {"complete", false}};
+    if (!ctx.recorded)
+        return model;
+    int points = 0, pre = 0, post = 0, windows = 0, completeWindows = 0;
+    bool gainKnown = true, gainUnchanged = true;
+    quint64 clipped = 0;
+    QString gain;
+    for (const auto &pointValue : ctx.measurement.value("points").toArray()) {
+        const auto report = pointReport(ctx, pointValue.toObject());
+        ++points;
+        bool hasPre, hasPost;
+        currentChecks(report.point, hasPre, hasPost);
+        pre += hasPre;
+        post += hasPost;
+        for (const auto &window : report.data.value("halfHourLeqA").toArray()) {
+            ++windows;
+            completeWindows += window.toObject().value("complete").toBool();
+        }
+        clipped += sampleCount(report.data.value("clippedSamples"));
+        if (report.data.value("inputGain").isObject()) {
+            const auto changes = inputGainModel(ctx, report);
+            gainUnchanged &= changes.value("unchanged").toBool();
+            if (gain.isEmpty())
+                gain = changes.value("start").toString();
+        } else {
+            gainKnown = false;
+        }
+    }
+    const auto documented = [&](int count) {
+        return count == points ? ctx.translate("report", "documented") :
+               count == 0 ? ctx.translate("report", "missing") :
+                            ctx.translate("report", "%1 of %2 documented").arg(count).arg(points);
+    };
+    const bool windowsComplete = completeWindows == windows;
+    model.insert("pre", documented(pre));
+    model.insert("preMissing", pre != points);
+    model.insert("post", documented(post));
+    model.insert("postMissing", post != points);
+    model.insert("hasWindows", windows > 0);
+    model.insert("windows", ctx.translate("report", "%1 of %2 complete").arg(completeWindows).arg(windows));
+    model.insert("input", !gainKnown ? ctx.number(QJsonValue()) :
+        gain + (gainUnchanged ? ctx.translate("report", ", unchanged") : ctx.translate("report", ", changed")));
+    model.insert("overloads", clipped ? ctx.translate("report", "%1 samples").arg(clipped) :
+                                         ctx.translate("report", "none"));
+    model.insert("complete", points > 0 && pre == points && post == points && windowsComplete && gainKnown &&
+                 gainUnchanged && clipped == 0);
+    return model;
 }
 
 // The rows of the result table on the first page: every rule of every point with its value, time and limit,
@@ -996,8 +1599,9 @@ Models summaryRows(const ReportContext &ctx, const QJsonArray &points)
             const auto peak = report.data.value("lcpeakInterpolatedEstimateDb");
             const auto peakTimeText = QDateTime::fromString(report.data.value("lcpeakPeakUtc").toString(), Qt::ISODateWithMs).isValid() ?
                 ctx.localTime(report.data.value("lcpeakPeakUtc"), report.data.value("measurementTimeZone")) : QString();
-            const Model unassessed{{"assessed", false}, {"limit", QString()}, {"margin", QString()},
-                                   {"point", report.name}, {"status", Model{}}};
+            const Model unassessed{{"assessed", false}, {"limit", QString()}, {"reserve", QString()},
+                                   {"reserveOver", false}, {"bar", barModel({}, {})}, {"point", report.name},
+                                   {"status", Model{}}};
             auto level = unassessed;
             level.insert("name", "LAeq");
             level.insert("basis", basisText(ctx, "leqADb"));
@@ -1015,6 +1619,37 @@ Models summaryRows(const ReportContext &ctx, const QJsonArray &points)
             peakRow.insert("timeMissing", peakTimeText.isEmpty());
             rows.append(peakRow);
         }
+    }
+    return rows;
+}
+
+// With several points the first page compares them: tightest reserve, highest LCpeak and checks per point.
+Models matrixRows(const ReportContext &ctx, const QJsonArray &points)
+{
+    Models rows;
+    for (const auto &pointValue : points) {
+        const auto report = pointReport(ctx, pointValue.toObject());
+        Model tightest{{"reserve", QString()}, {"name", QString()}, {"bar", barModel({}, {})},
+                       {"status", statusModel(QString())}};
+        double best = -std::numeric_limits<double>::infinity();
+        for (const auto &ruleValue : report.result.value("rules").toArray()) {
+            const auto rule = ruleValue.toObject();
+            const auto observed = rule.value("observedDb"), limit = rule.value("limitDb");
+            if (!finiteLevel(observed) || !finiteLevel(limit) ||
+                !reserveOf(ctx, rule, comparisonPrecision(observed, limit)).valid ||
+                observed.toDouble() - limit.toDouble() <= best)
+                continue;
+            best = observed.toDouble() - limit.toDouble();
+            tightest = ruleModel(ctx, report, rule);
+        }
+        bool hasPre, hasPost;
+        currentChecks(report.point, hasPre, hasPost);
+        rows.append(Model{{"name", report.name}, {"duration", durationText(ctx, report.data.value("durationSeconds"))},
+                          {"tightest", tightest},
+                          {"peak", ctx.number(report.data.value("lcpeakInterpolatedEstimateDb")) + " dB(C)" +
+                                       peakTime(ctx, report)},
+                          {"hasPre", hasPre}, {"hasPost", hasPost},
+                          {"status", statusModel(report.result.value("status").toString())}});
     }
     return rows;
 }
@@ -1109,10 +1744,12 @@ Model eventsModel(const ReportContext &ctx)
     return Model{{"rows", rows}};
 }
 
-Model pointModel(const ReportContext &ctx, const QJsonObject &pointObject, Model &overview, QString &error)
+Model pointModel(const ReportContext &ctx, const QJsonObject &pointObject, int index, int count, Model &overview,
+                 QString &error)
 {
     auto report = pointReport(ctx, pointObject);
     Model model{{"name", report.name},
+                {"position", ctx.translate("report", "%1 of %2").arg(index + 1).arg(count)},
                 {"duration", ctx.recorded ? durationText(ctx, report.data.value("durationSeconds")) : QString()},
                 {"values", pointValues(ctx, report)}};
     model.insert("checks", checksModel(ctx, report));
@@ -1139,8 +1776,29 @@ Model profileModel(const ReportContext &ctx)
     if (legal)
         for (const auto &instruction : profile.value("instructions").toArray())
             instructions.append(ctx.profileString(instruction.toString()));
+    // The rules that have a warning level, with the highest value that was compared against it.
+    Models warnings;
+    const auto points = ctx.measurement.value("points").toArray();
+    if (ctx.recorded)
+        for (const auto &pointValue : points) {
+            const auto report = pointReport(ctx, pointValue.toObject());
+            for (const auto &ruleValue : report.result.value("rules").toArray()) {
+                const auto rule = ruleValue.toObject();
+                if (!finiteLevel(rule.value("warningDb")))
+                    continue;
+                const auto status = rule.value("status").toString();
+                warnings.append(Model{{"name", ctx.ruleName(rule)},
+                                      {"point", points.size() > 1 ? report.name : QString()},
+                                      {"threshold", ctx.number(rule.value("warningDb")) + " " + rule.value("unit").toString("dB")},
+                                      {"value", atLeast(rule) + ctx.number(rule.value("observedDb")) + " " +
+                                                    rule.value("unit").toString("dB")},
+                                      {"reached", status == "warning" || status == "over-limit"}});
+            }
+        }
     return {{"scope", ctx.profileText("scope")},
             {"basis", ctx.profileText("basis")},
+            {"name", ctx.profileText("name")}, {"revision", ctx.number(profile.value("revision"), 0)},
+            {"warnings", warnings},
             {"source", profile.value("source").toString()},
             {"legal", legal},
             {"legalStatus", legal ? ctx.profileText("legalStatus") : QString()},
@@ -1150,11 +1808,21 @@ Model profileModel(const ReportContext &ctx)
             {"durationBasis", assessed ? ctx.reasonText(ctx.assessment.value("durationBasis").toString()) : QString()}};
 }
 
+// The export time in the time zone of the measurement, with the zone and the UTC instant.
+QString exportedText(const ReportContext &ctx)
+{
+    const auto created = QDateTime::fromString(ctx.snapshot.value("createdUtc").toString(), Qt::ISODateWithMs);
+    if (!created.isValid() || !ctx.zone.isValid())
+        return ctx.stamp(ctx.snapshot.value("createdUtc"));
+    return ctx.stamp(ctx.snapshot.value("createdUtc")) + " " + QString::fromLatin1(ctx.zone.id()) + " (" +
+        created.toUTC().toString("HH:mm:ss 'UTC'") + ")";
+}
+
 Model integrityModel(const ReportContext &ctx, const QByteArray &snapshotDigest)
 {
     const auto software = ctx.snapshot.value("software").toObject();
     return {{"reportId", ctx.snapshot.value("reportId").toString()},
-            {"exported", ctx.stamp(ctx.snapshot.value("createdUtc"))},
+            {"exported", exportedText(ctx)},
             {"digest", QString::fromLatin1(snapshotDigest)},
             {"software", software.value("name").toString()},
             {"version", software.value("version").toString()}};
@@ -1174,21 +1842,25 @@ Model reportModel(const ReportContext &ctx, const QByteArray &snapshotDigest, co
                   QString &error)
 {
     Model overview{{"name", QString()}, {"chart", QString()}, {"clipped", false}, {"hasLimits", false},
-                   {"noCorrection", true},
+                   {"bucketSeconds", QString()}, {"noCorrection", true},
                    {"correctionA", QString()}, {"correctionC", QString()}};
     Models points;
-    for (const auto &pointValue : ctx.measurement.value("points").toArray())
-        points.append(pointModel(ctx, pointValue.toObject(), overview, error));
+    const auto pointList = ctx.measurement.value("points").toArray();
+    for (int index = 0; index < pointList.size(); ++index)
+        points.append(pointModel(ctx, pointList.at(index).toObject(), index, int(pointList.size()), overview, error));
     return {{"recorded", ctx.recorded}, {"audience", ctx.audience},
             {"cancelled", ctx.measurement.value("state") == "cancelled"},
             {"status", statusModel(ctx.recorded ? ctx.assessment.value("status").toString() : QString())},
+            {"verdict", verdictModel(ctx)}, {"gate", gateModel(ctx)},
             {"metadata", metadataModel(ctx)}, {"overview", overview}, {"points", points},
-            {"summary", Model{{"rows", ctx.recorded ? summaryRows(ctx, ctx.measurement.value("points").toArray()) : Models{}}}},
+            {"summary", Model{{"rows", ctx.recorded ? summaryRows(ctx, ctx.measurement.value("points").toArray()) : Models{}},
+                              {"single", ctx.measurement.value("points").toArray().size() == 1},
+                              {"matrix", ctx.recorded ? matrixRows(ctx, ctx.measurement.value("points").toArray()) : Models{}}}},
             {"events", eventsModel(ctx)},
             {"profile", profileModel(ctx)}, {"integrity", integrityModel(ctx, snapshotDigest)},
             {"parts", partsModel(layout)}, {"signature", layout.signature()},
             {"annexed", layout.sectionEnabled("annex")},
-            {"annex", Model{{"any", ctx.recorded && (layout.pointPartEnabled("history") || layout.pointPartEnabled("clock"))}}}};
+            {"annex", Model{{"any", ctx.recorded && layout.pointPartEnabled("history")}}}};
 }
 
 // The enabled sections in layout order.
@@ -1313,6 +1985,27 @@ QByteArray templateSetDigest()
     return any ? hash.result().toHex() : QByteArray();
 }
 
+namespace {
+
+// "Times in Europe/Berlin (UTC+01:00)" for the footer; times without a captured zone are UTC.
+QString timeZoneNote(const QJsonObject &snapshot, const Translator &translator)
+{
+    const auto evidence = snapshot.value("measurement").toObject().value("recordingEvidence").toObject();
+    const auto zone = measurementZone(evidence);
+    if (!zone.isValid() || !snapshot.value("measurementDataAvailable").toBool())
+        return translator.translate("report", "Times in UTC");
+    auto start = QDateTime::fromString(evidence.value("startedUtc").toString(), Qt::ISODateWithMs);
+    if (!start.isValid())
+        start = QDateTime::currentDateTimeUtc();
+    const int offset = zone.offsetFromUtc(start);
+    const auto sign = offset < 0 ? '-' : '+';
+    return translator.translate("report", "Times in %1 (UTC%2)")
+        .arg(QString::fromLatin1(zone.id()), QString("%1%2:%3").arg(sign).arg(std::abs(offset) / 3600, 2, 10, QChar('0'))
+                                                  .arg(std::abs(offset) / 60 % 60, 2, 10, QChar('0')));
+}
+
+} // namespace
+
 bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, const QByteArray &snapshotDigest,
                                const ReportLayout &layout, int &pageCount, QString &error,
                                QStringList *missingTranslations)
@@ -1340,6 +2033,13 @@ bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, c
     document.setPageSize(QSizeF(area.width(), contentHeight));
     document.setHtml(html);
     const auto pages = document.pageCount();
+    const auto reportId = snapshot.value("reportId").toString().left(8);
+    const auto job = snapshot.value("job").toObject().value("name").toString();
+    const auto name = snapshot.value("measurement").toObject().value("name").toString();
+    const auto headerCenter = translator.translate("report", "Event: %1 | Measurement: %2").arg(job, name);
+    const auto footerLeft = snapshotDigest.isEmpty() ? reportId :
+        translator.translate("report", "Report %1 | SHA-256: %2").arg(reportId, QString::fromLatin1(snapshotDigest.left(8)) + "...");
+    const auto zoneNote = timeZoneNote(snapshot, translator);
     QPainter painter;
     if (!painter.begin(&writer)) {
         error = QStringLiteral("Cannot initialize the PDF painter.");
@@ -1355,6 +2055,11 @@ bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, c
         painter.setPen(QColor("#526570"));
         painter.drawText(QRectF(0, 0, area.width(), HeaderHeight), Qt::AlignLeft | Qt::AlignVCenter,
                          "OpenForkMeasure  /  " + title);
+        const QFontMetrics metrics(painter.font());
+        const double side = std::max(metrics.horizontalAdvance("OpenForkMeasure  /  " + title), metrics.horizontalAdvance(reportId)) + 16;
+        painter.drawText(QRectF(side, 0, area.width() - 2 * side, HeaderHeight), Qt::AlignHCenter | Qt::AlignVCenter,
+                         metrics.elidedText(headerCenter, Qt::ElideRight, int(area.width() - 2 * side)));
+        painter.drawText(QRectF(0, 0, area.width(), HeaderHeight), Qt::AlignRight | Qt::AlignVCenter, reportId);
         painter.save();
         painter.setClipRect(QRectF(0, HeaderHeight, area.width(), contentHeight));
         painter.translate(0, HeaderHeight - page * contentHeight);
@@ -1363,7 +2068,9 @@ bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, c
         document.documentLayout()->draw(&painter, context);
         painter.restore();
         painter.drawText(QRectF(0, area.height() - FooterHeight, area.width() - 110, FooterHeight),
-                         Qt::AlignLeft | Qt::AlignVCenter, snapshot.value("reportId").toString().left(8));
+                         Qt::AlignLeft | Qt::AlignVCenter, footerLeft);
+        painter.drawText(QRectF(0, area.height() - FooterHeight, area.width(), FooterHeight),
+                         Qt::AlignHCenter | Qt::AlignVCenter, zoneNote);
         painter.drawText(QRectF(area.width() - 110, area.height() - FooterHeight, 110, FooterHeight),
                          Qt::AlignRight | Qt::AlignVCenter,
                          translator.translate("report", "Page %1 / %2").arg(page + 1).arg(pages));

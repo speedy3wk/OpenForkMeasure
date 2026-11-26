@@ -1,0 +1,7 @@
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3"><tr>
+<td><span class="gate-label">{{tr "Point"}}</span><br><b>{{name}}</b> ({{position}})</td>
+<td><span class="gate-label">{{tr "Microphone location"}}</span><br>{{chain.location.measurementLocation}}</td>
+<td><span class="gate-label">{{tr "Reference location"}}</span><br>{{chain.location.reference}}</td>
+<td><span class="gate-label">{{tr "Applied location correction"}}</span><br>{{#if chain.noCorrection}}{{tr "none"}}{{else}}{{tr "see table below"}}{{/if}}</td>
+<td><span class="gate-label">{{tr "Correction evidence"}}</span><br>{{#if chain.location.direct}}{{tr "Direct measurement, no transfer correction"}}{{else}}{{#if chain.location.evidence}}{{chain.location.evidence}}{{else}}{{tr "Not documented"}}{{/if}}{{/if}}</td>
+</tr></table>

@@ -1,12 +1,8 @@
 {{#if annex.any}}
-<h2 class="page-start">{{tr "Annex"}}</h2>
 {{#each points}}
 {{#if recorded}}
 {{#if parts.history}}
 {{> point-history}}
-{{/if}}
-{{#if parts.clock}}
-{{> point-clock}}
 {{/if}}
 {{/if}}
 {{/each}}
