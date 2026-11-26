@@ -2821,7 +2821,8 @@ private slots:
         source.setLevelResponse(Meter::Exponential);
 
         const std::vector<float> samples(160, 0.1f);
-        const auto utc = QDateTime::currentMSecsSinceEpoch();
+        // Intervals also end at every local minute; ten seconds into one, the three seconds fed here stay in it.
+        const auto utc = QDateTime::currentMSecsSinceEpoch() / 60000 * 60000 + 10000;
         const auto feed = [&](int index) {
             audio::InputTiming timing;
             timing.flags = audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |

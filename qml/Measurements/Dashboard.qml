@@ -79,53 +79,6 @@ Design.Pane {
     readonly property var tileRules: dashboard.rules.map(function(rule: var): var {
         return Object.assign({}, rule, {profileName: dashboard.activeProfile.name || ""});
     })
-    // Compact profile values next to the status: rule value / limit and the
-    // display settings that change what the values mean.
-    readonly property var profileStripItems: {
-        const items = dashboard.rules.map(function(rule: var): var {
-            const value = rule.currentDb !== undefined && rule.currentDb !== null ? rule.currentDb : rule.observedDb;
-            const shown = value === undefined || value === null || !isFinite(Number(value)) ? "—" : Number(value).toFixed(1);
-            const limit = Number(rule.limitDb);
-            // The strip shows the current sliding value; the rule label names the assessed maximum.
-            const rolling = (rule.metric === "rollingLeqADb" || rule.metric === "rollingLeqCDb") && Number(rule.windowMinutes) > 0;
-            const label = rolling ? qsTr("L%1eq,%2 min").arg(rule.metric === "rollingLeqCDb" ? "C" : "A").arg(rule.windowMinutes) :
-                (rule.label || rule.metric);
-            let text = qsTr("%1 %2 / %3 %4").arg(label).arg(shown)
-                .arg(isFinite(limit) ? limit.toFixed(limit % 1 === 0 ? 0 : 1) : "—").arg(rule.unit || "dB");
-            const details = rule.reason ? [rule.reason] : [];
-            if (rule.window !== undefined) {
-                // Clock windows: the running value carries the light; the deciding
-                // completed window or certain lower bound is shown beside it.
-                const assessed = Number(rule.observedDb);
-                if (rule.assessedWindow === "complete" && isFinite(assessed) && rule.observedDb !== rule.currentDb)
-                    text += qsTr(" · max %1").arg(assessed.toFixed(1));
-                else if (rule.assessedWindow === "observed-energy" && isFinite(assessed))
-                    text += qsTr(" · ≥ %1").arg(assessed.toFixed(1));
-                const observedMinutes = Number(rule.window.currentObservedSeconds) / 60;
-                if (rule.provisional && isFinite(observedMinutes))
-                    details.push(qsTr("%1 of 30 min observed.").arg(observedMinutes.toFixed(1)));
-                const lowerBound = Number(rule.lowerBoundDb);
-                if (rule.lowerBoundDb !== null && rule.lowerBoundDb !== undefined && isFinite(lowerBound))
-                    details.push(qsTr("Window certainly ≥ %1 %2.").arg(lowerBound.toFixed(1)).arg(rule.unit || "dB"));
-                const budget = Number(rule.remainingBudgetDb);
-                if (rule.remainingBudgetDb !== null && rule.remainingBudgetDb !== undefined && isFinite(budget))
-                    details.push(qsTr("Remaining budget: %1 %2 average until the window ends.")
-                        .arg(budget.toFixed(1)).arg(rule.unit || "dB"));
-            }
-            return {
-                status: rule.status === "over-limit" ? "error" : rule.status === "warning" ? "busy" :
-                        rule.status === "under-limit" ? "ready" : "idle",
-                text: text,
-                detail: details.join(" ")
-            };
-        });
-        const correction = dashboard.appliedLocationCorrection;
-        if (correction && correction.enabled === true && correction.method === "transfer")
-            items.push({status: "idle", detail: qsTr("Location correction applied to every weighting curve."),
-                        text: qsTr("Location correction from %1 to %2")
-                            .arg(correction.measurementLocation || "").arg(correction.referenceLocation || "")});
-        return items;
-    }
     readonly property var factoryLayouts: measurementLayouts.presets(activeProfile, history, backend)
     property string timelineError: ""
     property string timelineRequestId: ""
@@ -232,7 +185,6 @@ Design.Pane {
     readonly property real rangeStart: history ? 0 : Math.max(0, rangeEnd - rangeMinutes * 60)
     signal verificationRequested
     signal historyRequested
-    signal pointSelected(string measurementPointId)
     signal eventRequested(var marker)
 
     function selectPoint(id: string): void {
@@ -460,7 +412,7 @@ Design.Pane {
             Accessible.role: Accessible.StaticText
         }
         // The profile's values at a glance; the numeric charts show the details.
-        Flow {
+        ProfileValueStrip {
             id: profileStrip
             objectName: "profileValueStrip"
             Layout.fillWidth: true
@@ -469,19 +421,11 @@ Design.Pane {
             // keeps the row from feeding that back into the allocated width.
             Layout.preferredWidth: 1
             Layout.alignment: Qt.AlignVCenter
-            spacing: 14
-            visible: dashboard.showMeasurements && dashboard.profileStripItems.length > 0
-            Repeater {
-                model: dashboard.profileStripItems
-                Design.StatusIndicator {
-                    required property var modelData
-                    status: modelData.status
-                    text: modelData.text
-                    detail: modelData.detail
-                }
-            }
+            visible: dashboard.showMeasurements && items.length > 0
+            rules: dashboard.rules
+            correction: dashboard.appliedLocationCorrection
         }
-                Rectangle {
+        Rectangle {
                     Layout.alignment: Qt.AlignVCenter
                     implicitHeight: 20
                     implicitWidth: 20
@@ -664,23 +608,9 @@ Design.Pane {
                     id: viewOptions
                     Layout.fillWidth: true
                     spacing: 8
-                    visible: pointChoice.visible || profileChoice.visible
-                    Design.ComboBox {
-                        id: pointChoice
-                        width: Math.min(220, viewOptions.width)
-                        visible: dashboard.points.length > 1
-                        model: dashboard.points.map(function(point) {
-                            const prepared = dashboard.measurement ? dashboard.measurement.points.find(function(p) { return p.id === point.id; }) : null;
-                            return prepared ? prepared.snapshot.name : qsTr("Measurement point");
-                        })
-                        currentIndex: dashboard.pointIndex
-                        Accessible.name: qsTr("Measurement point")
-                        onActivated: function(index) {
-                            dashboard.pointIndex = index;
-                            if (dashboard.point.id)
-                                dashboard.pointSelected(dashboard.point.id);
-                        }
-                    }
+                    // The conditions are repeated here: a child's visible is false while its parent is hidden,
+                    // so deriving this from the child would keep the row hidden for good.
+                    visible: !dashboard.history && !dashboard.archiveAvailable
                     Design.ComboBox {
                         id: profileChoice
                         objectName: "liveDisplayProfile"
@@ -711,7 +641,7 @@ Design.Pane {
                 Design.Label {
                     Layout.fillWidth: true
                     visible: !!dashboard.recording && !dashboard.current && !dashboard.history && !!dashboard.recording.lastUpdateUtc
-                    text: dashboard.recording ? qsTr("Last update %1").arg(Qt.formatDateTime(new Date(dashboard.recording.lastUpdateUtc), Qt.DefaultLocaleShortDate)) : ""
+                    text: dashboard.recording ? qsTr("Last update %1").arg(Qt.formatDateTime(new Date(dashboard.recording.lastUpdateUtc), Locale.ShortFormat)) : ""
                     color: Design.Theme.secondary
                     wrapMode: Text.WordWrap
                 }
@@ -769,7 +699,7 @@ Design.Pane {
                             visible: !dashboard.history
                             implicitContentWidthPolicy: ComboBox.WidestText
                             implicitWidth: Math.max(140, implicitContentWidth + leftPadding + rightPadding +
-                                (contentItem ? contentItem.leftPadding + contentItem.rightPadding : 0))
+                                ((contentItem as Text)?.leftPadding ?? 0) + ((contentItem as Text)?.rightPadding ?? 0))
                             model: [{text: qsTr("5 min"), value: 5}, {text: qsTr("30 min"), value: 30},
                                 {text: qsTr("Everything"), value: 0}]
                             textRole: "text"

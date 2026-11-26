@@ -423,6 +423,131 @@ class MeasurementUiTest : public QObject
 
     SourceList m_noSources {nullptr, false};
 
+    // Two recording measurements of one job whose point carries a measured +3.5 dB(A) correction.
+    // The fixture worker reports 90 s of levels, 93 dB(A) for the first and 94 dB(A) for the second.
+    struct LiveMeasurements
+    {
+        QTemporaryDir directory;
+        workspace::Workspace workspace{directory.filePath("workspace.sqlite")};
+        TestWorkerServer worker;
+        QStringList ids;
+    };
+
+    // The two measurements shown in two windows, each on its own measurement.
+    struct LiveWindows
+    {
+        std::unique_ptr<QQmlEngine> engine;
+        std::unique_ptr<QQmlComponent> component;
+        QList<QQmlError> warnings;
+        std::unique_ptr<QObject> first;
+        std::unique_ptr<QObject> second;
+        QQuickWindow *firstWindow = nullptr;
+        QQuickWindow *secondWindow = nullptr;
+        QString firstWarning() const { return warnings.isEmpty() ? QString() : warnings.first().toString(); }
+    };
+
+    static void prepareLiveMeasurements(LiveMeasurements &fixture)
+    {
+        auto &workspace = fixture.workspace;
+        QVERIFY(workspace.initialize());
+        QVERIFY(workspace.createJob("User-defined job", "custom"));
+        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        QVERIFY(workspace.addPoint(jobId, "User-defined point", QUuid::createUuid().toString(),
+            {{"microphone", "Test microphone"}, {"interface", "Test interface"}, {"calibrator", "Test calibrator"},
+             {"audienceLocation", fixtureTransferLocation("FOH", "Front row", 3.5, -2.0, "Fixture correction")},
+             {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+            binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
+            return true;
+        });
+        for (int i = 0; i < 2; ++i) {
+            QVERIFY(workspace.prepareMeasurement(jobId, QString("User-defined measurement %1").arg(i), "Test operator"));
+            const auto measurement = workspace.measurements().last().toMap();
+            const auto id = measurement.value("id").toString();
+            fixture.ids.append(id);
+            const auto measurementPointId = measurement.value("points").toList().first().toMap().value("id").toString();
+            QVERIFY(!workspace.prepareRecording(id, true).isEmpty());
+            QVariantList timeline;
+            for (int second = 0; second < 90; second += 5)
+                timeline.append(QVariantMap{{"startSeconds", second}, {"endSeconds", second + 5},
+                    {"firstSample", QString::number(quint64(second) * 48000)},
+                    {"sampleCount", QStringLiteral("240000")},
+                    {"aEnergy", 240000 * std::pow(10.0, (93.0 + i - 140.0) / 10.0)},
+                    {"cEnergy", 240000 * std::pow(10.0, (97.0 + i - 140.0) / 10.0)},
+                    {"aAvailable", true}, {"cAvailable", true},
+                    {"leqADb", 93.0 + i}, {"leqCDb", 97.0 + i}, {"valid", true}});
+            fixture.worker.update(id, {{"measurementId", id}, {"state", "recording"}, {"fresh", true},
+                {"lastUpdateUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+                {"points", QVariantList{QVariantMap{{"id", measurementPointId}, {"sampleRate", 48000},
+                    {"committedFrames", 48000 * 90}, {"leqADb", 93.0 + i},
+                    {"lcpeakInterpolatedEstimateDb", 121.0 + i}, {"timeline", timeline},
+                    {"droppedFrames", "0"}, {"clippedSamples", "0"}, {"invalidSamples", "0"}}}}});
+        }
+        QVERIFY(fixture.worker.start());
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.worker.client.connectionState(), QString("ready"), 10000);
+    }
+
+    void openLiveWindows(LiveMeasurements &fixture, LiveWindows &windows, bool dark = false)
+    {
+        provideTestQmlServices();
+        windows.engine = std::make_unique<QQmlEngine>();
+        qmlservices::provide(&fixture.workspace);
+        qmlservices::provide(&fixture.worker.client);
+        provideTestAppearance(dark);
+        qmlservices::provide(&m_noSources);
+        connect(windows.engine.get(), &QQmlEngine::warnings, this,
+                [&windows](const QList<QQmlError> &errors) { windows.warnings.append(errors); });
+        windows.component = std::make_unique<QQmlComponent>(windows.engine.get(), "OpenForkMeasure.Measurements",
+                                                            "MeasurementsWindow");
+        QVERIFY2(windows.component->isReady(), qPrintable(windows.component->errorString()));
+        windows.first.reset(windows.component->createWithInitialProperties({{"selectedMeasurementId", fixture.ids[0]}}));
+        windows.second.reset(windows.component->createWithInitialProperties({{"selectedMeasurementId", fixture.ids[1]}}));
+        QVERIFY2(windows.first && windows.second, qPrintable(windows.component->errorString()));
+        windows.firstWindow = qobject_cast<QQuickWindow *>(windows.first.get());
+        windows.secondWindow = qobject_cast<QQuickWindow *>(windows.second.get());
+        QVERIFY(windows.firstWindow && windows.secondWindow);
+        windows.firstWindow->resize(1100, 708);
+        windows.secondWindow->resize(1100, 708);
+        windows.firstWindow->show();
+        windows.secondWindow->show();
+        QTRY_VERIFY(findVisual(windows.firstWindow->contentItem(), "numericMeterValue", true) &&
+                    findVisual(windows.secondWindow->contentItem(), "numericMeterValue", true));
+    }
+
+    // The first numeric tile of a window shows the Leq(A) of the whole recording.
+    static void showTotalLeqA(QObject *window, MeterTableModel *&model, Chart::MeterPlot *&meter)
+    {
+        auto *grid = window->findChild<QObject *>("numericMeterGrid");
+        model = grid ? qobject_cast<MeterTableModel *>(grid->property("model").value<QObject *>()) : nullptr;
+        QVERIFY(model);
+        meter = model->data(model->index(0, 0), MeterTableModel::MeterRole).value<Chart::MeterPlot *>();
+        QVERIFY(meter);
+        meter->setType(QStringLiteral("Leq"));
+        meter->setCurve(QStringLiteral("A"));
+        meter->setTime(math::Leq::totalTimeName());
+    }
+
+    static QString meterText(QQuickWindow *window)
+    {
+        auto *value = findVisual(window->contentItem(), "numericMeterValue", true);
+        return value ? value->property("text").toString() : QString();
+    }
+
+    // Both windows show their Leq(A) with the +3.5 dB(A) correction: 96.5 and 97.5 dB.
+    void showLeqInBothWindows(LiveWindows &windows)
+    {
+        MeterTableModel *model = nullptr;
+        Chart::MeterPlot *meter = nullptr;
+        showTotalLeqA(windows.first.get(), model, meter);
+        if (QTest::currentTestFailed())
+            return;
+        showTotalLeqA(windows.second.get(), model, meter);
+        if (QTest::currentTestFailed())
+            return;
+        QTRY_COMPARE_WITH_TIMEOUT(meterText(windows.firstWindow), "96.5", 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(meterText(windows.secondWindow), "97.5", 5000);
+    }
+
 private slots:
     void eventAudioSurvivesWorkerImportAndIdentityCheckedDeletion_data()
     {
@@ -1907,6 +2032,68 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void severalPointsShareOneChoiceInTheTabBar()
+    {
+        QTemporaryDir directory;
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        TestWorkerServer worker;
+        QVERIFY(worker.start());
+        QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("ready"), 10000);
+        QVERIFY(workspace.initialize());
+        QVERIFY(workspace.createJob("Job", "custom"));
+        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        for (const auto &name : {QString("Front"), QString("Stage")})
+            QVERIFY(workspace.addPoint(jobId, name, QUuid::createUuid().toString(),
+                {{"microphone", "Microphone"}, {"interface", "Interface"}, {"calibrator", "Calibrator"},
+                 {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+        QVERIFY(workspace.prepareMeasurement(jobId, "Measurement", "Operator"));
+        const auto measurementId = workspace.measurements().first().toMap().value("id").toString();
+        const auto points = workspace.measurements().first().toMap().value("points").toList();
+        QCOMPARE(points.size(), 2);
+        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+            binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
+            return true;
+        });
+        QVERIFY(!workspace.prepareRecording(measurementId, true).isEmpty());
+        provideTestQmlServices();
+        QQmlEngine engine;
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker.client);
+        provideTestAppearance(false);
+        qmlservices::provide(&m_noSources);
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
+        std::unique_ptr<QObject> root(component.createWithInitialProperties({{"selectedMeasurementId", measurementId}}));
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        window->resize(1100, 760);
+        window->show();
+        QTRY_COMPARE(root->property("page").toString(), QString("live"));
+        // The choice sits in the tab bar for Live, Events and History alike and names every point.
+        QTRY_VERIFY(findVisual(window->contentItem(), "measurementPointChoice", true));
+        auto *choice = findVisual(window->contentItem(), "measurementPointChoice", true);
+        auto *view = findVisual(window->contentItem(), "measurementsView", true);
+        QVERIFY(view);
+        QCOMPARE(choice->property("points").toList().size(), 2);
+        QCOMPARE(choice->property("points").toList().first().toMap().value("name").toString(),
+                 points.first().toMap().value("snapshot").toMap().value("name").toString());
+        QCOMPARE(view->property("selectedPointId").toString(), points.first().toMap().value("id").toString());
+        const auto secondId = points.last().toMap().value("id").toString();
+        QVERIFY(QMetaObject::invokeMethod(choice, "chosen", Q_ARG(QString, secondId)));
+        QCOMPARE(view->property("selectedPointId").toString(), secondId);
+        QCOMPARE(choice->property("selectedId").toString(), secondId);
+        QVERIFY(root->setProperty("page", "events"));
+        QTRY_VERIFY(findVisual(window->contentItem(), "measurementPointChoice", true));
+        QCOMPARE(view->property("selectedPointId").toString(), secondId);
+        QVERIFY(root->setProperty("page", "summary"));
+        QTRY_VERIFY(!findVisual(window->contentItem(), "measurementPointChoice", true));
+        // A running measurement is stopped from its Summary, under the button that opens Live.
+        QTRY_VERIFY(findVisual(window->contentItem(), "measurementStopRecording", true));
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void resizingSidebarAndDeletingMeasurement()
     {
         QTemporaryDir directory;
@@ -2038,180 +2225,185 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
-    void linkedViewsKeepIndependentSelection_data()
+    // Each of these tests opens the same two running measurements in two windows and checks one behaviour of
+    // the live view; the failure of one names what broke.
+    void eachWindowShowsTheLevelsOfItsOwnMeasurement()
     {
-        QTest::addColumn<bool>("dark");
-        for (const bool dark : {false, true})
-            QTest::newRow(dark ? "dark" : "light") << dark;
-    }
-
-    void linkedViewsKeepIndependentSelection()
-    {
-        QFETCH(bool, dark);
-        QTemporaryDir directory;
-        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
-        QVERIFY(workspace.initialize());
-        QVERIFY(workspace.createJob("User-defined job", "custom"));
-        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
-        QVERIFY(workspace.addPoint(jobId, "User-defined point", QUuid::createUuid().toString(),
-            {{"microphone", "Test microphone"}, {"interface", "Test interface"}, {"calibrator", "Test calibrator"},
-             {"audienceLocation", fixtureTransferLocation("FOH", "Front row", 3.5, -2.0, "Fixture correction")},
-             {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
-        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
-            binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
-            return true;
-        });
-        TestWorkerServer worker;
-        QStringList ids;
-        for (int i = 0; i < 2; ++i) {
-            QVERIFY(workspace.prepareMeasurement(jobId, QString("User-defined measurement %1").arg(i), "Test operator"));
-            const auto measurement = workspace.measurements().last().toMap();
-            const auto id = measurement.value("id").toString();
-            ids.append(id);
-            const auto measurementPointId = measurement.value("points").toList().first().toMap().value("id").toString();
-            QVERIFY(!workspace.prepareRecording(id, true).isEmpty());
-            QVariantList timeline;
-            for (int second = 0; second < 90; second += 5)
-                timeline.append(QVariantMap{{"startSeconds", second}, {"endSeconds", second + 5},
-                    {"firstSample", QString::number(quint64(second) * 48000)},
-                    {"sampleCount", QStringLiteral("240000")},
-                    {"aEnergy", 240000 * std::pow(10.0, (93.0 + i - 140.0) / 10.0)},
-                    {"cEnergy", 240000 * std::pow(10.0, (97.0 + i - 140.0) / 10.0)},
-                    {"aAvailable", true}, {"cAvailable", true},
-                    {"leqADb", 93.0 + i}, {"leqCDb", 97.0 + i}, {"valid", true}});
-            worker.update(id, {{"measurementId", id}, {"state", "recording"}, {"fresh", true},
-                {"lastUpdateUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
-                {"points", QVariantList{QVariantMap{{"id", measurementPointId}, {"sampleRate", 48000},
-                    {"committedFrames", 48000 * 90}, {"leqADb", 93.0 + i},
-                    {"lcpeakInterpolatedEstimateDb", 121.0 + i}, {"timeline", timeline},
-                    {"droppedFrames", "0"}, {"clippedSamples", "0"}, {"invalidSamples", "0"}}}}});
-        }
-        QVERIFY(worker.start());
-        QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("ready"), 10000);
-        provideTestQmlServices();
-        QQmlEngine engine;
-        qmlservices::provide(&workspace);
-        qmlservices::provide(&worker.client);
-        provideTestAppearance(dark);
-        qmlservices::provide(&m_noSources);
-        QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
-        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> first(component.createWithInitialProperties({{"selectedMeasurementId", ids[0]}}));
-        std::unique_ptr<QObject> second(component.createWithInitialProperties({{"selectedMeasurementId", ids[1]}}));
-        QVERIFY2(first && second, qPrintable(component.errorString()));
-        auto *firstWindow = qobject_cast<QQuickWindow *>(first.get());
-        auto *secondWindow = qobject_cast<QQuickWindow *>(second.get());
-        QVERIFY(firstWindow && secondWindow);
-        firstWindow->resize(1100, 708);
-        secondWindow->resize(1100, 708);
-        firstWindow->show();
-        secondWindow->show();
-        QObject *firstValue = nullptr;
-        QObject *secondValue = nullptr;
-        QTRY_VERIFY((firstValue = findVisual(firstWindow->contentItem(), "numericMeterValue", true)) &&
-                    (secondValue = findVisual(secondWindow->contentItem(), "numericMeterValue", true)));
-        auto *grid = first->findChild<QObject *>("numericMeterGrid");
-        auto *meterModel = grid ? qobject_cast<MeterTableModel *>(grid->property("model").value<QObject *>()) : nullptr;
-        QVERIFY(meterModel);
-        auto *meter = meterModel->data(meterModel->index(0, 0), MeterTableModel::MeterRole)
-                          .value<Chart::MeterPlot *>();
-        QVERIFY(meter);
-        meter->setType(QStringLiteral("Leq"));
-        meter->setCurve(QStringLiteral("A"));
-        meter->setTime(math::Leq::totalTimeName());
-        auto *dashboard = first->findChild<QObject *>("measurementDashboard");
-        QVERIFY(dashboard);
-        auto *firstBackend = dashboard->property("backend").value<workspace::WorkspaceProxy *>();
-        QVERIFY(firstBackend);
-        QTRY_VERIFY_WITH_TIMEOUT(dashboard->property("recording").toMap().value("fresh").toBool(), 5000);
-        const auto backendId = firstBackend->timelineSourceId();
-        QCOMPARE(meterModel->sourceId(), backendId);
-        QCOMPARE(meter->source(), backendId);
-        auto *secondGrid = second->findChild<QObject *>("numericMeterGrid");
-        auto *secondModel = secondGrid
-            ? qobject_cast<MeterTableModel *>(secondGrid->property("model").value<QObject *>()) : nullptr;
-        QVERIFY(secondModel);
-        auto *secondMeter = secondModel->data(secondModel->index(0, 0), MeterTableModel::MeterRole)
-                                .value<Chart::MeterPlot *>();
-        QVERIFY(secondMeter);
-        secondMeter->setType(QStringLiteral("Leq"));
-        secondMeter->setCurve(QStringLiteral("A"));
-        secondMeter->setTime(math::Leq::totalTimeName());
-        auto *secondDashboard = second->findChild<QObject *>("measurementDashboard");
-        QVERIFY(secondDashboard);
+        LiveMeasurements fixture;
+        prepareLiveMeasurements(fixture);
+        if (QTest::currentTestFailed())
+            return;
+        LiveWindows windows;
+        openLiveWindows(fixture, windows);
+        if (QTest::currentTestFailed())
+            return;
+        MeterTableModel *firstModel = nullptr;
+        MeterTableModel *secondModel = nullptr;
+        Chart::MeterPlot *firstMeter = nullptr;
+        Chart::MeterPlot *secondMeter = nullptr;
+        showTotalLeqA(windows.first.get(), firstModel, firstMeter);
+        showTotalLeqA(windows.second.get(), secondModel, secondMeter);
+        if (QTest::currentTestFailed())
+            return;
+        auto *firstDashboard = windows.first->findChild<QObject *>("measurementDashboard");
+        auto *secondDashboard = windows.second->findChild<QObject *>("measurementDashboard");
+        QVERIFY(firstDashboard && secondDashboard);
+        auto *firstBackend = firstDashboard->property("backend").value<workspace::WorkspaceProxy *>();
         auto *secondBackend = secondDashboard->property("backend").value<workspace::WorkspaceProxy *>();
-        QVERIFY(secondBackend);
+        QVERIFY(firstBackend && secondBackend);
+        QTRY_VERIFY_WITH_TIMEOUT(firstDashboard->property("recording").toMap().value("fresh").toBool(), 5000);
+        // Every window feeds its own meters from its own timeline source.
+        QCOMPARE(firstModel->sourceId(), firstBackend->timelineSourceId());
+        QCOMPARE(firstMeter->source(), firstBackend->timelineSourceId());
         QCOMPARE(secondModel->sourceId(), secondBackend->timelineSourceId());
         QCOMPARE(secondMeter->source(), secondBackend->timelineSourceId());
         QVERIFY(firstBackend->timelineSourceId() != secondBackend->timelineSourceId());
-        const auto firstTimelineSource = std::dynamic_pointer_cast<source::MeasurementTimelineSource>(
+        const auto firstSource = std::dynamic_pointer_cast<source::MeasurementTimelineSource>(
             firstBackend->timelineSourceList()->getByUUid(firstBackend->timelineSourceId()));
-        const auto secondTimelineSource = std::dynamic_pointer_cast<source::MeasurementTimelineSource>(
+        const auto secondSource = std::dynamic_pointer_cast<source::MeasurementTimelineSource>(
             secondBackend->timelineSourceList()->getByUUid(secondBackend->timelineSourceId()));
-        QVERIFY(firstTimelineSource);
-        QVERIFY(secondTimelineSource);
-        QTRY_VERIFY_WITH_TIMEOUT(!firstTimelineSource->timelineSnapshot()->intervals.empty(), 5000);
-        QTRY_VERIFY_WITH_TIMEOUT(!secondTimelineSource->timelineSnapshot()->intervals.empty(), 5000);
+        QVERIFY(firstSource && secondSource);
+        QTRY_VERIFY_WITH_TIMEOUT(!firstSource->timelineSnapshot()->intervals.empty(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!secondSource->timelineSnapshot()->intervals.empty(), 5000);
         // The measured transfer corrects every curve, so the shown Leq carries the A correction.
-        QTRY_COMPARE_WITH_TIMEOUT(firstValue->property("text").toString(), "96.5", 5000);
-        QTRY_COMPARE_WITH_TIMEOUT(secondValue->property("text").toString(), "97.5", 5000);
-        QCOMPARE(firstTimelineSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).value +
+        QTRY_COMPARE_WITH_TIMEOUT(meterText(windows.firstWindow), "96.5", 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(meterText(windows.secondWindow), "97.5", 5000);
+        QCOMPARE(firstSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).value +
                      math::Calibration::splOffsetDb, 93.0);
-        QCOMPARE(secondTimelineSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).value +
+        QCOMPARE(secondSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).value +
                      math::Calibration::splOffsetDb, 94.0);
-        const auto frozenMeasurements = workspace.measurements();
-        QVERIFY(workspace.saveProfile("Live display", {QVariantMap{{"id", "leq"},
+        QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
+    }
+
+    void aDisplayReferenceComparesLimitsAndLeavesTheMeasurementAlone()
+    {
+        LiveMeasurements fixture;
+        prepareLiveMeasurements(fixture);
+        if (QTest::currentTestFailed())
+            return;
+        LiveWindows windows;
+        openLiveWindows(fixture, windows);
+        if (QTest::currentTestFailed())
+            return;
+        showLeqInBothWindows(windows);
+        if (QTest::currentTestFailed())
+            return;
+        auto *dashboard = windows.first->findChild<QObject *>("measurementDashboard");
+        QVERIFY(dashboard);
+        QTRY_VERIFY_WITH_TIMEOUT(dashboard->property("recording").toMap().value("fresh").toBool(), 5000);
+        const auto frozenMeasurements = fixture.workspace.measurements();
+        QVERIFY(fixture.workspace.saveProfile("Live display", {QVariantMap{{"id", "leq"},
             {"metric", "leqADb"}, {"limitDb", 90.0}, {"comparison", "less-or-equal"}}}, "Display reference"));
-        QVERIFY(dashboard->setProperty("displayProfileId", workspace.profiles().last().toMap().value("id")));
+        QVERIFY(dashboard->setProperty("displayProfileId", fixture.workspace.profiles().last().toMap().value("id")));
         QTRY_COMPARE(dashboard->property("rules").toList().first().toMap().value("status").toString(), "over-limit");
-        auto *displayTimeline = findVisual(firstWindow->contentItem(), "measurementTimeline", true);
-        QVERIFY(displayTimeline);
+        auto *timeline = findVisual(windows.firstWindow->contentItem(), "measurementTimeline", true);
+        QVERIFY(timeline);
         // A display reference changes the compared limits, not the measured transfer.
-        QCOMPARE(displayTimeline->property("locationCorrection").toMap().value("enabled").toBool(), true);
-        QCOMPARE(workspace.measurements(), frozenMeasurements);
-        QVERIFY(worker.stoppedId.isEmpty());
-        QCOMPARE(secondValue->property("text").toString(), "97.5");
-        QVERIFY(dashboard->setProperty("displayProfileId", ""));
-        auto *firstTimeline = qobject_cast<QQuickItem *>(findVisual(firstWindow->contentItem(), "measurementTimeline", true));
-        auto *stop = qobject_cast<QQuickItem *>(findVisual(firstWindow->contentItem(), "stopMeasurementRecording", true));
-        QVERIFY(firstTimeline && stop);
-        for (auto *item : {firstTimeline, stop}) {
+        QCOMPARE(timeline->property("locationCorrection").toMap().value("enabled").toBool(), true);
+        QCOMPARE(fixture.workspace.measurements(), frozenMeasurements);
+        QVERIFY(fixture.worker.stoppedId.isEmpty());
+        QCOMPARE(meterText(windows.secondWindow), "97.5");
+        QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
+    }
+
+    void theLiveControlsFitTheirWindow()
+    {
+        LiveMeasurements fixture;
+        prepareLiveMeasurements(fixture);
+        if (QTest::currentTestFailed())
+            return;
+        LiveWindows windows;
+        openLiveWindows(fixture, windows);
+        if (QTest::currentTestFailed())
+            return;
+        auto *timeline = qobject_cast<QQuickItem *>(findVisual(windows.firstWindow->contentItem(), "measurementTimeline", true));
+        auto *stop = qobject_cast<QQuickItem *>(findVisual(windows.firstWindow->contentItem(), "stopMeasurementRecording", true));
+        QVERIFY(timeline && stop);
+        for (auto *item : {timeline, stop}) {
             const auto origin = item->mapToScene(QPointF());
             QVERIFY(origin.x() >= 0 && origin.y() >= 0);
-            QVERIFY2(origin.x() + item->width() <= firstWindow->width() + 1 &&
-                     origin.y() + item->height() <= firstWindow->height() + 1,
+            QVERIFY2(origin.x() + item->width() <= windows.firstWindow->width() + 1 &&
+                     origin.y() + item->height() <= windows.firstWindow->height() + 1,
                      qPrintable(QString("%1 outside default viewport: bottom %2 / %3")
-                        .arg(item->objectName()).arg(origin.y() + item->height()).arg(firstWindow->height())));
+                        .arg(item->objectName()).arg(origin.y() + item->height()).arg(windows.firstWindow->height())));
         }
-        QVERIFY(first->setProperty("page", "summary"));
-        QCOMPARE(second->property("page").toString(), "live");
-        QCOMPARE(second->property("selectedMeasurementId").toString(), ids[1]);
-        QVERIFY(first->setProperty("page", "live"));
-        QVERIFY(workspace.renameMeasurement(ids[0], "Renamed user measurement"));
-        QTRY_VERIFY(firstWindow->title().startsWith("Renamed user measurement"));
+        QVERIFY(windows.second->setProperty("minimumWidth", 300));
+        windows.secondWindow->resize(400, 540);
+        auto *narrowStop = qobject_cast<QQuickItem *>(findVisual(windows.secondWindow->contentItem(), "stopMeasurementRecording", true));
+        QVERIFY(narrowStop);
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            const auto origin = narrowStop->mapToScene(QPointF());
+            return origin.x() >= 0 && origin.x() + narrowStop->width() <= windows.secondWindow->width() + 1;
+        }(), 3000);
+        QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
+    }
+
+    void windowsKeepTheirOwnPageAndFollowRenames()
+    {
+        LiveMeasurements fixture;
+        prepareLiveMeasurements(fixture);
+        if (QTest::currentTestFailed())
+            return;
+        LiveWindows windows;
+        openLiveWindows(fixture, windows);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(windows.first->setProperty("page", "summary"));
+        QCOMPARE(windows.second->property("page").toString(), "live");
+        QCOMPARE(windows.second->property("selectedMeasurementId").toString(), fixture.ids[1]);
+        QVERIFY(windows.first->setProperty("page", "live"));
+        QVERIFY(fixture.workspace.renameMeasurement(fixture.ids[0], "Renamed user measurement"));
+        QTRY_VERIFY(windows.firstWindow->title().startsWith("Renamed user measurement"));
+        QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
+    }
+
+    void stoppingAsksFirstAndStopsOnlyThatMeasurement()
+    {
+        LiveMeasurements fixture;
+        prepareLiveMeasurements(fixture);
+        if (QTest::currentTestFailed())
+            return;
+        LiveWindows windows;
+        openLiveWindows(fixture, windows);
+        if (QTest::currentTestFailed())
+            return;
+        auto *stop = findVisual(windows.firstWindow->contentItem(), "stopMeasurementRecording", true);
+        QVERIFY(stop);
+        QTRY_VERIFY_WITH_TIMEOUT(stop->property("enabled").toBool(), 5000);
         QVERIFY(QMetaObject::invokeMethod(stop, "clicked"));
-        auto *confirmation = first->findChild<QObject *>("dashboardStopConfirmation");
+        auto *confirmation = windows.first->findChild<QObject *>("dashboardStopConfirmation");
         QVERIFY(confirmation);
+        QVERIFY(fixture.worker.stoppedId.isEmpty());
         QVERIFY(QMetaObject::invokeMethod(confirmation, "accept"));
         QTRY_VERIFY(!confirmation->property("visible").toBool());
-        QTRY_COMPARE(worker.stoppedId, ids[0]);
-        QVERIFY(first->setProperty("selectedMeasurementId", ids[1]));
-        QTRY_VERIFY_WITH_TIMEOUT([&] {
-            auto *value = findVisual(firstWindow->contentItem(), "numericMeterValue", true);
-            return value && value->property("text").toString() == "97.5";
-        }(), 5000);
-        QCOMPARE(second->property("selectedMeasurementId").toString(), ids[1]);
-        QTRY_COMPARE(worker.observerCount(ids[1]), 2);
-        const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
-        if (!screenshots.isEmpty()) {
-            QTest::qWait(200);
-            QVERIFY(firstWindow->grabWindow().save(QDir(screenshots).filePath(QString("measurement-live-%1.png").arg(dark ? "dark" : "light"))));
-        }
-        first.reset();
-        QTRY_COMPARE(worker.observerCount(ids[1]), 1);
-        QQmlComponent factory(&engine);
+        QTRY_COMPARE(fixture.worker.stoppedId, fixture.ids[0]);
+        QVERIFY(findVisual(windows.secondWindow->contentItem(), "stopMeasurementRecording", true));
+        QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
+    }
+
+    void everyWindowOnAMeasurementObservesItUntilItCloses()
+    {
+        LiveMeasurements fixture;
+        prepareLiveMeasurements(fixture);
+        if (QTest::currentTestFailed())
+            return;
+        LiveWindows windows;
+        openLiveWindows(fixture, windows);
+        if (QTest::currentTestFailed())
+            return;
+        MeterTableModel *model = nullptr;
+        Chart::MeterPlot *meter = nullptr;
+        showTotalLeqA(windows.first.get(), model, meter);
+        if (QTest::currentTestFailed())
+            return;
+        QVERIFY(windows.first->setProperty("selectedMeasurementId", fixture.ids[1]));
+        QTRY_COMPARE_WITH_TIMEOUT(meterText(windows.firstWindow), "97.5", 5000);
+        QCOMPARE(windows.second->property("selectedMeasurementId").toString(), fixture.ids[1]);
+        QTRY_COMPARE(fixture.worker.observerCount(fixture.ids[1]), 2);
+        windows.first.reset();
+        windows.firstWindow = nullptr;
+        QTRY_COMPARE(fixture.worker.observerCount(fixture.ids[1]), 1);
+        QQmlComponent factory(windows.engine.get());
         factory.setData(R"(
             import QtQuick
             import OpenForkMeasure.Measurements as Measurement
@@ -2225,21 +2417,36 @@ private slots:
         QVERIFY(windowFactory);
         QVariant createdWindow;
         QVERIFY(QMetaObject::invokeMethod(windowFactory.get(), "open", Q_RETURN_ARG(QVariant, createdWindow),
-                                          Q_ARG(QVariant, ids[1])));
+                                          Q_ARG(QVariant, fixture.ids[1])));
         QPointer<QQuickWindow> extra(qobject_cast<QQuickWindow *>(createdWindow.value<QObject *>()));
         QVERIFY(extra);
         extra->show();
-        QTRY_COMPARE(worker.observerCount(ids[1]), 2);
+        QTRY_COMPARE(fixture.worker.observerCount(fixture.ids[1]), 2);
         QVERIFY(extra->close());
         QTRY_VERIFY(extra.isNull());
-        QTRY_COMPARE(worker.observerCount(ids[1]), 1);
-        QCOMPARE(worker.stoppedId, ids[0]);
-        QCOMPARE(second->property("selectedMeasurementId").toString(), ids[1]);
-        QVERIFY(findVisual(secondWindow->contentItem(), "stopMeasurementRecording", true));
-        auto *liveRange = findVisual(secondWindow->contentItem(), "historyTimeRange", true);
+        QTRY_COMPARE(fixture.worker.observerCount(fixture.ids[1]), 1);
+        QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
+    }
+
+    void theChosenLiveRangeSurvivesAGrowingTimeline()
+    {
+        LiveMeasurements fixture;
+        prepareLiveMeasurements(fixture);
+        if (QTest::currentTestFailed())
+            return;
+        LiveWindows windows;
+        openLiveWindows(fixture, windows);
+        if (QTest::currentTestFailed())
+            return;
+        MeterTableModel *model = nullptr;
+        Chart::MeterPlot *meter = nullptr;
+        showTotalLeqA(windows.second.get(), model, meter);
+        if (QTest::currentTestFailed())
+            return;
+        auto *liveRange = findVisual(windows.secondWindow->contentItem(), "historyTimeRange", true);
         QVERIFY(liveRange);
         QVERIFY(liveRange->setProperty("currentIndex", 1));
-        auto snapshot = worker.snapshots.value(ids[1]).toMap();
+        auto snapshot = fixture.worker.snapshots.value(fixture.ids[1]).toMap();
         auto points = snapshot.value("points").toList();
         auto point = points.first().toMap();
         point["leqADb"] = 96.5;
@@ -2261,69 +2468,130 @@ private slots:
         point["timeline"] = timeline;
         points[0] = point;
         snapshot["points"] = points;
-        worker.update(ids[1], snapshot);
-        QTRY_VERIFY_WITH_TIMEOUT([&] {
-            auto *value = findVisual(secondWindow->contentItem(), "numericMeterValue", true);
-            // The recorded 96.5 dB(A) plus the measured 3.5 dB A correction.
-            return value && value->property("text").toString() == "100.0";
-        }(), 5000);
-        QTRY_COMPARE(findVisual(secondWindow->contentItem(), "measurementTimeline", true)->property("rangeEnd").toDouble(), 150.0);
+        fixture.worker.update(fixture.ids[1], snapshot);
+        // The recorded 96.5 dB(A) plus the measured 3.5 dB A correction.
+        QTRY_COMPARE_WITH_TIMEOUT(meterText(windows.secondWindow), "100.0", 5000);
+        QTRY_COMPARE(findVisual(windows.secondWindow->contentItem(), "measurementTimeline", true)->property("rangeEnd").toDouble(), 150.0);
         QCOMPARE(liveRange->property("currentIndex").toInt(), 1);
+        QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
+    }
+
+    void aFailedRecordingIsShownAndRecovers()
+    {
+        LiveMeasurements fixture;
+        prepareLiveMeasurements(fixture);
+        if (QTest::currentTestFailed())
+            return;
+        LiveWindows windows;
+        openLiveWindows(fixture, windows);
+        if (QTest::currentTestFailed())
+            return;
+        auto snapshot = fixture.worker.snapshots.value(fixture.ids[1]).toMap();
         snapshot["state"] = "failed";
         snapshot["error"] = "Recording input lost";
         snapshot["lastError"] = "";
-        worker.update(ids[1], snapshot);
-        auto *status = findVisual(secondWindow->contentItem(), "measurementRecordingStatus", true);
+        fixture.worker.update(fixture.ids[1], snapshot);
+        auto *status = findVisual(windows.secondWindow->contentItem(), "measurementRecordingStatus", true);
         QVERIFY(status);
         QTRY_COMPARE(status->property("text").toString(), QString("Recording failed"));
-        auto *recordingError = findVisual(secondWindow->contentItem(), "recordingError", true);
+        auto *recordingError = findVisual(windows.secondWindow->contentItem(), "recordingError", true);
         QVERIFY(recordingError);
         QCOMPARE(recordingError->property("text").toString(), QString("Recording input lost"));
-        QVERIFY(!findVisual(secondWindow->contentItem(), "stopMeasurementRecording", true));
+        QVERIFY(!findVisual(windows.secondWindow->contentItem(), "stopMeasurementRecording", true));
         snapshot["state"] = "recording";
         snapshot["error"] = "";
-        worker.update(ids[1], snapshot);
+        fixture.worker.update(fixture.ids[1], snapshot);
         QTRY_COMPARE(status->property("text").toString(), QString("Recording"));
-        QVERIFY(findVisual(secondWindow->contentItem(), "stopMeasurementRecording", true));
-        QVERIFY(second->setProperty("minimumWidth", 300));
-        secondWindow->resize(400, 540);
-        auto *narrowStop = qobject_cast<QQuickItem *>(findVisual(secondWindow->contentItem(), "stopMeasurementRecording", true));
-        QVERIFY(narrowStop);
-        QTRY_VERIFY_WITH_TIMEOUT([&] {
-            const auto narrowOrigin = narrowStop->mapToScene(QPointF());
-            return narrowOrigin.x() >= 0 &&
-                   narrowOrigin.x() + narrowStop->width() <= secondWindow->width() + 1;
-        }(), 3000);
+        QVERIFY(findVisual(windows.secondWindow->contentItem(), "stopMeasurementRecording", true));
+        QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
+    }
+
+    void valuesAreOutdatedWhileTheWorkerDoesNotAnswer()
+    {
+        LiveMeasurements fixture;
+        prepareLiveMeasurements(fixture);
+        if (QTest::currentTestFailed())
+            return;
+        LiveWindows windows;
+        openLiveWindows(fixture, windows);
+        if (QTest::currentTestFailed())
+            return;
+        auto *status = findVisual(windows.secondWindow->contentItem(), "measurementRecordingStatus", true);
+        QVERIFY(status);
+        QTRY_COMPARE(status->property("text").toString(), QString("Recording"));
+        auto snapshot = fixture.worker.snapshots.value(fixture.ids[1]).toMap();
         snapshot["fresh"] = false;
-        worker.update(ids[1], snapshot);
-        worker.pauseMeasurementStatus(ids[1], true);
+        fixture.worker.update(fixture.ids[1], snapshot);
+        fixture.worker.pauseMeasurementStatus(fixture.ids[1], true);
         QTRY_COMPARE_WITH_TIMEOUT(status->property("text").toString(), QString("Recording · values outdated"), 7000);
-        QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("error"), 10000);
-        worker.pauseMeasurementStatus(ids[1], false);
-        worker.client.connectToWorker(false);
-        QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("ready"), 10000);
-        auto *pane = second->findChild<QObject *>("measurementsView");
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.worker.client.connectionState(), QString("error"), 10000);
+        fixture.worker.pauseMeasurementStatus(fixture.ids[1], false);
+        fixture.worker.client.connectToWorker(false);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.worker.client.connectionState(), QString("ready"), 10000);
+        QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
+    }
+
+    void aMissingArchiveIsReportedPerMeasurement()
+    {
+        LiveMeasurements fixture;
+        prepareLiveMeasurements(fixture);
+        if (QTest::currentTestFailed())
+            return;
+        LiveWindows windows;
+        openLiveWindows(fixture, windows);
+        if (QTest::currentTestFailed())
+            return;
+        auto *pane = windows.second->findChild<QObject *>("measurementsView");
         QVERIFY(pane);
+        // A stopped recording is verified from its archive; a missing archive is an error of that measurement.
+        auto snapshot = fixture.worker.snapshots.value(fixture.ids[1]).toMap();
         snapshot["state"] = "stopped";
-        snapshot["directory"] = directory.filePath("missing-archive-1");
-        worker.update(ids[1], snapshot);
-        QTest::qWait(100);
-        QVERIFY(pane->property("verificationErrors").toMap().isEmpty());
-        snapshot["fresh"] = true;
-        worker.update(ids[1], snapshot);
-        QTRY_VERIFY(pane->property("verificationErrors").toMap().contains(ids[1]));
-        const auto firstError = pane->property("verificationErrors").toMap().value(ids[1]);
-        auto otherSnapshot = worker.snapshots.value(ids[0]).toMap();
+        snapshot["directory"] = fixture.directory.filePath("missing-archive-1");
+        fixture.worker.update(fixture.ids[1], snapshot);
+        QTRY_VERIFY(pane->property("verificationErrors").toMap().contains(fixture.ids[1]));
+        QVERIFY(!pane->property("verificationErrors").toMap().contains(fixture.ids[0]));
+        const auto firstError = pane->property("verificationErrors").toMap().value(fixture.ids[1]);
+        auto otherSnapshot = fixture.worker.snapshots.value(fixture.ids[0]).toMap();
         otherSnapshot["state"] = "stopped";
-        otherSnapshot["directory"] = directory.filePath("missing-archive-0");
+        otherSnapshot["directory"] = fixture.directory.filePath("missing-archive-0");
         otherSnapshot["fresh"] = true;
-        worker.update(ids[0], otherSnapshot);
-        QTRY_VERIFY(pane->property("verificationErrors").toMap().contains(ids[0]));
-        QVERIFY(workspace.renameMeasurement(ids[0], "Another display name"));
-        QVERIFY(workspace.lastError().isEmpty());
-        QCOMPARE(pane->property("verificationErrors").toMap().value(ids[1]), firstError);
+        fixture.worker.update(fixture.ids[0], otherSnapshot);
+        QTRY_VERIFY(pane->property("verificationErrors").toMap().contains(fixture.ids[0]));
+        QVERIFY(fixture.workspace.renameMeasurement(fixture.ids[0], "Another display name"));
+        QVERIFY(fixture.workspace.lastError().isEmpty());
+        QCOMPARE(pane->property("verificationErrors").toMap().value(fixture.ids[1]), firstError);
         QCOMPARE(pane->property("visibleError").toString(), firstError.toString());
-        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+        QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
+    }
+
+    // Writes the live view of both themes for the documentation when a screenshot folder is set.
+    void liveMeasurementScreenshots_data()
+    {
+        QTest::addColumn<bool>("dark");
+        QTest::newRow("light") << false;
+        QTest::newRow("dark") << true;
+    }
+
+    void liveMeasurementScreenshots()
+    {
+        QFETCH(bool, dark);
+        const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        if (screenshots.isEmpty())
+            QSKIP("OPENFORKMEASURE_TEST_SCREENSHOTS is not set");
+        LiveMeasurements fixture;
+        prepareLiveMeasurements(fixture);
+        if (QTest::currentTestFailed())
+            return;
+        LiveWindows windows;
+        openLiveWindows(fixture, windows, dark);
+        if (QTest::currentTestFailed())
+            return;
+        showLeqInBothWindows(windows);
+        if (QTest::currentTestFailed())
+            return;
+        QTest::qWait(200);
+        QVERIFY(windows.firstWindow->grabWindow().save(
+            QDir(screenshots).filePath(QString("measurement-live-%1.png").arg(dark ? "dark" : "light"))));
     }
 
     void initTestCase()

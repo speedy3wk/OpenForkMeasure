@@ -92,7 +92,6 @@ Item {
         return result;
     }
 
-    signal pointChosen(string measurementPointId)
     signal eventAudioExportRequested(var clips)
 
     function positionSeconds(frameText, rate) {
@@ -432,18 +431,6 @@ Item {
         ColumnLayout {
             width: scroll.availableWidth
             spacing: 12
-            Design.ComboBox {
-                objectName: "eventPointSelector"
-                Layout.preferredWidth: Math.min(260, scroll.availableWidth)
-                visible: !!review.measurement && (review.measurement.points || []).length > 1
-                model: review.measurement ? (review.measurement.points || []).map(function(p) {
-                    return {id: p.id, name: p.snapshot.name};
-                }) : []
-                textRole: "name"
-                currentIndex: model.findIndex(function(p) { return review.point && p.id === review.point.id; })
-                Accessible.name: qsTr("Event measurement point")
-                onActivated: function(index) { review.pointChosen(model[index].id); }
-            }
             Design.Label {
                 objectName: "eventReviewError"
                 Layout.fillWidth: true

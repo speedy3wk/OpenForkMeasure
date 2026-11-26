@@ -85,6 +85,20 @@ Design.Pane {
         Object.keys(verificationErrors).some(function(id: string): bool { return verificationErrors[id] === MeasurementWorkspace.lastError; }) ? "" : MeasurementWorkspace.lastError)
     readonly property var selectedJob: MeasurementWorkspace.jobs.find(function(job: var): bool { return job.id === selectedJobId; }) || null
     readonly property var selectedMeasurement: MeasurementWorkspace.measurements.find(function(measurement) { return measurement.id === selectedMeasurementId; }) || null
+    RecordingTimes { id: recordingTimes }
+    readonly property var shownMeasurement: currentRemoteMeasurementId ? remoteSelectedMeasurement : selectedMeasurement
+    // The points of the shown measurement with the status the assessment gives each.
+    readonly property var pointChoices: {
+        const points = shownMeasurement ? shownMeasurement.points || [] : [];
+        // The dashboard loses its backend while the view is torn down; nothing is assessed then.
+        const assessed = dashboard.backend ? dashboard.assessment.points || [] : [];
+        return points.map(function(point: var): var {
+            const result = assessed.find(function(entry: var): bool { return entry.id === point.id; });
+            const status = result ? String(result.status || "") : "";
+            return {id: point.id, name: point.snapshot.name, statusText: measurementsView.assessmentLabel(status),
+                    color: measurementsView.assessmentColor(status)};
+        });
+    }
     // Live without a measurement observes the selected source and records nothing.
     readonly property bool dashboardShown: page === "live" || page === "history"
     readonly property bool liveObservation: page === "live" && !selectedMeasurement && !currentRemoteMeasurementId
@@ -368,6 +382,23 @@ Design.Pane {
         case "interrupted": return qsTr("Verifying");
         case "failed": return qsTr("Failed");
         default: return qsTr("Starting");
+        }
+    }
+    function assessmentLabel(status: string): string {
+        switch (status) {
+        case "under-limit": return qsTr("Below limits");
+        case "warning": return qsTr("Warning level");
+        case "over-limit": return qsTr("Limit exceeded");
+        case "not-assessable": return qsTr("Not assessable");
+        default: return "";
+        }
+    }
+    function assessmentColor(status: string): color {
+        switch (status) {
+        case "under-limit": return Design.Theme.positive;
+        case "warning": return Design.Theme.warning;
+        case "over-limit": return Design.Theme.danger;
+        default: return Design.Theme.secondary;
         }
     }
     function stateColor(measurement) {
@@ -845,6 +876,16 @@ Design.Pane {
                     Layout.column: titleBar.tabsInline ? 2 : 1
                     spacing: 8
                     Item { Layout.fillWidth: true }
+                    PointChoice {
+                        objectName: "measurementPointChoice"
+                        Layout.minimumWidth: 120
+                        Layout.maximumWidth: 280
+                        visible: (measurementsView.page === "live" || measurementsView.page === "events" || measurementsView.page === "history") &&
+                                 !measurementsView.liveObservation && measurementsView.pointChoices.length > 1
+                        points: measurementsView.pointChoices
+                        selectedId: measurementsView.selectedPointId
+                        onChosen: function(id: string): void { measurementsView.selectedPointId = id; }
+                    }
                     Design.ToolButton {
                         objectName: "stopEventAudioGlobal"
                         text: qsTr("Stop Audio")
@@ -1020,9 +1061,34 @@ Design.Pane {
                                 implicitHeight: cardContent.implicitHeight + 28
                                 radius: Design.Theme.radiusLarge
                                 color: cardHover.hovered ? Design.Theme.hover : Design.Theme.surface
-                                border.color: Design.Theme.border
+                                border.color: running ? Design.Theme.danger : Design.Theme.border
+                                border.width: running ? 2 : 1
                                 Accessible.role: Accessible.Button
                                 Accessible.name: (modelData.displayName || modelData.name) + ", " + measurementsView.measurementState(modelData)
+                                readonly property var recording: localProxy.recordings[modelData.id] || null
+                                readonly property var assessment: modelData.state === "recorded" ? modelData.profileAssessment || ({}) :
+                                    recording && modelData.state !== "preparing" && modelData.state !== "cancelled" ?
+                                        localProxy.assessLiveRecording(modelData.id, measurementsView.recordingFresh(recording)) : ({})
+                                // One row per point that the assessment covers: its status and the profile values.
+                                readonly property var pointRows: (modelData.points || []).map(function(point: var): var {
+                                    const result = (card.assessment.points || []).find(function(entry: var): bool { return entry.id === point.id; });
+                                    const location = point.snapshot.chain.audienceLocation || ({});
+                                    return {id: point.id, name: point.snapshot.name, assessed: !!result,
+                                            color: measurementsView.assessmentColor(result ? String(result.status || "") : ""),
+                                            rules: result ? result.rules || [] : [],
+                                            correction: (card.modelData.profile || ({})).kind === "occupational" ? ({}) : location};
+                                }).filter(function(row: var): bool { return row.assessed; })
+                                readonly property bool running: modelData.state === "recording-requested"
+                                // Running measurements show their points; finished ones fold them away until asked.
+                                property bool expandedByUser: false
+                                property bool collapsedByUser: false
+                                readonly property bool expanded: expandedByUser || (running && !collapsedByUser)
+                                readonly property string statusText: pointRows.length ?
+                                    measurementsView.assessmentLabel(String(assessment.status || "")) : ""
+                                readonly property string timeText: modelData.state === "recorded" && modelData.recordingEvidence ?
+                                    recordingTimes.span(modelData.recordingEvidence.startedUtc, modelData.recordingEvidence.endedUtc) :
+                                    running && recording && recording.startedUtc ?
+                                    recordingTimes.running(recording.startedUtc, measurementsView.nowSeconds * 1000) : ""
                                 HoverHandler { id: cardHover; cursorShape: Qt.PointingHandCursor }
                                 TapHandler { onTapped: measurementsView.selectMeasurement(card.modelData.id) }
                                 ColumnLayout {
@@ -1034,6 +1100,16 @@ Design.Pane {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         spacing: 8
+                                        Design.Disclosure {
+                                            objectName: "measurementCardDisclosure"
+                                            visible: card.pointRows.length > 0
+                                            checked: card.expanded
+                                            Accessible.name: card.expanded ? qsTr("Hide points") : qsTr("Show points")
+                                            onClicked: {
+                                                card.expandedByUser = !card.expanded;
+                                                card.collapsedByUser = card.expanded;
+                                            }
+                                        }
                                         Rectangle {
                                             implicitWidth: 8
                                             implicitHeight: 8
@@ -1041,23 +1117,34 @@ Design.Pane {
                                             color: measurementsView.stateColor(card.modelData)
                                         }
                                         Design.Label {
-                                            Layout.fillWidth: true
                                             text: card.modelData.displayName || card.modelData.name
                                             font.pixelSize: Design.Theme.fontSizeLarge
                                             font.weight: Font.DemiBold
                                             elide: Text.ElideRight
-                                        }
-                                        Design.Label {
-                                            text: measurementsView.measurementState(card.modelData)
-                                            color: Design.Theme.secondary
-                                            elide: Text.ElideRight
                                             Layout.maximumWidth: card.width * 0.5
                                         }
                                         Design.Label {
-                                            text: "›"
-                                            font.pixelSize: Design.Theme.fontSizeHeading
-                                            color: Design.Theme.secondary
+                                            objectName: "measurementCardStatus"
+                                            visible: card.statusText.length > 0
+                                            text: card.statusText
+                                            color: measurementsView.assessmentColor(String(card.assessment.status || ""))
+                                            elide: Text.ElideRight
                                         }
+                                        Item { Layout.fillWidth: true }
+                                        Design.Label {
+                                            text: measurementsView.measurementState(card.modelData)
+                                            color: card.running ? Design.Theme.danger : Design.Theme.secondary
+                                            elide: Text.ElideRight
+                                            Layout.maximumWidth: card.width * 0.4
+                                        }
+                                    }
+                                    Design.Label {
+                                        objectName: "measurementCardTimes"
+                                        Layout.fillWidth: true
+                                        visible: card.timeText.length > 0
+                                        text: card.timeText
+                                        color: Design.Theme.secondary
+                                        elide: Text.ElideRight
                                     }
                                     Design.Label {
                                         objectName: "recordingVerifying"
@@ -1076,13 +1163,35 @@ Design.Pane {
                                     }
                                     // The card summarises the measurement; the full readouts
                                     // live in the measurement view, which owns the source.
-                                    Design.Label {
-                                        Layout.fillWidth: true
-                                        visible: card.modelData.state === "recorded"
-                                        text: card.modelData.state === "recorded" ?
-                                            (card.modelData.profileAssessment || {}).status || "" : ""
-                                        color: Design.Theme.secondary
-                                        wrapMode: Text.WordWrap
+                                    Repeater {
+                                        model: card.expanded ? card.pointRows : []
+                                        delegate: RowLayout {
+                                            id: pointRow
+                                            required property var modelData
+                                            objectName: "overviewPointRow"
+                                            Layout.fillWidth: true
+                                            spacing: 10
+                                            Rectangle {
+                                                Layout.alignment: Qt.AlignVCenter
+                                                implicitWidth: 8
+                                                implicitHeight: 8
+                                                radius: Design.Theme.radiusSmall
+                                                color: pointRow.modelData.color
+                                            }
+                                            Design.Label {
+                                                Layout.preferredWidth: 150
+                                                Layout.alignment: Qt.AlignTop
+                                                text: pointRow.modelData.name
+                                                font.weight: Font.DemiBold
+                                                elide: Text.ElideRight
+                                            }
+                                            ProfileValueStrip {
+                                                Layout.fillWidth: true
+                                                Layout.preferredWidth: 1
+                                                rules: pointRow.modelData.rules
+                                                correction: pointRow.modelData.correction
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1344,6 +1453,8 @@ Design.Pane {
                             measurementsView.selectMeasurement(id);
                         }
                     }
+                    stopAvailable: dashboard.stopAvailable
+                    onStopRequested: function(id) { dashboard.requestStop(); }
                     onLiveRequested: function(id) {
                         if (measurementsView.remoteContext)
                             measurementsView.selectRemoteMeasurement(measurementsView.remoteBackend, id);
@@ -1372,7 +1483,6 @@ Design.Pane {
                     markerCoverage: eventReview.markerCoverage
                     onVerificationRequested: measurementsView.retryVerification(measurementsView.selectedMeasurementId)
                     onHistoryRequested: measurementsView.showPage("history")
-                    onPointSelected: function(measurementPointId) { measurementsView.selectedPointId = measurementPointId; }
                     onEventRequested: function(marker) {
                         measurementsView.showPage("events");
                         if (marker.kind === "clip")
@@ -1386,7 +1496,6 @@ Design.Pane {
                     player: EventAudioPlayer
                     measurementPointId: measurementsView.selectedPointId
                     active: measurementsView.page === "live" || measurementsView.page === "events" || measurementsView.page === "history"
-                    onPointChosen: function(id) { measurementsView.selectedPointId = id; }
                     onEventAudioExportRequested: function(clips) {
                         if (measurementsView.selectedMeasurement && !measurementsView.remoteContext)
                             eventExport.openEvents(measurementsView.selectedMeasurement.id, clips);
@@ -1396,19 +1505,26 @@ Design.Pane {
         }
     }
     ExportSheet { id: eventExport; objectName: "eventExportSheet"; backend: workspaceProxy }
-    // Local recordings remain observed even while this window displays a remote host.
-    WorkspaceProxy {
-        id: localProxy
-        localWorkspace: MeasurementWorkspace
-        localWorker: MeasurementWorker
-    }
-    // The context backend: the local workspace and worker, or the remote host
-    // this pane is showing. Every child pane talks to this and nothing else.
-    WorkspaceProxy {
-        id: workspaceProxy
-        localWorkspace: MeasurementWorkspace
-        localWorker: MeasurementWorker
-        remoteHost: measurementsView.contextHost
+    // The panes read these proxies until they are destroyed. A plain child object would be destroyed with the
+    // content item, before the panes, and leave their bindings without a backend; an item declared after
+    // the panes is destroyed after them.
+    Item {
+        id: services
+        visible: false
+        // Local recordings remain observed even while this window displays a remote host.
+        WorkspaceProxy {
+            id: localProxy
+            localWorkspace: MeasurementWorkspace
+            localWorker: MeasurementWorker
+        }
+        // The context backend: the local workspace and worker, or the remote host
+        // this pane is showing. Every child pane talks to this and nothing else.
+        WorkspaceProxy {
+            id: workspaceProxy
+            localWorkspace: MeasurementWorkspace
+            localWorker: MeasurementWorker
+            remoteHost: measurementsView.contextHost
+        }
     }
     function measurementState(measurement: var): string {
         const recording = localProxy.recordings[measurement.id] || null;

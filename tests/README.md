@@ -321,8 +321,9 @@ charts. `tst_measurementui` covers the measurement side. The measurement UI
 tests exercise localized SpinBox formatting and input, measured
 location corrections, worker errors, offline setup/history and observation
 subscription cleanup using synthetic recordings and temporary workspaces.
-They also check guided-check warnings when hosts reuse a recording ID, and
-warning visibility and dismissal in the measurement window, and that the History
+They also check guided-check warnings when hosts reuse a recording ID, that
+a measurement with several points shows the shared point choice in the tab bar,
+and warning visibility and dismissal in the measurement window, and that the History
 navigator starts on the whole recording, clamps requested ranges into it and saves its
 height with the layout; layout tests cover options saved with presets, and the meter tests cover History cursor values per statistic and their
 clearing on leaving, and the tiles a History offers (types, locked peak, level

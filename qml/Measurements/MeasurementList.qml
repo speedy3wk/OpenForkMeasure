@@ -17,6 +17,9 @@ Item {
     property string selectedMeasurementId: ""
     signal measurementSelected(string measurementId)
     signal liveRequested(string measurementId)
+    signal stopRequested(string measurementId)
+    // Whether the shown measurement can be stopped now; the dashboard knows the recording's state.
+    property bool stopAvailable: false
     signal historyRequested(string measurementId)
     signal contextWarning(string warning)
     function prepareNew() {
@@ -128,25 +131,7 @@ Item {
             qsTr("Next: check the input and measurement chain, then record again.");
         return reason + " " + next;
     }
-    function durationText(seconds: real): string {
-        const total = Math.round(seconds);
-        const hours = Math.floor(total / 3600);
-        const minutes = Math.floor((total % 3600) / 60);
-        return hours > 0 ? qsTr("%1 h %2 min").arg(hours).arg(minutes) :
-               minutes > 0 ? qsTr("%1 min %2 s").arg(minutes).arg(total % 60) : qsTr("%1 s").arg(total);
-    }
-    // Local start and end of a recording with its duration.
-    function recordingTimes(evidence: var): string {
-        const start = new Date(evidence.startedUtc);
-        const end = new Date(evidence.endedUtc);
-        if (isNaN(start.getTime()) || isNaN(end.getTime()))
-            return qsTr("unavailable");
-        const sameDay = start.toDateString() === end.toDateString();
-        return qsTr("%1 – %2 · %3").arg(start.toLocaleString(Qt.locale(), Locale.ShortFormat))
-            .arg(sameDay ? end.toLocaleTimeString(Qt.locale(), Locale.ShortFormat) :
-                           end.toLocaleString(Qt.locale(), Locale.ShortFormat))
-            .arg(durationText((end.getTime() - start.getTime()) / 1000));
-    }
+    RecordingTimes { id: recordingTimes }
     function countOf(value: var): real {
         return Number(value || 0);
     }
@@ -355,20 +340,33 @@ Item {
                                     measurementFrame.modelData.profileAssessment, measurementFrame.modelData.recordingEvidence) : ""
                             }
                         }
-                        Design.Button {
-                            objectName: "measurementRecording"
+                        ColumnLayout {
                             Layout.alignment: Qt.AlignTop
-                            highlighted: true
-                            text: measurementFrame.preparing ? qsTr("Set Up Recording…") :
-                                measurementFrame.recorded ? qsTr("Open History") : qsTr("Open Live")
-                            enabled: measurementFrame.modelData.state !== "cancelled"
-                            onClicked: {
-                                if (measurementFrame.preparing)
-                                    recordingDialog.openFor(measurementFrame.modelData);
-                                else if (measurementFrame.recorded)
-                                    pane.historyRequested(measurementFrame.modelData.id);
-                                else
-                                    pane.liveRequested(measurementFrame.modelData.id);
+                            spacing: 8
+                            Design.Button {
+                                objectName: "measurementRecording"
+                                Layout.fillWidth: true
+                                highlighted: true
+                                text: measurementFrame.preparing ? qsTr("Set Up Recording…") :
+                                    measurementFrame.recorded ? qsTr("Open History") : qsTr("Open Live")
+                                enabled: measurementFrame.modelData.state !== "cancelled"
+                                onClicked: {
+                                    if (measurementFrame.preparing)
+                                        recordingDialog.openFor(measurementFrame.modelData);
+                                    else if (measurementFrame.recorded)
+                                        pane.historyRequested(measurementFrame.modelData.id);
+                                    else
+                                        pane.liveRequested(measurementFrame.modelData.id);
+                                }
+                            }
+                            Design.Button {
+                                objectName: "measurementStopRecording"
+                                Layout.fillWidth: true
+                                text: qsTr("Stop Recording…")
+                                destructive: true
+                                visible: measurementFrame.modelData.state === "recording-requested"
+                                enabled: pane.stopAvailable
+                                onClicked: pane.stopRequested(measurementFrame.modelData.id)
                             }
                         }
                     }
@@ -391,7 +389,8 @@ Item {
                             spacing: 0
                             Design.SettingRow {
                                 label: qsTr("Recorded")
-                                value: pane.recordingTimes(measurementFrame.modelData.recordingEvidence)
+                                value: recordingTimes.span(measurementFrame.modelData.recordingEvidence.startedUtc,
+                                    measurementFrame.modelData.recordingEvidence.endedUtc)
                             }
                             Design.Divider {}
                             Design.SettingRow {

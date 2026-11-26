@@ -796,8 +796,15 @@ stopping or resetting acquisition. Measurements provides a job overview and
 **Summary / Live / Events / History** for the selected measurement (the Summary tab
 is the preparation view: status, a Recording list with times, input, data quality, 30-minute window coverage and input clock, then checks, points and report export); on wide
 windows these tabs sit centred in the title row between the measurement name and
-its actions menu, on narrow windows below it. Measurements uses the
-Analysis charts, source sidebar and properties layout. Both areas share the
+its actions menu, on narrow windows below it. A measurement with several points
+shows one point choice in the title row, left of the actions menu, for Live,
+Events and History alike; each entry names the point and its assessment status.
+Each Overview card shows the measurement's assessment status beside its name and
+its recording time and duration below; the points with the profile values of Live
+and History are folded away behind a chevron for finished measurements and open
+for a running one, whose card has a red frame. A running measurement
+is stopped from Live or from its Summary, under the Open Live button.
+Measurements uses the Analysis charts, source sidebar and properties layout. Both areas share the
 same semantic palette. The chevron tab at the
 top edge of either properties bar collapses it to a thin strip and gives the
 height to the charts; clicking the strip restores the previous height with the

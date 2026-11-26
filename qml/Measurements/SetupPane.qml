@@ -15,6 +15,8 @@ Page {
     visible: true
     signal measurementSelected(string measurementId)
     signal liveRequested(string measurementId)
+    signal stopRequested(string measurementId)
+    property bool stopAvailable: false
     signal historyRequested(string measurementId)
     signal contextWarning(string warning)
     // "setup": profile and points of the job; "measurement": the selected measurement only.
@@ -317,7 +319,9 @@ Page {
                     setupPane.selectedMeasurementId = id;
                     setupPane.measurementSelected(id);
                 }
+                stopAvailable: setupPane.stopAvailable
                 onLiveRequested: function(id) { setupPane.liveRequested(id); }
+                onStopRequested: function(id) { setupPane.stopRequested(id); }
                 onHistoryRequested: function(id) { setupPane.historyRequested(id); }
                 onContextWarning: function(warning: string): void { setupPane.contextWarning(warning); }
             }
