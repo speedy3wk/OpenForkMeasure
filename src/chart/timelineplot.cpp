@@ -1,5 +1,5 @@
 /**
- *  OSM
+ *  OFM
  *  Copyright (C) 2026  OpenForkMeasure
 
  *  This program is free software: you can redistribute it and/or modify
@@ -441,6 +441,32 @@ QList<Shared::Source> TimelinePlot::visibleSources() const
     return result;
 }
 
+//! Wall-clock time of the earliest start among the shown live inputs; NaN without one.
+double TimelinePlot::liveOriginMs() const
+{
+    double origin = ClockFormat::unavailable;
+    for (const auto &source : visibleSources()) {
+        if (!source->liveInputTimeline())
+            continue;
+        const double sourceOrigin = clockOriginMs(*source->timelineSnapshot());
+        if (std::isfinite(sourceOrigin) && (!std::isfinite(origin) || sourceOrigin < origin))
+            origin = sourceOrigin;
+    }
+    return origin;
+}
+
+//! Live inputs count from their own start; a later one is shifted onto the earliest one's clock.
+double TimelinePlot::sourceOffsetSeconds(const Abstract::Source *source) const
+{
+    if (!source || !source->liveInputTimeline())
+        return 0;
+    const double sourceOrigin = clockOriginMs(*source->timelineSnapshot());
+    const double origin = liveOriginMs();
+    if (!std::isfinite(sourceOrigin) || !std::isfinite(origin))
+        return 0;
+    return (sourceOrigin - origin) / 1000.0;
+}
+
 QString TimelinePlot::timeText(double seconds) const
 {
     if (!std::isfinite(seconds))
@@ -470,15 +496,17 @@ void TimelinePlot::updateClock()
     bool live = false;
     bool shared = true;
     bool first = true;
+    const double liveOrigin = liveOriginMs();
     for (const auto &source : visibleSources()) {
         const auto sourceOrigin = clockOriginMs(*source->timelineSnapshot());
         // Sources count from their own start; only a common clock can label them together.
-        if (!std::isfinite(sourceOrigin) || (!first && std::abs(sourceOrigin - origin) > 1000)) {
+        const double effectiveOrigin = source->liveInputTimeline() ? liveOrigin : sourceOrigin;
+        if (!std::isfinite(sourceOrigin) || (!first && std::abs(effectiveOrigin - origin) > 1000)) {
             shared = false;
             break;
         }
         if (first) {
-            origin = sourceOrigin;
+            origin = source->liveInputTimeline() ? liveOrigin : sourceOrigin;
             zoneId = source->timelineTimeZoneId();
             live = source->liveInputTimeline();
             first = false;
@@ -759,7 +787,7 @@ QString TimelinePlot::readoutText(qreal x, qreal y, const QColor &foreground) co
         const auto &intervals = snapshot->intervals;
         if (sampleRate == 0 || intervals.empty())
             continue;
-        const double sample = seconds * sampleRate;
+        const double sample = (seconds - sourceOffsetSeconds(source.get())) * sampleRate;
         if (sample < double(intervals.front().firstSample) ||
             sample >= double(intervals.back().firstSample + intervals.back().sampleCount))
             continue;
@@ -921,6 +949,14 @@ QVector<TimelinePoint> TimelinePlot::timelinePoints(const Abstract::Source *sour
         points.append(pointFromInterval(interval, haveCurves ? &snapshot->curves[i] : nullptr,
                                         sampleRate, previousEnd));
         previousEnd = interval.firstSample + interval.sampleCount;
+    }
+    if (const double offset = sourceOffsetSeconds(source); offset != 0) {
+        for (auto &point : points) {
+            point.startSeconds += offset;
+            point.endSeconds += offset;
+            point.curveSeconds += offset;
+            point.clockStartSeconds += offset;
+        }
     }
     return points;
 }

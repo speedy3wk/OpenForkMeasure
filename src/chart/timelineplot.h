@@ -1,5 +1,5 @@
 /**
- *  OSM
+ *  OFM
  *  Copyright (C) 2026  OpenForkMeasure
 
  *  This program is free software: you can redistribute it and/or modify
@@ -289,6 +289,8 @@ private:
     void updateAxes();
     //! Chooses the labels of the time axis from the mode, the visible span and the clock of the shown sources.
     void updateClock();
+    double liveOriginMs() const;
+    double sourceOffsetSeconds(const Abstract::Source *source) const;
     void updateLegend();
     void updateCurves();
     void updateCurveEntries();

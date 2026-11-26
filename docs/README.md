@@ -879,7 +879,9 @@ shows the clock time, except for a visible span below three minutes of a live
 input, which stays elapsed time. The cursor readout and the History navigator
 show the clock time with the elapsed time beside it. The clock origin is taken
 from the first interval whose clock is trustworthy; without one, or when the
-shown sources do not share a clock, the axis shows elapsed time. Only the
+shown sources do not share a clock, the axis shows elapsed time. Live inputs
+share one time axis: an input switched on later starts at its own clock offset
+from the earliest shown live input instead of at 0. Only the
 labels change: archive, assessment and reports are untouched.
 Numeric tiles are the same level meters as in Analysis. The type selector lists the profile's rule values first (`● `),
 then a divider and all level meters (RMS, Peak, Crest, Leq, Leq Raster, LE,

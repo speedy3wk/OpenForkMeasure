@@ -1256,6 +1256,37 @@ private slots:
         QVERIFY(plot.clockAvailable());
     }
 
+    void laterLiveInputStartsAtItsOwnClockTime()
+    {
+        const auto liveSource = [](qint64 originMs) {
+            auto source = std::make_shared<MeterSource>();
+            source->setSampleRate(48000);
+            source->zoneId = "Europe/Berlin";
+            source->liveInput = true;
+            math::EnergyInterval interval;
+            interval.sampleCount = 48000;
+            interval.utcStartMs = originMs;
+            interval.a.available = true;
+            interval.a.sumSquaredFullScale = 0.048;
+            source->timeline.push_back(interval);
+            return source;
+        };
+        const qint64 originMs = QDateTime(QDate(2026, 3, 1), QTime(20, 0, 0), QTimeZone::UTC).toMSecsSinceEpoch();
+        QQuickItem parent;
+        Chart::TimelinePlot plot(nullptr, &parent);
+        auto first = liveSource(originMs);
+        auto second = liveSource(originMs + 12000);
+        plot.appendDataSource(Shared::Source(first));
+        plot.appendDataSource(Shared::Source(second));
+        plot.setSelected({first->uuid(), second->uuid()});
+        QVERIFY(plot.clockAvailable());
+        QCOMPARE(plot.timelinePoints(first.get()).front().startSeconds, 0.0);
+        QCOMPARE(plot.timelinePoints(second.get()).front().startSeconds, 12.0);
+        QCOMPARE(plot.timelinePoints(second.get()).front().endSeconds, 13.0);
+        plot.setSelected({second->uuid()});
+        QCOMPARE(plot.timelinePoints(second.get()).front().startSeconds, 0.0);
+    }
+
     void clockFormatReadsTheOriginFromTrustworthyRows()
     {
         ClockFormat format;
