@@ -856,8 +856,9 @@ same semantic palette. The chevron tab at the
 top edge of either properties bar collapses it to a thin strip and gives the
 height to the charts; clicking the strip restores the previous height with the
 opened panel unchanged. Each area collapses independently; Analysis remembers
-the state across restarts. Selecting a chart or trace while collapsed does not
-expand the bar. The Analysis and Measurements sidebars have the same chevron tab
+the state across restarts. Selecting a chart or meter while collapsed does not
+expand the bar (it would disturb resizing and drag and drop); selecting an item
+in the Analysis sidebar (source, group, generator, target trace, remote) does. The Analysis and Measurements sidebars have the same chevron tab
 on their inner edge; collapsed, the thin strip restores the previous width.
 Both remember their state across restarts.
 Product labels use OpenForkMeasure; About names the upstream project, and

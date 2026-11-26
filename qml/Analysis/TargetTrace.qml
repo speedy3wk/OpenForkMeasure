@@ -55,6 +55,7 @@ Item {
 
                 PropertiesOpener {
                    propertiesBar: targetTrace.propertiesBar
+                   expandBar: true
                    propertiesComponent: TargetTraceProperties {}
                    onClicked: {
                        open();

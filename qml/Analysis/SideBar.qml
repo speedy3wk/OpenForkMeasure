@@ -250,10 +250,10 @@ Item {
                             if (sourcePage.group && sourcePage.group.data) {
                                 switch (sourcePage.group.data.objectName) {
                                     case "Group":
-                                        sidebar.propertiesBar.open(sourcePage.group, groupProperties);
+                                        sidebar.propertiesBar.openExpanded(sourcePage.group, groupProperties);
                                         break;
                                     case "Equalizer":
-                                        sidebar.propertiesBar.open(sourcePage.group, equalizerProperties);
+                                        sidebar.propertiesBar.openExpanded(sourcePage.group, equalizerProperties);
                                     break;
                                 }
                             }
@@ -525,6 +525,7 @@ Item {
 
                 PropertiesOpener {
                    propertiesBar: sidebar.propertiesBar
+                   expandBar: true
                    propertiesComponent: RemoteUI.RemoteProperties {}
                    onClicked: {
                        open();

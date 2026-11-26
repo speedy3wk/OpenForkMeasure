@@ -160,7 +160,7 @@ ListView {
                         loaded.traceItem.dataModel &&
                         loaded.traceItem.propertiesComponent
                    ) {
-                    sideList.propertiesBar.open(loaded.traceItem.dataModel, loaded.traceItem.propertiesComponent);
+                    sideList.propertiesBar.openExpanded(loaded.traceItem.dataModel, loaded.traceItem.propertiesComponent);
                 }
                 //swipe delete:
                 if ((swipeStart - mouseX) / content.width >= 1) {

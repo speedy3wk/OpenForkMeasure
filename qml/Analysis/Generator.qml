@@ -91,6 +91,7 @@ Item {
 
                 PropertiesOpener {
                    propertiesBar: generator.propertiesBar
+                   expandBar: true
                    propertiesComponent: GeneratorUI.GeneratorProperties {}
                    onClicked: {
                        open();

@@ -31,11 +31,26 @@ monitoring against legal limits, event review and verifiable reports.
 
 <div align="center">
 
+<table>
+<tr>
+<td align="center" width="50%">
 <a href="docs/images/analysis.png">
-  <img src="docs/images/analysis.png" alt="OpenForkMeasure analysis view with spectrum, spectrogram, level history and piano keyboard" width="620">
+  <img src="docs/images/analysis.png" alt="OpenForkMeasure analysis view with spectrum, spectrogram, level history and piano keyboard" width="460">
 </a>
+<br>
+<sub>Analysis: spectrum with piano keyboard, spectrogram, level history and live meters.</sub>
+</td>
+<td align="center" width="50%">
+<a href="docs/images/measurement.png">
+  <img src="docs/images/measurement.png" alt="OpenForkMeasure measurements view with recorded levels, numeric meters and timeline" width="460">
+</a>
+<br>
+<sub>Measurements: recorded levels, numeric meters and timeline with limits.</sub>
+</td>
+</tr>
+</table>
 
-<sub>Analysis view: spectrum with piano keyboard, spectrogram, level history and live meters. Click to enlarge.</sub>
+<sub>Click an image to enlarge.</sub>
 
 </div>
 

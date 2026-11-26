@@ -92,6 +92,23 @@ private slots:
         QTRY_VERIFY(sidebar->isVisible());
     }
 
+    void collapsedPropertiesBarExpandsOnlyForSidebarOpens()
+    {
+        std::unique_ptr<QObject> root(createView());
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        auto *view = window->findChild<QQuickItem *>("analysisView");
+        QVERIFY(view);
+        auto *propertiesBar = view->property("propertiesBar").value<QQuickItem *>();
+        QVERIFY(propertiesBar);
+
+        QVERIFY(propertiesBar->setProperty("collapsed", true));
+        QVERIFY(QMetaObject::invokeMethod(propertiesBar, "open", Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QVariant())));
+        QVERIFY(propertiesBar->property("collapsed").toBool());
+        QVERIFY(QMetaObject::invokeMethod(propertiesBar, "openExpanded", Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QVariant())));
+        QVERIFY(!propertiesBar->property("collapsed").toBool());
+    }
+
     void analysisViewHidesThePropertiesBarOnRequest()
     {
         std::unique_ptr<QObject> root(createView());

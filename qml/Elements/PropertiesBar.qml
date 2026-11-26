@@ -117,6 +117,12 @@ Item {
         currentComponent = propertiesComponent;
     }
 
+    // Sidebar items reveal a collapsed bar; charts and meters use open() so resizing and drag & drop keep the layout.
+    function openExpanded(pushObject: var, propertiesComponent: var): void {
+        collapsed = false;
+        open(pushObject, propertiesComponent);
+    }
+
     function failToOpen(message: string): void {
         reset();
         errorMessage = message;
