@@ -69,7 +69,7 @@
     </message>
     <message>
         <source>A complete 30-minute window exceeded the limit.</source>
-        <translation>Ein vollständiges 30-Minuten-Intervall hat den Grenzwert überschritten.</translation>
+        <translation>Ein vollständiges 30-Minuten-Fenster hat den Grenzwert überschritten.</translation>
     </message>
     <message>
         <source>Actual recorded samples only; no gap filling, shift extrapolation or point summation.</source>
@@ -105,7 +105,7 @@
     </message>
     <message>
         <source>At the current level the running 30-minute window ends above the limit.</source>
-        <translation>Beim aktuellen Pegel endet das laufende 30-Minuten-Intervall über dem Grenzwert.</translation>
+        <translation>Beim aktuellen Pegel endet das laufende 30-Minuten-Fenster über dem Grenzwert.</translation>
     </message>
     <message>
         <source>Audience reference levels with the location correction of each point.</source>
@@ -241,7 +241,7 @@
     </message>
     <message>
         <source>Dashed: limits of the profile</source>
-        <translation>Gestrichelt: Grenzen des Profils</translation>
+        <translation>Gestrichelt: Grenzwerte des Profils</translation>
     </message>
     <message>
         <source>Describe how the third-octave transfer was determined.</source>
@@ -293,7 +293,7 @@
     </message>
     <message>
         <source>End of report</source>
-        <translation>Ende des Protokolls</translation>
+        <translation>Ende des Berichts</translation>
     </message>
     <message>
         <source>Energy average of the interval (A, C, Z weighted). Sustained load, not single events.</source>
@@ -333,7 +333,7 @@
     </message>
     <message>
         <source>Explicit acoustic gain adjustment</source>
-        <translation>Expliziter akustischer Gain-Abgleich</translation>
+        <translation>Expliziter akustischer Verstärkungsabgleich</translation>
     </message>
     <message>
         <source>Export &amp; traceability</source>
@@ -465,7 +465,7 @@
     </message>
     <message>
         <source>Last 30-minute window incomplete (%1 of 30 min observed): its level is provisional.</source>
-        <translation>Letztes 30-Minuten-Intervall unvollständig (%1 von 30 min gemessen): sein Pegel ist vorläufig.</translation>
+        <translation>Letztes 30-Minuten-Fenster unvollständig (%1 von 30 min gemessen): sein Pegel ist vorläufig.</translation>
     </message>
     <message>
         <source>Legal status</source>
@@ -489,11 +489,11 @@
     </message>
     <message>
         <source>Levels of the whole recording</source>
-        <translation>Pegel der ganzen Aufnahme</translation>
+        <translation>Pegel der gesamten Aufzeichnung</translation>
     </message>
     <message>
         <source>Limit</source>
-        <translation>Grenze</translation>
+        <translation>Grenzwert</translation>
     </message>
     <message>
         <source>Local interval</source>
@@ -557,7 +557,7 @@
     </message>
     <message>
         <source>Method and limits</source>
-        <translation>Methode und Grenzen</translation>
+        <translation>Methode und Grenzwerte</translation>
     </message>
     <message>
         <source>Microphone</source>
@@ -641,7 +641,7 @@
     </message>
     <message>
         <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
-        <translation>Eine Grenzwertüberschreitung setzt ein vollständiges Intervall über dem Grenzwert oder eine beobachtete Energie voraus, die allein den Grenzwert für die gesamten 30 Minuten überschreitet. Ein laufendes Intervall ist vorläufig; das verbleibende Budget ist der mittlere Pegel, den der Rest des Intervalls noch haben darf.</translation>
+        <translation>Eine Grenzwertüberschreitung setzt ein vollständiges Fenster über dem Grenzwert oder eine beobachtete Energie voraus, die allein den Grenzwert für die gesamten 30 Minuten überschreitet. Ein laufendes Fenster ist vorläufig; das verbleibende Budget ist der mittlere Pegel, den der Rest des Fensters noch haben darf.</translation>
     </message>
     <message>
         <source>Overload</source>
@@ -709,7 +709,7 @@
     </message>
     <message>
         <source>Post-minus-pre deviation (no automatic acceptance)</source>
-        <translation>Abweichung nach minus vor (keine automatische Akzeptanz)</translation>
+        <translation>Abweichung Nach- minus Vorprüfung (keine automatische Bewertung)</translation>
     </message>
     <message>
         <source>Pre-check</source>
@@ -741,7 +741,7 @@
     </message>
     <message>
         <source>Profile metric</source>
-        <translation>Profil-Messwert</translation>
+        <translation>Profil-Messgröße</translation>
     </message>
     <message>
         <source>Range dB</source>
@@ -801,7 +801,7 @@
     </message>
     <message>
         <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
-        <translation>Gleitende Leq-Regeln erfordern eine unterstützte Intervalllänge (1, 5, 10, 15, 30, 60 oder 120 Minuten).</translation>
+        <translation>Gleitende Leq-Regeln erfordern eine unterstützte Fensterlänge (1, 5, 10, 15, 30, 60 oder 120 Minuten).</translation>
     </message>
     <message>
         <source>Running LAeq</source>
@@ -865,7 +865,7 @@
     </message>
     <message>
         <source>The 30-minute window has uncertain timing or input.</source>
-        <translation>Das 30-Minuten-Intervall hat eine unsichere Zeitbasis oder unsichere Eingangsdaten.</translation>
+        <translation>Das 30-Minuten-Fenster hat eine unsichere Zeitbasis oder unsichere Eingangsdaten.</translation>
     </message>
     <message>
         <source>The clipping count of the input is unknown.</source>
@@ -873,15 +873,15 @@
     </message>
     <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
-        <translation>Die in einem 30-Minuten-Intervall gemessene Schallenergie überschreitet bereits allein den Grenzwert für das ganze Intervall.</translation>
+        <translation>Die in einem 30-Minuten-Fenster gemessene Schallenergie überschreitet bereits allein den Grenzwert für das ganze Fenster.</translation>
     </message>
     <message>
         <source>The full-scale level covers every limit of the profile.</source>
-        <translation>Der Vollaussteuerungspegel deckt alle Grenzen des Profils ab.</translation>
+        <translation>Der Vollaussteuerungspegel deckt alle Grenzwerte des Profils ab.</translation>
     </message>
     <message>
         <source>The full-scale level is too low for these limits; peaks above it clip: </source>
-        <translation>Der Vollaussteuerungspegel ist für diese Grenzen zu niedrig; Spitzen darüber übersteuern: </translation>
+        <translation>Der Vollaussteuerungspegel ist für diese Grenzwerte zu niedrig; Spitzen darüber übersteuern: </translation>
     </message>
     <message>
         <source>The input clipped at these times. Levels that include them are lower bounds.</source>
@@ -929,11 +929,11 @@
     </message>
     <message>
         <source>The recording ended irregularly and was recovered from its archive.</source>
-        <translation>Die Aufnahme wurde unregelmäßig beendet und aus ihrem Archiv wiederhergestellt.</translation>
+        <translation>Die Aufzeichnung wurde unregelmäßig beendet und aus ihrem Archiv wiederhergestellt.</translation>
     </message>
     <message>
         <source>The recording has no complete valid %1-minute window.</source>
-        <translation>Die Aufzeichnung enthält kein vollständiges gültiges %1-Minuten-Intervall.</translation>
+        <translation>Die Aufzeichnung enthält kein vollständiges gültiges %1-Minuten-Fenster.</translation>
     </message>
     <message>
         <source>The recording has no usable duration.</source>
@@ -941,11 +941,11 @@
     </message>
     <message>
         <source>The rolling window is unavailable for this recording.</source>
-        <translation>Das gleitende Intervall ist für diese Aufzeichnung nicht verfügbar.</translation>
+        <translation>Das gleitende Fenster ist für diese Aufzeichnung nicht verfügbar.</translation>
     </message>
     <message>
         <source>The running 30-minute window is provisional until it completes.</source>
-        <translation>Das laufende 30-Minuten-Intervall ist bis zu seinem Ende vorläufig.</translation>
+        <translation>Das laufende 30-Minuten-Fenster ist bis zu seinem Ende vorläufig.</translation>
     </message>
     <message>
         <source>The selected measurement profile does not match a supported revision.</source>

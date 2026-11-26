@@ -1349,7 +1349,7 @@ private slots:
         adjustedSnapshot["measurement"] = adjustedMeasurement;
         QString adjustedHtml;
         QVERIFY(report::measurementReportHtml(adjustedSnapshot, {}, defaultLayout(), adjustedHtml, error));
-        QVERIFY(adjustedHtml.contains(language == "de" ? "Expliziter akustischer Gain-Abgleich" :
+        QVERIFY(adjustedHtml.contains(language == "de" ? "Expliziter akustischer Verstärkungsabgleich" :
                                                        "Explicit acoustic gain adjustment"));
         QVERIFY(adjustedHtml.contains(language == "de" ? "Schalldruck bei Vollaussteuerung" : "Pressure at full scale"));
         QVERIFY(!adjustedHtml.contains("&lt;original-check&gt;"));

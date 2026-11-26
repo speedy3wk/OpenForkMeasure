@@ -73,7 +73,7 @@
     </message>
     <message>
         <source>Actual recorded samples only; no gap filling, shift extrapolation or point summation.</source>
-        <translation>Endast faktiskt inspelade sampel; ingen fyllning av luckor, ingen skift-extrapolering och ingen summering av punkter.</translation>
+        <translation>Endast faktiskt inspelade sampel; ingen fyllning av luckor, ingen skiftextrapolering och ingen summering av punkter.</translation>
     </message>
     <message>
         <source>Age at the start of the recording</source>
@@ -301,7 +301,7 @@
     </message>
     <message>
         <source>Energy average of the observed samples since the start of the window. At the end of the window it is the assessed LAeq,30min.</source>
-        <translation>Energimedelvärde för de observerade sampeln sedan fönstrets början. Vid fönstrets slut är det det bedömda LAeq,30min.</translation>
+        <translation>Energimedelvärde för de observerade samplen sedan fönstrets början. Vid fönstrets slut är det det bedömda LAeq,30min.</translation>
     </message>
     <message>
         <source>Event</source>
@@ -309,11 +309,11 @@
     </message>
     <message>
         <source>Event / job</source>
-        <translation>Händelse / jobb</translation>
+        <translation>Evenemang / uppdrag</translation>
     </message>
     <message>
         <source>Event: %1 | Measurement: %2</source>
-        <translation>Händelse: %1 | Mätning: %2</translation>
+        <translation>Evenemang: %1 | Mätning: %2</translation>
     </message>
     <message>
         <source>Events</source>
@@ -381,7 +381,7 @@
     </message>
     <message>
         <source>Input overload, %1 clipped samples</source>
-        <translation>Ingångsöverstyrning, %1 klippta samplingar</translation>
+        <translation>Ingångsöverstyrning, %1 klippta sampel</translation>
     </message>
     <message>
         <source>Input problem</source>
@@ -453,7 +453,7 @@
     </message>
     <message>
         <source>LCpeak is the largest C-weighted sample magnitude, refined between samples by parabolic interpolation. Its time is the start of the one-second interval that holds the maximum.</source>
-        <translation>LCpeak är den största C-vägda samplingsstorleken, förfinad mellan sampel genom parabolisk interpolation. Dess tidpunkt är starten på det en sekund långa intervall som innehåller maximum.</translation>
+        <translation>LCpeak är det största C-vägda sampelbeloppet, förfinat mellan sampel genom parabolisk interpolation. Dess tidpunkt är starten på det en sekund långa intervall som innehåller maximum.</translation>
     </message>
     <message>
         <source>LEX,8h contribution</source>
@@ -617,7 +617,7 @@
     </message>
     <message>
         <source>Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage.</source>
-        <translation>Endast observerad samplingsexponering; ingen antagen tystnad, ingen fyllning av luckor och ingen täckning av ej inspelade delar av evenemanget.</translation>
+        <translation>Endast exponeringen av observerade sampel; ingen antagen tystnad, ingen fyllning av luckor och ingen täckning av ej inspelade delar av evenemanget.</translation>
     </message>
     <message>
         <source>One or more recorded points or rules are not assessable.</source>
@@ -713,7 +713,7 @@
     </message>
     <message>
         <source>Pre-check</source>
-        <translation>Förekontroll</translation>
+        <translation>Förkontroll</translation>
     </message>
     <message>
         <source>Pre-check documented</source>
@@ -721,11 +721,11 @@
     </message>
     <message>
         <source>Pre-check: documented</source>
-        <translation>Förekontroll: dokumenterad</translation>
+        <translation>Förkontroll: dokumenterad</translation>
     </message>
     <message>
         <source>Pre-check: missing</source>
-        <translation>Förekontroll: saknas</translation>
+        <translation>Förkontroll: saknas</translation>
     </message>
     <message>
         <source>Preparation / no recording</source>
@@ -761,7 +761,7 @@
     </message>
     <message>
         <source>Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.</source>
-        <translation>Endast inspelade sampel; ingen skift-extrapolering. Den oinspelade återstoden av skiftet bedöms inte.</translation>
+        <translation>Endast inspelade sampel; ingen skiftextrapolering. Den oinspelade återstoden av skiftet bedöms inte.</translation>
     </message>
     <message>
         <source>Recording ended</source>

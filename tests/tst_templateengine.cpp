@@ -177,7 +177,7 @@ private slots:
         verifyRendered(render("{{tr \"Correction evidence\"}}", data, {}, "de"), "Korrekturmessung / Nachweis");
         verifyRendered(render("{{tr \"Last 30-minute window incomplete (%1 of 30 min observed): its level is provisional.\" c}}",
                               data, {}, "de"),
-                       "Letztes 30-Minuten-Intervall unvollständig (3 von 30 min gemessen): sein Pegel ist vorläufig.");
+                       "Letztes 30-Minuten-Fenster unvollständig (3 von 30 min gemessen): sein Pegel ist vorläufig.");
     }
 
     void missingTranslationsAreRecorded()

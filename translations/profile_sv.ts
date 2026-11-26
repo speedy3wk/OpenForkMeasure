@@ -9,7 +9,7 @@
     </message>
     <message>
         <source>Above 93 dB(A) or 111 dB(C), provide free suitable hearing protection with at least 15 dB attenuation before the event; warn visitors before and during the event.</source>
-        <translation>Över 93 dB(A) eller 111 dB(C), tillhandahåll lämpliga hörselskydd kostnadsfritt före evenemanget; varna besökare före och under evenemanget.</translation>
+        <translation>Över 93 dB(A) eller 111 dB(C), tillhandahåll kostnadsfria lämpliga hörselskydd med minst 15 dB dämpning före evenemanget; varna besökare före och under evenemanget.</translation>
     </message>
     <message>
         <source>Above 93 dB(A) warn the audience and provide free ear plugs; above 96 dB(A) for more than 3 h also record LAeq,5min and offer a quiet zone of at most 85 dB(A) covering at least 10 % of the audience area.</source>
@@ -153,11 +153,11 @@
     </message>
     <message>
         <source>Decreto Supremo 594/1999 (Ministerio de Salud), arts. 73-77 and 81, consolidated text of 2026-01-16 retrieved 2026-11-21: A-weighted Slow, 85 dB(A) for 8 h, exchange rate 3 dB (art. 75), dose of all periods at or above 80 dB(A) not above 100 % (art. 76), peak ceiling 140 dB(C) (art. 81).</source>
-        <translation>Decreto Supremo 594/1999 (Ministerio de Salud), art. 73-77 och 81, konsoliderad text av 2026-01-16 hämtad 2026-11-21: A-vägd Slow, 85 dB(A) för 8 h, utbyteshastighet 3 dB (art. 75), dos för alla perioder vid eller över 80 dB(A) inte över 100 % (art. 76), toppgräns 140 dB(C) (art. 81).</translation>
+        <translation>Decreto Supremo 594/1999 (Ministerio de Salud), art. 73-77 och 81, konsoliderad text av 2026-01-16 hämtad 2026-11-21: A-vägd Slow, 85 dB(A) för 8 h, halveringskonstant 3 dB (art. 75), dos för alla perioder vid eller över 80 dB(A) inte över 100 % (art. 76), toppgräns 140 dB(C) (art. 81).</translation>
     </message>
     <message>
         <source>Directive 2003/10/EC, Article 3: lower action values 80 dB(A) / 112 Pa, upper action values 85 dB(A) / 140 Pa, exposure limit values 87 dB(A) / 200 Pa (20 µPa reference).</source>
-        <translation>Direktiv 2003/10/EG, Artikel 3: nedre insatsvärden 80 dB(A) / 112 Pa, övre insatsvärden 85 dB(A) / 140 Pa, exponeringsgränsvärden 87 dB(A) / 200 Pa (20 µPa referens).</translation>
+        <translation>Direktiv 2003/10/EG, artikel 3: lägre insatsvärden 80 dB(A) / 112 Pa, högre insatsvärden 85 dB(A) / 140 Pa, exponeringsgränsvärden 87 dB(A) / 200 Pa (referens 20 µPa).</translation>
     </message>
     <message>
         <source>EU - occupational / Directive 2003/10/EC</source>
@@ -177,7 +177,7 @@
     </message>
     <message>
         <source>Flemish environmental regulation, binding. The warning level marks the 95 dB(A) at which the additional obligations start; the 102 dB(A) shortcut values of the article are not evaluated.</source>
-        <translation>Flamländsk miljöförordning, bindande. Varningsnivån markerar 95 dB(A) vid vilken de ytterligare skyldigheterna börjar; artikelns 102 dB(A) genvägsvärden utvärderas inte.</translation>
+        <translation>Flamländsk miljöreglering, bindande. Varningsnivån markerar de 95 dB(A) där de ytterligare skyldigheterna börjar; artikelns förenklade värden på 102 dB(A) utvärderas inte.</translation>
     </message>
     <message>
         <source>Folkhälsomyndighetens allmänna råd FoHMFS 2014:15, table 1, retrieved 2026-11-21: guideline values 100 dB LAeq,T and 115 dB LAFmax for premises and places where children under 13 do not have access.</source>
@@ -221,7 +221,7 @@
     </message>
     <message>
         <source>Impulsive or impact noise should not exceed 140 dB peak sound pressure level; this is not evaluated automatically.</source>
-        <translation>Impulsivt eller slagkraftigt ljud bör inte överstiga 140 dB toppljudtrycksnivå; detta utvärderas inte automatiskt.</translation>
+        <translation>Impulsivt eller stötande ljud bör inte överstiga 140 dB toppvärde för ljudtrycksnivå; detta utvärderas inte automatiskt.</translation>
     </message>
     <message>
         <source>Inform the audience when levels above 85 dB(A) are expected; recommend hearing protection above 95 dB(A).</source>
@@ -337,35 +337,35 @@
     </message>
     <message>
         <source>Measure 1.5-3 m above the floor, at least 0.5 m from ceiling and walls, at the mixing desk when it stands among the audience between the main loudspeakers, otherwise between the audience and centred between the main loudspeakers (annex).</source>
-        <translation>Mät 1,5–3 m över golvet, minst 0,5 m från tak och väggar, vid mixerbordet när det står bland publiken mellan huvudhögtalarna, annars mellan publiken och centrerat mellan huvudhögtalarna (bilaga).</translation>
+        <translation>Mät 1,5-3 m över golvet, minst 0,5 m från tak och väggar, vid mixplatsen när den står bland publiken mellan huvudhögtalarna, annars mellan publiken och centrerat mellan huvudhögtalarna (bilaga).</translation>
     </message>
     <message>
         <source>Measure LASmax for at least 3 minutes at the loudest position of the public area at 1.6 m above the floor; LAeq values are taken at several positions evenly distributed in the public area (annex A, class 1 instruments).</source>
-        <translation>Mät LASmax i minst 3 minuter vid den högsta positionen i publikområdet 1,6 m över golvet; LAeq-värden tas vid flera positioner jämnt fördelade i publikområdet (bilaga A, klass 1-instrument).</translation>
+        <translation>Mät LASmax i minst 3 minuter vid den position i publikområdet som har högst ljudnivå, 1,6 m över golvet; LAeq-värden tas vid flera positioner jämnt fördelade i publikområdet (bilaga A, klass 1-instrument).</translation>
     </message>
     <message>
         <source>Measure at ear height where the audience is most exposed; convert with pink noise when the measuring point differs (Annex 4 no. 5.1.1).</source>
-        <translation>Mät i öronhöjd där publiken är mest exponerad; konvertera med rosa brus när mätpunkten skiljer sig (Bilaga 4 nr 5.1.1).</translation>
+        <translation>Mät i öronhöjd där publiken är mest exponerad; räkna om med rosa brus när mätpunkten avviker (bilaga 4 nr 5.1.1).</translation>
     </message>
     <message>
         <source>Measure at the loudest audience locations for A and C, or document separate transfer corrections from the measurement location.</source>
-        <translation>Mät vid de högsta publikplatserna för A och C, eller dokumentera separata överföringskorrigeringar från mätplatsen.</translation>
+        <translation>Mät vid de publikplatser som har högst ljudnivå för A och C, eller dokumentera separata överföringskorrigeringar från mätplatsen.</translation>
     </message>
     <message>
         <source>Measure at the loudest audience place; on dance floors at a position representative of the whole floor. The measurement guide corrects for uncertainty (1.2 dB for a fixed microphone); this is not applied here.</source>
-        <translation>Mät vid den högsta publikplatsen; på dansgolv vid en position representativ för hela golvet. Mätguiden korrigerar för osäkerhet (1,2 dB för en fast mikrofon); detta tillämpas inte här.</translation>
+        <translation>Mät vid den publikplats som har högst ljudnivå; på dansgolv vid en position som är representativ för hela golvet. Mätguiden korrigerar för osäkerhet (1,2 dB för en fast mikrofon); detta tillämpas inte här.</translation>
     </message>
     <message>
         <source>Measure at the loudest audience position, or document separate transfer corrections from the measurement location.</source>
-        <translation>Mät vid den högsta publikplatsen, eller dokumentera separata överföringskorrigeringar från mätplatsen.</translation>
+        <translation>Mät vid den publikposition som har högst ljudnivå, eller dokumentera separata överföringskorrigeringar från mätplatsen.</translation>
     </message>
     <message>
         <source>Measure at the loudest audience position, or document separate transfer corrections from the measurement location. Annex 5 of the standard names the loudest audience position or the centre of the core audience area.</source>
-        <translation>Mät vid den högsta publikplatsen, eller dokumentera separata överföringskorrigeringar från mätplatsen. Bilaga 5 i standarden namnger den högsta publikplatsen eller mitten av kärnpublikområdet.</translation>
+        <translation>Mät vid den publikposition som har högst ljudnivå, eller dokumentera separata överföringskorrigeringar från mätplatsen. Bilaga 5 i standarden anger den publikposition som har högst ljudnivå eller mitten av kärnpublikområdet.</translation>
     </message>
     <message>
         <source>Measure where the worker&apos;s ears are; a fixed microphone gives an area level, not a personal exposure.</source>
-        <translation>Mät där arbetstagarens öron befinner sig; en fast mikrofon ger en områdesnivå, inte en personlig exponering.</translation>
+        <translation>Mät där arbetstagarens öron är; en fast mikrofon ger en områdesnivå, inte en personlig exponering.</translation>
     </message>
     <message>
         <source>Measurements are to be representative; limiters or equivalent proof and registration with an independent third party are separate duties.</source>
@@ -381,7 +381,7 @@
     </message>
     <message>
         <source>NIOSH Criteria for a Recommended Standard: Occupational Noise Exposure, Revised Criteria 1998 (DHHS/NIOSH 98-126): A-weighted SLOW, 80 dB(A) threshold, 3 dB exchange rate, TWA = 10 log10(D/100) + 85.</source>
-        <translation>NIOSH Criteria for a Recommended Standard: Occupational Noise Exposure, Revised Criteria 1998 (DHHS/NIOSH 98-126): A-vägd SLOW, 80 dB(A) tröskelvärde, 3 dB utbyteshastighet, TWA = 10 log10(D/100) + 85.</translation>
+        <translation>NIOSH Criteria for a Recommended Standard: Occupational Noise Exposure, Revised Criteria 1998 (DHHS/NIOSH 98-126): A-vägd SLOW, tröskelvärde 80 dB(A), halveringskonstant 3 dB, TWA = 10 log10(D/100) + 85.</translation>
     </message>
     <message>
         <source>NIOSH also recommends that exposure never exceeds 140 dB(A); this ceiling is not evaluated automatically.</source>
@@ -389,7 +389,7 @@
     </message>
     <message>
         <source>NR-15 (Portaria MTb 3.214/1978) Anexo 1, retrieved 2026-11-21: A-weighted Slow, 85 dB(A) for 8 h, exchange rate 5 dB, levels below 85 dB(A) not counted, exposure above 115 dB(A) without protection not permitted. The dose integrates the continuous equation T = 8 h / 2^((L - 85) / 5) at every sample; the annex table lists rounded values of it.</source>
-        <translation>NR-15 (Portaria MTb 3.214/1978) Anexo 1, hämtad 2026-11-21: A-vägd Slow, 85 dB(A) för 8 h, utbyteshastighet 5 dB, nivåer under 85 dB(A) räknas inte, exponering över 115 dB(A) utan skydd är inte tillåten. Dosen integrerar den kontinuerliga ekvationen T = 8 h / 2^((L - 85) / 5) vid varje sampel; bilagetabellen listar avrundade värden av den.</translation>
+        <translation>NR-15 (Portaria MTb 3.214/1978) Anexo 1, hämtad 2026-11-21: A-vägd Slow, 85 dB(A) för 8 h, halveringskonstant 5 dB, nivåer under 85 dB(A) räknas inte, exponering över 115 dB(A) utan skydd är inte tillåten. Dosen integrerar den kontinuerliga ekvationen T = 8 h / 2^((L - 85) / 5) vid varje sampel; bilagetabellen listar avrundade värden av den.</translation>
     </message>
     <message>
         <source>Netherlands - audience / Convenant Preventie Gehoorschade (2023)</source>
@@ -401,23 +401,23 @@
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: 85 dB(A) Slow 8-hour limit with 3 dB exchange rate (periods from 80 dB(A) counted), and the 140 dB(C) peak ceiling.</source>
-        <translation>Yrkesmässig bullerdosimetri vid mikrofonpositionen: 85 dB(A) Slow 8-timmarsgräns med 3 dB utbyteshastighet (perioder från 80 dB(A) räknas), och 140 dB(C) toppvärdestak.</translation>
+        <translation>Yrkesmässig bullerdosimetri vid mikrofonpositionen: 85 dB(A) Slow 8-timmarsgräns med halveringskonstant 3 dB (perioder från 80 dB(A) räknas), och toppgräns 140 dB(C).</translation>
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: 85 dB(A) Slow 8-hour limit with 5 dB exchange rate and the 115 dB(A) ceiling.</source>
-        <translation>Yrkesmässig bullerdosimetri vid mikrofonpositionen: 85 dB(A) Slow 8-timmarsgräns med 5 dB utbyteshastighet och 115 dB(A) takvärde.</translation>
+        <translation>Yrkesmässig bullerdosimetri vid mikrofonpositionen: 85 dB(A) Slow 8-timmarsgräns med halveringskonstant 5 dB och takvärdet 115 dB(A).</translation>
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: 85 dBA Slow 8-hour limit with 3 dB exchange rate (exposures from 80 dBA counted), and the 140 dB C-peak ceiling.</source>
-        <translation>Yrkesmässig bullerdosimetri vid mikrofonpositionen: 85 dBA Slow 8-timmarsgräns med 3 dB utbyteshastighet (exponeringar från 80 dBA räknas), och 140 dB C-toppvärdestak.</translation>
+        <translation>Yrkesmässig bullerdosimetri vid mikrofonpositionen: 85 dBA Slow 8-timmarsgräns med halveringskonstant 3 dB (exponeringar från 80 dBA räknas), och toppgräns 140 dB C-toppvärde.</translation>
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: NIOSH recommended exposure limit, 85 dB(A) 8-hour TWA with 3 dB exchange rate.</source>
-        <translation>Yrkesmässig bullerdosimetri vid mikrofonpositionen: NIOSH rekommenderad exponeringsgräns, 85 dB(A) 8-timmars TWA med 3 dB utbyteshastighet.</translation>
+        <translation>Yrkesmässig bullerdosimetri vid mikrofonpositionen: NIOSH rekommenderad exponeringsgräns, 85 dB(A) 8-timmars TWA med halveringskonstant 3 dB.</translation>
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: OSHA permissible exposure limit (90 dB(A) TWA) and hearing conservation action level (85 dB(A) TWA), 5 dB exchange rate.</source>
-        <translation>Yrkesmässig bullerdosimetri vid mikrofonpositionen: OSHA tillåten exponeringsgräns (90 dB(A) TWA) och insatsvärde för hörselskydd (85 dB(A) TWA), 5 dB utbyteshastighet.</translation>
+        <translation>Yrkesmässig bullerdosimetri vid mikrofonpositionen: OSHA tillåten exponeringsgräns (90 dB(A) TWA) och insatsvärde för hörselskydd (85 dB(A) TWA), halveringskonstant 5 dB.</translation>
     </message>
     <message>
         <source>Recommendation of a US federal research agency; not an enforceable regulation.</source>
@@ -429,7 +429,7 @@
     </message>
     <message>
         <source>Resolución 295/2003 (Ministerio de Trabajo, Empleo y Seguridad Social), art. 5 replacing Annex V of Decreto 351/79, retrieved 2026-11-21: A-weighted Slow, 85 dBA criterion for 8 h at an exchange rate of 3 dB, dose of exposures at or above 80 dBA not above 100 %, no unprotected exposure above 140 dB C-peak.</source>
-        <translation>Resolución 295/2003 (Ministerio de Trabajo, Empleo y Seguridad Social), art. 5 som ersätter bilaga V i Decreto 351/79, hämtad 2026-11-21: A-vägd Slow, 85 dBA kriterium för 8 h vid en utbyteshastighet på 3 dB, dos för exponeringar vid eller över 80 dBA inte över 100 %, ingen oskyddad exponering över 140 dB C-toppvärde.</translation>
+        <translation>Resolución 295/2003 (Ministerio de Trabajo, Empleo y Seguridad Social), art. 5 som ersätter bilaga V i Decreto 351/79, hämtad 2026-11-21: A-vägd Slow, kriterium 85 dBA för 8 h med halveringskonstant 3 dB, dos för exponeringar vid eller över 80 dBA inte över 100 %, ingen oskyddad exponering över 140 dB C-toppvärde.</translation>
     </message>
     <message>
         <source>Sealed limiters in venues are a separate duty.</source>
@@ -449,7 +449,7 @@
     </message>
     <message>
         <source>Swiss federal ordinance, binding. Duties depend on the mean level: from 93 dB(A) notification of the cantonal authority 14 days ahead; the recording and balancing-zone duties start above 96 dB(A).</source>
-        <translation>Schweizisk federal förordning, bindande. Skyldigheter beror på medelnivån: från 93 dB(A) anmälan till kantonala myndigheten 14 dagar i förväg; skyldigheter för inspelning och utjämningszon börjar över 96 dB(A).</translation>
+        <translation>Schweizisk federal förordning, bindande. Skyldigheterna beror på medelnivån: från 93 dB(A) anmälan till kantonalmyndigheten 14 dagar i förväg; skyldigheterna för inspelning och utjämningszon börjar över 96 dB(A).</translation>
     </message>
     <message>
         <source>Switzerland - audience / V-NISSG (SR 814.711)</source>
@@ -497,7 +497,7 @@
     </message>
     <message>
         <source>The art. 77 ceiling (no unprotected exposure above 115 dB(A) continuous equivalent) and the art. 79-80 peak exposure-time table (95 dB(C) peak for 8 h) are not evaluated automatically; only the 140 dB(C) peak ceiling is.</source>
-        <translation>Art. 77-takvärdet (ingen oskyddad exponering över 115 dB(A) kontinuerlig ekvivalent) och tabellen för toppexponeringstid i art. 79-80 (95 dB(C) toppvärde för 8 h) utvärderas inte automatiskt; endast 140 dB(C) toppvärdestaket gör det.</translation>
+        <translation>Taket i art. 77 (ingen oskyddad exponering över 115 dB(A) kontinuerligt ekvivalent) och exponeringstidstabellen för toppvärden i art. 79-80 (95 dB(C) toppvärde för 8 h) utvärderas inte automatiskt; endast toppgränsen 140 dB(C) utvärderas.</translation>
     </message>
     <message>
         <source>The event LAeq is the level over the whole event: record the whole event with one measurement, not part of it.</source>
@@ -505,7 +505,7 @@
     </message>
     <message>
         <source>The impact-noise limits of Anexo 2 (130 dB linear with impact response, or 120 dB(C) Fast) use quantities this application does not measure and are not evaluated.</source>
-        <translation>Gränsvärden för impulsbuller i Anexo 2 (130 dB linjärt med impulssvar, eller 120 dB(C) Fast) använder storheter som denna applikation inte mäter och utvärderas inte.</translation>
+        <translation>Stötljudsgränserna i Anexo 2 (130 dB linjärt med tidsvägning Impulse, eller 120 dB(C) Fast) använder storheter som denna applikation inte mäter och utvärderas inte.</translation>
     </message>
     <message>
         <source>The levels are sliding 15-minute equivalent levels. Recording of LAeq and LCeq with one-second sampling, continuous display, information, free ear plugs and rest zones are separate duties that depend on capacity and frequency of use.</source>
@@ -517,7 +517,7 @@
     </message>
     <message>
         <source>The measurement position is not given in the quoted text; use the loudest audience position.</source>
-        <translation>Mätpositionen anges inte i den citerade texten; använd den högsta publikpositionen.</translation>
+        <translation>Mätpositionen anges inte i den citerade texten; använd den publikposition som har högst ljudnivå.</translation>
     </message>
     <message>
         <source>The ordinance averages over 60-minute periods starting with the event; this profile assesses every sliding 60-minute window, which is never lower than a fixed period.</source>
@@ -577,7 +577,7 @@
     </message>
     <message>
         <source>Vienna state law; not an Austria-wide limit. Individual permit conditions can require lower limits.</source>
-        <translation>Wiens delstatslag; inte en Österrike-omfattande gräns. Enskilda tillståndsvillkor kan kräva lägre gränser.</translation>
+        <translation>Wiens delstatslag; ingen gräns för hela Österrike. Enskilda tillståndsvillkor kan kräva lägre gränser.</translation>
     </message>
     <message>
         <source>Voluntary agreement of the music sector with the government, not a law; municipalities may make it part of a permit. Values quoted from a government report, not from the convenant text.</source>

@@ -69,7 +69,7 @@
     </message>
     <message>
         <source>A complete 30-minute window exceeded the limit.</source>
-        <translation>Uma janela completa de 30 minutos excedeu o limite.</translation>
+        <translation>Uma janela completa de 30 minutos ultrapassou o limite.</translation>
     </message>
     <message>
         <source>Actual recorded samples only; no gap filling, shift extrapolation or point summation.</source>
@@ -77,7 +77,7 @@
     </message>
     <message>
         <source>Age at the start of the recording</source>
-        <translation>Antiguidade no início da gravação</translation>
+        <translation>Idade no início da gravação</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -105,7 +105,7 @@
     </message>
     <message>
         <source>At the current level the running 30-minute window ends above the limit.</source>
-        <translation>No nível atual, a janela móvel de 30 minutos termina acima do limite.</translation>
+        <translation>No nível atual, a janela de 30 minutos em andamento termina acima do limite.</translation>
     </message>
     <message>
         <source>Audience reference levels with the location correction of each point.</source>
@@ -197,15 +197,15 @@
     </message>
     <message>
         <source>Clock windows</source>
-        <translation>Janelas de relógio</translation>
+        <translation>Janelas alinhadas ao relógio</translation>
     </message>
     <message>
         <source>Clock-aligned 30-minute window</source>
-        <translation>Janela de 30 minutos sincronizada com o relógio</translation>
+        <translation>Janela de 30 minutos alinhada ao relógio</translation>
     </message>
     <message>
         <source>Clock-aligned 30-minute windows</source>
-        <translation>Janelas de 30 minutos sincronizadas com o relógio</translation>
+        <translation>Janelas de 30 minutos alinhadas ao relógio</translation>
     </message>
     <message>
         <source>Clock-uncertain intervals</source>
@@ -337,7 +337,7 @@
     </message>
     <message>
         <source>Export &amp; traceability</source>
-        <translation>Exportação &amp;amp; rastreabilidade</translation>
+        <translation>Exportação &amp; rastreabilidade</translation>
     </message>
     <message>
         <source>Exported</source>
@@ -381,7 +381,7 @@
     </message>
     <message>
         <source>Input overload, %1 clipped samples</source>
-        <translation>Sobrecarga de entrada, %1 amostras saturadas</translation>
+        <translation>Sobrecarga de entrada, %1 amostras recortadas</translation>
     </message>
     <message>
         <source>Input problem</source>
@@ -521,11 +521,11 @@
     </message>
     <message>
         <source>Max LAeq,T (sliding)</source>
-        <translation>Máx. LAeq,T (móvel)</translation>
+        <translation>Máx. LAeq,T (deslizante)</translation>
     </message>
     <message>
         <source>Max LCeq,T (sliding)</source>
-        <translation>Máx. LCeq,T (móvel)</translation>
+        <translation>Máx. LCeq,T (deslizante)</translation>
     </message>
     <message>
         <source>Maximum of the recording</source>
@@ -541,7 +541,7 @@
     </message>
     <message>
         <source>Measurement chain &amp; locations</source>
-        <translation>Cadeia de medição &amp;amp; locais</translation>
+        <translation>Cadeia de medição &amp; locais</translation>
     </message>
     <message>
         <source>Measurement profile</source>
@@ -549,7 +549,7 @@
     </message>
     <message>
         <source>Measurement profile &amp; responsibilities</source>
-        <translation>Perfil de medição &amp;amp; responsabilidades</translation>
+        <translation>Perfil de medição &amp; responsabilidades</translation>
     </message>
     <message>
         <source>Measurement report</source>
@@ -641,7 +641,7 @@
     </message>
     <message>
         <source>Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.</source>
-        <translation>Uma ultrapassagem exige uma janela completa acima do limite ou energia observada que, por si só, exceda o limite para os 30 minutos inteiros. Uma janela em andamento é provisória; o orçamento restante é o nível médio que o restante da janela ainda pode ter.</translation>
+        <translation>Uma ultrapassagem exige uma janela completa acima do limite ou energia observada que, sozinha, o ultrapasse durante os 30 minutos inteiros. Uma janela em andamento é provisória; o orçamento restante é o nível médio que o resto da janela ainda pode ter.</translation>
     </message>
     <message>
         <source>Overload</source>
@@ -697,7 +697,7 @@
     </message>
     <message>
         <source>Post-check documented</source>
-        <translation>Verificação posterior documentada</translation>
+        <translation>Pós-verificação documentada</translation>
     </message>
     <message>
         <source>Post-check: documented</source>
@@ -717,7 +717,7 @@
     </message>
     <message>
         <source>Pre-check documented</source>
-        <translation>Verificação prévia documentada</translation>
+        <translation>Pré-verificação documentada</translation>
     </message>
     <message>
         <source>Pre-check: documented</source>
@@ -801,7 +801,7 @@
     </message>
     <message>
         <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
-        <translation>As regras de Leq móveis exigem um comprimento de janela suportado (1, 5, 10, 15, 30, 60 ou 120 minutos).</translation>
+        <translation>As regras de Leq deslizante exigem um comprimento de janela suportado (1, 5, 10, 15, 30, 60 ou 120 minutos).</translation>
     </message>
     <message>
         <source>Running LAeq</source>
@@ -865,7 +865,7 @@
     </message>
     <message>
         <source>The 30-minute window has uncertain timing or input.</source>
-        <translation>A janela de 30 minutos tem temporização ou entrada incerta.</translation>
+        <translation>A janela de 30 minutos tem cronometragem ou entrada incerta.</translation>
     </message>
     <message>
         <source>The clipping count of the input is unknown.</source>
@@ -881,23 +881,23 @@
     </message>
     <message>
         <source>The full-scale level is too low for these limits; peaks above it clip: </source>
-        <translation>O nível a fundo de escala é demasiado baixo para estes limites; os picos acima saturam: </translation>
+        <translation>O nível de fundo de escala é muito baixo para estes limites; os picos acima dele são recortados: </translation>
     </message>
     <message>
         <source>The input clipped at these times. Levels that include them are lower bounds.</source>
-        <translation>A entrada recortou nestes momentos. Os níveis que os incluem são limites inferiores.</translation>
+        <translation>A entrada foi recortada nestes momentos. Os níveis que os incluem são limites inferiores.</translation>
     </message>
     <message>
         <source>The input clipped, so this level is a lower bound and compliance cannot be confirmed.</source>
-        <translation>A entrada recortou, portanto este nível é um limite inferior e a conformidade não pode ser confirmada.</translation>
+        <translation>A entrada foi recortada, portanto este nível é um limite inferior e a conformidade não pode ser confirmada.</translation>
     </message>
     <message>
         <source>The input clipped. Levels are lower bounds; compliance cannot be confirmed.</source>
-        <translation>A entrada recortou. Os níveis são limites inferiores; a conformidade não pode ser confirmada.</translation>
+        <translation>A entrada foi recortada. Os níveis são limites inferiores; a conformidade não pode ser confirmada.</translation>
     </message>
     <message>
         <source>The input clipped. The true level is at least this high and already exceeds the limit.</source>
-        <translation>A entrada recortou. O nível verdadeiro é pelo menos tão alto e já excede o limite.</translation>
+        <translation>A entrada foi recortada. O nível real é pelo menos tão alto e já ultrapassa o limite.</translation>
     </message>
     <message>
         <source>The input delivered invalid samples.</source>
@@ -941,11 +941,11 @@
     </message>
     <message>
         <source>The rolling window is unavailable for this recording.</source>
-        <translation>A janela móvel está indisponível para esta gravação.</translation>
+        <translation>A janela deslizante não está disponível para esta gravação.</translation>
     </message>
     <message>
         <source>The running 30-minute window is provisional until it completes.</source>
-        <translation>A janela móvel de 30 minutos é provisória até ser concluída.</translation>
+        <translation>A janela de 30 minutos em andamento é provisória até ser concluída.</translation>
     </message>
     <message>
         <source>The selected measurement profile does not match a supported revision.</source>
@@ -973,7 +973,7 @@
     </message>
     <message>
         <source>Time not recorded</source>
-        <translation>Hora não registada</translation>
+        <translation>Hora não registrada</translation>
     </message>
     <message>
         <source>Time since start</source>
@@ -1045,7 +1045,7 @@
     </message>
     <message>
         <source>Worst violation</source>
-        <translation>Pior excedência</translation>
+        <translation>Pior violação</translation>
     </message>
     <message>
         <source>after</source>
@@ -1081,7 +1081,7 @@
     </message>
     <message>
         <source>none</source>
-        <translation>nenhum</translation>
+        <translation>nenhuma</translation>
     </message>
     <message>
         <source>not reached</source>

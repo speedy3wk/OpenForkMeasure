@@ -185,11 +185,11 @@
     </message>
     <message>
         <source>Clipped samples</source>
-        <translation>Afgekapte steekproeven</translation>
+        <translation>Afgekapte samples</translation>
     </message>
     <message>
         <source>Clipped samples: </source>
-        <translation>Afgekapte steekproeven: </translation>
+        <translation>Afgekapte samples: </translation>
     </message>
     <message>
         <source>Clipped, lower bound</source>
@@ -249,7 +249,7 @@
     </message>
     <message>
         <source>Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</source>
-        <translation>Gedetailleerde tijdshistorie niet beschikbaar. Oorspronkelijke archieven zijn vereist om het grafiek te genereren; de bevroren samengevatte resultaten hierboven blijven beschikbaar.</translation>
+        <translation>Gedetailleerde tijdshistorie niet beschikbaar. Oorspronkelijke archieven zijn vereist om de grafiek te genereren; de bevroren samengevatte resultaten hierboven blijven beschikbaar.</translation>
     </message>
     <message>
         <source>Dev. dB</source>
@@ -309,7 +309,7 @@
     </message>
     <message>
         <source>Event / job</source>
-        <translation>Evenement / job</translation>
+        <translation>Evenement / opdracht</translation>
     </message>
     <message>
         <source>Event: %1 | Measurement: %2</source>
@@ -353,7 +353,7 @@
     </message>
     <message>
         <source>Further changes (not listed)</source>
-        <translation>Verder wijzigingen (niet vermeld)</translation>
+        <translation>Verdere wijzigingen (niet vermeld)</translation>
     </message>
     <message>
         <source>Highest C-weighted peak within the interval. Single events.</source>
@@ -373,7 +373,7 @@
     </message>
     <message>
         <source>Input clock against system clock</source>
-        <translation>Invoerkloek tegen systeemklok</translation>
+        <translation>Invoerklok tegen systeemklok</translation>
     </message>
     <message>
         <source>Input gain changed from %1 dB to %2 dB</source>
@@ -553,7 +553,7 @@
     </message>
     <message>
         <source>Measurement report</source>
-        <translation>Metingsrapport</translation>
+        <translation>Meetrapport</translation>
     </message>
     <message>
         <source>Method and limits</source>
@@ -569,7 +569,7 @@
     </message>
     <message>
         <source>Minutes since first archived sample</source>
-        <translation>Minuten sinds eerste gearchiveerde steekproef</translation>
+        <translation>Minuten sinds het eerste gearchiveerde sample</translation>
     </message>
     <message>
         <source>Missing or invalid assessment rules.</source>
@@ -693,7 +693,7 @@
     </message>
     <message>
         <source>Post-check</source>
-        <translation>Na-controle</translation>
+        <translation>Nacontrole</translation>
     </message>
     <message>
         <source>Post-check documented</source>
@@ -701,19 +701,19 @@
     </message>
     <message>
         <source>Post-check: documented</source>
-        <translation>Na-controle: gedocumenteerd</translation>
+        <translation>Nacontrole: gedocumenteerd</translation>
     </message>
     <message>
         <source>Post-check: missing</source>
-        <translation>Na-controle: ontbrekend</translation>
+        <translation>Nacontrole: ontbrekend</translation>
     </message>
     <message>
         <source>Post-minus-pre deviation (no automatic acceptance)</source>
-        <translation>Na-minus-voor afwijking (geen automatische acceptatie)</translation>
+        <translation>Afwijking na minus voor (geen automatische acceptatie)</translation>
     </message>
     <message>
         <source>Pre-check</source>
-        <translation>Voor-controle</translation>
+        <translation>Voorcontrole</translation>
     </message>
     <message>
         <source>Pre-check documented</source>
@@ -721,11 +721,11 @@
     </message>
     <message>
         <source>Pre-check: documented</source>
-        <translation>Voor-controle: gedocumenteerd</translation>
+        <translation>Voorcontrole: gedocumenteerd</translation>
     </message>
     <message>
         <source>Pre-check: missing</source>
-        <translation>Voor-controle: ontbrekend</translation>
+        <translation>Voorcontrole: ontbrekend</translation>
     </message>
     <message>
         <source>Preparation / no recording</source>
@@ -753,11 +753,11 @@
     </message>
     <message>
         <source>Recorded duration</source>
-        <translation>Opgenomene duur</translation>
+        <translation>Opgenomen duur</translation>
     </message>
     <message>
         <source>Recorded levels are not corrected for this.</source>
-        <translation>Opgenomene niveaus worden niet gecorrigeerd voor dit.</translation>
+        <translation>Opgenomen niveaus worden hiervoor niet gecorrigeerd.</translation>
     </message>
     <message>
         <source>Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.</source>
@@ -825,7 +825,7 @@
     </message>
     <message>
         <source>Seconds since first archived sample</source>
-        <translation>Seconden sinds eerste gearchiveerde steekproef</translation>
+        <translation>Seconden sinds het eerste gearchiveerde sample</translation>
     </message>
     <message>
         <source>Select a direct measurement or a documented transfer correction.</source>
@@ -833,7 +833,7 @@
     </message>
     <message>
         <source>Shaded: input clipped, levels are lower bounds</source>
-        <translation>Geschaduwd: invoer afgekap, niveaus zijn ondergrenzen</translation>
+        <translation>Gearceerd: invoer afgekapt, niveaus zijn ondergrenzen</translation>
     </message>
     <message>
         <source>Signature</source>
@@ -849,7 +849,7 @@
     </message>
     <message>
         <source>Source configuration, numerical evidence and event journal are in the JSON snapshot; manifest.json binds the PDF and the snapshot with SHA-256 (not a digital signature).</source>
-        <translation>Broncongfiguratie, numeriek bewijs en gebeurtenissenjournaal staan in de JSON-momentopname; manifest.json koppelt de PDF en de momentopname met SHA-256 (geen digitale handtekening).</translation>
+        <translation>Bronconfiguratie, numeriek bewijs en gebeurtenissenjournaal staan in de JSON-momentopname; manifest.json koppelt de PDF en de momentopname met SHA-256 (geen digitale handtekening).</translation>
     </message>
     <message>
         <source>Start</source>
@@ -869,11 +869,11 @@
     </message>
     <message>
         <source>The clipping count of the input is unknown.</source>
-        <translation>Het afkapnummer van de invoer is onbekend.</translation>
+        <translation>Het aantal afgekapte samples van de invoer is onbekend.</translation>
     </message>
     <message>
         <source>The energy observed in a 30-minute window already exceeds the limit for the whole window.</source>
-        <translation>De energie waargenomen in een 30-minutenvenster overschreedt al de limiet voor het hele venster.</translation>
+        <translation>De in een venster van 30 minuten waargenomen energie overschrijdt de grenswaarde voor het hele venster al.</translation>
     </message>
     <message>
         <source>The full-scale level covers every limit of the profile.</source>
@@ -881,23 +881,23 @@
     </message>
     <message>
         <source>The full-scale level is too low for these limits; peaks above it clip: </source>
-        <translation>Het niveau bij volle uitsturing is te laag voor deze grenzen; pieken erboven klippen: </translation>
+        <translation>Het niveau bij volle uitsturing is te laag voor deze grenswaarden; pieken erboven worden afgekapt: </translation>
     </message>
     <message>
         <source>The input clipped at these times. Levels that include them are lower bounds.</source>
-        <translation>De invoer klapte op deze tijden. Niveaus die deze omvatten zijn ondergrenzen.</translation>
+        <translation>De invoer werd op deze tijden afgekapt. Niveaus die deze omvatten zijn ondergrenzen.</translation>
     </message>
     <message>
         <source>The input clipped, so this level is a lower bound and compliance cannot be confirmed.</source>
-        <translation>De invoer klapte, dus dit niveau is een ondergrens en naleving kan niet bevestigd worden.</translation>
+        <translation>De invoer werd afgekapt, dus dit niveau is een ondergrens en naleving kan niet worden bevestigd.</translation>
     </message>
     <message>
         <source>The input clipped. Levels are lower bounds; compliance cannot be confirmed.</source>
-        <translation>De invoer klapte. Niveaus zijn ondergrenzen; naleving kan niet bevestigd worden.</translation>
+        <translation>De invoer werd afgekapt. Niveaus zijn ondergrenzen; naleving kan niet worden bevestigd.</translation>
     </message>
     <message>
         <source>The input clipped. The true level is at least this high and already exceeds the limit.</source>
-        <translation>De invoer klapte. Het ware niveau is ten minste zo hoog en overschreedt al de limiet.</translation>
+        <translation>De invoer werd afgekapt. Het werkelijke niveau is minstens zo hoog en overschrijdt de grenswaarde al.</translation>
     </message>
     <message>
         <source>The input delivered invalid samples.</source>
@@ -1025,7 +1025,7 @@
     </message>
     <message>
         <source>Weighting</source>
-        <translation>Gewichting</translation>
+        <translation>Weging</translation>
     </message>
     <message>
         <source>Whole recording</source>
@@ -1073,7 +1073,7 @@
     </message>
     <message>
         <source>effective sample rate </source>
-        <translation>effectieve steekproefsnelheid </translation>
+        <translation>effectieve samplefrequentie </translation>
     </message>
     <message>
         <source>missing</source>

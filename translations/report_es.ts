@@ -37,11 +37,11 @@
     </message>
     <message>
         <source>%1 of %2 complete</source>
-        <translation>%1 de %2 completos</translation>
+        <translation>%1 de %2 completas</translation>
     </message>
     <message>
         <source>%1 of %2 documented</source>
-        <translation>%1 de %2 documentados</translation>
+        <translation>%1 de %2 documentadas</translation>
     </message>
     <message>
         <source>%1 samples</source>
@@ -105,7 +105,7 @@
     </message>
     <message>
         <source>At the current level the running 30-minute window ends above the limit.</source>
-        <translation>Al nivel actual, la ventana móvil de 30 minutos termina por encima del límite.</translation>
+        <translation>Al nivel actual, la ventana de 30 minutos en curso termina por encima del límite.</translation>
     </message>
     <message>
         <source>Audience reference levels with the location correction of each point.</source>
@@ -129,7 +129,7 @@
     </message>
     <message>
         <source>Based on check from</source>
-        <translation>Basado en verificación desde</translation>
+        <translation>Basado en verificación del</translation>
     </message>
     <message>
         <source>Basis</source>
@@ -197,15 +197,15 @@
     </message>
     <message>
         <source>Clock windows</source>
-        <translation>Ventanas de reloj</translation>
+        <translation>Ventanas alineadas al reloj</translation>
     </message>
     <message>
         <source>Clock-aligned 30-minute window</source>
-        <translation>Ventana de 30 minutos sincronizada con el reloj</translation>
+        <translation>Ventana de 30 minutos alineada al reloj</translation>
     </message>
     <message>
         <source>Clock-aligned 30-minute windows</source>
-        <translation>Ventanas de 30 minutos sincronizadas con el reloj</translation>
+        <translation>Ventanas de 30 minutos alineadas al reloj</translation>
     </message>
     <message>
         <source>Clock-uncertain intervals</source>
@@ -381,7 +381,7 @@
     </message>
     <message>
         <source>Input overload, %1 clipped samples</source>
-        <translation>Sobrecarga de entrada, %1 muestras saturadas</translation>
+        <translation>Sobrecarga de entrada, %1 muestras recortadas</translation>
     </message>
     <message>
         <source>Input problem</source>
@@ -517,15 +517,15 @@
     </message>
     <message>
         <source>Max L%1eq,%2 min (sliding)</source>
-        <translation>Máx. L%1eq,%2 min (móvil)</translation>
+        <translation>Máx. L%1eq,%2 min (deslizante)</translation>
     </message>
     <message>
         <source>Max LAeq,T (sliding)</source>
-        <translation>Máx. LAeq,T (móvil)</translation>
+        <translation>Máx. LAeq,T (deslizante)</translation>
     </message>
     <message>
         <source>Max LCeq,T (sliding)</source>
-        <translation>Máx. LCeq,T (móvil)</translation>
+        <translation>Máx. LCeq,T (deslizante)</translation>
     </message>
     <message>
         <source>Maximum of the recording</source>
@@ -697,7 +697,7 @@
     </message>
     <message>
         <source>Post-check documented</source>
-        <translation>Comprobación posterior documentada</translation>
+        <translation>Posverificación documentada</translation>
     </message>
     <message>
         <source>Post-check: documented</source>
@@ -717,7 +717,7 @@
     </message>
     <message>
         <source>Pre-check documented</source>
-        <translation>Comprobación previa documentada</translation>
+        <translation>Preverificación documentada</translation>
     </message>
     <message>
         <source>Pre-check: documented</source>
@@ -801,7 +801,7 @@
     </message>
     <message>
         <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
-        <translation>Las reglas Leq móviles requieren una longitud de ventana compatible (1, 5, 10, 15, 30, 60 o 120 minutos).</translation>
+        <translation>Las reglas de Leq deslizante requieren una longitud de ventana compatible (1, 5, 10, 15, 30, 60 o 120 minutos).</translation>
     </message>
     <message>
         <source>Running LAeq</source>
@@ -881,7 +881,7 @@
     </message>
     <message>
         <source>The full-scale level is too low for these limits; peaks above it clip: </source>
-        <translation>El nivel a fondo de escala es demasiado bajo para estos límites; los picos por encima saturan: </translation>
+        <translation>El nivel a fondo de escala es demasiado bajo para estos límites; los picos por encima se recortan: </translation>
     </message>
     <message>
         <source>The input clipped at these times. Levels that include them are lower bounds.</source>
@@ -941,11 +941,11 @@
     </message>
     <message>
         <source>The rolling window is unavailable for this recording.</source>
-        <translation>La ventana móvil no está disponible para esta grabación.</translation>
+        <translation>La ventana deslizante no está disponible para esta grabación.</translation>
     </message>
     <message>
         <source>The running 30-minute window is provisional until it completes.</source>
-        <translation>La ventana móvil de 30 minutos es provisoria hasta que se complete.</translation>
+        <translation>La ventana de 30 minutos en curso es provisoria hasta que se complete.</translation>
     </message>
     <message>
         <source>The selected measurement profile does not match a supported revision.</source>

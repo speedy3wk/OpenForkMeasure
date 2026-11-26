@@ -73,7 +73,7 @@
     </message>
     <message>
         <source>Actual recorded samples only; no gap filling, shift extrapolation or point summation.</source>
-        <translation>Seuls les échantillons réellement enregistrés ; ni comblement des lacunes, ni extrapolation de quart, ni sommation de points.</translation>
+        <translation>Seuls les échantillons réellement enregistrés ; ni comblement des lacunes, ni extrapolation au poste, ni sommation de points.</translation>
     </message>
     <message>
         <source>Age at the start of the recording</source>
@@ -81,7 +81,7 @@
     </message>
     <message>
         <source>Applied location correction</source>
-        <translation>Correction de localisation appliquée</translation>
+        <translation>Correction d&apos;emplacement appliquée</translation>
     </message>
     <message>
         <source>Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Action values are compared to unattenuated levels; exposure limits requiring hearing-protector attenuation are not assessable without attenuation data.</source>
@@ -105,15 +105,15 @@
     </message>
     <message>
         <source>At the current level the running 30-minute window ends above the limit.</source>
-        <translation>Au niveau actuel, la fenêtre glissante de 30 minutes se termine au-dessus de la limite.</translation>
+        <translation>Au niveau actuel, la fenêtre de 30 minutes en cours se termine au-dessus de la limite.</translation>
     </message>
     <message>
         <source>Audience reference levels with the location correction of each point.</source>
-        <translation>Niveaux de référence public avec la correction de localisation de chaque point.</translation>
+        <translation>Niveaux de référence public avec la correction d&apos;emplacement de chaque point.</translation>
     </message>
     <message>
         <source>Audience reference location</source>
-        <translation>Position de référence public</translation>
+        <translation>Emplacement de référence public</translation>
     </message>
     <message>
         <source>Audio interface</source>
@@ -261,7 +261,7 @@
     </message>
     <message>
         <source>Direct measurements require coincident microphone and audience locations with zero correction.</source>
-        <translation>Les mesures directes requièrent des positions microphone et public coïncidentes avec une correction nulle.</translation>
+        <translation>Les mesures directes requièrent des emplacements microphone et public coïncidents avec une correction nulle.</translation>
     </message>
     <message>
         <source>Document the microphone location, the audience reference location and the correction method.</source>
@@ -309,7 +309,7 @@
     </message>
     <message>
         <source>Event / job</source>
-        <translation>Événement / travail</translation>
+        <translation>Événement / dossier</translation>
     </message>
     <message>
         <source>Event: %1 | Measurement: %2</source>
@@ -429,15 +429,15 @@
     </message>
     <message>
         <source>LA Fast maximum</source>
-        <translation>Maximum LA Rapide</translation>
+        <translation>Maximum LA Fast</translation>
     </message>
     <message>
         <source>LA Impulse maximum</source>
-        <translation>Maximum LA Impulsion</translation>
+        <translation>Maximum LA Impulse</translation>
     </message>
     <message>
         <source>LA Slow maximum</source>
-        <translation>Maximum LA Lent</translation>
+        <translation>Maximum LA Slow</translation>
     </message>
     <message>
         <source>LAeq &gt; %1 (info)</source>
@@ -469,7 +469,7 @@
     </message>
     <message>
         <source>Legal status</source>
-        <translation>Statut légal</translation>
+        <translation>Statut réglementaire</translation>
     </message>
     <message>
         <source>Level history</source>
@@ -505,7 +505,7 @@
     </message>
     <message>
         <source>Location correction applied</source>
-        <translation>Correction de position appliquée</translation>
+        <translation>Correction d&apos;emplacement appliquée</translation>
     </message>
     <message>
         <source>Location correction enabled must be a boolean.</source>
@@ -541,7 +541,7 @@
     </message>
     <message>
         <source>Measurement chain &amp; locations</source>
-        <translation>Chaîne de mesure &amp; localisations</translation>
+        <translation>Chaîne de mesure &amp; emplacements</translation>
     </message>
     <message>
         <source>Measurement profile</source>
@@ -565,7 +565,7 @@
     </message>
     <message>
         <source>Microphone location</source>
-        <translation>Localisation microphone</translation>
+        <translation>Emplacement du microphone</translation>
     </message>
     <message>
         <source>Minutes since first archived sample</source>
@@ -697,7 +697,7 @@
     </message>
     <message>
         <source>Post-check documented</source>
-        <translation>Contrôle final documenté</translation>
+        <translation>Post-vérification documentée</translation>
     </message>
     <message>
         <source>Post-check: documented</source>
@@ -717,7 +717,7 @@
     </message>
     <message>
         <source>Pre-check documented</source>
-        <translation>Contrôle initial documenté</translation>
+        <translation>Pré-vérification documentée</translation>
     </message>
     <message>
         <source>Pre-check: documented</source>
@@ -741,7 +741,7 @@
     </message>
     <message>
         <source>Profile metric</source>
-        <translation>Métrique du profil</translation>
+        <translation>Grandeur du profil</translation>
     </message>
     <message>
         <source>Range dB</source>
@@ -761,7 +761,7 @@
     </message>
     <message>
         <source>Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.</source>
-        <translation>Échantillons enregistrés seulement ; pas d&apos;extrapolation de quart. Le reste non enregistré du quart n&apos;est pas évalué.</translation>
+        <translation>Échantillons enregistrés seulement ; pas d'extrapolation au poste. Le reste non enregistré du poste n'est pas évalué.</translation>
     </message>
     <message>
         <source>Recording ended</source>
@@ -785,7 +785,7 @@
     </message>
     <message>
         <source>Reference location</source>
-        <translation>Position de référence</translation>
+        <translation>Emplacement de référence</translation>
     </message>
     <message>
         <source>Report %1 | SHA-256: %2</source>
@@ -809,7 +809,7 @@
     </message>
     <message>
         <source>Running window (30 min raster)</source>
-        <translation>Fenêtre glissante (trame de 30 min)</translation>
+        <translation>Fenêtre en cours (trame de 30 min)</translation>
     </message>
     <message>
         <source>Sample rate / full-scale level</source>
@@ -833,7 +833,7 @@
     </message>
     <message>
         <source>Shaded: input clipped, levels are lower bounds</source>
-        <translation>Zones ombrées : entrée écrêtée, niveaux sont bornes inférieures</translation>
+        <translation>Zones ombrées : entrée écrêtée, les niveaux sont des bornes inférieures</translation>
     </message>
     <message>
         <source>Signature</source>
@@ -865,7 +865,7 @@
     </message>
     <message>
         <source>The 30-minute window has uncertain timing or input.</source>
-        <translation>La fenêtre de 30 minutes a un horaire ou une entrée incertaine.</translation>
+        <translation>La fenêtre de 30 minutes a un horaire ou une entrée incertains.</translation>
     </message>
     <message>
         <source>The clipping count of the input is unknown.</source>
@@ -881,7 +881,7 @@
     </message>
     <message>
         <source>The full-scale level is too low for these limits; peaks above it clip: </source>
-        <translation>Le niveau à pleine échelle est trop bas pour ces limites ; les crêtes au-dessus saturent : </translation>
+        <translation>Le niveau à pleine échelle est trop bas pour ces limites ; les crêtes au-dessus écrêtent : </translation>
     </message>
     <message>
         <source>The input clipped at these times. Levels that include them are lower bounds.</source>
@@ -945,7 +945,7 @@
     </message>
     <message>
         <source>The running 30-minute window is provisional until it completes.</source>
-        <translation>La fenêtre glissante de 30 minutes est provisoire jusqu&apos;à sa completion.</translation>
+        <translation>La fenêtre de 30 minutes en cours est provisoire jusqu&apos;à son achèvement.</translation>
     </message>
     <message>
         <source>The selected measurement profile does not match a supported revision.</source>
@@ -1033,7 +1033,7 @@
     </message>
     <message>
         <source>Window %1 closed | LAeq,30min %2 dB(A) | %3 | coverage %4 % | LCpeak %5 dB(C) | overload %6</source>
-        <translation>Fenêtre %1 close | LAeq,30min %2 dB(A) | %3 | couverture %4 % | LCpeak %5 dB(C) | surcharge %6</translation>
+        <translation>Fenêtre %1 fermée | LAeq,30min %2 dB(A) | %3 | couverture %4 % | LCpeak %5 dB(C) | surcharge %6</translation>
     </message>
     <message>
         <source>Window %1 provisional | LAeq,30min %2 dB(A), observed samples only | %3 | coverage %4 % | LCpeak %5 dB(C) | overload %6</source>
@@ -1057,7 +1057,7 @@
     </message>
     <message>
         <source>at the microphone, before location corrections</source>
-        <translation>au microphone, avant corrections de localisation</translation>
+        <translation>au microphone, avant corrections d&apos;emplacement</translation>
     </message>
     <message>
         <source>channel </source>

@@ -5,7 +5,7 @@
     <name>profile</name>
     <message>
         <source>29 CFR 1910.95 (b) and Table G-16; Appendix A: A-weighted SLOW, T = 8/2^((L-90)/5) h, TWA = 16.61 log10(D/100) + 90. PEL integrates 90-140 dB(A); the action level of paragraph (c) integrates 80-130 dB(A). Table G-16 ends at 115 dB(A) SLOW, so higher levels exceed the PEL regardless of the dose.</source>
-        <translation>29 CFR 1910.95 (b) et Tableau G-16 ; Annexe A : pondération A LENT, T = 8/2^((L-90)/5) h, TWA = 16,61 log10(D/100) + 90. VLE intègre 90-140 dB(A) ; le niveau d'action du paragraphe (c) intègre 80-130 dB(A). Le tableau G-16 s'arrête à 115 dB(A) LENT, donc les niveaux plus élevés dépassent le VLE indépendamment de la dose.</translation>
+        <translation>29 CFR 1910.95 (b) et tableau G-16 ; annexe A : pondération A SLOW, T = 8/2^((L-90)/5) h, TWA = 16,61 log10(D/100) + 90. Le PEL intègre 90-140 dB(A) ; le niveau d'action du paragraphe (c) intègre 80-130 dB(A). Le tableau G-16 s'arrête à 115 dB(A) SLOW, donc les niveaux supérieurs dépassent le PEL indépendamment de la dose.</translation>
     </message>
     <message>
         <source>Above 93 dB(A) or 111 dB(C), provide free suitable hearing protection with at least 15 dB attenuation before the event; warn visitors before and during the event.</source>
@@ -41,7 +41,7 @@
     </message>
     <message>
         <source>Audience sound levels at events for children and young people under 16: LAeq over 60 minutes and the A-weighted Fast maximum.</source>
-        <translation>Niveaux sonores public lors d'événements pour enfants et jeunes de moins de 16 ans : LAeq sur 60 minutes et maximum pondéré A Rapide.</translation>
+        <translation>Niveaux sonores public lors d'événements pour enfants et jeunes de moins de 16 ans : LAeq sur 60 minutes et maximum Fast pondéré A.</translation>
     </message>
     <message>
         <source>Audience sound levels at events for children up to the age of six: sliding 15-minute LAeq and LCeq.</source>
@@ -65,7 +65,7 @@
     </message>
     <message>
         <source>Audience sound levels of dance halls and public entertainment venues: LAeq over the operating time and the A-weighted Slow maximum.</source>
-        <translation>Niveaux sonores public des salles de danse et lieux de spectacle public : LAeq sur le temps d'exploitation et maximum pondéré A Lent.</translation>
+        <translation>Niveaux sonores public des salles de danse et lieux de spectacle public : LAeq sur le temps d'exploitation et maximum Slow pondéré A.</translation>
     </message>
     <message>
         <source>Audience sound levels of events that are not classified venues (tents, open air): LAeq over 15 minutes.</source>
@@ -81,7 +81,7 @@
     </message>
     <message>
         <source>Audience sound levels: LAeq over 60 minutes and the A-weighted Fast maximum.</source>
-        <translation>Niveaux sonores public : LAeq sur 60 minutes et maximum pondéré A Rapide.</translation>
+        <translation>Niveaux sonores public : LAeq sur 60 minutes et maximum Fast pondéré A.</translation>
     </message>
     <message>
         <source>Audience sound levels: LAeq over the whole event and the C-weighted peak.</source>
@@ -93,7 +93,7 @@
     </message>
     <message>
         <source>Audience sound-level monitoring: clock-aligned 30-minute LAeq and C-weighted peak.</source>
-        <translation>Surveillance des niveaux sonores public : LAeq aligné sur l'horloge sur 30 minutes et pic pondéré C.</translation>
+        <translation>Surveillance des niveaux sonores public : LAeq de 30 minutes aligné sur l'horloge et pic pondéré C.</translation>
     </message>
     <message>
         <source>Austria - Vienna / Wiener Veranstaltungsgesetz</source>
@@ -157,7 +157,7 @@
     </message>
     <message>
         <source>Directive 2003/10/EC, Article 3: lower action values 80 dB(A) / 112 Pa, upper action values 85 dB(A) / 140 Pa, exposure limit values 87 dB(A) / 200 Pa (20 µPa reference).</source>
-        <translation>Directive 2003/10/CE, Article 3 : valeurs d'action inférieures 80 dB(A) / 112 Pa, valeurs d'action supérieures 85 dB(A) / 140 Pa, valeurs limites d'exposition 87 dB(A) / 200 Pa (référence 20 µPa).</translation>
+        <translation>Directive 2003/10/CE, article 3 : valeurs d'exposition inférieures déclenchant l'action 80 dB(A) / 112 Pa, valeurs d'exposition supérieures déclenchant l'action 85 dB(A) / 140 Pa, valeurs limites d'exposition 87 dB(A) / 200 Pa (référence 20 µPa).</translation>
     </message>
     <message>
         <source>EU - occupational / Directive 2003/10/EC</source>
@@ -177,7 +177,7 @@
     </message>
     <message>
         <source>Flemish environmental regulation, binding. The warning level marks the 95 dB(A) at which the additional obligations start; the 102 dB(A) shortcut values of the article are not evaluated.</source>
-        <translation>Réglementation environnementale flamande, contraignante. Le niveau d'avertissement marque les 95 dB(A) où les obligations supplémentaires commencent ; les valeurs raccourcies de 102 dB(A) de l'article ne sont pas évaluées.</translation>
+        <translation>Réglementation environnementale flamande, contraignante. Le niveau d'avertissement marque les 95 dB(A) à partir desquels les obligations supplémentaires commencent ; les valeurs simplifiées de 102 dB(A) de l'article ne sont pas évaluées.</translation>
     </message>
     <message>
         <source>Folkhälsomyndighetens allmänna råd FoHMFS 2014:15, table 1, retrieved 2026-11-21: guideline values 100 dB LAeq,T and 115 dB LAFmax for premises and places where children under 13 do not have access.</source>
@@ -373,7 +373,7 @@
     </message>
     <message>
         <source>Monitor at front of house and set the guideline level there so that the whole audience area stays below the limit.</source>
-        <translation>Surveiller au front of house et régler le niveau guide là pour que toute la zone public reste sous la limite.</translation>
+        <translation>Surveiller à la régie (front of house) et y régler le niveau guide pour que toute la zone public reste sous la limite.</translation>
     </message>
     <message>
         <source>Monitor the audience area; document the microphone location and independent A/C transfer corrections where necessary.</source>
@@ -401,15 +401,15 @@
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: 85 dB(A) Slow 8-hour limit with 3 dB exchange rate (periods from 80 dB(A) counted), and the 140 dB(C) peak ceiling.</source>
-        <translation>Dosimétrie bruit professionnel à la position du microphone : limite 85 dB(A) Lent 8 heures avec taux d'échange 3 dB (périodes à partir de 80 dB(A) comptées), et plafond de pic 140 dB(C).</translation>
+        <translation>Dosimétrie de bruit professionnel à la position du microphone : limite Slow de 85 dB(A) sur 8 heures avec taux d'échange de 3 dB (périodes à partir de 80 dB(A) comptées), et plafond de pic de 140 dB(C).</translation>
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: 85 dB(A) Slow 8-hour limit with 5 dB exchange rate and the 115 dB(A) ceiling.</source>
-        <translation>Dosimétrie bruit professionnel à la position du microphone : limite 85 dB(A) Lent 8 heures avec taux d'échange 5 dB et plafond 115 dB(A).</translation>
+        <translation>Dosimétrie de bruit professionnel à la position du microphone : limite Slow de 85 dB(A) sur 8 heures avec taux d'échange de 5 dB et plafond de 115 dB(A).</translation>
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: 85 dBA Slow 8-hour limit with 3 dB exchange rate (exposures from 80 dBA counted), and the 140 dB C-peak ceiling.</source>
-        <translation>Dosimétrie bruit professionnel à la position du microphone : limite 85 dB(A) Lent 8 heures avec taux d'échange 3 dB (expositions à partir de 80 dB(A) comptées), et plafond de pic 140 dB(C).</translation>
+        <translation>Dosimétrie de bruit professionnel à la position du microphone : limite Slow de 85 dBA sur 8 heures avec taux d'échange de 3 dB (expositions à partir de 80 dBA comptées), et plafond de pic C de 140 dB.</translation>
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: NIOSH recommended exposure limit, 85 dB(A) 8-hour TWA with 3 dB exchange rate.</source>
@@ -425,11 +425,11 @@
     </message>
     <message>
         <source>Record the whole shift. Unrecorded time is assumed to contribute no dose, so results below the limit only cover the recorded period.</source>
-        <translation>Enregistrer tout le quart. Le temps non enregistré est supposé ne contribuer aucune dose, donc les résultats sous la limite ne couvrent que la période enregistrée.</translation>
+        <translation>Enregistrer tout le poste de travail. Le temps non enregistré est supposé n'apporter aucune dose, donc les résultats sous la limite ne couvrent que la période enregistrée.</translation>
     </message>
     <message>
         <source>Resolución 295/2003 (Ministerio de Trabajo, Empleo y Seguridad Social), art. 5 replacing Annex V of Decreto 351/79, retrieved 2026-11-21: A-weighted Slow, 85 dBA criterion for 8 h at an exchange rate of 3 dB, dose of exposures at or above 80 dBA not above 100 %, no unprotected exposure above 140 dB C-peak.</source>
-        <translation>Resolución 295/2003 (Ministerio de Trabajo, Empleo y Seguridad Social), art. 5 remplaçant l'Annexe V du Decreto 351/79, récupéré 2026-11-21 : pondération A Lent, critère 85 dB(A) pour 8 h à un taux d'échange de 3 dB, dose des expositions à partir de 80 dB(A) non supérieure à 100 %, aucune exposition non protégée au-dessus de 140 dB pic C.</translation>
+        <translation>Resolución 295/2003 (Ministerio de Trabajo, Empleo y Seguridad Social), art. 5 remplaçant l'annexe V du Decreto 351/79, récupéré 2026-11-21 : Slow pondéré A, critère de 85 dBA pour 8 h avec un taux d'échange de 3 dB, dose des expositions à partir de 80 dBA non supérieure à 100 %, aucune exposition non protégée au-dessus de 140 dB de pic C.</translation>
     </message>
     <message>
         <source>Sealed limiters in venues are a separate duty.</source>
@@ -449,7 +449,7 @@
     </message>
     <message>
         <source>Swiss federal ordinance, binding. Duties depend on the mean level: from 93 dB(A) notification of the cantonal authority 14 days ahead; the recording and balancing-zone duties start above 96 dB(A).</source>
-        <translation>Ordonnance fédérale suisse, contraignante. Les obligations dépendent du niveau moyen : à partir de 93 dB(A) notification de l'autorité cantonale 14 jours à l'avance ; les obligations d'enregistrement et de zone d'équilibre commencent au-dessus de 96 dB(A).</translation>
+        <translation>Ordonnance fédérale suisse, contraignante. Les obligations dépendent du niveau moyen : à partir de 93 dB(A) notification à l'autorité cantonale 14 jours à l'avance ; les obligations d'enregistrement et de zone de récupération commencent au-dessus de 96 dB(A).</translation>
     </message>
     <message>
         <source>Switzerland - audience / V-NISSG (SR 814.711)</source>
@@ -505,7 +505,7 @@
     </message>
     <message>
         <source>The impact-noise limits of Anexo 2 (130 dB linear with impact response, or 120 dB(C) Fast) use quantities this application does not measure and are not evaluated.</source>
-        <translation>Les limites de bruit d'impact de l'Anexo 2 (130 dB linéaire avec réponse d'impact, ou 120 dB(C) Rapide) utilisent des grandeurs que cette application ne mesure pas et ne sont pas évaluées.</translation>
+        <translation>Les limites de bruit d'impact de l'annexe 2 (130 dB linéaire avec pondération temporelle Impulse, ou 120 dB(C) Fast) utilisent des grandeurs que cette application ne mesure pas et ne sont pas évaluées.</translation>
     </message>
     <message>
         <source>The levels are sliding 15-minute equivalent levels. Recording of LAeq and LCeq with one-second sampling, continuous display, information, free ear plugs and rest zones are separate duties that depend on capacity and frequency of use.</source>
@@ -565,11 +565,11 @@
     </message>
     <message>
         <source>Verordnung zum NISSG (V-NISSG, SR 814.711), Art. 18-19 and Anhang 4, version of 2022-08-31, retrieved 2026-11-21: LAeq,1h over 60 minutes, maximum level LAFmax 125 dB(A) at no time.</source>
-        <translation>Verordnung zum NISSG (V-NISSG, RS 814.711), Art. 18-19 et Anhang 4, version du 2022-08-31, récupéré 2026-11-21 : LAeq,1h sur 60 minutes, niveau maximum LAFmax 125 dB(A) à aucun moment.</translation>
+        <translation>Verordnung zum NISSG (V-NISSG, RS 814.711), art. 18-19 et annexe 4, version du 2022-08-31, récupéré 2026-11-21 : LAeq,1h sur 60 minutes, niveau maximal LAFmax 125 dB(A) à aucun moment.</translation>
     </message>
     <message>
         <source>Verordnung zum NISSG (V-NISSG, SR 814.711), Art. 18-19 and Anhang 4, version of 2022-08-31, retrieved 2026-11-21: LAeq,1h over 60 minutes, maximum level LAFmax 125 dB(A) at no time. Art. 19 para. 2: events for children or young people under 16 years must not exceed 93 dB(A).</source>
-        <translation>Verordnung zum NISSG (V-NISSG, RS 814.711), Art. 18-19 et Anhang 4, version du 2022-08-31, récupéré 2026-11-21 : LAeq,1h sur 60 minutes, niveau maximum LAFmax 125 dB(A) à aucun moment. Art. 19 al. 2 : événements pour enfants ou jeunes de moins de 16 ans ne doivent pas dépasser 93 dB(A).</translation>
+        <translation>Verordnung zum NISSG (V-NISSG, RS 814.711), art. 18-19 et annexe 4, version du 2022-08-31, récupéré 2026-11-21 : LAeq,1h sur 60 minutes, niveau maximal LAFmax 125 dB(A) à aucun moment. Art. 19 al. 2 : les événements pour enfants ou jeunes de moins de 16 ans ne doivent pas dépasser 93 dB(A).</translation>
     </message>
     <message>
         <source>Vienna audience sound levels: A- and C-weighted equivalent levels in half-hour intervals.</source>
@@ -597,7 +597,7 @@
     </message>
     <message>
         <source>Workplace noise at the microphone position: daily exposure LEX,8h and C-weighted peak against the lower and upper exposure action values and the exposure limit values.</source>
-        <translation>Bruit au poste de travail à la position du microphone : exposition quotidienne LEX,8h et pic pondéré C face aux valeurs d'action d'exposition inférieures et supérieures et aux valeurs limites d'exposition.</translation>
+        <translation>Bruit au poste de travail à la position du microphone : exposition quotidienne LEX,8h et pic pondéré C par rapport aux valeurs d'exposition inférieures et supérieures déclenchant l'action et aux valeurs limites d'exposition.</translation>
     </message>
 </context>
 </TS>

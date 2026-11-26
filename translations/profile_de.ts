@@ -29,7 +29,7 @@
     </message>
     <message>
         <source>Any 15-minute window of the recording is assessed, not only clock-aligned blocks. The recording must cover the whole time the audience is present.</source>
-        <translation>Bewertet wird jedes 15-Minuten-Fenster der Aufnahme, nicht nur uhrzeitgebundene Blöcke. Die Aufnahme muss die gesamte Zeit mit anwesendem Publikum abdecken.</translation>
+        <translation>Bewertet wird jedes 15-Minuten-Fenster der Aufzeichnung, nicht nur uhrzeitgebundene Blöcke. Die Aufzeichnung muss die gesamte Zeit mit anwesendem Publikum abdecken.</translation>
     </message>
     <message>
         <source>Argentina - occupational / Res. MTEySS 295/2003 (Annex V)</source>
@@ -177,7 +177,7 @@
     </message>
     <message>
         <source>Flemish environmental regulation, binding. The warning level marks the 95 dB(A) at which the additional obligations start; the 102 dB(A) shortcut values of the article are not evaluated.</source>
-        <translation>Flämische Umweltverordnung, verbindlich. Der Warnpegel markiert die 95 dB(A), ab denen die zusätzlichen Auflagen gelten; die Abkürzungswerte von 102 dB(A) des Artikels werden nicht bewertet.</translation>
+        <translation>Flämische Umweltverordnung, verbindlich. Der Warnpegel markiert die 95 dB(A), ab denen die zusätzlichen Auflagen gelten; die vereinfachten Werte von 102 dB(A) des Artikels werden nicht bewertet.</translation>
     </message>
     <message>
         <source>Folkhälsomyndighetens allmänna råd FoHMFS 2014:15, table 1, retrieved 2026-11-21: guideline values 100 dB LAeq,T and 115 dB LAFmax for premises and places where children under 13 do not have access.</source>
@@ -277,7 +277,7 @@
     </message>
     <message>
         <source>LAeq here is the level over the whole recording: record exactly the operating time of the sound system while the venue is open to the public.</source>
-        <translation>LAeq ist hier der Pegel über die gesamte Aufnahme: genau die Betriebszeit der Beschallungsanlage bei öffentlich zugänglichem Betrieb aufzeichnen.</translation>
+        <translation>LAeq ist hier der Pegel über die gesamte Aufzeichnung: genau die Betriebszeit der Beschallungsanlage bei öffentlich zugänglichem Betrieb aufzeichnen.</translation>
     </message>
     <message>
         <source>LCeq 30 min</source>
@@ -401,7 +401,7 @@
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: 85 dB(A) Slow 8-hour limit with 3 dB exchange rate (periods from 80 dB(A) counted), and the 140 dB(C) peak ceiling.</source>
-        <translation>Lärmdosimetrie am Mikrofonort: 85 dB(A) Slow über 8 Stunden mit 3-dB-Halbierungsparameter (Zeiträume ab 80 dB(A) zählen) und der Spitzenwert-Höchstwert 140 dB(C).</translation>
+        <translation>Lärmdosimetrie am Mikrofonort: 85 dB(A) Slow über 8 Stunden mit 3-dB-Halbierungsparameter (Zeiträume ab 80 dB(A) zählen) und die Spitzenpegel-Obergrenze 140 dB(C).</translation>
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: 85 dB(A) Slow 8-hour limit with 5 dB exchange rate and the 115 dB(A) ceiling.</source>

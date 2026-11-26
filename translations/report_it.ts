@@ -37,7 +37,7 @@
     </message>
     <message>
         <source>%1 of %2 complete</source>
-        <translation>%1 di %2 completi</translation>
+        <translation>%1 di %2 complete</translation>
     </message>
     <message>
         <source>%1 of %2 documented</source>
@@ -77,7 +77,7 @@
     </message>
     <message>
         <source>Age at the start of the recording</source>
-        <translation>Anzianità all&apos;inizio della registrazione</translation>
+        <translation>Età all'inizio della registrazione</translation>
     </message>
     <message>
         <source>Applied location correction</source>
@@ -105,7 +105,7 @@
     </message>
     <message>
         <source>At the current level the running 30-minute window ends above the limit.</source>
-        <translation>Al livello attuale la finestra mobile di 30 minuti termina sopra il limite.</translation>
+        <translation>Al livello attuale la finestra di 30 minuti in corso termina sopra il limite.</translation>
     </message>
     <message>
         <source>Audience reference levels with the location correction of each point.</source>
@@ -197,15 +197,15 @@
     </message>
     <message>
         <source>Clock windows</source>
-        <translation>Finestre orarie</translation>
+        <translation>Finestre allineate all'orologio</translation>
     </message>
     <message>
         <source>Clock-aligned 30-minute window</source>
-        <translation>Finestra di 30 minuti sincronizzata con l&apos;orologio</translation>
+        <translation>Finestra di 30 minuti allineata all'orologio</translation>
     </message>
     <message>
         <source>Clock-aligned 30-minute windows</source>
-        <translation>Finestre di 30 minuti sincronizzate con l&apos;orologio</translation>
+        <translation>Finestre di 30 minuti allineate all'orologio</translation>
     </message>
     <message>
         <source>Clock-uncertain intervals</source>
@@ -309,7 +309,7 @@
     </message>
     <message>
         <source>Event / job</source>
-        <translation>Evento / job</translation>
+        <translation>Evento / commessa</translation>
     </message>
     <message>
         <source>Event: %1 | Measurement: %2</source>
@@ -337,7 +337,7 @@
     </message>
     <message>
         <source>Export &amp; traceability</source>
-        <translation>Esportazione e rintracciabilità</translation>
+        <translation>Esportazione e tracciabilità</translation>
     </message>
     <message>
         <source>Exported</source>
@@ -697,7 +697,7 @@
     </message>
     <message>
         <source>Post-check documented</source>
-        <translation>Verifica finale documentata</translation>
+        <translation>Post-verifica documentata</translation>
     </message>
     <message>
         <source>Post-check: documented</source>
@@ -717,7 +717,7 @@
     </message>
     <message>
         <source>Pre-check documented</source>
-        <translation>Verifica iniziale documentata</translation>
+        <translation>Pre-verifica documentata</translation>
     </message>
     <message>
         <source>Pre-check: documented</source>
@@ -801,7 +801,7 @@
     </message>
     <message>
         <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
-        <translation>Le regole Leq scorrevoli richiedono una lunghezza della finestra supportata (1, 5, 10, 15, 30, 60 o 120 minuti).</translation>
+        <translation>Le regole Leq scorrevoli richiedono una lunghezza di finestra supportata (1, 5, 10, 15, 30, 60 o 120 minuti).</translation>
     </message>
     <message>
         <source>Running LAeq</source>
@@ -809,7 +809,7 @@
     </message>
     <message>
         <source>Running window (30 min raster)</source>
-        <translation>Finestra mobile (griglia di 30 min)</translation>
+        <translation>Finestra in corso (griglia di 30 min)</translation>
     </message>
     <message>
         <source>Sample rate / full-scale level</source>
@@ -945,7 +945,7 @@
     </message>
     <message>
         <source>The running 30-minute window is provisional until it completes.</source>
-        <translation>La finestra mobile di 30 minuti è provvisoria fino al suo completamento.</translation>
+        <translation>La finestra di 30 minuti in corso è provvisoria finché non si completa.</translation>
     </message>
     <message>
         <source>The selected measurement profile does not match a supported revision.</source>
@@ -989,7 +989,7 @@
     </message>
     <message>
         <source>Times in UTC</source>
-        <translation>Ore in UTC</translation>
+        <translation>Orari in UTC</translation>
     </message>
     <message>
         <source>Unknown or missing profile revision.</source>

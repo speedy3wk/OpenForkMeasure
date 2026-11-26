@@ -25,7 +25,7 @@
     </message>
     <message>
         <source>Age limits of the convenant, not checked by this profile: 91 dB(A) up to 13 years, 96 dB(A) for 14 and 15, 100 dB(A) for 16 and 17 (each LAeq over 15 minutes).</source>
-        <translation>Leeftijdsgrenzen van het convenant, niet gecontroleerd door dit profiel: 91 dB(A) tot 13 jaar, 96 dB(A) voor 14 en 15, 100 dB(A) voor 16 en 17 (elk LAeq over 15 minuten).</translation>
+        <translation>Leeftijdsgrenzen van het convenant, niet door dit profiel gecontroleerd: 91 dB(A) tot 13 jaar, 96 dB(A) voor 14 en 15, 100 dB(A) voor 16 en 17 (elk LAeq over 15 minuten).</translation>
     </message>
     <message>
         <source>Any 15-minute window of the recording is assessed, not only clock-aligned blocks. The recording must cover the whole time the audience is present.</source>
@@ -49,7 +49,7 @@
     </message>
     <message>
         <source>Audience sound levels at events for children: 15-minute moving LAeq and LCpeak.</source>
-        <translation>Publiekgeluidsniveaus op evenementen voor kinderen: 15-minuten bewegende LAeq en LCpeak.</translation>
+        <translation>Publiekgeluidsniveaus op evenementen voor kinderen: 15 minuten voortschrijdende LAeq en LCpeak.</translation>
     </message>
     <message>
         <source>Audience sound levels at venues where children and adults are admitted: sliding 15-minute LAeq and LAFmax.</source>
@@ -65,7 +65,7 @@
     </message>
     <message>
         <source>Audience sound levels of dance halls and public entertainment venues: LAeq over the operating time and the A-weighted Slow maximum.</source>
-        <translation>Publiekgeluidsniveaus van danszalen en openbare vermaaklocaties: LAeq over de openingstijd en het A-gewogen Slow maximum.</translation>
+        <translation>Publiekgeluidsniveaus van danszalen en openbare vermaaklocaties: LAeq over de bedrijfstijd en het A-gewogen Slow maximum.</translation>
     </message>
     <message>
         <source>Audience sound levels of events that are not classified venues (tents, open air): LAeq over 15 minutes.</source>
@@ -73,7 +73,7 @@
     </message>
     <message>
         <source>Audience sound levels: 15-minute moving LAeq and the LCpeak recommendation.</source>
-        <translation>Publiekgeluidsniveaus: 15-minuten bewegende LAeq en de LCpeak-aanbeveling.</translation>
+        <translation>Publiekgeluidsniveaus: 15 minuten voortschrijdende LAeq en de LCpeak-aanbeveling.</translation>
     </message>
     <message>
         <source>Audience sound levels: LAeq over 15 minutes.</source>
@@ -129,7 +129,7 @@
     </message>
     <message>
         <source>Class 2 instruments according to NBN EN 60651 are required by the annex. Free ear plugs, a sound plan and keeping the records are separate duties.</source>
-        <translation>Klasse-2 instrumenten volgens NBN EN 60651 zijn vereist door de bijlage. Gratis oordoppen, een geluidsplan en het bewaren van de registraties zijn afzonderlijke verplichtingen.</translation>
+        <translation>De bijlage vereist klasse-2-instrumenten volgens NBN EN 60651. Gratis oordoppen, een geluidsplan en het bewaren van de registraties zijn afzonderlijke verplichtingen.</translation>
     </message>
     <message>
         <source>Code de la santé publique R.1336-1 II 1° (decree 2017-1244 of 2017-08-07, in force since 2017-08-10), retrieved 2026-11-21 from the DILA open-data dump of Légifrance: 102 dB(A) and 118 dB(C) as equivalent levels over 15 minutes.</source>
@@ -141,7 +141,7 @@
     </message>
     <message>
         <source>Convenant Preventie Gehoorschade Versterkte Muziek (fourth convenant, signed 2023-12-06) as quoted in RIVM report 2025-0107, section 4.1, retrieved 2026-11-21: members limit the level to 103 dB(A) Leq over 15 minutes. The convenant text itself was not available.</source>
-        <translation>Convenant Preventie Gehoorschade Versterkte Muziek (vierde convenant, getekend 2023-12-06) zoals geciteerd in RIVM-rapport 2025-0107, sectie 4.1, geraadpleegd 2026-11-21: leden beperken het niveau tot 103 dB(A) Leq over 15 minuten. De convenanttekst zelf was niet beschikbaar.</translation>
+        <translation>Convenant Preventie Gehoorschade Versterkte Muziek (vierde convenant, ondertekend 2023-12-06) zoals geciteerd in RIVM-rapport 2025-0107, sectie 4.1, geraadpleegd 2026-11-21: leden beperken het niveau tot 103 dB(A) Leq over 15 minuten. De tekst van het convenant zelf was niet beschikbaar.</translation>
     </message>
     <message>
         <source>DIN 15905-5:2022-07; practical measurement procedure described in the LevelCheck 2026 manual.</source>
@@ -149,11 +149,11 @@
     </message>
     <message>
         <source>DPCM 16 aprile 1999 n. 215, art. 2 and annex A, in force since 1999-07-17, retrieved 2026-11-21: 95 dB(A) LAeq over the operating time of the sound system while the venue is open to the public and 102 dB(A) LASmax.</source>
-        <translation>DPCM 16 april 1999 n. 215, art. 2 en bijlage A, in werking sinds 1999-07-17, geraadpleegd 2026-11-21: 95 dB(A) LAeq over de werktijd van het geluidssysteem terwijl de locatie voor het publiek open is en 102 dB(A) LASmax.</translation>
+        <translation>DPCM 16 april 1999 n. 215, art. 2 en bijlage A, in werking sinds 1999-07-17, geraadpleegd 2026-11-21: 95 dB(A) LAeq over de bedrijfstijd van het geluidssysteem terwijl de locatie voor het publiek open is en 102 dB(A) LASmax.</translation>
     </message>
     <message>
         <source>Decreto Supremo 594/1999 (Ministerio de Salud), arts. 73-77 and 81, consolidated text of 2026-01-16 retrieved 2026-11-21: A-weighted Slow, 85 dB(A) for 8 h, exchange rate 3 dB (art. 75), dose of all periods at or above 80 dB(A) not above 100 % (art. 76), peak ceiling 140 dB(C) (art. 81).</source>
-        <translation>Decreto Supremo 594/1999 (Ministerio de Salud), art. 73-77 en 81, geconsolideerde tekst van 2026-01-16 geraadpleegd 2026-11-21: A-gewogen Slow, 85 dB(A) voor 8 u, uitwisselkoers 3 dB (art. 75), dosis van alle periodes op of boven 80 dB(A) niet boven 100 % (art. 76), piekplafond 140 dB(C) (art. 81).</translation>
+        <translation>Decreto Supremo 594/1999 (Ministerio de Salud), art. 73-77 en 81, geconsolideerde tekst van 2026-01-16 geraadpleegd 2026-11-21: A-gewogen Slow, 85 dB(A) voor 8 h, wisselkoersconstante 3 dB (art. 75), dosis van alle periodes op of boven 80 dB(A) niet boven 100 % (art. 76), piekplafond 140 dB(C) (art. 81).</translation>
     </message>
     <message>
         <source>Directive 2003/10/EC, Article 3: lower action values 80 dB(A) / 112 Pa, upper action values 85 dB(A) / 140 Pa, exposure limit values 87 dB(A) / 200 Pa (20 µPa reference).</source>
@@ -177,7 +177,7 @@
     </message>
     <message>
         <source>Flemish environmental regulation, binding. The warning level marks the 95 dB(A) at which the additional obligations start; the 102 dB(A) shortcut values of the article are not evaluated.</source>
-        <translation>Vlaamse milieuregeling, bindend. Het waarschuwingsniveau markeert de 95 dB(A) waarop de aanvullende verplichtingen starten; de 102 dB(A) snelwaarden van het artikel worden niet geëvalueerd.</translation>
+        <translation>Vlaamse milieuregeling, bindend. Het waarschuwingsniveau markeert de 95 dB(A) waarop de aanvullende verplichtingen beginnen; de vereenvoudigde waarden van 102 dB(A) uit het artikel worden niet geëvalueerd.</translation>
     </message>
     <message>
         <source>Folkhälsomyndighetens allmänna råd FoHMFS 2014:15, table 1, retrieved 2026-11-21: guideline values 100 dB LAeq,T and 115 dB LAFmax for premises and places where children under 13 do not have access.</source>
@@ -269,7 +269,7 @@
     </message>
     <message>
         <source>LAeq (operating time)</source>
-        <translation>LAeq (openingstijd)</translation>
+        <translation>LAeq (bedrijfstijd)</translation>
     </message>
     <message>
         <source>LAeq 30 min</source>
@@ -277,7 +277,7 @@
     </message>
     <message>
         <source>LAeq here is the level over the whole recording: record exactly the operating time of the sound system while the venue is open to the public.</source>
-        <translation>LAeq is hier het niveau over de hele opname: neem precies de werktijd van het geluidssysteem op terwijl de locatie voor het publiek open is.</translation>
+        <translation>LAeq is hier het niveau over de hele opname: neem precies de bedrijfstijd van het geluidssysteem op terwijl de locatie voor het publiek open is.</translation>
     </message>
     <message>
         <source>LCeq 30 min</source>
@@ -337,7 +337,7 @@
     </message>
     <message>
         <source>Measure 1.5-3 m above the floor, at least 0.5 m from ceiling and walls, at the mixing desk when it stands among the audience between the main loudspeakers, otherwise between the audience and centred between the main loudspeakers (annex).</source>
-        <translation>Meet 1,5-3 m boven de vloer, ten minste 0,5 m van plafond en muren, aan de mixertafel wanneer deze tussen het publiek staat tussen de hoofdluidspeakers, anders tussen het publiek en gecentreerd tussen de hoofdluidspeakers (bijlage).</translation>
+        <translation>Meet 1,5-3 m boven de vloer, ten minste 0,5 m van plafond en muren, bij de mengtafel wanneer deze tussen het publiek tussen de hoofdluidsprekers staat, anders tussen het publiek en gecentreerd tussen de hoofdluidsprekers (bijlage).</translation>
     </message>
     <message>
         <source>Measure LASmax for at least 3 minutes at the loudest position of the public area at 1.6 m above the floor; LAeq values are taken at several positions evenly distributed in the public area (annex A, class 1 instruments).</source>
@@ -349,11 +349,11 @@
     </message>
     <message>
         <source>Measure at the loudest audience locations for A and C, or document separate transfer corrections from the measurement location.</source>
-        <translation>Meet op de luidste publiekposities voor A en C, of documenteer afzonderlijke overdrachtscorrecties vanaf de meetlocatie.</translation>
+        <translation>Meet op de luidste publiekslocaties voor A en C, of documenteer afzonderlijke overdrachtscorrecties vanaf de meetlocatie.</translation>
     </message>
     <message>
         <source>Measure at the loudest audience place; on dance floors at a position representative of the whole floor. The measurement guide corrects for uncertainty (1.2 dB for a fixed microphone); this is not applied here.</source>
-        <translation>Meet op de luidste publiekplaats; op dansvloeren op een positie representatief voor de hele vloer. De meethandleiding corrigeert voor onzekerheid (1,2 dB voor een vaste microfoon); dit wordt hier niet toegepast.</translation>
+        <translation>Meet op de luidste publieksplaats; op dansvloeren op een positie die representatief is voor de hele vloer. De meethandleiding corrigeert voor onzekerheid (1,2 dB voor een vaste microfoon); dit wordt hier niet toegepast.</translation>
     </message>
     <message>
         <source>Measure at the loudest audience position, or document separate transfer corrections from the measurement location.</source>
@@ -361,11 +361,11 @@
     </message>
     <message>
         <source>Measure at the loudest audience position, or document separate transfer corrections from the measurement location. Annex 5 of the standard names the loudest audience position or the centre of the core audience area.</source>
-        <translation>Meet op de luidste publiekpositie, of documenteer afzonderlijke overdrachtscorrecties vanaf de meetlocatie. Bijlage 5 van de standaard noemt de luidste publiekpositie of het centrum van de kernpubliekzone.</translation>
+        <translation>Meet op de luidste publiekspositie, of documenteer afzonderlijke overdrachtscorrecties vanaf de meetlocatie. Bijlage 5 van de norm noemt de luidste publiekspositie of het midden van het kernpublieksgebied.</translation>
     </message>
     <message>
         <source>Measure where the worker&apos;s ears are; a fixed microphone gives an area level, not a personal exposure.</source>
-        <translation>Meet waar de werknemersoren zijn; een vaste microfoon geeft een gebiedsniveau, geen persoonlijke blootstelling.</translation>
+        <translation>Meet waar de oren van de werknemer zijn; een vaste microfoon geeft een gebiedsniveau, geen persoonlijke blootstelling.</translation>
     </message>
     <message>
         <source>Measurements are to be representative; limiters or equivalent proof and registration with an independent third party are separate duties.</source>
@@ -373,7 +373,7 @@
     </message>
     <message>
         <source>Monitor at front of house and set the guideline level there so that the whole audience area stays below the limit.</source>
-        <translation>Monitor aan front of house en stel het richtniveau daar in zodat het hele publieksterrein onder de limiet blijft.</translation>
+        <translation>Monitor bij de mengtafel (front of house) en stel daar het richtniveau in, zodat het hele publieksgebied onder de limiet blijft.</translation>
     </message>
     <message>
         <source>Monitor the audience area; document the microphone location and independent A/C transfer corrections where necessary.</source>
@@ -389,7 +389,7 @@
     </message>
     <message>
         <source>NR-15 (Portaria MTb 3.214/1978) Anexo 1, retrieved 2026-11-21: A-weighted Slow, 85 dB(A) for 8 h, exchange rate 5 dB, levels below 85 dB(A) not counted, exposure above 115 dB(A) without protection not permitted. The dose integrates the continuous equation T = 8 h / 2^((L - 85) / 5) at every sample; the annex table lists rounded values of it.</source>
-        <translation>NR-15 (Portaria MTb 3.214/1978) Anexo 1, geraadpleegd 2026-11-21: A-gewogen Slow, 85 dB(A) voor 8 u, uitwisselkoers 5 dB, niveaus onder 85 dB(A) niet geteld, blootstelling boven 115 dB(A) zonder bescherming niet toegestaan. De dosis integreert de continue vergelijking T = 8 u / 2^((L - 85) / 5) bij elke steekproef; de bijlagetabel geeft afgeronde waarden ervan.</translation>
+        <translation>NR-15 (Portaria MTb 3.214/1978) Anexo 1, geraadpleegd 2026-11-21: A-gewogen Slow, 85 dB(A) voor 8 h, wisselkoersconstante 5 dB, niveaus onder 85 dB(A) niet geteld, blootstelling boven 115 dB(A) zonder bescherming niet toegestaan. De dosis integreert de continue vergelijking T = 8 h / 2^((L - 85) / 5) bij elk sample; de bijlagetabel geeft afgeronde waarden ervan.</translation>
     </message>
     <message>
         <source>Netherlands - audience / Convenant Preventie Gehoorschade (2023)</source>
@@ -401,23 +401,23 @@
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: 85 dB(A) Slow 8-hour limit with 3 dB exchange rate (periods from 80 dB(A) counted), and the 140 dB(C) peak ceiling.</source>
-        <translation>Beroepsmatige geluiddosimetrie op de microfoonpositie: 85 dB(A) Slow 8-uurslimiet met 3 dB uitwisselkoers (periodes vanaf 80 dB(A) geteld), en het 140 dB(C) piekplafond.</translation>
+        <translation>Beroepsmatige geluiddosimetrie op de microfoonpositie: 85 dB(A) Slow 8-uurslimiet met wisselkoersconstante 3 dB (periodes vanaf 80 dB(A) geteld), en het 140 dB(C) piekplafond.</translation>
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: 85 dB(A) Slow 8-hour limit with 5 dB exchange rate and the 115 dB(A) ceiling.</source>
-        <translation>Beroepsmatige geluiddosimetrie op de microfoonpositie: 85 dB(A) Slow 8-uurslimiet met 5 dB uitwisselkoers en het 115 dB(A) plafond.</translation>
+        <translation>Beroepsmatige geluiddosimetrie op de microfoonpositie: 85 dB(A) Slow 8-uurslimiet met wisselkoersconstante 5 dB en het 115 dB(A) plafond.</translation>
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: 85 dBA Slow 8-hour limit with 3 dB exchange rate (exposures from 80 dBA counted), and the 140 dB C-peak ceiling.</source>
-        <translation>Beroepsmatige geluiddosimetrie op de microfoonpositie: 85 dBA Slow 8-uurslimiet met 3 dB uitwisselkoers (blootstellingen vanaf 80 dBA geteld), en het 140 dB C-piekplafond.</translation>
+        <translation>Beroepsmatige geluiddosimetrie op de microfoonpositie: 85 dBA Slow 8-uurslimiet met wisselkoersconstante 3 dB (blootstellingen vanaf 80 dBA geteld), en het 140 dB C-piekplafond.</translation>
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: NIOSH recommended exposure limit, 85 dB(A) 8-hour TWA with 3 dB exchange rate.</source>
-        <translation>Beroepsmatige geluiddosimetrie op de microfoonpositie: NIOSH aanbevolen blootstellingsgrens, 85 dB(A) 8-uurs TWA met 3 dB uitwisselkoers.</translation>
+        <translation>Beroepsmatige geluiddosimetrie op de microfoonpositie: door NIOSH aanbevolen blootstellingsgrens, 85 dB(A) 8-uurs TWA met wisselkoersconstante 3 dB.</translation>
     </message>
     <message>
         <source>Occupational noise dosimetry at the microphone position: OSHA permissible exposure limit (90 dB(A) TWA) and hearing conservation action level (85 dB(A) TWA), 5 dB exchange rate.</source>
-        <translation>Beroepsmatige geluiddosimetrie op de microfoonpositie: OSHA toelaatbare blootstellingsgrens (90 dB(A) TWA) en gehoorbeschermingsactiewaarde (85 dB(A) TWA), 5 dB uitwisselkoers.</translation>
+        <translation>Beroepsmatige geluiddosimetrie op de microfoonpositie: toelaatbare blootstellingsgrens van OSHA (90 dB(A) TWA) en actiewaarde voor gehoormonitoring (85 dB(A) TWA), wisselkoersconstante 5 dB.</translation>
     </message>
     <message>
         <source>Recommendation of a US federal research agency; not an enforceable regulation.</source>
@@ -429,11 +429,11 @@
     </message>
     <message>
         <source>Resolución 295/2003 (Ministerio de Trabajo, Empleo y Seguridad Social), art. 5 replacing Annex V of Decreto 351/79, retrieved 2026-11-21: A-weighted Slow, 85 dBA criterion for 8 h at an exchange rate of 3 dB, dose of exposures at or above 80 dBA not above 100 %, no unprotected exposure above 140 dB C-peak.</source>
-        <translation>Resolución 295/2003 (Ministerio de Trabajo, Empleo y Seguridad Social), art. 5 vervangt bijlage V van Decreto 351/79, geraadpleegd 2026-11-21: A-gewogen Slow, 85 dBA criterium voor 8 u met een uitwisselkoers van 3 dB, dosis van blootstellingen op of boven 80 dBA niet boven 100 %, geen onbeschermde blootstelling boven 140 dB C-piek.</translation>
+        <translation>Resolución 295/2003 (Ministerio de Trabajo, Empleo y Seguridad Social), art. 5 vervangt bijlage V van Decreto 351/79, geraadpleegd 2026-11-21: A-gewogen Slow, criterium 85 dBA voor 8 h met een wisselkoersconstante van 3 dB, dosis van blootstellingen op of boven 80 dBA niet boven 100 %, geen onbeschermde blootstelling boven 140 dB C-piek.</translation>
     </message>
     <message>
         <source>Sealed limiters in venues are a separate duty.</source>
-        <translation>Gezegelde limiters in locaties zijn een afzonderlijke verplichting.</translation>
+        <translation>Verzegelde limiters in locaties zijn een afzonderlijke verplichting.</translation>
     </message>
     <message>
         <source>Sweden - audience, with children and adults / FoHMFS 2014:15</source>
@@ -449,7 +449,7 @@
     </message>
     <message>
         <source>Swiss federal ordinance, binding. Duties depend on the mean level: from 93 dB(A) notification of the cantonal authority 14 days ahead; the recording and balancing-zone duties start above 96 dB(A).</source>
-        <translation>Zwitserse federale verordening, bindend. Verplichtingen hangen af van het gemiddelde niveau: vanaf 93 dB(A) kennisgeving aan de kantonale autoriteit 14 dagen van tevoren; de opname- en balanszoneverplichtingen starten boven 96 dB(A).</translation>
+        <translation>Zwitserse federale verordening, bindend. De verplichtingen hangen af van het gemiddelde niveau: vanaf 93 dB(A) kennisgeving aan de kantonale autoriteit 14 dagen van tevoren; de verplichtingen voor opname en compensatiezone beginnen boven 96 dB(A).</translation>
     </message>
     <message>
         <source>Switzerland - audience / V-NISSG (SR 814.711)</source>
@@ -497,7 +497,7 @@
     </message>
     <message>
         <source>The art. 77 ceiling (no unprotected exposure above 115 dB(A) continuous equivalent) and the art. 79-80 peak exposure-time table (95 dB(C) peak for 8 h) are not evaluated automatically; only the 140 dB(C) peak ceiling is.</source>
-        <translation>Het art. 77 plafond (geen onbeschermde blootstelling boven 115 dB(A) continu equivalent) en de art. 79-80 piekblootstellingstijdtabel (95 dB(C) piek voor 8 u) worden niet automatisch geëvalueerd; alleen het 140 dB(C) piekplafond wordt geëvalueerd.</translation>
+        <translation>Het plafond van art. 77 (geen onbeschermde blootstelling boven 115 dB(A) continu equivalent) en de piekblootstellingstijdentabel van art. 79-80 (95 dB(C) piek voor 8 h) worden niet automatisch geëvalueerd; alleen het 140 dB(C) piekplafond wordt geëvalueerd.</translation>
     </message>
     <message>
         <source>The event LAeq is the level over the whole event: record the whole event with one measurement, not part of it.</source>
@@ -505,19 +505,19 @@
     </message>
     <message>
         <source>The impact-noise limits of Anexo 2 (130 dB linear with impact response, or 120 dB(C) Fast) use quantities this application does not measure and are not evaluated.</source>
-        <translation>De impactgeluidslimieten van Anexo 2 (130 dB lineair met impactrespons, of 120 dB(C) Fast) gebruiken grootheden die deze applicatie niet meet en worden niet geëvalueerd.</translation>
+        <translation>De impactgeluidslimieten van Anexo 2 (130 dB lineair met tijdsweging Impulse, of 120 dB(C) Fast) gebruiken grootheden die deze applicatie niet meet en worden niet geëvalueerd.</translation>
     </message>
     <message>
         <source>The levels are sliding 15-minute equivalent levels. Recording of LAeq and LCeq with one-second sampling, continuous display, information, free ear plugs and rest zones are separate duties that depend on capacity and frequency of use.</source>
-        <translation>De niveaus zijn glijdende 15-minutenequivalentniveaus. Registratie van LAeq en LCeq met één-seconde sampling, continue weergave, informatie, gratis oordoppen en rustzones zijn afzonderlijke verplichtingen die afhangen van capaciteit en gebruiksfrequentie.</translation>
+        <translation>De niveaus zijn glijdende 15-minutenequivalentniveaus. Registratie van LAeq en LCeq met bemonstering per seconde, continue weergave, informatie, gratis oordoppen en rustzones zijn afzonderlijke verplichtingen die afhangen van de capaciteit en de gebruiksfrequentie.</translation>
     </message>
     <message>
         <source>The limits apply at no time and at no place accessible to the public; measure at maximum output of the sound system, not within 50 cm of the loudspeakers (arrêté of 17 April 2023, art. 1).</source>
-        <translation>De limieten gelden op geen moment en op geen plaats toegankelijk voor het publiek; meet bij maximaal rendement van het geluidssysteem, niet binnen 50 cm van de luidsprekers (arrêté van 17 april 2023, art. 1).</translation>
+        <translation>De limieten gelden op geen enkel moment en op geen enkele plaats die voor het publiek toegankelijk is; meet bij de maximale uitgang van het geluidssysteem, niet binnen 50 cm van de luidsprekers (arrêté van 17 april 2023, art. 1).</translation>
     </message>
     <message>
         <source>The measurement position is not given in the quoted text; use the loudest audience position.</source>
-        <translation>De meetpositie is niet gegeven in de geciteerde tekst; gebruik de luidste publiekpositie.</translation>
+        <translation>De meetpositie wordt niet in de geciteerde tekst gegeven; gebruik de luidste publiekspositie.</translation>
     </message>
     <message>
         <source>The ordinance averages over 60-minute periods starting with the event; this profile assesses every sliding 60-minute window, which is never lower than a fixed period.</source>
@@ -533,11 +533,11 @@
     </message>
     <message>
         <source>The standard sets no LCeq and no LAFmax limit; its 140 dB LCpeak recommendation is a system-design target enforced with a limiter.</source>
-        <translation>De standaard stelt geen LCeq- en geen LAFmax-limiet; haar 140 dB LCpeak-aanbeveling is een systeemontwerpdoel afgedwongen met een limiter.</translation>
+        <translation>De norm stelt geen LCeq- en geen LAFmax-limiet; haar aanbeveling van 140 dB LCpeak is een ontwerpdoel voor het systeem dat met een limiter wordt gehandhaafd.</translation>
     </message>
     <message>
         <source>US federal regulation for general industry.</source>
-        <translation>VS federale regeling voor algemene industrie.</translation>
+        <translation>Federale regelgeving van de VS voor de algemene industrie.</translation>
     </message>
     <message>
         <source>USA - occupational / NIOSH REL (98-126)</source>
@@ -557,7 +557,7 @@
     </message>
     <message>
         <source>VLAREM II (Besluit van de Vlaamse Regering of 1995-06-01), art. 5.32.2.2bis, version of 2019-10-01, retrieved 2026-11-21: music activities up to 95 dB(A) LAeq,15min are free; above that, up to 100 dB(A) LAeq,60min is allowed with obligations; above 100 dB(A) LAeq,60min is prohibited.</source>
-        <translation>VLAREM II (Besluit van de Vlaamse Regering van 1995-06-01), art. 5.32.2.2bis, versie van 2019-10-01, geraadpleegd 2026-11-21: muziekuitingen tot 95 dB(A) LAeq,15min zijn vrij; daarboven, tot 100 dB(A) LAeq,60min is toegestaan met verplichtingen; boven 100 dB(A) LAeq,60min is verboden.</translation>
+        <translation>VLAREM II (Besluit van de Vlaamse Regering van 1995-06-01), art. 5.32.2.2bis, versie van 2019-10-01, geraadpleegd 2026-11-21: muziekactiviteiten tot 95 dB(A) LAeq,15min zijn vrijgesteld; daarboven is tot 100 dB(A) LAeq,60min toegestaan met verplichtingen; boven 100 dB(A) LAeq,60min is verboden.</translation>
     </message>
     <message>
         <source>VLAREM II (Besluit van de Vlaamse Regering of 1995-06-01), art. 6.7.3 para. 1, version of 2014-10-04, retrieved 2026-11-21: music at such events must not exceed 85 dB(A) LAeq,15min; more needs a permit of the municipal college.</source>
@@ -573,15 +573,15 @@
     </message>
     <message>
         <source>Vienna audience sound levels: A- and C-weighted equivalent levels in half-hour intervals.</source>
-        <translation>Wenen publiekgeluidsniveaus: A- en C-gewogen equivalentniveaus in halfuurintervallen.</translation>
+        <translation>Publiekgeluidsniveaus in Wenen: A- en C-gewogen equivalentniveaus in halfuurintervallen.</translation>
     </message>
     <message>
         <source>Vienna state law; not an Austria-wide limit. Individual permit conditions can require lower limits.</source>
-        <translation>Wenen staatswet; geen Oostenrijk-brede limiet. Individuele vergunningvoorwaarden kunnen lagere limieten vereisen.</translation>
+        <translation>Weense deelstaatwet; geen Oostenrijk-brede limiet. Individuele vergunningvoorwaarden kunnen lagere limieten vereisen.</translation>
     </message>
     <message>
         <source>Voluntary agreement of the music sector with the government, not a law; municipalities may make it part of a permit. Values quoted from a government report, not from the convenant text.</source>
-        <translation>Vrijwillige overeenkomst van de Muzieksector met de overheid, geen wet; gemeenten kunnen het onderdeel maken van een vergunning. Waarden geciteerd uit een overheidsrapport, niet uit de convenanttekst.</translation>
+        <translation>Vrijwillige overeenkomst van de muzieksector met de overheid, geen wet; gemeenten kunnen haar onderdeel maken van een vergunning. Waarden geciteerd uit een overheidsrapport, niet uit de convenanttekst.</translation>
     </message>
     <message>
         <source>WHO Global Standard for Safe Listening Venues and Events (2022), F1.1.2/F1.1.5 and F1.3.2, retrieved 2026-11-21: 100 dB LAeq,15min as a 15-minute moving average that should at no time be exceeded while the audience is present; LCpeak 140 dB.</source>
