@@ -3468,6 +3468,109 @@ private slots:
         }
     }
 
+    // The recording's timespan covers every point, so the measurement card states it once while
+    // each point card carries that point's recorded facts inside its foldable details.
+    void recordedFactsSitInTheirPointCards()
+    {
+        QTemporaryDir directory;
+        const auto databasePath = directory.filePath("workspace.sqlite");
+        workspace::Workspace workspace(databasePath);
+        worker::WorkerClient worker(directory.filePath("worker"), {}, {});
+        QVERIFY(workspace.initialize());
+        QVERIFY(workspace.createJob("Recorded", "custom",
+            {QVariantMap{{"id", "sampled-c"}, {"metric", "sampledPeakCDb"},
+                {"limitDb", 200.0}, {"comparison", "less-or-equal"}}}, "GUI test"));
+        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
+            {{"microphone", "Mic / 123"}, {"interface", "Interface / 456"}, {"calibrator", "Calibrator / 789"},
+             {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChannel", 1}}}}));
+        QVERIFY(workspace.prepareMeasurement(jobId, "Recorded measurement", "GUI test"));
+        const auto measurement = workspace.measurements().first().toMap();
+        const auto measurementId = measurement.value("id").toString();
+        const auto measurementPointId = measurement.value("points").toList().first().toMap().value("id").toString();
+        const auto started = QDateTime::currentDateTimeUtc().addSecs(-1800);
+        const auto ended = started.addSecs(1800);
+        withWorkspaceDatabase(databasePath, [&](QSqlDatabase &database) {
+            const QJsonObject inputClock{{"available", true}, {"driftPpm", 12.5},
+                                         {"effectiveSampleRate", 48000.6}};
+            const QJsonObject recordedPoint{
+                {"id", measurementPointId}, {"sampleRate", 48000}, {"inputComplete", true},
+                {"missingSamples", "0"}, {"invalidSamples", "0"}, {"clippedSamples", "0"},
+                {"uncertainIntervals", "0"}, {"droppedFrames", "0"},
+                {"halfHourLeqA", QJsonArray{QJsonObject{{"complete", true}}}},
+                {"profileLevels", QJsonObject{{"inputClock", inputClock}}}};
+            const QJsonObject evidence{
+                {"measurementId", measurementId},
+                {"startedUtc", started.toString(Qt::ISODateWithMs)},
+                {"endedUtc", ended.toString(Qt::ISODateWithMs)},
+                {"points", QJsonArray{recordedPoint}}};
+            QSqlQuery query(database);
+            query.prepare("INSERT INTO events(job_id,kind,utc,payload) VALUES(?,'measurement-recording-imported',?,?)");
+            query.addBindValue(jobId);
+            query.addBindValue(ended.toString(Qt::ISODateWithMs));
+            query.addBindValue(QString::fromUtf8(QJsonDocument(evidence).toJson()));
+            QVERIFY(query.exec());
+        });
+        QVERIFY(workspace.reload());
+        QCOMPARE(workspace.measurements().first().toMap().value("state").toString(), "recorded");
+        provideTestQmlServices();
+        QQmlApplicationEngine engine;
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        provideTestAppearance(true);
+        qmlservices::provide(&m_noSources);
+        engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(1200, 1000);
+        QVERIFY(window->setProperty("selectedMeasurementId", measurementId));
+        QVERIFY(window->setProperty("page", "summary"));
+        window->show();
+        QTest::qWait(250);
+
+        const auto find = [&](const char *name) { return findVisual(window->contentItem(), name, true); };
+        const auto insidePointCard = [](QObject *object) {
+            auto *item = qobject_cast<QQuickItem *>(object);
+            while (item) {
+                if (item->objectName() == "measurementPointCard")
+                    return true;
+                item = item->parentItem();
+            }
+            return false;
+        };
+        // The timespan is stated once, on the measurement card, and no separate Recording list remains.
+        auto *span = find("measurementRecordedSpan");
+        QVERIFY(span);
+        QVERIFY(span->property("text").toString().contains("30 min"));
+        QVERIFY(!insidePointCard(span));
+        QVERIFY(!find("recordingDetails"));
+
+        // A recorded point folds its details away, so its recorded facts are hidden until asked.
+        auto *disclosure = find("measurementPointDisclosure");
+        QVERIFY(disclosure);
+        QVERIFY(!disclosure->property("checked").toBool());
+        QVERIFY(!find("recordingDataQuality"));
+        QVERIFY(QMetaObject::invokeMethod(disclosure, "clicked"));
+        QTRY_VERIFY(disclosure->property("checked").toBool());
+        for (const auto *name : {"recordingInput", "recordingDataQuality", "recordingWindows", "recordingInputClock"}) {
+            auto *row = find(name);
+            QVERIFY2(row, name);
+            QVERIFY2(insidePointCard(row), name);
+        }
+        QCOMPARE(find("recordingInput")->property("text").toString(), QString("48 kHz"));
+        QCOMPARE(find("recordingDataQuality")->property("text").toString(),
+                 QString("Complete input · no gaps, invalid or clipped samples"));
+        QCOMPARE(find("recordingWindows")->property("text").toString(), QString("1 complete · 0 partial"));
+        QVERIFY(find("recordingInputClock")->property("text").toString().contains("12.5 ppm"));
+
+        const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        if (!screenshots.isEmpty()) {
+            QTest::qWait(150);
+            QVERIFY(window->grabWindow().save(QDir(screenshots).filePath("recorded-point-facts.png")));
+        }
+    }
+
 
     void measurementPresetsFillTheirNumericGrid()
     {

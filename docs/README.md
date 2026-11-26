@@ -800,14 +800,18 @@ Events and no report. Hashes are not digital signatures.
 The main window switches between **Analysis** and **Measurements** without
 stopping or resetting acquisition. Measurements provides a job overview and
 **Summary / Live / Events / History** for the selected measurement (the Summary tab
-is the preparation view: status, a Recording list with times, input, data quality, 30-minute window coverage and input clock, then checks, points and report export); on wide
+is the preparation view: status, the recording's timespan, then checks, points and
+report export); on wide
 windows these tabs sit centred in the title row between the measurement name and
 its actions menu, on narrow windows below it. A measurement with several points
 shows one point choice in the title row, left of the actions menu, for Live,
 Events and History alike; each entry names the point and its assessment status.
-Each point card in the Summary tab folds its calibration, location correction and
-equipment history away behind a chevron left of the point name; a point being
-prepared shows them, a finished one folds them away until asked.
+Each point card in the Summary tab folds its calibration, location correction,
+equipment history and, for a recorded measurement, the recorded facts of that
+point (input, data quality, 30-minute window coverage and input clock) away
+behind a chevron left of the point name; a point being prepared shows them, a
+finished one folds them away until asked. The recording's timespan covers every
+point, so the measurement card states it once.
 Each Overview card shows the measurement's assessment status beside its name and
 its recording time and duration below; the points with the profile values of Live
 and History are folded away behind a chevron for finished measurements and open

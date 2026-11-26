@@ -199,9 +199,10 @@ Item {
             .arg(Number(clock.effectiveSampleRate).toLocaleString(Qt.locale(), 'f', 1)) +
             (driftWarning(point) ? qsTr(" · unusually large") : "");
     }
-    function pointName(measurement: var, id: string): string {
-        const found = (measurement.points || []).find(function(point: var): bool { return point.id === id; });
-        return found ? found.snapshot.name : "";
+    // The frozen recording evidence of one point; empty while the measurement is not recorded.
+    function recordedPoint(measurement: var, id: string): var {
+        const evidence = (measurement || {}).recordingEvidence || {};
+        return (evidence.points || []).find(function(point: var): bool { return point.id === id; }) || ({});
     }
     function formatTime(iso) {
         const date = new Date(iso);
@@ -340,6 +341,17 @@ Item {
                                     .arg(pane.formatTime(measurementFrame.modelData.createdUtc))
                                 color: Design.Theme.secondary
                             }
+                            // The recording spans every point of the measurement, so it is stated once here.
+                            Design.Label {
+                                objectName: "measurementRecordedSpan"
+                                Layout.fillWidth: true
+                                visible: measurementFrame.recorded
+                                wrapMode: Text.WordWrap
+                                color: Design.Theme.secondary
+                                text: measurementFrame.recorded ? qsTr("Recorded %1").arg(recordingTimes.span(
+                                    measurementFrame.modelData.recordingEvidence.startedUtc,
+                                    measurementFrame.modelData.recordingEvidence.endedUtc)) : ""
+                            }
                             Design.Label {
                                 objectName: "measurementAssessment"
                                 Layout.fillWidth: true
@@ -390,56 +402,6 @@ Item {
                 }
                 Design.SectionHeader {
                     Layout.topMargin: 8
-                    visible: measurementFrame.recorded
-                    text: qsTr("Recording")
-                }
-                Repeater {
-                    model: measurementFrame.recorded ? measurementFrame.modelData.recordingEvidence.points || [] : []
-                    delegate: Design.Card {
-                        id: recordedPoint
-                        required property var modelData
-                        readonly property var problems: pane.dataQualityProblems(modelData)
-                        objectName: "recordingDetails"
-                        verticalPadding: 8
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 0
-                            Design.SettingRow {
-                                label: qsTr("Recorded")
-                                value: recordingTimes.span(measurementFrame.modelData.recordingEvidence.startedUtc,
-                                    measurementFrame.modelData.recordingEvidence.endedUtc)
-                            }
-                            Design.Divider {}
-                            Design.SettingRow {
-                                label: qsTr("Input")
-                                value: qsTr("%1 · %2 kHz").arg(pane.pointName(measurementFrame.modelData, recordedPoint.modelData.id))
-                                    .arg(Number(recordedPoint.modelData.sampleRate) / 1000)
-                            }
-                            Design.Divider {}
-                            Design.SettingRow {
-                                objectName: "recordingDataQuality"
-                                label: qsTr("Data quality")
-                                value: recordedPoint.problems.length ? recordedPoint.problems.join(" · ") :
-                                    qsTr("Complete input · no gaps, invalid or clipped samples")
-                                valueColor: recordedPoint.problems.length ? Design.Theme.warning : Design.Theme.secondary
-                            }
-                            Design.Divider {}
-                            Design.SettingRow {
-                                label: qsTr("30-minute windows")
-                                value: pane.windowCoverage(recordedPoint.modelData)
-                            }
-                            Design.Divider {}
-                            Design.SettingRow {
-                                objectName: "recordingInputClock"
-                                label: qsTr("Input clock against system clock")
-                                value: pane.driftText(recordedPoint.modelData)
-                                valueColor: pane.driftWarning(recordedPoint.modelData) ? Design.Theme.warning : Design.Theme.secondary
-                            }
-                        }
-                    }
-                }
-                Design.SectionHeader {
-                    Layout.topMargin: 8
                     text: qsTr("Measurement points")
                 }
                 Repeater {
@@ -452,6 +414,8 @@ Item {
                         readonly property bool preparing: measurementFrame?.preparing ?? false
                         readonly property bool recorded: measurementFrame?.recorded ?? false
                         readonly property bool expanded: pane.pointExpanded(String(modelData.id), preparing)
+                        readonly property var recordedPoint: pane.recordedPoint(measurementFrame.modelData, String(modelData.id))
+                        readonly property var qualityProblems: pane.dataQualityProblems(recordedPoint)
                         verticalPadding: 8
                         RowLayout {
                             Layout.fillWidth: true
@@ -531,6 +495,39 @@ Item {
                                         capturedDialog.openFor(measurementPoint.modelData, "post");
                                     }
                                 }
+                            }
+                            // The recorded facts of this point; the recording's own span is stated once
+                            // on the measurement card, because it covers every point.
+                            Design.Divider { visible: measurementPoint.recorded }
+                            Design.SettingRow {
+                                visible: measurementPoint.recorded
+                                label: qsTr("Input")
+                                valueObjectName: "recordingInput"
+                                value: qsTr("%1 kHz").arg(Number(measurementPoint.recordedPoint.sampleRate) / 1000)
+                            }
+                            Design.Divider { visible: measurementPoint.recorded }
+                            Design.SettingRow {
+                                visible: measurementPoint.recorded
+                                label: qsTr("Data quality")
+                                valueObjectName: "recordingDataQuality"
+                                value: measurementPoint.qualityProblems.length ? measurementPoint.qualityProblems.join(" · ") :
+                                    qsTr("Complete input · no gaps, invalid or clipped samples")
+                                valueColor: measurementPoint.qualityProblems.length ? Design.Theme.warning : Design.Theme.secondary
+                            }
+                            Design.Divider { visible: measurementPoint.recorded }
+                            Design.SettingRow {
+                                visible: measurementPoint.recorded
+                                label: qsTr("30-minute windows")
+                                valueObjectName: "recordingWindows"
+                                value: pane.windowCoverage(measurementPoint.recordedPoint)
+                            }
+                            Design.Divider { visible: measurementPoint.recorded }
+                            Design.SettingRow {
+                                visible: measurementPoint.recorded
+                                label: qsTr("Input clock against system clock")
+                                valueObjectName: "recordingInputClock"
+                                value: pane.driftText(measurementPoint.recordedPoint)
+                                valueColor: pane.driftWarning(measurementPoint.recordedPoint) ? Design.Theme.warning : Design.Theme.secondary
                             }
                             Design.Divider {}
                             Design.SettingRow {

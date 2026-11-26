@@ -332,7 +332,8 @@ subscription cleanup using synthetic recordings and temporary workspaces.
 They also check guided-check warnings when hosts reuse a recording ID, that
 a measurement with several points shows the shared point choice in the tab bar,
 that a point card in the Summary tab folds its details away behind its chevron
-and shows them again,
+and shows them again, that a recorded measurement states its timespan once on
+the measurement card while each point card carries that point's recorded facts,
 and warning visibility and dismissal in the measurement window, and that the History
 navigator starts on the whole recording, clamps requested ranges into it and saves its
 height with the layout; layout tests cover options saved with presets, and the meter tests cover History cursor values per statistic and their
