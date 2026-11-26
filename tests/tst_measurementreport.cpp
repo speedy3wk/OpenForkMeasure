@@ -104,9 +104,9 @@ struct GoldenFixture {
 };
 
 constexpr GoldenFixture GoldenFixtures[]{
-    {"audience-recorded-en", 8}, {"audience-recorded-de", 5}, {"occupational-recorded-en", 4},
-    {"occupational-recorded-de", 4}, {"audience-clipping-en", 5}, {"audience-prepared-en", 3},
-    {"occupational-cancelled-de", 3}, {"minimal-en", 2}};
+    {"audience-recorded-en", 7}, {"audience-recorded-de", 4}, {"occupational-recorded-en", 3},
+    {"occupational-recorded-de", 3}, {"audience-clipping-en", 4}, {"audience-prepared-en", 2},
+    {"occupational-cancelled-de", 2}, {"minimal-en", 2}};
 
 QString goldenPath(const QString &name, const QString &suffix)
 {
@@ -522,7 +522,7 @@ private slots:
         QVERIFY(html.contains(language == "de" ? "Max LAeq,10 min (gleitend)" : "Max LAeq,10 min (sliding)"));
         QVERIFY(html.contains(language == "de" ? "≥ 118,4" : "≥ 118.4"));
         QVERIFY(html.contains(language == "de" ? "(12,0 von 30 min gemessen)" : "(12.0 of 30 min observed)"));
-        QVERIFY(html.indexOf("Event summary") < html.indexOf("FOH &lt;literal&gt;</h2>"));
+        QVERIFY(html.indexOf("Event summary") < html.indexOf("FOH &lt;literal&gt;</a></h2>"));
         QVERIFY(html.indexOf(language == "de" ? "Punkte" : ">Points<") <
                 html.indexOf(language == "de" ? "Messkette" : "Measurement chain"));
         QVERIFY(html.contains("data:image/png;base64,"));
@@ -922,7 +922,7 @@ private slots:
         QVERIFY2(missing.isEmpty(), qPrintable("Missing translations: " + missing.join(" | ")));
         const report::Translator translator(language);
         for (const auto &label : builtInRuleLabels())
-            QVERIFY2(html.contains("<td>" + translator.translate("profile", label.toUtf8().constData()).toHtmlEscaped()),
+            QVERIFY2(html.contains("<b>" + translator.translate("profile", label.toUtf8().constData()).toHtmlEscaped()),
                      qPrintable(language + ": " + label));
     }
 
@@ -953,8 +953,8 @@ private slots:
         QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing), qPrintable(error));
         missing.removeAll("No usable duration text");
         QVERIFY2(missing.isEmpty(), qPrintable("Missing translations: " + missing.join(" | ")));
-        for (const auto *text : {"<td>Eigene Regel", "<td>LC-Spitzenwert (abgetastet)", "<td>Max LAeq,15 min (gleitend)",
-                                 "<td>LAeq 30 min"})
+        for (const auto *text : {"<b>Eigene Regel", "<b>LC-Spitzenwert (abgetastet)", "<b>Max LAeq,15 min (gleitend)",
+                                 "<b>LAeq 30 min"})
             QVERIFY2(html.contains(text), text);
     }
 
@@ -1634,6 +1634,103 @@ private slots:
         }
     }
 
+    // One point needs no overview: the verdict and the point share the first page, and nothing is shown twice.
+    void aSinglePointHasNoOverviewAndShowsItsChartOnce()
+    {
+        QJsonObject snapshot;
+        QByteArray digest;
+        QString html, error;
+        QVERIFY2(loadGoldenSnapshot("audience-clipping-en", snapshot, digest, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error), qPrintable(error));
+        QVERIFY(!html.contains("name=\"Overview\""));
+        QVERIFY(!html.contains("Tightest margin"));
+        QCOMPARE(html.count("<img"), 1);
+        QCOMPARE(html.count("Result</a></h3>"), 1);
+        QVERIFY(html.contains("<h3><a name=\"Point: "));
+        QVERIFY(!html.contains("<h2><a name=\"Point: ") && !html.contains("(1 of 1)"));
+        QVERIFY(!html.contains("<th width=\"22%\">Point</th>"));
+        QVERIFY(html.indexOf("Result</a></h3>") < html.indexOf("<img"));
+    }
+
+    // Several points: the first page has one row per point and one chart of all points, every point its own page.
+    void severalPointsHaveOneOverviewRowEachAndOnePageEach()
+    {
+        QJsonObject snapshot;
+        QByteArray digest;
+        QString html, error;
+        QVERIFY2(loadGoldenSnapshot("audience-recorded-en", snapshot, digest, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error), qPrintable(error));
+        QCOMPARE(html.count("name=\"Overview\""), 1);
+        QCOMPARE(html.count("<th>Tightest margin</th>"), 1);
+        QCOMPARE(html.count("<h3>Result</h3>"), 2);
+        QCOMPARE(html.count("<h2 class=\"page-start\"><a name=\"Point: "), 2);
+        QCOMPARE(html.count("<h3>Level overview (LAeq)"), 1);
+        QVERIFY(html.indexOf("<h3>Level overview (LAeq)") < html.indexOf("<h3>Result</h3>"));
+        QVERIFY(html.indexOf("<h3>Level overview (LAeq)") < html.indexOf("Level history"));
+
+        QByteArray pdf;
+        QBuffer buffer(&pdf);
+        QVERIFY(buffer.open(QIODevice::WriteOnly));
+        int pages = 0;
+        QStringList sections;
+        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error, nullptr, &sections),
+                 qPrintable(error));
+        QCOMPARE(sections.size(), pages);
+        QCOMPARE(sections.first(), QString("Overview"));
+        QVERIFY(sections.contains("Point: FOH <literal>"));
+        QVERIFY(sections.contains("Point: Stage left"));
+        QVERIFY(sections.indexOf("Point: FOH <literal>") < sections.indexOf("Point: Stage left"));
+        QVERIFY(sections.contains("Measurement profile & responsibilities"));
+        QCOMPARE(sections.last(), QString("Measurement profile & responsibilities"));
+    }
+
+    // Every page of the PDF names its section, also for the level tables and in the language of the report.
+    void pageHeadersNameTheSection()
+    {
+        QJsonObject snapshot;
+        QByteArray digest;
+        QString error;
+        QVERIFY2(loadGoldenSnapshot("audience-clipping-en", snapshot, digest, error), qPrintable(error));
+        for (const auto &language : {QString("en"), QString("de")}) {
+            snapshot["language"] = language;
+            QByteArray pdf;
+            QBuffer buffer(&pdf);
+            QVERIFY(buffer.open(QIODevice::WriteOnly));
+            int pages = 0;
+            QStringList sections;
+            QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error, nullptr, &sections),
+                     qPrintable(error));
+            QCOMPARE(sections.size(), pages);
+            const auto point = sections.first();
+            QVERIFY2(point.startsWith(language == "de" ? "Messpunkt: " : "Point: "), qPrintable(point));
+            const auto name = point.mid(point.indexOf(": ") + 2);
+            QVERIFY(sections.contains((language == "de" ? "Pegeltabelle: " : "Level table: ") + name));
+        }
+    }
+
+    // The note column only takes width when an interval has a note.
+    void theNoteColumnOfTheLevelTableAppearsOnlyWithNotes()
+    {
+        const auto timeline = [](bool problem) {
+            QJsonArray rows;
+            for (int i = 0; i < 6; ++i)
+                rows.append(QJsonObject{{"startSeconds", i * 10}, {"endSeconds", (i + 1) * 10}, {"recordedSeconds", 10},
+                    {"inputClean", !(problem && i == 3)}, {"leqADb", 60.0}, {"leqCDb", 62.0}, {"leqZDb", 64.0},
+                    {"lcpeakInterpolatedEstimateDb", 80.0}});
+            return QJsonArray{QJsonObject{{"id", "point"}, {"available", true}, {"bucketSeconds", 10}, {"rows", rows}}};
+        };
+        const QJsonObject point{{"id", "point"}, {"durationSeconds", 60}, {"leqADb", 60.0}};
+        for (const bool problem : {false, true}) {
+            auto snapshot = recordedSnapshot("en", point, {});
+            snapshot["reportTimelines"] = timeline(problem);
+            QString html, error;
+            QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
+            QVERIFY(html.contains("Interval of 10 s"));
+            QCOMPARE(html.contains("<th rowspan=\"2\">Note</th>"), problem);
+            QCOMPARE(html.contains("Input problem"), problem);
+        }
+    }
+
     // The venue and the client are optional: they are printed when given and never replaced by a placeholder.
     void venueAndClientArePrintedOnlyWhenGiven()
     {
@@ -1856,7 +1953,7 @@ private slots:
         QString defaultHtml;
         QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), defaultHtml, error), qPrintable(error));
         const QStringList markers{"Event / job", ">Points<", "Measurement chain", "Calibrator checks",
-                                  "Microphone levels (before location corrections)", "Recording quality", "Level history",
+                                  "Levels of the whole recording", "Recording quality", "Level history",
                                   "Clock-aligned 30-minute windows", "Input volume (system)",
                                   "Measurement profile &amp; responsibilities", "Export &amp; traceability"};
         for (const auto &marker : markers)
@@ -1871,7 +1968,7 @@ private slots:
         QString html;
         QVERIFY2(report::measurementReportHtml(snapshot, digest, layout, html, error), qPrintable(error));
         for (const auto &marker : {"Event / job", ">Points<", "Measurement chain",
-                                   "Microphone levels (before location corrections)", "Recording quality",
+                                   "Levels of the whole recording", "Recording quality",
                                    "Export &amp; traceability"})
             QVERIFY2(html.contains(marker), marker);
         for (const auto &marker : {"Calibrator checks", "Level history", "Clock-aligned half-hour",

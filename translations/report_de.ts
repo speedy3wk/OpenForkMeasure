@@ -108,8 +108,8 @@
         <translation>Beim aktuellen Pegel endet das laufende 30-Minuten-Intervall über dem Grenzwert.</translation>
     </message>
     <message>
-        <source>Audience reference levels. Corrections A / C: </source>
-        <translation>Publikums-Referenzpegel. Korrekturen A / C: </translation>
+        <source>Audience reference levels with the location correction of each point.</source>
+        <translation>Publikums-Referenzpegel mit der Ortskorrektur jedes Messpunkts.</translation>
     </message>
     <message>
         <source>Audience reference location</source>
@@ -476,12 +476,16 @@
         <translation>Pegelverlauf</translation>
     </message>
     <message>
-        <source>Level overview / </source>
-        <translation>Pegelüberblick / </translation>
+        <source>Level overview</source>
+        <translation>Pegelüberblick</translation>
     </message>
     <message>
         <source>Level table</source>
         <translation>Pegeltabelle</translation>
+    </message>
+    <message>
+        <source>Level table: %1</source>
+        <translation>Pegeltabelle: %1</translation>
     </message>
     <message>
         <source>Levels of the whole recording</source>
@@ -560,20 +564,12 @@
         <translation>Mikrofon</translation>
     </message>
     <message>
-        <source>Microphone levels (before location corrections)</source>
-        <translation>Mikrofonpegel (vor Ortskorrektur)</translation>
-    </message>
-    <message>
         <source>Microphone location</source>
         <translation>Mikrofonort</translation>
     </message>
     <message>
         <source>Minutes since first archived sample</source>
         <translation>Minuten seit erstem archivierten Sample</translation>
-    </message>
-    <message>
-        <source>Missing / clipped / invalid samples</source>
-        <translation>Fehlende / übersteuerte / ungültige Samples</translation>
     </message>
     <message>
         <source>Missing or invalid assessment rules.</source>
@@ -656,6 +652,10 @@
         <translation>Übersteuerungen</translation>
     </message>
     <message>
+        <source>Overview</source>
+        <translation>Übersicht</translation>
+    </message>
+    <message>
         <source>Page %1 / %2</source>
         <translation>Seite %1 / %2</translation>
     </message>
@@ -682,6 +682,10 @@
     <message>
         <source>Point</source>
         <translation>Messpunkt</translation>
+    </message>
+    <message>
+        <source>Point: %1</source>
+        <translation>Messpunkt: %1</translation>
     </message>
     <message>
         <source>Points</source>
@@ -752,20 +756,12 @@
         <translation>Aufgezeichnete Dauer</translation>
     </message>
     <message>
-        <source>Recorded levels</source>
-        <translation>Aufgezeichnete Pegel</translation>
-    </message>
-    <message>
         <source>Recorded levels are not corrected for this.</source>
         <translation>Die aufgezeichneten Pegel sind dafür nicht korrigiert.</translation>
     </message>
     <message>
         <source>Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.</source>
         <translation>Nur aufgezeichnete Samples; keine Hochrechnung auf eine Schicht. Der nicht aufgezeichnete Schichtrest wird nicht bewertet.</translation>
-    </message>
-    <message>
-        <source>Recording duration</source>
-        <translation>Aufzeichnungsdauer</translation>
     </message>
     <message>
         <source>Recording ended</source>

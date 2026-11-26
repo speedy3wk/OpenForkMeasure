@@ -1,4 +1,4 @@
-<h2 class="page-start">{{tr "Level table"}} / {{name}}</h2>
+<h2 class="page-start"><a name="{{tr "Level table: %1" name}}">{{tr "Level table"}} / {{name}}</a></h2>
 {{#if history.available}}
 <table width="100%" cellspacing="0" cellpadding="5" bgcolor="#eef1f3"><tr>
 <td valign="top"><b>LAeq,{{history.bucketSeconds}}s / LCeq,{{history.bucketSeconds}}s / LZeq,{{history.bucketSeconds}}s</b> {{tr "Energy average of the interval (A, C, Z weighted). Sustained load, not single events."}}</td>
@@ -9,13 +9,13 @@
 </tr></table>
 <table width="100%" class="measurement-table compact" cellspacing="0" cellpadding="2">
     <thead>
-        <tr><th rowspan="2" width="11%">{{tr "Start"}}</th><th colspan="4" align="center">{{tr "Interval of %1 s" history.bucketSeconds}}</th>{{#if history.table.windowed}}<th colspan="2" align="center" style="border-left: 1px solid #174e6c;">{{tr "Running window (30 min raster)"}}</th>{{/if}}<th rowspan="2">{{tr "Note"}}</th></tr>
-        <tr><th align="right" width="11%">LAeq dB(A)</th><th align="right" width="11%">LCeq dB(C)</th><th align="right" width="11%">LZeq dB(Z)</th><th align="right" width="11%">LCpeak dB(C)</th>{{#if history.table.windowed}}<th align="right" width="11%" style="border-left: 1px solid #174e6c;">LAeq dB(A)</th><th align="right" width="11%">{{tr "Margin to limit"}}{{#if history.table.hasLeqLimit}} {{history.table.leqLimit}}{{/if}}</th>{{/if}}</tr>
+        <tr><th rowspan="2" width="{{history.table.startWidth}}%">{{tr "Start"}}</th><th colspan="4" align="center">{{tr "Interval of %1 s" history.bucketSeconds}}</th>{{#if history.table.windowed}}<th colspan="2" align="center" style="border-left: 1px solid #174e6c;">{{tr "Running window (30 min raster)"}}</th>{{/if}}{{#if history.table.hasNotes}}<th rowspan="2">{{tr "Note"}}</th>{{/if}}</tr>
+        <tr><th align="right" width="{{history.table.valueWidth}}%">LAeq dB(A)</th><th align="right" width="{{history.table.valueWidth}}%">LCeq dB(C)</th><th align="right" width="{{history.table.valueWidth}}%">LZeq dB(Z)</th><th align="right" width="{{history.table.valueWidth}}%">LCpeak dB(C)</th>{{#if history.table.windowed}}<th align="right" width="{{history.table.valueWidth}}%" style="border-left: 1px solid #174e6c;">LAeq dB(A)</th><th align="right" width="{{history.table.valueWidth}}%">{{tr "Margin to limit"}}{{#if history.table.hasLeqLimit}} {{history.table.leqLimit}}{{/if}}</th>{{/if}}</tr>
     </thead>
     <tbody>
 {{#each history.table.rows}}
 {{#if isRow}}
-        <tr><td{{#if hot}} class="mark-over"{{/if}}>{{#if hot}}<b>{{time}}</b>{{else}}{{time}}{{/if}}</td><td align="right"{{#if hot}} class="over-text"{{/if}}>{{#if hot}}<b>{{a}}</b>{{else}}{{a}}{{/if}}</td><td align="right">{{c}}</td><td align="right">{{z}}</td><td align="right"{{#if hot}} class="over-text"{{/if}}>{{#if hot}}<b>{{peak}}</b>{{else}}{{peak}}{{/if}}</td>{{#if history.table.windowed}}<td align="right" style="border-left: 1px solid #174e6c;">{{running}}</td><td align="right">{{reserve}}</td>{{/if}}<td{{#if hot}} class="over-text"{{/if}}{{#if info}} class="warn-text"{{/if}}>{{note}}</td></tr>
+        <tr><td{{#if hot}} class="mark-over"{{/if}}>{{#if hot}}<b>{{time}}</b>{{else}}{{time}}{{/if}}</td><td align="right"{{#if hot}} class="over-text"{{/if}}>{{#if hot}}<b>{{a}}</b>{{else}}{{a}}{{/if}}</td><td align="right">{{c}}</td><td align="right">{{z}}</td><td align="right"{{#if hot}} class="over-text"{{/if}}>{{#if hot}}<b>{{peak}}</b>{{else}}{{peak}}{{/if}}</td>{{#if history.table.windowed}}<td align="right" style="border-left: 1px solid #174e6c;">{{running}}</td><td align="right">{{reserve}}</td>{{/if}}{{#if history.table.hasNotes}}<td{{#if hot}} class="over-text"{{/if}}{{#if info}} class="warn-text"{{/if}}>{{note}}</td>{{/if}}</tr>
 {{/if}}
 {{#if isHead}}
         <tr><td colspan="{{history.table.columns}}" bgcolor="#174e6c"><font color="#ffffff"><b>{{text}}</b></font></td></tr>

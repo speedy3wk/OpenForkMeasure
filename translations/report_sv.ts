@@ -108,8 +108,8 @@
         <translation>Vid nuvarande nivå slutar det löpande 30-minutersfönstret över gränsvärdet.</translation>
     </message>
     <message>
-        <source>Audience reference levels. Corrections A / C: </source>
-        <translation>Referensnivåer för publik. Korrigeringar A / C: </translation>
+        <source>Audience reference levels with the location correction of each point.</source>
+        <translation>Referensnivåer för publik med platskorrigeringen för varje punkt.</translation>
     </message>
     <message>
         <source>Audience reference location</source>
@@ -476,12 +476,16 @@
         <translation>Nivåhistorik</translation>
     </message>
     <message>
-        <source>Level overview / </source>
-        <translation>Nivåöversikt / </translation>
+        <source>Level overview</source>
+        <translation>Nivåöversikt</translation>
     </message>
     <message>
         <source>Level table</source>
         <translation>Nivåtabell</translation>
+    </message>
+    <message>
+        <source>Level table: %1</source>
+        <translation>Nivåtabell: %1</translation>
     </message>
     <message>
         <source>Levels of the whole recording</source>
@@ -560,20 +564,12 @@
         <translation>Mikrofon</translation>
     </message>
     <message>
-        <source>Microphone levels (before location corrections)</source>
-        <translation>Mikrofonnivåer (före platskorrigeringar)</translation>
-    </message>
-    <message>
         <source>Microphone location</source>
         <translation>Mikrofonplats</translation>
     </message>
     <message>
         <source>Minutes since first archived sample</source>
         <translation>Minuter sedan första arkiverade sampel</translation>
-    </message>
-    <message>
-        <source>Missing / clipped / invalid samples</source>
-        <translation>Saknade / klippta / ogiltiga sampel</translation>
     </message>
     <message>
         <source>Missing or invalid assessment rules.</source>
@@ -656,6 +652,10 @@
         <translation>Överbelastningar</translation>
     </message>
     <message>
+        <source>Overview</source>
+        <translation>Översikt</translation>
+    </message>
+    <message>
         <source>Page %1 / %2</source>
         <translation>Sida %1 / %2</translation>
     </message>
@@ -682,6 +682,10 @@
     <message>
         <source>Point</source>
         <translation>Punkt</translation>
+    </message>
+    <message>
+        <source>Point: %1</source>
+        <translation>Punkt: %1</translation>
     </message>
     <message>
         <source>Points</source>
@@ -752,20 +756,12 @@
         <translation>Inspelad varaktighet</translation>
     </message>
     <message>
-        <source>Recorded levels</source>
-        <translation>Inspelade nivåer</translation>
-    </message>
-    <message>
         <source>Recorded levels are not corrected for this.</source>
         <translation>Inspelade nivåer är inte korrigerade för detta.</translation>
     </message>
     <message>
         <source>Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.</source>
         <translation>Endast inspelade sampel; ingen skift-extrapolering. Den oinspelade återstoden av skiftet bedöms inte.</translation>
-    </message>
-    <message>
-        <source>Recording duration</source>
-        <translation>Inspelningstid</translation>
     </message>
     <message>
         <source>Recording ended</source>

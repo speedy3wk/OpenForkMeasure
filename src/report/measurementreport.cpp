@@ -17,7 +17,9 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPdfWriter>
+#include <QTextBlock>
 #include <QTextDocument>
+#include <QTextFragment>
 #include <QTextOption>
 #include <QTimeZone>
 #include <QVariantMap>
@@ -85,6 +87,14 @@ struct ChartMarker {
     QString text;
 };
 
+// One curve of a chart: a level metric of the timeline rows of a point, shifted by its location correction.
+struct ChartSeries {
+    QJsonArray rows;
+    QString metric;
+    QColor color;
+    double correction;
+};
+
 // What the chart needs besides the levels: the time zone of the clock axis, the assessment windows and the peak.
 struct ChartOptions {
     QTimeZone zone;
@@ -110,31 +120,34 @@ QString elided(QPainter &painter, const QString &text, double width)
 // The chart as a PNG data URI; empty when there is nothing to plot. The x axis is the local clock when the
 // archive knows the time of its first sample, otherwise the time since that sample. Time that was not recorded
 // is hatched, assessment windows are separated and captioned, and the loudest peak is marked.
-QString trendImage(const QJsonArray &rows, double correctionA, double correctionC, const QList<ChartLimit> &limits,
-                   const ChartOptions &options, const Translator &translator, const QLocale &locale, QString &error)
+QString trendImage(const QList<ChartSeries> &series, const QList<ChartLimit> &limits, const ChartOptions &options,
+                   const Translator &translator, const QLocale &locale, QString &error)
 {
-    if (rows.isEmpty())
+    struct Interval { double start, end; };
+    QList<Interval> intervals;
+    for (const auto &curve : series)
+        for (const auto &value : curve.rows)
+            intervals.append({value.toObject().value("startSeconds").toDouble(),
+                              value.toObject().value("endSeconds").toDouble()});
+    if (intervals.isEmpty())
         return {};
-    struct Curve { QString metric; QColor color; double correction; };
-    const Curve curves[]{{"leqADb", QColor("#24658a"), correctionA},
-                         {"leqCDb", QColor("#637b38"), correctionC},
-                         {"lcpeakInterpolatedEstimateDb", QColor("#a74c37"), correctionC}};
+    std::stable_sort(intervals.begin(), intervals.end(), [](const Interval &a, const Interval &b) { return a.start < b.start; });
     double low = std::numeric_limits<double>::infinity(), high = -low, end = 0;
     QDateTime origin;
-    for (const auto &value : rows) {
-        const auto point = value.toObject();
-        end = std::max(end, point.value("endSeconds").toDouble());
-        if (!origin.isValid()) {
-            const auto first = QDateTime::fromString(point.value("startUtc").toString(), Qt::ISODateWithMs);
-            if (first.isValid() && point.value("clockKnown").toBool())
-                origin = first.addMSecs(-qRound64(point.value("startSeconds").toDouble() * 1000.0));
-        }
-        for (const auto &curve : curves)
+    for (const auto &curve : series)
+        for (const auto &value : curve.rows) {
+            const auto point = value.toObject();
+            end = std::max(end, point.value("endSeconds").toDouble());
+            if (!origin.isValid()) {
+                const auto first = QDateTime::fromString(point.value("startUtc").toString(), Qt::ISODateWithMs);
+                if (first.isValid() && point.value("clockKnown").toBool())
+                    origin = first.addMSecs(-qRound64(point.value("startSeconds").toDouble() * 1000.0));
+            }
             if (finiteLevel(point.value(curve.metric))) {
                 low = std::min(low, point.value(curve.metric).toDouble() + curve.correction);
                 high = std::max(high, point.value(curve.metric).toDouble() + curve.correction);
             }
-    }
+        }
     if (!std::isfinite(low) || end <= 0)
         return {};
     for (const auto &limit : limits) {
@@ -202,10 +215,9 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
             widestFrom = from;
         }
     };
-    for (const auto &value : rows) {
-        const auto point = value.toObject();
-        hatch(covered, point.value("startSeconds").toDouble());
-        covered = std::max(covered, point.value("endSeconds").toDouble());
+    for (const auto &interval : intervals) {
+        hatch(covered, interval.start);
+        covered = std::max(covered, interval.end);
     }
     hatch(covered, axisTo);
     painter.setBrush(Qt::NoBrush);
@@ -271,26 +283,27 @@ QString trendImage(const QJsonArray &rows, double correctionA, double correction
         painter.drawText(QRectF(plot.left(), y(limit.db) - 24, plot.width() - 6, 22), Qt::AlignRight | Qt::AlignBottom,
                          limit.label);
     }
-    for (const auto &value : rows) {
-        const auto point = value.toObject();
-        if (!clippedRow(point))
-            continue;
-        const double left = x(point.value("startSeconds").toDouble());
-        const double right = x(point.value("endSeconds").toDouble());
-        painter.fillRect(QRectF(left, plot.top(), std::max(2.0, right - left), plot.height()), QColor("#f6dcd6"));
-    }
+    for (const auto &curve : series)
+        for (const auto &value : curve.rows) {
+            const auto point = value.toObject();
+            if (!clippedRow(point))
+                continue;
+            const double left = x(point.value("startSeconds").toDouble());
+            const double right = x(point.value("endSeconds").toDouble());
+            painter.fillRect(QRectF(left, plot.top(), std::max(2.0, right - left), plot.height()), QColor("#f6dcd6"));
+        }
     painter.setPen(QColor("#465661"));
     const auto axisTitle = !clock ? (secondsAxis ? translator.translate("report", "Seconds since first archived sample") :
                                                    translator.translate("report", "Minutes since first archived sample")) :
         options.zone.isValid() ? translator.translate("report", "Local time (%1)").arg(QString::fromLatin1(options.zone.id())) :
                                  translator.translate("report", "Time (UTC)");
     painter.drawText(QRectF(plot.left(), 385, plot.width(), 30), Qt::AlignCenter, axisTitle);
-    for (const auto &curve : curves) {
+    for (const auto &curve : series) {
         painter.setPen(QPen(curve.color, 3));
         QPainterPath path;
         bool connected = false;
         double previousEnd = 0;
-        for (const auto &value : rows) {
+        for (const auto &value : curve.rows) {
             const auto point = value.toObject();
             if ((!point.value("inputClean").toBool() && !clippedRow(point)) ||
                 !finiteLevel(point.value(curve.metric))) {
@@ -1122,6 +1135,7 @@ Model levelTable(const ReportContext &ctx, const PointReport &report, const QJso
     };
     int current = -1;
     double energy = 0, observedSeconds = 0;
+    bool hasNotes = false;
     QDateTime firstRow, lastRowEnd;
     const auto closeWindow = [&] {
         if (current < 0)
@@ -1206,6 +1220,7 @@ Model levelTable(const ReportContext &ctx, const PointReport &report, const QJso
             note = ctx.translate("report", "LAeq > %1 (info)").arg(ctx.number(QJsonValue(*leqLimit)));
         else if (!entry.value("inputClean").toBool())
             note = clippedRow(entry) ? ctx.translate("report", "Clipped, lower bound") : ctx.translate("report", "Input problem");
+        hasNotes |= !note.isEmpty();
         rows.append(Model{{"isHead", false}, {"isFoot", false}, {"isGap", false}, {"isEnd", false}, {"isRow", true},
                           {"time", start.isValid() ? clockText(start) : ctx.number(QJsonValue())},
                           {"a", levelCorrected(ctx, entry, "leqADb", correctionA)},
@@ -1223,7 +1238,10 @@ Model levelTable(const ReportContext &ctx, const PointReport &report, const QJso
     closeWindow();
     if (lastRowEnd.isValid())
         rows.append(separator("end", ctx.translate("report", "Recording ended %1").arg(clockText(lastRowEnd))));
-    return Model{{"rows", rows}, {"windowed", windowed}, {"columns", windowed ? 8 : 6},
+    // Without a note the data columns share the width of the note column.
+    const int columns = (windowed ? 7 : 5) + (hasNotes ? 1 : 0);
+    return Model{{"rows", rows}, {"windowed", windowed}, {"columns", columns}, {"hasNotes", hasNotes},
+                 {"startWidth", hasNotes ? 11 : windowed ? 16 : 20}, {"valueWidth", hasNotes ? 11 : windowed ? 14 : 20},
                  {"hasLeqLimit", leqLimit.has_value()}, {"hasPeakLimit", peakLimit.has_value()},
                  {"leqLimit", leqLimit ? ctx.number(QJsonValue(*leqLimit)) : QString()},
                  {"peakLimit", peakLimit ? ctx.number(QJsonValue(*peakLimit)) : QString()}};
@@ -1317,13 +1335,22 @@ ChartOptions chartOptions(const ReportContext &ctx, const PointReport &report, d
     return options;
 }
 
-// The first chart of the report becomes the overview; later charts stay with their point.
-Model historyModel(const ReportContext &ctx, const PointReport &report, Model &overview, QString &error)
+// The legend of a chart: the colour and name of every curve.
+Models chartLegend(const QList<ChartSeries> &series, const QStringList &names)
+{
+    Models legend;
+    for (int index = 0; index < series.size(); ++index)
+        legend.append(Model{{"color", series.at(index).color.name()}, {"label", names.at(index)}});
+    return legend;
+}
+
+// The level history of a point: its chart, level table and clipped intervals.
+Model historyModel(const ReportContext &ctx, const PointReport &report, QString &error)
 {
     const auto &timeline = report.timeline;
     const auto rows = timeline.value("rows").toArray();
     Model model{{"available", timeline.value("available").toBool() && !rows.isEmpty()}, {"chart", QString()},
-                {"overview", false}, {"clipped", false}, {"bucketSeconds", QString()}, {"table", Model{}},
+                {"legend", Models{}}, {"clipped", false}, {"bucketSeconds", QString()}, {"table", Model{}},
                 {"clipping", Models{}}};
     if (!model.value("available").toBool())
         return model;
@@ -1332,22 +1359,65 @@ Model historyModel(const ReportContext &ctx, const PointReport &report, Model &o
     const double correctionA = locationCorrection.correctionDb(Weighting::A);
     const double correctionC = locationCorrection.correctionDb(Weighting::C);
     const auto limits = chartLimits(ctx, report);
-    const auto chart = trendImage(rows, correctionA, correctionC, limits, chartOptions(ctx, report, correctionC),
-                                  ctx.translator, ctx.locale, error);
+    const QList<ChartSeries> series{{rows, "leqADb", QColor("#24658a"), correctionA},
+                                    {rows, "leqCDb", QColor("#637b38"), correctionC},
+                                    {rows, "lcpeakInterpolatedEstimateDb", QColor("#a74c37"), correctionC}};
+    const auto chart = trendImage(series, limits, chartOptions(ctx, report, correctionC), ctx.translator, ctx.locale, error);
     const bool clipped = std::any_of(rows.begin(), rows.end(), [](const QJsonValue &row) { return clippedRow(row.toObject()); });
-    const bool promoted = overview.value("chart").toString().isEmpty() && !chart.isEmpty();
-    if (promoted)
-        overview = {{"name", report.name}, {"chart", chart}, {"clipped", clipped}, {"hasLimits", !limits.isEmpty()},
-                    {"bucketSeconds", ctx.number(timeline.value("bucketSeconds"), 0)},
-                    {"noCorrection", correctionA == 0 && correctionC == 0},
-                    {"correctionA", ctx.number(correctionA)}, {"correctionC", ctx.number(correctionC)}};
     model.insert("chart", chart);
-    model.insert("overview", promoted);
+    model.insert("legend", chartLegend(series, {"LAeq", "LCeq", "LCpeak"}));
     model.insert("clipped", clipped);
     model.insert("hasLimits", !limits.isEmpty());
     model.insert("bucketSeconds", ctx.number(timeline.value("bucketSeconds"), 0));
     model.insert("table", levelTable(ctx, report, rows, correctionA, correctionC));
     model.insert("clipping", clippingRows(timeline));
+    return model;
+}
+
+// The overview chart of a measurement with several points: the LAeq of every point in the colour of the point,
+// against the limits of the A-weighted rules.
+Model overviewChartModel(const ReportContext &ctx, const QJsonArray &points, QString &error)
+{
+    static const char *const Palette[]{"#24658a", "#a74c37", "#637b38", "#7a4f9a", "#a06d00", "#2a8c82"};
+    Model model{{"chart", QString()}, {"legend", Models{}}, {"clipped", false}, {"hasLimits", false},
+                {"bucketSeconds", QString()}, {"corrected", false}};
+    QList<ChartSeries> series;
+    QStringList names;
+    QList<ChartLimit> limits;
+    bool corrected = false;
+    for (const auto &pointValue : points) {
+        const auto report = pointReport(ctx, pointValue.toObject());
+        const auto rows = report.timeline.value("rows").toArray();
+        if (!report.timeline.value("available").toBool() || rows.isEmpty())
+            continue;
+        const auto correction = ctx.audience ? math::LocationCorrection::fromJson(report.location) :
+                                               math::LocationCorrection{};
+        const double correctionA = correction.correctionDb(Weighting::A);
+        corrected |= correctionA != 0 || correction.correctionDb(Weighting::C) != 0;
+        if (series.isEmpty()) {
+            model.insert("bucketSeconds", ctx.number(report.timeline.value("bucketSeconds"), 0));
+            for (const auto &limit : chartLimits(ctx, report))
+                if (limit.color == QColor("#24658a"))
+                    limits.append({limit.label, limit.db, QColor("#34444d")});
+        }
+        series.append({rows, "leqADb", QColor(Palette[series.size() % std::size(Palette)]), correctionA});
+        names.append(report.name);
+    }
+    if (series.isEmpty())
+        return model;
+    auto options = chartOptions(ctx, pointReport(ctx, points.first().toObject()), 0);
+    options.windows.clear();
+    options.marker = {};
+    const auto chart = trendImage(series, limits, options, ctx.translator, ctx.locale, error);
+    if (chart.isEmpty())
+        return model;
+    model.insert("chart", chart);
+    model.insert("legend", chartLegend(series, names));
+    model.insert("clipped", std::any_of(series.begin(), series.end(), [](const ChartSeries &curve) {
+        return std::any_of(curve.rows.begin(), curve.rows.end(), [](const QJsonValue &row) { return clippedRow(row.toObject()); });
+    }));
+    model.insert("hasLimits", !limits.isEmpty());
+    model.insert("corrected", corrected);
     return model;
 }
 
@@ -1623,7 +1693,7 @@ Models summaryRows(const ReportContext &ctx, const QJsonArray &points)
     return rows;
 }
 
-// With several points the first page compares them: tightest reserve, highest LCpeak and checks per point.
+// With several points the first page lists one row per point: tightest reserve, LCpeak and checks.
 Models matrixRows(const ReportContext &ctx, const QJsonArray &points)
 {
     Models rows;
@@ -1644,8 +1714,7 @@ Models matrixRows(const ReportContext &ctx, const QJsonArray &points)
         }
         bool hasPre, hasPost;
         currentChecks(report.point, hasPre, hasPost);
-        rows.append(Model{{"name", report.name}, {"duration", durationText(ctx, report.data.value("durationSeconds"))},
-                          {"tightest", tightest},
+        rows.append(Model{{"name", report.name}, {"tightest", tightest},
                           {"peak", ctx.number(report.data.value("lcpeakInterpolatedEstimateDb")) + " dB(C)" +
                                        peakTime(ctx, report)},
                           {"hasPre", hasPre}, {"hasPost", hasPost},
@@ -1681,7 +1750,7 @@ Model eventsModel(const ReportContext &ctx)
     };
     QList<Entry> entries;
     if (!ctx.recorded)
-        return Model{{"rows", Models{}}};
+        return Model{{"rows", Models{}}, {"showPoint", false}};
     constexpr int MaximumOverloadsPerPoint = 10;
     const auto points = ctx.measurement.value("points").toArray();
     const auto zone = ctx.evidence.value("measurementTimeZone");
@@ -1696,6 +1765,7 @@ Model eventsModel(const ReportContext &ctx)
     const auto started = parse(ctx.evidence.value("startedUtc"));
     add(started, {}, ctx.translate("report", "Recording started"));
     add(parse(ctx.evidence.value("endedUtc")), {}, ctx.translate("report", "Recording ended"));
+    const auto metadataEntries = entries.size();
 
     QHash<QString, QString> names;
     for (const auto &value : points) {
@@ -1737,18 +1807,21 @@ Model eventsModel(const ReportContext &ctx)
         else if (kind == "location-correction-applied")
             add(when, point, ctx.translate("report", "Location correction applied"));
     }
+    // Start and end are in the metadata; the section lists events only when there are others.
+    if (entries.size() == metadataEntries)
+        return Model{{"rows", Models{}}, {"showPoint", false}};
     std::stable_sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) { return a.when < b.when; });
     Models rows;
     for (const auto &entry : std::as_const(entries))
         rows.append(Model{{"time", entry.shown}, {"point", entry.point}, {"text", entry.text}});
-    return Model{{"rows", rows}};
+    return Model{{"rows", rows}, {"showPoint", points.size() > 1}};
 }
 
-Model pointModel(const ReportContext &ctx, const QJsonObject &pointObject, int index, int count, Model &overview,
-                 QString &error)
+Model pointModel(const ReportContext &ctx, const QJsonObject &pointObject, int index, int count, QString &error)
 {
     auto report = pointReport(ctx, pointObject);
-    Model model{{"name", report.name},
+    Model model{{"name", report.name}, {"startsPage", index > 0 || (ctx.recorded && count > 1)},
+                {"showHeading", !ctx.recorded || count > 1}, {"showPosition", count > 1},
                 {"position", ctx.translate("report", "%1 of %2").arg(index + 1).arg(count)},
                 {"duration", ctx.recorded ? durationText(ctx, report.data.value("durationSeconds")) : QString()},
                 {"values", pointValues(ctx, report)}};
@@ -1760,7 +1833,8 @@ Model pointModel(const ReportContext &ctx, const QJsonObject &pointObject, int i
         model.insert("results", resultsModel(ctx, report));
         model.insert("quality", qualityModel(ctx, report));
         model.insert("notes", notesModel(ctx, report));
-        model.insert("history", historyModel(ctx, report, overview, error));
+        model.insert("history", historyModel(ctx, report, error));
+        model.insert("rules", summaryRows(ctx, QJsonArray{pointObject}));
         model.insert("clock", clockModel(ctx, report));
     }
     return model;
@@ -1841,21 +1915,19 @@ Model partsModel(const ReportLayout &layout)
 Model reportModel(const ReportContext &ctx, const QByteArray &snapshotDigest, const ReportLayout &layout,
                   QString &error)
 {
-    Model overview{{"name", QString()}, {"chart", QString()}, {"clipped", false}, {"hasLimits", false},
-                   {"bucketSeconds", QString()}, {"noCorrection", true},
-                   {"correctionA", QString()}, {"correctionC", QString()}};
     Models points;
     const auto pointList = ctx.measurement.value("points").toArray();
     for (int index = 0; index < pointList.size(); ++index)
-        points.append(pointModel(ctx, pointList.at(index).toObject(), index, int(pointList.size()), overview, error));
+        points.append(pointModel(ctx, pointList.at(index).toObject(), index, int(pointList.size()), error));
+    const bool several = pointList.size() > 1;
     return {{"recorded", ctx.recorded}, {"audience", ctx.audience},
             {"cancelled", ctx.measurement.value("state") == "cancelled"},
             {"status", statusModel(ctx.recorded ? ctx.assessment.value("status").toString() : QString())},
             {"verdict", verdictModel(ctx)}, {"gate", gateModel(ctx)},
-            {"metadata", metadataModel(ctx)}, {"overview", overview}, {"points", points},
-            {"summary", Model{{"rows", ctx.recorded ? summaryRows(ctx, ctx.measurement.value("points").toArray()) : Models{}},
-                              {"single", ctx.measurement.value("points").toArray().size() == 1},
-                              {"matrix", ctx.recorded ? matrixRows(ctx, ctx.measurement.value("points").toArray()) : Models{}}}},
+            {"metadata", metadataModel(ctx)}, {"points", points},
+            {"summary", Model{{"single", !several},
+                              {"matrix", ctx.recorded && several ? matrixRows(ctx, pointList) : Models{}},
+                              {"overview", ctx.recorded && several ? overviewChartModel(ctx, pointList, error) : Model{}}}},
             {"events", eventsModel(ctx)},
             {"profile", profileModel(ctx)}, {"integrity", integrityModel(ctx, snapshotDigest)},
             {"parts", partsModel(layout)}, {"signature", layout.signature()},
@@ -2004,13 +2076,35 @@ QString timeZoneNote(const QJsonObject &snapshot, const Translator &translator)
                                                   .arg(std::abs(offset) / 60 % 60, 2, 10, QChar('0')));
 }
 
+// The sections of the document: the templates put a named anchor around the heading of every section, and
+// its name is the text the page header shows from the page on which the heading starts.
+struct SectionStart {
+    int page;
+    QString label;
+};
+
+QList<SectionStart> sectionStarts(const QTextDocument &document, double pageHeight)
+{
+    QList<SectionStart> starts;
+    for (auto block = document.begin(); block.isValid(); block = block.next())
+        for (auto fragment = block.begin(); !fragment.atEnd(); ++fragment) {
+            const auto format = fragment.fragment().charFormat();
+            if (format.isAnchor() && !format.anchorNames().isEmpty())
+                starts.append({int(document.documentLayout()->blockBoundingRect(block).top() / pageHeight),
+                               format.anchorNames().first()});
+        }
+    return starts;
+}
+
 } // namespace
 
 bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, const QByteArray &snapshotDigest,
                                const ReportLayout &layout, int &pageCount, QString &error,
-                               QStringList *missingTranslations)
+                               QStringList *missingTranslations, QStringList *pageSections)
 {
     pageCount = 0;
+    if (pageSections)
+        pageSections->clear();
     QString html;
     if (!measurementReportHtml(snapshot, snapshotDigest, layout, html, error, missingTranslations))
         return false;
@@ -2040,6 +2134,7 @@ bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, c
     const auto footerLeft = snapshotDigest.isEmpty() ? reportId :
         translator.translate("report", "Report %1 | SHA-256: %2").arg(reportId, QString::fromLatin1(snapshotDigest.left(8)) + "...");
     const auto zoneNote = timeZoneNote(snapshot, translator);
+    const auto starts = sectionStarts(document, contentHeight);
     QPainter painter;
     if (!painter.begin(&writer)) {
         error = QStringLiteral("Cannot initialize the PDF painter.");
@@ -2053,10 +2148,16 @@ bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, c
         }
         painter.setFont(QFont(reportFontFamily(), 8));
         painter.setPen(QColor("#526570"));
-        painter.drawText(QRectF(0, 0, area.width(), HeaderHeight), Qt::AlignLeft | Qt::AlignVCenter,
-                         "OpenForkMeasure  /  " + title);
         const QFontMetrics metrics(painter.font());
-        const double side = std::max(metrics.horizontalAdvance("OpenForkMeasure  /  " + title), metrics.horizontalAdvance(reportId)) + 16;
+        QString section = starts.isEmpty() ? title : starts.first().label;
+        for (const auto &start : starts)
+            if (start.page <= page)
+                section = start.label;
+        if (pageSections)
+            pageSections->append(section);
+        const auto headerLeft = metrics.elidedText(section, Qt::ElideRight, int(area.width() * 0.3));
+        painter.drawText(QRectF(0, 0, area.width(), HeaderHeight), Qt::AlignLeft | Qt::AlignVCenter, headerLeft);
+        const double side = std::max(metrics.horizontalAdvance(headerLeft), metrics.horizontalAdvance(reportId)) + 16;
         painter.drawText(QRectF(side, 0, area.width() - 2 * side, HeaderHeight), Qt::AlignHCenter | Qt::AlignVCenter,
                          metrics.elidedText(headerCenter, Qt::ElideRight, int(area.width() - 2 * side)));
         painter.drawText(QRectF(0, 0, area.width(), HeaderHeight), Qt::AlignRight | Qt::AlignVCenter, reportId);

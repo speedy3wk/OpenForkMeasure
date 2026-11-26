@@ -816,6 +816,29 @@ private slots:
         QCOMPARE(disabled.value("points").toList().first().toMap().value("checks"), point.value("checks"));
     }
 
+    void measurementsListTheirPointsInTheOrderOfTheJob()
+    {
+        QTemporaryDir directory;
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        QVERIFY(workspace.initialize());
+        QVERIFY(workspace.createJob("Order", "custom"));
+        const auto jobId = workspace.jobs().last().toMap().value("id").toString();
+        for (const auto &name : {"Stage", "FOH", "Box", "Delay", "Balcony", "Rear", "Side", "Wing"})
+            QVERIFY(workspace.addPoint(jobId, name, QUuid::createUuid().toString(), chain()));
+        QStringList jobOrder;
+        for (const auto &point : workspace.jobs().last().toMap().value("points").toList())
+            jobOrder.append(point.toMap().value("id").toString());
+        QCOMPARE(jobOrder.size(), 8);
+        for (int run = 0; run < 3; ++run) {
+            QVERIFY(workspace.prepareMeasurement(jobId, "Run " + QString::number(run), "Operator"));
+            QStringList order;
+            for (const auto &point : workspace.measurements().last().toMap().value("points").toList())
+                order.append(point.toMap().value("jobPointId").toString());
+            QCOMPARE(order, jobOrder);
+            QVERIFY(workspace.cancelPreparation(workspace.measurements().last().toMap().value("id").toString(), "Next"));
+        }
+    }
+
     void savedProfilesRemainIndependentOfMeasurements()
     {
         QTemporaryDir directory;

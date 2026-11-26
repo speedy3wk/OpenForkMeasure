@@ -108,8 +108,8 @@
         <translation>Au niveau actuel, la fenêtre glissante de 30 minutes se termine au-dessus de la limite.</translation>
     </message>
     <message>
-        <source>Audience reference levels. Corrections A / C: </source>
-        <translation>Niveaux de référence public. Corrections A / C : </translation>
+        <source>Audience reference levels with the location correction of each point.</source>
+        <translation>Niveaux de référence public avec la correction de localisation de chaque point.</translation>
     </message>
     <message>
         <source>Audience reference location</source>
@@ -476,12 +476,16 @@
         <translation>Historique de niveau</translation>
     </message>
     <message>
-        <source>Level overview / </source>
-        <translation>Aperçu de niveau / </translation>
+        <source>Level overview</source>
+        <translation>Aperçu de niveau</translation>
     </message>
     <message>
         <source>Level table</source>
         <translation>Tableau des niveaux</translation>
+    </message>
+    <message>
+        <source>Level table: %1</source>
+        <translation>Tableau des niveaux : %1</translation>
     </message>
     <message>
         <source>Levels of the whole recording</source>
@@ -560,20 +564,12 @@
         <translation>Microphone</translation>
     </message>
     <message>
-        <source>Microphone levels (before location corrections)</source>
-        <translation>Niveaux microphone (avant corrections de localisation)</translation>
-    </message>
-    <message>
         <source>Microphone location</source>
         <translation>Localisation microphone</translation>
     </message>
     <message>
         <source>Minutes since first archived sample</source>
         <translation>Minutes depuis le premier échantillon archivé</translation>
-    </message>
-    <message>
-        <source>Missing / clipped / invalid samples</source>
-        <translation>Échantillons manquants / écrêtés / invalides</translation>
     </message>
     <message>
         <source>Missing or invalid assessment rules.</source>
@@ -656,6 +652,10 @@
         <translation>Surcharges</translation>
     </message>
     <message>
+        <source>Overview</source>
+        <translation>Vue d&apos;ensemble</translation>
+    </message>
+    <message>
         <source>Page %1 / %2</source>
         <translation>Page %1 / %2</translation>
     </message>
@@ -682,6 +682,10 @@
     <message>
         <source>Point</source>
         <translation>Point</translation>
+    </message>
+    <message>
+        <source>Point: %1</source>
+        <translation>Point : %1</translation>
     </message>
     <message>
         <source>Points</source>
@@ -752,20 +756,12 @@
         <translation>Durée enregistrée</translation>
     </message>
     <message>
-        <source>Recorded levels</source>
-        <translation>Niveaux enregistrés</translation>
-    </message>
-    <message>
         <source>Recorded levels are not corrected for this.</source>
         <translation>Les niveaux enregistrés ne sont pas corrigés pour cela.</translation>
     </message>
     <message>
         <source>Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.</source>
         <translation>Échantillons enregistrés seulement ; pas d&apos;extrapolation de quart. Le reste non enregistré du quart n&apos;est pas évalué.</translation>
-    </message>
-    <message>
-        <source>Recording duration</source>
-        <translation>Durée de l&apos;enregistrement</translation>
     </message>
     <message>
         <source>Recording ended</source>

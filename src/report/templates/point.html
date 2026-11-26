@@ -1,23 +1,23 @@
-<h2 class="page-start">{{name}}</h2>
+{{#if showHeading}}
+<h2{{#if startsPage}} class="page-start"{{/if}}><a name="{{tr "Point: %1" name}}">{{name}}</a></h2>
+{{/if}}
 {{#if parts.chain}}
 {{#if chain.location}}
 {{> point-strip}}
 {{/if}}
 {{/if}}
 {{#if recorded}}
+{{> point-rules}}
+{{> point-levels}}
 {{#if parts.history}}
 {{> point-chart}}
 {{/if}}
 {{#if parts.clock}}
 {{> point-clock}}
 {{/if}}
-<table width="100%" cellspacing="0" cellpadding="0"><tr><td width="47%" valign="top">
-{{> point-levels}}
-</td><td width="6%">&nbsp;</td><td valign="top">
 {{#if parts.chain}}
 {{> point-chain}}
 {{/if}}
-</td></tr></table>
 {{#if parts.checks}}
 {{> point-checks}}
 {{/if}}

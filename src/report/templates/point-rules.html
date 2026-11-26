@@ -1,0 +1,11 @@
+<h3>{{#unless showHeading}}<a name="{{tr "Point: %1" name}}">{{/unless}}{{tr "Result"}}{{#unless showHeading}}</a>{{/unless}}</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <thead>
+        <tr><th width="12%">{{tr "Profile metric"}}</th><th width="17%">{{tr "Basis"}}</th><th width="13%">{{tr "Assessed value"}}</th><th width="8%">{{tr "Limit"}}</th><th width="18%">{{tr "Margin to limit"}}</th><th width="14%">{{tr "Time"}}</th><th width="18%">{{tr "Result"}}</th></tr>
+    </thead>
+    <tbody>
+{{#each rules}}
+        <tr><td{{#if assessed}} class="mark-{{status.key}}"{{/if}}><b>{{name}}</b></td><td>{{basis}}</td><td><b>{{observed}}</b> {{unit}}</td><td>{{limit}}</td><td>{{#if bar.show}}{{#with bar}}{{> bar}}{{/with}}<p style="margin-top: 3px; margin-bottom: 0;">{{#if reserveOver}}<b>{{reserve}}</b>{{else}}{{reserve}}{{/if}}</p>{{/if}}</td><td>{{#if timeMissing}}<span class="muted">{{time}}</span>{{else}}{{time}}{{/if}}</td><td{{#if assessed}} class="r-{{status.key}}"{{/if}}>{{#if assessed}}{{#with status}}{{symbol}} {{> status}}{{/with}}{{/if}}</td></tr>
+{{/each}}
+    </tbody>
+</table>

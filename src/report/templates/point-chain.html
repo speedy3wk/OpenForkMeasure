@@ -1,13 +1,11 @@
 <h3>{{tr "Measurement chain & locations"}}</h3>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
-    <tbody>
-        <tr><td>{{tr "Microphone"}}</td><td>{{chain.microphone}}</td></tr>
-        <tr><td>{{tr "Audio interface"}}</td><td>{{chain.interface}}</td></tr>
-        <tr><td>{{tr "Calibrator"}}</td><td>{{chain.calibrator}}</td></tr>
-        <tr><td>{{tr "Pre-check"}}</td><td>{{#if hasPre}}<span class="ok-text">{{tr "documented"}}</span>{{else}}<span class="warn-text">? {{tr "missing"}}</span>{{/if}}</td></tr>
-        <tr><td>{{tr "Post-check"}}</td><td>{{#if hasPost}}<span class="ok-text">{{tr "documented"}}</span>{{else}}<span class="warn-text">? {{tr "missing"}}</span>{{/if}}</td></tr>
-    </tbody>
-</table>
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3"><tr>
+<td><span class="gate-label">{{tr "Microphone"}}</span><br>{{chain.microphone}}</td>
+<td><span class="gate-label">{{tr "Audio interface"}}</span><br>{{chain.interface}}</td>
+<td><span class="gate-label">{{tr "Calibrator"}}</span><br>{{chain.calibrator}}</td>
+<td><span class="gate-label">{{tr "Pre-check"}}</span><br>{{#if hasPre}}<span class="ok-text">{{tr "documented"}}</span>{{else}}<span class="warn-text">? {{tr "missing"}}</span>{{/if}}</td>
+<td><span class="gate-label">{{tr "Post-check"}}</span><br>{{#if hasPost}}<span class="ok-text">{{tr "documented"}}</span>{{else}}<span class="warn-text">? {{tr "missing"}}</span>{{/if}}</td>
+</tr></table>
 {{#if chain.location}}
 {{#unless chain.noCorrection}}
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">

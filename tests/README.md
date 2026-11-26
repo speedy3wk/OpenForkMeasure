@@ -142,6 +142,13 @@ Covered behavior:
   executables embed the compiled catalogs like the application;
   `tst_measurementreport` adds the profile texts of its fixtures
   (`tests/data/report/profile_fixture_de.ts`) to its profile catalog
+- Report structure (`tst_measurementreport`): a single point has no overview and
+  prints its Result table and chart once; several points have one overview row
+  each, one overview chart and one page per point; the PDF header names the
+  section of every page (`pageSections`), also for the level tables and in
+  German; the Note column of the level table appears only with a note.
+  `tst_workspace` checks that a measurement lists its points in the order of
+  the job
 - Report templates (`tst_measurementreport`): every template file is reachable
   from the page or a section and every included partial exists; a missing
   template resource fails the rendering with the template name;

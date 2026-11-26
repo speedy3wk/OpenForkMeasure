@@ -15,6 +15,7 @@
         <file alias="point-input-gain.html">templates/point-input-gain.html</file>
         <file alias="point-notes.html">templates/point-notes.html</file>
         <file alias="point-quality.html">templates/point-quality.html</file>
+        <file alias="point-rules.html">templates/point-rules.html</file>
         <file alias="point-results.html">templates/point-results.html</file>
         <file alias="point.html">templates/point.html</file>
         <file alias="report.html">templates/report.html</file>

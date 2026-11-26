@@ -141,7 +141,7 @@ QString readMeasurementPoints(QSqlDatabase &database, const QVariant &measuremen
                               QVariantList &points)
 {
     QSqlQuery pointsQuery(database);
-    pointsQuery.prepare("SELECT id,job_point_id,snapshot FROM measurement_points WHERE measurement_id=? ORDER BY id");
+    pointsQuery.prepare("SELECT id,job_point_id,snapshot FROM measurement_points WHERE measurement_id=? ORDER BY rowid");
     pointsQuery.addBindValue(measurementId);
     if (!pointsQuery.exec())
         return Workspace::tr("Cannot read measurement chains: %1").arg(pointsQuery.lastError().text());

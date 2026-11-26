@@ -1,10 +1,8 @@
-<h3>{{#if audience}}{{tr "Microphone levels (before location corrections)"}}{{else}}{{tr "Recorded levels"}}{{/if}}</h3>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
-    <tbody>
-        <tr><td>Leq dB(A)</td><td align="right"><b>{{results.leqA}}</b></td></tr>
-        <tr><td>Leq dB(C)</td><td align="right"><b>{{results.leqC}}</b></td></tr>
-        <tr><td>Leq dB(Z)</td><td align="right"><b>{{results.leqZ}}</b></td></tr>
-        <tr><td>LAFmax dB(A)</td><td align="right"><b>{{results.fastMaximum}}</b></td></tr>
-        <tr><td>LCpeak dB(C)</td><td align="right"><span{{#if results.peakOver}} class="over-text"{{/if}}><b>{{results.peak}}</b>{{results.peakTime}}</span>{{#if results.peakTimeMissing}}, <span class="muted">{{tr "Time not recorded"}}</span>{{/if}}</td></tr>
-    </tbody>
-</table>
+<h3>{{tr "Levels of the whole recording"}} <span class="muted">{{#if audience}}{{tr "at the microphone, before location corrections"}}{{else}}{{tr "at the microphone"}}{{/if}}</span></h3>
+<table width="100%" cellspacing="6" cellpadding="0"><tr>
+<td class="kpi"><span class="gate-label">LAeq</span><br><b style="font-size: 14pt;">{{results.leqA}}</b> dB(A)</td>
+<td class="kpi"><span class="gate-label">LCeq</span><br><b style="font-size: 14pt;">{{results.leqC}}</b> dB(C)</td>
+<td class="kpi"><span class="gate-label">LZeq</span><br><b style="font-size: 14pt;">{{results.leqZ}}</b> dB(Z)</td>
+<td class="kpi"><span class="gate-label">LAFmax</span><br><b style="font-size: 14pt;">{{results.fastMaximum}}</b> dB(A)</td>
+<td class="{{#if results.peakOver}}kpi-over{{else}}kpi{{/if}}"><span class="gate-label">LCpeak</span><br><b style="font-size: 14pt;">{{results.peak}}</b> dB(C){{results.peakTime}}{{#if results.peakTimeMissing}}<br><span class="muted">{{tr "Time not recorded"}}</span>{{/if}}</td>
+</tr></table>

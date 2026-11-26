@@ -108,8 +108,8 @@
         <translation>Bij het huidige niveau eindigt het lopende 30-minutenvenster boven de limiet.</translation>
     </message>
     <message>
-        <source>Audience reference levels. Corrections A / C: </source>
-        <translation>Publieksreferentieniveaus. Correcties A / C: </translation>
+        <source>Audience reference levels with the location correction of each point.</source>
+        <translation>Publieksreferentieniveaus met de locatiecorrectie van elk punt.</translation>
     </message>
     <message>
         <source>Audience reference location</source>
@@ -476,12 +476,16 @@
         <translation>Niveaugeschiedenis</translation>
     </message>
     <message>
-        <source>Level overview / </source>
-        <translation>Niveauoverzicht / </translation>
+        <source>Level overview</source>
+        <translation>Niveauoverzicht</translation>
     </message>
     <message>
         <source>Level table</source>
         <translation>Niveautabel</translation>
+    </message>
+    <message>
+        <source>Level table: %1</source>
+        <translation>Niveautabel: %1</translation>
     </message>
     <message>
         <source>Levels of the whole recording</source>
@@ -560,20 +564,12 @@
         <translation>Microfoon</translation>
     </message>
     <message>
-        <source>Microphone levels (before location corrections)</source>
-        <translation>Microfoonniveaus (vóór locatiecorrecties)</translation>
-    </message>
-    <message>
         <source>Microphone location</source>
         <translation>Microfoonlocatie</translation>
     </message>
     <message>
         <source>Minutes since first archived sample</source>
         <translation>Minuten sinds eerste gearchiveerde steekproef</translation>
-    </message>
-    <message>
-        <source>Missing / clipped / invalid samples</source>
-        <translation>Ontbrekende / afgekapte / ongeldige samples</translation>
     </message>
     <message>
         <source>Missing or invalid assessment rules.</source>
@@ -656,6 +652,10 @@
         <translation>Overbelasting</translation>
     </message>
     <message>
+        <source>Overview</source>
+        <translation>Overzicht</translation>
+    </message>
+    <message>
         <source>Page %1 / %2</source>
         <translation>Pagina %1 / %2</translation>
     </message>
@@ -682,6 +682,10 @@
     <message>
         <source>Point</source>
         <translation>Punt</translation>
+    </message>
+    <message>
+        <source>Point: %1</source>
+        <translation>Punt: %1</translation>
     </message>
     <message>
         <source>Points</source>
@@ -752,20 +756,12 @@
         <translation>Opgenomene duur</translation>
     </message>
     <message>
-        <source>Recorded levels</source>
-        <translation>Opgenomen niveaus</translation>
-    </message>
-    <message>
         <source>Recorded levels are not corrected for this.</source>
         <translation>Opgenomene niveaus worden niet gecorrigeerd voor dit.</translation>
     </message>
     <message>
         <source>Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.</source>
         <translation>Alleen opgenomen steekproeven; geen shiftextrapolatie. Het niet-opgenomen restant van de shift wordt niet beoordeeld.</translation>
-    </message>
-    <message>
-        <source>Recording duration</source>
-        <translation>Opnameduur</translation>
     </message>
     <message>
         <source>Recording ended</source>

@@ -672,8 +672,13 @@ it is complete (blue) only when every point has a pre-check and a post-check,
 every clock window is complete, the input volume never changed and nothing
 clipped; in every other case it is incomplete (amber, dashed) and names the
 missing part. A strip with event, measurement, operator, start, end and duration
-follows, then one **Result**
-table: every rule of every point with its basis (whole recording, maximum of
+follows. With one point the report has no separate overview: the point follows
+directly, starting with its **Result** table. With several points the first
+page is the **overview**: one row per point (tightest margin, LCpeak, checks,
+result) and one chart with the LAeq of every point, each in its own colour,
+against the limits of the A-weighted rules. Every point then has its own page,
+in the order of the job's points, and its **Result** table lists every rule of
+the point with its basis (whole recording, maximum of
 the recording, clock-aligned 30-minute window, sliding window, dose), assessed
 value, limit, the **margin to the limit** as a bar and as "x dB under/over
 limit", the **time** of that value and the status. The time
@@ -683,17 +688,17 @@ recording and with the date when the recording runs over midnight. A time the
 recording did not capture (an older recording, an uncertain clock) is printed
 as "Time not recorded". The status always comes from the unrounded level; when
 a level and its limit are equal at one decimal, both are shown with more
-decimals. For a single point the levels of the whole recording, the first
-available point's level chart and the recording quality follow; with several
-points a table compares them (duration, tightest margin, LCpeak, checks, result).
-All times are local times of the measurement's time zone (the footer names it);
+decimals. All times are local times of the measurement's time zone (the footer names it);
 a recording without a captured zone is printed in UTC. The chart's x axis is the
 local clock; time that was not recorded is hatched, the 30-minute windows are
 separated and captioned with their level and coverage, and the loudest peak is
-marked. Each point has its own page: location and correction, the chart, the
-clock-aligned windows with a coverage bar, the levels of the whole recording
-beside the measurement chain with the check state, the calibrator readings,
-input quality and the **level table** in the annex. The report language is chosen per report,
+marked. A point shows its location and correction, the Result table, the levels of
+the whole recording at the microphone (before location corrections), the chart,
+the clock-aligned windows with a coverage bar, the measurement chain with the check
+state, the calibrator readings, input quality and the **level table** in the annex.
+The header of every page names the section: Overview, Point, Level table or
+Measurement profile & responsibilities. The level table has a Note column only
+when an interval has a note. The report language is chosen per report,
 independent of the GUI language; its texts come from the Linguist catalogs in
 `translations/` (English is the source text, `report_<language>.ts` the
 translation of one language; the texts of the built-in profiles are translated
@@ -746,7 +751,8 @@ annotations of a point are listed with their time and author, the chain section
 shows the age of the calibration and a measurement range note when the
 profile's range was not covered, and the end of the report carries a signature
 line and an end marker (layout option `signature`, default on). The **events**
-section lists, in time order, the start and end of the recording, input
+section is printed only when there is more than the start and end of the
+recording (they are in the metadata strip); it lists, in time order, input
 overloads (at most ten per point; their time is the offset after the start when
 the clock of the point was uncertain), documented pre- and post-checks, input
 gain changes and applied location corrections. The export sheet preselects the

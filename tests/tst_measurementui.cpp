@@ -4702,10 +4702,9 @@ private slots:
         QVERIFY(report::measurementReportHtml(recordedSnapshot, {}, exportedreport::defaultLayout(), html, renderError));
         QVERIFY(html.contains("Measurement report"));
         QVERIFY(html.contains("Post-check"));
-        QVERIFY(html.contains("Leq dB(Z)"));
-        QVERIFY(html.contains("Leq dB(A)"));
-        QVERIFY(html.contains("Leq dB(C)"));
-        QVERIFY(html.contains("LCpeak dB(C)"));
+        QVERIFY(html.contains("Levels of the whole recording"));
+        for (const auto *level : {"LAeq", "LCeq", "LZeq", "LAFmax", "LCpeak"})
+            QVERIFY2(html.contains(QString("gate-label\">%1</span>").arg(level)), level);
         QVERIFY(!html.contains("135 dB(C) interpolated-peak threshold"));
         QVERIFY(html.contains(audience ? "Warning level reached" : "Below limits in recorded data"));
         if (audience) {

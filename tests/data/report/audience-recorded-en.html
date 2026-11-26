@@ -78,40 +78,46 @@
 </tr>
 </table>
 
-<h2>Result</h2>
+<h3><a name="Overview">Points</a></h3>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <thead>
-        <tr><th width="8%">Point</th><th width="11%">Profile metric</th><th width="15%">Basis</th><th width="12%">Assessed value</th><th width="7%">Limit</th><th width="17%">Margin to limit</th><th width="12%">Time</th><th width="18%">Result</th></tr>
+        <tr><th>Point</th><th>Tightest margin</th><th>LCpeak</th><th>Checks</th><th>Result</th></tr>
     </thead>
     <tbody>
-        <tr><td class="mark-over"><b>FOH &lt;literal&gt;</b></td><td>LAeq 30 min</td><td>Clock-aligned 30-minute window</td><td><b>100.2</b> dB(A)</td><td>99.0</td><td><table width="96" cellspacing="0" cellpadding="0"><tr><td width="75%" bgcolor="#9b1c1c" style="font-size: 3pt;">&nbsp;</td><td width="1%" bgcolor="#1b2a33" style="font-size: 3pt;">&nbsp;</td><td width="1%" bgcolor="#9b1c1c" style="font-size: 3pt;">&nbsp;</td><td width="23%" bgcolor="#e3e8eb" style="font-size: 3pt;">&nbsp;</td></tr></table><p style="margin-top: 3px; margin-bottom: 0;"><b>1.2 dB over limit</b></p></td><td></td><td class="r-over">× LIMIT EXCEEDED</td></tr>
-        <tr><td class="mark-over"><b>FOH &lt;literal&gt;</b></td><td>LCeq 30 min</td><td>Clock-aligned 30-minute window</td><td><b>≥ 118.4</b> dB(C)</td><td>118.0</td><td></td><td></td><td class="r-over">× LIMIT EXCEEDED</td></tr>
-        <tr><td class="mark-under"><b>FOH &lt;literal&gt;</b></td><td>Max LAeq,10 min (sliding)</td><td>Sliding window</td><td><b>97.0</b> dB(A)</td><td>100.0</td><td><table width="96" cellspacing="0" cellpadding="0"><tr><td width="71%" bgcolor="#0b5c8c" style="font-size: 3pt;">&nbsp;</td><td width="4%" bgcolor="#e3e8eb" style="font-size: 3pt;">&nbsp;</td><td width="1%" bgcolor="#1b2a33" style="font-size: 3pt;">&nbsp;</td><td width="24%" bgcolor="#e3e8eb" style="font-size: 3pt;">&nbsp;</td></tr></table><p style="margin-top: 3px; margin-bottom: 0;">3.0 dB under limit</p></td><td><span class="muted">Time not recorded</span></td><td class="r-under">√ Below limits in recorded data</td></tr>
-        <tr><td><b>Stage left</b></td><td>LAeq</td><td>Whole recording</td><td><b>unavailable</b> dB(A)</td><td></td><td></td><td></td><td></td></tr>
-        <tr><td><b>Stage left</b></td><td>LCpeak</td><td>Maximum of the recording</td><td><b>unavailable</b> dB(C)</td><td></td><td></td><td><span class="muted">Time not recorded</span></td><td></td></tr>
+        <tr><td><b>FOH &lt;literal&gt;</b></td><td>LAeq 30 min: 1.2 dB over limit</td><td>120.0 dB(C), 11:00:15</td><td>Pre-check: documented<br>Post-check: documented</td><td class="r-unavailable">– Assessment unavailable</td></tr>
+        <tr><td><b>Stage left</b></td><td></td><td>unavailable dB(C)</td><td>Pre-check: missing<br>Post-check: missing</td><td class="r-unavailable">– Assessment unavailable</td></tr>
     </tbody>
 </table>
-<h3>Points</h3>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
-    <thead>
-        <tr><th>Point</th><th>Recording duration</th><th>Tightest margin</th><th>LCpeak</th><th>Checks</th><th>Result</th></tr>
-    </thead>
-    <tbody>
-        <tr><td><b>FOH &lt;literal&gt;</b></td><td>2:00 min</td><td>LAeq 30 min: 1.2 dB over limit</td><td>120.0 dB(C), 11:00:15</td><td>Pre-check: documented<br>Post-check: documented</td><td class="r-unavailable">– Assessment unavailable</td></tr>
-        <tr><td><b>Stage left</b></td><td>unavailable</td><td></td><td>unavailable dB(C)</td><td>Pre-check: missing<br>Post-check: missing</td><td class="r-unavailable">– Assessment unavailable</td></tr>
-    </tbody>
-</table>
-<h3>Level overview / FOH &lt;literal&gt; <span class="muted">Intervals of 10 s, not assessment windows. Audience reference levels. Corrections A / C: 3.5 / -2.0 dB.</span></h3>
+<h3>Level overview (LAeq) <span class="muted">Intervals of 10 s, not assessment windows. Audience reference levels with the location correction of each point.</span></h3>
 <img width="640" height="210" src="data:image/png;base64,<chart>">
-<p><font color="#24658a">LAeq</font> &nbsp; <font color="#637b38">LCeq</font> &nbsp; <font color="#a74c37">LCpeak</font> &nbsp; Dashed: limits of the profile</p>
+<p><font color="#24658a">FOH &lt;literal&gt;</font> &nbsp; Dashed: limits of the profile</p>
 
-<h2 class="page-start">FOH &lt;literal&gt;</h2>
+<h2 class="page-start"><a name="Point: FOH &lt;literal&gt;">FOH &lt;literal&gt;</a></h2>
 <table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3"><tr>
 <td><span class="gate-label">Point</span><br><b>FOH &lt;literal&gt;</b> (1 of 2)</td>
 <td><span class="gate-label">Microphone location</span><br>FOH</td>
 <td><span class="gate-label">Reference location</span><br>Front row</td>
 <td><span class="gate-label">Applied location correction</span><br>see table below</td>
 <td><span class="gate-label">Correction evidence</span><br>Comparison measurement</td>
+</tr></table>
+<h3>Result</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <thead>
+        <tr><th width="12%">Profile metric</th><th width="17%">Basis</th><th width="13%">Assessed value</th><th width="8%">Limit</th><th width="18%">Margin to limit</th><th width="14%">Time</th><th width="18%">Result</th></tr>
+    </thead>
+    <tbody>
+        <tr><td class="mark-over"><b>LAeq 30 min</b></td><td>Clock-aligned 30-minute window</td><td><b>100.2</b> dB(A)</td><td>99.0</td><td><table width="96" cellspacing="0" cellpadding="0"><tr><td width="75%" bgcolor="#9b1c1c" style="font-size: 3pt;">&nbsp;</td><td width="1%" bgcolor="#1b2a33" style="font-size: 3pt;">&nbsp;</td><td width="1%" bgcolor="#9b1c1c" style="font-size: 3pt;">&nbsp;</td><td width="23%" bgcolor="#e3e8eb" style="font-size: 3pt;">&nbsp;</td></tr></table><p style="margin-top: 3px; margin-bottom: 0;"><b>1.2 dB over limit</b></p></td><td></td><td class="r-over">× LIMIT EXCEEDED</td></tr>
+        <tr><td class="mark-over"><b>LCeq 30 min</b></td><td>Clock-aligned 30-minute window</td><td><b>≥ 118.4</b> dB(C)</td><td>118.0</td><td></td><td></td><td class="r-over">× LIMIT EXCEEDED</td></tr>
+        <tr><td class="mark-under"><b>Max LAeq,10 min (sliding)</b></td><td>Sliding window</td><td><b>97.0</b> dB(A)</td><td>100.0</td><td><table width="96" cellspacing="0" cellpadding="0"><tr><td width="71%" bgcolor="#0b5c8c" style="font-size: 3pt;">&nbsp;</td><td width="4%" bgcolor="#e3e8eb" style="font-size: 3pt;">&nbsp;</td><td width="1%" bgcolor="#1b2a33" style="font-size: 3pt;">&nbsp;</td><td width="24%" bgcolor="#e3e8eb" style="font-size: 3pt;">&nbsp;</td></tr></table><p style="margin-top: 3px; margin-bottom: 0;">3.0 dB under limit</p></td><td><span class="muted">Time not recorded</span></td><td class="r-under">√ Below limits in recorded data</td></tr>
+    </tbody>
+</table>
+<h3>Levels of the whole recording <span class="muted">at the microphone, before location corrections</span></h3>
+<table width="100%" cellspacing="6" cellpadding="0"><tr>
+<td class="kpi"><span class="gate-label">LAeq</span><br><b style="font-size: 14pt;">91.2</b> dB(A)</td>
+<td class="kpi"><span class="gate-label">LCeq</span><br><b style="font-size: 14pt;">100.0</b> dB(C)</td>
+<td class="kpi"><span class="gate-label">LZeq</span><br><b style="font-size: 14pt;">101.0</b> dB(Z)</td>
+<td class="kpi"><span class="gate-label">LAFmax</span><br><b style="font-size: 14pt;">104.5</b> dB(A)</td>
+<td class="kpi"><span class="gate-label">LCpeak</span><br><b style="font-size: 14pt;">120.0</b> dB(C), 11:00:15</td>
 </tr></table>
 <h3>Level history / FOH &lt;literal&gt;</h3>
 <img width="640" height="210" src="data:image/png;base64,<chart>">
@@ -128,28 +134,14 @@
     </tbody>
 </table>
 
-<table width="100%" cellspacing="0" cellpadding="0"><tr><td width="47%" valign="top">
-<h3>Microphone levels (before location corrections)</h3>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
-    <tbody>
-        <tr><td>Leq dB(A)</td><td align="right"><b>91.2</b></td></tr>
-        <tr><td>Leq dB(C)</td><td align="right"><b>100.0</b></td></tr>
-        <tr><td>Leq dB(Z)</td><td align="right"><b>101.0</b></td></tr>
-        <tr><td>LAFmax dB(A)</td><td align="right"><b>104.5</b></td></tr>
-        <tr><td>LCpeak dB(C)</td><td align="right"><span><b>120.0</b>, 11:00:15</span></td></tr>
-    </tbody>
-</table>
-</td><td width="6%">&nbsp;</td><td valign="top">
 <h3>Measurement chain &amp; locations</h3>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
-    <tbody>
-        <tr><td>Microphone</td><td>Mic &lt;test&gt; &amp; &quot;serial&quot;</td></tr>
-        <tr><td>Audio interface</td><td>Interface / 456</td></tr>
-        <tr><td>Calibrator</td><td>Calibrator / 789</td></tr>
-        <tr><td>Pre-check</td><td><span class="ok-text">documented</span></td></tr>
-        <tr><td>Post-check</td><td><span class="ok-text">documented</span></td></tr>
-    </tbody>
-</table>
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3"><tr>
+<td><span class="gate-label">Microphone</span><br>Mic &lt;test&gt; &amp; &quot;serial&quot;</td>
+<td><span class="gate-label">Audio interface</span><br>Interface / 456</td>
+<td><span class="gate-label">Calibrator</span><br>Calibrator / 789</td>
+<td><span class="gate-label">Pre-check</span><br><span class="ok-text">documented</span></td>
+<td><span class="gate-label">Post-check</span><br><span class="ok-text">documented</span></td>
+</tr></table>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <thead>
         <tr><th>Weighting</th><th>Audience reference location</th><th>Applied location correction</th></tr>
@@ -162,7 +154,6 @@
     </tbody>
 </table>
 
-</td></tr></table>
 <h3>Calibrator checks</h3>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <thead>
@@ -203,34 +194,37 @@
     </tbody>
 </table>
 
-<h2 class="page-start">Stage left</h2>
+<h2 class="page-start"><a name="Point: Stage left">Stage left</a></h2>
+<h3>Result</h3>
+<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
+    <thead>
+        <tr><th width="12%">Profile metric</th><th width="17%">Basis</th><th width="13%">Assessed value</th><th width="8%">Limit</th><th width="18%">Margin to limit</th><th width="14%">Time</th><th width="18%">Result</th></tr>
+    </thead>
+    <tbody>
+        <tr><td><b>LAeq</b></td><td>Whole recording</td><td><b>unavailable</b> dB(A)</td><td></td><td></td><td></td><td></td></tr>
+        <tr><td><b>LCpeak</b></td><td>Maximum of the recording</td><td><b>unavailable</b> dB(C)</td><td></td><td></td><td><span class="muted">Time not recorded</span></td><td></td></tr>
+    </tbody>
+</table>
+<h3>Levels of the whole recording <span class="muted">at the microphone, before location corrections</span></h3>
+<table width="100%" cellspacing="6" cellpadding="0"><tr>
+<td class="kpi"><span class="gate-label">LAeq</span><br><b style="font-size: 14pt;">unavailable</b> dB(A)</td>
+<td class="kpi"><span class="gate-label">LCeq</span><br><b style="font-size: 14pt;">unavailable</b> dB(C)</td>
+<td class="kpi"><span class="gate-label">LZeq</span><br><b style="font-size: 14pt;">unavailable</b> dB(Z)</td>
+<td class="kpi"><span class="gate-label">LAFmax</span><br><b style="font-size: 14pt;">unavailable</b> dB(A)</td>
+<td class="kpi"><span class="gate-label">LCpeak</span><br><b style="font-size: 14pt;">unavailable</b> dB(C)<br><span class="muted">Time not recorded</span></td>
+</tr></table>
 <p class="notice">Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</p>
 
 
-<table width="100%" cellspacing="0" cellpadding="0"><tr><td width="47%" valign="top">
-<h3>Microphone levels (before location corrections)</h3>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
-    <tbody>
-        <tr><td>Leq dB(A)</td><td align="right"><b>unavailable</b></td></tr>
-        <tr><td>Leq dB(C)</td><td align="right"><b>unavailable</b></td></tr>
-        <tr><td>Leq dB(Z)</td><td align="right"><b>unavailable</b></td></tr>
-        <tr><td>LAFmax dB(A)</td><td align="right"><b>unavailable</b></td></tr>
-        <tr><td>LCpeak dB(C)</td><td align="right"><span><b>unavailable</b></span>, <span class="muted">Time not recorded</span></td></tr>
-    </tbody>
-</table>
-</td><td width="6%">&nbsp;</td><td valign="top">
 <h3>Measurement chain &amp; locations</h3>
-<table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
-    <tbody>
-        <tr><td>Microphone</td><td>Second mic</td></tr>
-        <tr><td>Audio interface</td><td></td></tr>
-        <tr><td>Calibrator</td><td></td></tr>
-        <tr><td>Pre-check</td><td><span class="warn-text">? missing</span></td></tr>
-        <tr><td>Post-check</td><td><span class="warn-text">? missing</span></td></tr>
-    </tbody>
-</table>
+<table width="100%" cellspacing="0" cellpadding="6" bgcolor="#eef1f3"><tr>
+<td><span class="gate-label">Microphone</span><br>Second mic</td>
+<td><span class="gate-label">Audio interface</span><br></td>
+<td><span class="gate-label">Calibrator</span><br></td>
+<td><span class="gate-label">Pre-check</span><br><span class="warn-text">? missing</span></td>
+<td><span class="gate-label">Post-check</span><br><span class="warn-text">? missing</span></td>
+</tr></table>
 
-</td></tr></table>
 
 <p>No assessment thresholds saved; recording only.</p>
 
@@ -260,21 +254,21 @@
     </tbody>
 </table>
 
-<h2 class="page-start">Level table / FOH &lt;literal&gt;</h2>
+<h2 class="page-start"><a name="Level table: FOH &lt;literal&gt;">Level table / FOH &lt;literal&gt;</a></h2>
 <table width="100%" cellspacing="0" cellpadding="5" bgcolor="#eef1f3"><tr>
 <td valign="top"><b>LAeq,10s / LCeq,10s / LZeq,10s</b> Energy average of the interval (A, C, Z weighted). Sustained load, not single events.</td>
 <td valign="top"><b>LCpeak</b> Highest C-weighted peak within the interval. Single events.</td>
 </tr></table>
 <table width="100%" class="measurement-table compact" cellspacing="0" cellpadding="2">
     <thead>
-        <tr><th rowspan="2" width="11%">Start</th><th colspan="4" align="center">Interval of 10 s</th><th rowspan="2">Note</th></tr>
-        <tr><th align="right" width="11%">LAeq dB(A)</th><th align="right" width="11%">LCeq dB(C)</th><th align="right" width="11%">LZeq dB(Z)</th><th align="right" width="11%">LCpeak dB(C)</th></tr>
+        <tr><th rowspan="2" width="20%">Start</th><th colspan="4" align="center">Interval of 10 s</th></tr>
+        <tr><th align="right" width="20%">LAeq dB(A)</th><th align="right" width="20%">LCeq dB(C)</th><th align="right" width="20%">LZeq dB(Z)</th><th align="right" width="20%">LCpeak dB(C)</th></tr>
     </thead>
     <tbody>
-        <tr><td>11:00:00</td><td align="right">91.5</td><td align="right">96.0</td><td align="right">99.0</td><td align="right">116.0</td><td></td></tr>
-        <tr><td>11:00:10</td><td align="right">95.0</td><td align="right">98.5</td><td align="right">101.5</td><td align="right">118.0</td><td></td></tr>
-        <tr><td>11:00:20</td><td align="right">93.5</td><td align="right">97.0</td><td align="right">100.0</td><td align="right">115.5</td><td></td></tr>
-        <tr><td colspan="6" bgcolor="#eaf0f3"><b>Recording ended 11:00:30</b></td></tr>
+        <tr><td>11:00:00</td><td align="right">91.5</td><td align="right">96.0</td><td align="right">99.0</td><td align="right">116.0</td></tr>
+        <tr><td>11:00:10</td><td align="right">95.0</td><td align="right">98.5</td><td align="right">101.5</td><td align="right">118.0</td></tr>
+        <tr><td>11:00:20</td><td align="right">93.5</td><td align="right">97.0</td><td align="right">100.0</td><td align="right">115.5</td></tr>
+        <tr><td colspan="5" bgcolor="#eaf0f3"><b>Recording ended 11:00:30</b></td></tr>
     </tbody>
 </table>
 <h3>Overloads</h3>
@@ -288,11 +282,11 @@
     </tbody>
 </table>
 
-<h2 class="page-start">Level table / Stage left</h2>
+<h2 class="page-start"><a name="Level table: Stage left">Level table / Stage left</a></h2>
 <p class="notice">Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</p>
 
 
-<h2 class="page-start">Measurement profile &amp; responsibilities</h2>
+<h2 class="page-start"><a name="Measurement profile &amp; responsibilities">Measurement profile &amp; responsibilities</a></h2>
 <table width="100%" class="measurement-table" cellspacing="0" cellpadding="4">
     <tbody>
         <tr><td width="22%">Measurement profile</td><td><b>Audience fixture</b> / revision 3</td></tr>
