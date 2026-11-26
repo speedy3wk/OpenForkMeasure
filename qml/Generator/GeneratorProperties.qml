@@ -26,7 +26,7 @@ Item {
     id: control
     property var currentGenerator : (RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data ? RemoteClient.controlledGenerator.data : GeneratorModel)
     readonly property int controlHeight: 44
-    readonly property var autoShot: GeneratorModel.autoShot
+    readonly property AutoShotStateMachine autoShot: GeneratorModel.autoShot
     readonly property bool localGenerator: currentGenerator === GeneratorModel
     onLocalGeneratorChanged: if (!localGenerator && autoShot) autoShot.stop()
 
@@ -295,7 +295,7 @@ Item {
             verticalPadding: 8
             Design.SettingRow {
                 label: qsTr("Auto Shot")
-                value: qsTr("Guided analysis and measurement workflows")
+                value: qsTr("Guided input analysis workflows")
             }
             Design.Divider {}
             AutoShotPanel {

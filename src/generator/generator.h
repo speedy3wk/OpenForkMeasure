@@ -60,6 +60,8 @@ class Generator : public QObject
 
 private:
     friend class MeterPlotTest;
+    friend class AutoShotTest;
+    friend class AutoShotTestSupport;
     GeneratorThread m_thread;
     Settings *m_settings;
     AutoShotStateMachine *m_autoShot;

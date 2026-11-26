@@ -352,7 +352,9 @@ operator when prompted; the app never changes processor settings.
   −12 dBFS get a headroom warning. The
   level can be lowered (immediately) or raised (ramped); use **Recheck
   background noise** after changing the input gain; the test signal is then
-  measured again at that gain. Clipping uses the raw input peak before analysis
+  measured again at that gain. The SNR is judged 3 s after the ramp, once the
+  slow meter has settled, and the background noise is read only after the
+  fast meter has decayed from the previous noise (up to 2 s muted). Clipping uses the raw input peak before analysis
   filtering (peak ≥ −1 dBFS), mutes and lowers the level by 6 dB. The accepted
   level is kept for this session only. dBFS is a digital reference, not a
   measurement of acoustic SPL or safe exposure.
@@ -386,8 +388,9 @@ operator when prompted; the app never changes processor settings.
 
 With **Recommended settings** the input uses FFT 16 for top/sub and LTW
 otherwise, Hann window and FIFO 8 during the run; the previous settings are
-restored afterwards (an applied delay stays). The input settings are
-locked while the automation runs. Changes to the measurement, generator level,
+restored afterwards. A run that completes keeps the delay it found (the result
+says so); a stopped or failed run restores the previous delay. The input
+settings are locked while the automation runs. Changes to the input, generator level,
 type, enable state or routing, missing data, invalid levels, clipping, a lost
 reference or SNR below 10 dB stop the run and mute the generator. Completed
 captures remain in the source list. Remote generators are excluded.

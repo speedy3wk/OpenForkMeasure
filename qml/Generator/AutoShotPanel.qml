@@ -12,7 +12,7 @@ ColumnLayout {
     required property AutoShotStateMachine shot
     property int controlHeight: 44
     readonly property bool levelCheck: shot.workflow === 0
-    readonly property var selectedSource: Sources.selected ? Sources.selected.data : null
+    readonly property AbstractSource selectedSource: Sources.selected ? Sources.selected.data : null
     readonly property bool directEqTrace: shot.workflow === 6 && selectedSource &&
         selectedSource.objectName !== "Input"
     readonly property bool showMonitor: shot.busy && (levelCheck || shot.noiseActive)
@@ -28,7 +28,7 @@ ColumnLayout {
             if (text.length > 0)
                 status.Accessible.announce(text)
         }
-        function onChanged() {
+        function onChanged(): void {
             if (panel.shot.busy && !assistant.visible)
                 assistant.open();
         }

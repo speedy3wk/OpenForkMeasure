@@ -293,6 +293,8 @@ private:
     void checkChannels();
 
     friend class MeterPlotTest;
+    friend class AutoShotTest;
+    friend class AutoShotTestSupport;
 
 signals:
     void locationCorrectionChanged();

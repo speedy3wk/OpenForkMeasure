@@ -6,13 +6,9 @@
 
 #include "generator.h"
 #include "source/sourcelist.h"
-#include "model/targettrace.h"
-#include "math/systemtuning.h"
-#include "source/equalizer.h"
-#include "source/filtersource.h"
+#include "autoshotanalysis.h"
 #include "source/inputsource.h"
 #include "source/stored.h"
-#include "source/union.h"
 
 namespace {
 
@@ -24,14 +20,12 @@ constexpr double INPUT_HIGH_DBFS = -12;
 constexpr double MIN_OUTPUT_DBFS = -90;
 constexpr double MAX_OUTPUT_DBFS = 0;
 constexpr double CLIP_BACKOFF_DB = 6;
-constexpr int LEVEL_SETTLE_MS = 1000;
 constexpr int LEVEL_DATA_TIMEOUT_MS = 250;
 constexpr int DATA_TIMEOUT_MS = 3000;
 constexpr long FINDER_TOLERANCE = 2;
 constexpr std::size_t FINDER_READINGS = 3;
 constexpr unsigned VERIFY_READINGS = 4;
 constexpr unsigned VERIFY_GOOD = 2;
-constexpr float TOP_SUB_MAX_DELAY_MS = 10;
 
 double display(double value)
 {
@@ -103,7 +97,7 @@ QString AutoShotStateMachine::description() const
         return tr("Plays the test level, waits until the averaged data consists of fresh noise data only and "
                   "stores the transfer function.");
     case DelayFind:
-        return tr("Finds the delay with the measurement's delay finder, then lets you apply and verify it. "
+        return tr("Finds the delay with the input's delay finder, then lets you apply and verify it. "
                   "Reliable up to about 455 ms at 48 kHz and 228 ms at 96 kHz.");
     case TopSub:
         return tr("Measures top and sub separately against the same delay, then suggests the sub delay and "
@@ -185,9 +179,9 @@ void AutoShotStateMachine::setUseRecommended(bool use)
 QString AutoShotStateMachine::presetSummary() const
 {
     if (m_workflow == LevelCheck)
-        return tr("The level check does not change measurement settings.");
+        return tr("The level check does not change input settings.");
     if (!m_useRecommended)
-        return tr("Uses the current measurement settings.");
+        return tr("Uses the current input settings.");
     return tr("During the run: %1, Hann window, FIFO 8. The previous settings are restored afterwards.")
         .arg(m_workflow == TopSub ? tr("FFT 16") : tr("LTW (log time window)"));
 }
@@ -333,7 +327,7 @@ QList<AutoShotStateMachine::Step> AutoShotStateMachine::plan() const
         return steps;
     }
     case EqProposal:
-        return {{Task::Capture, tr("EQ measurement"), {}}};
+        return {{Task::Capture, tr("EQ capture"), {}}};
     }
     return {};
 }
@@ -352,7 +346,7 @@ void AutoShotStateMachine::start(SourceList *sources)
     m_source = sources ? sources->selected() : Shared::Source{};
 
     if (m_workflow == EqProposal && m_source && !inputSource()) {
-        proposeEq(m_source);
+        finishAnalysis(AutoShotAnalysis::proposeEq(*sources, m_source, m_eqLow, m_eqHigh));
         return;
     }
     auto *source = inputSource();
@@ -439,6 +433,11 @@ void AutoShotStateMachine::beginStep()
 void AutoShotStateMachine::beginNoise(bool recheckNoiseFloor)
 {
     mute();
+    // The meters decay from loud noise with their time constant; read the floor only after it has gone.
+    const auto mutedMs = m_mutedSince.isValid() ? m_mutedSince.elapsed() : std::numeric_limits<qint64>::max();
+    const auto quietMs = qint64(m_noiseFloorStartMs) + m_noiseTailMs;
+    m_noiseSkipMs = int(std::clamp<qint64>(quietMs - mutedMs, m_noiseFloorStartMs, quietMs));
+    m_noiseListenMs = m_noiseSkipMs + std::max(0, m_listenMs - m_noiseFloorStartMs);
     m_recheckingNoiseFloor = recheckNoiseFloor;
     m_noiseEnergy = 0;
     m_noiseReadings = 0;
@@ -453,6 +452,8 @@ void AutoShotStateMachine::beginNoise(bool recheckNoiseFloor)
 
 void AutoShotStateMachine::mute()
 {
+    if (m_outputLevel > DISPLAY_FLOOR)
+        m_mutedSince.start();
     requestEnabled(false);
     m_outputLevel = DISPLAY_FLOOR;
     emit monitorChanged();
@@ -469,20 +470,20 @@ void AutoShotStateMachine::tick()
         return;
     if ((m_state == Listening || m_state == Ramping || m_state == Running || m_state == LevelSetup) &&
             m_elapsed.elapsed() > DATA_TIMEOUT_MS) {
-        finish(Failed, tr("The measurement stopped delivering fresh input data."));
+        finish(Failed, tr("The input stopped delivering fresh data."));
         return;
     }
 
     switch (m_state) {
     case Listening: {
         const auto elapsed = m_phaseTimer.elapsed();
-        if (elapsed < m_listenMs)
+        if (elapsed < m_noiseListenMs)
             break;
         if (!m_noiseReadings) {
             finish(Failed, tr("No fresh input data was received while measuring background noise."));
             return;
         }
-        const auto measuredMs = std::max(0, m_listenMs - m_noiseFloorStartMs);
+        const auto measuredMs = std::max(0, m_noiseListenMs - m_noiseSkipMs);
         const auto requiredNoiseSamples = std::max<quint64>(
             1, quint64(inputSource()->sampleRate()) * quint64(measuredMs) / 1000);
         if (m_noiseFreshSamples < requiredNoiseSamples) {
@@ -579,11 +580,11 @@ void AutoShotStateMachine::analysisUpdated(quint64 samples, bool delayFinderUpda
     if (!samples || !busy())
         return;
     if (!sourceValid()) {
-        finish(Failed, tr("The measurement was removed, stopped or reported an error."));
+        finish(Failed, tr("The input was removed, stopped or reported an error."));
         return;
     }
     m_elapsed.restart();
-    if (m_state == Listening && m_phaseTimer.elapsed() >= m_noiseFloorStartMs) {
+    if (m_state == Listening && m_phaseTimer.elapsed() >= m_noiseSkipMs) {
         const double fast = inputSource()->level(Weighting::Z, Meter::Fast) - inputSource()->gain();
         if (std::isfinite(fast)) {
             m_noiseEnergy += std::pow(10.0, fast / 10.0) * samples;
@@ -617,7 +618,7 @@ void AutoShotStateMachine::collectStep(bool delayFinderUpdated, long estimated, 
             return;
         }
         if (sampleRate != m_expected.sampleRate) {
-            finish(Failed, tr("The measurement sample rate changed during the delay search."));
+            finish(Failed, tr("The input sample rate changed during the delay search."));
             return;
         }
         m_readings.push_back(estimated);
@@ -636,7 +637,7 @@ void AutoShotStateMachine::collectStep(bool delayFinderUpdated, long estimated, 
             m_foundDelay = median;
             mute();
             m_decision = Choice::ApplyDelay;
-            setStatus(Decision, tr("Measured delay: %1 ms (%2 samples). The measurement currently uses %3 ms. "
+            setStatus(Decision, tr("Measured delay: %1 ms (%2 samples). The input currently uses %3 ms. "
                                    "Apply the measured delay?")
                       .arg(QString::number(delayMs, 'f', 2)).arg(median)
                       .arg(QString::number(1000.0 * source->delay() / source->sampleRate(), 'f', 2)));
@@ -678,7 +679,7 @@ void AutoShotStateMachine::collectStep(bool delayFinderUpdated, long estimated, 
             return;
         ++m_verifyReadings;
         if (sampleRate != m_expected.sampleRate) {
-            finish(Failed, tr("The measurement sample rate changed during delay verification."));
+            finish(Failed, tr("The input sample rate changed during delay verification."));
             return;
         }
         m_verifyGood = std::abs(estimatedDelta) <= FINDER_TOLERANCE ? m_verifyGood + 1 : 0;
@@ -712,20 +713,34 @@ void AutoShotStateMachine::stepDone()
         break;
     case TopSub:
         if (m_captures.size() == 2) {
-            analyseTopSub();
+            const auto outcome = AutoShotAnalysis::alignTopSub(*m_sources, m_captures.at(0), m_captures.at(1),
+                                                               m_crossoverLow, m_crossoverHigh);
+            if (!outcome.ok) {
+                finish(Failed, outcome.text);
+                break;
+            }
+            m_result = outcome.text;
+            if (const auto *source = inputSource(); source && source->delay() != m_original.delay) {
+                m_result += QLatin1Char('\n') + tr("The input keeps the delay of %1 ms found with the top (it was %2 ms).")
+                    .arg(QString::number(1000.0 * source->delay() / source->sampleRate(), 'f', 2))
+                    .arg(QString::number(1000.0 * m_original.delay / source->sampleRate(), 'f', 2));
+            }
+            m_decision = Choice::CaptureSum;
+            setStatus(Decision, m_result + QLatin1Char('\n') +
+                      tr("Apply the suggestion on the processor and measure top + sub to verify, or finish."));
         } else {
             m_result += QLatin1Char('\n') + tr("The measured top + sub is stored for comparison with the prediction.");
             finish(Complete, m_result);
         }
         break;
     case DelayCompare:
-        analyseArrival();
+        finishAnalysis(AutoShotAnalysis::delayChange(m_captures.at(0), m_captures.at(1), m_foundDelay, m_arrival));
         break;
     case SpatialAverage:
-        createAverage();
+        finishAnalysis(AutoShotAnalysis::spatialAverage(*m_sources, m_captures));
         break;
     case EqProposal:
-        proposeEq(m_captures.last());
+        finishAnalysis(AutoShotAnalysis::proposeEq(*m_sources, m_captures.last(), m_eqLow, m_eqHigh));
         break;
     }
 }
@@ -757,7 +772,7 @@ void AutoShotStateMachine::primary()
         if (m_decision == Choice::ApplyDelay) {
             inputSource()->setDelay(int(m_foundDelay));
             m_expected.delay = int(m_foundDelay);
-            m_result = tr("Delay %1 ms applied to the measurement.")
+            m_result = tr("Delay %1 ms applied to the input.")
                 .arg(QString::number(1000.0 * m_foundDelay / inputSource()->sampleRate(), 'f', 2));
             m_steps.append({Task::Verify, tr("Verify delay"), {}});
         } else {
@@ -915,7 +930,7 @@ void AutoShotStateMachine::updateMonitor()
 void AutoShotStateMachine::evaluateLevels()
 {
     m_guidance.clear();
-    if ((m_state != LevelSetup && m_state != Running) || m_phaseTimer.elapsed() < LEVEL_SETTLE_MS) {
+    if ((m_state != LevelSetup && m_state != Running) || m_phaseTimer.elapsed() < m_levelSettleMs) {
         m_levelStatus = LevelUnknown;
         return;
     }
@@ -950,12 +965,12 @@ void AutoShotStateMachine::evaluateLevels()
 bool AutoShotStateMachine::checkSafety()
 {
     if (!sourceValid()) {
-        finish(Failed, tr("The measurement was removed, stopped or reported an error."));
+        finish(Failed, tr("The input was removed, stopped or reported an error."));
         return false;
     }
     auto *source = inputSource();
     if (!(capture(*source) == m_expected)) {
-        finish(Failed, tr("The measurement settings were changed during the run."));
+        finish(Failed, tr("The input settings were changed during the run."));
         return false;
     }
     const bool checkInputPeaks = noiseActive() || m_recheckingNoiseFloor;
@@ -965,7 +980,7 @@ bool AutoShotStateMachine::checkSafety()
     const float levels[] = {source->level(Weighting::Z, Meter::Slow), source->rawInputPeak(),
                             source->referenceLevel(), source->referencePeak()};
     if (std::any_of(std::begin(levels), std::end(levels), [](float value) { return std::isnan(value); })) {
-        finish(Failed, tr("The measurement delivered invalid (NaN) levels."));
+        finish(Failed, tr("The input delivered invalid (NaN) levels."));
         return false;
     }
     if (!checkInputPeaks)
@@ -983,7 +998,7 @@ bool AutoShotStateMachine::checkSafety()
         }
         return false;
     }
-    if (m_state == Running && m_phaseTimer.elapsed() > LEVEL_SETTLE_MS) {
+    if (m_state == Running && m_phaseTimer.elapsed() > m_levelSettleMs) {
         if (m_referenceRms < MIN_REFERENCE_DBFS) {
             finish(Failed, tr("The reference signal is missing. Check the loopback cable and the reference channel."));
             return false;
@@ -1008,6 +1023,7 @@ void AutoShotStateMachine::setStatus(State state, const QString &message)
 
 void AutoShotStateMachine::finish(State state, const QString &message)
 {
+    auto text = message;
     m_timer.stop();
     disconnect(m_analysisConnection);
     ++m_generation;
@@ -1017,10 +1033,17 @@ void AutoShotStateMachine::finish(State state, const QString &message)
         requestGain(m_originalGain);
         if (auto *source = inputSource()) {
             applyConfig(m_original);
+            // Only a completed run keeps the delay it found; otherwise the previous delay returns.
+            if (state != Complete && source->delay() != m_original.delay) {
+                source->setDelay(m_original.delay);
+                text += QLatin1Char('\n') + tr("The previous input delay was restored.");
+            }
             source->resetAverage();
         }
         m_restore = false;
     }
+    if (m_outputLevel > DISPLAY_FLOOR)
+        m_mutedSince.start();
     m_outputLevel = DISPLAY_FLOOR;
     m_levelStatus = LevelUnknown;
     m_guidance.clear();
@@ -1030,18 +1053,18 @@ void AutoShotStateMachine::finish(State state, const QString &message)
     m_source.reset();
     m_sources.clear();
     m_state = state;
-    m_error = state == Failed ? message : QString();
-    m_message = message;
+    m_error = state == Failed ? text : QString();
+    m_message = text;
     emit changed();
     emit monitorChanged();
-    emit announcement(message);
+    emit announcement(text);
 }
 
 Shared::Source AutoShotStateMachine::storeCapture(const QString &label)
 {
     auto stored = inputSource()->store();
     if (!stored) {
-        finish(Failed, tr("The measurement could not be stored."));
+        finish(Failed, tr("The capture could not be stored."));
         return {};
     }
     stored->setName(QStringLiteral("%1: %2").arg(workflows().at(m_workflow), label));
@@ -1051,190 +1074,9 @@ Shared::Source AutoShotStateMachine::storeCapture(const QString &label)
     return stored;
 }
 
-void AutoShotStateMachine::analyseTopSub()
+void AutoShotStateMachine::finishAnalysis(const AutoShotAnalysis::Outcome &outcome)
 {
-    auto top = std::dynamic_pointer_cast<Stored>(m_captures.at(0));
-    auto sub = std::dynamic_pointer_cast<Stored>(m_captures.at(1));
-    if (!top || !sub || top->sampleRate() != sub->sampleRate() ||
-            top->frequencyDomainSize() != sub->frequencyDomainSize()) {
-        finish(Failed, tr("The top and sub captures are not comparable."));
-        return;
-    }
-    std::vector<math::tuning::AlignmentBin> bins;
-    for (unsigned i = 0; i < top->frequencyDomainSize(); ++i) {
-        const auto frequency = top->frequency(i);
-        const auto subFrequency = sub->frequency(i);
-        if (!std::isfinite(frequency) || !std::isfinite(subFrequency) ||
-                std::abs(frequency - subFrequency) > std::max(1e-4f, frequency * 1e-5f)) {
-            finish(Failed, tr("The top and sub captures use different frequency grids."));
-            return;
-        }
-        if (frequency < m_crossoverLow || frequency > m_crossoverHigh)
-            continue;
-        bins.push_back({frequency, top->phase(i) * top->magnitudeRaw(i), sub->phase(i) * sub->magnitudeRaw(i),
-                        std::min(top->coherence(i), sub->coherence(i))});
-    }
-    const auto alignment = math::tuning::alignTopSub(bins, float(m_crossoverLow), float(m_crossoverHigh),
-                                                     TOP_SUB_MAX_DELAY_MS);
-    if (!alignment.valid) {
-        finish(Failed, tr("Not enough coherent data between %1 and %2 Hz to align top and sub. "
-                          "Raise the test level or reduce the noise and repeat.")
-               .arg(m_crossoverLow).arg(m_crossoverHigh));
-        return;
-    }
-
-    auto suggestedSub = std::dynamic_pointer_cast<Stored>(sub->clone());
-    if (alignment.delayMs >= 0)
-        suggestedSub->setDelay(sub->delay() + alignment.delayMs);
-    suggestedSub->setPolarity(alignment.invertSub != sub->polarity());
-    suggestedSub->setName(tr("Sub (suggested)"));
-    suggestedSub->setActive(true);
-    const Shared::Source suggestedSubSource(std::static_pointer_cast<Abstract::Source>(suggestedSub));
-    m_sources->appendItem(suggestedSubSource, true);
-
-    Shared::Source predictedTopSource = m_captures.at(0);
-    if (alignment.delayMs < 0) {
-        auto suggestedTop = std::dynamic_pointer_cast<Stored>(top->clone());
-        suggestedTop->setDelay(top->delay() - alignment.delayMs);
-        suggestedTop->setName(tr("Top (suggested)"));
-        suggestedTop->setActive(true);
-        predictedTopSource = std::static_pointer_cast<Abstract::Source>(suggestedTop);
-        m_sources->appendItem(predictedTopSource, true);
-    }
-
-    if (auto sum = std::dynamic_pointer_cast<Union>(m_sources->addUnion())) {
-        sum->setAutoName(false);
-        sum->setCount(2);
-        sum->setOperation(Union::Summation);
-        sum->setType(Union::Vector);
-        sum->setSource(0, predictedTopSource);
-        sum->setSource(1, suggestedSubSource);
-        sum->setName(tr("Top + sub (predicted)"));
-    }
-
-    const auto delay = QString::number(std::abs(alignment.delayMs), 'f', 2);
-    m_result = (alignment.delayMs >= 0 ? tr("Delay the sub by %1 ms.") : tr("Delay the top by %1 ms.")).arg(delay) + QLatin1Char(' ') +
-               (alignment.invertSub ? tr("Invert the sub polarity.") : tr("Keep the sub polarity.")) + QLatin1Char('\n') +
-               tr("Summation %1–%2 Hz: now %3 dB, suggested %4 dB (0 dB = ideal in-phase sum at the measured magnitudes). "
-                  "Remaining phase difference: %5°.")
-                   .arg(m_crossoverLow).arg(m_crossoverHigh)
-                   .arg(decibels(alignment.currentSummationDb), decibels(alignment.summationDb))
-                   .arg(qRound(alignment.phaseDifferenceDeg)) + QLatin1Char('\n') +
-               tr("Check the phase traces: in a narrow band, delays one period apart can sum similarly.");
-    m_decision = Choice::CaptureSum;
-    setStatus(Decision, m_result + QLatin1Char('\n') +
-              tr("Apply the suggestion on the processor and measure top + sub to verify, or finish."));
-}
-
-void AutoShotStateMachine::analyseArrival()
-{
-    if (m_captures.size() != 2 || !m_captures.at(0) || !m_captures.at(1) ||
-            m_captures.at(0)->sampleRate() != m_captures.at(1)->sampleRate()) {
-        finish(Failed, tr("The arrival captures use different sample rates."));
-        return;
-    }
-    const auto sampleRate = m_captures.last()->sampleRate();
-    const auto mainMs = 1000.0 * m_foundDelay / sampleRate;
-    const auto differenceMs = 1000.0 * (m_arrival - m_foundDelay) / sampleRate;
-    m_result = tr("Main system arrival: %1 ms (applied to the measurement).").arg(QString::number(mainMs, 'f', 2)) +
-               QLatin1Char('\n') +
-               (differenceMs <= 0 ? tr("The delay speaker arrives %1 ms earlier than the main system here.")
-                                  : tr("The delay speaker arrives %1 ms later than the main system here."))
-                   .arg(QString::number(std::abs(differenceMs), 'f', 2)) +
-               QLatin1Char('\n') +
-               tr("Change the delay speaker's processor delay by %1 ms to align it with the main system at this position.")
-                   .arg(QString::number(-differenceMs, 'f', 2));
-    if (differenceMs > 0)
-        m_result += QLatin1Char(' ') + tr("A negative change reduces its existing delay; without one, the main system needs more delay instead.");
-    finish(Complete, m_result);
-}
-
-void AutoShotStateMachine::createAverage()
-{
-    if (auto average = std::dynamic_pointer_cast<Union>(m_sources->addUnion())) {
-        average->setAutoName(false);
-        average->setCount(int(m_captures.size()));
-        average->setOperation(Union::Avg);
-        average->setType(Union::Power);
-        for (int i = 0; i < m_captures.size(); ++i)
-            average->setSource(i, m_captures[i]);
-        average->setName(tr("Spatial average (%1)").arg(m_captures.size()));
-    }
-    m_result = tr("%1 positions stored and power-averaged.").arg(m_captures.size());
-    finish(Complete, m_result);
-}
-
-void AutoShotStateMachine::proposeEq(const Shared::Source &source)
-{
-    if (!source || !source->frequencyDomainSize()) {
-        finish(Failed, tr("The selected trace has no frequency data."));
-        return;
-    }
-    std::vector<math::tuning::EqPoint> points;
-    source->lock();
-    points.reserve(source->frequencyDomainSize());
-    for (unsigned i = 0; i < source->frequencyDomainSize(); ++i)
-        points.push_back({source->frequency(i), source->magnitude(i), source->coherence(i)});
-    source->unlock();
-
-    math::tuning::EqLimits limits;
-    limits.lowHz = float(m_eqLow);
-    limits.highHz = float(m_eqHigh);
-    std::vector<QPointF> target;
-    auto *trace = TargetTrace::getInstance();
-    if (trace && trace->show() && trace->active()) {
-        std::lock_guard<std::mutex> guard(trace->mutex());
-        target = trace->points();
-        limits.toleranceDb = std::max(0.5f, float(trace->width() / 2));
-    }
-
-    const auto proposal = math::tuning::proposeEq(points, target, limits);
-    if (!proposal.valid) {
-        finish(Failed, tr("Only %1 of %2 bands between %3 and %4 Hz reach coherence %5; no EQ was proposed. "
-                          "Improve the signal-to-noise ratio and repeat.")
-               .arg(proposal.validBands).arg(proposal.bands).arg(m_eqLow).arg(m_eqHigh).arg(limits.minimumCoherence));
-        return;
-    }
-    const auto targetName = target.empty() ? tr("flat") : tr("the target trace");
-    if (proposal.filters.empty()) {
-        if (proposal.withinTolerance) {
-            m_result = tr("The 1/6-octave-smoothed response shape of “%1” is within ±%2 dB of %3 over the "
-                          "evaluated coherent bands; broadband level offset %4 dB was excluded. No filters are needed.")
-                .arg(source->name(), decibels(limits.toleranceDb), targetName, decibels(proposal.levelOffsetDb));
-        } else {
-            m_result = tr("No eligible filters were generated for “%1” against %2. "
-                          "The maximum remaining shape deviation over evaluated coherent 1/6-octave-smoothed "
-                          "bands is %3 dB at %4 Hz; broadband level offset %5 dB was excluded, and narrow dips "
-                          "are not boosted.")
-                .arg(source->name(), targetName, decibels(proposal.worstResidualDb))
-                .arg(qRound(proposal.worstResidualHz)).arg(decibels(proposal.levelOffsetDb));
-        }
-        finish(Complete, m_result);
-        return;
-    }
-    if (auto equalizer = std::dynamic_pointer_cast<Source::Equalizer>(m_sources->addEqualizer())) {
-        equalizer->setSampleRate(source->sampleRate());
-        equalizer->setSize(unsigned(proposal.filters.size()));
-        for (unsigned i = 0; i < proposal.filters.size(); ++i) {
-            if (auto filter = std::dynamic_pointer_cast<FilterSource>(equalizer->sourceList()->get(int(i)))) {
-                filter->setCornerFrequency(proposal.filters[i].frequency);
-                filter->setGain(proposal.filters[i].gainDb);
-                filter->setQ(proposal.filters[i].q);
-            }
-        }
-        equalizer->setName(tr("EQ proposal for %1").arg(source->name()));
-    }
-    QStringList lines;
-    lines << tr("EQ proposal for “%1” against %2:").arg(source->name(), targetName);
-    for (const auto &filter : proposal.filters) {
-        lines << tr("• %1 Hz, %2 dB, Q %3").arg(qRound(filter.frequency))
-                     .arg(decibels(filter.gainDb), QString::number(filter.q, 'f', 1));
-    }
-    lines << tr("Shape deviation (RMS over coherent 1/6-octave-smoothed bands, %1–%2 Hz; broadband level offset excluded): %3 dB → %4 dB.")
-                 .arg(m_eqLow).arg(m_eqHigh).arg(decibels(proposal.initialRmsDb), decibels(proposal.residualRmsDb));
-    lines << tr("Ignored broadband offset %1 dB: set it with the system gain, not with the EQ.")
-                 .arg(decibels(proposal.levelOffsetDb));
-    lines << tr("This is a proposal: listen and measure again before applying it.");
-    m_result = lines.join(QLatin1Char('\n'));
-    finish(Complete, m_result);
+    if (outcome.ok)
+        m_result = outcome.text;
+    finish(outcome.ok ? Complete : Failed, outcome.text);
 }

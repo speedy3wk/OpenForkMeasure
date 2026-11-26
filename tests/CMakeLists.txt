@@ -421,6 +421,10 @@ openforkmeasure_add_app_test(tst_meterplot)
 add_test(NAME meterplot COMMAND tst_meterplot)
 set_tests_properties(meterplot PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 
+openforkmeasure_add_app_test(tst_autoshot)
+add_test(NAME autoshot COMMAND tst_autoshot)
+set_tests_properties(autoshot PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+
 openforkmeasure_add_app_test(tst_remote)
 add_test(NAME remote COMMAND tst_remote)
 set_tests_properties(remote PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
@@ -474,7 +478,7 @@ set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_fouriertransform tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_iec tst_fieldcheckaccumulator tst_workspace
     tst_measurementui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
     tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_measurementreport tst_templateengine tst_workerinput
-    tst_meterplot tst_remote tst_shortcutregistry tst_settings tst_commandline
+    tst_meterplot tst_autoshot tst_remote tst_shortcutregistry tst_settings tst_commandline
     tst_commonui tst_analysisui
 )
 foreach(test_target tst_eventaudio tst_sourcecapture

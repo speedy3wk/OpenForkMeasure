@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QVariantMap>
 #include <QSet>
+#include "autoshotanalysis.h"
 #include "shared/source_shared.h"
 #include "meta/metainput.h"
 #include "math/windowfunction.h"
@@ -24,36 +25,36 @@ class AutoShotStateMachine : public QObject
     QML_NAMED_ELEMENT(AutoShotStateMachine)
     QML_UNCREATABLE("AutoShotStateMachine is owned by Generator")
 
-    Q_PROPERTY(int workflow READ workflow WRITE setWorkflow NOTIFY changed)
-    Q_PROPERTY(QStringList workflows READ workflows CONSTANT)
-    Q_PROPERTY(QString description READ description NOTIFY changed)
-    Q_PROPERTY(int state READ state NOTIFY changed)
-    Q_PROPERTY(bool busy READ busy NOTIFY changed)
-    Q_PROPERTY(bool noiseActive READ noiseActive NOTIFY changed)
-    Q_PROPERTY(QString step READ step NOTIFY changed)
+    Q_PROPERTY(int workflow READ workflow WRITE setWorkflow NOTIFY changed FINAL)
+    Q_PROPERTY(QStringList workflows READ workflows CONSTANT FINAL)
+    Q_PROPERTY(QString description READ description NOTIFY changed FINAL)
+    Q_PROPERTY(int state READ state NOTIFY changed FINAL)
+    Q_PROPERTY(bool busy READ busy NOTIFY changed FINAL)
+    Q_PROPERTY(bool noiseActive READ noiseActive NOTIFY changed FINAL)
+    Q_PROPERTY(QString step READ step NOTIFY changed FINAL)
     Q_PROPERTY(QString message READ message NOTIFY changed FINAL)
     Q_PROPERTY(QString error READ error NOTIFY changed FINAL)
-    Q_PROPERTY(QString result READ result NOTIFY changed)
-    Q_PROPERTY(QString primaryAction READ primaryAction NOTIFY changed)
-    Q_PROPERTY(QString secondaryAction READ secondaryAction NOTIFY changed)
-    Q_PROPERTY(bool useRecommended READ useRecommended WRITE setUseRecommended NOTIFY changed)
-    Q_PROPERTY(QString presetSummary READ presetSummary NOTIFY changed)
-    Q_PROPERTY(bool hasSessionLevel READ hasSessionLevel NOTIFY changed)
-    Q_PROPERTY(double sessionLevel READ sessionLevel NOTIFY changed)
-    Q_PROPERTY(double outputLevel READ outputLevel NOTIFY monitorChanged)
-    Q_PROPERTY(int positions READ positions WRITE setPositions NOTIFY changed)
-    Q_PROPERTY(double crossoverLow READ crossoverLow WRITE setCrossoverLow NOTIFY changed)
-    Q_PROPERTY(double crossoverHigh READ crossoverHigh WRITE setCrossoverHigh NOTIFY changed)
-    Q_PROPERTY(double eqLow READ eqLow WRITE setEqLow NOTIFY changed)
-    Q_PROPERTY(double eqHigh READ eqHigh WRITE setEqHigh NOTIFY changed)
-    Q_PROPERTY(QString lockedSource READ lockedSource NOTIFY changed)
-    Q_PROPERTY(double micRms READ micRms NOTIFY monitorChanged)
-    Q_PROPERTY(double micPeak READ micPeak NOTIFY monitorChanged)
-    Q_PROPERTY(double referenceRms READ referenceRms NOTIFY monitorChanged)
-    Q_PROPERTY(double referencePeak READ referencePeak NOTIFY monitorChanged)
-    Q_PROPERTY(double noiseFloor READ noiseFloor NOTIFY monitorChanged)
+    Q_PROPERTY(QString result READ result NOTIFY changed FINAL)
+    Q_PROPERTY(QString primaryAction READ primaryAction NOTIFY changed FINAL)
+    Q_PROPERTY(QString secondaryAction READ secondaryAction NOTIFY changed FINAL)
+    Q_PROPERTY(bool useRecommended READ useRecommended WRITE setUseRecommended NOTIFY changed FINAL)
+    Q_PROPERTY(QString presetSummary READ presetSummary NOTIFY changed FINAL)
+    Q_PROPERTY(bool hasSessionLevel READ hasSessionLevel NOTIFY changed FINAL)
+    Q_PROPERTY(double sessionLevel READ sessionLevel NOTIFY changed FINAL)
+    Q_PROPERTY(double outputLevel READ outputLevel NOTIFY monitorChanged FINAL)
+    Q_PROPERTY(int positions READ positions WRITE setPositions NOTIFY changed FINAL)
+    Q_PROPERTY(double crossoverLow READ crossoverLow WRITE setCrossoverLow NOTIFY changed FINAL)
+    Q_PROPERTY(double crossoverHigh READ crossoverHigh WRITE setCrossoverHigh NOTIFY changed FINAL)
+    Q_PROPERTY(double eqLow READ eqLow WRITE setEqLow NOTIFY changed FINAL)
+    Q_PROPERTY(double eqHigh READ eqHigh WRITE setEqHigh NOTIFY changed FINAL)
+    Q_PROPERTY(QString lockedSource READ lockedSource NOTIFY changed FINAL)
+    Q_PROPERTY(double micRms READ micRms NOTIFY monitorChanged FINAL)
+    Q_PROPERTY(double micPeak READ micPeak NOTIFY monitorChanged FINAL)
+    Q_PROPERTY(double referenceRms READ referenceRms NOTIFY monitorChanged FINAL)
+    Q_PROPERTY(double referencePeak READ referencePeak NOTIFY monitorChanged FINAL)
+    Q_PROPERTY(double noiseFloor READ noiseFloor NOTIFY monitorChanged FINAL)
     Q_PROPERTY(double snr READ snr NOTIFY monitorChanged FINAL)
-    Q_PROPERTY(int levelStatus READ levelStatus NOTIFY monitorChanged)
+    Q_PROPERTY(int levelStatus READ levelStatus NOTIFY monitorChanged FINAL)
     Q_PROPERTY(QStringList guidance READ guidance NOTIFY monitorChanged FINAL)
 
 public:
@@ -119,6 +120,8 @@ signals:
 
 private:
     friend class MeterPlotTest;
+    friend class AutoShotTest;
+    friend class AutoShotTestSupport;
 
     enum class Task { SetLevel, Capture, FindDecide, FindApplyCapture, ArrivalCapture, Verify };
     enum class Phase { Find, Settle, Collect, Verify };
@@ -168,10 +171,7 @@ private:
     void updateMonitor();
     void setStatus(State state, const QString &message);
     void finish(State state, const QString &message);
-    void proposeEq(const Shared::Source &source);
-    void analyseTopSub();
-    void analyseArrival();
-    void createAverage();
+    void finishAnalysis(const AutoShotAnalysis::Outcome &outcome);
     Shared::Source storeCapture(const QString &label);
     quint64 analysisWindow() const;
     unsigned requiredUpdates() const;
@@ -185,7 +185,7 @@ private:
     Shared::Source m_source;
     QTimer m_timer;
     QMetaObject::Connection m_analysisConnection;
-    QElapsedTimer m_elapsed, m_phaseTimer, m_interaction;
+    QElapsedTimer m_elapsed, m_phaseTimer, m_interaction, m_mutedSince;
     Workflow m_workflow = LevelCheck;
     State m_state = Idle;
     Phase m_phase = Phase::Settle;
@@ -240,7 +240,12 @@ private:
 
     int m_listenMs = 1500;
     int m_noiseFloorStartMs = 1000;
+    // Extra muted time before the background noise is read while the meters still decay from loud noise.
+    int m_noiseTailMs = 1000;
+    int m_noiseListenMs = 0;
+    int m_noiseSkipMs = 0;
     int m_settleMs = 1000;
+    int m_levelSettleMs = 3000;
     int m_idlePauseMs = 30000;
     int m_startTimeoutMs = 3000;
     int m_findTimeoutMs = 15000;

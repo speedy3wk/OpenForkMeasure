@@ -320,6 +320,14 @@ Generator octave-button tests check local and remote frequency changes,
 continued synchronization after external changes, and the upper frequency limit.
 Trace and generator-channel selector tests verify external changes are reflected
 in both their labels and open menus, and subsequent clicks use the current state.
+`tst_autoshot` covers the Auto Shot automation with synthetic input and a
+generator without an output device (`autoshottestsupport.h`): the level check
+and its clip back-off, background-noise measurement and its wait for the meters
+to decay, transfer capture, delay finding and verification, restoring the
+previous delay and settings after a stop or failure, top/sub alignment, delay
+speaker, spatial average and EQ proposal. The follow-up analyses
+(`AutoShotAnalysis`) are tested directly on stored traces, and the generator
+panel is driven through QML.
 The UI tests are split by the view they drive. `tst_commonui` covers the shared
 components: the properties bar (collapse, placeholder, panel switching), the
 dropdown, the numeric meter tiles, the floating point editors and their locale
