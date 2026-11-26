@@ -3410,6 +3410,65 @@ private slots:
         QTRY_VERIFY(setup->property("visible").toBool());
     }
 
+    void pointCardsFoldTheirDetailsAway()
+    {
+        QTemporaryDir directory;
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        worker::WorkerClient worker(directory.filePath("worker"), {}, {});
+        QVERIFY(workspace.initialize());
+        QVERIFY(workspace.createJob("Folding", "custom",
+            {QVariantMap{{"id", "sampled-c"}, {"metric", "sampledPeakCDb"},
+                {"limitDb", 200.0}, {"comparison", "less-or-equal"}}}, "GUI test"));
+        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
+            {{"microphone", "Mic / 123"}, {"interface", "Interface / 456"}, {"calibrator", "Calibrator / 789"},
+             {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChannel", 1}}}}));
+        QVERIFY(workspace.prepareMeasurement(jobId, "Folding measurement", "GUI test"));
+        provideTestQmlServices();
+        QQmlApplicationEngine engine;
+        qmlservices::provide(&workspace);
+        qmlservices::provide(&worker);
+        provideTestAppearance(true);
+        qmlservices::provide(&m_noSources);
+        engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        window->resize(1200, 1000);
+        QVERIFY(window->setProperty("selectedMeasurementId", workspace.measurements().first().toMap().value("id")));
+        QVERIFY(window->setProperty("page", "summary"));
+        window->show();
+        QTest::qWait(250);
+
+        const auto find = [&](const char *name) { return findVisual(window->contentItem(), name, true); };
+        auto *disclosure = find("measurementPointDisclosure");
+        QVERIFY(disclosure);
+        // A point being prepared shows its details, so the calibration action is reachable.
+        QVERIFY(disclosure->property("checked").toBool());
+        QVERIFY(find("capturedPreCheck"));
+
+        QVERIFY(QMetaObject::invokeMethod(disclosure, "clicked"));
+        QTRY_VERIFY(!disclosure->property("checked").toBool());
+        QVERIFY(!find("capturedPreCheck"));
+        // The point name stays visible while the details are folded away.
+        QVERIFY(find("measurementPointCard"));
+
+        QVERIFY(QMetaObject::invokeMethod(disclosure, "clicked"));
+        QTRY_VERIFY(disclosure->property("checked").toBool());
+        QVERIFY(find("capturedPreCheck"));
+
+        const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        if (!screenshots.isEmpty()) {
+            QTest::qWait(150);
+            QVERIFY(window->grabWindow().save(QDir(screenshots).filePath("point-cards-expanded.png")));
+            QVERIFY(QMetaObject::invokeMethod(disclosure, "clicked"));
+            QTRY_VERIFY(!disclosure->property("checked").toBool());
+            QTest::qWait(150);
+            QVERIFY(window->grabWindow().save(QDir(screenshots).filePath("point-cards-folded.png")));
+        }
+    }
+
+
     void measurementPresetsFillTheirNumericGrid()
     {
         QQmlEngine engine;

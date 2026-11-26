@@ -165,6 +165,10 @@ findings. Keep it that way:
   properties.
 - Colors come from the semantic tokens in
   [`Theme.qml`](../qml/Design/Theme.qml); shared controls live in `Design`.
+  A wait that has no progress to report uses `Design.BusyIndicator`, so a
+  background export, a recording start and a timeline load read as the same
+  kind of wait; do not build a local spinner or use `QtQuick.Controls.Basic`'s
+  `BusyIndicator`, whose palette colour is not the theme accent.
 - Editors bound to a model keep their binding: bind `value`/`currentIndex` to
   the model and write back only from user signals
   (`FloatSpinBox.onValueModified`, `ComboBox.onActivated`), never from

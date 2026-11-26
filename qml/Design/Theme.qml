@@ -233,4 +233,6 @@ QtObject {
     readonly property int durationNormal: 120
     // Slow ambient animations.
     readonly property int durationSlow: 1200
+    // One revolution of an indeterminate progress ring.
+    readonly property int durationSpinner: 900
 }

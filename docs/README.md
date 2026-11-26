@@ -805,6 +805,9 @@ windows these tabs sit centred in the title row between the measurement name and
 its actions menu, on narrow windows below it. A measurement with several points
 shows one point choice in the title row, left of the actions menu, for Live,
 Events and History alike; each entry names the point and its assessment status.
+Each point card in the Summary tab folds its calibration, location correction and
+equipment history away behind a chevron left of the point name; a point being
+prepared shows them, a finished one folds them away until asked.
 Each Overview card shows the measurement's assessment status beside its name and
 its recording time and duration below; the points with the profile values of Live
 and History are folded away behind a chevron for finished measurements and open

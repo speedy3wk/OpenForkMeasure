@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import OpenForkMeasure
 import OpenForkMeasure.Design as Design
@@ -543,11 +542,10 @@ Design.Sheet {
             label: dialog.captureState
             value: dialog.finished ? qsTr("Open the measurement from the list to review it.") :
                 qsTr("The setup is locked. Recording begins when the audio capture confirms the start; then Live opens.")
-            Basic.BusyIndicator {
-                implicitWidth: 28
-                implicitHeight: 28
-                running: visible
-                visible: dialog.connected && !dialog.finished && !(dialog.recording && dialog.recording.lastError)
+            Design.BusyIndicator {
+                objectName: "recordingStartIndicator"
+                diameter: 24
+                running: dialog.connected && !dialog.finished && !(dialog.recording && dialog.recording.lastError)
             }
         }
     }

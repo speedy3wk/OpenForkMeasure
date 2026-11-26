@@ -20,8 +20,25 @@ Item {
     signal stopRequested(string measurementId)
     // Whether the shown measurement can be stopped now; the dashboard knows the recording's state.
     property bool stopAvailable: false
+    // Point cards fold their details away, like the measurement cards in the sidebar.
+    // The workspace replaces the measurement list on every update, so the choice is
+    // kept here, keyed by point id.
+    property var expandedPointIds: []
+    property var collapsedPointIds: []
     signal historyRequested(string measurementId)
     signal contextWarning(string warning)
+    function setPointExpanded(pointId: string, expanded: bool): void {
+        const without = function(ids: var): var {
+            return ids.filter(function(id: string): bool { return id !== pointId; });
+        };
+        pane.expandedPointIds = expanded ? without(pane.expandedPointIds).concat([pointId]) : without(pane.expandedPointIds);
+        pane.collapsedPointIds = expanded ? without(pane.collapsedPointIds) : without(pane.collapsedPointIds).concat([pointId]);
+    }
+    // A point being prepared shows its details; a finished one folds them away until asked.
+    function pointExpanded(pointId: string, preparing: bool): bool {
+        return pane.expandedPointIds.indexOf(pointId) >= 0 ||
+            (preparing && pane.collapsedPointIds.indexOf(pointId) < 0);
+    }
     function prepareNew() {
         measurementName.text = pane.job ? qsTr("Measurement %1").arg(
             pane.measurementWorkspace.measurements.filter(function(s) { return s.jobId === pane.job.id; }).length + 1) : "";
@@ -429,22 +446,37 @@ Item {
                     model: measurementFrame.modelData.points
                     delegate: Design.Card {
                         id: measurementPoint
+                        objectName: "measurementPointCard"
                         required property var modelData
                         readonly property var gainCheck: pane.gainCorrectionCheck(modelData)
                         readonly property bool preparing: measurementFrame?.preparing ?? false
                         readonly property bool recorded: measurementFrame?.recorded ?? false
+                        readonly property bool expanded: pane.pointExpanded(String(modelData.id), preparing)
                         verticalPadding: 8
-                        ColumnLayout {
+                        RowLayout {
                             Layout.fillWidth: true
-                            spacing: 0
+                            Layout.topMargin: 6
+                            Layout.bottomMargin: 4
+                            spacing: 4
+                            Design.Disclosure {
+                                objectName: "measurementPointDisclosure"
+                                checked: measurementPoint.expanded
+                                Accessible.name: measurementPoint.expanded ?
+                                    qsTr("Hide point details") : qsTr("Show point details")
+                                onClicked: pane.setPointExpanded(String(measurementPoint.modelData.id),
+                                    !measurementPoint.expanded)
+                            }
                             Design.Label {
                                 Layout.fillWidth: true
-                                Layout.topMargin: 6
-                                Layout.bottomMargin: 4
                                 text: measurementPoint.modelData.snapshot.name
                                 font.weight: Font.DemiBold
                                 wrapMode: Text.WordWrap
                             }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            visible: measurementPoint.expanded
+                            spacing: 0
                             Design.Divider {}
                             Design.SettingRow {
                                 id: preCalibrationRow

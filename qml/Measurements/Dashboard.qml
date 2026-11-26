@@ -425,41 +425,12 @@ Design.Pane {
             rules: dashboard.rules
             correction: dashboard.appliedLocationCorrection
         }
-        Rectangle {
-                    Layout.alignment: Qt.AlignVCenter
-                    implicitHeight: 20
-                    implicitWidth: 20
-                    visible: dashboard.loadingTimeline
-                    color: "transparent"
-                    Item {
-                        anchors.centerIn: parent
-                        width: 16
-                        height: 16
-                        NumberAnimation on rotation {
-                            from: 0
-                            to: 360
-                            loops: Animation.Infinite
-                            duration: 1000
-                            running: dashboard.loadingTimeline
-                        }
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: 2
-                            height: 8
-                            radius: 1
-                            color: Design.Theme.accent
-                            rotation: 0
-                        }
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: 2
-                            height: 8
-                            radius: 1
-                            color: Design.Theme.accent
-                            rotation: 180
-                        }
-                    }
-                }
+        Design.BusyIndicator {
+            objectName: "timelineLoadingIndicator"
+            Layout.alignment: Qt.AlignVCenter
+            diameter: 20
+            running: dashboard.loadingTimeline
+        }
         Item {
             Layout.fillWidth: true
             visible: !profileStrip.visible

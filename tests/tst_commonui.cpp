@@ -520,6 +520,74 @@ private slots:
     }
 
 
+    void busyIndicatorSpinsWithThemeColour()
+    {
+        provideTestQmlServices();
+        QQmlEngine engine;
+        provideTestAppearance(true);
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import OpenForkMeasure.Design as Design
+            ApplicationWindow {
+                id: testWindow
+                width: 200; height: 200
+                visible: true
+                property bool spinning: false
+                Design.BusyIndicator {
+                    objectName: "ring"
+                    anchors.centerIn: parent
+                    diameter: 24
+                    running: testWindow.spinning
+                }
+            }
+        )", inlineUrl("BusyIndicatorTest.qml"));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> root(component.createWithInitialProperties({{"spinning", false}}));
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *ring = root->findChild<QQuickItem *>("ring");
+        QVERIFY(ring);
+
+        // A stopped ring is out of the way and does not animate.
+        QVERIFY(!ring->isVisible());
+        QCOMPARE(ring->rotation(), 0.0);
+
+        QVERIFY(root->setProperty("spinning", true));
+        QTRY_VERIFY(ring->isVisible());
+        QTRY_VERIFY(ring->rotation() > 0.0);
+
+        // The moving arc uses the theme accent, not the Basic palette the
+        // replaced indicators fell back to.
+        auto *theme = engine.singletonInstance<QObject *>("OpenForkMeasure.Design", "Theme");
+        QVERIFY(theme);
+        const auto accent = theme->property("accent").value<QColor>();
+        QVERIFY(accent.isValid());
+        QList<QColor> strokeColors;
+        for (auto *child : ring->findChildren<QObject *>()) {
+            const auto color = child->property("strokeColor");
+            if (color.isValid())
+                strokeColors.append(color.value<QColor>());
+        }
+        QCOMPARE(strokeColors.size(), 2);
+        QCOMPARE(strokeColors.at(1), accent);
+
+        QVERIFY(root->setProperty("spinning", false));
+        QTRY_VERIFY(!ring->isVisible());
+        const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        if (!screenshots.isEmpty()) {
+            QVERIFY(root->setProperty("spinning", true));
+            QTest::qWait(300);
+            QVERIFY(window->grabWindow().save(QDir(screenshots).filePath("busy-indicator.png")));
+        }
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
+
     void inputErrorNotificationUsesBoolean()
     {
         provideTestQmlServices();

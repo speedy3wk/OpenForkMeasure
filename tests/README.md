@@ -320,8 +320,9 @@ in both their labels and open menus, and subsequent clicks use the current state
 The UI tests are split by the view they drive. `tst_commonui` covers the shared
 components: the properties bar (collapse, placeholder, panel switching), the
 dropdown, the numeric meter tiles, the floating point editors and their locale
-handling, the color picker, the input error notification and the source group
-color indicators. `tst_analysisui` covers `AnalysisView`: the panels it shows,
+handling, the color picker, the input error notification, the source group
+color indicators and the busy indicator (hidden while stopped, spinning with
+the theme accent while running). `tst_analysisui` covers `AnalysisView`: the panels it shows,
 the sidebar and properties bar visibility switches, the layout it reports and
 restores, and the settings scope a secondary analysis window passes to its
 charts. `tst_measurementui` covers the measurement side. The measurement UI
@@ -330,6 +331,8 @@ location corrections, worker errors, offline setup/history and observation
 subscription cleanup using synthetic recordings and temporary workspaces.
 They also check guided-check warnings when hosts reuse a recording ID, that
 a measurement with several points shows the shared point choice in the tab bar,
+that a point card in the Summary tab folds its details away behind its chevron
+and shows them again,
 and warning visibility and dismissal in the measurement window, and that the History
 navigator starts on the whole recording, clamps requested ranges into it and saves its
 height with the layout; layout tests cover options saved with presets, and the meter tests cover History cursor values per statistic and their

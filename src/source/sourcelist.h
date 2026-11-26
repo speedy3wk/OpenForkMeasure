@@ -42,7 +42,6 @@ class SourceList : public QObject
     QML_ELEMENT
     Q_PROPERTY(bool appendInput READ appendInput WRITE setAppendInput NOTIFY appendInputChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
-    Q_PROPERTY(QUrl currentFile READ currentFile)
     Q_PROPERTY(QUuid first READ firstSource)
     Q_PROPERTY(int selectedIndex READ selectedIndex WRITE setSelected NOTIFY selectedChanged)
     Q_PROPERTY(Shared::Source selected READ selected NOTIFY selectedChanged FINAL)
@@ -66,8 +65,6 @@ public:
     SourceList::iterator end() noexcept;
     SourceList::const_iterator cbegin() const noexcept;
     SourceList::const_iterator cend() const noexcept;
-
-    QUrl currentFile() const noexcept;
 
     const Shared::Source &get_ref(int i) const noexcept;
     unsigned size() const;
@@ -211,7 +208,6 @@ private:
 
     QVector<Shared::Source> m_items;
     QList<QUuid> m_checked{};
-    QUrl m_currentFile;
     const QList<QColor> m_colors {
         "#F44336", "#FFEB3B", "#9C27B0", "#673AB7",
         "#3F51B5", "#2196F3", "#03A9F4", "#00BCD4",

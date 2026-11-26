@@ -249,9 +249,9 @@ Design.Sheet {
             label: qsTr("Exporting…")
             value: dialog.carriesAudio ? qsTr("Verifying and exporting event clips…") :
                 qsTr("The report is written in the background.")
-            Basic.BusyIndicator {
-                implicitWidth: 28
-                implicitHeight: 28
+            Design.BusyIndicator {
+                objectName: "measurementReportExportingIndicator"
+                diameter: 24
                 running: dialog.exporting
             }
         }

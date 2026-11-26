@@ -23,6 +23,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
 
 #include "common/wavfile.h"
@@ -124,7 +125,6 @@ QJsonDocument mapOsmDocument(const QJsonDocument &document, const QUrl &fileName
 SourceList::SourceList(QObject *parent, bool appendInput) :
     QObject(parent),
     m_items(0), m_checked(),
-    m_currentFile(),
     m_colorIndex(3),
     m_selected(-1),
     m_appendInput(appendInput),
@@ -230,10 +230,6 @@ SourceList::const_iterator SourceList::cend() const noexcept
 int SourceList::count() const noexcept
 {
     return static_cast<int>(m_items.size());
-}
-QUrl SourceList::currentFile() const noexcept
-{
-    return m_currentFile;
 }
 const Shared::Source &SourceList::get_ref(int i) const noexcept
 {
@@ -822,7 +818,9 @@ bool SourceList::save(const QUrl &fileName) const noexcept
         addSuffix = ".ofm";
     }
 
-    QFile saveFile(fileName.toLocalFile() + addSuffix);
+    // QSaveFile writes to a temporary file and replaces the target on commit, so a failed
+    // write cannot truncate an existing analysis file.
+    QSaveFile saveFile(fileName.toLocalFile() + addSuffix);
     if (!saveFile.open(QIODevice::WriteOnly)) {
         qWarning("Couldn't open file");
         return false;
@@ -837,7 +835,7 @@ bool SourceList::save(const QUrl &fileName) const noexcept
     object["selected"] = m_selected;
 
     QJsonDocument document(object);
-    if (saveFile.write(document.toJson(QJsonDocument::JsonFormat::Compact)) != -1) {
+    if (saveFile.write(document.toJson(QJsonDocument::JsonFormat::Compact)) != -1 && saveFile.commit()) {
         return true;
     }
 
@@ -861,7 +859,6 @@ bool SourceList::load(const QUrl &fileName) noexcept
     if (typeMap.find(rootType) != typeMap.end()) {
         switch (typeMap.at(rootType)) {
         case ListType:
-            m_currentFile = fileName;
             return loadList(loadedDocument, fileName);
 
         case StoredType:
