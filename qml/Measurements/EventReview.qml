@@ -460,7 +460,7 @@ Item {
                     text: review.remote ? qsTr("Event audio and notes are reviewed locally on the measurement computer.") :
                         !review.measurement ? qsTr("Select a measurement to review events.") :
                         !review.localRecording ? qsTr("Events and notes are available once recording has started.") :
-                        qsTr("Event clips are the audio around a limit decision. They show context, not the cause.")
+                        qsTr("Event clips are the audio around a limit decision.")
                 }
                 Design.Label {
                     objectName: "eventSelectionHint"
