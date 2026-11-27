@@ -783,7 +783,7 @@ void TestAssessment::catalog()
 void TestAssessment::audienceLimitsAndCorrections()
 {
     const auto dinProfile = profile("din15905-5-2022");
-    QCOMPARE(dinProfile.value("revision"), QJsonValue(4));
+    QCOMPARE(dinProfile.value("revision"), QJsonValue(5));
     auto p = point();
     p["audienceLocation"] = transferLocation("FOH", "Front row", 3.0, -2.0,
                                              "Comparison measurement 2026-11-03");

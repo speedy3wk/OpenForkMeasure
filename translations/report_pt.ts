@@ -512,6 +512,10 @@
         <translation>O indicador de correção de localização ativada deve ser um valor booleano.</translation>
     </message>
     <message>
+        <source>Loudest clock-aligned 30-minute window</source>
+        <translation>Janela de 30 minutos alinhada ao relógio mais ruidosa</translation>
+    </message>
+    <message>
         <source>Margin to limit</source>
         <translation>Margem até o limite</translation>
     </message>
@@ -614,6 +618,10 @@
     <message>
         <source>Observation time</source>
         <translation>Tempo de observação</translation>
+    </message>
+    <message>
+        <source>Observed energy of a clock-aligned 30-minute window</source>
+        <translation>Energia observada de uma janela de 30 minutos alinhada ao relógio</translation>
     </message>
     <message>
         <source>Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage.</source>
@@ -802,6 +810,10 @@
     <message>
         <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
         <translation>As regras de Leq deslizante exigem um comprimento de janela suportado (1, 5, 10, 15, 30, 60 ou 120 minutos).</translation>
+    </message>
+    <message>
+        <source>Running clock-aligned 30-minute window</source>
+        <translation>Janela de 30 minutos alinhada ao relógio em curso</translation>
     </message>
     <message>
         <source>Running LAeq</source>

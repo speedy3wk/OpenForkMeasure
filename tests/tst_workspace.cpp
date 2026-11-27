@@ -1977,7 +1977,7 @@ private slots:
             QVERIFY(profile.value("id") != "immission-de");
             QVERIFY(profile.value("id") != "occupational-eu");
             const auto id = profile.value("id");
-            const auto revision = id == "eu-2003-10-ec" ? 5 : id == "osha-1910-95" || id == "din15905-5-2022" ? 4 : 3;
+            const auto revision = id == "eu-2003-10-ec" ? 5 : id == "din15905-5-2022" ? 5 : id == "osha-1910-95" ? 4 : 3;
             QVERIFY(profile.value("revision").toInt() == revision || profile.value("id") == "custom");
             QVERIFY(!profile.contains("limit"));
         }
@@ -2011,7 +2011,7 @@ private slots:
             const auto job = workspace.jobs().first().toMap();
             QCOMPARE(job.value("id").toString(), jobId);
             QCOMPARE(job.value("profile").toMap().value("id").toString(), "din15905-5-2022");
-            QCOMPARE(job.value("profile").toMap().value("revision").toInt(), 4);
+            QCOMPARE(job.value("profile").toMap().value("revision").toInt(), 5);
             const auto point = job.value("points").toList().first().toMap();
             QCOMPARE(point.value("name").toString(), "Front of house");
             QCOMPARE(QUuid(point.value("sourceId").toString()), QUuid(sourceId));

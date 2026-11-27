@@ -703,9 +703,10 @@ carried by symbol, frame style and colour (red solid, amber solid, blue solid,
 grey dotted), so a black-and-white print stays unambiguous; there is no filled
 alarm area. An **evidence bar** below it is computed on its own and never hidden:
 it is complete (blue) only when every point has a pre-check and a post-check,
-every clock window is complete, the input volume never changed and nothing
-clipped; in every other case it is incomplete (amber, dashed) and names the
-missing part. A strip with event, measurement, operator, start, end and duration
+at least one clock window is complete (a recording rarely starts and ends on the
+clock, so partial edge windows are listed but do not count against it), the
+input volume never changed and nothing clipped; in every other case it is
+incomplete (amber, dashed) and names the missing part. A strip with event, measurement, operator, start, end and duration
 follows. With one point the report has no separate overview: the point follows
 directly, starting with its **Result** table. With several points the first
 page is the **overview**: one row per point (tightest margin, LCpeak, checks,
@@ -713,7 +714,7 @@ result) and one chart with the LAeq of every point, each in its own colour,
 against the limits of the A-weighted rules. Every point then has its own page,
 in the order of the job's points, and its **Result** table lists every rule of
 the point with its basis (whole recording, maximum of
-the recording, clock-aligned 30-minute window, sliding window, dose), assessed
+the recording, loudest clock-aligned 30-minute window, sliding window, dose), assessed
 value, limit, the **margin to the limit** as a bar and as "x dB under/over
 limit", the **time** of that value and the status. The time
 is the instant of a peak or maximum (LCpeak, LAFmax, LASmax) or the window that
@@ -741,6 +742,10 @@ is shipped when all its messages are translated. The text of a custom
 profile is shown as stored. The export sheet lists
 English and every shipped language by its native name; a remote host is asked
 for a language of this application and rejects one it lacks.
+
+Sections of at most half a page that a page boundary would cut start on the next
+page instead, and a heading is never left alone at the bottom of a page; longer
+sections flow over pages as before.
 
 A report layout chooses which sections the report contains, in which order, and
 which parts of each point it shows (measurement chain, calibrator checks, results,

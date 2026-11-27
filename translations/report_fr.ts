@@ -512,6 +512,10 @@
         <translation>L&apos;activation de la correction d&apos;emplacement doit être une valeur booléenne.</translation>
     </message>
     <message>
+        <source>Loudest clock-aligned 30-minute window</source>
+        <translation>Fenêtre de 30 minutes alignée sur l&apos;horloge la plus forte</translation>
+    </message>
+    <message>
         <source>Margin to limit</source>
         <translation>Marge par rapport à la limite</translation>
     </message>
@@ -614,6 +618,10 @@
     <message>
         <source>Observation time</source>
         <translation>Temps d&apos;observation</translation>
+    </message>
+    <message>
+        <source>Observed energy of a clock-aligned 30-minute window</source>
+        <translation>Énergie observée d&apos;une fenêtre de 30 minutes alignée sur l&apos;horloge</translation>
     </message>
     <message>
         <source>Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage.</source>
@@ -802,6 +810,10 @@
     <message>
         <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
         <translation>Les règles Leq glissantes exigent une longueur de fenêtre supportée (1, 5, 10, 15, 30, 60 ou 120 minutes).</translation>
+    </message>
+    <message>
+        <source>Running clock-aligned 30-minute window</source>
+        <translation>Fenêtre de 30 minutes alignée sur l&apos;horloge en cours</translation>
     </message>
     <message>
         <source>Running LAeq</source>

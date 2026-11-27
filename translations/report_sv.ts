@@ -512,6 +512,10 @@
         <translation>Inställningen för aktiverad platskorrigering måste vara ett booleskt värde.</translation>
     </message>
     <message>
+        <source>Loudest clock-aligned 30-minute window</source>
+        <translation>Högsta klocksynkroniserade 30-minutersfönster</translation>
+    </message>
+    <message>
         <source>Margin to limit</source>
         <translation>Marginal till gränsvärdet</translation>
     </message>
@@ -614,6 +618,10 @@
     <message>
         <source>Observation time</source>
         <translation>Observationstid</translation>
+    </message>
+    <message>
+        <source>Observed energy of a clock-aligned 30-minute window</source>
+        <translation>Observerad energi i ett klocksynkroniserat 30-minutersfönster</translation>
     </message>
     <message>
         <source>Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage.</source>
@@ -802,6 +810,10 @@
     <message>
         <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
         <translation>Glidande Leq-regler kräver en fönsterlängd som stöds (1, 5, 10, 15, 30, 60 eller 120 minuter).</translation>
+    </message>
+    <message>
+        <source>Running clock-aligned 30-minute window</source>
+        <translation>Pågående klocksynkroniserat 30-minutersfönster</translation>
     </message>
     <message>
         <source>Running LAeq</source>

@@ -512,6 +512,10 @@
         <translation>De instelling voor ingeschakelde locatiecorrectie moet een booleaanse waarde zijn.</translation>
     </message>
     <message>
+        <source>Loudest clock-aligned 30-minute window</source>
+        <translation>Luidste op de klok afgestemde venster van 30 minuten</translation>
+    </message>
+    <message>
         <source>Margin to limit</source>
         <translation>Marge tot de limiet</translation>
     </message>
@@ -614,6 +618,10 @@
     <message>
         <source>Observation time</source>
         <translation>Waarnemingstijd</translation>
+    </message>
+    <message>
+        <source>Observed energy of a clock-aligned 30-minute window</source>
+        <translation>Waargenomen energie van een op de klok afgestemd venster van 30 minuten</translation>
     </message>
     <message>
         <source>Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage.</source>
@@ -802,6 +810,10 @@
     <message>
         <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
         <translation>Glijdende Leq-regels vereisen een ondersteunde vensterlengte (1, 5, 10, 15, 30, 60 of 120 minuten).</translation>
+    </message>
+    <message>
+        <source>Running clock-aligned 30-minute window</source>
+        <translation>Lopend op de klok afgestemd venster van 30 minuten</translation>
     </message>
     <message>
         <source>Running LAeq</source>

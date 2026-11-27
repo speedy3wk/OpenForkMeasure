@@ -292,8 +292,8 @@ midnight, the extra decimals of a level next to its limit and the layout's
 event list (time order, offsets with an uncertain clock, cut after ten overloads),
 the notes, the calibration age, the measurement range note and the `signature`
 option. They also check the banner for each of the four states (style, headline,
-deciding value), the evidence bar (complete only with both checks, a steady input
-volume and no overload) and the level table (window headings and results, running
+deciding value), the evidence bar (complete only with both checks, one complete clock
+window, a steady input volume and no overload) and the level table (window headings and results, running
 level, a peak above its limit, a gap row). The archive test checks that the rows
 of a report timeline begin at multiples of the bucket length of the wall clock and
 carry the unweighted level.

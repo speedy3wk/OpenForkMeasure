@@ -144,8 +144,8 @@
         <translation>Convenant Preventie Gehoorschade Versterkte Muziek (quatrième convenant, signé 2023-12-06) cité dans le rapport RIVM 2025-0107, section 4.1, récupéré 2026-11-21 : les membres limitent le niveau à 103 dB(A) Leq sur 15 minutes. Le texte du convenant lui-même n'était pas disponible.</translation>
     </message>
     <message>
-        <source>DIN 15905-5:2022-07; practical measurement procedure described in the LevelCheck 2026 manual.</source>
-        <translation>DIN 15905-5:2022-07 ; procédure de mesure pratique décrite dans le manuel LevelCheck 2026.</translation>
+        <source>DIN 15905-5:2022-07.</source>
+        <translation>DIN 15905-5:2022-07.</translation>
     </message>
     <message>
         <source>DPCM 16 aprile 1999 n. 215, art. 2 and annex A, in force since 1999-07-17, retrieved 2026-11-21: 95 dB(A) LAeq over the operating time of the sound system while the venue is open to the public and 102 dB(A) LASmax.</source>

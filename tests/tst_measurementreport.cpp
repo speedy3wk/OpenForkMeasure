@@ -1481,6 +1481,41 @@ private slots:
         QVERIFY(html.contains("3 samples"));
     }
 
+    // One complete clock window is enough for the evidence bar; partial edge windows are shown but do not count.
+    void evidenceBarNeedsOneCompleteClockWindow()
+    {
+        const auto window = [](bool complete) {
+            return QJsonObject{{"startUtc", "2026-11-03T10:00:00.000Z"}, {"complete", complete}};
+        };
+        const auto check = [](const char *phase) {
+            return QJsonObject{{"observation", QJsonObject{{"phase", phase}}}};
+        };
+        QJsonObject point{{"id", "point"}, {"durationSeconds", 60}, {"clippedSamples", "0"},
+            {"inputGain", QJsonObject{{"start", QJsonObject{{"device", 2.0}}}, {"end", QJsonObject{{"device", 2.0}}},
+                                      {"changes", QJsonArray{}}}}};
+        const auto render = [&](const QJsonArray &windows) {
+            auto evidence = point;
+            evidence["halfHourLeqA"] = windows;
+            auto snapshot = recordedSnapshot("en", evidence, {});
+            auto measurement = snapshot.value("measurement").toObject();
+            auto points = measurement.value("points").toArray();
+            auto first = points.first().toObject();
+            first["checks"] = QJsonArray{check("pre"), check("post")};
+            points[0] = first;
+            measurement["points"] = points;
+            snapshot["measurement"] = measurement;
+            QString html, error;
+            [&] { QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error)); }();
+            return html;
+        };
+        const auto partial = render({window(false), window(false)});
+        QVERIFY(partial.contains("Evidence incomplete"));
+        QVERIFY(partial.contains("0 of 2 complete"));
+        const auto mixed = render({window(false), window(true), window(false)});
+        QVERIFY(mixed.contains("Evidence complete"));
+        QVERIFY(mixed.contains("1 of 3 complete"));
+    }
+
     // The level table groups the intervals by clock window, shows the running window level, marks a peak above its
     // limit and says where nothing was recorded.
     void levelTableGroupsIntervalsByWindow()

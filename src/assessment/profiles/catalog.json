@@ -181,15 +181,14 @@
     {
         "id": "din15905-5-2022",
         "name": "Germany - audience / DIN 15905-5:2022-07",
-        "revision": 4,
+        "revision": 5,
         "kind": "audience",
         "scope": "Audience sound-level monitoring: clock-aligned 30-minute LAeq and C-weighted peak.",
-        "source": "https://download.levelcheck.de/LCPro-Anleitung.pdf",
+        "source": "https://www.dinmedia.de/de/norm/din-15905-5/352773526",
         "sources": [
-            "https://www.dinmedia.de/de/norm/din-15905-5/352773526",
-            "https://download.levelcheck.de/LCPro-Anleitung.pdf"
+            "https://www.dinmedia.de/de/norm/din-15905-5/352773526"
         ],
-        "basis": "DIN 15905-5:2022-07; practical measurement procedure described in the LevelCheck 2026 manual.",
+        "basis": "DIN 15905-5:2022-07.",
         "legalStatus": "Technical standard; not an automatic event approval or equipment certification.",
         "instructions": [
             "Measure at the loudest audience locations for A and C, or document separate transfer corrections from the measurement location.",

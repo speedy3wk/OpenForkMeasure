@@ -18,6 +18,7 @@
 #include <QPainterPath>
 #include <QPdfWriter>
 #include <QTextBlock>
+#include <QTextCursor>
 #include <QTextDocument>
 #include <QTextFragment>
 #include <QTextOption>
@@ -834,15 +835,22 @@ Model chainModel(const ReportContext &ctx, const PointReport &report)
 }
 
 // How the metric of a rule is evaluated, in words.
-QString basisText(const ReportContext &ctx, const QString &metric)
+QString basisText(const ReportContext &ctx, const QString &metric, const QString &assessedWindow = {})
 {
     const auto basis = assessment::metricBasis(metric);
     if (basis == "recording")
         return ctx.translate("report", "Whole recording");
     if (basis == "recording-maximum")
         return ctx.translate("report", "Maximum of the recording");
-    if (basis == "clock-30-minute")
+    if (basis == "clock-30-minute") {
+        if (assessedWindow == "complete")
+            return ctx.translate("report", "Loudest clock-aligned 30-minute window");
+        if (assessedWindow == "running")
+            return ctx.translate("report", "Running clock-aligned 30-minute window");
+        if (assessedWindow == "observed-energy")
+            return ctx.translate("report", "Observed energy of a clock-aligned 30-minute window");
         return ctx.translate("report", "Clock-aligned 30-minute window");
+    }
     if (basis == "sliding")
         return ctx.translate("report", "Sliding window");
     if (basis == "recording-dose")
@@ -971,7 +979,7 @@ Model ruleModel(const ReportContext &ctx, const PointReport &report, const QJson
     const auto time = ruleTime(ctx, report, rule);
     const auto reserve = reserveOf(ctx, rule, precision);
     return {{"name", ctx.ruleName(rule)},
-            {"basis", basisText(ctx, rule.value("metric").toString())},
+            {"basis", basisText(ctx, rule.value("metric").toString(), rule.value("assessedWindow").toString())},
             {"observed", atLeast(rule) + ctx.number(rule.value("observedDb"), precision)},
             {"time", time.text}, {"timeMissing", time.missing},
             {"limit", ctx.number(rule.value("limitDb"), precision)},
@@ -1597,9 +1605,10 @@ Model verdictModel(const ReportContext &ctx)
     return model;
 }
 
-// The evidence bar under the banner. It is complete only when every point has a pre-check and a post-check, every
-// clock window is complete, the input volume never changed and nothing clipped; everything else is incomplete. It is
-// computed independently of the verdict and never hidden.
+// The evidence bar under the banner. It is complete only when every point has a pre-check and a post-check, at
+// least one clock window is complete (a recording rarely starts and stops on the clock, so the partial edge windows
+// are shown but do not count against it), the input volume never changed and nothing clipped; everything else is
+// incomplete. It is computed independently of the verdict and never hidden.
 Model gateModel(const ReportContext &ctx)
 {
     Model model{{"show", ctx.recorded}, {"complete", false}};
@@ -1635,7 +1644,7 @@ Model gateModel(const ReportContext &ctx)
                count == 0 ? ctx.translate("report", "missing") :
                             ctx.translate("report", "%1 of %2 documented").arg(count).arg(points);
     };
-    const bool windowsComplete = completeWindows == windows;
+    const bool windowsComplete = windows == 0 || completeWindows > 0;
     model.insert("pre", documented(pre));
     model.insert("preMissing", pre != points);
     model.insert("post", documented(post));
@@ -2096,6 +2105,51 @@ QList<SectionStart> sectionStarts(const QTextDocument &document, double pageHeig
     return starts;
 }
 
+// Starts a section on a new page when a page boundary would cut it although it is short (at most half a page; moving
+// a longer one would leave too much of the page empty). A section runs from a heading to the next heading; the
+// heading of a point is kept together with its first subsection. A heading is never left with less than a few
+// lines of its section at the bottom of a page. Longer sections flow over pages.
+void keepSectionsTogether(QTextDocument &document, double pageHeight)
+{
+    struct Heading {
+        QTextBlock block;
+        int level;
+    };
+    QList<Heading> headings;
+    for (auto block = document.begin(); block.isValid(); block = block.next()) {
+        const int level = block.blockFormat().headingLevel();
+        if (level >= 1 && level <= 3)
+            headings.append({block, level});
+    }
+    auto layout = document.documentLayout();
+    const auto top = [&](int index) {
+        return index < headings.size() ? layout->blockBoundingRect(headings.at(index).block).top() :
+                                         document.size().height();
+    };
+    constexpr double Tolerance = 2.0, MaximumShare = 0.5, MinimumTail = 100.0;
+    for (int i = 0; i < headings.size(); ++i) {
+        int last = i + 1;
+        if (headings.at(i).level == 2 && last < headings.size() && headings.at(last).level == 3)
+            ++last;
+        const double start = top(i);
+        double end = top(last);
+        // A heading that starts a page sits below the margin on the new page; the section ends before it.
+        if (last < headings.size() && headings.at(last).block.blockFormat().pageBreakPolicy() & QTextFormat::PageBreak_AlwaysBefore)
+            end = std::min(end, std::floor(end / pageHeight) * pageHeight);
+        const double used = std::fmod(start, pageHeight);
+        if (used < Tolerance || int(start / pageHeight) == int((end - 1.0) / pageHeight))
+            continue;
+        const bool fits = end - start <= MaximumShare * pageHeight;
+        const bool orphaned = pageHeight - used < std::min(end - start, MinimumTail);
+        if (!fits && !orphaned)
+            continue;
+        QTextCursor cursor(headings.at(i).block);
+        auto format = headings.at(i).block.blockFormat();
+        format.setPageBreakPolicy(QTextFormat::PageBreak_AlwaysBefore);
+        cursor.setBlockFormat(format);
+    }
+}
+
 } // namespace
 
 bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, const QByteArray &snapshotDigest,
@@ -2126,6 +2180,7 @@ bool writeMeasurementReportPdf(QIODevice &output, const QJsonObject &snapshot, c
     document.setDefaultTextOption(option);
     document.setPageSize(QSizeF(area.width(), contentHeight));
     document.setHtml(html);
+    keepSectionsTogether(document, contentHeight);
     const auto pages = document.pageCount();
     const auto reportId = snapshot.value("reportId").toString().left(8);
     const auto job = snapshot.value("job").toObject().value("name").toString();

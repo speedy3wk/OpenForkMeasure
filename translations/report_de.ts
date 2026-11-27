@@ -512,6 +512,10 @@
         <translation>Die Angabe zur aktivierten Ortskorrektur muss ein boolescher Wert sein.</translation>
     </message>
     <message>
+        <source>Loudest clock-aligned 30-minute window</source>
+        <translation>Lautestes uhrzeitsynchrones 30-Minuten-Fenster</translation>
+    </message>
+    <message>
         <source>Margin to limit</source>
         <translation>Reserve zum Grenzwert</translation>
     </message>
@@ -614,6 +618,10 @@
     <message>
         <source>Observation time</source>
         <translation>Beobachtungszeit</translation>
+    </message>
+    <message>
+        <source>Observed energy of a clock-aligned 30-minute window</source>
+        <translation>Beobachtete Energie eines uhrzeitsynchronen 30-Minuten-Fensters</translation>
     </message>
     <message>
         <source>Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage.</source>
@@ -802,6 +810,10 @@
     <message>
         <source>Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).</source>
         <translation>Gleitende Leq-Regeln erfordern eine unterstützte Fensterlänge (1, 5, 10, 15, 30, 60 oder 120 Minuten).</translation>
+    </message>
+    <message>
+        <source>Running clock-aligned 30-minute window</source>
+        <translation>Laufendes uhrzeitsynchrones 30-Minuten-Fenster</translation>
     </message>
     <message>
         <source>Running LAeq</source>
