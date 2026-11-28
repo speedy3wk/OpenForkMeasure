@@ -557,19 +557,19 @@ Design.Pane {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
                                 text: dashboard.history ? dashboard.archiveAvailable ?
-                                    qsTr("Whole-recording levels and recorded maxima. Browse the timeline below.") :
+                                    qsTr("Whole-recording levels and recorded maxima.") :
                                     qsTr("Select a completed measurement. History becomes available after its recording has been stopped and verified.") :
                                     dashboard.measurement && dashboard.measurement.state === "recorded" ?
                                     qsTr("This measurement has finished. Its archived levels are in History.") :
-                                    qsTr("Shows the current input and recent level changes. Observing does not record.")
+                                    qsTr("Shows the selected input and profile.")
                                 color: Design.Theme.secondary
                             }
                             Design.Label {
                                 Layout.fillWidth: true
                                 visible: dashboard.history && dashboard.archiveAvailable
                                 text: dashboard.measurement && dashboard.measurement.points.some(function(p: var): bool { return p.postCheckStatus === "missing"; }) ?
-                                    qsTr("No post-check yet. Run it in Summary tab before exporting the report.") :
-                                    qsTr("Post-check documented. The report is ready to export.")
+                                    qsTr("No post-check yet. Run it in Summary.") :
+                                    qsTr("Post-check documented.")
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -601,14 +601,6 @@ Design.Pane {
                         Accessible.name: qsTr("Limits shown")
                         onActivated: function(index) { dashboard.displayProfileId = dashboard.profileChoices[index].id; }
                     }
-                }
-                Design.Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    visible: dashboard.usesReference
-                    text: qsTr("Shown for reference only. The recording and its assessment keep the measurement profile.")
-                    color: Design.Theme.secondary
-                    font.pixelSize: Design.Theme.fontSizeBody
                 }
                 Design.Label {
                     Layout.fillWidth: true
