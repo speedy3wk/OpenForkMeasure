@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Charts as Charts
+import OpenForkMeasure.Checks as Checks
 import OpenForkMeasure.Elements as Elements
 
 Design.Pane {
@@ -102,7 +103,7 @@ Design.Pane {
         recording ? recording.points || [] : []
     readonly property var point: measurement ? points[pointIndex] || {} : observation
     readonly property var preparedPoint: measurement && points[pointIndex] ? measurement.points.find(function(p: var): bool { return p.id === points[pointIndex].id; }) || null : null
-    CalibrationState {
+    Checks.CalibrationState {
         id: preparedCalibration
         calibrationState: String((dashboard.preparedPoint || ({})).calibrationState || "")
         preCheckStatus: String((dashboard.preparedPoint || ({})).preCheckStatus || "")

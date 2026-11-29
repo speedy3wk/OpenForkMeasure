@@ -25,7 +25,7 @@ import QtQuick.Controls.Material
 import OpenForkMeasure
 import OpenForkMeasure.Elements
 import OpenForkMeasure.Design as Design
-import OpenForkMeasure.Measurements as MeasureUI
+import OpenForkMeasure.Checks as Checks
 import OpenForkMeasure.Menu as Menu
 
 Item {
@@ -593,7 +593,7 @@ Item {
         closePolicy: Popup.NoAutoClose
         background: Rectangle { color: "transparent"; radius: Design.Theme.radiusXLarge }
         Overlay.modal: Rectangle { color: Design.Theme.scrim }
-        contentItem: MeasureUI.CapturedCheck {
+        contentItem: Checks.CapturedCheck {
             id: calibrationAssistant
             // Analysis always works on the local measurement computer.
             backend: WorkspaceProxy {

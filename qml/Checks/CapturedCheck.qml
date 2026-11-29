@@ -526,7 +526,7 @@ Design.InlineEditor {
         color: Design.Theme.secondary
         wrapMode: Text.WordWrap
     }
-    RangeWarning {
+    Elements.RangeWarning {
         range: editor.range
     }
     RowLayout {

@@ -152,8 +152,8 @@ findings. Keep it that way:
   created by `openforkmeasure_add_qml_module` in
   [`qml/CMakeLists.txt`](../qml/CMakeLists.txt). New `.qml` files are picked
   up automatically; new module dependencies go into `DEPENDS`. Analysis and
-  Measurements contain area-specific views, while Charts, Generator, Remote,
-  Design and Elements provide shared UI functionality. Area modules depend
+  Measurements contain area-specific views, while Charts, Checks, Generator,
+  Remote, Design and Elements provide shared UI functionality. Area modules depend
   on shared modules, not on the application shell.
 - C++ types are registered declaratively in the `OpenForkMeasure` module
   (`QML_ELEMENT`, `QML_NAMED_ELEMENT`, `QML_UNCREATABLE`); add their headers

@@ -3043,7 +3043,7 @@ private slots:
         QCOMPARE(finished.first().at(2).toString(), QString("completed"));
         QQmlEngine engine;
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "LocationCheck");
+        QQmlComponent component(&engine, "OpenForkMeasure.Checks", "LocationCheck");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> editor(component.createWithInitialProperties({{"backend", QVariant::fromValue(&proxy)}}));
         QVERIFY2(editor, qPrintable(component.errorString()));
@@ -3262,12 +3262,12 @@ private slots:
             import QtQuick
             import QtQuick.Controls
             import OpenForkMeasure
-            import OpenForkMeasure.Measurements as Measurement
+            import OpenForkMeasure.Checks as Checks
             ApplicationWindow {
                 id: window
                 required property WorkspaceProxy testBackend
-                Measurement.CapturedCheck { objectName: "calibration"; backend: window.testBackend }
-                Measurement.LocationCheck { objectName: "location"; backend: window.testBackend }
+                Checks.CapturedCheck { objectName: "calibration"; backend: window.testBackend }
+                Checks.LocationCheck { objectName: "location"; backend: window.testBackend }
             }
         )", inlineUrl("GuidedCheckHostSwitch.qml"));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
@@ -4079,12 +4079,12 @@ private slots:
             import QtQuick
             import QtQuick.Controls
             import OpenForkMeasure
-            import OpenForkMeasure.Measurements as MeasureUI
+            import OpenForkMeasure.Checks as Checks
             ApplicationWindow {
                 id: testWindow
                 property var backend: MeasurementWorkspace
                 width: 600; height: 600; visible: true
-                MeasureUI.CapturedCheck {
+                Checks.CapturedCheck {
                     anchors.fill: parent
                     backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker }
                 }

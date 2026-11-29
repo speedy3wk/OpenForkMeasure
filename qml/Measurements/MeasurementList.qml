@@ -4,7 +4,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure
+import OpenForkMeasure.Checks as Checks
 import OpenForkMeasure.Design as Design
+import OpenForkMeasure.Elements as Elements
 
 Item {
     id: pane
@@ -474,7 +476,7 @@ Item {
                                     (preCalibrationRow.calibrated ? (preCalibrationRow.captured || calibration.summary) : "") :
                                     (preCalibrationRow.captured || (calibration.calibrated ? qsTr("Pre-check documented") :
                                         qsTr("No pre-check documented")))
-                                CalibrationState {
+                                Checks.CalibrationState {
                                     id: calibration
                                     calibrationState: String(measurementPoint.modelData.calibrationState || "")
                                     preCheckStatus: String(measurementPoint.modelData.preCheckStatus || "")
@@ -511,7 +513,7 @@ Item {
                                     }
                                 }
                             }
-                            RangeWarning {
+                            Elements.RangeWarning {
                                 Layout.bottomMargin: 8
                                 range: measurementPoint.preparing ? measurementPoint.modelData.measurementRange : null
                             }
@@ -691,7 +693,7 @@ Item {
         closePolicy: Popup.NoAutoClose
         background: Rectangle { color: "transparent"; radius: Design.Theme.radiusXLarge }
         Overlay.modal: Rectangle { color: Design.Theme.scrim }
-        contentItem: CapturedCheck {
+        contentItem: Checks.CapturedCheck {
             id: capturedDialog
             backend: pane.backend
             maximumHeight: Math.max(160, Math.min(680, calibrationSheet.parent.height - 32))
@@ -716,7 +718,7 @@ Item {
         closePolicy: Popup.NoAutoClose
         background: Rectangle { color: "transparent"; radius: Design.Theme.radiusXLarge }
         Overlay.modal: Rectangle { color: Design.Theme.scrim }
-        contentItem: LocationCheck {
+        contentItem: Checks.LocationCheck {
             id: locationDialog
             backend: pane.backend
             maximumHeight: Math.max(160, Math.min(680, locationSheet.parent.height - 32))

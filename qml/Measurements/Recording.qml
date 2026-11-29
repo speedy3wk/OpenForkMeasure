@@ -3,7 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure
+import OpenForkMeasure.Checks as Checks
 import OpenForkMeasure.Design as Design
+import OpenForkMeasure.Elements as Elements
 
 // Recording setup. Once started, the measurement continues in Live; this sheet only remains open
 // while the start has not been confirmed, so the frozen request can be sent again.
@@ -343,7 +345,7 @@ Design.Sheet {
                     typeof point.source.gain === "number" ? qsTr("Gain %1 dB").arg(point.source.gain.toFixed(1)) : ""]
                     .filter(function(part: string): bool { return part.length > 0; }).join(" · ")
             }
-            RangeWarning {
+            Elements.RangeWarning {
                 Layout.bottomMargin: 6
                 range: point.modelData.measurementRange
             }
@@ -355,7 +357,7 @@ Design.Sheet {
                 label: qsTr("Calibration")
                 value: calibrationRow.current ? qsTr("Documented") : ""
                 valueObjectName: "recordingCalibrationStatus"
-                CalibrationState {
+                Checks.CalibrationState {
                     id: calibrationInfo
                     calibrationState: String(calibrationRow.pointData.calibrationState || "")
                     preCheckStatus: String(calibrationRow.pointData.preCheckStatus || "")
