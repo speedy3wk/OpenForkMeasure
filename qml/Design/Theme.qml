@@ -1,6 +1,5 @@
 pragma Singleton
 import QtQuick
-import OpenForkMeasure
 
 // Central design tokens for the whole application.
 //
@@ -12,8 +11,9 @@ QtObject {
     // Appearance
     // ------------------------------------------------------------------
 
-    // True when the dark palette is active. Follows the application setting.
-    readonly property bool dark: ApplicationAppearance.darkMode
+    // True when the dark palette is active. The application window binds it to
+    // the appearance setting; Design stays independent of the core module.
+    property bool dark: false
 
     // ------------------------------------------------------------------
     // Color palettes

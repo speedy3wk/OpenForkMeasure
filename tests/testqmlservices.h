@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QQmlEngine>
 #include <QTemporaryDir>
 #include <memory>
 
@@ -63,4 +64,13 @@ inline void provideTestQmlServices()
     qmlservices::provide(&services->autoSaver);
     qmlservices::provide(&services->remoteClient);
     qmlservices::provide(&services->remoteServer);
+}
+
+// Main.qml binds Theme.dark to the appearance setting; tests that load
+// components without it set the theme directly.
+inline void provideTestTheme(QQmlEngine &engine, bool dark)
+{
+    auto *theme = engine.singletonInstance<QObject *>("OpenForkMeasure.Design", "Theme");
+    if (theme)
+        theme->setProperty("dark", dark);
 }

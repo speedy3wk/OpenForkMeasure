@@ -138,6 +138,13 @@ ApplicationWindow {
     minimumHeight: 540
     visibility: ApplicationAppearance.visibility
     color: Design.Theme.background
+
+    Binding {
+        target: Design.Theme
+        property: "dark"
+        value: ApplicationAppearance.darkMode
+    }
+
     Material.theme: ApplicationAppearance.darkMode ? Material.Dark : Material.Light
     Material.background: Design.Theme.background
     Material.foreground: Design.Theme.foreground

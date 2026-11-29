@@ -250,6 +250,7 @@ private slots:
         provideTestQmlServices();
         QQmlEngine engine;
         provideTestAppearance(dark);
+        provideTestTheme(engine, dark);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         QQmlComponent component(&engine);
@@ -407,6 +408,7 @@ private slots:
         provideTestQmlServices();
         QQmlEngine engine;
         provideTestAppearance(dark);
+        provideTestTheme(engine, dark);
         engine.rootContext()->setContextProperty("testDark", dark);
         engine.rootContext()->setContextProperty("testMeter", &model);
         QList<QQmlError> warnings;
@@ -567,6 +569,7 @@ private slots:
         provideTestQmlServices();
         QQmlEngine engine;
         provideTestAppearance(true);
+        provideTestTheme(engine, true);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         QQmlComponent component(&engine);

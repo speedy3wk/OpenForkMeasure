@@ -155,6 +155,11 @@ findings. Keep it that way:
   Measurements contain area-specific views, while Charts, Checks, Generator,
   Remote, Design and Elements provide shared UI functionality. Area modules depend
   on shared modules, not on the application shell.
+- `Design` holds tokens, re-skins of Qt controls and domain-free compositions
+  and imports no C++ core type; `Theme.dark` is set by one `Binding` in
+  [`Main.qml`](../qml/Main.qml). `Elements` holds shared domain components and
+  may use the core and `Design`. Tests that load components without `Main.qml`
+  set `Theme.dark` with `provideTestTheme()`.
 - C++ types are registered declaratively in the `OpenForkMeasure` module
   (`QML_ELEMENT`, `QML_NAMED_ELEMENT`, `QML_UNCREATABLE`); add their headers
   to the `qt_add_qml_module(OpenForkMeasureCore …)` source list in the root

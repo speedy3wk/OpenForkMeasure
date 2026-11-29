@@ -1345,6 +1345,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
         QTest::qWait(250);
         for (const bool dark : {false, true}) {
             provideTestAppearance(dark);
+            provideTestTheme(engine, dark);
             sourceWindow.setColor(dark ? QColor("#1b1b1b") : QColor("white"));
             QTest::qWait(250);
             const auto suffix = dark ? "dark" : "light";
@@ -2645,6 +2646,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         if (!screenshots.isEmpty()) {
             for (const bool dark : {false, true}) {
                 provideTestAppearance(dark);
+                provideTestTheme(engine, dark);
                 QTest::qWait(250);
                 QVERIFY(quickWindow->grabWindow().save(QDir(screenshots).filePath(
                     QString("remote-recording-%1.png").arg(dark ? "dark" : "light"))));
@@ -2862,6 +2864,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         if (!screenshots.isEmpty()) {
             for (const bool dark : {false, true}) {
                 provideTestAppearance(dark);
+                provideTestTheme(engine, dark);
                 QTest::qWait(250);
                 QVERIFY(navigationQuickWindow->grabWindow().save(QDir(screenshots).filePath(
                     QString("remote-review-%1.png").arg(dark ? "dark" : "light"))));

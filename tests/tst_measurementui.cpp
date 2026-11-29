@@ -494,6 +494,7 @@ class MeasurementUiTest : public QObject
         qmlservices::provide(&fixture.workspace);
         qmlservices::provide(&fixture.worker.client);
         provideTestAppearance(dark);
+        provideTestTheme(*windows.engine, dark);
         qmlservices::provide(&m_noSources);
         connect(windows.engine.get(), &QQmlEngine::warnings, this,
                 [&windows](const QList<QQmlError> &errors) { windows.warnings.append(errors); });
@@ -1050,6 +1051,7 @@ private slots:
             if (!screenshots.isEmpty()) {
                 for (const bool dark : {false, true}) {
                     provideTestAppearance(dark);
+                    provideTestTheme(engine, dark);
                     QTest::qWait(200);
                     QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(
                         QString("measurement-events-%1.png").arg(dark ? "dark" : "light"))));
@@ -1845,6 +1847,7 @@ private slots:
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
         provideTestAppearance(dark);
+        provideTestTheme(engine, dark);
         qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
@@ -2644,6 +2647,7 @@ private slots:
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
         provideTestAppearance(theme == "Dark");
+        provideTestTheme(engine, theme == "Dark");
         qmlservices::provide(&locationSources.list);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlApplicationEngine::warnings, this,
@@ -3385,6 +3389,7 @@ private slots:
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
         provideTestAppearance(true);
+        provideTestTheme(engine, true);
         qmlservices::provide(&m_noSources);
         engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -3432,6 +3437,7 @@ private slots:
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
         provideTestAppearance(true);
+        provideTestTheme(engine, true);
         qmlservices::provide(&m_noSources);
         engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -3521,6 +3527,7 @@ private slots:
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
         provideTestAppearance(true);
+        provideTestTheme(engine, true);
         qmlservices::provide(&m_noSources);
         engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -3768,6 +3775,7 @@ private slots:
         QQmlEngine engine;
         engine.rootContext()->setContextProperty("testDark", dark);
         provideTestAppearance(dark);
+        provideTestTheme(engine, dark);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
             [&](const QList<QQmlError> &errors) { warnings.append(errors); });
@@ -4240,6 +4248,7 @@ private slots:
         connect(&engine, &QQmlApplicationEngine::warnings, this,
                 [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         provideTestAppearance(theme == "Dark");
+        provideTestTheme(engine, theme == "Dark");
         qmlservices::provide(&m_noSources);
         engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
