@@ -318,7 +318,7 @@ QJsonArray ViewLayout::factoryLayouts() const
         QJsonObject layout;
         QJsonObject charts;
         if (!validId.match(id).hasMatch() ||
-            !expandFactoryNode(spec.value(QStringLiteral("layout")).toMap(), m_prefix + QLatin1Char('/') + id,
+            !expandFactoryNode(spec.value(QStringLiteral("node")).toMap(), m_prefix + QLatin1Char('/') + id,
                                spec.value(QStringLiteral("charts")).toList(), layout, charts) ||
             layoutCharts(layout).isEmpty()) {
             qWarning().noquote() << "Chart layout: ignoring the invalid factory layout" << id;

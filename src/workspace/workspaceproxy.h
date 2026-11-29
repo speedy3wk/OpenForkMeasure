@@ -98,7 +98,7 @@ class WorkspaceProxy : public QObject
     // [{code, name}] of the languages a report can be exported in. Always the languages of this
     // application, also for a remote host, which rejects a language it lacks.
     Q_PROPERTY(QVariantList reportLanguages READ reportLanguages CONSTANT FINAL)
-    Q_PROPERTY(QVariantList measurementSources READ measurementSources NOTIFY measurementSourcesChanged FINAL)
+    Q_PROPERTY(QVariantList inputSources READ inputSources NOTIFY inputSourcesChanged FINAL)
     Q_PROPERTY(SourceList *timelineSourceList READ timelineSourceList CONSTANT FINAL)
     Q_PROPERTY(QUuid timelineSourceId READ timelineSourceId CONSTANT FINAL)
 
@@ -141,7 +141,7 @@ public:
     QVariantList reportLayouts() const;
     QVariantList metricCatalog() const;
     QVariantList reportLanguages() const;
-    QVariantList measurementSources() const;
+    QVariantList inputSources() const;
     SourceList *timelineSourceList() const;
     QUuid timelineSourceId() const;
 
@@ -330,7 +330,7 @@ signals:
     void profilesChanged();
     void reportLayoutsChanged();
     void metricCatalogChanged();
-    void measurementSourcesChanged();
+    void inputSourcesChanged();
     void workerStateChanged();
     void workerStatusChanged();
     void recordingsChanged();

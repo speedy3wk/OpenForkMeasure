@@ -1119,18 +1119,18 @@ QJsonObject describeSource(const Shared::Source &source)
     return description;
 }
 
-void collectSourceDescriptions(SourceList *list, QJsonArray &measurementSources, QJsonArray &analysisSources)
+void collectSourceDescriptions(SourceList *list, QJsonArray &inputSources, QJsonArray &analysisSources)
 {
     for (const auto &source : *list) {
         if (!source || std::dynamic_pointer_cast<remote::Item>(source))
             continue;
         auto description = describeSource(source);
         if (std::dynamic_pointer_cast<InputSource>(source))
-            measurementSources.append(description);
+            inputSources.append(description);
         description["selectableInput"] = !std::dynamic_pointer_cast<Source::Group>(source);
         analysisSources.append(description);
         if (auto group = std::dynamic_pointer_cast<Source::Group>(source))
-            collectSourceDescriptions(group->sourceList(), measurementSources, analysisSources);
+            collectSourceDescriptions(group->sourceList(), inputSources, analysisSources);
     }
 }
 
@@ -2059,8 +2059,8 @@ QByteArray Server::workspaceSnapshotReply()
     const auto deviceList = devices();
     const auto inputDevices = deviceChannelsJson(deviceList, true);
     const auto outputDevices = deviceChannelsJson(deviceList, false);
-    QJsonArray measurementSources, analysisSources;
-    collectSourceDescriptions(m_sourceList.get(), measurementSources, analysisSources);
+    QJsonArray inputSources, analysisSources;
+    collectSourceDescriptions(m_sourceList.get(), inputSources, analysisSources);
     QVariantMap checks;
     for (auto it = m_acousticChecks.cbegin(); it != m_acousticChecks.cend(); ++it)
         checks.insert(it.key(), it.value());
@@ -2073,7 +2073,7 @@ QByteArray Server::workspaceSnapshotReply()
         {"metricCatalog", QJsonArray::fromVariantList(m_workspace->metricCatalog())},
         {"profileTemplatesAvailable", true},
         {"guidedCaptureWorkflows", true}, {"eventAudioRecordingAvailable", true},
-        {"measurementSources", measurementSources},
+        {"inputSources", inputSources},
         {"analysisSources", analysisSources},
         {"inputDevices", inputDevices},
         {"sourceControls", QJsonArray{"name", "color", "active", "polarity", "gain", "offset", "delay",

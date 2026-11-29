@@ -174,7 +174,7 @@ void WorkspaceProxy::emitAllChanged()
     emit profilesChanged();
     emit reportLayoutsChanged();
     emit metricCatalogChanged();
-    emit measurementSourcesChanged();
+    emit inputSourcesChanged();
     emit workerStateChanged();
     emit workerStatusChanged();
     emit recordingsChanged();
@@ -309,10 +309,10 @@ QVariantList WorkspaceProxy::metricCatalog() const
     return m_workspace ? m_workspace->metricCatalog() : QVariantList();
 }
 
-QVariantList WorkspaceProxy::measurementSources() const
+QVariantList WorkspaceProxy::inputSources() const
 {
     if (m_remoteHost)
-        return listFrom(m_remoteHost->workspaceSnapshot(), "measurementSources");
+        return listFrom(m_remoteHost->workspaceSnapshot(), "inputSources");
     // The local source list is owned by the QML source model, not the workspace.
     return {};
 }

@@ -49,13 +49,13 @@ Page {
     }
     // The local source list is a live model owned by QML; a remote host sends a
     // plain list. This is the only place that knows the difference.
-    readonly property var sourceModel: backend.remote ? backend.measurementSources : sources
+    readonly property var sourceModel: backend.remote ? backend.inputSources : sources
     readonly property string sourceTextRole: backend.remote ? "name" : "title"
     function sourceUuidAt(index: int): string {
         if (index < 0)
             return "";
         if (backend.remote)
-            return (backend.measurementSources[index] || {}).uuid || "";
+            return (backend.inputSources[index] || {}).uuid || "";
         return String(sources.get(index)).replace(/[{}]/g, "");
     }
     // Reverse lookup so editing a point preselects the source it already uses.
@@ -63,7 +63,7 @@ Page {
         if (!uuid)
             return -1;
         const wanted = String(uuid).replace(/[{}]/g, "");
-        const count = backend.remote ? (backend.measurementSources || []).length : sources.count;
+        const count = backend.remote ? (backend.inputSources || []).length : sources.count;
         for (let index = 0; index < count; ++index) {
             if (sourceUuidAt(index) === wanted)
                 return index;
@@ -75,7 +75,7 @@ Page {
     // Rebuilt after the model finished each change, so it never reads a half-updated list.
     property var availableSourceIds: []
     function refreshAvailableSourceIds(): void {
-        const count = backend.remote ? (backend.measurementSources || []).length : sources.count;
+        const count = backend.remote ? (backend.inputSources || []).length : sources.count;
         const ids = [];
         for (let index = 0; index < count; ++index)
             ids.push(sourceUuidAt(index));
@@ -91,7 +91,7 @@ Page {
     }
     Connections {
         target: setupPane.backend
-        function onMeasurementSourcesChanged(): void { setupPane.refreshAvailableSourceIds(); }
+        function onInputSourcesChanged(): void { setupPane.refreshAvailableSourceIds(); }
     }
 
     // Every command returns a request id; only the reply carrying that id is
