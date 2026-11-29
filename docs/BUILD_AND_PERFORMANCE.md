@@ -10,7 +10,7 @@
 | iOS/iPadOS | AudioSession | Metal | CI compile without signing |
 | Android | Oboe/AAudio | OpenGL | CI arm64 APK build; API 29+; emulator-tested, real devices not validated |
 
-CMake is the only supported build system. Qt 6.8 or newer is required,
+CMake is the only supported build system. Qt 6.12 or newer is required (the minimum is also the reference version),
 including the Qt Linguist tools (`Qt6LinguistTools`, `lupdate` and `lrelease`;
 Homebrew package `qttools`). Their `lrelease` compiles the report and profile catalogs in
 `translations/` into each executable's `/i18n` resources. They are host tools:

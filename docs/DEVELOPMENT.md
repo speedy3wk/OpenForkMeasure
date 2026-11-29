@@ -9,7 +9,7 @@ follow [AGENTS.md](../AGENTS.md).
 ## Requirements
 
 - CMake 3.24+, Ninja and a C++17 compiler
-- Qt 6.8 or newer with Qt Quick, Quick Controls and Qt Quick Effects
+- Qt 6.12 or newer (the minimum is also the reference version) with Qt Quick, Quick Controls and Qt Quick Effects
   (Qt 5 and Qt5Compat are not supported) and the Qt Linguist tools
   (`Qt6LinguistTools`: `lupdate`, `lrelease`)
 - A maintained OpenSSL release, 3.5 or newer, for remote TLS identities
@@ -238,6 +238,39 @@ Qt shows no errors by itself; every red text is one of our own labels bound to
 - A notice that can be acted on offers **Dismiss**, which clears its source.
 - Prefer a status in the affected item (for example "Input unavailable" with a
   button that fixes it) over a transient error.
+
+## QML decision log
+
+Decisions for the QML modernization. Every later rejection and every
+measurement adds a row. Qt column: version the decision was made against.
+
+| Topic | Decision | Reason | Qt |
+|---|---|---|---|
+| Style base | **Basic**, selected at compile time with `import QtQuick.Controls.Basic`; no `QQuickStyle::setStyle`. All `Design.*` build on Basic. No Material, `Material.impl`, Native or StyleKit. | Compile-time style choice lets the QML compiler translate bindings on Controls types to C++. | 6.12 |
+| Touch | `Theme.touchInset` (desktop 0, touch 7 px): small visible body, large hit area. | Material principle, kept stable in `Theme`. | 6.12 |
+| Mobile | Tablet first. A phone layout needs no token or structure change: `compact` step in `Breakpoints`, no fixed minimum widths in `Design/`, `SafeArea` in `AppWindow`. | | 6.12 |
+| Qt minimum | 6.12 = reference. Technology-preview modules (`FlexboxLayout`, `SortFilterProxyModel`, `Synchronizer`, Qt Labs StyleKit) are not used. | Excluded from Qt's compatibility promise. | 6.12 |
+| Storage format | JSON in SQLite stays; typed C++ objects at the QML boundary, parsed strictly. Schema is not normalized. | | 6.12 |
+| Data types | Small flat values are value types (`Q_GADGET` + `QML_VALUE_TYPE`); `Measurement`, `workspaceSnapshot`, `recordings` are object types (`QObject` + `QQmlListProperty`); types QML builds from JS literals use `QML_STRUCTURED_VALUE`. | Large value types are copied on every assignment. | 6.12 |
+| `FINAL` | Every `Q_PROPERTY` is `FINAL`, every own QML property `final`, except deliberate `virtual`/`override`. Classes are not made `final`. | | 6.12 |
+| Modules | New `OpenForkMeasure.Checks` (`CapturedCheck`, `LocationCheck`, `CalibrationState`, `GeneratorOutput`); `RangeWarning` moves to `Elements/`. | Removes the `Source` to `Measurements` dependency. | 6.12 |
+| `Design/` vs `Elements/` | `Design/`: tokens, re-skins of Qt controls, domain-free compositions; no C++ core types. `Elements/`: shared domain components; may use core and `Design`. | | 6.12 |
+| `Theme` | `Theme.dark` is set by a single `Binding` in `Main.qml`, not read from `ApplicationAppearance`. | Keeps `Design/` free of the core module. | 6.12 |
+| Windows | Base `Design/AppWindow.qml` for `Main`, `AnalysisWindow`, `MeasurementsWindow`. | | 6.12 |
+| Number format | C++ singleton `Formatter` (`QLocale`), registered in `src/common/qmlservices.h`, tested. | | 6.12 |
+| Font | `pointSize` tokens in `Theme`. | Device-independent sizing. | 6.12 |
+| GUI language | GUI stays English and is built translatable (`qsTr`, no composed sentences). No GUI catalog or `QTranslator`; only the report is translated. | | 6.12 |
+| Reading direction | Left to right only; `Row`/`RowLayout` instead of absolute `x`. | | 6.12 |
+| States | One enum per domain; state sets are named C++ functions with tests. | | 6.12 |
+| Keyboard/accessibility | `Design` components get `activeFocusOnTab`, a focus ring (`Theme.borderWidthFocus`) and `Accessible.*`; lists support arrow keys. | | 6.12 |
+| Lists | `Repeater` only for small fixed sets; otherwise `ListView`. | | 6.12 |
+| Series colors | `Theme.chartSeries1` to `chartSeries3`. | | 6.12 |
+| `ResponsiveFlow` | `Layout.*` removed from children; `width`/`implicitWidth`; wrapping stays. | | 6.12 |
+| `Layout.useDefaultSizePolicy` | Not global; only per layout where needed. | | 6.12 |
+| Qt 6.12 features | Adopted: `Color` singleton, `DoubleSpinBox` (with parity test), `positionViewAtChild`, multiple `arg()`, `SearchField`, `SafeArea`, `final`/`override`, `qmlformat` gate, `pragma ValueTypeBehavior: Assertable`. | | 6.12 |
+| Rendering | OpenGL and Metal stay; dead Apple7 branch and `qDebug()` noise in `chooseRhi()` are removed. | | 6.12 |
+| AOT ratchet | Baseline measured after the typed-boundary and `FINAL` work and then frozen. | | 6.12 |
+| Baseline 2026-11-29 | `scripts/qml-report.sh`: 1670 findings (7 to review, 726 dynamic, 937 known), 4210 of 6428 bindings compiled to C++ (65.5 %); 134 files, 25100 lines; `ctest` 32/32. | Starting point for the ratchet. | 6.12 |
 
 ## Report templates
 
