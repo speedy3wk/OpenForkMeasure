@@ -8,7 +8,7 @@ ChartLayout {
     factoryPresets: [{
         id: "standard",
         name: qsTr("Standard"),
-        layout: {orientation: "vertical", ratio: 0.8,
+        node: {orientation: "vertical", ratio: 0.8,
                  first: {orientation: "horizontal", ratio: 0.72,
                          first: {orientation: "vertical", ratio: 0.57, first: {chart: 0}, second: {chart: 1}},
                          second: {chart: 2}},

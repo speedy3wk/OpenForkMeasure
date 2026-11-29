@@ -31,7 +31,7 @@ Item {
     id: control
     required property Elements.PropertiesBar propertiesBar
     property var dataObject;
-    property var plot;
+    property Plot plot
 
     Repeater {
         model: SourceModel {

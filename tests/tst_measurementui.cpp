@@ -3649,7 +3649,7 @@ private slots:
                 QCOMPARE(preset.value("id").toString(), QString("standard"));
                 const auto charts = preset.value("charts").toList();
                 QList<int> used;
-                leaves(leaves, preset.value("layout").toMap(), used);
+                leaves(leaves, preset.value("node").toMap(), used);
                 std::sort(used.begin(), used.end());
                 QCOMPARE(used.size(), int(charts.size()));
                 for (int index = 0; index < charts.size(); ++index) {

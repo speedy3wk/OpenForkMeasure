@@ -59,7 +59,7 @@ QtObject {
 
     // The timeline shows the profile's curves by default.
     function preset(id: string, name: string, tree: var, charts: list<var>): var {
-        return {id: id, name: name, layout: tree, charts: charts};
+        return {id: id, name: name, node: tree, charts: charts};
     }
 
     // Numeric tiles above the timeline; charts are 0 numeric, 1 timeline.

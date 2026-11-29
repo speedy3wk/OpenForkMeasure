@@ -55,7 +55,7 @@ Item {
             SplitView.minimumWidth: 480
             handle: Elements.ResizeHandle {}
 
-            Charts {
+            ChartsSetup {
                 id: innerCharts
                 settingsPrefix: analysisView.settingsPrefix
                 propertiesBar: innerPropertiesBar

@@ -42,7 +42,7 @@ import OpenForkMeasure.Charts as ChartsUI
 Item {
     id: sidebar
     required property PropertiesBar propertiesBar
-    required property Charts analysisCharts
+    required property ChartsSetup analysisCharts
     required property Templates.Drawer navigationMenu
     required property Templates.Popup aboutPopup
     required property Templates.Dialog confirmDialog
@@ -109,7 +109,7 @@ Item {
 
         Design.Divider {}
 
-        Generator {
+        GeneratorSetup {
             id: generator
             objectName: "analysisGenerator"
             propertiesBar: sidebar.propertiesBar

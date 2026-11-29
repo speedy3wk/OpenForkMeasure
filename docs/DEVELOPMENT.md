@@ -270,6 +270,8 @@ measurement adds a row. Qt column: version the decision was made against.
 | Qt 6.12 features | Adopted: `Color` singleton, `DoubleSpinBox` (with parity test), `positionViewAtChild`, multiple `arg()`, `SearchField`, `SafeArea`, `final`/`override`, `qmlformat` gate, `pragma ValueTypeBehavior: Assertable`. | | 6.12 |
 | Rendering | OpenGL and Metal stay; dead Apple7 branch and `qDebug()` noise in `chooseRhi()` are removed. | | 6.12 |
 | AOT ratchet | Baseline measured after the typed-boundary and `FINAL` work and then frozen. | | 6.12 |
+| `EQPoints.plot` | Kept as `plot`, typed `Plot`: it holds the C++ `Plot` renderer (`x2v`, `v2x`), not a chart, so the vocabulary already fits. | The planned rename to `chart` would contradict the vocabulary table. | 6.12 |
+| Factory layout spec | The factory preset key `layout` is `node` (a split-tree node); saved snapshots keep `layout`. | "Layout" is a saved arrangement. | 6.12 |
 | Baseline 2026-11-29 | `scripts/qml-report.sh`: 1670 findings (7 to review, 726 dynamic, 937 known), 4210 of 6428 bindings compiled to C++ (65.5 %); 134 files, 25100 lines; `ctest` 32/32. | Starting point for the ratchet. | 6.12 |
 
 ## Report templates
@@ -594,28 +596,28 @@ Add new defaults to the collision test in
 
 One word has one meaning. Use these terms in the UI, code, tests and docs.
 
-| Term | Meaning | Code |
-| --- | --- | --- |
-| Mode | The app area, **Analysis** or **Measurements**; both share one acquisition and DSP pipeline | `measurementsMode`, shortcut scopes, `qml/Analysis`, `qml/Measurements` |
-| Source | An entry of the source list: Input, Stored, Filter, Union, Windowing, Group, Equalizer, Meter, Remote item | `Abstract::Source`, `Source::*` |
-| Input | The source type that captures a live audio input; its channels are the measurement channel and the reference channel | `InputSource`, `Meta::Input`, `InputOptions`, `remote::InputItem` |
-| Profile | A catalog or custom assessment profile with limits, rules and instructions (the UI never says "procedure") | `profile`, `assessment::profileCatalog()` |
-| Job | A measurement task: a profile plus its measurement points | `jobId`, `Workspace::createJob()` |
-| Point | A named measurement point of a job (`jobPointId`); a measurement freezes its own copy (`measurementPointId`) | `jobPointId`, `measurementPointId` |
-| Measurement | One individually prepared, calibrated and recorded run under a job, with a frozen profile and point snapshot | `measurementId`, `MeasurementWorkspace` |
-| Preparation | The phase of a measurement before recording is requested | `prepareMeasurement()`, `SetupPane` |
-| Recording | The running or finished capture of a measurement in the worker | `Recording` |
-| Check, Capture | A guided calibration or location check; its captured audio (`captureId`) | `CapturedCheck`, `LocationCheck` |
-| Workspace | The persistent store of jobs, measurements and profiles, plus its local/remote proxy | `workspace::Workspace`, `WorkspaceProxy` |
-| Worker | The process that owns capture and recording | `worker::*` |
-| Window | A GUI window: the main window, `MeasurementsWindow` and `AnalysisWindow`; the content of the Measurements mode is `MeasurementsView` | `qml/Measurements`, `qml/Analysis` |
-| Windowing | The FFT window function, never a GUI window | `SourceWindowing`, `windowfunction.h` |
-| Plot | The C++ data and rendering object of a chart type | `Chart::*Plot` |
-| Chart | The QML container and layout of plots | `qml/Charts` |
-| Layout | A saved arrangement of charts | `ViewLayout`, `LayoutSelector` |
-| Report layout | The sections of a report, their order and the parts of a point, as data; the export sheet calls it Layout | `report::ReportLayout`, `layoutId` |
-| History navigator | The bar above a History timeline that shows the whole recording and the range the timeline shows | `HistoryNavigator` |
-| Sheet / Dialog | A sheet edits or inspects; a dialog confirms or reports | `Design.Sheet`, `ModalDialog` |
+| Term | Meaning | Code | Do not use for |
+| --- | --- | --- | --- |
+| Mode | The app area, **Analysis** or **Measurements**; both share one acquisition and DSP pipeline | `measurementsMode`, shortcut scopes, `qml/Analysis`, `qml/Measurements` | units, display modes, filter types |
+| Source | An entry of the source list: Input, Stored, Filter, Union, Windowing, Group, Equalizer, Meter, Remote item | `Abstract::Source`, `Source::*` | Qt properties (`Image.source`, `MouseEvent.source`) |
+| Input | The source type that captures a live audio input; its channels are the measurement channel and the reference channel | `InputSource`, `Meta::Input`, `InputOptions`, `remote::InputItem` | — |
+| Profile | A catalog or custom assessment profile with limits, rules and instructions (the UI never says "procedure") | `profile`, `assessment::profileCatalog()` | — |
+| Job | A measurement task: a profile plus its measurement points | `jobId`, `Workspace::createJob()` | — |
+| Point | A named measurement point of a job (`jobPointId`); a measurement freezes its own copy (`measurementPointId`) | `jobPointId`, `measurementPointId` | — |
+| Measurement | One individually prepared, calibrated and recorded run under a job, with a frozen profile and point snapshot | `measurementId`, `MeasurementWorkspace` | — |
+| Preparation | The phase of a measurement before recording is requested | `prepareMeasurement()`, `SetupPane` | — |
+| Recording | The running or finished capture of a measurement in the worker | `Recording` | — |
+| Check, Capture | A guided calibration or location check; its captured audio (`captureId`) | `CapturedCheck`, `LocationCheck` | — |
+| Workspace | The persistent store of jobs, measurements and profiles, plus its local/remote proxy | `workspace::Workspace`, `WorkspaceProxy` | — |
+| Worker | The process that owns capture and recording | `worker::*` | — |
+| Window | A GUI window: the main window, `MeasurementsWindow` and `AnalysisWindow`; the content of the Measurements mode is `MeasurementsView` | `qml/Measurements`, `qml/Analysis` | — |
+| Windowing | The FFT window function, never a GUI window | `SourceWindowing`, `windowfunction.h` | — |
+| Plot | The C++ data and rendering object of a chart type | `Chart::*Plot` | QML chart containers |
+| Chart | The QML container and layout of plots | `qml/Charts` | — |
+| Layout | A saved arrangement of charts | `ViewLayout`, `LayoutSelector` | split-tree nodes (use `node`), `QtQuick.Layouts` attached properties |
+| Report layout | The sections of a report, their order and the parts of a point, as data; the export sheet calls it Layout | `report::ReportLayout`, `layoutId` | — |
+| History navigator | The bar above a History timeline that shows the whole recording and the range the timeline shows | `HistoryNavigator` | — |
+| Sheet / Dialog | A sheet edits or inspects; a dialog confirms or reports | `Design.Sheet`, `ModalDialog` | — |
 
 Namespaces follow the responsibility directories below (`workspace`, `worker`,
 `assessment`, `storage`, `report`, `math`, `audio`, `source`, `remote`, `app`,

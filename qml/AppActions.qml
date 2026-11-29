@@ -33,7 +33,7 @@ Item {
     required property bool measurementsMode
     required property Elements.PropertiesBar propertiesBar
     required property ModalDialog confirmDialog
-    required property Analysis.Charts analysisCharts
+    required property Analysis.ChartsSetup analysisCharts
     required property Measurements.MeasurementsView measurementsView
     required property FileDialog projectOpenDialog
     required property FileDialog projectSaveDialog

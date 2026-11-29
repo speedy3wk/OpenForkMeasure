@@ -26,7 +26,8 @@ Item {
     property double speed: speedOfSound()
     property var frequency: 1000
     property double wave
-    property var mode: 0 //0 - meter | 1 - foot
+    enum Unit { Metric, Imperial }
+    property int unit: Calculator.Unit.Metric
     property var dataObject
 
     function speedOfSound(): real {
@@ -34,14 +35,14 @@ Item {
     }
 
     function waveLength(): real {
-        return wave = (mode ? 3.281 : 1) * speed / frequency;
+        return wave = (unit === Calculator.Unit.Imperial ? 3.281 : 1) * speed / frequency;
     }
 
     onTempChanged: speed = speedOfSound()
-    onWaveChanged: frequency = (mode ? 3.281 : 1) * speed / wave
+    onWaveChanged: frequency = (unit === Calculator.Unit.Imperial ? 3.281 : 1) * speed / wave
     onFrequencyChanged: waveLength()
     onSpeedChanged: waveLength()
-    onModeChanged: waveLength()
+    onUnitChanged: waveLength()
 
     ScrollView {
         id: calculatorScroll
@@ -158,7 +159,7 @@ Item {
                     ToolTip.text: qsTr("wave length")
 
                     textFromValue: function(value: int, locale: var): string {
-                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + (calculator.mode ? " ft" : " m");
+                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + (calculator.unit === Calculator.Unit.Imperial ? " ft" : " m");
                     }
 
                     valueFromText: function(text: string, locale: var): int {
@@ -179,7 +180,7 @@ Item {
                     ToolTip.text: qsTr("wave length / 2")
 
                     textFromValue: function(value: int, locale: var): string {
-                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + (calculator.mode ? " ft" : " m");
+                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + (calculator.unit === Calculator.Unit.Imperial ? " ft" : " m");
                     }
 
                     valueFromText: function(text: string, locale: var): int {
@@ -190,12 +191,8 @@ Item {
                 DropDown {
                     implicitWidth: 170
                     model: ["meter", "foot"]
-                    currentIndex: calculator.mode
-                    onCurrentIndexChanged: {
-                        if (calculator.mode != currentIndex) {
-                            calculator.mode = currentIndex;
-                        }
-                    }
+                    currentIndex: calculator.unit
+                    onActivated: calculator.unit = currentIndex
                 }
             }
         }

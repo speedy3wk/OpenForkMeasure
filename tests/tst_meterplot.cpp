@@ -728,7 +728,7 @@ private slots:
         Settings settings("measurement-layout-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
         const QVariantList factory{QVariantMap{
             {"id", "standard"}, {"name", "Standard"},
-            {"layout", QVariantMap{{"orientation", "vertical"}, {"ratio", 0.55},
+            {"node", QVariantMap{{"orientation", "vertical"}, {"ratio", 0.55},
                                    {"first", QVariantMap{{"chart", 0}}},
                                    {"second", QVariantMap{{"chart", 1}}}}},
             {"charts", QVariantList{QVariantMap{{"type", "Numeric"}}, QVariantMap{{"type", "Timeline"}}}}}};
@@ -3636,7 +3636,7 @@ private slots:
         QVERIFY2(barComponent.isReady(), qPrintable(barComponent.errorString()));
         std::unique_ptr<QObject> bar(barComponent.create());
         QVERIFY2(bar, qPrintable(barComponent.errorString()));
-        QQmlComponent chartsComponent(&engine, "OpenForkMeasure.Analysis", "Charts");
+        QQmlComponent chartsComponent(&engine, "OpenForkMeasure.Analysis", "ChartsSetup");
         QTRY_VERIFY_WITH_TIMEOUT(!chartsComponent.isLoading(), 5000);
         QVERIFY2(chartsComponent.isReady(), qPrintable(chartsComponent.errorString()));
         std::unique_ptr<QObject> charts(chartsComponent.createWithInitialProperties({
@@ -3818,7 +3818,7 @@ private slots:
         QVERIFY2(barComponent.isReady(), qPrintable(barComponent.errorString()));
         std::unique_ptr<QObject> bar(barComponent.create());
         QVERIFY2(bar, qPrintable(barComponent.errorString()));
-        QQmlComponent chartsComponent(&engine, "OpenForkMeasure.Analysis", "Charts");
+        QQmlComponent chartsComponent(&engine, "OpenForkMeasure.Analysis", "ChartsSetup");
         QTRY_VERIFY_WITH_TIMEOUT(!chartsComponent.isLoading(), 5000);
         QVERIFY2(chartsComponent.isReady(), qPrintable(chartsComponent.errorString()));
         std::unique_ptr<QObject> charts(chartsComponent.createWithInitialProperties({
