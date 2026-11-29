@@ -140,7 +140,7 @@ Design.Pane {
     readonly property var assessment: measurement ? measurement.state === "recorded" ? measurement.profileAssessment : recording ? backend.remote ? recording.assessment || ({}) : backend.assessLiveRecording(measurement.id, current) : ({}) : ({})
     readonly property var availableProfiles: backend.profiles
     readonly property var profileChoices: [{id: "", name: jobProfile?.id ?
-        qsTr("Job profile: %1").arg(jobProfile.name) : qsTr("No display limits")}].concat(availableProfiles)
+        qsTr("%1").arg(jobProfile.name) : qsTr("No display limits")}].concat(availableProfiles)
     readonly property var displayProfile: availableProfiles.find(function(profile: var): bool { return profile.id === displayProfileId; }) || null
     readonly property var displayPreview: usesReference ? referenceProfile ?
         backend.previewProfile(referenceProfile, Object.assign({}, point, {audienceLocation: location}), current) :
@@ -433,6 +433,20 @@ Design.Pane {
             rules: dashboard.rules
             correction: dashboard.appliedLocationCorrection
         }
+        // Live Observation picks the limits it shows in its title row; a
+        // measurement always shows its own profile.
+        Design.ComboBox {
+            id: profileChoice
+            objectName: "liveDisplayProfile"
+            visible: !dashboard.history && !dashboard.measurement && !dashboard.backend.remote
+            Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+            Layout.preferredWidth: Math.max(160, Math.min(280, statusRow.width * 0.25))
+            model: dashboard.profileChoices
+            textRole: "name"
+            currentIndex: dashboard.profileChoices.findIndex(function(profile) { return profile.id === dashboard.displayProfileId; })
+            Accessible.name: qsTr("Limits shown")
+            onActivated: function(index) { dashboard.displayProfileId = dashboard.profileChoices[index].id; }
+        }
         Design.BusyIndicator {
             objectName: "timelineLoadingIndicator"
             Layout.alignment: Qt.AlignVCenter
@@ -581,25 +595,6 @@ Design.Pane {
                             visible: !dashboard.history && dashboard.archiveAvailable
                             onClicked: dashboard.historyRequested()
                         }
-                    }
-                }
-                Flow {
-                    id: viewOptions
-                    Layout.fillWidth: true
-                    spacing: 8
-                    // The conditions are repeated here: a child's visible is false while its parent is hidden,
-                    // so deriving this from the child would keep the row hidden for good.
-                    visible: !dashboard.measurement && !dashboard.history && !dashboard.archiveAvailable
-                    Design.ComboBox {
-                        id: profileChoice
-                        objectName: "liveDisplayProfile"
-                        width: Math.min(320, viewOptions.width)
-                        visible: !dashboard.measurement && !dashboard.history && !dashboard.archiveAvailable
-                        model: dashboard.profileChoices
-                        textRole: "name"
-                        currentIndex: dashboard.profileChoices.findIndex(function(profile) { return profile.id === dashboard.displayProfileId; })
-                        Accessible.name: qsTr("Limits shown")
-                        onActivated: function(index) { dashboard.displayProfileId = dashboard.profileChoices[index].id; }
                     }
                 }
                 Design.Label {
