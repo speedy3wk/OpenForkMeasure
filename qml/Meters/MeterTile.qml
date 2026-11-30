@@ -17,7 +17,6 @@
  */
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls.Basic
 import OpenForkMeasure.Design as Design
 
 // One numeric readout. The value is the hero of the tile; the supporting
@@ -107,7 +106,7 @@ Rectangle {
             Layout.preferredHeight: implicitHeight
             spacing: 0
 
-            Label {
+            Design.Label {
                 objectName: "numericMeterTitle"
                 Layout.fillWidth: true
                 Layout.preferredHeight: implicitHeight
@@ -120,7 +119,7 @@ Rectangle {
             }
 
             // Detector and window qualifiers, one step down from the title.
-            Label {
+            Design.Label {
                 objectName: "numericMeterTitleDetail"
                 Layout.fillWidth: true
                 Layout.preferredHeight: implicitHeight
@@ -145,7 +144,7 @@ Rectangle {
 
             Item { Layout.fillHeight: true }
 
-            Label {
+            Design.Label {
                 objectName: "numericMeterValue"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -166,7 +165,7 @@ Rectangle {
             }
 
             // Elapsed / provisional progress: the running context of the value.
-            Label {
+            Design.Label {
                 id: status
                 objectName: "numericMeterStatus"
                 Layout.fillWidth: true
@@ -180,7 +179,7 @@ Rectangle {
             }
 
             // Forecast figures: the projected end level and the limit.
-            Label {
+            Design.Label {
                 id: preview
                 objectName: "numericMeterPreview"
                 Layout.fillWidth: true
@@ -197,7 +196,7 @@ Rectangle {
             }
 
             // Verdict: the actionable part, coloured by the remaining budget.
-            Label {
+            Design.Label {
                 objectName: "numericMeterVerdict"
                 Layout.fillWidth: true
                 Layout.preferredHeight: implicitHeight
@@ -213,7 +212,7 @@ Rectangle {
             Item { Layout.fillHeight: true }
         }
 
-        Label {
+        Design.Label {
             objectName: "numericMeterSource"
             Layout.fillWidth: true
             Layout.preferredHeight: implicitHeight

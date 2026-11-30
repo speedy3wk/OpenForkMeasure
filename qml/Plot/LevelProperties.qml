@@ -29,7 +29,7 @@ Item {
     id: chartProperties
     required property LevelPlot dataObject
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
         anchors.fill: parent
         clip: true
@@ -97,8 +97,8 @@ Item {
                 text: "\ue804"
                 implicitWidth: 60
                 onClicked: fileDialog.open();
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("save chart as an image")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("save chart as an image")
             }
 
         }
@@ -112,8 +112,8 @@ Item {
 
                 onActivated: function(index) { chartProperties.dataObject.type = model[index]; }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("type")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("type")
             }
 
             TitledCombo {
@@ -127,8 +127,8 @@ Item {
                     chartProperties.dataObject.mode = index === 1 ? LevelOptions.SPL : LevelOptions.DBFS;
                 }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("scale")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("scale")
             }
 
             DropDown {
@@ -137,8 +137,8 @@ Item {
                 currentIndex: model.indexOf(chartProperties.dataObject.curve)
                 onActivated: function(index) { chartProperties.dataObject.curve = model[index]; }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("weighting")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("weighting")
             }
 
             DropDown {
@@ -148,8 +148,8 @@ Item {
                 currentIndex: model.indexOf(chartProperties.dataObject ? chartProperties.dataObject.time : "")
                 onActivated: function(index) { chartProperties.dataObject.time = model[index]; }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("time")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("time")
             }
 
             Design.Button {
@@ -159,8 +159,8 @@ Item {
                 checked: chartProperties.dataObject.pause
                 onCheckedChanged: chartProperties.dataObject.pause = checked
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("pause updating")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("pause updating")
             }
 
             Item {

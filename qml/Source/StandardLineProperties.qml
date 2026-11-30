@@ -29,7 +29,7 @@ Item {
     readonly property StandardLine dataObjectData: dataObject.data
     readonly property int elementWidth: Math.max(140, Math.min(200, width / 6))
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
         anchors.fill: parent
         clip: true
@@ -46,8 +46,8 @@ Item {
                     id: modeSelect
                     model: standardLineProperties.dataObjectData.modes
                     currentIndex: standardLineProperties.dataObjectData.mode
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Standard")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Standard")
                     onActivated: function(index: int) { standardLineProperties.dataObjectData.mode = index; }
                     implicitWidth: 200
                 }
@@ -77,8 +77,8 @@ Item {
                     color: standardLineProperties.dataObjectData.color
 
                     onColorEdited: function(selectedColor: color) { standardLineProperties.dataObjectData.color = selectedColor; }
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("series color")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("series color")
                 }
 
                 NameField {
@@ -94,8 +94,8 @@ Item {
                     model: standardLineProperties.dataObjectData.transformModes
                     currentIndex: standardLineProperties.dataObjectData.transformMode
                     displayText: (standardLineProperties.dataObjectData.transformMode === InputOptions.LFT ? "LTW" : (transformModeSelect.width > 120 ? "Power:" : "") + currentText)
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Transfrom mode")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Transfrom mode")
                     onActivated: function(index: int) { standardLineProperties.dataObjectData.transformMode = index; }
                     implicitWidth: standardLineProperties.elementWidth
 
@@ -106,8 +106,8 @@ Item {
                     currentIndex: model.indexOf(standardLineProperties.dataObjectData.sampleRate)
                     onActivated: function(index: int) { standardLineProperties.dataObjectData.sampleRate = valueAt(index); }
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Sample rate")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Sample rate")
                     implicitWidth: standardLineProperties.elementWidth
                 }
             }

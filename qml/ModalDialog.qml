@@ -16,9 +16,10 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
+import OpenForkMeasure.Design as Design
 import QtQuick.Controls.Basic
 
-Dialog {
+Design.Dialog {
     id: dialog
     title: ""
     modal: true

@@ -16,8 +16,8 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
+import OpenForkMeasure.Design as Design
 import QtQuick.Window
-import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import OpenForkMeasure.Elements
 import OpenForkMeasure
@@ -49,7 +49,7 @@ Item {
         ColumnLayout {
             Layout.fillWidth: true
 
-            Label {
+            Design.Label {
                 Layout.fillWidth: true
                 text: qsTr("Target Trace")
 

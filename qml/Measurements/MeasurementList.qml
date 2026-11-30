@@ -681,7 +681,7 @@ Item {
         }
     }
 
-    Dialog {
+    Design.Dialog {
         id: calibrationSheet
         objectName: "calibrationSheet"
         parent: Overlay.overlay
@@ -706,7 +706,7 @@ Item {
         }
     }
 
-    Dialog {
+    Design.Dialog {
         id: locationSheet
         objectName: "locationCorrectionSheet"
         parent: Overlay.overlay

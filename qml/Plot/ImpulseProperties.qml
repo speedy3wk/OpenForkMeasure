@@ -29,7 +29,7 @@ Item {
     id: chartProperties
     required property ImpulsePlot dataObject
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
         anchors.fill: parent
         clip: true
@@ -97,8 +97,8 @@ Item {
                 text: "\ue804"
                 implicitWidth: 60
                 onClicked: fileDialog.open();
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("save chart as an image")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("save chart as an image")
             }
         }
         ResponsiveFlow {
@@ -120,8 +120,8 @@ Item {
                 onCheckedChanged: chartProperties.dataObject.normalized = checked
 
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("normalize data")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("normalize data")
             }
 
             Item {

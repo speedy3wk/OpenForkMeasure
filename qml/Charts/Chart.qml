@@ -16,7 +16,6 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Effects
 import OpenForkMeasure
 import OpenForkMeasure.Plot as Plot
@@ -229,9 +228,9 @@ Item {
             onPositionChanged: function(mouse) { piano.hoverX = mouse.x; }
             onExited: piano.hoverX = -1
         }
-        ToolTip.visible: pianoHover.containsMouse && piano.descriptionAt(pianoHover.mouseX) !== ""
-        ToolTip.delay: 350
-        ToolTip.text: {
+        Design.ToolTip.visible: pianoHover.containsMouse && piano.descriptionAt(pianoHover.mouseX) !== ""
+        Design.ToolTip.delay: 350
+        Design.ToolTip.text: {
             piano.revision;
             return piano.descriptionAt(pianoHover.mouseX);
         }
@@ -443,7 +442,7 @@ Item {
         border.color: Design.Theme.border
         border.width: Design.Theme.borderWidth
 
-        Label {
+        Design.Label {
             id: readout
             anchors.centerIn: parent
             textFormat: chartview.timelinePlot ? Text.StyledText : Text.PlainText
@@ -563,7 +562,7 @@ Item {
                         }
                     }
                 }
-                Label {
+                Design.Label {
                     id: entryLabel
                     text: entry.text
                     font.pointSize: Design.Theme.fontSizeCaption
@@ -577,9 +576,9 @@ Item {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: entry.toggled()
-                ToolTip.visible: entry.toggles && containsMouse
-                ToolTip.delay: 500
-                ToolTip.text: entry.enabledTrace ? qsTr("Hide trace") : qsTr("Show trace")
+                Design.ToolTip.visible: entry.toggles && containsMouse
+                Design.ToolTip.delay: 500
+                Design.ToolTip.text: entry.enabledTrace ? qsTr("Hide trace") : qsTr("Show trace")
             }
         }
 

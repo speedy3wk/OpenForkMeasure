@@ -20,7 +20,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 
-Popup {
+Design.Popup {
     id: popup
     modal: true
     focus: true
@@ -59,7 +59,7 @@ Popup {
                     Layout.fillHeight: false
                     Layout.fillWidth: false
 
-                    Label {
+                    Design.Label {
                         horizontalAlignment: Text.AlignHCenter
                         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                         Layout.fillWidth: true
@@ -67,7 +67,7 @@ Popup {
                         text: qsTr("OpenForkMeasure %1").arg(Qt.application.version)
                     }
 
-                    Label {
+                    Design.Label {
                         horizontalAlignment: Text.AlignHCenter
                         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                         Layout.fillWidth: true
@@ -76,7 +76,7 @@ Popup {
                 }
             }
 
-            Label {
+            Design.Label {
                 text: qsTr("Based on Open Sound Meter by Pavel Smokotnin")
                 Layout.fillHeight: false
                 Layout.fillWidth: true
@@ -84,7 +84,7 @@ Popup {
                 onLinkActivated: function(link) { Qt.openUrlExternally(link); }
             }
 
-            Label {
+            Design.Label {
                 text: qsTr("Licensed under GPL-3.0-or-later")
                 horizontalAlignment: Text.AlignHCenter
                 Layout.fillWidth: true
@@ -101,7 +101,7 @@ Popup {
         implicitWidth: closeLabel.implicitWidth
         implicitHeight: closeLabel.implicitHeight
 
-        Label {
+        Design.Label {
             id: closeLabel
             font.family: Design.Theme.iconFontFamily
             font.pointSize: Design.Theme.fontSizeGlyph

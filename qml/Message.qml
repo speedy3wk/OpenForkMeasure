@@ -19,7 +19,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import OpenForkMeasure.Design as Design
 
-Popup {
+Design.Popup {
     id: popup
     property string text : "";
     property color color: "transparent"

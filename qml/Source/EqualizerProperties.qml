@@ -17,6 +17,7 @@
  */
 
 import QtQuick
+import OpenForkMeasure.Design as Design
 import QtCore
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
@@ -32,7 +33,7 @@ Item {
     readonly property int elementWidth: 200
     property string saveas: "ofm"
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
         anchors.fill: parent
         clip: true
@@ -51,8 +52,8 @@ Item {
                     model: equalizerProperties.dataObjectData.modes
                     currentIndex: equalizerProperties.dataObjectData.mode
                     displayText: (equalizerProperties.dataObjectData.mode === InputOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Transfrom mode")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Transfrom mode")
                     onActivated: function(index: int) { equalizerProperties.dataObjectData.mode = index; }
                     implicitWidth: equalizerProperties.elementWidth
                 }
@@ -62,8 +63,8 @@ Item {
                     currentIndex: model.indexOf(equalizerProperties.dataObjectData.sampleRate)
                     onActivated: function(index: int) { equalizerProperties.dataObjectData.sampleRate = valueAt(index); }
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Sample rate")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Sample rate")
                     implicitWidth: equalizerProperties.elementWidth
                 }
 
@@ -74,8 +75,8 @@ Item {
                     to: 32
                     editable: true
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("filter count")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("filter count")
                 }
 
                 ColorPicker {
@@ -83,8 +84,8 @@ Item {
                     color: equalizerProperties.dataObjectData.color
 
                     onColorEdited: function(selectedColor: color) { equalizerProperties.dataObjectData.color = selectedColor; }
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("series color")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("series color")
                 }
 
                 NameField {
@@ -107,8 +108,8 @@ Item {
                     displayText: qsTr("Export to");
                     implicitWidth: equalizerProperties.elementWidth
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("export data")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("export data")
 
                     onActivated: function() {
                         equalizerProperties.saveas = "ofm";

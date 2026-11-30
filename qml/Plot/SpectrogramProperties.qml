@@ -29,7 +29,7 @@ Item {
     id: chartProperties
     required property SpectrogramPlot dataObject
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
         anchors.fill: parent
         clip: true
@@ -52,8 +52,8 @@ Item {
                 editable: true
                 implicitWidth: 170
                 Accessible.name: qsTr("Spectrogram history")
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("History duration; longer windows average spectral power within time bins")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("History duration; longer windows average spectral power within time bins")
                 textFromValue: function(value: int, locale: var): string {
                     return qsTr("%1 s history").arg(value)
                 }
@@ -71,8 +71,8 @@ Item {
                 implicitWidth: 170
                 Layout.fillWidth: true
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("x from")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("x from")
 
                 textFromValue: function(value: int, locale: var): string {
                     return Number(value) + "Hz"
@@ -92,8 +92,8 @@ Item {
                 implicitWidth: 170
                 Layout.fillWidth: true
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("x to")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("x to")
 
                 textFromValue: function(value: int, locale: var): string {
                     return Number(value) + "Hz"
@@ -114,8 +114,8 @@ Item {
                 onCheckedChanged: {
                     chartProperties.dataObject.active = !checked
                 }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("pause")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("pause")
             }
 
             Item {
@@ -128,8 +128,8 @@ Item {
                 text: "\ue804"
                 implicitWidth: 60
                 onClicked: fileDialog.open();
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("save chart as an image")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("save chart as an image")
             }
 
             Design.Button {
@@ -138,8 +138,8 @@ Item {
                 implicitHeight: 44
                 text: qsTr("View range")
                 checkable: true
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Show controls for a selected part of the history")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("Show controls for a selected part of the history")
             }
         }
         ResponsiveFlow {
@@ -153,8 +153,8 @@ Item {
                 editable: true
                 implicitWidth: 170
                 Accessible.name: qsTr("View range from")
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Visible range starts this many seconds ago")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("Visible range starts this many seconds ago")
                 textFromValue: function(value: int, locale: var): string {
                     return qsTr("%1 s from").arg(value)
                 }
@@ -173,8 +173,8 @@ Item {
                 editable: true
                 implicitWidth: 170
                 Accessible.name: qsTr("View range to")
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Visible range ends this many seconds ago")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("Visible range ends this many seconds ago")
                 textFromValue: function(value: int, locale: var): string {
                     return qsTr("%1 s to").arg(value)
                 }
@@ -201,8 +201,8 @@ Item {
                 editable: true
                 implicitWidth: 170
                 Accessible.name: qsTr("Spectrogram floor")
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Levels at or below this threshold are transparent")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("Levels at or below this threshold are transparent")
                 textFromValue: function(value: int, locale: var): string {
                     return qsTr("%1 dB floor").arg(value)
                 }
@@ -219,8 +219,8 @@ Item {
                 editable: true
                 Layout.fillWidth: true
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("min dB point")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("min dB point")
 
                 textFromValue: function(value: int, locale: var): string {
                     return Number(value) + "dB"
@@ -246,8 +246,8 @@ Item {
                 editable: true
                 Layout.fillWidth: true
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("mid dB point")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("mid dB point")
 
                 textFromValue: function(value: int, locale: var): string {
                     return Number(value) + "dB"
@@ -274,8 +274,8 @@ Item {
                 editable: true
                 Layout.fillWidth: true
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("max dB point")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("max dB point")
 
                 textFromValue: function(value: int, locale: var): string {
                     return Number(value) + "dB"

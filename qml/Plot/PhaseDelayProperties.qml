@@ -29,7 +29,7 @@ Item {
     id: chartProperties
     required property PhaseDelayPlot dataObject
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
         anchors.fill: parent
         clip: true
@@ -52,8 +52,8 @@ Item {
                     implicitWidth: 170
                     Layout.fillWidth: true
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("x from")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("x from")
 
                     textFromValue: function(value: int, locale: var): string {
                         return Number(value) + "Hz"
@@ -73,8 +73,8 @@ Item {
                     implicitWidth: 170
                     Layout.fillWidth: true
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("x to")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("x to")
 
                     textFromValue: function(value: int, locale: var): string {
                         return Number(value) + "Hz"
@@ -124,8 +124,8 @@ Item {
                     text: "\ue804"
                     implicitWidth: 60
                     onClicked: fileDialog.open();
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("save chart as an image")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("save chart as an image")
                 }
             }
             ResponsiveFlow {
@@ -150,8 +150,8 @@ Item {
                     checked: chartProperties.dataObject.coherence
                     onCheckStateChanged: chartProperties.dataObject.coherence = checked
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("use coherence as alpha channel")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("use coherence as alpha channel")
                 }
 
                 FloatSpinBox {

@@ -29,7 +29,7 @@ Item {
     id: chartProperties
     required property PhasePlot dataObject
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
         anchors.fill: parent
         clip: true
@@ -51,8 +51,8 @@ Item {
                     editable: true
                     Layout.fillWidth: true
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("x from")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("x from")
 
                     textFromValue: function(value: int, locale: var): string {
                         return Number(value) + "Hz"
@@ -71,8 +71,8 @@ Item {
                     editable: true
                     Layout.fillWidth: true
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("x to")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("x to")
 
                     textFromValue: function(value: int, locale: var): string {
                         return Number(value) + "Hz"
@@ -100,8 +100,8 @@ Item {
                     editable: true
                     Layout.fillWidth: true
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("rotate")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("rotate")
 
                     textFromValue: function(value: int, locale: var): string {
                         if (positivePeriod.currentIndex && value < 0) {
@@ -134,8 +134,8 @@ Item {
                     editable: true
                     Layout.fillWidth: true
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("range")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("range")
 
                     textFromValue: function(value: int, locale: var): string {
                         return Number(value) + "º"
@@ -152,8 +152,8 @@ Item {
                     text: "\ue804"
                     implicitWidth: 60
                     onClicked: fileDialog.open();
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("save chart as an image")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("save chart as an image")
                 }
             }
             ResponsiveFlow {
@@ -183,8 +183,8 @@ Item {
                     checked: chartProperties.dataObject.coherence
                     onCheckStateChanged: chartProperties.dataObject.coherence = checked
                     Layout.fillWidth: true
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("use coherence as alpha channel")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("use coherence as alpha channel")
                 }
 
                 FloatSpinBox {

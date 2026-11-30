@@ -443,14 +443,14 @@ ListView {
                     }
                 }
 
-                ToolTip {
+                Design.ToolTip {
                     text: dragArea.protectedTrace ? qsTr("Protected trace") : qsTr("Delete source")
                     visible: deleteButton.hovered
                     y: bottomPadding - deleteButton.height
                     x: content.width - rightPadding - availableWidth - leftMargin - rightMargin
                 }
 
-                ToolTip {
+                Design.ToolTip {
                     text: "clone source"
                     visible: cloneButton.hovered
                     y: bottomPadding - cloneButton.height

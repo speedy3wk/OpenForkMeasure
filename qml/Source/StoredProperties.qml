@@ -33,7 +33,7 @@ Item {
     property string saveas: "ofm"
     readonly property int controlHeight: 44
 
-    Basic.ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
         anchors.fill: parent
         clip: true
@@ -103,8 +103,8 @@ Item {
                     onCheckedChanged: storedProperties.dataObjectData.inverse = checked
 
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("inverse magnitude data")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("inverse magnitude data")
                 }
 
                 Design.Button {
@@ -116,8 +116,8 @@ Item {
                     onCheckedChanged: storedProperties.dataObjectData.polarity = checked
 
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("inverse polarity")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("inverse polarity")
                 }
 
                 Design.Button {
@@ -129,8 +129,8 @@ Item {
                     onCheckedChanged: storedProperties.dataObjectData.ignoreCoherence = checked
 
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("ignore coherence")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("ignore coherence")
                 }
 
                 DropDown {
@@ -149,15 +149,15 @@ Item {
                         fileDialog.open();
                     }
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("export data")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("export data")
 
                     enabled: storedProperties.dataObjectData.objectName === "Stored"
                     visible: storedProperties.dataObjectData.objectName === "Stored"
                 }
             }
 
-            Basic.TextArea {
+            Design.TextArea {
                 id:ta
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.max(96, implicitHeight)

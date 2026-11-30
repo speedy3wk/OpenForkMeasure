@@ -34,7 +34,7 @@ Item {
         control.currentGenerator.frequency = frequency;
     }
 
-    ScrollView {
+    Design.ScrollView {
         id: generatorScroll
         anchors.fill: parent
         clip: true
@@ -60,8 +60,8 @@ Item {
                 model: GeneratorModel.types
                 onActivated: function(index: int) { control.currentGenerator.type = index; }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("signal type")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("signal type")
             }
 
             SelectableSpinBox {
@@ -82,8 +82,8 @@ Item {
                     return parseInt(text)
                 }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("gain")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("gain")
             }
 
             //Sin frequency
@@ -107,8 +107,8 @@ Item {
                     return parseInt(text)
                 }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("frequency for sin")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("frequency for sin")
             }
 
             //Sin Sweep from
@@ -144,8 +144,8 @@ Item {
                     return parseInt(text)
                 }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Start frequency")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("Start frequency")
             }
 
             //Sin Sweep to
@@ -168,8 +168,8 @@ Item {
                     return parseInt(text)
                 }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("End frequency")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("End frequency")
             }
 
             Design.Button {
@@ -212,8 +212,8 @@ Item {
                     return -1;
                 }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Controlled generator")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("Controlled generator")
 
                 width: 240
                 height: control.controlHeight
@@ -245,8 +245,8 @@ Item {
                     deviceSelect.updateChannelNames(index);
                 }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("audio output device")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("audio output device")
                 Connections {
                     target: deviceModel
                     function onModelReset() {
@@ -275,8 +275,8 @@ Item {
                 checked: GeneratorModel.evenPolarity
                 onCheckedChanged: control.currentGenerator.evenPolarity = checked
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("inverse polarity at even channels")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("inverse polarity at even channels")
             }
 
             GeneratorChannelSelect {

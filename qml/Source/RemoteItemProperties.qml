@@ -191,7 +191,7 @@ Item {
     }
     onSelectedChanged: Qt.callLater(syncValue)
     onHostChanged: { commandId = ""; message = ""; }
-    Dialog {
+    Design.Dialog {
         id: confirmation
         objectName: "remoteSourceConfirmation"
         parent: Overlay.overlay
@@ -202,7 +202,7 @@ Item {
         property string field: ""
         property var requestedValue: null
         property int bandIndex: -1
-        Label { text: qsTr("Apply this change to the selected host source? Frozen preparations and active captures are protected."); wrapMode: Text.Wrap; width: 360 }
+        Design.Label { text: qsTr("Apply this change to the selected host source? Frozen preparations and active captures are protected."); wrapMode: Text.Wrap; width: 360 }
         onAccepted: {
             if (!pane.writable)
                 return;
@@ -212,7 +212,7 @@ Item {
             pane.message = pane.commandId ? qsTr("Waiting for host confirmation…") : qsTr("Host is unavailable.");
         }
     }
-    ScrollView {
+    Design.ScrollView {
         anchors.fill: parent
         clip: true
         ColumnLayout {

@@ -17,7 +17,7 @@
  */
 
 import QtQuick
-import QtQuick.Controls.Basic
+import OpenForkMeasure.Design as Design
 import QtQuick.Layouts
 import OpenForkMeasure
 import OpenForkMeasure.Elements
@@ -41,8 +41,8 @@ Item {
             color: groupProperties.dataObjectData.color
 
             onColorEdited: function(selectedColor: color) { groupProperties.dataObjectData.color = selectedColor; }
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("series color")
+            Design.ToolTip.visible: hovered
+            Design.ToolTip.text: qsTr("series color")
         }
 
         NameField {

@@ -63,13 +63,13 @@ Item {
             remoteProperties.checkGeneratorResult();
         }
     }
-    Basic.Dialog {
+    Design.Dialog {
         id: generatorConfirmation
         property var targetHost: null
         title: qsTr("Change remote generator?")
         modal: true
         standardButtons: Basic.Dialog.Yes | Basic.Dialog.No
-        Basic.Label { text: qsTr("This changes the sound output on the selected host."); wrapMode: Text.Wrap }
+        Design.Label { text: qsTr("This changes the sound output on the selected host."); wrapMode: Text.Wrap }
         onAccepted: {
             if (!targetHost || targetHost !== RemoteClient.selectedHost) {
                 remoteProperties.generatorMessage = qsTr("Host changed; generator command was not sent.");
@@ -88,30 +88,30 @@ Item {
             }
         }
     }
-    Basic.Dialog {
+    Design.Dialog {
         id: revokeConfirmation
         title: qsTr("Revoke all pairings?")
         modal: true
         standardButtons: Basic.Dialog.Yes | Basic.Dialog.Cancel
-        Basic.Label {
+        Design.Label {
             text: qsTr("All paired peers must pair again. Recordings continue on this host.")
             wrapMode: Text.Wrap
         }
         onAccepted: RemoteServer.revokePairings()
     }
-    Basic.Dialog {
+    Design.Dialog {
         id: forgetConfirmation
         property var targetHost: null
         title: qsTr("Forget this pairing?")
         modal: true
         standardButtons: Basic.Dialog.Yes | Basic.Dialog.Cancel
-        Basic.Label {
+        Design.Label {
             text: qsTr("This removes the saved credentials on this device. To revoke access for all peers, revoke pairings on the server.")
             wrapMode: Text.Wrap
         }
         onAccepted: RemoteClient.removeHost(targetHost)
     }
-    Basic.ScrollView {
+    Design.ScrollView {
         id: remoteScroll
         anchors.fill: parent
         clip: true
@@ -190,7 +190,7 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.margins: Design.Theme.spacingMedium
-                Basic.TextArea {
+                Design.TextArea {
                     id: pairingCode
                     padding: 8
                     color: Design.Theme.foreground

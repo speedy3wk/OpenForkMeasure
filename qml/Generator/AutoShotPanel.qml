@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
@@ -48,8 +47,8 @@ ColumnLayout {
             model: panel.shot.workflows
             currentIndex: panel.shot.workflow
             onActivated: function(index) { panel.shot.workflow = index }
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("automation workflow")
+            Design.ToolTip.visible: hovered
+            Design.ToolTip.text: qsTr("automation workflow")
         }
         Design.Button {
             objectName: "autoShotStart"
@@ -62,8 +61,8 @@ ColumnLayout {
                 assistant.open();
                 panel.shot.start(Sources);
             }
-            ToolTip.visible: hovered && !enabled
-            ToolTip.text: qsTr("Run the level check first.")
+            Design.ToolTip.visible: hovered && !enabled
+            Design.ToolTip.text: qsTr("Run the level check first.")
         }
         Design.Button {
             objectName: "autoShotReopen"
@@ -87,8 +86,8 @@ ColumnLayout {
             text: qsTr("Recommended settings")
             checked: panel.shot.useRecommended
             onToggled: panel.shot.useRecommended = checked
-            ToolTip.visible: hovered
-            ToolTip.text: panel.shot.presetSummary
+            Design.ToolTip.visible: hovered
+            Design.ToolTip.text: panel.shot.presetSummary
         }
         Design.Label {
             height: panel.controlHeight

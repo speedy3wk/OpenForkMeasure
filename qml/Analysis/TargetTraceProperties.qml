@@ -28,7 +28,7 @@ Item {
     id: targetTraceProperties
     readonly property int elementWidth: width / (TargetTraceModel.size() * 2)
 
-    ScrollView {
+    Design.ScrollView {
         id: targetTraceScroll
         anchors.fill: parent
         clip: true
@@ -78,8 +78,8 @@ Item {
                 id: modeSelect
                 model: TargetTraceModel.presets
                 currentIndex: TargetTraceModel.preset
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Preset")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("Preset")
                 onActivated: function(index: int) { TargetTraceModel.preset = index; }
                 Layout.preferredWidth: 200
             }

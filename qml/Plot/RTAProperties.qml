@@ -29,7 +29,7 @@ Item {
     id: chartProperties
     required property RTAPlot dataObject
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
         anchors.fill: parent
         clip: true
@@ -53,8 +53,8 @@ Item {
                     implicitWidth: 170
                     Layout.fillWidth: true
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("x from")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("x from")
 
                     textFromValue: function(value: int, locale: var): string {
                         return Number(value) + "Hz"
@@ -74,8 +74,8 @@ Item {
                     implicitWidth: 170
                     Layout.fillWidth: true
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("x to")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("x to")
 
                     textFromValue: function(value: int, locale: var): string {
                         return Number(value) + "Hz"
@@ -96,8 +96,8 @@ Item {
                     implicitWidth: 170
                     Layout.fillWidth: true
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("y from")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("y from")
 
                     textFromValue: function(value: int, locale: var): string {
                         return Number(value) + "dB"
@@ -118,8 +118,8 @@ Item {
                     implicitWidth: 170
                     Layout.fillWidth: true
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("y to")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("y to")
 
                     textFromValue: function(value: int, locale: var): string {
                         return Number(value) + "dB"
@@ -137,8 +137,8 @@ Item {
                     text: "\ue804"
                     implicitWidth: 60
                     onClicked: fileDialog.open();
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("save chart as an image")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("save chart as an image")
                 }
             }
             ResponsiveFlow {
@@ -199,8 +199,8 @@ Item {
                     onCheckStateChanged: chartProperties.dataObject.showPeaks = checked
                     visible: mode.model[mode.currentIndex] !== "line"
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("show peaks")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("show peaks")
                 }
 
                 ResponsiveFlow {

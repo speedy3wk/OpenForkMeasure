@@ -23,7 +23,7 @@ import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 
 // Keyboard shortcut editor. All bindings come from, and are stored in, the ShortcutRegistry.
-Popup {
+Design.Popup {
     id: popup
     objectName: "shortcutEditor"
     modal: true
@@ -206,15 +206,15 @@ Popup {
                         checked: row.recording
                         text: row.recording ? qsTr("Press keys…") : row.modelData.text || qsTr("None")
                         font.italic: !row.recording && !row.modelData.text
-                        ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Click to record a new shortcut")
+                        Design.ToolTip.visible: hovered
+                        Design.ToolTip.text: qsTr("Click to record a new shortcut")
                         onClicked: row.recording ? popup.stopRecording() : popup.startRecording(row.modelData.id)
                     }
                     Design.ToolButton {
                         text: "\u2715"
                         enabled: row.modelData.sequences.length > 0
-                        ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Remove shortcut")
+                        Design.ToolTip.visible: hovered
+                        Design.ToolTip.text: qsTr("Remove shortcut")
                         onClicked: {
                             ShortcutRegistry.clear(row.modelData.id);
                             popup.stopRecording();
@@ -223,8 +223,8 @@ Popup {
                     Design.ToolButton {
                         text: "\u21BA"
                         enabled: row.modelData.overridden
-                        ToolTip.visible: hovered
-                        ToolTip.text: row.modelData.defaultText ? qsTr("Reset to %1").arg(row.modelData.defaultText) :
+                        Design.ToolTip.visible: hovered
+                        Design.ToolTip.text: row.modelData.defaultText ? qsTr("Reset to %1").arg(row.modelData.defaultText) :
                                                                    qsTr("Reset to no shortcut")
                         onClicked: {
                             ShortcutRegistry.reset(row.modelData.id);

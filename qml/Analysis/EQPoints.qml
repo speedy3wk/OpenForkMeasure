@@ -18,7 +18,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Window
 
 import OpenForkMeasure
@@ -142,7 +141,7 @@ Item {
                 }
             }
 
-            Label {
+            Design.Label {
                 anchors.centerIn: parent
                 text: eqpoint.index + 1
             }

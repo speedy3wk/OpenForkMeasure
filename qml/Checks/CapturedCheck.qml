@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import OpenForkMeasure
 import OpenForkMeasure.Design as Design
@@ -446,7 +445,7 @@ Design.InlineEditor {
                 editor.liveCheck && !editor.liveCheck.levelsAvailable ? qsTr("Waiting for signal") : ""
             valueSize: Design.Theme.fontSizeReadoutLarge
         }
-        ProgressBar {
+        Design.ProgressBar {
             Layout.fillWidth: true
             indeterminate: !editor.liveCheck
             value: editor.liveCheck ? editor.liveCheck.durationSeconds / duration.value : 0

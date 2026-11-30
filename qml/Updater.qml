@@ -16,9 +16,10 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
+import OpenForkMeasure.Design as Design
 import QtQuick.Controls.Basic
 
-Popup {
+Design.Popup {
     id: popup
     width: 300
     height: 100
@@ -29,7 +30,7 @@ Popup {
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-        Label {
+        Design.Label {
             id: update;
             anchors.fill: parent
             horizontalAlignment: Text.AlignHCenter

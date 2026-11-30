@@ -30,7 +30,7 @@ Item {
     readonly property FilterSource dataObjectData: dataObject.data
     readonly property int elementWidth: Math.max(140, Math.min(200, width / 6))
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
         anchors.fill: parent
         clip: true
@@ -50,8 +50,8 @@ Item {
                     currentIndex: filterProperties.dataObjectData.mode
                     displayText: (filterProperties.dataObjectData.mode === InputOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
                     enabled: !filterProperties.dataObjectData.limited
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Transfrom mode")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Transfrom mode")
                     onActivated: function(index: int) { filterProperties.dataObjectData.mode = index; }
                     implicitWidth: filterProperties.elementWidth
 
@@ -63,8 +63,8 @@ Item {
                     onActivated: function(index: int) { filterProperties.dataObjectData.sampleRate = valueAt(index); }
                     enabled: !filterProperties.dataObjectData.limited
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Sample rate")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Sample rate")
                     implicitWidth: filterProperties.elementWidth
                 }
 
@@ -76,8 +76,8 @@ Item {
                     onCheckedChanged: filterProperties.dataObjectData.active = checked
                     visible: filterProperties.dataObjectData.limited
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("active")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("active")
                 }
 
                 Design.Button {
@@ -88,8 +88,8 @@ Item {
                     onCheckedChanged: filterProperties.dataObjectData.polarity = checked
                     visible: !filterProperties.dataObjectData.limited
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("inverse polarity")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("inverse polarity")
                 }
 
                 FloatSpinBox {
@@ -110,8 +110,8 @@ Item {
                     color: filterProperties.dataObjectData.color
 
                     onColorEdited: function(selectedColor: color) { filterProperties.dataObjectData.color = selectedColor; }
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("series color")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("series color")
                 }
 
                 NameField {
@@ -133,8 +133,8 @@ Item {
                 DropDown {
                     model: filterProperties.dataObjectData.types
                     currentIndex: filterProperties.dataObjectData.type
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Filter type")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Filter type")
                     onActivated: function(index: int) { filterProperties.dataObjectData.type = index; }
                     implicitWidth: filterProperties.elementWidth
                 }
@@ -145,8 +145,8 @@ Item {
                     currentIndex: model.indexOf(filterProperties.dataObjectData.order)
                     onActivated: function(index: int) { filterProperties.dataObjectData.order = selectOrder.valueAt(index); }
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("order")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("order")
                     implicitWidth: filterProperties.elementWidth
                 }
 
@@ -219,8 +219,8 @@ Item {
                 Design.Button {
                     implicitHeight: 44
                     text: qsTr("Store");
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("store the current result")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("store the current result")
                     implicitWidth: 75
                     visible: !filterProperties.dataObjectData.limited
 

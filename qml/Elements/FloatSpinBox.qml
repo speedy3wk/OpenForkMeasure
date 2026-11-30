@@ -16,7 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls.Basic
+import OpenForkMeasure.Design as Design
 
 Item {
     id: floatspinbox
@@ -100,8 +100,8 @@ Item {
         editable:   floatspinbox.editable
         down.indicator.visible: floatspinbox.indicators
         up.indicator.visible: floatspinbox.indicators
-        ToolTip.visible: floatspinbox.inputError !== "" || (floatspinbox.tooltiptext ? hovered : false)
-        ToolTip.text: floatspinbox.inputError || floatspinbox.tooltiptext
+        Design.ToolTip.visible: floatspinbox.inputError !== "" || (floatspinbox.tooltiptext ? hovered : false)
+        Design.ToolTip.text: floatspinbox.inputError || floatspinbox.tooltiptext
 
         validator: DoubleValidator {
             bottom: Math.min(spinbox.from, spinbox.to)

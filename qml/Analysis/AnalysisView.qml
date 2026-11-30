@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import OpenForkMeasure.Design as Design
 import QtQuick.Controls.Basic
 import QtQuick.Templates as Templates
 import OpenForkMeasure.Elements as Elements
@@ -43,12 +44,12 @@ Item {
     property int sidebarWidth: sidebarPreferredWidth
     property int propertiesHeight: propertiesPreferredHeight
 
-    SplitView {
+    Design.SplitView {
         anchors.fill: parent
         orientation: Qt.Horizontal
         handle: Elements.ResizeHandle { vertical: true }
 
-        SplitView {
+        Design.SplitView {
             id: workspaceSplit
             orientation: Qt.Vertical
             SplitView.fillWidth: true

@@ -29,7 +29,7 @@ Item {
     id: chartProperties
     required property StepPlot dataObject
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
         anchors.fill: parent
         clip: true
@@ -96,8 +96,8 @@ Item {
                 text: "\ue804"
                 implicitWidth: 60
                 onClicked: fileDialog.open();
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("save chart as an image")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("save chart as an image")
             }
         }
         ResponsiveFlow {

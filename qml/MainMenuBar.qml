@@ -16,12 +16,13 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
+import OpenForkMeasure.Design as Design
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import QtQml.Models
 import OpenForkMeasure
 
-MenuBar {
+Design.MenuBar {
     id: menuBar;
     required property AppActions actions
     required property FileDialog projectOpenDialog

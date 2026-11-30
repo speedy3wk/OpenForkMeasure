@@ -16,13 +16,13 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls.Basic
+import OpenForkMeasure.Design as Design
 
 DropDown {
     property string title : ""
     property string tooltip : ""
 
     displayText: (title ? title + ": " : "") + currentText
-    ToolTip.visible: tooltip ? hovered : false
-    ToolTip.text: tooltip
+    Design.ToolTip.visible: tooltip ? hovered : false
+    Design.ToolTip.text: tooltip
 }

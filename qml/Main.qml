@@ -461,7 +461,7 @@ Design.AppWindow {
     ModalDialog {
         id: dialog
     }
-    Dialog {
+    Design.Dialog {
         id: exitPreparationDialog
         objectName: "exitPreparationDialog"
         parent: Overlay.overlay
@@ -473,7 +473,7 @@ Design.AppWindow {
         title: qsTr("Closing…")
         contentItem: Label { text: qsTr("Checking worker status…") }
     }
-    Dialog {
+    Design.Dialog {
         id: recordingExitDialog
         objectName: "recordingExitDialog"
         parent: Overlay.overlay
@@ -483,7 +483,7 @@ Design.AppWindow {
         title: applicationWindow.recordingNeedsAttention ? qsTr("Recording needs attention") :
                                                           qsTr("Capture is active or unconfirmed")
         contentItem: ColumnLayout {
-            Label {
+            Design.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 text: applicationWindow.recordingNeedsAttention ?

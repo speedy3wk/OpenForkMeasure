@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import OpenForkMeasure
 import OpenForkMeasure.Design as Design
@@ -35,8 +34,8 @@ ColumnLayout {
             if (panel.chart)
                 panel.chart.keyboardHighlight = checked;
         }
-        ToolTip.visible: hovered
-        ToolTip.text: qsTr("Highlight each trace's loudest note in its colour")
+        Design.ToolTip.visible: hovered
+        Design.ToolTip.text: qsTr("Highlight each trace's loudest note in its colour")
         Accessible.name: qsTr("Piano keyboard loudest note highlight")
     }
 
@@ -50,8 +49,8 @@ ColumnLayout {
             if (panel.chart)
                 panel.chart.keyboardHarmonics = checked;
         }
-        ToolTip.visible: hovered
-        ToolTip.text: qsTr("Mark the harmonics of each trace's loudest note on the keys")
+        Design.ToolTip.visible: hovered
+        Design.ToolTip.text: qsTr("Mark the harmonics of each trace's loudest note on the keys")
         Accessible.name: qsTr("Piano keyboard harmonics")
     }
 
@@ -65,8 +64,8 @@ ColumnLayout {
             if (panel.chart)
                 panel.chart.keyboardLayout = checked ? 1 : 0;
         }
-        ToolTip.visible: hovered
-        ToolTip.text: qsTr("Draw the black keys half height and let the white keys fill the space beside them. " +
+        Design.ToolTip.visible: hovered
+        Design.ToolTip.text: qsTr("Draw the black keys half height and let the white keys fill the space beside them. " +
                            "Off draws every key as a full-height frequency band.")
         Accessible.name: qsTr("Piano keyboard piano layout")
     }

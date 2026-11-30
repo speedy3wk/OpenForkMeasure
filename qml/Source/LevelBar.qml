@@ -16,10 +16,9 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls.Basic
 import OpenForkMeasure.Design as Design
 
-ProgressBar {
+Design.ProgressBar {
     id: levelBar
     implicitWidth: 120
     property real dBV

@@ -18,10 +18,11 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import OpenForkMeasure.Design as Design
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-Drawer {
+Design.Drawer {
     id: drawer
     required property AppActions actions
 

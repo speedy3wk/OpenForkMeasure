@@ -532,7 +532,7 @@ Design.Pane {
         }
     }
     // Chart and numeric properties dock at the bottom, as in the analysis.
-    SplitView {
+    Design.SplitView {
         id: dashboardSplit
         anchors.top: statusRow.bottom
         anchors.topMargin: 12
@@ -541,7 +541,7 @@ Design.Pane {
         anchors.bottom: parent.bottom
         orientation: Qt.Vertical
         handle: Elements.ResizeHandle {}
-        ScrollView {
+        Design.ScrollView {
             id: scroll
             objectName: "dashboardScroll"
             SplitView.fillHeight: true

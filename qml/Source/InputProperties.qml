@@ -52,7 +52,7 @@ Item {
         inputProperties.dataObjectData.delay = inputProperties.dataObjectData.estimated;
     }
 
-    ScrollView {
+    Design.ScrollView {
         id: settingsScroll
         anchors.fill: parent
         clip: true
@@ -94,8 +94,8 @@ Item {
                 model: [qsTr("Moving average"), qsTr("Fast / Slow: exponential")]
                 currentIndex: inputProperties.dataObjectData.levelResponse
                 onActivated: inputProperties.dataObjectData.levelResponse = currentIndex
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Moving average: all samples within the last 125 ms (Fast) or 1 s (Slow) have equal weight. Exponential Fast/Slow: older samples contribute progressively less, with time constants of 125 ms or 1 s; Leq uses sample energy. FFT windowing and averaging are unchanged. Switching resets level history.")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("Moving average: all samples within the last 125 ms (Fast) or 1 s (Slow) have equal weight. Exponential Fast/Slow: older samples contribute progressively less, with time constants of 125 ms or 1 s; Leq uses sample energy. FFT windowing and averaging are unchanged. Switching resets level history.")
             }
 
             DropDown {
@@ -104,8 +104,8 @@ Item {
                 height: inputProperties.controlHeight
                 model: ["off", "LPF", "FIFO"]
                 currentIndex: inputProperties.dataObjectData.averageType
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("average type")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("average type")
                 onActivated: function(index: int) { inputProperties.dataObjectData.averageType = index; }
             }
 
@@ -119,8 +119,8 @@ Item {
                 editable: true
                 onValueModified: inputProperties.dataObjectData.average = value
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("average count")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("average count")
 
                 visible: inputProperties.dataObjectData.averageType === InputOptions.FIFO;
             }
@@ -133,8 +133,8 @@ Item {
                 currentIndex: inputProperties.dataObjectData.filtersFrequency
                 onActivated: function(index: int) { inputProperties.dataObjectData.filtersFrequency = index; }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("LPF frequency")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("LPF frequency")
 
                 visible: inputProperties.dataObjectData.averageType === InputOptions.LPF;
             }
@@ -167,8 +167,8 @@ Item {
                              : Color.transparent(Design.Theme.foreground, 0.06)
                 }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("inverse polarity at measurement chanel")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("inverse polarity at measurement chanel")
             }
 
             Design.Button {
@@ -188,8 +188,8 @@ Item {
                            : Color.transparent(Design.Theme.foreground, 0.06)
                 }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("reset buffers")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("reset buffers")
             }
 
             ColorPicker {
@@ -198,8 +198,8 @@ Item {
                 color: inputProperties.dataObjectData.color
 
                 onColorEdited: function(selectedColor: color) { inputProperties.dataObjectData.color = selectedColor; }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("series color")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("series color")
             }
 
             NameField {
@@ -235,8 +235,8 @@ Item {
                         return Number.fromLocaleString(locale, text.replace("ms", "")) * inputProperties.dataObjectData.sampleRate / 1000;
                     }
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("estimated delay delta: <b>%L1ms</b>")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("estimated delay delta: <b>%L1ms</b>")
                         .arg(Number(1000 * inputProperties.dataObjectData.estimatedDelta / inputProperties.dataObjectData.sampleRate).toLocaleString(delaySpin.locale, 'f', 2));
                 }
 
@@ -258,8 +258,8 @@ Item {
                                : Color.transparent(Design.Theme.foreground, 0.06)
                     }
                     Accessible.name: qsTr("Reset delay to zero")
-                    ToolTip.visible: hovered
-                    ToolTip.text: Accessible.name
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: Accessible.name
                 }
             }
 
@@ -276,8 +276,8 @@ Item {
                 font.pointSize: Design.Theme.fontSizeLabel
 
                 font.capitalization: Font.AllLowercase
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("apply estimated delay")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("apply estimated delay")
             }
         }
 
@@ -293,8 +293,8 @@ Item {
                 model: inputProperties.dataObjectData.modes
                 currentIndex: inputProperties.dataObjectData.mode
                 displayText: (inputProperties.dataObjectData.mode === InputOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Transfrom mode")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("Transfrom mode")
                 onActivated: function(index: int) { inputProperties.dataObjectData.mode = index; }
                 width: inputProperties.elementWidth
                 height: inputProperties.controlHeight
@@ -305,8 +305,8 @@ Item {
                 model: inputProperties.dataObjectData.windows
                 currentIndex: inputProperties.dataObjectData.window
                 onActivated: function(index: int) { inputProperties.dataObjectData.window = index; }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("window function")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("window function")
                 width: inputProperties.elementWidth
                 height: inputProperties.controlHeight
             }
@@ -317,8 +317,8 @@ Item {
                 model: inputProperties.dataObjectData.inputFilters
                 currentIndex: inputProperties.dataObjectData.inputFilter
                 onActivated: function(index: int) { inputProperties.dataObjectData.inputFilter = index; }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("apply filter on M input")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("apply filter on M input")
                 width: inputProperties.elementWidth
                 height: inputProperties.controlHeight
             }
@@ -333,8 +333,8 @@ Item {
                 }
                 onActivated: function(index: int) { inputProperties.dataObjectData.dataChanel = index; }
                 displayText: "M: " + currentText
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("measurement chanel number")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("measurement chanel number")
                 width: inputProperties.elementWidth
                 height: inputProperties.controlHeight
             }
@@ -349,8 +349,8 @@ Item {
                 }
                 onActivated: function(index: int) { inputProperties.dataObjectData.referenceChanel = index; }
                 displayText: "R: " + currentText
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("reference chanel number")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("reference chanel number")
                 width: inputProperties.elementWidth
                 height: inputProperties.controlHeight
             }
@@ -367,8 +367,8 @@ Item {
                 textRole: "name"
                 valueRole: "id"
                 currentIndex: { model.indexOf(inputProperties.dataObjectData.deviceId) }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("audio input device")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("audio input device")
                 onActivated: function(index: int) {
                     inputProperties.dataObjectData.deviceId = deviceModel.deviceId(index);
                     updateChannelModels(index);
@@ -411,8 +411,8 @@ Item {
                 width: 86
                 height: inputProperties.controlHeight
                 onClicked: inputProperties.store()
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("store the current result")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("store the current result")
                 implicitWidth: 75
             }
 
@@ -477,8 +477,8 @@ Item {
                                 text: qsTr("94 dB")
                                 enabled: inputProperties.isLocal && inputProperties.dataObjectData.active && !inputProperties.sourceBusy
                                 onClicked: inputProperties.dataObjectData.applyAutoGain(94 - 140)
-                                ToolTip.visible: hovered
-                                ToolTip.text: qsTr("Quick SPL alignment: fit and switch on the 94 dB calibrator, wait for a settled signal, then apply. Uses unweighted raw input; no stability check or recording evidence.")
+                                Design.ToolTip.visible: hovered
+                                Design.ToolTip.text: qsTr("Quick SPL alignment: fit and switch on the 94 dB calibrator, wait for a settled signal, then apply. Uses unweighted raw input; no stability check or recording evidence.")
                                 Accessible.name: qsTr("Quick SPL calibration to 94 dB")
                             }
                             Design.Button {
@@ -488,8 +488,8 @@ Item {
                                 text: qsTr("114 dB")
                                 enabled: inputProperties.isLocal && inputProperties.dataObjectData.active && !inputProperties.sourceBusy
                                 onClicked: inputProperties.dataObjectData.applyAutoGain(114 - 140)
-                                ToolTip.visible: hovered
-                                ToolTip.text: qsTr("Quick SPL alignment: fit and switch on the 114 dB calibrator, wait for a settled signal, then apply. Uses unweighted raw input; no stability check or recording evidence.")
+                                Design.ToolTip.visible: hovered
+                                Design.ToolTip.text: qsTr("Quick SPL alignment: fit and switch on the 114 dB calibrator, wait for a settled signal, then apply. Uses unweighted raw input; no stability check or recording evidence.")
                                 Accessible.name: qsTr("Quick SPL calibration to 114 dB")
                             }
                             FloatSpinBox {
@@ -518,8 +518,8 @@ Item {
                                 text: qsTr("Guided…")
                                 enabled: inputProperties.isLocal
                                 onClicked: calibrationAssistant.openForSource(inputProperties.setupSourceId, inputProperties.dataObjectData.name)
-                                ToolTip.visible: hovered
-                                ToolTip.text: qsTr("Measure the calibrator level and stability and apply the gain correction.")
+                                Design.ToolTip.visible: hovered
+                                Design.ToolTip.text: qsTr("Measure the calibrator level and stability and apply the gain correction.")
                                 Accessible.name: qsTr("Open guided source SPL calibration")
                             }
                         }
@@ -580,7 +580,7 @@ Item {
         onAccepted: inputProperties.dataObjectData.calibration = inputProperties.dataObjectData.loadCalibrationFile(selectedFile)
     }
 
-    Dialog {
+    Design.Dialog {
         id: sourceCalibrationSheet
         objectName: "analysisCalibrationSheet"
         parent: Overlay.overlay

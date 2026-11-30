@@ -421,7 +421,7 @@ Item {
         onTriggered: review.loadClipping()
     }
 
-    ScrollView {
+    Design.ScrollView {
         id: scroll
         anchors.fill: parent
         anchors.margins: 16
@@ -896,7 +896,7 @@ Item {
                     color: Design.Theme.secondary
                     font.pointSize: Design.Theme.fontSizeBody
                 }
-                TextArea {
+                Design.TextArea {
                     id: noteText
                     objectName: "eventNoteText"
                     Layout.fillWidth: true

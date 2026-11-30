@@ -16,7 +16,6 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements
@@ -117,8 +116,8 @@ Source {
             color: "transparent"
         }
 
-        ToolTip.visible: hovered
-        ToolTip.text: qsTr("refresh data")
+        Design.ToolTip.visible: hovered
+        Design.ToolTip.text: qsTr("refresh data")
 
         onClicked: item.dataModelData.refresh();
     }

@@ -109,7 +109,7 @@ Item {
         }
     }
 
-    Dialog {
+    Design.Dialog {
         id: nameDialog
         objectName: selector.namePrefix + "PresetNameDialog"
         parent: Overlay.overlay
@@ -142,7 +142,7 @@ Item {
         }
     }
 
-    Dialog {
+    Design.Dialog {
         id: deleteDialog
         objectName: "delete" + selector.capitalPrefix + "PresetDialog"
         parent: Overlay.overlay
@@ -161,7 +161,7 @@ Item {
         }
     }
 
-    Dialog {
+    Design.Dialog {
         id: resetDialog
         objectName: selector.namePrefix + "ResetLayoutDialog"
         parent: Overlay.overlay

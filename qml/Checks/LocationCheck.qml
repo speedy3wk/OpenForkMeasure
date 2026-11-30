@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure
@@ -463,7 +462,7 @@ Design.InlineEditor {
             font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
         }
-        ProgressBar {
+        Design.ProgressBar {
             Layout.fillWidth: true
             indeterminate: !editor.capture || !editor.capture.points || !editor.capture.points.length
             value: editor.progress

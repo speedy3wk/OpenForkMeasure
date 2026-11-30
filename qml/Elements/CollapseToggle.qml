@@ -27,9 +27,9 @@ AbstractButton {
     text: collapsed ? collapsedText : expandedText
     Accessible.role: Accessible.Button
     Accessible.name: text
-    ToolTip.visible: hovered
-    ToolTip.delay: 600
-    ToolTip.text: text
+    Design.ToolTip.visible: hovered
+    Design.ToolTip.delay: 600
+    Design.ToolTip.text: text
     contentItem: Item {}
     background: Item {
         Rectangle {

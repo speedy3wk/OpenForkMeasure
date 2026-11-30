@@ -16,6 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
+import OpenForkMeasure.Design as Design
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import OpenForkMeasure.Elements
@@ -44,7 +45,7 @@ Item {
     onSpeedChanged: waveLength()
     onUnitChanged: waveLength()
 
-    ScrollView {
+    Design.ScrollView {
         id: calculatorScroll
         anchors.fill: parent
         clip: true
@@ -64,8 +65,8 @@ Item {
                     to: 200000
                     value: calculator.frequency
                     onValueModified: calculator.frequency = value
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("frequency")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("frequency")
 
                     textFromValue: function(value: int, locale: var): string {
                         return Number(value) + " Hz";
@@ -87,8 +88,8 @@ Item {
                     onValueModified: {
                         calculator.frequency = Math.round(10000 * decimals / value) / 10;
                     }
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("period")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("period")
 
                     textFromValue: function(value: int, locale: var): string {
                         return Number(value / decimals).toLocaleString(locale, 'f', 3) + " ms";
@@ -111,8 +112,8 @@ Item {
                     editable: true
                     implicitWidth: 170
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: Number(value * 9 / 5 + 32).toLocaleString(locale, 'f', 0) + "ºF"
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: Number(value * 9 / 5 + 32).toLocaleString(locale, 'f', 0) + "ºF"
 
                     textFromValue: function(value: int, locale: var): string {
                         return Number(value) + "ºC";
@@ -139,8 +140,8 @@ Item {
                         return Number(calculator.speed).toLocaleString(locale, 'f', 1) + " m/s";
                     }
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("speed of sound")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("speed of sound")
                 }
             }
             ResponsiveFlow {
@@ -155,8 +156,8 @@ Item {
                     value: calculator.wave * decimals
                     onValueModified: calculator.wave = value / decimals
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("wave length")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("wave length")
 
                     textFromValue: function(value: int, locale: var): string {
                         return Number(value / decimals).toLocaleString(locale, 'f', 3) + (calculator.unit === Calculator.Unit.Imperial ? " ft" : " m");
@@ -176,8 +177,8 @@ Item {
                     value: calculator.wave * decimals / 2
                     onValueModified: calculator.wave = value * 2 / decimals
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("wave length / 2")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("wave length / 2")
 
                     textFromValue: function(value: int, locale: var): string {
                         return Number(value / decimals).toLocaleString(locale, 'f', 3) + (calculator.unit === Calculator.Unit.Imperial ? " ft" : " m");

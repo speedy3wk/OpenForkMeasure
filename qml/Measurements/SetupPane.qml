@@ -6,7 +6,7 @@ import QtQuick.Layouts
 import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 
-Page {
+Design.Page {
     id: setupPane
     objectName: "setupPane"
     title: qsTr("Preparation")
@@ -181,7 +181,7 @@ Page {
         }
     }
 
-    ScrollView {
+    Design.ScrollView {
         id: detailScroll
         objectName: "measurementJobScroll"
         anchors.fill: parent

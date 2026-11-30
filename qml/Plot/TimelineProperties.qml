@@ -12,7 +12,7 @@ Item {
     property SourceList sources: Sources
     property bool fixedSource: false
 
-    ScrollView {
+    Design.ScrollView {
         id: scroll
         anchors.fill: parent
         contentWidth: availableWidth
@@ -41,8 +41,8 @@ Item {
                     text: qsTr("Highlight exceedance")
                     checked: properties.dataObject.showExceedance
                     onToggled: properties.dataObject.showExceedance = checked
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Fill each shown curve above its profile limit")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Fill each shown curve above its profile limit")
                 }
                 ColorPicker {
                     objectName: "timelineExceedanceColor"
@@ -52,8 +52,8 @@ Item {
                     onColorEdited: function(selectedColor: color): void {
                         properties.dataObject.exceedanceColor = selectedColor;
                     }
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Exceedance color")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Exceedance color")
                 }
                 Design.ComboBox {
                     id: timeAxis
@@ -71,8 +71,8 @@ Item {
                     onActivated: function(index: int): void {
                         properties.dataObject.timeAxis = timeAxis.choices[index].mode;
                     }
-                    ToolTip.visible: hovered
-                    ToolTip.text: properties.dataObject.clockAvailable
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: properties.dataObject.clockAvailable
                         ? qsTr("Time axis: clock time of the recording or elapsed time. Automatic uses the clock time, except for the last minutes of a live input.")
                         : qsTr("Time axis: no trustworthy clock for the shown sources, so it shows elapsed time.")
                 }
@@ -81,8 +81,8 @@ Item {
                     text: qsTr("reset")
                     height: 32
                     onClicked: properties.dataObject.resetAxis()
-                    ToolTip.visible: hovered
-                    ToolTip.text: properties.fixedSource
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: properties.fixedSource
                         ? qsTr("Show the whole measurement range again with the automatic level range.")
                         : qsTr("Follow the full timeline again with the automatic level range.")
                 }
@@ -101,8 +101,8 @@ Item {
                         text: modelData.name
                         checked: modelData.shown
                         onToggled: properties.dataObject.setCurveShown(modelData.curve, checked)
-                        ToolTip.visible: hovered
-                        ToolTip.text: (modelData.running ? qsTr("Running value since start or reset") :
+                        Design.ToolTip.visible: hovered
+                        Design.ToolTip.text: (modelData.running ? qsTr("Running value since start or reset") :
                                        qsTr("Level of each interval")) +
                                       (modelData.limitText ? " · " + modelData.limitText : "")
                     }
@@ -113,8 +113,8 @@ Item {
                     height: 32
                     enabled: !properties.dataObject.defaultCurves
                     onClicked: properties.dataObject.resetCurves()
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Show LAeq and the curves the profile assesses")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Show LAeq and the curves the profile assesses")
                 }
             }
             Flow {

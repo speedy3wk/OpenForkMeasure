@@ -258,8 +258,8 @@ Item {
                     if (!dragged)
                         chartMenu.toggleFromOpener();
                 }
-                ToolTip.visible: containsMouse && !pressed
-                ToolTip.text: qsTr("Click for chart actions, drag to rearrange")
+                Design.ToolTip.visible: containsMouse && !pressed
+                Design.ToolTip.text: qsTr("Click for chart actions, drag to rearrange")
             }
 
             Design.Menu {
@@ -298,7 +298,7 @@ Item {
                     onTriggered: panel.workspace.removeChart(panel.chartId)
                 }
             }
-            Popup {
+            Design.Popup {
                 id: pianoSettingsPopup
                 objectName: "analysisPianoSettingsPopup-" + panel.chartId
                 parent: Overlay.overlay
@@ -371,8 +371,8 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: panel.workspace.eventRequested(markerLine.modelData)
-                    ToolTip.visible: containsMouse
-                    ToolTip.text: {
+                    Design.ToolTip.visible: containsMouse
+                    Design.ToolTip.text: {
                         const plot = panel.variableChart.plot as TimelinePlot;
                         return markerLine.kindText + (plot ? " · " + plot.timeText(markerLine.seconds) : "");
                     }

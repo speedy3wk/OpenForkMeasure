@@ -43,7 +43,7 @@ Item {
     readonly property bool needsReference: meterType === "Gain" || meterType === "THD+N"
     readonly property int profileChoiceCount: meter?.profileChoices.length ?? 0
 
-    ScrollView {
+    Design.ScrollView {
         id: meterScroll
         anchors.fill: parent
         clip: true
@@ -88,8 +88,8 @@ Item {
 
                 onActivated: function(index: int): void { meterProperties.meter.choiceIndex = index; }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("● values are assessed by the profile. RMS: time-weighted level (e.g. C + Fast = LCF). Peak: sample peak within the Fast/Slow window. Leq: rolling energy average or since start. Leq Raster: energy average in the current clock-aligned window, with forecast and budget indication. LE / LEX,8h: sound exposure since start.")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("● values are assessed by the profile. RMS: time-weighted level (e.g. C + Fast = LCF). Peak: sample peak within the Fast/Slow window. Leq: rolling energy average or since start. Leq Raster: energy average in the current clock-aligned window, with forecast and budget indication. LE / LEX,8h: sound exposure since start.")
             }
 
             TitledCombo {
@@ -103,8 +103,8 @@ Item {
                 }
                 visible: meterProperties.usesScale
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("scale")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("scale")
             }
 
             DropDown {
@@ -116,8 +116,8 @@ Item {
 
                 visible: meterProperties.usesWeighting
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("weighting")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("weighting")
             }
 
             DropDown {
@@ -134,8 +134,8 @@ Item {
 
                 visible: meterProperties.usesTime
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("integration time")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("integration time")
             }
 
             Design.Button {
@@ -148,8 +148,8 @@ Item {
                 onToggled: meterProperties.meter.maximum = checked
                 visible: meterProperties.meter?.maximumAvailable ?? false
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Highest value since the start or the last reset, from every sample of the source.")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("Highest value since the start or the last reset, from every sample of the source.")
             }
 
             Design.Button {
@@ -162,8 +162,8 @@ Item {
                 onToggled: meterProperties.meter.interpolated = checked
                 visible: meterProperties.meterType === "Peak" && (meterProperties.meter?.maximum ?? false)
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Refines the peak between samples to estimate the true peak of the signal.")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("Refines the peak between samples to estimate the true peak of the signal.")
             }
 
             FloatSpinBox {
@@ -194,8 +194,8 @@ Item {
                 model: [1, 2, 3]
                 currentIndex: meterProperties.dataObject.grid.model.rows - 1
                 onActivated: function(index: int) { meterProperties.dataObject.grid.model.rows = index + 1; }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("meter rows")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("meter rows")
             }
 
             DropDown {
@@ -206,8 +206,8 @@ Item {
                 currentIndex: meterProperties.dataObject.grid.model.columns - 1
                 onActivated: function(index: int) { meterProperties.dataObject.grid.model.columns = index + 1; }
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("meter columns")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("meter columns")
             }
 
             Design.Button {
@@ -218,8 +218,8 @@ Item {
                 visible: (meterProperties.meter?.profileName ?? "") !== "" && meterProperties.profileChoiceCount > 0
                 onClicked: meterProperties.meter.choiceIndex = meterProperties.meter.nearestProfileChoice
 
-                ToolTip.visible: hovered
-                ToolTip.text: meterProperties.profileMatched ?
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: meterProperties.profileMatched ?
                     qsTr("Shows %1 as assessed by the profile.").arg(meterProperties.meter?.profileLabel ?? "") :
                     qsTr("Show the closest value the profile assesses.")
             }
@@ -230,13 +230,13 @@ Item {
                 height: meterProperties.controlHeight
                 onClicked: meterProperties.meter.reset()
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Restart the maxima and the values since start of this source.")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("Restart the maxima and the values since start of this source.")
                 visible: meterProperties.meter?.resettable ?? false
             }
         }
 
-        Label {
+        Design.Label {
             Layout.fillWidth: true
             visible: meterProperties.needsReference
             wrapMode: Text.WordWrap

@@ -489,7 +489,7 @@ Design.Pane {
         }
     }
 
-    SplitView {
+    Design.SplitView {
         anchors.fill: parent
         orientation: Qt.Horizontal
         handle: Elements.ResizeHandle { vertical: true }
@@ -561,9 +561,9 @@ Design.Pane {
                             bottomPadding: 0
                             enabled: MeasurementWorkspace.ready && !measurementsView.localPreparing
                             Accessible.name: qsTr("New measurement")
-                            ToolTip.visible: hovered
-                            ToolTip.delay: 400
-                            ToolTip.text: measurementsView.localPreparing ?
+                            Design.ToolTip.visible: hovered
+                            Design.ToolTip.delay: 400
+                            Design.ToolTip.text: measurementsView.localPreparing ?
                                 qsTr("Finish or cancel the measurement in preparation first, or open a new window to prepare another in parallel.") :
                                 qsTr("New measurement")
                             onClicked: measurementsView.beginPreparation()
@@ -615,9 +615,9 @@ Design.Pane {
                             enabled: visible && !!measurementsView.remoteBackend && measurementsView.remoteBackend.connectionState === "connected" &&
                                      measurementsView.remoteSnapshot.controlEnabled === true
                             Accessible.name: qsTr("New measurement on the selected host")
-                            ToolTip.visible: hovered
-                            ToolTip.delay: 400
-                            ToolTip.text: Accessible.name
+                            Design.ToolTip.visible: hovered
+                            Design.ToolTip.delay: 400
+                            Design.ToolTip.text: Accessible.name
                             onClicked: measurementsView.beginRemotePreparation()
                         }
                     }
@@ -1000,7 +1000,7 @@ Design.Pane {
                 Layout.fillHeight: true
                 currentIndex: measurementsView.page === "overview" ? 0 : measurementsView.page === "summary" || measurementsView.page === "setup" ? 1 :
                               measurementsView.page === "events" ? 3 : 2
-                ScrollView {
+                Design.ScrollView {
                     id: overview
                     clip: true
                     contentWidth: availableWidth

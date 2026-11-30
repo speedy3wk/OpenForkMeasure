@@ -31,7 +31,7 @@ Item {
     readonly property Windowing dataObjectData: dataObject.data
     readonly property int elementWidth: Math.max(140, Math.min(200, width / 5))
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
         anchors.fill: parent
         clip: true
@@ -47,8 +47,8 @@ Item {
                 DropDown {
                     model: ["Time", "Frequency"]
                     currentIndex: windowingProperties.dataObjectData.domain
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Take data from")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Take data from")
                     onActivated: function(index: int) { windowingProperties.dataObjectData.domain = index; }
                     implicitWidth: windowingProperties.elementWidth
                 }
@@ -182,8 +182,8 @@ Item {
                     currentIndex: windowingProperties.dataObjectData.mode
                     onActivated: function(index: int) { windowingProperties.dataObjectData.mode = index; }
                     implicitWidth: windowingProperties.elementWidth
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Transfrom mode")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Transfrom mode")
                 }
 
                 DropDown {
@@ -193,8 +193,8 @@ Item {
                     onActivated: function(index: int) { windowingProperties.dataObjectData.window = index; }
                     visible: windowingProperties.dataObjectData.domain === 0
                     implicitWidth: windowingProperties.elementWidth
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("window function")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("window function")
                 }
 
                 Item {
@@ -208,8 +208,8 @@ Item {
                         if (!Sources.storeInOrigin(windowingProperties.dataObject))
                             Notifier.showError(Sources.traceError);
                     }
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("store current result")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("store current result")
                 }
             }
         }

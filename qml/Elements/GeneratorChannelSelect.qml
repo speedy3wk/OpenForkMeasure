@@ -18,7 +18,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import OpenForkMeasure.Design as Design
 import OpenForkMeasure
 
 DropDown {
@@ -32,8 +32,8 @@ DropDown {
     textRole: "name"
     valueRole: "name"
 
-    ToolTip.visible: tooltip ? hovered : false
-    ToolTip.text: tooltip
+    Design.ToolTip.visible: tooltip ? hovered : false
+    Design.ToolTip.text: tooltip
 
     model: GeneratorChannelModel {
         id: channelModel

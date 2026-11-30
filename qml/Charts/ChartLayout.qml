@@ -708,7 +708,7 @@ Item {
 
     Component {
         id: splitComponent
-        SplitView {
+        Design.SplitView {
             id: split
             objectName: "analysisSplit-" + splitId
             readonly property bool isAnalysisSplit: true

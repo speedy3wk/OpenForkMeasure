@@ -30,7 +30,7 @@ Item {
     property var dataObject
     readonly property UnionSource dataObjectData: dataObject.data
 
-    ScrollView {
+    Design.ScrollView {
         id: unionScroll
         spacing: 0
         anchors.fill: parent
@@ -54,8 +54,8 @@ Item {
                 }
                 implicitWidth: 150
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Math operation")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("Math operation")
             }
 
             DropDown {
@@ -64,8 +64,8 @@ Item {
                 onActivated: function(index: int) { unionProperties.dataObjectData.type = index; }
                 enabled: unionProperties.dataObjectData.operation !== UnionSource.Apply
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Complex numbers behaviour")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("Complex numbers behaviour")
             }
 
             DropDown {
@@ -80,8 +80,8 @@ Item {
                 onActivated: unionProperties.dataObjectData.count = currentValue
                 displayText: unionProperties.dataObjectData.count
 
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("count")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("count")
             }
 
             Design.Label {
@@ -96,8 +96,8 @@ Item {
                 color: unionProperties.dataObjectData.color
 
                 onColorEdited: function(selectedColor: color) { unionProperties.dataObjectData.color = selectedColor; }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("series color")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("series color")
             }
 
             NameField {
@@ -114,8 +114,8 @@ Item {
                     if (!Sources.storeInOrigin(unionProperties.dataObject))
                         Notifier.showError(Sources.traceError);
                 }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("store the current result")
+                Design.ToolTip.visible: hovered
+                Design.ToolTip.text: qsTr("store the current result")
             }
         }
 
