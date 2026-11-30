@@ -43,7 +43,6 @@ Design.AppWindow {
         settingsPrefix: window.scope
         navigationMenu: null
         aboutPopup: null
-        confirmDialog: null
         analysisActive: true
     }
     // Secondary windows have no menu bar, so the commands that act on this window are bound here.

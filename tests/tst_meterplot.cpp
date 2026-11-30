@@ -7538,7 +7538,7 @@ private slots:
                     deleteGroup->isVisible());
         QVERIFY(deleteGroup->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(deleteGroup, "clicked"));
-        auto *deleteDialog = window->property("dialog").value<QObject *>();
+        auto *deleteDialog = window->findChild<QObject *>("deleteAnalysisTraceConfirmation");
         QVERIFY(deleteDialog);
         QTRY_VERIFY(deleteDialog->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(deleteDialog, "accept"));

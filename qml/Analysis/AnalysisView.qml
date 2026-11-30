@@ -29,7 +29,6 @@ Item {
     // in because the sidebar and dialog live at different levels of the tree.
     required property Templates.Drawer navigationMenu
     required property Templates.Popup aboutPopup
-    required property Templates.Dialog confirmDialog
     required property bool analysisActive
 
     // Persistence: the host reads the sizes from settings and passes them in as
@@ -84,7 +83,6 @@ Item {
             analysisCharts: innerCharts
             navigationMenu: analysisView.navigationMenu
             aboutPopup: analysisView.aboutPopup
-            confirmDialog: analysisView.confirmDialog
             analysisActive: analysisView.analysisActive
             SplitView.minimumWidth: collapsed ? collapsedWidth : 200
             SplitView.preferredWidth: analysisView.sidebarPreferredWidth

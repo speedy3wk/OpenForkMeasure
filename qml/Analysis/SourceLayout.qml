@@ -32,7 +32,6 @@ ListView {
     id: sideList
     objectName: "analysisTraceList"
     required property PropertiesBar propertiesBar
-    required property Templates.Dialog confirmDialog
     required property TraceDragProxy dragProxy
     required property bool analysisActive
     required property int springLoadInterval
@@ -395,18 +394,7 @@ ListView {
                             Notifier.showError(qsTr("This trace or a trace in its group is protected."));
                             return;
                         }
-                        sideList.confirmDialog.accepted.connect(deleteModel);
-                        sideList.confirmDialog.rejected.connect(freeDialog);
-                        sideList.confirmDialog.title = "Delete " + dragArea.source.data.name + "?";
-                        sideList.confirmDialog.open();
-                    }
-                    function deleteModel() {
-                        freeDialog();
-                        dragArea.removeSource();
-                    }
-                    function freeDialog() {
-                        sideList.confirmDialog.accepted.disconnect(deleteModel);
-                        sideList.confirmDialog.rejected.disconnect(freeDialog);
+                        deleteTraceConfirmation.openFor(dragArea);
                     }
                     background: Rectangle {
                         radius: Design.Theme.radiusSmall
@@ -573,6 +561,26 @@ ListView {
         enabled: sideList.analysisActive
         onActivated: {
             sourceModel.layoutChanged();
+        }
+    }
+
+    Design.ConfirmationDialog {
+        id: deleteTraceConfirmation
+        objectName: "deleteAnalysisTraceConfirmation"
+        property var target: null
+        function openFor(trace: var): void {
+            target = trace;
+            title = qsTr("Delete \u201c%1\u201d?").arg(trace.source && trace.source.data ?
+                                                      (trace.source.data.name || "") : "");
+            open();
+        }
+        confirmText: qsTr("Delete")
+        destructive: true
+        message: qsTr("The trace is removed from this group. Live inputs and other sources are not affected.")
+        onAccepted: {
+            if (deleteTraceConfirmation.target)
+                deleteTraceConfirmation.target.removeSource();
+            deleteTraceConfirmation.target = null;
         }
     }
 }

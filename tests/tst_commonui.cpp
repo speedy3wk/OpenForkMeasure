@@ -631,6 +631,92 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void dialogsUseTheSharedHeaderAndActionBar()
+    {
+        provideTestQmlServices();
+        QQmlEngine engine;
+        provideTestAppearance(false);
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls.Basic
+            import OpenForkMeasure.Design as Design
+            ApplicationWindow {
+                id: testWindow
+                width: 600; height: 400
+                visible: true
+                property int acceptedCount: 0
+                property int rejectedCount: 0
+                Design.Dialog {
+                    id: dialog
+                    objectName: "probeDialog"
+                    title: "Delete this?"
+                    standardButtons: Dialog.Ok | Dialog.Cancel
+                    destructive: true
+                    Design.Label { text: "Body text" }
+                    onAccepted: testWindow.acceptedCount++
+                    onRejected: testWindow.rejectedCount++
+                }
+                Design.ConfirmationDialog {
+                    id: confirmation
+                    objectName: "probeConfirmation"
+                    title: "Delete that?"
+                    message: "Body text"
+                    confirmText: "Delete"
+                    destructive: true
+                    onAccepted: testWindow.acceptedCount++
+                }
+            }
+        )", inlineUrl("DialogTest.qml"));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        window->show();
+        auto *dialog = root->findChild<QObject *>("probeDialog");
+        auto *confirmation = root->findChild<QObject *>("probeConfirmation");
+        QVERIFY(dialog && confirmation);
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        const auto buttons = dialog->findChildren<QQuickItem *>();
+        QList<QQuickItem *> visibleButtons;
+        for (auto *button : buttons)
+            if (button->objectName().startsWith("standardDialogButton") && button->isVisible())
+                visibleButtons.append(button);
+        QCOMPARE(visibleButtons.size(), 2);
+        const auto cancel = root->findChild<QQuickItem *>("standardDialogButtonCancel");
+        const auto confirm = root->findChild<QQuickItem *>("standardDialogButtonOk");
+        QVERIFY(cancel && confirm);
+        QVERIFY(cancel->isVisible());
+        QVERIFY(!cancel->property("highlighted").toBool());
+        QVERIFY(confirm->property("highlighted").toBool());
+        QVERIFY(confirm->property("destructive").toBool());
+        QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+        QTRY_COMPARE(root->property("rejectedCount").toInt(), 1);
+        QVERIFY(!dialog->property("visible").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(confirm, "clicked"));
+        QTRY_COMPARE(root->property("acceptedCount").toInt(), 1);
+        QVERIFY(!dialog->property("visible").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(confirmation, "open"));
+        QTRY_VERIFY(confirmation->property("visible").toBool());
+        auto *confirmationAction = confirmation->findChild<QObject *>("confirmAction");
+        QVERIFY(confirmationAction);
+        QCOMPARE(confirmationAction->property("text").toString(), QString("Delete"));
+        QVERIFY(confirmationAction->property("destructive").toBool());
+        QVERIFY(QMetaObject::invokeMethod(confirmationAction, "clicked"));
+        QTRY_COMPARE(root->property("acceptedCount").toInt(), 2);
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void fontTokensAreDeviceIndependentPoints()
     {
         QQmlEngine engine;

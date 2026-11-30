@@ -112,9 +112,6 @@ Item {
     Design.Dialog {
         id: nameDialog
         objectName: selector.namePrefix + "PresetNameDialog"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(420, parent ? parent.width - 32 : 420)
         property string mode: "new"
         modal: true
         title: nameDialog.mode === "new" ? qsTr("Save Layout") : qsTr("Rename Layout")
@@ -126,7 +123,7 @@ Item {
             else
                 selector.charts.renamePreset(selector.currentId, nameField.text);
         }
-        contentItem: ColumnLayout {
+        ColumnLayout {
             Design.Label {
                 text: selector.description
                 wrapMode: Text.WordWrap
@@ -145,14 +142,11 @@ Item {
     Design.Dialog {
         id: deleteDialog
         objectName: "delete" + selector.capitalPrefix + "PresetDialog"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(420, parent ? parent.width - 32 : 420)
         modal: true
         title: qsTr("Delete layout?")
         standardButtons: Dialog.Ok | Dialog.Cancel
         onAccepted: selector.charts.deletePreset(selector.currentId)
-        contentItem: ColumnLayout {
+        ColumnLayout {
             Design.Label {
                 Layout.preferredWidth: 340
                 text: qsTr("Delete “%1”? The shown charts remain unchanged.").arg(combo.currentText)
@@ -164,14 +158,11 @@ Item {
     Design.Dialog {
         id: resetDialog
         objectName: selector.namePrefix + "ResetLayoutDialog"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(420, parent ? parent.width - 32 : 420)
         modal: true
         title: qsTr("Reset layout?")
         standardButtons: Dialog.Ok | Dialog.Cancel
         onAccepted: selector.charts.resetLayout()
-        contentItem: ColumnLayout {
+        ColumnLayout {
             Design.Label {
                 Layout.preferredWidth: 340
                 text: qsTr("Replace the current layout of this view with its default layout? Saved layouts are kept.")

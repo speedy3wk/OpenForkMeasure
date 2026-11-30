@@ -44,7 +44,6 @@ Item {
     required property ChartsSetup analysisCharts
     required property Templates.Drawer navigationMenu
     required property Templates.Popup aboutPopup
-    required property Templates.Dialog confirmDialog
     required property bool analysisActive
     readonly property int springLoadInterval: 1500
     // Collapsing keeps the sidebar state; the host binds its SplitView width to collapsedWidth.
@@ -145,12 +144,9 @@ Item {
                 spacing: 0
 
                 property QtObject dialogs: QtObject {
-                    property Dialog averageDialog: Dialog {
+                    property Design.Dialog averageDialog: Design.Dialog {
                         id: averageTracesDialog
                         objectName: "averageAnalysisTracesDialog"
-                        parent: Overlay.overlay
-                        anchors.centerIn: parent
-                        width: Math.min(440, parent.width - 32)
                         modal: true
                         title: qsTr("Average selected traces")
                         standardButtons: Dialog.Ok | Dialog.Cancel
@@ -158,7 +154,7 @@ Item {
                             if (!sourcePage.sources.averageAnalysisTraces(sourcesLayout.selectedTraceIds, averageMethod.currentIndex))
                                 Notifier.showError(sourcePage.sources.traceError);
                         }
-                        contentItem: ColumnLayout {
+                        ColumnLayout {
                             Design.Label {
                                 Layout.fillWidth: true
                                 text: qsTr("The sources remain unchanged. The new live average is added to this group.")
@@ -184,12 +180,9 @@ Item {
                         }
                     }
 
-                    property Dialog deleteDialog: Dialog {
+                    property Design.Dialog deleteDialog: Design.Dialog {
                         id: deleteTracesDialog
                         objectName: "deleteAnalysisTracesDialog"
-                        parent: Overlay.overlay
-                        anchors.centerIn: parent
-                        width: Math.min(420, parent.width - 32)
                         modal: true
                         title: qsTr("Delete selected traces?")
                         standardButtons: Dialog.Ok | Dialog.Cancel
@@ -205,7 +198,7 @@ Item {
                                 sourcesLayout.selectedTraceIds = [];
                             }
                         }
-                        contentItem: ColumnLayout {
+                        ColumnLayout {
                             Design.Label {
                                 Layout.preferredWidth: 340
                                 text: qsTr("This deletes the selected analysis sources. Protected traces and live inputs cannot be deleted in a bulk action.")
@@ -444,7 +437,6 @@ Item {
                 SourceLayout {
                     id: sourcesLayout
                     propertiesBar: sidebar.propertiesBar
-                    confirmDialog: sidebar.confirmDialog
                     dragProxy: traceDragProxy
                     springLoadInterval: sidebar.springLoadInterval
                     analysisActive: sidebar.analysisActive

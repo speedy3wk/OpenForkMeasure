@@ -33,7 +33,7 @@ Design.AppWindow {
     property alias propertiesBar: analysisView.propertiesBar
     property alias charts: analysisView.charts
     property alias message : message
-    property alias dialog : dialog
+    property alias dialog: closeConfirmation
     property alias sideMenu: sideMenu
     property string backgroundColor: Design.Theme.background
     property string accentColor: Design.Theme.accent
@@ -177,14 +177,10 @@ Design.AppWindow {
             return;
         }
 
-        dialog.title = qsTr("Close OpenForkMeasure?")
-        dialog.accepted.connect(applicationWindow.closeAccepted);
-        dialog.rejected.connect(applicationWindow.closeRejected);
         close.accepted = false;
-        dialog.open();
+        closeConfirmation.open();
     }
     function closeAccepted(): void {
-        applicationWindow.closeRejected();
         AutoSaver.stop();
         if (!AutoSaver.save() || !ApplicationSettings.flush()) {
             AutoSaver.start();
@@ -193,10 +189,6 @@ Design.AppWindow {
         }
         applicationWindow.exitPending = true;
         MeasurementWorker.prepareForAppExit();
-    }
-    function closeRejected(): void {
-        dialog.accepted.disconnect(applicationWindow.closeAccepted);
-        dialog.rejected.disconnect(applicationWindow.closeRejected);
     }
     Connections {
         target: MeasurementWorker
@@ -229,7 +221,6 @@ Design.AppWindow {
         mainWindow: applicationWindow
         measurementsMode: applicationWindow.measurementsMode
         propertiesBar: analysisView.propertiesBar
-        confirmDialog: dialog
         analysisCharts: analysisView.charts
         measurementsView: measurementsView
         projectOpenDialog: openDialog
@@ -386,7 +377,6 @@ Design.AppWindow {
         visible: !applicationWindow.measurementsMode
         navigationMenu: sideMenu
         aboutPopup: aboutpopup
-        confirmDialog: dialog
         analysisActive: !applicationWindow.measurementsMode
         // The sizes are loaded in Component.onCompleted; the timers save what
         // the user drags afterwards.
@@ -458,9 +448,6 @@ Design.AppWindow {
         }
     }
 
-    ModalDialog {
-        id: dialog
-    }
     Design.Dialog {
         id: exitPreparationDialog
         objectName: "exitPreparationDialog"
@@ -582,5 +569,14 @@ Design.AppWindow {
                 message.showError(qsTr("could not open the file"));
             }
         }
+    }
+
+    Design.ConfirmationDialog {
+        id: closeConfirmation
+        objectName: "closeAppConfirmation"
+        title: qsTr("Close OpenForkMeasure?")
+        message: qsTr("The analysis sources and settings are saved before the worker stops capture.")
+        confirmText: qsTr("Close")
+        onAccepted: applicationWindow.closeAccepted()
     }
 }

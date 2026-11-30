@@ -22,6 +22,7 @@ import OpenForkMeasure
 import OpenForkMeasure.Analysis as Analysis
 import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure.Measurements as Measurements
+import OpenForkMeasure.Design as Design
 
 // Application-wide commands shared by the menu bar, the drawer menu and keyboard shortcuts.
 // Living inside the main window keeps the shortcuts working when no menu bar is shown (iOS).
@@ -32,7 +33,6 @@ Item {
     required property Window mainWindow
     required property bool measurementsMode
     required property Elements.PropertiesBar propertiesBar
-    required property ModalDialog confirmDialog
     required property Analysis.ChartsSetup analysisCharts
     required property Measurements.MeasurementsView measurementsView
     required property FileDialog projectOpenDialog
@@ -85,26 +85,16 @@ Item {
         return (ShortcutRegistry.sequences[id] || [])[0] || "";
     }
 
-    function closeAccepted() {
+    function newWorkspace() {
         root.propertiesBar.clear();
         Sources.reset();
-        closeRejected();
-    }
-    function closeRejected() {
-        root.confirmDialog.accepted.disconnect(closeAccepted);
-        root.confirmDialog.rejected.disconnect(closeRejected);
     }
 
     Action {
         id: newProjectAction
         text: qsTr("&New")
         shortcut: root.sequence("file.new")
-        onTriggered: {
-            root.confirmDialog.title = qsTr("Create new workspace?");
-            root.confirmDialog.accepted.connect(root.closeAccepted);
-            root.confirmDialog.rejected.connect(root.closeRejected);
-            root.confirmDialog.open();
-        }
+        onTriggered: root.newWorkspaceConfirmation.open()
     }
     Action {
         id: openProjectAction
@@ -328,4 +318,14 @@ Item {
     }
 
     Component { id: calculatorProperties; Analysis.Calculator {} }
+
+    Design.ConfirmationDialog {
+        id: newWorkspaceConfirmation
+        objectName: "newWorkspaceConfirmation"
+        title: qsTr("Create new workspace?")
+        message: qsTr("The current workspace is closed. Unfinished preparations are discarded; recorded measurements stay in the workspace.")
+        confirmText: qsTr("Create")
+        destructive: true
+        onAccepted: root.newWorkspace()
+    }
 }

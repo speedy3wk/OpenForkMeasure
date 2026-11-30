@@ -214,7 +214,6 @@ private:
                 property string viewSettingsPrefix: "analysis"
                 Drawer { id: menu }
                 Popup { id: about }
-                Dialog { id: confirm }
                 Analysis.AnalysisView {
                     id: analysisView
                     objectName: "analysisView"
@@ -222,7 +221,6 @@ private:
                     settingsPrefix: viewSettingsPrefix
                     navigationMenu: menu
                     aboutPopup: about
-                    confirmDialog: confirm
                     analysisActive: true
                 }
             }
