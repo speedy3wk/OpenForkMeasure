@@ -20,7 +20,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQml
-import QtQuick.Templates as Templates
 
 import OpenForkMeasure
 import OpenForkMeasure.Elements

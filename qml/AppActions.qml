@@ -94,7 +94,7 @@ Item {
         id: newProjectAction
         text: qsTr("&New")
         shortcut: root.sequence("file.new")
-        onTriggered: root.newWorkspaceConfirmation.open()
+        onTriggered: newWorkspaceConfirmation.open()
     }
     Action {
         id: openProjectAction
