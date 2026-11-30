@@ -4,18 +4,19 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
+import OpenForkMeasure
 
 ColumnLayout {
     id: form
     property var profiles: []
-    property var metrics: []
+    property list<metricCatalogEntry> metrics: []
     property var choices: []
     property bool customOnly: false
     property string objectNamePrefix: ""
     property int extraRevision: 0
     property var leqRule: null
     property var peakRule: null
-    readonly property var availableMetrics: metrics.filter(function(metric: var): bool {
+    readonly property list<metricCatalogEntry> availableMetrics: metrics.filter(function(metric: metricCatalogEntry): bool {
         return metric.customRule === true && metric.recordingAvailable === true;
     })
     readonly property real comparisonTextWidth: Math.max(atOrBelowMetrics.width, belowMetrics.width)

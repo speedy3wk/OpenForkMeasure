@@ -174,6 +174,7 @@ qt_add_qml_module(OpenForkMeasureCore
         src/generator/autoshotstatemachine.h
         src/generator/channelmodel.h
         src/workspace/workspaceproxy.h
+        src/workspace/workspacevalues.h
         src/meta/metainput.h
         src/model/metertablemodel.h
         src/abstract/source.h

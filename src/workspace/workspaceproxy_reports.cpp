@@ -110,9 +110,14 @@ QString WorkspaceProxy::registerExport(const QString &backendRequestId, const QS
     return requestId;
 }
 
-QVariantList WorkspaceProxy::reportLanguages() const
+QList<workspace::ReportLanguage> WorkspaceProxy::reportLanguages() const
 {
-    return report::languageChoices();
+    QList<workspace::ReportLanguage> languages;
+    for (const auto &choice : report::languageChoices()) {
+        const auto map = choice.toMap();
+        languages.append({map.value("code").toString(), map.value("name").toString()});
+    }
+    return languages;
 }
 
 QString WorkspaceProxy::exportReport(const QString &measurementId, const QUrl &directory,

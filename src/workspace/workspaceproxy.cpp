@@ -272,18 +272,25 @@ QVariantList WorkspaceProxy::profiles() const
     return m_workspace ? m_workspace->profiles() : QVariantList();
 }
 
-QVariantList WorkspaceProxy::reportLayouts() const
+QList<workspace::ReportLayoutEntry> WorkspaceProxy::reportLayouts() const
 {
+    QList<workspace::ReportLayoutEntry> layouts;
     if (m_remoteHost) {
-        QVariantList layouts;
         for (const auto &entry : listFrom(m_remoteHost->workspaceSnapshot(), "reportLayouts")) {
             const auto layout = entry.toMap();
-            layouts.append(QVariantMap{{"id", layout.value("id")}, {"name", layout.value("name")},
-                                       {"builtIn", layout.value("builtIn")}});
+            layouts.append({layout.value("id").toString(), layout.value("name").toString(),
+                            layout.value("builtIn").toBool()});
         }
         return layouts;
     }
-    return m_workspace ? m_workspace->reportLayouts() : QVariantList();
+    if (!m_workspace)
+        return layouts;
+    for (const auto &entry : m_workspace->reportLayouts()) {
+        const auto layout = entry.toMap();
+        layouts.append({layout.value("id").toString(), layout.value("name").toString(),
+                        layout.value("builtIn").toBool()});
+    }
+    return layouts;
 }
 
 QStringList WorkspaceProxy::availableChartTypes(const QString &profileId) const
@@ -302,19 +309,54 @@ QVariantMap WorkspaceProxy::meterConfiguration(const QString &metric, int window
     return assessment::meterConfiguration(metric, windowMinutes).toVariantMap();
 }
 
-QVariantList WorkspaceProxy::metricCatalog() const
+namespace {
+
+workspace::MetricCatalogEntry metricEntryFrom(const QVariantMap &entry)
 {
-    if (m_remoteHost)
-        return listFrom(m_remoteHost->workspaceSnapshot(), "metricCatalog");
-    return m_workspace ? m_workspace->metricCatalog() : QVariantList();
+    workspace::MetricCatalogEntry metric;
+    metric.id = entry.value("id").toString();
+    metric.label = entry.value("label").toString();
+    metric.unit = entry.value("unit").toString();
+    metric.correction = entry.value("correction").toString();
+    metric.basis = entry.value("basis").toString();
+    metric.customRule = entry.value("customRule").toBool();
+    metric.audienceRule = entry.value("audienceRule").toBool();
+    metric.recordingAvailable = entry.value("recordingAvailable").toBool();
+    metric.observationAvailable = entry.value("observationAvailable").toBool();
+    metric.eventTriggerAvailable = entry.value("eventTriggerAvailable").toBool();
+    metric.eventTriggerBasis = entry.value("eventTriggerBasis").toString();
+    metric.observationBasis = entry.value("observationBasis").toString();
+    metric.windowConfiguration = entry.value("windowConfiguration").toString();
+    metric.assessmentBasis = entry.value("assessmentBasis").toString();
+    for (const auto &minutes : entry.value("windowOptionsMinutes").toList())
+        metric.windowOptionsMinutes.append(minutes.toInt());
+    return metric;
 }
 
-QVariantList WorkspaceProxy::inputSources() const
+} // namespace
+
+QList<workspace::MetricCatalogEntry> WorkspaceProxy::metricCatalog() const
 {
-    if (m_remoteHost)
-        return listFrom(m_remoteHost->workspaceSnapshot(), "inputSources");
-    // The local source list is owned by the QML source model, not the workspace.
-    return {};
+    QList<workspace::MetricCatalogEntry> metrics;
+    const auto source = m_remoteHost ? listFrom(m_remoteHost->workspaceSnapshot(), "metricCatalog") :
+                        m_workspace ? m_workspace->metricCatalog() : QVariantList();
+    metrics.reserve(source.size());
+    for (const auto &entry : source)
+        metrics.append(metricEntryFrom(entry.toMap()));
+    return metrics;
+}
+
+QList<workspace::InputSourceEntry> WorkspaceProxy::inputSources() const
+{
+    QList<workspace::InputSourceEntry> sources;
+    if (!m_remoteHost)
+        return sources; // The local source list is owned by the QML source model.
+    for (const auto &entry : listFrom(m_remoteHost->workspaceSnapshot(), "inputSources")) {
+        const auto source = entry.toMap();
+        sources.append({source.value("uuid").toString(), source.value("name").toString(),
+                        source.value("selectableInput").toBool()});
+    }
+    return sources;
 }
 
 SourceList *WorkspaceProxy::timelineSourceList() const

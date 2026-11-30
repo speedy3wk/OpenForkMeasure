@@ -18,6 +18,7 @@
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrent>
 
+#include "workspace/workspacevalues.h"
 #include "source/measurementtimelinesource.h"
 #include "source/sourcelist.h"
 
@@ -93,12 +94,15 @@ class WorkspaceProxy : public QObject
     Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged FINAL)
     // [{id, name, builtIn}] of the report layouts: the built-in "default" first, then the custom ones.
     // A remote host lists its own layouts.
-    Q_PROPERTY(QVariantList reportLayouts READ reportLayouts NOTIFY reportLayoutsChanged FINAL)
-    Q_PROPERTY(QVariantList metricCatalog READ metricCatalog NOTIFY metricCatalogChanged FINAL)
+    Q_PROPERTY(QList<workspace::ReportLayoutEntry> reportLayouts READ reportLayouts
+               NOTIFY reportLayoutsChanged FINAL)
+    Q_PROPERTY(QList<workspace::MetricCatalogEntry> metricCatalog READ metricCatalog
+               NOTIFY metricCatalogChanged FINAL)
     // [{code, name}] of the languages a report can be exported in. Always the languages of this
     // application, also for a remote host, which rejects a language it lacks.
-    Q_PROPERTY(QVariantList reportLanguages READ reportLanguages CONSTANT FINAL)
-    Q_PROPERTY(QVariantList inputSources READ inputSources NOTIFY inputSourcesChanged FINAL)
+    Q_PROPERTY(QList<workspace::ReportLanguage> reportLanguages READ reportLanguages CONSTANT FINAL)
+    Q_PROPERTY(QList<workspace::InputSourceEntry> inputSources READ inputSources
+               NOTIFY inputSourcesChanged FINAL)
     Q_PROPERTY(SourceList *timelineSourceList READ timelineSourceList CONSTANT FINAL)
     Q_PROPERTY(QUuid timelineSourceId READ timelineSourceId CONSTANT FINAL)
 
@@ -138,10 +142,10 @@ public:
     QVariantList jobs() const;
     QVariantList measurements() const;
     QVariantList profiles() const;
-    QVariantList reportLayouts() const;
-    QVariantList metricCatalog() const;
-    QVariantList reportLanguages() const;
-    QVariantList inputSources() const;
+    QList<workspace::ReportLayoutEntry> reportLayouts() const;
+    QList<workspace::MetricCatalogEntry> metricCatalog() const;
+    QList<workspace::ReportLanguage> reportLanguages() const;
+    QList<workspace::InputSourceEntry> inputSources() const;
     SourceList *timelineSourceList() const;
     QUuid timelineSourceId() const;
 
