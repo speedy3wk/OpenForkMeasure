@@ -391,9 +391,11 @@ QVariantMap WorkspaceProxy::recordings() const
     return m_worker ? m_worker->recordings() : QVariantMap();
 }
 
-QVariantMap WorkspaceProxy::recordingCommands() const
+workspace::RecordingCommands WorkspaceProxy::recordingCommands() const
 {
-    return m_remoteHost ? m_remoteHost->recordingCommands() : QVariantMap();
+    if (!m_remoteHost)
+        return {};
+    return m_remoteHost->recordingCommands();
 }
 
 bool WorkspaceProxy::recordingMayBeActive() const

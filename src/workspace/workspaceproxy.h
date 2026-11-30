@@ -110,7 +110,8 @@ class WorkspaceProxy : public QObject
     Q_PROPERTY(QString workerState READ workerState NOTIFY workerStateChanged FINAL)
     Q_PROPERTY(workspace::WorkerStatus workerStatus READ workerStatus NOTIFY workerStatusChanged FINAL)
     Q_PROPERTY(QVariantMap recordings READ recordings NOTIFY recordingsChanged FINAL)
-    Q_PROPERTY(QVariantMap recordingCommands READ recordingCommands NOTIFY recordingCommandsChanged FINAL)
+    Q_PROPERTY(workspace::RecordingCommands recordingCommands READ recordingCommands
+               NOTIFY recordingCommandsChanged FINAL)
     Q_PROPERTY(bool recordingMayBeActive READ recordingMayBeActive NOTIFY recordingMayBeActiveChanged FINAL)
     Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY lastUpdateUtcChanged FINAL)
 
@@ -152,7 +153,7 @@ public:
     QString workerState() const;
     workspace::WorkerStatus workerStatus() const;
     QVariantMap recordings() const;
-    QVariantMap recordingCommands() const;
+    workspace::RecordingCommands recordingCommands() const;
     bool recordingMayBeActive() const;
     QString lastUpdateUtc() const;
 

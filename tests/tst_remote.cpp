@@ -2720,7 +2720,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY2(openConfirmation && openConfirmation->property("visible").toBool(),
                  "Remote confirmation must remain open across workspace snapshots");
         QVERIFY(QMetaObject::invokeMethod(openConfirmation.data(), "accept"));
-        QVERIFY(host->recordingCommands().value(measurementId).toMap().isEmpty());
+        QVERIFY(host->rawRecordingCommands().value(measurementId).toMap().isEmpty());
         QVERIFY(host->workspaceCommand("stopRecording", {{"measurementId", measurementId}, {"confirmed", true}}).isEmpty());
         QCOMPARE(worker.recordingFor(measurementId).value("state").toString(), QString("recording"));
         simulateStaleStatus = false;
@@ -2742,7 +2742,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         remoteStop = findVisual(navigationQuickWindow->contentItem(), "remoteStop");
         QVERIFY(remoteStop && !remoteStop->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(openConfirmation.data(), "accept"));
-        QVERIFY(host->recordingCommands().value(measurementId).toMap().isEmpty());
+        QVERIFY(host->rawRecordingCommands().value(measurementId).toMap().isEmpty());
         simulateUnavailableWorker = false;
         QTRY_VERIFY_WITH_TIMEOUT(findVisual(navigationQuickWindow->contentItem(), "remoteStop") &&
             findVisual(navigationQuickWindow->contentItem(), "remoteStop")->isEnabled(), 10000);
@@ -2754,14 +2754,14 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(remoteCard);
         confirmation = remoteCard->findChild<QObject *>("remoteRecordingConfirmation");
         QVERIFY(confirmation && QMetaObject::invokeMethod(confirmation, "accept"));
-        QCOMPARE(host->recordingCommands().value(measurementId).toMap().value("state").toString(), QString("sending"));
+        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(), QString("sending"));
         QVERIFY(host->workspaceCommand("stopRecording", {{"measurementId", measurementId}, {"confirmed", true}}).isEmpty());
         auto *pinnedStop = findVisual(dashboard, "stopMeasurementRecording");
         QVERIFY(pinnedStop && !pinnedStop->isEnabled());
         host->workspaceSnapshotChanged();
-        QCOMPARE(host->recordingCommands().value(measurementId).toMap().value("state").toString(), QString("sending"));
+        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(), QString("sending"));
         QVERIFY(QMetaObject::invokeMethod(pane, "selectMeasurement", Q_ARG(QVariant, measurementId)));
-        QTRY_COMPARE_WITH_TIMEOUT(host->recordingCommands().value(measurementId).toMap().value("state").toString(),
+        QTRY_COMPARE_WITH_TIMEOUT(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
                                   QString("pending"), 10000);
         snapshots.clear();
         QTRY_VERIFY_WITH_TIMEOUT(!snapshots.isEmpty(), 10000);
@@ -2776,28 +2776,28 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(remoteStop && !remoteStop->isEnabled());
 
         simulateUnavailableWorker = true;
-        QTRY_COMPARE_WITH_TIMEOUT(host->recordingCommands().value(measurementId).toMap().value("state").toString(),
+        QTRY_COMPARE_WITH_TIMEOUT(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
                                   QString("unknown"), 10000);
         QVERIFY(!host->acknowledgeUnknownRecordingCommand(measurementId));
         manager.disconnectHost(host);
         QCOMPARE(host->connectionState(), QString("offline"));
-        QCOMPARE(host->recordingCommands().value(measurementId).toMap().value("state").toString(), QString("unknown"));
+        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(), QString("unknown"));
         QVERIFY(!host->acknowledgeUnknownRecordingCommand(measurementId));
         simulateUnavailableWorker = false;
         manager.reconnectHost(host);
         QTRY_COMPARE_WITH_TIMEOUT(host->connectionState(), QString("connected"), 10000);
-        QTRY_VERIFY_WITH_TIMEOUT(host->recordingCommands().value(measurementId).toMap().value("reviewable").toBool(), 10000);
-        QCOMPARE(host->recordingCommands().value(measurementId).toMap().value("state").toString(), QString("unknown"));
+        QTRY_VERIFY_WITH_TIMEOUT(host->rawRecordingCommands().value(measurementId).toMap().value("reviewable").toBool(), 10000);
+        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(), QString("unknown"));
 
         simulateStoppedStatus = true;
         simulateStaleStatus = true;
         QTRY_COMPARE_WITH_TIMEOUT(host->workspaceSnapshot().value("recordings").toMap().value(measurementId)
                                       .toMap().value("state").toString(), QString("stopped"), 10000);
-        QCOMPARE(host->recordingCommands().value(measurementId).toMap().value("state").toString(), QString("unknown"));
+        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(), QString("unknown"));
         simulateStaleStatus = false;
-        QTRY_COMPARE_WITH_TIMEOUT(host->recordingCommands().value(measurementId).toMap().value("state").toString(),
+        QTRY_COMPARE_WITH_TIMEOUT(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
                                   QString("confirmed"), 10000);
-        QVERIFY(!host->recordingCommands().value(measurementId).toMap().value("busy").toBool());
+        QVERIFY(!host->rawRecordingCommands().value(measurementId).toMap().value("busy").toBool());
         simulateStoppedStatus = false;
         QTRY_COMPARE_WITH_TIMEOUT(host->workspaceSnapshot().value("recordings").toMap().value(measurementId)
                                       .toMap().value("state").toString(), QString("recording"), 10000);
@@ -2812,7 +2812,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(confirmation && QMetaObject::invokeMethod(confirmation, "accept"));
         simulateUnavailableWorker = true;
         QVERIFY(QMetaObject::invokeMethod(pane, "selectMeasurement", Q_ARG(QVariant, measurementId)));
-        QTRY_COMPARE_WITH_TIMEOUT(host->recordingCommands().value(measurementId).toMap().value("state").toString(),
+        QTRY_COMPARE_WITH_TIMEOUT(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
                                   QString("unknown"), 10000);
         QVERIFY(!host->acknowledgeUnknownRecordingCommand(measurementId));
         QVERIFY(QMetaObject::invokeMethod(pane, "selectRemoteMeasurement",
@@ -2836,14 +2836,14 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(retryConfirmation);
         QVERIFY(QMetaObject::invokeMethod(pane, "selectMeasurement", Q_ARG(QVariant, measurementId)));
         QVERIFY(QMetaObject::invokeMethod(retryConfirmation, "accept"));
-        QCOMPARE(host->recordingCommands().value(measurementId).toMap().value("state").toString(), QString("unknown"));
+        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(), QString("unknown"));
         QVERIFY(QMetaObject::invokeMethod(pane, "selectRemoteMeasurement",
             Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(host))), Q_ARG(QVariant, measurementId)));
         QTRY_VERIFY(review->isVisible() && review->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(review, "clicked"));
         QTest::keyClick(navigationQuickWindow, Qt::Key_Escape);
         QTRY_VERIFY(!retryConfirmation->property("visible").toBool());
-        QCOMPARE(host->recordingCommands().value(measurementId).toMap().value("state").toString(), QString("unknown"));
+        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(), QString("unknown"));
         QVERIFY(QMetaObject::invokeMethod(review, "clicked"));
         const auto originalSize = navigationQuickWindow->size();
         const auto originalFont = navigationWindow->property("font").value<QFont>();
@@ -2873,8 +2873,8 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(QMetaObject::invokeMethod(retryConfirmation, "accept"));
         QVERIFY(navigationWindow->setProperty("font", originalFont));
         navigationQuickWindow->resize(originalSize);
-        QCOMPARE(host->recordingCommands().value(measurementId).toMap().value("state").toString(), QString("acknowledged"));
-        QVERIFY(!host->recordingCommands().value(measurementId).toMap().value("busy").toBool());
+        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(), QString("acknowledged"));
+        QVERIFY(!host->rawRecordingCommands().value(measurementId).toMap().value("busy").toBool());
         QCOMPARE(worker.recordingFor(measurementId).value("state").toString(), QString("recording"));
         auto *navigationDashboard = findVisual(navigationQuickWindow->contentItem(), "measurementDashboard");
         QVERIFY(navigationDashboard);
@@ -2887,7 +2887,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(QMetaObject::invokeMethod(stopConfirmation, "accept"));
         QTest::qWait(300);
         QCOMPARE(worker.recordingFor(measurementId).value("state").toString(), QString("recording"));
-        QCOMPARE(host->recordingCommands().value(measurementId).toMap().value("state").toString(), QString("acknowledged"));
+        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(), QString("acknowledged"));
         QVERIFY(QMetaObject::invokeMethod(pane, "selectRemoteMeasurement",
             Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(host))), Q_ARG(QVariant, measurementId)));
         QTRY_VERIFY(dashboardStop->isEnabled());
@@ -2896,7 +2896,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QTRY_VERIFY_WITH_TIMEOUT(!navigationDashboard->property("current").toBool(), 10000);
         QVERIFY(!dashboardStop->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(stopConfirmation, "accept"));
-        QCOMPARE(host->recordingCommands().value(measurementId).toMap().value("state").toString(), QString("acknowledged"));
+        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(), QString("acknowledged"));
         simulateStaleStatus = false;
         QTRY_VERIFY_WITH_TIMEOUT(navigationDashboard->property("current").toBool(), 10000);
         QVERIFY2(qmlWarnings.isEmpty(), qPrintable(qmlWarnings.isEmpty() ? QString() : qmlWarnings.first().toString()));

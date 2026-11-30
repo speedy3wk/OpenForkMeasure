@@ -91,8 +91,8 @@ Design.Pane {
     property var timelineCacheOrder: []
     readonly property int timelineCacheLimit: 10
     property bool loadingTimeline: false
-    readonly property var remoteRecordingCommand: backend.remote && measurement ?
-        (backend.recordingCommands || {})[measurement.id] || ({}) : ({})
+    readonly property recordingCommand remoteRecordingCommand: backend.remote && measurement ?
+        backend.recordingCommands.forMeasurement(measurement.id) : ({})
     readonly property bool workerReady: backend.workerState === "ready"
     readonly property var recording: measurement && backend ? backend.recordings[measurement.id] || null : null
 
@@ -850,8 +850,8 @@ Design.Pane {
         property string targetName: ""
         property bool targetRemote: false
         property QtObject targetHost: null
-        readonly property var targetCommand: targetRemote ?
-            (dashboard.backend.recordingCommands || {})[targetMeasurementId] || ({}) : ({})
+        readonly property recordingCommand targetCommand: targetRemote ?
+            dashboard.backend.recordingCommands.forMeasurement(targetMeasurementId) : ({})
         function openFor(measurement: var): void {
             stop.targetMeasurementId = measurement.id;
             stop.targetName = measurement.displayName || measurement.name || "";

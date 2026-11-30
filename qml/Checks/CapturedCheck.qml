@@ -33,8 +33,8 @@ Design.InlineEditor {
     readonly property string observerId: "guided-calibration-" + Date.now() + "-" + Math.random()
     property string observedId: ""
     readonly property var capture: operationId ? backend.recordings[operationId] || null : null
-    readonly property var remoteRecordingCommand: backend.remote && operationId ?
-        (backend.recordingCommands || {})[operationId] || ({}) : ({})
+    readonly property recordingCommand remoteRecordingCommand: backend.remote && operationId ?
+        backend.recordingCommands.forMeasurement(operationId) : ({})
     readonly property var liveCheck: capture && capture.points && capture.points.length ? capture.points[0].fieldCheck : null
     readonly property real captureAgeMs: {
         if (!capture)

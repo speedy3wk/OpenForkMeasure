@@ -52,4 +52,35 @@ WorkerStatus WorkerStatus::fromVariantMap(const QVariantMap &status)
     return result;
 }
 
+RecordingCommand RecordingCommand::fromVariantMap(const QString &measurementId, const QVariantMap &command)
+{
+    RecordingCommand result;
+    result.measurementId = measurementId;
+    result.id = command.value("id").toString();
+    result.operation = command.value("operation").toString();
+    result.state = command.value("state").toString();
+    result.busy = command.value("busy").toBool();
+    result.reviewable = command.value("reviewable").toBool();
+    result.message = command.value("message").toString();
+    return result;
+}
+
+RecordingCommands RecordingCommands::fromVariantMap(const QVariantMap &commands)
+{
+    RecordingCommands result;
+    result.count = static_cast<int>(commands.size());
+    result.entries.reserve(commands.size());
+    for (auto it = commands.cbegin(); it != commands.cend(); ++it)
+        result.entries.append(RecordingCommand::fromVariantMap(it.key(), it.value().toMap()));
+    return result;
+}
+
+RecordingCommand RecordingCommands::forMeasurement(const QString &measurementId) const
+{
+    for (const auto &command : entries)
+        if (command.measurementId == measurementId)
+            return command;
+    return {};
+}
+
 } // namespace workspace

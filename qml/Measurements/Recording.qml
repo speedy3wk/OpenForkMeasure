@@ -64,8 +64,8 @@ Design.Sheet {
     property string pendingRequestId: ""
     property string pendingAction: ""
     property bool remoteStarting: false
-    readonly property var remoteRecordingCommand: backend.remote && measurement ?
-        (backend.recordingCommands || {})[measurement.id] || ({}) : ({})
+    readonly property recordingCommand remoteRecordingCommand: backend.remote && measurement ?
+        backend.recordingCommands.forMeasurement(measurement.id) : ({})
 
     signal recordingStarted(string measurementId)
     signal calibrationRequested(var point)

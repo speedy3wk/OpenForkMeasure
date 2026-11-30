@@ -139,6 +139,54 @@ public:
     QStringList activeCheckIds;
 };
 
+//! One recording command sent to a remote host, as the UI shows its progress.
+struct RecordingCommand
+{
+    Q_GADGET
+    QML_VALUE_TYPE(recordingCommand)
+    QML_STRUCTURED_VALUE
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString measurementId MEMBER measurementId FINAL)
+    Q_PROPERTY(QString id MEMBER id FINAL)
+    Q_PROPERTY(QString operation MEMBER operation FINAL)
+    //! "sending", "pending", "acknowledged", "confirmed", "failed", "unknown", ...
+    Q_PROPERTY(QString state MEMBER state FINAL)
+    //! True while the host has not answered yet; the UI blocks a second request.
+    Q_PROPERTY(bool busy MEMBER busy FINAL)
+    //! True when the recording can be reviewed although the command was not confirmed.
+    Q_PROPERTY(bool reviewable MEMBER reviewable FINAL)
+    Q_PROPERTY(QString message MEMBER message FINAL)
+
+public:
+    static RecordingCommand fromVariantMap(const QString &measurementId, const QVariantMap &command);
+
+    QString measurementId;
+    QString id;
+    QString operation;
+    QString state;
+    bool busy = false;
+    bool reviewable = false;
+    QString message;
+};
+
+//! The recording commands a remote host is currently processing, keyed by measurement.
+struct RecordingCommands
+{
+    Q_GADGET
+    QML_VALUE_TYPE(recordingCommands)
+    QML_UNCREATABLE("Recording commands are provided by WorkspaceProxy")
+    Q_PROPERTY(int count MEMBER count FINAL)
+
+public:
+    static RecordingCommands fromVariantMap(const QVariantMap &commands);
+
+    //! The command for one measurement, or an empty one when none is pending.
+    Q_INVOKABLE workspace::RecordingCommand forMeasurement(const QString &measurementId) const;
+
+    int count = 0;
+    QList<RecordingCommand> entries;
+};
+
 //! One input source of a remote host as its list shows it.
 struct InputSourceEntry
 {

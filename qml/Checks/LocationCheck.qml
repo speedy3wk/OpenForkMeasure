@@ -25,8 +25,8 @@ Design.InlineEditor {
     readonly property GeneratorModel generator: GeneratorModel
     readonly property bool guidedAvailable: backend.guidedCaptureWorkflows
     readonly property var capture: operationId ? backend.recordings[operationId] || null : null
-    readonly property var remoteRecordingCommand: backend.remote && operationId ?
-        (backend.recordingCommands || {})[operationId] || ({}) : ({})
+    readonly property recordingCommand remoteRecordingCommand: backend.remote && operationId ?
+        backend.recordingCommands.forMeasurement(operationId) : ({})
     readonly property real captureAgeMs: {
         if (!capture)
             return NaN;

@@ -1216,8 +1216,8 @@ Design.Pane {
                                             readonly property var snapshot: host ? host.workspaceSnapshot : ({})
                                             readonly property var recording: snapshot.recordings ?
                                                 snapshot.recordings[measurement.id] || null : null
-                                            readonly property var command: host ?
-                                                (host.recordingCommands || {})[measurement.id] || ({}) : ({})
+                                            readonly property recordingCommand command: host ?
+                                                host.recordingCommands.forMeasurement(measurement.id) : ({})
                                             readonly property string commandState: command.state || ""
                                             readonly property string commandMessage: command.message || ""
                                             readonly property bool waitingForWorker: command.busy === true
@@ -1232,8 +1232,8 @@ Design.Pane {
                                                 property string targetMeasurementId: ""
                                                 property string targetName: ""
                                                 property string targetAction: ""
-                                                readonly property var targetCommand: targetHost ?
-                                                    (targetHost.recordingCommands || {})[targetMeasurementId] || ({}) : ({})
+                                                readonly property recordingCommand targetCommand: targetHost ?
+                                                    targetHost.recordingCommands.forMeasurement(targetMeasurementId) : ({})
                                                 function openFor(host: var, measurement: var, action: string): void {
                                                     targetHost = host;
                                                     targetMeasurementId = measurement.id;

@@ -24,6 +24,7 @@
 #include "network.h"
 #include "settings.h"
 #include "remote/generatorremote.h"
+#include "workspace/workspacevalues.h"
 
 class SourceList;
 class Generator;
@@ -42,7 +43,8 @@ class Client : public QObject
     Q_PROPERTY(QString lastError READ lastError NOTIFY connectionStateChanged)
     Q_PROPERTY(QString discoveredHosts READ discoveredHosts NOTIFY discoveredHostsChanged)
     Q_PROPERTY(QVariantMap workspaceSnapshot READ workspaceSnapshot NOTIFY workspaceSnapshotChanged)
-    Q_PROPERTY(QVariantMap recordingCommands READ recordingCommands NOTIFY recordingCommandsChanged)
+    Q_PROPERTY(workspace::RecordingCommands recordingCommands READ recordingCommands
+               NOTIFY recordingCommandsChanged)
     Q_PROPERTY(QString peerHost READ peerHost NOTIFY connectionStateChanged)
     Q_PROPERTY(int peerPort READ peerPort NOTIFY connectionStateChanged)
     Q_PROPERTY(QString serverId READ serverId NOTIFY connectionStateChanged)
@@ -88,7 +90,12 @@ public:
     QString lastError() const { return m_lastError; }
     QString discoveredHosts() const { return m_discoveredHosts; }
     QVariantMap workspaceSnapshot() const { return m_workspaceSnapshot; }
-    QVariantMap recordingCommands() const { return m_recordingCommands; }
+    workspace::RecordingCommands recordingCommands() const
+    {
+        return workspace::RecordingCommands::fromVariantMap(m_recordingCommands);
+    }
+    //! The raw map the protocol works with; QML uses the typed property above.
+    const QVariantMap &rawRecordingCommands() const { return m_recordingCommands; }
     QString peerHost() const { return m_peerAddress; }
     int peerPort() const { return m_peerPort; }
     QString serverId() const { return m_peerId.toString(QUuid::WithoutBraces); }
