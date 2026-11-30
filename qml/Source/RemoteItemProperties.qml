@@ -194,8 +194,6 @@ Item {
     Design.Dialog {
         id: confirmation
         objectName: "remoteSourceConfirmation"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
         modal: true
         title: qsTr("Change host source?")
         standardButtons: Dialog.Yes | Dialog.No
