@@ -35,7 +35,7 @@ ApplicationWindow {
     function selectMeasurement(id: string): void { measurementsView.selectMeasurement(id); }
     onClosing: {
         windowClosing();
-        Qt.callLater(function() { window.destroy(); });
+        Qt.callLater(function(): void { if (window) window.destroy(); });
     }
     MeasurementsView {
         id: measurementsView

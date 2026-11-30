@@ -94,7 +94,7 @@ Design.Pane {
     readonly property var remoteRecordingCommand: backend.remote && measurement ?
         (backend.recordingCommands || {})[measurement.id] || ({}) : ({})
     readonly property bool workerReady: backend.workerState === "ready"
-    readonly property var recording: measurement ? backend.recordings[measurement.id] || null : null
+    readonly property var recording: measurement && backend ? backend.recordings[measurement.id] || null : null
 
     readonly property bool archiveAvailable: !!measurement && measurement.state === "recorded"
     readonly property bool showMeasurements: history ? archiveAvailable : measurement ?
@@ -242,6 +242,9 @@ Design.Pane {
         refreshTimelineSource();
     }
     function refreshTimelineSource(): void {
+        // The dashboard loses its backend while the view is torn down.
+        if (!dashboard.backend)
+            return;
         // Level meters of the live view read the observed source directly.
         const shared = dashboard.observing && sourceChoice.currentIndex >= 0 ?
             sourceModel.getShared(sourceChoice.currentIndex) : null;
@@ -461,7 +464,7 @@ Design.Pane {
         Design.Label {
             objectName: "recordingElapsed"
             visible: dashboard.showMeasurements && !!dashboard.measurement
-            font.pixelSize: Design.Theme.fontSizeLarge
+            font.pointSize: Design.Theme.fontSizeLarge
             font.weight: Font.DemiBold
             font.features: Design.Theme.tabularFigures
             text: {
@@ -473,7 +476,8 @@ Design.Pane {
             objectName: "stopMeasurementRecording"
             text: qsTr("Stop Recording")
             destructive: true
-            font.pixelSize: Math.min(dashboard.font.pixelSize > 0 ? dashboard.font.pixelSize : 14, 18)
+            font.pointSize: Math.min(dashboard.font.pointSize > 0 ? dashboard.font.pointSize : Design.Theme.fontSizeBodyLarge,
+                                     Design.Theme.fontSizeHeading)
             enabled: dashboard.stopEnabled
             visible: dashboard.stopVisible
             onClicked: dashboard.requestStop()
@@ -754,7 +758,7 @@ Design.Pane {
                 }
                 Design.Label {
                     Layout.fillWidth: true
-                    font.pixelSize: Design.Theme.fontSizeBody
+                    font.pointSize: Design.Theme.fontSizeBody
                     color: Design.Theme.secondary
                     visible: dashboard.showMeasurements
                     wrapMode: Text.WordWrap
