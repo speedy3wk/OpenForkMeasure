@@ -243,6 +243,8 @@ QtObject {
     readonly property int controlHeightSmall: 28
     // Height of list rows.
     readonly property int controlHeightRow: 30
+    // Height of the chart type selector in a chart's header.
+    readonly property int controlHeightMedium: 40
     // Height of large touch-friendly controls.
     readonly property int controlHeightLarge: 44
 

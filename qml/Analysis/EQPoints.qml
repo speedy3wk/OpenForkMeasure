@@ -18,9 +18,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Window
-import QtQuick.Controls.Material
 
 import OpenForkMeasure
 import OpenForkMeasure.Design as Design
@@ -91,7 +90,7 @@ Item {
             color: Design.Theme.background
             border {
                 width:1;
-                color: (control.dataObject && control.dataObject.data ? control.dataObject.data.color : Material.accent)
+                color: (control.dataObject && control.dataObject.data ? control.dataObject.data.color : Design.Theme.accent)
             }
             radius: width / 2
 

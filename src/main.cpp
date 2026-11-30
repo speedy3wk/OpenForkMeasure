@@ -21,7 +21,6 @@
 #include <QFontDatabase>
 #include <QMessageBox>
 #include <QQmlApplicationEngine>
-#include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTextStream>
 #include <QtQuick/QQuickView>
@@ -147,7 +146,6 @@ int runWindowed(app::Application &services, const QElapsedTimer &startupTimer)
 {
     // kill and Ctrl+C end the event loop like closing the last window.
     app::ShutdownSignals shutdown;
-    QQuickStyle::setStyle("Material");
     loadApplicationFonts();
 
     QQmlApplicationEngine engine;

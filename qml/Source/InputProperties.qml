@@ -17,10 +17,9 @@
  */
 import QtQuick
 import QtCore
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Dialogs
-import QtQuick.Controls.Material
 
 import OpenForkMeasure
 import OpenForkMeasure.Elements
@@ -162,10 +161,10 @@ Item {
                 background: Rectangle {
                     radius: Design.Theme.radiusSmall
                     color: polarityButton.checked
-                           ? inputProperties.alpha(polarityButton.Material.accentColor, 0.22)
+                           ? Color.transparent(Design.Theme.accent, 0.22)
                            : polarityButton.hovered
-                             ? inputProperties.alpha(polarityButton.Material.accentColor, 0.10)
-                             : inputProperties.alpha(polarityButton.Material.foreground, 0.06)
+                             ? Color.transparent(Design.Theme.accent, 0.10)
+                             : Color.transparent(Design.Theme.foreground, 0.06)
                 }
 
                 ToolTip.visible: hovered
@@ -185,8 +184,8 @@ Item {
                 background: Rectangle {
                     radius: Design.Theme.radiusSmall
                     color: resetAverageButton.hovered
-                           ? inputProperties.alpha(resetAverageButton.Material.accentColor, 0.10)
-                           : inputProperties.alpha(resetAverageButton.Material.foreground, 0.06)
+                           ? Color.transparent(Design.Theme.accent, 0.10)
+                           : Color.transparent(Design.Theme.foreground, 0.06)
                 }
 
                 ToolTip.visible: hovered
@@ -255,8 +254,8 @@ Item {
                     background: Rectangle {
                         radius: Design.Theme.radiusSmall
                         color: resetDelayButton.hovered
-                               ? inputProperties.alpha(resetDelayButton.Material.accentColor, 0.10)
-                               : inputProperties.alpha(resetDelayButton.Material.foreground, 0.06)
+                               ? Color.transparent(Design.Theme.accent, 0.10)
+                               : Color.transparent(Design.Theme.foreground, 0.06)
                     }
                     Accessible.name: qsTr("Reset delay to zero")
                     ToolTip.visible: hovered
@@ -605,10 +604,6 @@ Item {
             onOpened: sourceCalibrationSheet.open()
             onClosed: sourceCalibrationSheet.close()
         }
-    }
-
-    function alpha(color: color, opacity: real): color {
-        return Qt.rgba(color.r, color.g, color.b, opacity)
     }
 
     function store() {

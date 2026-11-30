@@ -17,7 +17,7 @@
  */
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import OpenForkMeasure.Design as Design
 
 // One numeric readout. The value is the hero of the tile; the supporting

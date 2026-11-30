@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Controls.Material
 import OpenForkMeasure
 import OpenForkMeasure.Analysis as Analysis
 import OpenForkMeasure.Design as Design
@@ -10,7 +8,7 @@ import OpenForkMeasure.Menu as Menu
 
 // A further analysis window: its own charts and properties bar on the shared sources.
 // The charts start as a copy of another window's current layout and are not kept.
-ApplicationWindow {
+Design.AppWindow {
     id: window
     objectName: "analysisWindow"
     required property string scope
@@ -25,11 +23,6 @@ ApplicationWindow {
     minimumHeight: 480
     visible: false
     title: qsTr("Analysis")
-    color: Design.Theme.background
-    Material.theme: Design.Theme.dark ? Material.Dark : Material.Light
-    Material.background: Design.Theme.background
-    Material.foreground: Design.Theme.foreground
-    Material.accent: Design.Theme.accent
     Component.onCompleted: {
         if (window.templateLayout)
             analysisView.charts.viewState.copyFrom(window.templateLayout);

@@ -18,7 +18,7 @@
 
 import QtQuick
 import QtCore
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import QtQuick.Layouts
 

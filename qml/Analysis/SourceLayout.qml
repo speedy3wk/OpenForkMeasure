@@ -18,9 +18,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQml
-import QtQuick.Controls.Material
 import QtQuick.Templates as Templates
 
 import OpenForkMeasure
@@ -356,9 +355,9 @@ ListView {
                     background: Rectangle {
                         radius: Design.Theme.radiusSmall
                         color: cloneButton.down
-                               ? Qt.rgba(cloneButton.Material.accentColor.r, cloneButton.Material.accentColor.g, cloneButton.Material.accentColor.b, 0.22)
+                               ? Color.transparent(Design.Theme.accent, 0.22)
                                : cloneButton.hovered
-                                 ? Qt.rgba(cloneButton.Material.accentColor.r, cloneButton.Material.accentColor.g, cloneButton.Material.accentColor.b, 0.12)
+                                 ? Color.transparent(Design.Theme.accent, 0.12)
                                  : "transparent"
                     }
                 }

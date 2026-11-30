@@ -280,6 +280,7 @@ measurement adds a row. Qt column: version the decision was made against.
 | Radii | One token per surface: `radiusTiny` thin bars and handles, `radiusSmall` list rows, menu items and swatches, `radiusMedium` input fields, `radius` buttons and other controls, `radiusLarge` cards, `radiusXLarge` sheets and dialogs. No literal radii in QML. | | 6.12 |
 | Font units | `Theme.fontSize*` are points. Text sized from an item's geometry converts with `Theme.pointsForPixels()`. The C++ plot axis and piano key label sizes stay pixel tokens. macOS is pixel-identical (72 dpi); Windows and Linux render 4/3 larger and must be checked for clipped text. | Qt: `pixelSize` makes the font device dependent. | 6.12 |
 | Touch | `Theme.touchInset` (7 px on iOS and Android) adds hit area around the 34 px control body; `scrollBarWidth` and `splitHandleWidth` are wider on touch. | 34 + 14 = 48 px target. | 6.12 |
+| Style switch measured | After selecting Basic at compile time in every QML file: `all_qmllint` 0 findings, AOT 4955/6443 (76.9 %, from 65.5 %), 32/32 tests. | | 6.12 |
 | Baseline 2026-11-29 | `scripts/qml-report.sh`: 1670 findings (7 to review, 726 dynamic, 937 known), 4210 of 6428 bindings compiled to C++ (65.5 %); 134 files, 25100 lines; `ctest` 32/32. | Starting point for the ratchet. | 6.12 |
 
 ## Report templates

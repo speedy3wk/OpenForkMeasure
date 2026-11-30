@@ -17,8 +17,7 @@
  */
 import QtQuick
 import QtCore
-import QtQuick.Controls
-import QtQuick.Controls.Material
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQuick.Window
 import QtQuick.Dialogs
@@ -28,7 +27,7 @@ import OpenForkMeasure.Analysis as Analysis
 import OpenForkMeasure.Measurements as Measurements
 import OpenForkMeasure.Design as Design
 
-ApplicationWindow {
+Design.AppWindow {
     id:applicationWindow
 
     property alias propertiesBar: analysisView.propertiesBar
@@ -137,7 +136,6 @@ ApplicationWindow {
     minimumWidth: 768
     minimumHeight: 540
     visibility: ApplicationAppearance.visibility
-    color: Design.Theme.background
 
     Binding {
         target: Design.Theme
@@ -145,19 +143,6 @@ ApplicationWindow {
         value: ApplicationAppearance.darkMode
     }
 
-    Material.theme: ApplicationAppearance.darkMode ? Material.Dark : Material.Light
-    Material.background: Design.Theme.background
-    Material.foreground: Design.Theme.foreground
-    Material.primary: Design.Theme.surface
-    Material.accent: Design.Theme.accent
-    palette.windowText: Design.Theme.foreground
-    palette.text: Design.Theme.foreground
-    palette.buttonText: Design.Theme.foreground
-    palette.window: Design.Theme.surface
-    palette.button: Design.Theme.surface
-    palette.base: Design.Theme.background
-    palette.mid: Design.Theme.border
-    palette.highlight: Design.Theme.accent
 
     Rectangle {
         color: Design.Theme.background

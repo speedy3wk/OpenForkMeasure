@@ -1,12 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Controls.Material
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Menu as Menu
 import OpenForkMeasure
 
-ApplicationWindow {
+Design.AppWindow {
     id: window
     property alias selectedJobId: measurementsView.selectedJobId
     property alias selectedMeasurementId: measurementsView.selectedMeasurementId
@@ -24,11 +22,6 @@ ApplicationWindow {
     minimumWidth: 600
     minimumHeight: 540
     visible: false
-    color: Design.Theme.background
-    Material.theme: Design.Theme.dark ? Material.Dark : Material.Light
-    Material.background: Design.Theme.background
-    Material.foreground: Design.Theme.foreground
-    Material.accent: Design.Theme.accent
     title: measurementsView.remoteMeasurementId && measurementsView.remoteHostContext ? measurementsView.remoteHostContext.peerHost + ":" + measurementsView.remoteHostContext.peerPort + " · " + qsTr("Measurements") :
            measurementsView.selectedMeasurement ? (measurementsView.selectedMeasurement.displayName || measurementsView.selectedMeasurement.name) + " · " + qsTr("Measurements") : qsTr("Measurements")
     function selectFirstJob() { measurementsView.selectFirstJob(); }

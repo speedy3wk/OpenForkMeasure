@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import QtQuick.Controls as Controls
 
 // Popup menu styled like the chart selector: raised surface, rounded corners,
 // hairline border. Use with Design.MenuItem and Design.MenuSeparator.
@@ -8,7 +7,7 @@ Basic.Menu {
     id: control
     padding: Theme.spacingSmall
     font.pointSize: Theme.fontSizeHeading
-    closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
+    closePolicy: Basic.Popup.CloseOnEscape | Basic.Popup.CloseOnPressOutside
 
     // A press on the opener closes the menu like any press outside it, and the
     // click that follows must not open it again. The opener calls

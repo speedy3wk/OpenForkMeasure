@@ -16,8 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Controls.Material
+import QtQuick.Controls.Basic
 import QtQuick.Effects
 import OpenForkMeasure
 import OpenForkMeasure.Plot as Plot
@@ -665,7 +664,7 @@ Item {
         anchors.top: parent.top
         anchors.right: parent.right
         implicitWidth: 145
-        implicitHeight: Material.buttonHeight
+        implicitHeight: Design.Theme.controlHeightMedium
         background: null
         model: chartview.chartTypes
         currentIndex: model.indexOf(type)

@@ -18,10 +18,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQml
-import QtQuick.Controls.Material
 import QtQuick.Templates as Templates
 
 import OpenForkMeasure
@@ -508,7 +507,7 @@ Item {
                         bottomPadding: 8
                         topPadding: 8
                         font.pointSize: 11
-                        Material.foreground: Material.Indigo
+                        color: Design.Theme.accent
                         Layout.preferredHeight: 48
                     }
 

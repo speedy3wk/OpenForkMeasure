@@ -1,8 +1,8 @@
 import QtQuick
-import QtQuick.Controls as Controls
-import QtQuick.Controls.Material
+import QtQuick.Controls.Basic as Controls
 import QtQuick.Layouts
 import OpenForkMeasure
+import OpenForkMeasure.Design as Design
 
 // Native menus (macOS) render the shortcut from the action; this content item shows it elsewhere.
 Controls.MenuItem {
@@ -18,13 +18,13 @@ Controls.MenuItem {
             text: control.text.replace(/&&/g, "\u0001").replace(/&/g, "").replace(/\u0001/g, "&")
             font: control.font
             elide: Text.ElideRight
-            color: control.enabled ? control.Material.foreground : control.Material.hintTextColor
+            color: control.enabled ? Design.Theme.foreground : Design.Theme.secondary
         }
         Controls.Label {
             visible: text.length > 0
             text: control.shortcutText
             font: control.font
-            color: control.Material.hintTextColor
+            color: Design.Theme.secondary
         }
     }
 }

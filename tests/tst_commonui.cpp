@@ -26,7 +26,6 @@
 #include <QQmlContext>
 #include <QQmlError>
 #include <QQuickItem>
-#include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QStringListModel>
@@ -753,7 +752,6 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
     // Each run starts with fresh, isolated settings instead of reusing earlier layouts.
     testisolation::isolateAppData(testisolation::uniqueName("CommonUiTests"));
-    QQuickStyle::setStyle("Material");
     CommonUiTest test;
     return QTest::qExec(&test, argc, argv);
 }

@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import OpenForkMeasure.Design as Design
 
 // Chevron tab on the panel edge that faces the main content. Collapsed, it

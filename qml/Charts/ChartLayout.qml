@@ -18,7 +18,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import OpenForkMeasure
 import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure.Design as Design

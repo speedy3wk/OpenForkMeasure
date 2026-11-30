@@ -19,7 +19,6 @@
 #include <QQmlEngine>
 #include <QQmlError>
 #include <QQuickItem>
-#include <QQuickStyle>
 #include <QQuickWindow>
 #include <memory>
 
@@ -246,7 +245,6 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
     // Each run starts with fresh, isolated settings instead of reusing earlier layouts.
     testisolation::isolateAppData(testisolation::uniqueName("AnalysisUiTests"));
-    QQuickStyle::setStyle("Material");
     AnalysisUiTest test;
     return QTest::qExec(&test, argc, argv);
 }
