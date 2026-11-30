@@ -172,7 +172,7 @@ Item {
                 id:threshold
                 width: 200
                 implicitWidth: 200
-                fontSize: 14
+                fontSize: Design.Theme.fontSizeBodyLarge
                 min: 0.0
                 max: chartProperties.dataObject.ymax
                 step: 0.05

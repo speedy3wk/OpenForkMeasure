@@ -51,6 +51,8 @@ Rectangle {
                 implicitHeight: Math.max(26, implicitContentHeight + topPadding + bottomPadding)
                 topPadding: 3
                 bottomPadding: 3
+                topInset: 0
+                bottomInset: 0
                 leftPadding: 14
                 rightPadding: 14
                 text: modelData.text
@@ -60,9 +62,7 @@ Rectangle {
                 Accessible.role: Accessible.PageTab
                 TextMetrics {
                     id: metrics
-                    font: segment.font.pixelSize > 0 ?
-                        Qt.font({family: segment.font.family, pixelSize: segment.font.pixelSize, weight: Font.DemiBold}) :
-                        Qt.font({family: segment.font.family, pointSize: segment.font.pointSize, weight: Font.DemiBold})
+                    font: Qt.font({family: segment.font.family, pointSize: segment.font.pointSize, weight: Font.DemiBold})
                     text: segment.modelData.text
                 }
                 onClicked: {

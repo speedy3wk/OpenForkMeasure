@@ -163,7 +163,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: !panel.shot.busy && !panel.levelCheck
         wrapMode: Text.WordWrap
-        font.pixelSize: Design.Theme.fontSizeBody
+        font.pointSize: Design.Theme.fontSizeBody
         color: panel.shot.hasSessionLevel ? Design.Theme.secondary : Design.Theme.warning
         text: panel.shot.hasSessionLevel ?
                   qsTr("Test level %1 dBFS (from the level check, this session).").arg(panel.formatDb(panel.shot.sessionLevel)) :
@@ -175,7 +175,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: details.checked && !panel.shot.busy
         wrapMode: Text.WordWrap
-        font.pixelSize: Design.Theme.fontSizeBody
+        font.pointSize: Design.Theme.fontSizeBody
         color: Design.Theme.secondary
         text: panel.shot.description + "\n" + panel.shot.presetSummary
     }
@@ -228,7 +228,7 @@ ColumnLayout {
                 value: panel.formatDb(panel.shot.micRms)
                 unit: "dBFS"
                 caption: qsTr("peak %1").arg(panel.formatDb(panel.shot.micPeak))
-                valueSize: 24
+                valueSize: Design.Theme.fontSizeReadoutSmall
             }
             Design.Readout {
                 Layout.fillWidth: true
@@ -236,7 +236,7 @@ ColumnLayout {
                 value: panel.formatDb(panel.shot.referenceRms)
                 unit: "dBFS"
                 caption: qsTr("peak %1").arg(panel.formatDb(panel.shot.referencePeak))
-                valueSize: 24
+                valueSize: Design.Theme.fontSizeReadoutSmall
             }
             Design.Readout {
                 Layout.fillWidth: true
@@ -245,14 +245,14 @@ ColumnLayout {
                     panel.shot.snr.toFixed(1) : "\u2014"
                 unit: "dB"
                 caption: qsTr("minimum 10 dB")
-                valueSize: 24
+                valueSize: Design.Theme.fontSizeReadoutSmall
             }
             Design.Readout {
                 Layout.fillWidth: true
                 label: qsTr("Test level")
                 value: panel.formatDb(panel.shot.outputLevel)
                 unit: "dBFS"
-                valueSize: 24
+                valueSize: Design.Theme.fontSizeReadoutSmall
             }
         }
         Flow {

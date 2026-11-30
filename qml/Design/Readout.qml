@@ -9,14 +9,14 @@ ColumnLayout {
     property string unit: ""
     property string caption: ""
     property color valueColor: Theme.foreground
-    property int valueSize: Theme.fontSizeDisplay
+    property real valueSize: Theme.fontSizeDisplay
     spacing: Theme.spacingTiny
     Label {
         Layout.fillWidth: true
         visible: text.length > 0
         text: readout.label
         color: Theme.secondary
-        font.pixelSize: Theme.fontSizeBody
+        font.pointSize: Theme.fontSizeBody
         elide: Text.ElideRight
     }
     RowLayout {
@@ -24,7 +24,7 @@ ColumnLayout {
         Label {
             text: readout.value
             color: readout.valueColor
-            font.pixelSize: readout.valueSize
+            font.pointSize: readout.valueSize
             font.weight: Font.DemiBold
             font.features: Theme.tabularFigures
         }
@@ -40,7 +40,7 @@ ColumnLayout {
         visible: text.length > 0
         text: readout.caption
         color: Theme.secondary
-        font.pixelSize: Theme.fontSizeBody
+        font.pointSize: Theme.fontSizeBody
         wrapMode: Text.WordWrap
     }
 }

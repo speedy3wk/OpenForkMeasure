@@ -47,7 +47,7 @@ Design.ComboBox {
         leftPadding: 12
         rightPadding: 12
         text: String(modelData.name)
-        font.pixelSize: Design.Theme.fontSizeHeading
+        font.pointSize: Design.Theme.fontSizeHeading
         highlighted: choice.highlightedIndex === index
         background: Rectangle {
             radius: Design.Theme.radiusSmall
@@ -69,7 +69,7 @@ Design.ComboBox {
             Design.Label {
                 text: String(option.modelData.statusText)
                 color: Design.Theme.secondary
-                font.pixelSize: Design.Theme.fontSizeBody
+                font.pointSize: Design.Theme.fontSizeBody
             }
         }
     }

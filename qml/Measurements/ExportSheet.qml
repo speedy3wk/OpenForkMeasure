@@ -293,7 +293,7 @@ Design.Sheet {
             visible: resultDetails.checked && !!dialog.exportResult && !dialog.eventsMode
             wrapMode: Text.WrapAnywhere
             color: Design.Theme.secondary
-            font.pixelSize: Design.Theme.fontSizeBody
+            font.pointSize: Design.Theme.fontSizeBody
             text: !dialog.exportResult ? "" : dialog.backend.remote ? qsTr("Folder: %1").arg(dialog.folderName) :
                 qsTr("Report ID: %1\nFolder: %2\nSnapshot SHA-256: %3").arg(dialog.reportId)
                     .arg(dialog.folderName).arg(dialog.snapshotSha256)

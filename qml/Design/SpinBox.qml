@@ -4,7 +4,9 @@ import QtQuick.Controls.Basic as Basic
 Basic.SpinBox {
     id: control
     implicitWidth: 112
-    implicitHeight: 34
+    topInset: Theme.touchInset
+    bottomInset: Theme.touchInset
+    implicitHeight: Theme.controlHeight + 2 * Theme.touchInset
     leftPadding: 30
     rightPadding: 30
     font.features: Theme.tabularFigures
@@ -36,7 +38,7 @@ Basic.SpinBox {
         Text {
             anchors.centerIn: parent
             text: "\u2212"
-            font.pixelSize: Theme.fontSizeLarge
+            font.pointSize: Theme.fontSizeLarge
             color: !parent.enabled ? Theme.secondary
                  : control.down.pressed || control.down.hovered ? Theme.accent : Theme.foreground
         }
@@ -57,7 +59,7 @@ Basic.SpinBox {
         Text {
             anchors.centerIn: parent
             text: "+"
-            font.pixelSize: Theme.fontSizeLarge
+            font.pointSize: Theme.fontSizeLarge
             color: !parent.enabled ? Theme.secondary
                  : control.up.pressed || control.up.hovered ? Theme.accent : Theme.foreground
         }

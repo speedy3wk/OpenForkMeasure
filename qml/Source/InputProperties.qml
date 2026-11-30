@@ -158,7 +158,7 @@ Item {
                 height: inputProperties.controlHeight
                 padding: 0
                 flat: true
-                font.pixelSize: Design.Theme.fontSizeTitle
+                font.pointSize: Design.Theme.fontSizeTitle
                 background: Rectangle {
                     radius: Design.Theme.radiusSmall
                     color: polarityButton.checked
@@ -181,7 +181,7 @@ Item {
                 height: inputProperties.controlHeight
                 padding: 0
                 flat: true
-                font.pixelSize: Design.Theme.fontSizeHeading
+                font.pointSize: Design.Theme.fontSizeHeading
                 background: Rectangle {
                     radius: Design.Theme.radiusSmall
                     color: resetAverageButton.hovered
@@ -251,7 +251,7 @@ Item {
                     height: inputProperties.controlHeight
                     padding: 0
                     flat: true
-                    font.pixelSize: Design.Theme.fontSizeHeading
+                    font.pointSize: Design.Theme.fontSizeHeading
                     background: Rectangle {
                         radius: Design.Theme.radiusSmall
                         color: resetDelayButton.hovered
@@ -274,7 +274,7 @@ Item {
                 height: inputProperties.controlHeight
                 leftPadding: 8
                 rightPadding: 8
-                font.pixelSize: Design.Theme.fontSizeLabel
+                font.pointSize: Design.Theme.fontSizeLabel
 
                 font.capitalization: Font.AllLowercase
                 ToolTip.visible: hovered

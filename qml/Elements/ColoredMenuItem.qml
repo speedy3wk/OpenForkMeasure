@@ -51,7 +51,7 @@ MenuItem {
             anchors.centerIn: parent
             text: "\u2713"
             color: Design.Theme.onSwatch
-            font.pixelSize: Design.Theme.fontSizeLabel
+            font.pointSize: Design.Theme.fontSizeLabel
             scale: control.checked ? 1 : 0
             Behavior on scale { NumberAnimation { duration: Design.Theme.durationFast } }
         }

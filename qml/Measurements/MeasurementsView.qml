@@ -518,7 +518,7 @@ Design.Pane {
                         Layout.leftMargin: 10
                         Layout.bottomMargin: 6
                         text: qsTr("Measurements")
-                        font.pixelSize: Design.Theme.fontSizeHeading
+                        font.pointSize: Design.Theme.fontSizeHeading
                         font.weight: Font.DemiBold
                     }
                     Design.SidebarRow {
@@ -556,7 +556,7 @@ Design.Pane {
                             id: newLocalMeasurement
                             objectName: "newLocalMeasurement"
                             text: "+"
-                            font.pixelSize: Design.Theme.fontSizeTitle
+                            font.pointSize: Design.Theme.fontSizeTitle
                             topPadding: 0
                             bottomPadding: 0
                             enabled: MeasurementWorkspace.ready && !measurementsView.localPreparing
@@ -596,7 +596,7 @@ Design.Pane {
                         visible: !measurementsView.remoteMeasurementId && measurementList.count === 0
                         text: qsTr("None yet")
                         color: Design.Theme.secondary
-                        font.pixelSize: Design.Theme.fontSizeBody
+                        font.pointSize: Design.Theme.fontSizeBody
                     }
                     RowLayout {
                         Layout.fillWidth: true
@@ -608,7 +608,7 @@ Design.Pane {
                             id: newRemoteMeasurement
                             objectName: "newRemoteMeasurement"
                             text: "+"
-                            font.pixelSize: Design.Theme.fontSizeTitle
+                            font.pointSize: Design.Theme.fontSizeTitle
                             topPadding: 0
                             bottomPadding: 0
                             visible: !measurementsView.remoteMeasurementId && !!measurementsView.remoteBackend
@@ -651,7 +651,7 @@ Design.Pane {
                     Design.ToolButton {
                         Layout.leftMargin: 4
                         text: qsTr("About methods & limits")
-                        font.pixelSize: Design.Theme.fontSizeBody
+                        font.pointSize: Design.Theme.fontSizeBody
                         onClicked: limits.open()
                     }
                 }
@@ -714,7 +714,7 @@ Design.Pane {
                         id: jobActionsButton
                         objectName: "measurementJobActions"
                         text: "⋯"
-                        font.pixelSize: Design.Theme.fontSizeTitle
+                        font.pointSize: Design.Theme.fontSizeTitle
                         Accessible.name: qsTr("Job actions")
                         onPressed: jobMenu.openerPressed()
                         onClicked: jobMenu.toggleFromOpener()
@@ -839,7 +839,7 @@ Design.Pane {
                                   measurementsView.remoteSelectedMeasurement.displayName || measurementsView.remoteSelectedMeasurement.name :
                               measurementsView.selectedMeasurement ? measurementsView.selectedMeasurement.displayName || measurementsView.selectedMeasurement.name :
                               measurementsView.page === "live" ? qsTr("Live") : qsTr("Measurement")
-                        font.pixelSize: Design.Theme.fontSizePageTitle
+                        font.pointSize: Design.Theme.fontSizePageTitle
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
@@ -852,7 +852,7 @@ Design.Pane {
                         visible: !!profile && !!profile.name
                         text: profile ? profile.name : ""
                         color: Design.Theme.secondary
-                        font.pixelSize: Design.Theme.fontSizeLabel
+                        font.pointSize: Design.Theme.fontSizeLabel
                         elide: Text.ElideRight
                     }
                     Item { Layout.fillWidth: true }
@@ -902,7 +902,7 @@ Design.Pane {
                         id: measurementActionsButton
                         objectName: "measurementActions"
                         text: "⋯"
-                        font.pixelSize: Design.Theme.fontSizeTitle
+                        font.pointSize: Design.Theme.fontSizeTitle
                         visible: !!measurementsView.selectedMeasurement && measurementsView.page !== "overview" && measurementsView.page !== "setup"
                         Accessible.name: qsTr("Measurement actions")
                         onPressed: measurementMenu.openerPressed()
@@ -991,7 +991,7 @@ Design.Pane {
                          qsTr("updated %1").arg(new Date(measurementsView.remoteSnapshot.lastUpdateUtc).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)) :
                          qsTr("no data yet")) : ""
                 color: Design.Theme.secondary
-                font.pixelSize: Design.Theme.fontSizeBody
+                font.pointSize: Design.Theme.fontSizeBody
                 elide: Text.ElideRight
             }
             StackLayout {
@@ -1118,7 +1118,7 @@ Design.Pane {
                                         }
                                         Design.Label {
                                             text: card.modelData.displayName || card.modelData.name
-                                            font.pixelSize: Design.Theme.fontSizeLarge
+                                            font.pointSize: Design.Theme.fontSizeLarge
                                             font.weight: Font.DemiBold
                                             elide: Text.ElideRight
                                             Layout.maximumWidth: card.width * 0.5
@@ -1280,7 +1280,7 @@ Design.Pane {
                                                 Design.Label {
                                                     Layout.fillWidth: true
                                                     text: remoteCard.measurement.displayName || remoteCard.measurement.name
-                                                    font.pixelSize: Design.Theme.fontSizeHeading
+                                                    font.pointSize: Design.Theme.fontSizeHeading
                                                     font.weight: Font.DemiBold
                                                     elide: Text.ElideRight
                                                 }
@@ -1390,7 +1390,7 @@ Design.Pane {
                             Design.Label {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: qsTr("No measurements yet")
-                                font.pixelSize: Design.Theme.fontSizeHeading
+                                font.pointSize: Design.Theme.fontSizeHeading
                                 font.weight: Font.DemiBold
                             }
                             Design.Label {

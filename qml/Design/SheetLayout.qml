@@ -9,7 +9,7 @@ ColumnLayout {
     id: layout
     property string title: ""
     property string subtitle: ""
-    property real baseFontSize: 14
+    property real baseFontSize: Theme.fontSizeBodyLarge
     default property alias content: body.data
     property alias actions: actionRow.data
     property alias scrollObjectName: scroll.objectName
@@ -41,7 +41,7 @@ ColumnLayout {
                 Design.Label {
                     Layout.fillWidth: true
                     text: layout.title
-                    font.pixelSize: Math.max(17, layout.baseFontSize * 1.15)
+                    font.pointSize: Math.max(Theme.fontSizeTitle, layout.baseFontSize * 1.15)
                     font.weight: Font.DemiBold
                     wrapMode: Text.Wrap
                     Accessible.role: Accessible.Heading

@@ -84,7 +84,7 @@ Source {
                 Design.Label {
                     Layout.fillWidth: true
                     font.weight: item.highlight ? Font.DemiBold : Font.Normal
-                    font.pixelSize: Design.Theme.fontSizeTiny
+                    font.pointSize: Design.Theme.fontSizeTiny
                     text:  (item.dataModel && item.dataModelData ? "@" + item.dataModelData.host : "")
                 }
             }
@@ -109,7 +109,7 @@ Source {
         font.weight: Font.Normal
         text: "\ue808"
 
-        font.pixelSize: Design.Theme.fontSizeBody
+        font.pointSize: Design.Theme.fontSizeBody
         rightPadding: 31
         leftPadding: 4
 

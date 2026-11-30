@@ -35,6 +35,6 @@ Basic.Popup {
         id: layout
         title: sheet.title
         subtitle: sheet.subtitle
-        baseFontSize: sheet.font.pixelSize
+        baseFontSize: sheet.font.pointSize
     }
 }

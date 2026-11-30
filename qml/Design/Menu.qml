@@ -7,7 +7,7 @@ import QtQuick.Controls as Controls
 Basic.Menu {
     id: control
     padding: Theme.spacingSmall
-    font.pixelSize: Theme.fontSizeHeading
+    font.pointSize: Theme.fontSizeHeading
     closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
 
     // A press on the opener closes the menu like any press outside it, and the

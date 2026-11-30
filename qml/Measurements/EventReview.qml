@@ -486,7 +486,7 @@ Item {
                         Design.Label {
                             objectName: "eventAudioStatus"
                             color: Design.Theme.secondary
-                            font.pixelSize: Design.Theme.fontSizeBody
+                            font.pointSize: Design.Theme.fontSizeBody
                             text: review.contextError ? qsTr("Status unavailable") :
                                 !review.audioEnabled ? qsTr("Event audio off") :
                                 review.inspectionId ? qsTr("Checking…") :
@@ -576,7 +576,7 @@ Item {
                                             Layout.fillWidth: true
                                             wrapMode: Text.WordWrap
                                             color: Design.Theme.secondary
-                                            font.pixelSize: Design.Theme.fontSizeBody
+                                            font.pointSize: Design.Theme.fontSizeBody
                                             text: [review.clipStateText(eventCard.modelData.state),
                                                 review.integrityText(review.verifiedClip && review.verifiedClip.id === eventCard.modelData.id ?
                                                     review.verifiedClip.integrity : eventCard.modelData.integrity),
@@ -628,7 +628,7 @@ Item {
                             Layout.topMargin: 10
                             wrapMode: Text.WordWrap
                             color: Design.Theme.secondary
-                            font.pixelSize: Design.Theme.fontSizeBody
+                            font.pointSize: Design.Theme.fontSizeBody
                             text: qsTr("The input was overloaded at these times. Levels that include them are lower bounds.")
                         }
                         Repeater {
@@ -787,7 +787,7 @@ Item {
                                     !headphones.checked ? qsTr("Confirm that this output feeds headphones, not the PA.") :
                                     qsTr("Output names do not prove physical isolation.")
                                 color: review.player && review.player.lastError ? Design.Theme.danger : Design.Theme.secondary
-                                font.pixelSize: Design.Theme.fontSizeBody
+                                font.pointSize: Design.Theme.fontSizeBody
                             }
                             Design.Button {
                                 objectName: "stopEventAudio"
@@ -871,7 +871,7 @@ Item {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
                                     color: Design.Theme.secondary
-                                    font.pixelSize: Design.Theme.fontSizeBody
+                                    font.pointSize: Design.Theme.fontSizeBody
                                     text: [review.pointName(note.modelData.measurementPointId), note.modelData.author]
                                         .filter(function(value) { return !!value; }).join(" · ")
                                 }
@@ -894,7 +894,7 @@ Item {
                     wrapMode: Text.WordWrap
                     text: qsTr("Notes are your assessment and are kept separate from the measured values.")
                     color: Design.Theme.secondary
-                    font.pixelSize: Design.Theme.fontSizeBody
+                    font.pointSize: Design.Theme.fontSizeBody
                 }
                 TextArea {
                     id: noteText

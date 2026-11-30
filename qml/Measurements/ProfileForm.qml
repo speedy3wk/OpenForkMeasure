@@ -239,7 +239,7 @@ ColumnLayout {
                             Layout.topMargin: 2
                             implicitWidth: 16
                             implicitHeight: 16
-                            radius: 8
+                            radius: Design.Theme.radius
                             color: "transparent"
                             border.width: 1
                             border.color: choice.selected ? Design.Theme.accent : Design.Theme.border
@@ -247,7 +247,7 @@ ColumnLayout {
                                 anchors.centerIn: parent
                                 width: 8
                                 height: 8
-                                radius: 4
+                                radius: Design.Theme.radiusSmall
                                 visible: choice.selected
                                 color: Design.Theme.accent
                             }
@@ -266,7 +266,7 @@ ColumnLayout {
                                 visible: text.length > 0
                                 text: captions.caption(choice.modelData)
                                 color: Design.Theme.secondary
-                                font.pixelSize: Design.Theme.fontSizeBody
+                                font.pointSize: Design.Theme.fontSizeBody
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -348,7 +348,7 @@ ColumnLayout {
                     Design.Label {
                         Layout.fillWidth: true
                         color: Design.Theme.secondary
-                        font.pixelSize: Design.Theme.fontSizeBody
+                        font.pointSize: Design.Theme.fontSizeBody
                         text: qsTr("Sliding window")
                     }
                     Design.ComboBox {
@@ -394,7 +394,7 @@ ColumnLayout {
         visible: form.custom
         wrapMode: Text.WordWrap
         color: Design.Theme.secondary
-        font.pixelSize: Design.Theme.fontSizeBody
+        font.pointSize: Design.Theme.fontSizeBody
         text: qsTr("Leave all limits empty to record without limits.")
     }
     Design.SectionHeader {

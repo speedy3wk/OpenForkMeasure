@@ -99,7 +99,7 @@ Item {
             }
             Design.Button {
                 font.family: Design.Theme.iconFontFamily
-                font.pixelSize: Design.Theme.fontSizeGlyphLarge
+                font.pointSize: Design.Theme.fontSizeGlyphLarge
                 text: "\uf0C9"
                 flat: true
                 onClicked: sidebar.navigationMenu.open();
@@ -335,7 +335,7 @@ Item {
                         id: traceActions
                         objectName: "analysisTraceActions"
                         text: "⋯"
-                        font.pixelSize: Design.Theme.fontSizeTitle
+                        font.pointSize: Design.Theme.fontSizeTitle
                         Accessible.name: qsTr("Trace actions")
                         onPressed: traceMenu.openerPressed()
                         onClicked: traceMenu.toggleFromOpener()

@@ -42,7 +42,7 @@ AbstractButton {
             Text {
                 anchors.centerIn: parent
                 text: "\u203A"
-                font.pixelSize: Design.Theme.fontSizeLarge
+                font.pointSize: Design.Theme.fontSizeLarge
                 color: control.hovered ? Design.Theme.foreground : Design.Theme.secondary
                 rotation: control.collapsed ? control.outwardRotation + 180 : control.outwardRotation
                 Behavior on rotation { NumberAnimation { duration: Design.Theme.durationNormal } }

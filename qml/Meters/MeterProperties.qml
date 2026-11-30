@@ -240,7 +240,7 @@ Item {
             Layout.fillWidth: true
             visible: meterProperties.needsReference
             wrapMode: Text.WordWrap
-            font.pixelSize: Design.Theme.fontSizeBody
+            font.pointSize: Design.Theme.fontSizeBody
             opacity: 0.7
             text: meterProperties.meterType === "THD+N" ?
                       qsTr("THD+N compares the notch-filtered measurement with its reference channel: requires a reference input and the 1 kHz notch filter on the measurement; otherwise the value is unavailable or meaningless.") :

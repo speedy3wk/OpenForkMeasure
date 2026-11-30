@@ -34,7 +34,7 @@ Item {
     property bool background: true
     implicitWidth: 120
     implicitHeight: spinbox.implicitHeight
-    property int fontSize: spinbox.font.pixelSize
+    property real fontSize: spinbox.font.pointSize
     property int bottomPadding: spinbox.bottomPadding
 
     property string units: ""
@@ -61,7 +61,7 @@ Item {
         id: spinbox
         implicitWidth: floatspinbox.implicitWidth
         anchors.fill: parent
-        font.pixelSize: floatspinbox.fontSize
+        font.pointSize: floatspinbox.fontSize
         bottomPadding: floatspinbox.bottomPadding
 
         // from/to are applied after value during creation and may clamp the display.

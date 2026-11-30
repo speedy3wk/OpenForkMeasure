@@ -40,6 +40,6 @@ Design.Frame {
         id: layout
         title: editor.title
         subtitle: editor.subtitle
-        baseFontSize: editor.font.pixelSize
+        baseFontSize: editor.font.pointSize
     }
 }

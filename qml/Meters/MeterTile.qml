@@ -61,8 +61,8 @@ Rectangle {
 
     // Caption scale follows the tile so a small tile does not drown in
     // full-size captions and a large tile does not leave them tiny.
-    readonly property int captionSize: Math.max(Design.Theme.fontSizeTiny,
-        Math.min(Design.Theme.fontSizeLarge, Math.round(control.height * 0.11)))
+    readonly property int captionSize: Math.max(Math.round(Design.Theme.pixelsForPoints(Design.Theme.fontSizeTiny)),
+        Math.min(Math.round(Design.Theme.pixelsForPoints(Design.Theme.fontSizeLarge)), Math.round(control.height * 0.11)))
 
     // Padding shrinks with the tile so a small tile keeps room for its content.
     readonly property int padding: Math.max(Design.Theme.spacingTiny,
@@ -70,7 +70,7 @@ Rectangle {
 
     // Header and footer are supporting text, so they sit one step below the
     // context captions.
-    readonly property int headerSize: Math.max(Design.Theme.fontSizeTiny,
+    readonly property int headerSize: Math.max(Math.round(Design.Theme.pixelsForPoints(Design.Theme.fontSizeTiny)),
         control.captionSize - 1)
 
     // One caption line including its leading.
@@ -115,7 +115,7 @@ Rectangle {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
-                font.pixelSize: control.headerSize
+                font.pointSize: Design.Theme.pointsForPixels(control.headerSize)
                 color: Design.Theme.secondary
             }
 
@@ -128,7 +128,7 @@ Rectangle {
                 text: control.titleDetail
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                font.pixelSize: control.headerSize
+                font.pointSize: Design.Theme.pointsForPixels(control.headerSize)
                 color: Design.Theme.secondary
                 opacity: 0.75
             }
@@ -157,11 +157,11 @@ Rectangle {
                 verticalAlignment: Text.AlignVCenter
                 text: control.value
 
-                font.pixelSize: Math.max(Design.Theme.fontSizeMeter,
-                                         Math.round(control.height * 0.5))
+                font.pointSize: Math.max(Design.Theme.fontSizeMeter,
+                                         Design.Theme.pointsForPixels(control.height * 0.5))
                 font.features: Design.Theme.tabularFigures
                 fontSizeMode: Text.Fit
-                minimumPixelSize: Design.Theme.fontSizeCaption
+                minimumPointSize: Design.Theme.fontSizeCaption
                 clip: true
             }
 
@@ -175,7 +175,7 @@ Rectangle {
                 text: control.statusText
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                font.pixelSize: control.captionSize
+                font.pointSize: Design.Theme.pointsForPixels(control.captionSize)
                 color: Design.Theme.foreground
             }
 
@@ -189,7 +189,7 @@ Rectangle {
                 visible: control.showPreview
                 text: control.previewText
                 horizontalAlignment: Text.AlignHCenter
-                font.pixelSize: control.captionSize
+                font.pointSize: Design.Theme.pointsForPixels(control.captionSize)
                 color: Design.Theme.foreground
                 wrapMode: Text.WordWrap
                 maximumLineCount: 2
@@ -205,7 +205,7 @@ Rectangle {
                 text: control.previewVerdict
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                font.pixelSize: control.captionSize
+                font.pointSize: Design.Theme.pointsForPixels(control.captionSize)
                 font.weight: Font.DemiBold
                 color: control.verdictColor
             }
@@ -222,7 +222,7 @@ Rectangle {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
-            font.pixelSize: control.headerSize
+            font.pointSize: Design.Theme.pointsForPixels(control.headerSize)
             color: Design.Theme.secondary
         }
     }

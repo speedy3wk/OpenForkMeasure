@@ -546,7 +546,7 @@ Item {
                         anchors.centerIn: parent
                         width: 8
                         height: 8
-                        radius: 4
+                        radius: Design.Theme.radiusSmall
                         color: entry.swatchColor
                     }
                     Row {
@@ -567,7 +567,7 @@ Item {
                 Label {
                     id: entryLabel
                     text: entry.text
-                    font.pixelSize: Design.Theme.fontSizeCaption
+                    font.pointSize: Design.Theme.fontSizeCaption
                     font.strikeout: !entry.enabledTrace
                     color: Design.Theme.foreground
                 }

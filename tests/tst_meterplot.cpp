@@ -6380,7 +6380,7 @@ private slots:
         QQuickWindow firstWindow;
         QQuickWindow secondWindow;
         firstWindow.setGeometry(80, 80, 650, 300);
-        secondWindow.setGeometry(800, 120, 400, 300);
+        secondWindow.setGeometry(800, 120, 600, 300);
         firstWindow.show();
         secondWindow.show();
         for (auto *window : {&firstWindow, &secondWindow}) {

@@ -67,7 +67,7 @@ Design.ComboBox {
     Text {
         id: text
         text: ""
-        font.pixelSize: Design.Theme.fontSizeHeading
+        font.pointSize: Design.Theme.fontSizeHeading
         visible: false
     }
 }

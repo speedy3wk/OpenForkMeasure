@@ -494,7 +494,8 @@ class MeasurementUiTest : public QObject
         qmlservices::provide(&fixture.workspace);
         qmlservices::provide(&fixture.worker.client);
         provideTestAppearance(dark);
-        provideTestTheme(*windows.engine, dark);
+        if (dark)
+            provideTestTheme(*windows.engine, dark);
         qmlservices::provide(&m_noSources);
         connect(windows.engine.get(), &QQmlEngine::warnings, this,
                 [&windows](const QList<QQmlError> &errors) { windows.warnings.append(errors); });

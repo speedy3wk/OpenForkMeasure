@@ -3,7 +3,9 @@ import QtQuick.Controls.Basic as Basic
 
 Basic.TextField {
     id: control
-    implicitHeight: Math.max(Theme.controlHeight, contentHeight + topPadding + bottomPadding)
+    topInset: Theme.touchInset
+    bottomInset: Theme.touchInset
+    implicitHeight: Math.max(Theme.controlHeight, contentHeight + topPadding + bottomPadding) + 2 * Theme.touchInset
     padding: Theme.spacingMedium
     color: Theme.foreground
     placeholderTextColor: Theme.secondary

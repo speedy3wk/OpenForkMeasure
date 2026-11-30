@@ -445,14 +445,14 @@ Item {
                                 objectName: "measurementPointInputUnavailable"
                                 visible: measurementPoint.inputUnavailable
                                 text: qsTr("Input unavailable. Choose a new one.")
-                                font.pixelSize: Design.Theme.fontSizeCaption
+                                font.pointSize: Design.Theme.fontSizeCaption
                                 color: Design.Theme.danger
                             }
                             Design.Button {
                                 objectName: "measurementPointChooseInput"
                                 visible: measurementPoint.inputUnavailable
                                 text: qsTr("Choose input…")
-                                font.pixelSize: Design.Theme.fontSizeCaption
+                                font.pointSize: Design.Theme.fontSizeCaption
                                 implicitWidth: implicitContentWidth + leftPadding + rightPadding
                                 implicitHeight: Design.Theme.controlHeightSmall
                                 leftPadding: 8

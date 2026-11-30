@@ -5,7 +5,9 @@ Basic.Button {
     id: control
     property bool destructive: false
     implicitWidth: Math.max(80, implicitContentWidth + leftPadding + rightPadding)
-    implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+    topInset: Theme.touchInset
+    bottomInset: Theme.touchInset
+    implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding) + 2 * Theme.touchInset
     leftPadding: 12
     rightPadding: 12
     topPadding: 8

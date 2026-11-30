@@ -54,7 +54,7 @@ Item {
         horizontalAlignment: Label.AlignHCenter
         verticalAlignment: Label.AlignVCenter
         wrapMode: Text.Wrap
-        font.pixelSize: Design.Theme.fontSizeLabel
+        font.pointSize: Design.Theme.fontSizeLabel
         font.weight: Font.Light
         text: propertiesBar.errorMessage || propertiesBar.placeholderText
         color: propertiesBar.errorMessage ? Design.Theme.danger : Design.Theme.secondary

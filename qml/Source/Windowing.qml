@@ -59,7 +59,7 @@ Source {
 
             Design.Label {
                 Layout.fillWidth: true
-                font.pixelSize: Design.Theme.fontSizeTiny
+                font.pointSize: Design.Theme.fontSizeTiny
                 text:  (windowing.dataModelData ? windowing.dataModelData.tipName : "")
             }
 

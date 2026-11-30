@@ -132,7 +132,7 @@ Popup {
             spacing: 12
             Design.Label {
                 text: qsTr("Keyboard Shortcuts")
-                font.pixelSize: Design.Theme.fontSizeHeading
+                font.pointSize: Design.Theme.fontSizeHeading
                 font.weight: Font.DemiBold
                 color: Design.Theme.foreground
             }
@@ -266,7 +266,7 @@ Popup {
         Design.Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            font.pixelSize: Design.Theme.fontSizeCaption
+            font.pointSize: Design.Theme.fontSizeCaption
             color: Design.Theme.secondary
             text: qsTr("Analysis shortcuts only work in Analysis, measurement shortcuts only in Measurements. Starting or stopping a recording always asks for confirmation.")
         }

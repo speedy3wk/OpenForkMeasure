@@ -230,7 +230,7 @@ Item {
                     return parseInt(text)
                 }
                 Rectangle {
-                    color: "#2196F3"
+                    color: Design.Theme.chartSeries1
                     anchors.fill: parent
                     anchors.margins: 1
                     radius: Design.Theme.radiusSmall
@@ -258,7 +258,7 @@ Item {
                 }
 
                 Rectangle {
-                    color: "#8BC34A"
+                    color: Design.Theme.chartSeries2
                     anchors.fill: parent
                     anchors.margins: 1
                     radius: Design.Theme.radiusSmall
@@ -286,7 +286,7 @@ Item {
                 }
 
                 Rectangle {
-                    color: "#F44336"
+                    color: Design.Theme.chartSeries3
                     anchors.fill: parent
                     anchors.margins: 1
                     radius: Design.Theme.radiusSmall

@@ -347,7 +347,7 @@ ListView {
                     height: 32
                     padding: 0
                     z: 3
-                    font.pixelSize: Design.Theme.fontSizeLarge
+                    font.pointSize: Design.Theme.fontSizeLarge
                     visible: !sideList.selectionMode &&
                              (dragArea.source && dragArea.source.data ? dragArea.source.data.cloneable : false)
                     onClicked: {
@@ -388,7 +388,7 @@ ListView {
                     height: 32
                     padding: 0
                     z: 3
-                    font.pixelSize: Design.Theme.fontSizeLarge
+                    font.pointSize: Design.Theme.fontSizeLarge
                     visible: !sideList.selectionMode
                     enabled: !dragArea.protectedTrace
                     onClicked: {
@@ -429,7 +429,7 @@ ListView {
                     Design.Label {
                         visible: dragArea.favoriteTrace
                         font.family: Design.Theme.iconFontFamily
-                        font.pixelSize: Design.Theme.fontSizeCaption
+                        font.pointSize: Design.Theme.fontSizeCaption
                         text: "\uf005"
                         color: Design.Theme.accent
                         Accessible.name: qsTr("Favorite trace")
@@ -437,7 +437,7 @@ ListView {
                     Design.Label {
                         visible: dragArea.protectedTrace
                         font.family: Design.Theme.iconFontFamily
-                        font.pixelSize: Design.Theme.fontSizeCaption
+                        font.pointSize: Design.Theme.fontSizeCaption
                         text: "\uf023"
                         color: Design.Theme.secondary
                         Accessible.name: qsTr("Protected trace")

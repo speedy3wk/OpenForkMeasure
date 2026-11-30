@@ -444,7 +444,7 @@ Design.InlineEditor {
             valueColor: editor.liveClipped ? Design.Theme.warning : Design.Theme.foreground
             caption: editor.liveClipped ? qsTr("Input clipped: reduce the input gain") :
                 editor.liveCheck && !editor.liveCheck.levelsAvailable ? qsTr("Waiting for signal") : ""
-            valueSize: 44
+            valueSize: Design.Theme.fontSizeReadoutLarge
         }
         ProgressBar {
             Layout.fillWidth: true

@@ -6,7 +6,9 @@ import QtQuick.Controls.Basic as Basic
 Basic.ComboBox {
     id: control
     implicitWidth: Math.max(140, implicitContentWidth + leftPadding + rightPadding)
-    implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+    topInset: Theme.touchInset
+    bottomInset: Theme.touchInset
+    implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding) + 2 * Theme.touchInset
     palette.text: Theme.foreground
     palette.buttonText: Theme.foreground
     palette.window: Theme.background
@@ -32,7 +34,7 @@ Basic.ComboBox {
             const value = control.textRole && option.model ? option.model[control.textRole] : undefined;
             return value !== undefined ? String(value) : control.textAt(option.index);
         }
-        font.pixelSize: Theme.fontSizeHeading
+        font.pointSize: Theme.fontSizeHeading
         highlighted: control.highlightedIndex === index
         contentItem: Text {
             objectName: "comboBoxOptionText"

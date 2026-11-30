@@ -632,6 +632,21 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void fontTokensAreDeviceIndependentPoints()
+    {
+        QQmlEngine engine;
+        auto *theme = engine.singletonInstance<QObject *>("OpenForkMeasure.Design", "Theme");
+        QVERIFY(theme);
+        const auto pixelsPerPoint = theme->property("pixelsPerPoint").toDouble();
+        QVERIFY(pixelsPerPoint > 0.5 && pixelsPerPoint < 4.0);
+        QCOMPARE(theme->property("fontSizeBody").toDouble(), 12.0);
+        double pixels = 0;
+        QVERIFY(QMetaObject::invokeMethod(theme, "pixelsForPoints", Q_RETURN_ARG(double, pixels), Q_ARG(double, 12.0)));
+        double points = 0;
+        QVERIFY(QMetaObject::invokeMethod(theme, "pointsForPixels", Q_RETURN_ARG(double, points),
+                                          Q_ARG(double, pixels)));
+        QVERIFY(qAbs(points - 12.0) < 1e-9);
+    }
 
     void inputErrorNotificationUsesBoolean()
     {

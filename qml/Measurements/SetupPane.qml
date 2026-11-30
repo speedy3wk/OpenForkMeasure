@@ -329,7 +329,7 @@ Page {
                                 objectName: "pointInputUnavailable-" + pointRow.modelData.id
                                 visible: pointRow.inputUnavailable
                                 text: qsTr("Input unavailable. Choose a new one.")
-                                font.pixelSize: Design.Theme.fontSizeCaption
+                                font.pointSize: Design.Theme.fontSizeCaption
                                 color: Design.Theme.danger
                             }
                         }

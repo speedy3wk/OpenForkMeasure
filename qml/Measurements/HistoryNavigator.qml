@@ -154,7 +154,7 @@ Item {
                         Rectangle {
                             width: 2
                             height: 8
-                            radius: 1
+                            radius: Design.Theme.radiusTiny
                             color: Design.Theme.raised
                         }
                     }
@@ -295,7 +295,7 @@ Item {
             anchors.centerIn: parent
             width: 36
             height: 3
-            radius: 1.5
+            radius: Design.Theme.radiusTiny
             color: resizeArea.containsMouse || resizeArea.pressed ? Design.Theme.accent : Design.Theme.border
         }
         MouseArea {

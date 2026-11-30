@@ -28,7 +28,7 @@ RowLayout {
         Layout.alignment: Qt.AlignVCenter
         text: indicator.text
         color: Theme.secondary
-        font.pixelSize: Theme.fontSizeBody
+        font.pointSize: Theme.fontSizeBody
         elide: Text.ElideRight
         HoverHandler { id: hover }
         Basic.ToolTip.visible: hover.hovered && indicator.detail.length > 0

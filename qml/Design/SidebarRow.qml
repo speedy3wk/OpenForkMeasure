@@ -10,7 +10,9 @@ Basic.ItemDelegate {
     property color dotColor: "transparent"
     property bool selected: false
     hoverEnabled: true
-    implicitHeight: Math.max(Theme.controlHeightRow, content.implicitHeight + 10)
+    topInset: Theme.touchInset
+    bottomInset: Theme.touchInset
+    implicitHeight: Math.max(Theme.controlHeightRow, content.implicitHeight + 10) + 2 * Theme.touchInset
     leftPadding: 10
     rightPadding: 10
     Accessible.name: detail ? title + ", " + detail : title
@@ -33,7 +35,7 @@ Basic.ItemDelegate {
         Label {
             visible: text.length > 0
             text: row.detail
-            font.pixelSize: Theme.fontSizeCaption
+            font.pointSize: Theme.fontSizeCaption
             color: Theme.secondary
             elide: Text.ElideRight
             Layout.maximumWidth: row.width * 0.45

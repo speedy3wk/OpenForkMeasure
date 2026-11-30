@@ -54,7 +54,7 @@ CheckBox {
         height: 14
         text: "\u2713"
         color: Material.backgroundColor
-        font.pixelSize: Design.Theme.fontSizeLabel
+        font.pointSize: Design.Theme.fontSizeLabel
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
 
@@ -66,7 +66,7 @@ CheckBox {
         x: checkImage.x + 3
         y: checkImage.y
         z: checkImage.z
-        font.pixelSize: checkImage.height - 2
+        font.pointSize: Design.Theme.pointsForPixels(checkImage.height - 2)
         text: "X"
         color: Design.Theme.meterOver
         visible: checkbox.error

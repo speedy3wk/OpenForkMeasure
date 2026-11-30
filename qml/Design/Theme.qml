@@ -117,8 +117,8 @@ QtObject {
     // Axis tick labels. Deliberately quieter than `foreground`: the labels
     // frame the traces and must not compete with them.
     readonly property color chartText: dark ? "#8E97A4" : "#6B7480"
-    // Axis tick label size. One step below `fontSizeBody` so the labels stay
-    // subordinate to the chart content.
+    // Axis tick label size in pixels, drawn by the C++ plot. One step below
+    // `fontSizeBody` so the labels stay subordinate to the chart content.
     readonly property int chartAxisFontSize: 11
     // Crosshair under the pointer. Uses the accent so the cursor reads as an
     // interactive element in both themes.
@@ -129,8 +129,13 @@ QtObject {
     readonly property color pianoKeyBorder: dark ? "#5A626D" : "#8D949E"
     // Note labels drawn on the white keys; the keys stay light in both themes.
     readonly property color pianoKeyLabel: "#30343A"
-    // Note label size. The keys are narrow, so the labels stay small.
+    // Note label size in pixels, drawn by the C++ piano keyboard. The keys are
+    // narrow, so the labels stay small.
     readonly property int pianoKeyLabelFontSize: 9
+    // Series colors of the spectrogram level markers and similar three-series plots.
+    readonly property color chartSeries1: "#2196F3"
+    readonly property color chartSeries2: "#8BC34A"
+    readonly property color chartSeries3: "#F44336"
     // Chart overlay controls that sit on top of a plot: the per-chart action
     // button and the draggable EQ point handle.
     readonly property int chartActionButtonSize: 34
@@ -143,26 +148,44 @@ QtObject {
     // Icon font used for glyph buttons and symbols.
     readonly property string iconFontFamily: "Osm"
 
-    // Font size scale, in pixels.
-    readonly property int fontSizeTiny: 10      // dense annotations
-    readonly property int fontSizeCaption: 11   // section headers, row details
-    readonly property int fontSizeBody: 12      // default body text
-    readonly property int fontSizeLabel: 13     // compact labels and menu items
-    readonly property int fontSizeLarge: 16     // emphasized labels, glyph buttons
-    readonly property int fontSizeTitle: 17     // toolbar glyph buttons, titles
-    readonly property int fontSizeHeading: 18   // dialog and section titles
-    readonly property int fontSizeGlyph: 20     // small icon glyphs
-    readonly property int fontSizePageTitle: 22 // page-level titles
-    readonly property int fontSizeGlyphLarge: 30 // large icon glyphs
-    readonly property int fontSizeDisplay: 34   // large numeric readouts
+    // Font size scale, in points. Points follow the platform's text scaling:
+    // 1 pt is 1 px at 72 dpi (macOS) and 4/3 px at 96 dpi (Windows, Linux).
+    readonly property real fontSizeTiny: 10      // dense annotations
+    readonly property real fontSizeCaption: 11   // section headers, row details
+    readonly property real fontSizeBody: 12      // default body text
+    readonly property real fontSizeLabel: 13     // compact labels and menu items
+    readonly property real fontSizeBodyLarge: 14 // sheet bodies, spin boxes
+    readonly property real fontSizeLarge: 16     // emphasized labels, glyph buttons
+    readonly property real fontSizeTitle: 17     // toolbar glyph buttons, titles
+    readonly property real fontSizeHeading: 18   // dialog and section titles
+    readonly property real fontSizeGlyph: 20     // small icon glyphs
+    readonly property real fontSizePageTitle: 22 // page-level titles
+    readonly property real fontSizeReadoutSmall: 24 // compact value readouts
+    readonly property real fontSizeReadout: 28   // value readouts
+    readonly property real fontSizeGlyphLarge: 30 // large icon glyphs
+    readonly property real fontSizeDisplay: 34   // large numeric readouts
+    readonly property real fontSizeReadoutLarge: 44 // calibration readouts
 
     // Responsive meter readout sizes.
-    readonly property int fontSizeMeterCompact: 36
-    readonly property int fontSizeMeter: 52
-    readonly property int fontSizeMeterFocus: 80
+    readonly property real fontSizeMeterCompact: 36
+    readonly property real fontSizeMeter: 52
+    readonly property real fontSizeMeterFocus: 80
 
     // Font size used by popup menus.
-    readonly property int fontSizeMenu: 12
+    readonly property real fontSizeMenu: 12
+
+    // Pixels per point on the primary screen. Only geometry-driven text
+    // (sized from an item's height) converts through this.
+    readonly property real pixelsPerPoint: Application.screens.length > 0 ?
+        Application.screens[0].logicalPixelDensity * 25.4 / 72 : 96 / 72
+
+    function pixelsForPoints(points: real): real {
+        return points * pixelsPerPoint;
+    }
+
+    function pointsForPixels(pixels: real): real {
+        return pixels / pixelsPerPoint;
+    }
 
     // Tabular figures so digits keep a constant width in numeric readouts.
     readonly property var tabularFigures: ({ "tnum": 1 })
@@ -222,6 +245,16 @@ QtObject {
     readonly property int controlHeightRow: 30
     // Height of large touch-friendly controls.
     readonly property int controlHeightLarge: 44
+
+    // True on devices whose primary input is touch.
+    readonly property bool touchPrimary: Qt.platform.os === "ios" || Qt.platform.os === "android"
+    // Inset above and below a control's body on touch devices: the visible
+    // body keeps `controlHeight` while the hit area grows by the inset (34 + 14 = 48).
+    readonly property int touchInset: touchPrimary ? 7 : 0
+    // Width of scroll bars; wider on touch devices.
+    readonly property int scrollBarWidth: touchPrimary ? 10 : 8
+    // Width of the draggable handle between split panes.
+    readonly property int splitHandleWidth: touchPrimary ? 12 : 6
 
     // ------------------------------------------------------------------
     // Motion

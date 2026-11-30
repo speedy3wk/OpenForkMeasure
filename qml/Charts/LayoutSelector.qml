@@ -61,7 +61,7 @@ Item {
             id: actions
             objectName: selector.namePrefix + "PresetActions"
             text: "⋯"
-            font.pixelSize: Design.Theme.fontSizeTitle
+            font.pointSize: Design.Theme.fontSizeTitle
             Accessible.name: qsTr("Layout actions")
             onPressed: menu.openerPressed()
             onClicked: menu.toggleFromOpener()

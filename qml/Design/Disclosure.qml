@@ -16,7 +16,7 @@ Basic.AbstractButton {
             anchors.verticalCenter: parent.verticalCenter
             width: 12
             text: "\u203A"
-            font.pixelSize: Theme.fontSizeLarge
+            font.pointSize: Theme.fontSizeLarge
             color: Theme.secondary
             rotation: control.checked ? 90 : 0
             horizontalAlignment: Text.AlignHCenter

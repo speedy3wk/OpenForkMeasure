@@ -158,7 +158,7 @@ Item {
 
             Design.Label {
                 Layout.fillWidth: true
-                font.pixelSize: Design.Theme.fontSizeTiny
+                font.pointSize: Design.Theme.fontSizeTiny
                 text:  (generator.remoteControlled && generator.currentGenerator ? "@" + generator.currentGenerator.host : "")
             }
         }

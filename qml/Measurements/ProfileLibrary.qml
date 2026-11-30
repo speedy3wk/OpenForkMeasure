@@ -56,7 +56,7 @@ Design.Sheet {
                     visible: text.length > 0
                     text: captions.caption(row.modelData)
                     color: Design.Theme.secondary
-                    font.pixelSize: Design.Theme.fontSizeBody
+                    font.pointSize: Design.Theme.fontSizeBody
                     wrapMode: Text.WordWrap
                     maximumLineCount: 2
                     elide: Text.ElideRight
@@ -76,7 +76,7 @@ Design.Sheet {
             Design.ToolButton {
                 id: more
                 text: "⋯"
-                font.pixelSize: Design.Theme.fontSizeTitle
+                font.pointSize: Design.Theme.fontSizeTitle
                 visible: !!row.modelData.saved || row.modelData.id === "custom"
                 enabled: library.editable && !library.pendingRequestId
                 Accessible.name: qsTr("Actions for %1").arg(row.modelData.name)

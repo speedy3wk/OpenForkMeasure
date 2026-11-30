@@ -280,7 +280,7 @@ Design.InlineEditor {
                     Design.Label {
                         anchors.centerIn: parent
                         text: stepItem.done ? "\u2713" : String(stepItem.index + 1)
-                        font.pixelSize: Design.Theme.fontSizeBody
+                        font.pointSize: Design.Theme.fontSizeBody
                         font.weight: Font.DemiBold
                         color: stepItem.current || stepItem.done ? Design.Theme.onAccent : Design.Theme.secondary
                     }
@@ -416,7 +416,7 @@ Design.InlineEditor {
                 value: editor.liveLevel.cDb !== undefined ? editor.liveLevel.cDb.toFixed(1) : "\u2014"
                 unit: qsTr("dB(C)")
                 caption: editor.liveLevel.aDb !== undefined ? qsTr("%1 dB(A)").arg(editor.liveLevel.aDb.toFixed(1)) : ""
-                valueSize: 28
+                valueSize: Design.Theme.fontSizeReadout
             }
             Design.Readout {
                 id: noiseReadout
@@ -425,7 +425,7 @@ Design.InlineEditor {
                 label: qsTr("Above background")
                 value: Number.isFinite(editor.signalAboveBackground) ? (editor.signalAboveBackground >= 0 ? "+" : "\u2212") + Math.abs(editor.signalAboveBackground).toFixed(1) : "\u2014"
                 unit: Number.isFinite(editor.signalAboveBackground) ? qsTr("dB") : ""
-                valueSize: 28
+                valueSize: Design.Theme.fontSizeReadout
                 valueColor: Number.isFinite(editor.signalAboveBackground) && editor.signalAboveBackground < 10 ?
                     Design.Theme.warning : Design.Theme.foreground
                 caption: !editor.backgroundLevel ? qsTr("Measure the background with the test noise off.") :

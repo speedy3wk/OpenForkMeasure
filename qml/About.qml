@@ -104,7 +104,7 @@ Popup {
         Label {
             id: closeLabel
             font.family: Design.Theme.iconFontFamily
-            font.pixelSize: Design.Theme.fontSizeGlyph
+            font.pointSize: Design.Theme.fontSizeGlyph
             text: "\ue803"
         }
         onClicked: {

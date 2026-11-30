@@ -215,7 +215,7 @@ Item {
             width: Design.Theme.chartActionButtonSize
             height: Design.Theme.chartActionButtonSize
             text: "\u2630"
-            font.pixelSize: Design.Theme.fontSizeLarge
+            font.pointSize: Design.Theme.fontSizeLarge
             Accessible.name: qsTr("Chart menu and drag handle")
             Accessible.description: qsTr("Click for chart actions, drag to rearrange")
             background: Rectangle {
