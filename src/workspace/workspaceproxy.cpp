@@ -376,11 +376,12 @@ QString WorkspaceProxy::workerState() const
     return m_worker ? m_worker->connectionState() : QString();
 }
 
-QVariantMap WorkspaceProxy::workerStatus() const
+workspace::WorkerStatus WorkspaceProxy::workerStatus() const
 {
     if (m_remoteHost)
-        return m_remoteHost->workspaceSnapshot().value("workerStatus").toMap();
-    return m_worker ? m_worker->status() : QVariantMap();
+        return workspace::WorkerStatus::fromVariantMap(
+            m_remoteHost->workspaceSnapshot().value("workerStatus").toMap());
+    return m_worker ? workspace::WorkerStatus::fromVariantMap(m_worker->status()) : workspace::WorkerStatus();
 }
 
 QVariantMap WorkspaceProxy::recordings() const
@@ -398,8 +399,7 @@ QVariantMap WorkspaceProxy::recordingCommands() const
 bool WorkspaceProxy::recordingMayBeActive() const
 {
     if (m_remoteHost)
-        return m_remoteHost->workspaceSnapshot().value("workerStatus").toMap()
-            .value("activeMeasurements").toInt() > 0;
+        return workerStatus().activeMeasurements > 0;
     return m_worker && m_worker->recordingMayBeActive();
 }
 

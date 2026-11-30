@@ -108,7 +108,7 @@ class WorkspaceProxy : public QObject
 
     // Worker state. A remote host reports its worker through the snapshot.
     Q_PROPERTY(QString workerState READ workerState NOTIFY workerStateChanged FINAL)
-    Q_PROPERTY(QVariantMap workerStatus READ workerStatus NOTIFY workerStatusChanged FINAL)
+    Q_PROPERTY(workspace::WorkerStatus workerStatus READ workerStatus NOTIFY workerStatusChanged FINAL)
     Q_PROPERTY(QVariantMap recordings READ recordings NOTIFY recordingsChanged FINAL)
     Q_PROPERTY(QVariantMap recordingCommands READ recordingCommands NOTIFY recordingCommandsChanged FINAL)
     Q_PROPERTY(bool recordingMayBeActive READ recordingMayBeActive NOTIFY recordingMayBeActiveChanged FINAL)
@@ -150,7 +150,7 @@ public:
     QUuid timelineSourceId() const;
 
     QString workerState() const;
-    QVariantMap workerStatus() const;
+    workspace::WorkerStatus workerStatus() const;
     QVariantMap recordings() const;
     QVariantMap recordingCommands() const;
     bool recordingMayBeActive() const;

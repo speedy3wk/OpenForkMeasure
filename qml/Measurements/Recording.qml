@@ -653,7 +653,7 @@ Design.Sheet {
         },
         Design.Button {
 
-            enabled: !dialog.pendingRequestId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.backend.workerStatus.measurementRecordingAvailable === true && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.currentIndex >= 0) && dialog.measurement && dialog.measurement.points.length > 0 && (dialog.backend.remote || dialog.measurement.points.every(function(point: var): bool {
+            enabled: !dialog.pendingRequestId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.backend.workerStatus.measurementRecordingAvailable && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.currentIndex >= 0) && dialog.measurement && dialog.measurement.points.length > 0 && (dialog.backend.remote || dialog.measurement.points.every(function(point: var): bool {
                 return Number.isFinite(dialog.scales[point.id]) && dialog.scales[point.id] > 0;
             }))
             highlighted: true

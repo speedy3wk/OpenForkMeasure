@@ -19,6 +19,7 @@
 #define WORKSPACE_WORKSPACEVALUES_H
 
 #include <QList>
+#include <QObject>
 #include <QString>
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
@@ -98,6 +99,44 @@ public:
     QString id;
     QString name;
     bool builtIn = false;
+};
+
+//! What the measurement worker reports about its current acquisition.
+struct WorkerStatus
+{
+    Q_GADGET
+    QML_VALUE_TYPE(workerStatus)
+    QML_UNCREATABLE("Worker status is provided by WorkspaceProxy")
+    //! "idle", "observing" or "recording".
+    Q_PROPERTY(QString state MEMBER state FINAL)
+    Q_PROPERTY(QString instanceId MEMBER instanceId FINAL)
+    Q_PROPERTY(QString startedUtc MEMBER startedUtc FINAL)
+    Q_PROPERTY(int activeMeasurements MEMBER activeMeasurements FINAL)
+    Q_PROPERTY(int activeDevices MEMBER activeDevices FINAL)
+    //! True while the worker can start another measurement recording.
+    Q_PROPERTY(bool measurementRecordingAvailable MEMBER measurementRecordingAvailable FINAL)
+    Q_PROPERTY(bool captureAvailable MEMBER captureAvailable FINAL)
+    Q_PROPERTY(bool inputBridgeAvailable MEMBER inputBridgeAvailable FINAL)
+    Q_PROPERTY(bool exclusiveCheckPlayback MEMBER exclusiveCheckPlayback FINAL)
+    Q_PROPERTY(QStringList measurementIds MEMBER measurementIds FINAL)
+    Q_PROPERTY(QStringList activeSourceIds MEMBER activeSourceIds FINAL)
+    Q_PROPERTY(QStringList activeCheckIds MEMBER activeCheckIds FINAL)
+
+public:
+    static WorkerStatus fromVariantMap(const QVariantMap &status);
+
+    QString state;
+    QString instanceId;
+    QString startedUtc;
+    int activeMeasurements = 0;
+    int activeDevices = 0;
+    bool measurementRecordingAvailable = false;
+    bool captureAvailable = false;
+    bool inputBridgeAvailable = false;
+    bool exclusiveCheckPlayback = false;
+    QStringList measurementIds;
+    QStringList activeSourceIds;
+    QStringList activeCheckIds;
 };
 
 //! One input source of a remote host as its list shows it.
