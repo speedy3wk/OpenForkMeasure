@@ -79,7 +79,7 @@ Design.Drawer {
                 anchors.right: parent.right
                 visible: entry.modelData.action.enabled
                 height: visible ? implicitHeight : 0
-                Button {
+                Design.Button {
                     action: entry.modelData.action
                     onClicked: drawer.close()
                     flat: true

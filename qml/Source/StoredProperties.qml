@@ -18,7 +18,6 @@
 import QtQuick
 import QtCore
 import QtQuick.Controls.Basic
-import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import QtQuick.Dialogs
 
@@ -37,7 +36,7 @@ Item {
         id: propertiesScroll
         anchors.fill: parent
         clip: true
-        Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
             width: propertiesScroll.availableWidth

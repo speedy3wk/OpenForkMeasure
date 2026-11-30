@@ -490,7 +490,7 @@ Design.AppWindow {
                     qsTr("Resolve the archive error in Measurements before quitting. Once storage is available, use Stop to retry saving.") :
                     qsTr("Stop recordings or checks before quitting, or keep the application minimized. A lost connection does not confirm that capture stopped. If the worker cannot be reached, you can still quit; an unfinished recording is then not confirmed.")
             }
-            Button {
+            Design.Button {
                 text: qsTr("Keep application minimized")
                 onClicked: {
                     recordingExitDialog.close();

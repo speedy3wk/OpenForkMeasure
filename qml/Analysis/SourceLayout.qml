@@ -320,7 +320,7 @@ ListView {
                         sideList.selectedTraceIds.indexOf(String(dragArea.source.uuid)) < 0)
                 }
 
-                CheckBox {
+                Design.CheckBox {
                     objectName: dragArea.source
                                 ? "analysisTraceSelect-" + String(dragArea.source.uuid).replace(/[{}]/g, "") : ""
                     anchors.left: parent.left
