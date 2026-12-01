@@ -12,6 +12,9 @@ Item {
     objectName: "remoteSourceProperties"
     property var dataObject
     readonly property var item: dataObject ? dataObject.data : null
+    readonly property bool hasSelected: pane.selected !== null && pane.selected !== undefined
+    readonly property bool selectedHasBand: hasSelected && pane.selected.band !== null &&
+        pane.selected.band !== undefined
     readonly property var host: {
         if (!item)
             return null;
@@ -276,7 +279,9 @@ Item {
                 Design.ComboBox {
                     id: choices
                     objectName: "remoteSourceChoice"
-                    visible: !!pane.selected && ["choice", "values", "bool", "device", "channel", "source", "unionInput"].indexOf(pane.selected.type) >= 0
+                    visible: pane.hasSelected &&
+                        ["choice", "values", "bool", "device", "channel", "source", "unionInput"]
+                            .indexOf(pane.selected.type) >= 0
                     enabled: pane.writable && pane.available
                     model: {
                         if (!pane.selected)
@@ -303,7 +308,8 @@ Item {
                 }
                 Design.ComboBox {
                     id: slot
-                    visible: !!pane.selected && (pane.selected.type === "unionInput" || !!pane.selected.band)
+                    visible: pane.hasSelected &&
+                        (pane.selected.type === "unionInput" || pane.selectedHasBand)
                     model: pane.source ? Array.from({length: pane.selected && pane.selected.band ?
                         (pane.sourceData.bands || []).length : (pane.source.count || 0)}, function(_: var, i: int): string {
                             return pane.selected.band ? qsTr("Band %1").arg(i + 1) : qsTr("Input %1").arg(i + 1);
@@ -313,7 +319,7 @@ Item {
                 }
                 RowLayout {
                     id: colorValue
-                    visible: !!pane.selected && pane.selected.type === "color"
+                    visible: pane.hasSelected && pane.selected.type === "color"
                     Design.Button {
                         text: qsTr("Choose color…")
                         onClicked: {
@@ -334,7 +340,7 @@ Item {
                     id: numberValue
                     onValueModified: function(newValue: real) { numberValue.value = newValue; }
                     objectName: "remoteSourceNumber"
-                    visible: !!pane.selected && pane.selected.type === "number"
+                    visible: pane.hasSelected && pane.selected.type === "number"
                     enabled: pane.writable && pane.available
                     Layout.preferredWidth: 150
                     from: pane.numericRange.min
@@ -347,7 +353,7 @@ Item {
                 Design.TextField {
                     id: sourceValue
                     objectName: "remoteSourceValue"
-                    visible: !!pane.selected && pane.selected.type === "text"
+                    visible: pane.hasSelected && pane.selected.type === "text"
                     enabled: pane.writable && pane.available
                     Layout.preferredWidth: 140
                 }
@@ -390,14 +396,15 @@ Item {
             }
             Design.Label {
                 Layout.fillWidth: true
-                visible: !!pane.selected && !pane.available
+                visible: pane.hasSelected && pane.available === false
                 text: qsTr("This setting is unavailable for the current host source configuration.")
                 wrapMode: Text.Wrap
                 color: Design.Theme.secondary
             }
             Design.Label {
                 Layout.fillWidth: true
-                visible: !!pane.selected && (pane.selected.type === "source" || pane.selected.type === "unionInput")
+                visible: pane.hasSelected &&
+                    (pane.selected.type === "source" || pane.selected.type === "unionInput")
                 text: qsTr("The host rejects cyclic or overly complex source links.")
                 wrapMode: Text.Wrap
                 color: Design.Theme.secondary
