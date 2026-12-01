@@ -3,12 +3,12 @@ import QtQuick.Controls.Basic as Basic
 
 Basic.SpinBox {
     id: control
-    implicitWidth: 112
+    implicitWidth: 140
+    implicitHeight: Theme.controlHeight + 2 * Theme.touchInset
     topInset: Theme.touchInset
     bottomInset: Theme.touchInset
-    implicitHeight: Theme.controlHeight + 2 * Theme.touchInset
-    leftPadding: 30
-    rightPadding: 30
+    leftPadding: down.indicator.visible ? down.indicator.width : 8
+    rightPadding: up.indicator.visible ? up.indicator.width : 8
     font.features: Theme.tabularFigures
     contentItem: TextInput {
         text: control.displayText
@@ -70,4 +70,19 @@ Basic.SpinBox {
         border.color: control.activeFocus ? Theme.accent : Theme.border
         border.width: control.activeFocus ? Theme.borderWidthFocus : Theme.borderWidth
     }
+
+    Component.onCompleted: (control.contentItem as TextInput).selectByMouse = true
+    onFocusChanged: {
+        if (control.focus) {
+            (control.contentItem as TextInput).selectAll();
+        }
+    }
+    Connections {
+        target: control.contentItem
+        function onEditingFinished() {
+            control.focus = false;
+        }
+    }
+    Keys.onEscapePressed: control.focus = false
+    Keys.onReturnPressed: control.focus = false
 }
