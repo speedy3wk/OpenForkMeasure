@@ -64,7 +64,7 @@ Item {
                 Design.ToolTip.text: qsTr("signal type")
             }
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 id: gainSpinBox
                 objectName: "generatorGain"
                 width: 165
@@ -87,7 +87,7 @@ Item {
             }
 
             //Sin frequency
-            SelectableSpinBox {
+            Design.SpinBox {
                 id: frequencySpinBox
                 objectName: "generatorFrequency"
                 width: 165
@@ -112,7 +112,7 @@ Item {
             }
 
             //Sin Sweep from
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 //id: sinSweepDuration
                 visible: type.currentText == 'SineSweep';
                 width: 165
@@ -125,7 +125,7 @@ Item {
                 tooltiptext: qsTr("duration")
             }
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 id: sinSweepStart
                 width: 165
                 height: control.controlHeight
@@ -149,7 +149,7 @@ Item {
             }
 
             //Sin Sweep to
-            SelectableSpinBox {
+            Design.SpinBox {
                 id: sinSweepEnd
                 width: 165
                 height: control.controlHeight
