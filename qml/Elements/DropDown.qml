@@ -54,8 +54,8 @@ Design.ComboBox {
     popup.onOpened: {
         let maxWidth = control.width;
         for (let i = 0; i < control.count; ++i) {
-            text.text = control.textAt(i);
-            maxWidth = Math.max(maxWidth, text.paintedWidth + popup.padding * 2 + 32);
+            textMetrics.text = control.textAt(i);
+            maxWidth = Math.max(maxWidth, textMetrics.advanceWidth + popup.padding * 2 + 32);
         }
         popup.width = maxWidth;
         const window = control.Window.window;
@@ -65,10 +65,8 @@ Design.ComboBox {
         }
     }
 
-    Text {
-        id: text
-        text: ""
-        font.pointSize: Design.Theme.fontSizeHeading
-        visible: false
+    TextMetrics {
+        id: textMetrics
+        font: control.font
     }
 }
