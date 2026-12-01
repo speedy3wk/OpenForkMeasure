@@ -105,7 +105,7 @@ Item {
         const result = [];
         if (!pane.job)
             return result;
-        const list = measurementWorkspace.measurements;
+        const list = pane.measurementWorkspace.measurements;
         for (let i = 0; i < list.length; ++i) {
             const m = list[i];
             if (m.jobId === pane.job.id && m.id === pane.selectedMeasurementId)
@@ -263,12 +263,17 @@ Item {
     // Latest valid captured pre-check whose deviation is large enough to justify a gain change.
     function gainCorrectionCheck(point) {
         const checks = point.checks || [];
-        return checks.slice().reverse().find(function(check) {
+        for (let i = checks.length - 1; i >= 0; --i) {
+            const check = checks[i];
             const o = check.observation || {};
-            return !check.outdated && o.phase === "pre" && o.inputComplete &&
-                o.levelsAvailable && o.stabilityAvailable && o.suggestedGainDb !== undefined &&
-                Math.abs(o.evidence ? o.evidence.deviationDb : 0) >= 0.1;
-        }) || null;
+            const hasSuggestion = o.hasSuggestedGain === undefined ?
+                o.suggestedGainDb !== undefined : o.hasSuggestedGain;
+            if (!check.outdated && o.phase === "pre" && o.inputComplete &&
+                o.levelsAvailable && o.stabilityAvailable && hasSuggestion &&
+                Math.abs(o.evidence ? o.evidence.deviationDb : 0) >= 0.1)
+                return check;
+        }
+        return null;
     }
     function locationSummary(point) {
         const location = point.snapshot.chain.audienceLocation || {};
@@ -543,7 +548,7 @@ Item {
                                     objectName: "capturedPreCheck"
                                     text: calibration.calibrated ? qsTr("Check Again…") : qsTr("Calibrate…")
                                     visible: measurementPoint.preparing
-                                    enabled: measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
+                                    enabled: pane.measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
                                     onClicked: {
                                         locationDialog.close();
                                         pane.calibrate(measurementPoint.modelData);
@@ -567,7 +572,7 @@ Item {
                                 Design.Button {
                                     objectName: "capturedPostCheck"
                                     text: qsTr("Check…")
-                                    enabled: measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
+                                    enabled: pane.measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
                                     onClicked: {
                                         locationDialog.close();
                                         capturedDialog.openFor(measurementPoint.modelData, "post");
@@ -642,7 +647,7 @@ Item {
                                     objectName: "determineLocationCorrection"
                                     text: qsTr("Determine…")
                                     visible: measurementPoint.preparing
-                                    enabled: measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
+                                    enabled: pane.measurementWorkspace.ready && !capturedDialog.busy && !locationDialog.busy
                                     onClicked: {
                                         capturedDialog.close();
                                         locationDialog.openFor(measurementPoint.modelData);
@@ -679,15 +684,15 @@ Item {
                                     model: measurementPoint.modelData.checks
                                     delegate: ColumnLayout {
                                         id: checkRecord
-                                        required property var modelData
-                                        readonly property var observation: modelData.observation
+                                        required property fieldCheck modelData
+                                        readonly property fieldCheckObservation observation: modelData.observation
                                         Layout.fillWidth: true
                                         spacing: 4
                                         Design.Divider {}
                                         Design.Label {
                                             Layout.fillWidth: true
-                                            text: (observation.phase === "post" ? qsTr("Post-check") : qsTr("Pre-check")) + " · " +
-                                                pane.formatTime(observation.observedUtc)
+                                            text: (checkRecord.observation.phase === "post" ? qsTr("Post-check") : qsTr("Pre-check")) + " · " +
+                                                pane.formatTime(checkRecord.observation.observedUtc)
                                             font.weight: Font.DemiBold
                                             wrapMode: Text.WordWrap
                                         }
@@ -696,18 +701,18 @@ Item {
                                             wrapMode: Text.WrapAnywhere
                                             color: Design.Theme.secondary
                                             text: qsTr("Reference %1 dB · reading %2 dB · deviation %3 dB · stability %4 dB\n%5 s · %6 samples · clipped %7 · invalid %8\nOperator: %9 · protocol: %10\nInput: %11\nDigest: %12")
-                                                    .arg(observation.evidence.referenceDb)
-                                                    .arg(observation.levelsAvailable ? Number(observation.evidence.leqDb).toFixed(2) : qsTr("unavailable"))
-                                                    .arg(observation.levelsAvailable ? Number(observation.evidence.deviationDb).toFixed(2) : qsTr("unavailable"))
-                                                    .arg(observation.stabilityAvailable ? Number(observation.evidence.stabilityRangeDb).toFixed(2) : qsTr("unavailable"))
-                                                    .arg(observation.durationSeconds)
-                                                    .arg(observation.evidence.sampleCount)
-                                                    .arg(observation.evidence.clippedSampleCount)
-                                                    .arg(observation.evidence.invalidSampleCount)
-                                                    .arg(observation.operatorName)
-                                                    .arg(observation.evidenceReference)
-                                                    .arg(observation.inputComplete ? qsTr("complete (observation, not a pass/fail result)") : qsTr("incomplete"))
-                                                    .arg(observation.capturedDigest)
+                                                    .arg(checkRecord.observation.evidence.referenceDb)
+                                                    .arg(checkRecord.observation.levelsAvailable ? Number(checkRecord.observation.evidence.leqDb).toFixed(2) : qsTr("unavailable"))
+                                                    .arg(checkRecord.observation.levelsAvailable ? Number(checkRecord.observation.evidence.deviationDb).toFixed(2) : qsTr("unavailable"))
+                                                    .arg(checkRecord.observation.stabilityAvailable ? Number(checkRecord.observation.evidence.stabilityRangeDb).toFixed(2) : qsTr("unavailable"))
+                                                    .arg(checkRecord.observation.durationSeconds)
+                                                    .arg(checkRecord.observation.evidence.sampleCount)
+                                                    .arg(checkRecord.observation.evidence.clippedSampleCount)
+                                                    .arg(checkRecord.observation.evidence.invalidSampleCount)
+                                                    .arg(checkRecord.observation.operatorName)
+                                                    .arg(checkRecord.observation.evidenceReference)
+                                                    .arg(checkRecord.observation.inputComplete ? qsTr("complete (observation, not a pass/fail result)") : qsTr("incomplete"))
+                                                    .arg(checkRecord.observation.capturedDigest)
                                         }
                                     }
                                 }
@@ -729,7 +734,7 @@ Item {
                         text: qsTr("Cancel Measurement…")
                         destructive: true
                         visible: measurementFrame.preparing
-                        enabled: measurementWorkspace.ready
+                        enabled: pane.measurementWorkspace.ready
                         onClicked: {
                             cancelDialog.measurementId = measurementFrame.modelData.id;
                             cancelDialog.open();
@@ -849,7 +854,7 @@ Item {
             qsTr("Uses the profile and the %1 measurement points of “%2”. Calibration is done per measurement; recording starts later.").arg((pane.job.points || []).length).arg(pane.job.name)
         preferredWidth: 480
         // A dialog starts without the error of an earlier action.
-        onAboutToShow: measurementWorkspace.clearError()
+        onAboutToShow: pane.measurementWorkspace.clearError()
         onOpened: {
             measurementName.forceActiveFocus();
             measurementName.selectAll();
@@ -874,7 +879,7 @@ Item {
             onAccepted: confirmPreparation.clicked()
         }
         Design.Label {
-            text: measurementWorkspace.lastError
+            text: pane.measurementWorkspace.lastError
             visible: text.length > 0
             color: Design.Theme.danger
             Layout.fillWidth: true
@@ -900,7 +905,7 @@ Item {
                         return;
                     }
                     if (pane.backend.prepareMeasurement(pane.job.id, measurementName.text, operatorName.text)) {
-                        pane.measurementSelected(measurementWorkspace.measurements[measurementWorkspace.measurements.length - 1].id);
+                        pane.measurementSelected(pane.measurementWorkspace.measurements[pane.measurementWorkspace.measurements.length - 1].id);
                         measurementName.clear();
                         prepareDialog.close();
                     }
@@ -916,7 +921,7 @@ Item {
         title: qsTr("Cancel this measurement?")
         subtitle: qsTr("The measurement stays in the list as cancelled, together with its checks. Nothing is deleted.")
         preferredWidth: 460
-        onAboutToShow: measurementWorkspace.clearError()
+        onAboutToShow: pane.measurementWorkspace.clearError()
         onOpened: cancellationReason.forceActiveFocus()
         Design.SectionHeader { text: qsTr("Reason (optional)") }
         Design.TextField {
@@ -927,7 +932,7 @@ Item {
             maximumLength: 1000
         }
         Design.Label {
-            text: measurementWorkspace.lastError
+            text: pane.measurementWorkspace.lastError
             visible: text.length > 0
             color: Design.Theme.danger
             Layout.fillWidth: true

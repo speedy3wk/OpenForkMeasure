@@ -578,13 +578,70 @@ bool PointSnapshot::operator==(const PointSnapshot &other) const
            chain == other.chain;
 }
 
+FieldCheckEvidence FieldCheckEvidence::fromVariantMap(const QVariantMap &evidence)
+{
+    FieldCheckEvidence result;
+    result.referenceDb = evidence.value("referenceDb").toDouble();
+    result.leqDb = evidence.value("leqDb").toDouble();
+    result.deviationDb = evidence.value("deviationDb").toDouble();
+    result.stabilityRangeDb = evidence.value("stabilityRangeDb").toDouble();
+    result.sampleCount = evidence.value("sampleCount").toDouble();
+    result.clippedSampleCount = evidence.value("clippedSampleCount").toDouble();
+    result.invalidSampleCount = evidence.value("invalidSampleCount").toDouble();
+    return result;
+}
+
+bool FieldCheckEvidence::operator==(const FieldCheckEvidence &other) const
+{
+    return referenceDb == other.referenceDb && leqDb == other.leqDb &&
+           deviationDb == other.deviationDb &&
+           stabilityRangeDb == other.stabilityRangeDb &&
+           sampleCount == other.sampleCount &&
+           clippedSampleCount == other.clippedSampleCount &&
+           invalidSampleCount == other.invalidSampleCount;
+}
+
+FieldCheckObservation FieldCheckObservation::fromVariantMap(const QVariantMap &observation)
+{
+    FieldCheckObservation result;
+    result.phase = observation.value("phase").toString();
+    result.observedUtc = observation.value("observedUtc").toString();
+    result.levelsAvailable = observation.value("levelsAvailable").toBool();
+    result.stabilityAvailable = observation.value("stabilityAvailable").toBool();
+    result.durationSeconds = observation.value("durationSeconds").toDouble();
+    result.inputComplete = observation.value("inputComplete").toBool();
+    result.operatorName = observation.value("operatorName").toString();
+    result.evidenceReference = observation.value("evidenceReference").toString();
+    result.capturedDigest = observation.value("capturedDigest").toString();
+    result.hasSuggestedGain = observation.contains("suggestedGainDb");
+    result.suggestedGainDb = observation.value("suggestedGainDb").toDouble();
+    result.evidence = FieldCheckEvidence::fromVariantMap(observation.value("evidence").toMap());
+    return result;
+}
+
+bool FieldCheckObservation::operator==(const FieldCheckObservation &other) const
+{
+    return phase == other.phase && observedUtc == other.observedUtc &&
+           levelsAvailable == other.levelsAvailable &&
+           stabilityAvailable == other.stabilityAvailable &&
+           durationSeconds == other.durationSeconds &&
+           inputComplete == other.inputComplete &&
+           operatorName == other.operatorName &&
+           evidenceReference == other.evidenceReference &&
+           capturedDigest == other.capturedDigest &&
+           hasSuggestedGain == other.hasSuggestedGain &&
+           suggestedGainDb == other.suggestedGainDb &&
+           evidence == other.evidence;
+}
+
 FieldCheck FieldCheck::fromVariantMap(const QVariantMap &check)
 {
     FieldCheck result;
     result.id = check.value("id").toString();
     result.recordedUtc = check.value("recordedUtc").toString();
     result.outdated = check.value("outdated").toBool();
-    result.observation = check.value("observation").toMap();
+    result.observation =
+        FieldCheckObservation::fromVariantMap(check.value("observation").toMap());
     return result;
 }
 

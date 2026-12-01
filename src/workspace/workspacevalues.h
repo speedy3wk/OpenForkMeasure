@@ -672,6 +672,70 @@ public:
 };
 
 //! One captured pre- or post-check attached to a measurement point.
+struct FieldCheckEvidence
+{
+    Q_GADGET
+    QML_VALUE_TYPE(fieldCheckEvidence)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(double referenceDb MEMBER referenceDb FINAL)
+    Q_PROPERTY(double leqDb MEMBER leqDb FINAL)
+    Q_PROPERTY(double deviationDb MEMBER deviationDb FINAL)
+    Q_PROPERTY(double stabilityRangeDb MEMBER stabilityRangeDb FINAL)
+    Q_PROPERTY(double sampleCount MEMBER sampleCount FINAL)
+    Q_PROPERTY(double clippedSampleCount MEMBER clippedSampleCount FINAL)
+    Q_PROPERTY(double invalidSampleCount MEMBER invalidSampleCount FINAL)
+
+public:
+    static FieldCheckEvidence fromVariantMap(const QVariantMap &evidence);
+    bool operator==(const FieldCheckEvidence &other) const;
+    bool operator!=(const FieldCheckEvidence &other) const { return !(*this == other); }
+
+    double referenceDb = 0.0;
+    double leqDb = 0.0;
+    double deviationDb = 0.0;
+    double stabilityRangeDb = 0.0;
+    double sampleCount = 0.0;
+    double clippedSampleCount = 0.0;
+    double invalidSampleCount = 0.0;
+};
+
+struct FieldCheckObservation
+{
+    Q_GADGET
+    QML_VALUE_TYPE(fieldCheckObservation)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString phase MEMBER phase FINAL)
+    Q_PROPERTY(QString observedUtc MEMBER observedUtc FINAL)
+    Q_PROPERTY(bool levelsAvailable MEMBER levelsAvailable FINAL)
+    Q_PROPERTY(bool stabilityAvailable MEMBER stabilityAvailable FINAL)
+    Q_PROPERTY(double durationSeconds MEMBER durationSeconds FINAL)
+    Q_PROPERTY(bool inputComplete MEMBER inputComplete FINAL)
+    Q_PROPERTY(QString operatorName MEMBER operatorName FINAL)
+    Q_PROPERTY(QString evidenceReference MEMBER evidenceReference FINAL)
+    Q_PROPERTY(QString capturedDigest MEMBER capturedDigest FINAL)
+    Q_PROPERTY(bool hasSuggestedGain MEMBER hasSuggestedGain FINAL)
+    Q_PROPERTY(double suggestedGainDb MEMBER suggestedGainDb FINAL)
+    Q_PROPERTY(workspace::FieldCheckEvidence evidence MEMBER evidence FINAL)
+
+public:
+    static FieldCheckObservation fromVariantMap(const QVariantMap &observation);
+    bool operator==(const FieldCheckObservation &other) const;
+    bool operator!=(const FieldCheckObservation &other) const { return !(*this == other); }
+
+    QString phase;
+    QString observedUtc;
+    bool levelsAvailable = false;
+    bool stabilityAvailable = false;
+    double durationSeconds = 0.0;
+    bool inputComplete = false;
+    QString operatorName;
+    QString evidenceReference;
+    QString capturedDigest;
+    bool hasSuggestedGain = false;
+    double suggestedGainDb = 0.0;
+    FieldCheckEvidence evidence;
+};
+
 struct FieldCheck
 {
     Q_GADGET
@@ -680,7 +744,7 @@ struct FieldCheck
     Q_PROPERTY(QString id MEMBER id FINAL)
     Q_PROPERTY(QString recordedUtc MEMBER recordedUtc FINAL)
     Q_PROPERTY(bool outdated MEMBER outdated FINAL)
-    Q_PROPERTY(QVariantMap observation MEMBER observation FINAL)
+    Q_PROPERTY(workspace::FieldCheckObservation observation MEMBER observation FINAL)
 
 public:
     static FieldCheck fromVariantMap(const QVariantMap &check);
@@ -690,7 +754,7 @@ public:
     QString id;
     QString recordedUtc;
     bool outdated = false;
-    QVariantMap observation;
+    FieldCheckObservation observation;
 };
 
 //! One point inside a measurement, carrying its frozen snapshot, checks and status.
