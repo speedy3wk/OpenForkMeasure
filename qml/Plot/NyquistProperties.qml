@@ -51,7 +51,6 @@ Item {
                 tooltiptext: qsTr("x from")
                 onValueModified: function(newValue: real) { chartProperties.dataObject.xmin = newValue; }
                 implicitWidth: 170
-                Layout.fillWidth: true
                 units: ""
             }
 
@@ -63,7 +62,6 @@ Item {
                 tooltiptext: qsTr("x to")
                 onValueModified: function(newValue: real) { chartProperties.dataObject.xmax = newValue; }
                 implicitWidth: 170
-                Layout.fillWidth: true
                 units: ""
             }
 
@@ -75,7 +73,6 @@ Item {
                 tooltiptext: qsTr("y from")
                 onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
                 implicitWidth: 170
-                Layout.fillWidth: true
             }
 
             FloatSpinBox {
@@ -86,7 +83,6 @@ Item {
                 tooltiptext: qsTr("y to")
                 onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
                 implicitWidth: 170
-                Layout.fillWidth: true
             }
 
 
@@ -106,7 +102,6 @@ Item {
             TitledCombo {
                 title: qsTr("ppo")
                 tooltip: qsTr("points per octave")
-                Layout.fillWidth: true
                 model: [1, 3, 6, 12, 24, 48]
                 currentIndex: {
                     var ppo = chartProperties.dataObject.pointsPerOctave;
@@ -118,7 +113,6 @@ Item {
             Design.CheckBox {
                 id: coherence
                 text: qsTr("use coherence")
-                Layout.fillWidth: true
                 checked: chartProperties.dataObject.coherence
                 onCheckStateChanged: chartProperties.dataObject.coherence = checked
 
@@ -139,7 +133,8 @@ Item {
             }
 
             ResponsiveFlow {
-                Layout.fillWidth: true
+                width: 1
+                height: 1
             }
 
             Select {
