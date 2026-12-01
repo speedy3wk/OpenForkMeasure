@@ -3467,6 +3467,12 @@ private slots:
         // A point being prepared shows its details, so the calibration action is reachable.
         QVERIFY(disclosure->property("checked").toBool());
         QVERIFY(find("capturedPreCheck"));
+        auto *locationSwitch = findVisual(window->contentItem(), "useLocationCorrection", false);
+        QVERIFY(locationSwitch);
+        QVERIFY(!locationSwitch->property("visible").toBool());
+        auto *locationStatus = find("measurementPointLocationStatus");
+        QVERIFY(locationStatus);
+        QCOMPARE(locationStatus->property("text").toString(), QString("No location correction"));
 
         QVERIFY(QMetaObject::invokeMethod(disclosure, "clicked"));
         QTRY_VERIFY(!disclosure->property("checked").toBool());

@@ -283,9 +283,11 @@ Item {
         return ({});
     }
     function locationSummary(point: measurementPoint): string {
-        const location = point.snapshot.chain.audienceLocation || {};
-        if (location.enabled !== true)
-            return location.enabled === false ? qsTr("Correction not applied") : qsTr("No location correction");
+        const location = point.snapshot.chain.audienceLocation;
+        if (!location.available)
+            return qsTr("No location correction");
+        if (!location.enabled)
+            return qsTr("Correction not applied");
         return qsTr("Applied correction · %1 → %2")
             .arg(location.measurementLocation || "").arg(location.referenceLocation || "");
     }
@@ -642,8 +644,8 @@ Item {
                                 valueObjectName: "measurementPointLocationStatus"
                                 Design.Switch {
                                     objectName: "useLocationCorrection"
-                                    visible: (measurementPoint.modelData.snapshot.chain.audienceLocation || {}).enabled !== undefined
-                                    checked: (measurementPoint.modelData.snapshot.chain.audienceLocation || {}).enabled === true
+                                    visible: measurementPoint.modelData.snapshot.chain.audienceLocation.available
+                                    checked: measurementPoint.modelData.snapshot.chain.audienceLocation.enabled
                                     enabled: measurementPoint.preparing && !capturedDialog.busy && !locationDialog.busy
                                     Accessible.name: qsTr("Apply location correction")
                                     onClicked: pane.runCommand("setLocationEnabled",
