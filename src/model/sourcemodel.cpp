@@ -103,14 +103,16 @@ void SourceModel::setList(SourceList *list)
 {
     beginResetModel();
 
-    if (m_addAll || m_addNone || !m_filter.isNull() || m_unrollGroups) {
+    if (list && (m_addAll || m_addNone || !m_filter.isNull() || m_unrollGroups)) {
         list = list->clone(this, filter(), m_unrollGroups);
     }
 
-    if (m_addNone) {
+    m_noneIndex = -1;
+    m_allIndex = -1;
+    if (list && m_addNone) {
         m_noneIndex = list->appendNone();
     }
-    if (m_addAll) {
+    if (list && m_addAll) {
         m_allIndex = list->appendAll();
         if (m_addNone) {
             m_noneIndex ++;
@@ -182,21 +184,23 @@ int SourceModel::count() const noexcept
 
 int SourceModel::indexOf(const QUuid &item) const noexcept
 {
-    return m_list->indexOf(item);
+    return m_list ? m_list->indexOf(item) : -1;
 }
 
 QUuid SourceModel::get(const int &index) const noexcept
 {
-    return m_list->getUUid(index);
+    return m_list ? m_list->getUUid(index) : QUuid();
 }
 
 Shared::Source SourceModel::getShared(const int &index) const noexcept
 {
-    return m_list->get(index);
+    return m_list ? m_list->get(index) : Shared::Source();
 }
 
 void SourceModel::check(const int &index, const bool &checked) noexcept
 {
+    if (!m_list)
+        return;
     if (index == m_allIndex) {
         m_list->checkAll();
     } else if (index == m_noneIndex) {
@@ -215,12 +219,12 @@ void SourceModel::check(const int &index, const bool &checked) noexcept
 
 int SourceModel::checkedCount() const
 {
-    return m_list->checkedCount();
+    return m_list ? m_list->checkedCount() : 0;
 }
 
 QUuid SourceModel::firstChecked() const noexcept
 {
-    return m_list->firstChecked();
+    return m_list ? m_list->firstChecked() : QUuid();
 }
 
 bool SourceModel::addNone() const noexcept
