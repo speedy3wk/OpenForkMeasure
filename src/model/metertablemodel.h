@@ -23,6 +23,7 @@
 
 #include "common/settings.h"
 #include "meterplot.h"
+#include "workspace/workspacevalues.h"
 
 class MeterTableModel : public QAbstractTableModel
 {
@@ -36,7 +37,8 @@ class MeterTableModel : public QAbstractTableModel
     // follow the list's first source; a measurement view sets the observed one.
     Q_PROPERTY(QUuid sourceId READ sourceId WRITE setSourceId NOTIFY sourceIdChanged)
     // Profile rules of the view: tiles matching a rule are marked and use its limit.
-    Q_PROPERTY(QVariantList rules READ rules WRITE setRules NOTIFY rulesChanged)
+    Q_PROPERTY(QList<workspace::ProfileRule> rules READ ruleEntries WRITE setRuleEntries
+               NOTIFY rulesChanged)
     Q_PROPERTY(QString profileName READ profileName WRITE setProfileName NOTIFY profileNameChanged)
     // Measurement views offer sound level types only.
     Q_PROPERTY(bool measurementsMode READ measurementsMode WRITE setMeasurementsMode NOTIFY measurementsModeChanged)
@@ -73,6 +75,8 @@ public:
 
     QVariantList rules() const;
     void setRules(const QVariantList &newRules);
+    QList<workspace::ProfileRule> ruleEntries() const;
+    void setRuleEntries(const QList<workspace::ProfileRule> &rules);
     QString profileName() const;
     void setProfileName(const QString &profileName);
     bool historyMode() const;

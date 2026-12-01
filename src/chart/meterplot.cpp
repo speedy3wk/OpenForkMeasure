@@ -681,6 +681,24 @@ QVariantList MeterPlot::rules() const
     return m_rules;
 }
 
+QList<workspace::ProfileRule> MeterPlot::ruleEntries() const
+{
+    QList<workspace::ProfileRule> result;
+    result.reserve(m_rules.size());
+    for (const auto &entry : m_rules)
+        result.append(workspace::ProfileRule::fromVariantMap(entry.toMap()));
+    return result;
+}
+
+void MeterPlot::setRuleEntries(const QList<workspace::ProfileRule> &rules)
+{
+    QVariantList result;
+    result.reserve(rules.size());
+    for (const auto &rule : rules)
+        result.append(rule.toVariantMap());
+    setRules(result);
+}
+
 void MeterPlot::setRules(const QVariantList &rules)
 {
     if (m_rules == rules)

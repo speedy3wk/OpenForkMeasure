@@ -23,6 +23,7 @@
 #include "levelobject.h"
 #include "abstract/source.h"
 #include "math/leq.h"
+#include "workspace/workspacevalues.h"
 #include "common/settings.h"
 #include "shared/source_shared.h"
 #include "source/sourcelist.h"
@@ -84,7 +85,8 @@ public:
     Q_PROPERTY(bool historyMode READ historyMode WRITE setHistoryMode NOTIFY historyModeChanged FINAL)
     Q_PROPERTY(bool measurementsMode READ measurementsMode WRITE setMeasurementsMode NOTIFY measurementsModeChanged FINAL)
     //! Profile rules and display name of the view.
-    Q_PROPERTY(QVariantList rules READ rules WRITE setRules NOTIFY rulesChanged FINAL)
+    Q_PROPERTY(QList<workspace::ProfileRule> rules READ ruleEntries WRITE setRuleEntries
+               NOTIFY rulesChanged FINAL)
     Q_PROPERTY(bool profileMatched READ profileMatched NOTIFY profileChanged FINAL)
     Q_PROPERTY(QString profileLabel READ profileLabel NOTIFY profileChanged FINAL)
     Q_PROPERTY(QString profileName READ profileName WRITE setProfileName NOTIFY profileNameChanged FINAL)
@@ -148,6 +150,8 @@ public:
     void setMeasurementsMode(bool measurementsMode);
     QVariantList rules() const;
     void setRules(const QVariantList &rules);
+    QList<workspace::ProfileRule> ruleEntries() const;
+    void setRuleEntries(const QList<workspace::ProfileRule> &rules);
     bool profileMatched() const;
     QString profileLabel() const;
     QString profileName() const;

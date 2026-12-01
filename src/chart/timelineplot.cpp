@@ -671,6 +671,24 @@ void TimelinePlot::loadCurves()
         m_shown[std::size_t(curve)] = ids.contains(QLatin1StringView(curveInfo[curve].id));
 }
 
+QList<workspace::ProfileRule> TimelinePlot::ruleEntries() const
+{
+    QList<workspace::ProfileRule> result;
+    result.reserve(m_rules.size());
+    for (const auto &entry : m_rules)
+        result.append(workspace::ProfileRule::fromVariantMap(entry.toMap()));
+    return result;
+}
+
+void TimelinePlot::setRuleEntries(const QList<workspace::ProfileRule> &rules)
+{
+    QVariantList result;
+    result.reserve(rules.size());
+    for (const auto &rule : rules)
+        result.append(rule.toVariantMap());
+    setRules(result);
+}
+
 void TimelinePlot::setRules(const QVariantList &rules)
 {
     if (m_rules == rules)

@@ -292,9 +292,13 @@ struct ProfileRule
     Q_PROPERTY(double warningDb MEMBER warningDb FINAL)
     Q_PROPERTY(QString correction MEMBER correction FINAL)
     Q_PROPERTY(int windowMinutes MEMBER windowMinutes FINAL)
+    Q_PROPERTY(QString profileName MEMBER profileName FINAL)
+    Q_PROPERTY(bool action MEMBER action FINAL)
+    Q_PROPERTY(bool provisional MEMBER provisional FINAL)
 
 public:
     static ProfileRule fromVariantMap(const QVariantMap &rule);
+    QVariantMap toVariantMap() const;
     bool operator==(const ProfileRule &other) const;
     bool operator!=(const ProfileRule &other) const { return !(*this == other); }
 
@@ -307,6 +311,10 @@ public:
     double warningDb = 0.0;
     QString correction;
     int windowMinutes = 0;
+    QString profileName;
+    bool action = false;
+    bool provisional = false;
+    QVariantMap rawMap;
 };
 
 //! One built-in or saved custom assessment profile.

@@ -21,6 +21,7 @@
 #include "xyplot.h"
 #include "painteditem.h"
 #include "math/dose.h"
+#include "workspace/workspacevalues.h"
 
 #include <QColor>
 #include <QList>
@@ -179,7 +180,8 @@ public:
     explicit TimelinePlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
 
     //! Evaluated profile rules; they supply limits, curve corrections and default curves.
-    Q_PROPERTY(QVariantList rules READ rules WRITE setRules NOTIFY rulesChanged FINAL)
+    Q_PROPERTY(QList<workspace::ProfileRule> rules READ ruleEntries WRITE setRuleEntries
+               NOTIFY rulesChanged FINAL)
     //! Measured location transfer; every curve is corrected from the same bands.
     Q_PROPERTY(QVariantMap locationCorrection READ locationCorrection WRITE setLocationCorrection NOTIFY correctionChanged)
     Q_PROPERTY(QString unavailableReason READ unavailableReason WRITE setUnavailableReason NOTIFY unavailableReasonChanged)
@@ -203,6 +205,8 @@ public:
 
     QVariantList rules() const { return m_rules; }
     void setRules(const QVariantList &rules);
+    QList<workspace::ProfileRule> ruleEntries() const;
+    void setRuleEntries(const QList<workspace::ProfileRule> &rules);
 
     QVariantMap locationCorrection() const { return m_locationCorrection; }
     void setLocationCorrection(const QVariantMap &location);

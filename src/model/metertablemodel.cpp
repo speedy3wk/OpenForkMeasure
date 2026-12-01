@@ -167,6 +167,24 @@ void MeterTableModel::setRules(const QVariantList &newRules)
     emit rulesChanged();
 }
 
+QList<workspace::ProfileRule> MeterTableModel::ruleEntries() const
+{
+    QList<workspace::ProfileRule> result;
+    result.reserve(m_rules.size());
+    for (const auto &entry : m_rules)
+        result.append(workspace::ProfileRule::fromVariantMap(entry.toMap()));
+    return result;
+}
+
+void MeterTableModel::setRuleEntries(const QList<workspace::ProfileRule> &rules)
+{
+    QVariantList result;
+    result.reserve(rules.size());
+    for (const auto &rule : rules)
+        result.append(rule.toVariantMap());
+    setRules(result);
+}
+
 QString MeterTableModel::profileName() const
 {
     return m_profileName;

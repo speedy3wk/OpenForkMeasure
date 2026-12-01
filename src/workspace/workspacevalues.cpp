@@ -198,6 +198,7 @@ Recording Recordings::forMeasurement(const QString &measurementId) const
 ProfileRule ProfileRule::fromVariantMap(const QVariantMap &rule)
 {
     ProfileRule result;
+    result.rawMap = rule;
     result.id = rule.value("id").toString();
     result.metric = rule.value("metric").toString();
     result.label = rule.value("label").toString();
@@ -207,6 +208,33 @@ ProfileRule ProfileRule::fromVariantMap(const QVariantMap &rule)
     result.warningDb = rule.value("warningDb").toDouble();
     result.correction = rule.value("correction").toString();
     result.windowMinutes = rule.value("windowMinutes").toInt();
+    result.profileName = rule.value("profileName").toString();
+    result.action = rule.value("action").toBool();
+    result.provisional = rule.value("provisional").toBool();
+    return result;
+}
+
+QVariantMap ProfileRule::toVariantMap() const
+{
+    if (!rawMap.isEmpty())
+        return rawMap;
+    QVariantMap result{
+        {"id", id},
+        {"metric", metric},
+        {"label", label},
+        {"unit", unit},
+        {"comparison", comparison},
+        {"limitDb", limitDb},
+        {"correction", correction},
+        {"windowMinutes", windowMinutes},
+        {"profileName", profileName},
+    };
+    if (warningDb > 0.0)
+        result.insert("warningDb", warningDb);
+    if (action)
+        result.insert("action", true);
+    if (provisional)
+        result.insert("provisional", true);
     return result;
 }
 
@@ -220,7 +248,10 @@ bool ProfileRule::operator==(const ProfileRule &other) const
            limitDb == other.limitDb &&
            warningDb == other.warningDb &&
            correction == other.correction &&
-           windowMinutes == other.windowMinutes;
+           windowMinutes == other.windowMinutes &&
+           profileName == other.profileName &&
+           action == other.action &&
+           provisional == other.provisional;
 }
 
 Profile Profile::fromVariantMap(const QVariantMap &profile)
