@@ -2306,7 +2306,7 @@ private slots:
         QCOMPARE(dashboard->property("activeProfile").toMap().value("id"), measurementProfileId);
         auto *timeline = findVisual(windows.firstWindow->contentItem(), "measurementTimeline", true);
         QVERIFY(timeline);
-        QCOMPARE(timeline->property("locationCorrection").toMap().value("enabled").toBool(), true);
+        QCOMPARE(timeline->property("locationCorrection").value<workspace::LocationCorrection>().enabled, true);
         QCOMPARE(fixture.workspace.measurements(), frozenMeasurements);
         QVERIFY(fixture.worker.stoppedId.isEmpty());
         QCOMPARE(meterText(windows.secondWindow), "97.5");

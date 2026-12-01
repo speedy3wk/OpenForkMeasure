@@ -2,6 +2,7 @@
 #define WORKSPACE_WORKSPACE_H
 
 #include <QObject>
+#include <QQmlListProperty>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QHash>
@@ -43,7 +44,8 @@ class Workspace : public QObject
     Q_PROPERTY(QList<workspace::ReportLayoutEntry> reportLayouts READ reportLayoutEntries
                NOTIFY reportLayoutsChanged)
     Q_PROPERTY(QList<workspace::MetricCatalogEntry> metricCatalog READ metricCatalogEntries CONSTANT)
-    Q_PROPERTY(QVariantList measurements READ measurements NOTIFY measurementsChanged)
+    Q_PROPERTY(QQmlListProperty<workspace::Measurement> measurements READ measurementEntries
+               NOTIFY measurementsChanged)
 
 public:
     explicit Workspace(const QString &databasePath, QObject *parent = nullptr);
@@ -59,6 +61,7 @@ public:
     QVariantList reportLayoutDetails() const;
     QVariantList metricCatalog() const;
     QVariantList measurements() const;
+    QQmlListProperty<Measurement> measurementEntries();
     QList<Job> jobEntries() const;
     QList<Profile> profileEntries() const;
     QList<ReportLayoutEntry> reportLayoutEntries() const;
@@ -370,6 +373,7 @@ private:
     bool verifyLocationStationarity(const storage::TimeSeriesArchive &archive);
     bool verifyLocationStability(const QString &measurementPointId, const storage::TimeSeriesArchive &archive,
                                  const LocationCapture &capture, double &variationA, double &variationC);
+    void syncMeasurementEntries();
 
     QString m_databasePath;
     QSqlDatabase m_database;
@@ -378,6 +382,7 @@ private:
     QString m_lastError;
     QVariantList m_jobs;
     QVariantList m_measurements;
+    QList<Measurement *> m_measurementEntries;
     QVariantList m_savedProfiles;
     QVector<report::ReportLayout> m_savedReportLayouts;
     RecordingSourceResolver m_recordingSourceResolver;

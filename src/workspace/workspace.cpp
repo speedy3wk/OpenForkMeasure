@@ -84,6 +84,38 @@ QString Workspace::lastError() const { return m_lastError; }
 QVariantList Workspace::jobs() const { return m_jobs; }
 QVariantList Workspace::measurements() const { return m_measurements; }
 
+QQmlListProperty<Measurement> Workspace::measurementEntries()
+{
+    return {this, &m_measurementEntries,
+            [](QQmlListProperty<Measurement> *list) {
+                return static_cast<QList<Measurement *> *>(list->data)->size();
+            },
+            [](QQmlListProperty<Measurement> *list, qsizetype index) {
+                return static_cast<QList<Measurement *> *>(list->data)->at(index);
+            }};
+}
+
+void Workspace::syncMeasurementEntries()
+{
+    QHash<QString, Measurement *> existing;
+    existing.reserve(m_measurementEntries.size());
+    for (auto *measurement : std::as_const(m_measurementEntries))
+        existing.insert(measurement->id(), measurement);
+    QList<Measurement *> next;
+    next.reserve(m_measurements.size());
+    for (const auto &entry : m_measurements) {
+        const auto map = entry.toMap();
+        auto *measurement = existing.take(map.value("id").toString());
+        if (!measurement)
+            measurement = new Measurement(this);
+        measurement->updateFromVariantMap(map);
+        next.append(measurement);
+    }
+    for (auto *obsolete : std::as_const(existing))
+        obsolete->deleteLater();
+    m_measurementEntries = std::move(next);
+}
+
 QVariantList Workspace::profiles() const
 {
     auto catalog = assessment::profileCatalog().toVariantList();
@@ -369,6 +401,7 @@ bool Workspace::reload()
         m_ready = true;
         emit readyChanged();
     }
+    syncMeasurementEntries();
     emit jobsChanged();
     emit measurementsChanged();
     emit profilesChanged();

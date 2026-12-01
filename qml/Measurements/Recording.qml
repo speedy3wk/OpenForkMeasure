@@ -259,6 +259,20 @@ Design.Sheet {
         scales = initialScales;
     }
     function openFor(measurement) {
+        const requestedId = measurement && measurement.id ? measurement.id : "";
+        if (requestedId) {
+            let typedMeasurement = null;
+            for (let i = 0; i < backend.measurements.length; ++i) {
+                if (backend.measurements[i].id === requestedId) {
+                    typedMeasurement = backend.measurements[i];
+                    break;
+                }
+            }
+            if (typedMeasurement)
+                measurement = typedMeasurement;
+        }
+        if (!measurement || !measurement.points)
+            return;
         stateOverride = "";
         frozenRequest = !backend.remote && (measurement.state === "recording-requested" || measurement.state === "recorded") ? measurementWorkspace.recordingRequest(measurement.id) : {};
         loadScales(measurement);
