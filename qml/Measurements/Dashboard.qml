@@ -867,8 +867,10 @@ Design.Pane {
             placeholderText: qsTr("Click a chart or tile to change its properties")
             visible: dashboard.showMeasurements
             property bool persistenceReady: false
+            collapsed: String(ApplicationSettings.value("layout/measurements/propertiesCollapsed", false)) === "true"
+            // This guard is set only after the binding has applied, so the initial
+            // state is not written back as if the user had toggled the panel.
             Component.onCompleted: {
-                collapsed = String(ApplicationSettings.value("layout/measurements/propertiesCollapsed", false)) === "true";
                 persistenceReady = true;
             }
             onCollapsedChanged: {
