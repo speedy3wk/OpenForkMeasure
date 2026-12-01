@@ -348,7 +348,7 @@ Design.InlineEditor {
         const parts = [state];
         if (liveCheck && capture.state === Core.RecordingState.Recording)
             parts.push(qsTr("%1 of %2 s")
-                .arg(Formatter.number(Number(liveCheck.durationSeconds), 1)).arg(duration.value));
+                .arg(Formatter.number(Number(liveCheck.durationSeconds), 1), duration.value));
         if (remoteRecordingCommand.busy === true && remoteRecordingCommand.message)
             parts.push(remoteRecordingCommand.message);
         if (!captureFresh)
@@ -381,7 +381,7 @@ Design.InlineEditor {
     }
     scrollObjectName: "capturedCheckScroll"
     subtitle: sourceOnly ? calibrationSourceName : point ? (point.snapshot.chain.calibrator ?
-        qsTr("%1 · %2").arg(point.snapshot.name).arg(point.snapshot.chain.calibrator) : point.snapshot.name) : ""
+        qsTr("%1 · %2").arg(point.snapshot.name, point.snapshot.chain.calibrator) : point.snapshot.name) : ""
 
     Design.Card {
         visible: editor.backend.remote === false &&
@@ -424,7 +424,7 @@ Design.InlineEditor {
         Design.SettingRow {
             visible: calibratorReference.currentIndex === 2
             label: qsTr("Reference level")
-            Elements.FloatSpinBox {
+            Design.DoubleSpinBox {
                 id: referenceDb
                 onValueModified: function(newValue: real) { referenceDb.value = newValue; }
                 objectName: "acousticReferenceDb"
