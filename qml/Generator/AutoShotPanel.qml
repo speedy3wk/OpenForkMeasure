@@ -283,11 +283,11 @@ ColumnLayout {
             visible: monitorDetails.checked
             wrapMode: Text.WordWrap
             color: Design.Theme.secondary
-            text: panel.shot.presetSummary + "\n" +
-                qsTr("Background noise: %1 dBFS. Only raise the test level if SNR is insufficient; otherwise keep noise brief and quiet.")
-                    .arg(panel.formatDb(panel.shot.noiseFloor)) + "\n" +
-                qsTr("dBFS is a digital level reference; it does not measure acoustic SPL or safe exposure.") +
-                (panel.shot.guidance.length > 1 ? "\n" + panel.shot.guidance.slice(1).join("\n") : "")
+            text: qsTr("%1\nBackground noise: %2 dBFS. Only raise the test level if SNR is insufficient; otherwise keep noise brief and quiet.\ndBFS is a digital level reference; it does not measure acoustic SPL or safe exposure.%3")
+                .arg(panel.shot.presetSummary)
+                .arg(panel.formatDb(panel.shot.noiseFloor))
+                .arg(panel.shot.guidance.length > 1 ?
+                    "\n" + panel.shot.guidance.slice(1).join("\n") : "")
         }
         actions: [
             Design.Button {
