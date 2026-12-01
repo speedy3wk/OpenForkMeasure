@@ -16,10 +16,8 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtCore
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import QtQuick.Dialogs
 
 import OpenForkMeasure.Elements
 import OpenForkMeasure
@@ -166,23 +164,12 @@ Item {
                 }
 
                 Select {
-                    tooltip: qsTr("show only selected sources")
-                    sources: Sources
                     dataObject: chartProperties.dataObject
-                    implicitWidth: 200
                 }
 
-                FileDialog {
+                SourceExportDialog {
                     id: fileDialog
-                    fileMode: FileDialog.SaveFile
-                    title: "Please choose a file's name"
-                    currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
-                    defaultSuffix: "png"
-                    onAccepted: {
-                        chartProperties.dataObject.parent.grabToImage(function(result: var): void {
-                            result.saveToFile((chartProperties.dataObject.parent as VariableChart).urlForGrab(fileDialog.selectedFile));
-                        });
-                    }
+                    captureTarget: chartProperties.dataObject.parent as VariableChart
                 }
             }
         }
