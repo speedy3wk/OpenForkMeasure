@@ -36,13 +36,10 @@ Item {
             objectName: "targetTraceCheckbox"
             Layout.alignment: Qt.AlignVCenter
 
+            checked: TargetTraceModel.active
             checkedColor: TargetTraceModel.color
-
-            onCheckStateChanged: {
+            onToggled: {
                 TargetTraceModel.active = checked
-            }
-            Component.onCompleted: {
-                checked = TargetTraceModel.active
             }
         }
 
