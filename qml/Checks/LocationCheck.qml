@@ -24,11 +24,12 @@ Design.InlineEditor {
     property bool generatorStarted: false
     readonly property GeneratorModel generator: GeneratorModel
     readonly property bool guidedAvailable: backend.guidedCaptureWorkflows
-    readonly property var capture: operationId ? backend.recordings[operationId] || null : null
+    readonly property recording capture: operationId ?
+        backend.recordings.forMeasurement(operationId) : ({})
     readonly property recordingCommand remoteRecordingCommand: backend.remote && operationId ?
         backend.recordingCommands.forMeasurement(operationId) : ({})
     readonly property real captureAgeMs: {
-        if (!capture)
+        if (!capture.valid)
             return NaN;
         if (backend.remote) {
             const age = backend.recordingAgeMs(operationId);
@@ -36,10 +37,10 @@ Design.InlineEditor {
         }
         return nowMs - Date.parse(capture.lastUpdateUtc);
     }
-    readonly property bool fresh: capture && capture.fresh === true &&
+    readonly property bool fresh: capture.valid && capture.fresh === true &&
         backend.workerState === "ready" && Number.isFinite(captureAgeMs) && captureAgeMs < 5000
-    readonly property bool activeCapture: !!operationId && (!capture || !capture.state ?
-        !(capture && capture.lastError) : ["starting", "recording", "persistence-error"].includes(capture.state))
+    readonly property bool activeCapture: !!operationId && (!capture.valid || !capture.state ?
+        !capture.lastError : ["starting", "recording", "persistence-error"].includes(capture.state))
     readonly property string observer: "location-" + Date.now() + "-" + Math.random()
     property string observedId: ""
     busy: activeCapture || !!pendingRequestId
@@ -134,7 +135,7 @@ Design.InlineEditor {
         return live.available ? {aDb: live.slowADb, cDb: live.slowCDb} : null;
     }
     function refreshLevel(): void {
-        const live = capture && capture.points && capture.points.length ?
+        const live = capture.valid && capture.points && capture.points.length ?
             {aDb: capture.points[0].slowADb, cDb: capture.points[0].slowCDb} : sourceLevel();
         liveLevel = live && typeof live.aDb === "number" && typeof live.cDb === "number" ? live : {};
     }
@@ -183,7 +184,7 @@ Design.InlineEditor {
         close();
     }
     function sync() {
-        const id = visible && capture && capture.state ? operationId : "";
+        const id = visible && capture.valid && capture.state ? operationId : "";
         if (observedId && observedId !== id) {
             backend.releaseRecording(observedId, observer);
             observedId = "";
@@ -240,7 +241,7 @@ Design.InlineEditor {
         }
     }
     readonly property int step: target ? 2 : measurementCapture ? 1 : 0
-    readonly property real progress: capture && capture.points && capture.points.length ?
+    readonly property real progress: capture.valid && capture.points && capture.points.length ?
         Number(capture.points[0].committedFrames) / Number(capture.points[0].sampleRate) / 20 : 0
     function signedDb(value: real): string {
         return (value >= 0 ? "+" : "\u2212") + Math.abs(value).toFixed(2);
@@ -464,7 +465,7 @@ Design.InlineEditor {
         }
         Design.ProgressBar {
             Layout.fillWidth: true
-            indeterminate: !editor.capture || !editor.capture.points || !editor.capture.points.length
+            indeterminate: !editor.capture.valid || !editor.capture.points || !editor.capture.points.length
             value: editor.progress
         }
         Design.Label {
@@ -557,7 +558,7 @@ Design.InlineEditor {
         wrapMode: Text.WordWrap
         color: Design.Theme.danger
         Accessible.role: Accessible.AlertMessage
-        text: editor.error || (editor.capture ? editor.capture.lastError || editor.capture.error || "" : "")
+        text: editor.error || (editor.capture.valid ? editor.capture.lastError || editor.capture.error || "" : "")
     }
     Design.Label {
         Layout.fillWidth: true

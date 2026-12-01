@@ -381,11 +381,13 @@ add_executable(tst_workerclient
     ../src/worker/workerserver.h
     ../src/worker/workerclient.cpp
     ../src/worker/workerclient.h
+    ../src/workspace/workspacevalues.cpp
+    ../src/workspace/workspacevalues.h
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
 target_sources(tst_workerclient PRIVATE ../src/common/timelineintervaljson.cpp ../src/common/workingfolder.cpp)
 target_include_directories(tst_workerclient PRIVATE ../src)
-target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Qml Qt6::Test)
 
 add_executable(tst_workerinput
     tst_workerinput.cpp
@@ -395,12 +397,14 @@ add_executable(tst_workerinput
     ../src/assessment/profiles/catalog.qrc
     ../src/worker/workerserver.cpp
     ../src/worker/workerclient.cpp
+    ../src/workspace/workspacevalues.cpp
+    ../src/workspace/workspacevalues.h
     ../src/audio/inputstreamregistry.cpp
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
 target_sources(tst_workerinput PRIVATE ../src/common/timelineintervaljson.cpp ../src/common/workingfolder.cpp)
 target_include_directories(tst_workerinput PRIVATE ../src)
-target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Qml Qt6::Test)
 if(ANDROID)
     foreach(target tst_measurementworker tst_workerclient tst_workerinput)
         target_link_libraries(${target} PRIVATE Qt6::CorePrivate)

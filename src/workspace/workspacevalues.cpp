@@ -83,6 +83,60 @@ RecordingCommand RecordingCommands::forMeasurement(const QString &measurementId)
     return {};
 }
 
+Recording Recording::fromVariantMap(const QString &measurementId, const QVariantMap &recording)
+{
+    Recording result;
+    result.measurementId = measurementId;
+    result.state = recording.value("state").toString();
+    result.fresh = recording.value("fresh").toBool();
+    result.lastUpdateUtc = recording.value("lastUpdateUtc").toString();
+    result.lastError = recording.value("lastError").toString();
+    result.error = recording.value("error").toString();
+    result.pendingCommand = recording.value("pendingCommand").toString();
+    result.directory = recording.value("directory").toString();
+    result.startedUtc = recording.value("startedUtc").toString();
+    result.observing = recording.value("observing").toBool();
+    result.observerCount = recording.value("observerCount").toInt();
+    result.points = recording.value("points").toList();
+    result.assessment = recording.value("assessment").toMap();
+    return result;
+}
+
+bool Recording::operator==(const Recording &other) const
+{
+    return measurementId == other.measurementId &&
+           state == other.state &&
+           fresh == other.fresh &&
+           lastUpdateUtc == other.lastUpdateUtc &&
+           lastError == other.lastError &&
+           error == other.error &&
+           pendingCommand == other.pendingCommand &&
+           directory == other.directory &&
+           startedUtc == other.startedUtc &&
+           observing == other.observing &&
+           observerCount == other.observerCount &&
+           points == other.points &&
+           assessment == other.assessment;
+}
+
+Recordings Recordings::fromVariantMap(const QVariantMap &recordings)
+{
+    Recordings result;
+    result.count = static_cast<int>(recordings.size());
+    result.entries.reserve(recordings.size());
+    for (auto it = recordings.cbegin(); it != recordings.cend(); ++it)
+        result.entries.append(Recording::fromVariantMap(it.key(), it.value().toMap()));
+    return result;
+}
+
+Recording Recordings::forMeasurement(const QString &measurementId) const
+{
+    for (const auto &recording : entries)
+        if (recording.measurementId == measurementId)
+            return recording;
+    return {};
+}
+
 ProfileRule ProfileRule::fromVariantMap(const QVariantMap &rule)
 {
     ProfileRule result;

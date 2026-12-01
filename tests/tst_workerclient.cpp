@@ -247,7 +247,7 @@ private slots:
         QVERIFY(client.watchRecording(legacy));
         QTRY_VERIFY(polls.value(first) >= 2 && polls.value(second) >= 2 && polls.value(legacy) >= 2);
         QCOMPARE(client.recording().value("measurementId").toString(), legacy);
-        QCOMPARE(client.property("recordings").toMap().size(), 3);
+        QCOMPARE(client.property("recordings").value<workspace::Recordings>().count, 3);
         QVERIFY(client.recordingFor(first).value("fresh").toBool());
         QVERIFY(!client.recordingFor(first).value("lastUpdateUtc").toString().isEmpty());
         QVERIFY(!client.startRecording({{"measurementId", first}}));

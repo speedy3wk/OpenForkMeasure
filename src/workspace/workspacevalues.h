@@ -146,7 +146,6 @@ struct RecordingCommand
     Q_GADGET
     QML_VALUE_TYPE(recordingCommand)
     QML_STRUCTURED_VALUE
-    QML_STRUCTURED_VALUE
     Q_PROPERTY(QString measurementId MEMBER measurementId FINAL)
     Q_PROPERTY(QString id MEMBER id FINAL)
     Q_PROPERTY(QString operation MEMBER operation FINAL)
@@ -186,6 +185,65 @@ public:
 
     int count = 0;
     QList<RecordingCommand> entries;
+};
+
+//! The current state of one measurement recording or guided check.
+struct Recording
+{
+    Q_GADGET
+    QML_VALUE_TYPE(recording)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString measurementId MEMBER measurementId FINAL)
+    Q_PROPERTY(bool valid READ isValid FINAL)
+    Q_PROPERTY(QString state MEMBER state FINAL)
+    Q_PROPERTY(bool fresh MEMBER fresh FINAL)
+    Q_PROPERTY(QString lastUpdateUtc MEMBER lastUpdateUtc FINAL)
+    Q_PROPERTY(QString lastError MEMBER lastError FINAL)
+    Q_PROPERTY(QString error MEMBER error FINAL)
+    Q_PROPERTY(QString pendingCommand MEMBER pendingCommand FINAL)
+    Q_PROPERTY(QString directory MEMBER directory FINAL)
+    Q_PROPERTY(QString startedUtc MEMBER startedUtc FINAL)
+    Q_PROPERTY(bool observing MEMBER observing FINAL)
+    Q_PROPERTY(int observerCount MEMBER observerCount FINAL)
+    Q_PROPERTY(QVariantList points MEMBER points FINAL)
+    Q_PROPERTY(QVariantMap assessment MEMBER assessment FINAL)
+
+public:
+    static Recording fromVariantMap(const QString &measurementId, const QVariantMap &recording);
+    bool isValid() const { return !measurementId.isEmpty(); }
+    bool operator==(const Recording &other) const;
+    bool operator!=(const Recording &other) const { return !(*this == other); }
+
+    QString measurementId;
+    QString state;
+    bool fresh = false;
+    QString lastUpdateUtc;
+    QString lastError;
+    QString error;
+    QString pendingCommand;
+    QString directory;
+    QString startedUtc;
+    bool observing = false;
+    int observerCount = 0;
+    QVariantList points;
+    QVariantMap assessment;
+};
+
+//! Recording snapshots keyed by measurement id.
+struct Recordings
+{
+    Q_GADGET
+    QML_VALUE_TYPE(recordings)
+    QML_UNCREATABLE("Recording snapshots are provided by the worker")
+    Q_PROPERTY(int count MEMBER count FINAL)
+
+public:
+    static Recordings fromVariantMap(const QVariantMap &recordings);
+
+    Q_INVOKABLE workspace::Recording forMeasurement(const QString &measurementId) const;
+
+    int count = 0;
+    QList<Recording> entries;
 };
 
 //! One rule inside a measurement or assessment profile.

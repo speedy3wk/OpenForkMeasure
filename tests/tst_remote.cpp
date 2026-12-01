@@ -2631,9 +2631,9 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(dashboard);
         QTRY_VERIFY_WITH_TIMEOUT(dashboard->property("current").toBool(), 10000);
         QTRY_VERIFY_WITH_TIMEOUT(dashboard->property("duration").toDouble() >= 2.0, 10000);
-        const auto recording = dashboard->property("recording").toMap();
-        QCOMPARE(recording.value("measurementId").toString(), measurementId);
-        QVERIFY(!recording.value("points").toList().isEmpty());
+        const auto recording = dashboard->property("recording").value<workspace::Recording>();
+        QCOMPARE(recording.measurementId, measurementId);
+        QVERIFY(!recording.points.isEmpty());
         QCOMPARE(window->property("page").toString(), QString("live"));
         QVERIFY(window->setProperty("page", "overview"));
         auto *remoteStop = findVisual(quickWindow->contentItem(), "remoteStop");

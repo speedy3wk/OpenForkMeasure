@@ -94,13 +94,14 @@ Design.Pane {
     readonly property recordingCommand remoteRecordingCommand: backend.remote && measurement ?
         backend.recordingCommands.forMeasurement(measurement.id) : ({})
     readonly property bool workerReady: backend.workerState === "ready"
-    readonly property var recording: measurement && backend ? backend.recordings[measurement.id] || null : null
+    readonly property recording recording: measurement && backend ?
+        backend.recordings.forMeasurement(measurement.id) : ({})
 
     readonly property bool archiveAvailable: !!measurement && measurement.state === "recorded"
     readonly property bool showMeasurements: history ? archiveAvailable : measurement ?
         measurement.state !== "recorded" && measurement.state !== "cancelled" : observing
     readonly property var points: history ? archiveAvailable ? measurement.recordingEvidence.points || [] : [] :
-        recording ? recording.points || [] : []
+        recording.measurementId ? recording.points || [] : []
     readonly property var point: measurement ? points[pointIndex] || {} : observation
     readonly property var preparedPoint: {
         if (!measurement || !points[pointIndex])
@@ -124,17 +125,17 @@ Design.Pane {
         observation.audienceLocation || ({})
     readonly property int ageSeconds: {
         if (measurement && backend.remote) {
-            if (!recording || nowSeconds <= 0)
+            if (!recording.valid || nowSeconds <= 0)
                 return 999;
             const age = backend.recordingAgeMs(measurement.id);
             return age < 0 ? 999 : Math.floor(age / 1000);
         }
-        const stamp = measurement ? recording ? recording.lastUpdateUtc : "" : observation.updatedUtc;
+        const stamp = measurement ? recording.valid ? recording.lastUpdateUtc : "" : observation.updatedUtc;
         return stamp ? Math.max(0, nowSeconds - Math.floor(new Date(stamp).getTime() / 1000)) : 999;
     }
     readonly property bool stopVisible: !!measurement && measurement.state === "recording-requested" &&
-                                        (!recording || !["stopped", "incomplete", "failed", "interrupted"].includes(recording.state))
-    readonly property bool stopEnabled: workerReady && !!recording && recording.fresh === true &&
+                                        (!recording.valid || !["stopped", "incomplete", "failed", "interrupted"].includes(recording.state))
+    readonly property bool stopEnabled: workerReady && recording.valid && recording.fresh === true &&
                                         (backend.remote ? backend.controlEnabled && current &&
                                          remoteRecordingCommand.busy !== true && !pendingRequestId &&
                                          !["measurement-start", "measurement-stop"].includes(recording.pendingCommand) :
@@ -146,8 +147,8 @@ Design.Pane {
         remoteCommandMessage = "";
         stop.openFor(measurement);
     }
-    readonly property bool current: measurement ? !!recording && workerReady && recording.fresh === true && recording.state === "recording" && ageSeconds < 5 : observing && observation.available === true && ageSeconds < 5
-    readonly property var assessment: measurement ? measurement.state === "recorded" ? measurement.profileAssessment : recording ? backend.remote ? recording.assessment || ({}) : backend.assessLiveRecording(measurement.id, current) : ({}) : ({})
+    readonly property bool current: measurement ? recording.valid && workerReady && recording.fresh === true && recording.state === "recording" && ageSeconds < 5 : observing && observation.available === true && ageSeconds < 5
+    readonly property var assessment: measurement ? measurement.state === "recorded" ? measurement.profileAssessment : recording.valid ? backend.remote ? recording.assessment || ({}) : backend.assessLiveRecording(measurement.id, current) : ({}) : ({})
     readonly property list<profile> availableProfiles: backend.profiles
     readonly property list<profile> profileChoices: {
         const list = [{id: "", name: jobProfile?.id ? qsTr("%1").arg(jobProfile.name) : qsTr("No display limits")}];
@@ -183,7 +184,7 @@ Design.Pane {
         if (history)
             return duration;
         // Live recordings read the end in C++, so their timeline never passes through QML.
-        const end = measurement ? recording ? backend.recordingTimelineEnd(measurement.id, String(point.id)) : 0 :
+        const end = measurement ? recording.valid ? backend.recordingTimelineEnd(measurement.id, String(point.id)) : 0 :
             (observation.timeline || []).length ? observation.timeline[observation.timeline.length - 1].endSeconds : 0;
         return end > 0 ? end : 1;
     }
@@ -222,7 +223,7 @@ Design.Pane {
     }
 
     function recordingStateText(): string {
-        if (!recording || !workerReady)
+        if (!recording.valid || !workerReady)
             return qsTr("Recording state unknown · reconnect");
         switch (recording.state) {
         case "starting": return qsTr("Starting recording");
@@ -393,7 +394,12 @@ Design.Pane {
         }
     }
     Component.onCompleted: refreshObservation()
-    Component.onDestruction: dashboard.backend.clearObservedTimelineSource()
+    Component.onDestruction: {
+        const backend = dashboard.backend;
+        const clearTimeline = backend ? backend.clearObservedTimelineSource : null;
+        if (typeof clearTimeline === "function")
+            clearTimeline.call(backend);
+    }
     MeasurementLayouts { id: measurementLayouts }
     Timer {
         interval: 1000
@@ -637,8 +643,8 @@ Design.Pane {
                 }
                 Design.Label {
                     Layout.fillWidth: true
-                    visible: !!dashboard.recording && !dashboard.current && !dashboard.history && !!dashboard.recording.lastUpdateUtc
-                    text: dashboard.recording ? qsTr("Last update %1").arg(Qt.formatDateTime(new Date(dashboard.recording.lastUpdateUtc), Locale.ShortFormat)) : ""
+                    visible: dashboard.recording.valid && !dashboard.current && !dashboard.history && !!dashboard.recording.lastUpdateUtc
+                    text: dashboard.recording.valid ? qsTr("Last update %1").arg(Qt.formatDateTime(new Date(dashboard.recording.lastUpdateUtc), Locale.ShortFormat)) : ""
                     color: Design.Theme.secondary
                     wrapMode: Text.WordWrap
                 }
@@ -676,8 +682,8 @@ Design.Pane {
                 Design.Label {
                     objectName: "recordingError"
                     Layout.fillWidth: true
-                    visible: dashboard.observationError.length > 0 || !!dashboard.recording && !!(dashboard.recording.lastError || dashboard.recording.error)
-                    text: dashboard.observationError || (dashboard.recording ? dashboard.recording.lastError || dashboard.recording.error || "" : "")
+                    visible: dashboard.observationError.length > 0 || dashboard.recording.valid && !!(dashboard.recording.lastError || dashboard.recording.error)
+                    text: dashboard.observationError || (dashboard.recording.valid ? dashboard.recording.lastError || dashboard.recording.error || "" : "")
                     wrapMode: Text.WordWrap
                     color: Design.Theme.danger
                     Accessible.role: Accessible.AlertMessage
@@ -826,7 +832,7 @@ Design.Pane {
                         objectName: "importRecordedMeasurement"
                         text: qsTr("Retry Verification")
                         highlighted: true
-                        visible: !!dashboard.measurement && dashboard.measurement.state === "recording-requested" && !!dashboard.recording && (dashboard.recording.state === "stopped" || dashboard.recording.state === "incomplete" || dashboard.recording.state === "interrupted")
+                        visible: !!dashboard.measurement && dashboard.measurement.state === "recording-requested" && dashboard.recording.valid && (dashboard.recording.state === "stopped" || dashboard.recording.state === "incomplete" || dashboard.recording.state === "interrupted")
                         enabled: !dashboard.backend.remote || (dashboard.backend.controlEnabled && !dashboard.pendingRequestId)
                         onClicked: {
                             if (!dashboard.backend.remote) {

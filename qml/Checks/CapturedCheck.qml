@@ -32,12 +32,13 @@ Design.InlineEditor {
     property double currentTimeMs: Date.now()
     readonly property string observerId: "guided-calibration-" + Date.now() + "-" + Math.random()
     property string observedId: ""
-    readonly property var capture: operationId ? backend.recordings[operationId] || null : null
+    readonly property recording capture: operationId ?
+        backend.recordings.forMeasurement(operationId) : ({})
     readonly property recordingCommand remoteRecordingCommand: backend.remote && operationId ?
         backend.recordingCommands.forMeasurement(operationId) : ({})
-    readonly property var liveCheck: capture && capture.points && capture.points.length ? capture.points[0].fieldCheck : null
+    readonly property var liveCheck: capture.valid && capture.points && capture.points.length ? capture.points[0].fieldCheck : null
     readonly property real captureAgeMs: {
-        if (!capture)
+        if (!capture.valid)
             return NaN;
         if (backend.remote) {
             const age = backend.recordingAgeMs(operationId);
@@ -45,10 +46,10 @@ Design.InlineEditor {
         }
         return currentTimeMs - Date.parse(capture.lastUpdateUtc);
     }
-    readonly property bool captureFresh: backend.workerState === "ready" && !!capture &&
+    readonly property bool captureFresh: backend.workerState === "ready" && capture.valid &&
         capture.fresh === true && Number.isFinite(captureAgeMs) && captureAgeMs < 5000
     readonly property bool captureActive: operationId !== "" &&
-        (!capture || !capture.state ? !(capture && capture.lastError) :
+        (!capture.valid || !capture.state ? !capture.lastError :
             capture.state === "starting" || capture.state === "recording" || capture.state === "persistence-error")
     readonly property bool guided: !!operationId
     readonly property bool sourceBlocked: sourceLocked ||
@@ -92,7 +93,7 @@ Design.InlineEditor {
         open();
     }
     function syncObservation(): void {
-        const id = visible && capture && capture.state ? operationId : "";
+        const id = visible && capture.valid && capture.state ? operationId : "";
         if (observedId && observedId !== id) {
             backend.releaseRecording(observedId, observerId);
             observedId = "";
@@ -328,7 +329,7 @@ Design.InlineEditor {
         return Number.isFinite(value) ? "\u2265 " + value.toFixed(decimals) : "\u2014";
     }
     readonly property string captureStatus: {
-        if (!capture)
+        if (!capture.valid)
             return "";
         const state = capture.state === "starting" ? qsTr("Starting…") :
             capture.state === "recording" ? qsTr("Measuring") :
@@ -476,7 +477,7 @@ Design.InlineEditor {
     Design.Label {
         objectName: "acousticCaptureStatus"
         Layout.fillWidth: true
-        visible: !!editor.capture && !editor.preview
+        visible: editor.capture.valid && !editor.preview
         text: editor.captureStatus
         color: Design.Theme.secondary
         wrapMode: Text.WordWrap
@@ -575,7 +576,7 @@ Design.InlineEditor {
         wrapMode: Text.WordWrap
         color: Design.Theme.danger
         text: editor.inspectionError || (editor.measurementWorkspace ? editor.measurementWorkspace.lastError : "") ||
-            (editor.capture ? editor.capture.lastError || editor.capture.error || "" : "")
+            (editor.capture.valid ? editor.capture.lastError || editor.capture.error || "" : "")
     }
     Design.Label {
         Layout.fillWidth: true

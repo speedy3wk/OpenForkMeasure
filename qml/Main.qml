@@ -46,12 +46,12 @@ Design.AppWindow {
         measurementsView.page = "summary";
     }
     readonly property bool unconfirmedRecording: MeasurementWorkspace.measurements.some(function(measurement: var): bool {
-        const recording = MeasurementWorker.recordings[measurement.id];
-        return measurement.state === "recording-requested" && (!recording || recording.fresh !== true);
+        const recording = MeasurementWorker.recordings.forMeasurement(measurement.id);
+        return measurement.state === "recording-requested" && (!recording.valid || recording.fresh !== true);
     })
     readonly property bool recordingNeedsAttention: MeasurementWorkspace.measurements.some(function(measurement: var): bool {
-        const recording = MeasurementWorker.recordings[measurement.id];
-        return recording && recording.state === "persistence-error";
+        const recording = MeasurementWorker.recordings.forMeasurement(measurement.id);
+        return recording.valid && recording.state === "persistence-error";
     })
     readonly property string workerState: MeasurementWorker.connectionState
     readonly property int activeCheckCount: MeasurementWorker.activeCheckCount

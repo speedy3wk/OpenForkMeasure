@@ -15,9 +15,9 @@ Design.Sheet {
     readonly property string captureState: {
         if (!connected)
             return qsTr("Connection lost - recording state unknown");
-        if (!fresh && recording && recording.state === "recording")
+        if (!fresh && recording.valid && recording.state === "recording")
             return qsTr("Waiting for updated levels - last values shown");
-        if (!recording || !recording.state)
+        if (!recording.valid || !recording.state)
             return qsTr("Waiting for capture confirmation");
         switch (recording.state) {
         case "starting":
@@ -39,11 +39,12 @@ Design.Sheet {
         }
     }
     readonly property bool connected: backend.workerState === "ready"
-    readonly property bool fresh: connected && !!recording && recording.fresh === true && secondsSinceUpdate < 5
-    readonly property bool finished: !!recording && (recording.state === "stopped" || recording.state === "incomplete" || recording.state === "failed" || recording.state === "interrupted")
+    readonly property bool fresh: connected && recording.valid && recording.fresh === true && secondsSinceUpdate < 5
+    readonly property bool finished: recording.valid && (recording.state === "stopped" || recording.state === "incomplete" || recording.state === "failed" || recording.state === "interrupted")
     property var frozenRequest: ({})
     readonly property bool monitoring: !!measurement && measurement.state !== "preparing"
-    readonly property var recording: measurement ? backend.recordings[measurement.id] || null : null
+    readonly property recording recording: measurement ?
+        backend.recordings.forMeasurement(measurement.id) : ({})
     readonly property string observerId: "recording-dialog-" + Date.now() + "-" + Math.random()
     property string observedMeasurementId: ""
     property bool archiveInspected: false
@@ -136,7 +137,7 @@ Design.Sheet {
         }
     }
     function reviewArchive() {
-        if (!fresh || !recording || !measurement ||
+        if (!fresh || !recording.valid || !measurement ||
             !["stopped", "incomplete", "interrupted"].includes(recording.state) || measurement.state === "recorded")
             return;
         archiveInspected = true;
@@ -163,7 +164,7 @@ Design.Sheet {
         }
     }
     function updateRecording() {
-        if (!recording)
+        if (!recording.valid)
             return;
         const stamp = recording.lastUpdateUtc || "";
         if (backend.remote) {
@@ -586,7 +587,7 @@ Design.Sheet {
             Design.BusyIndicator {
                 objectName: "recordingStartIndicator"
                 diameter: 24
-                running: dialog.connected && !dialog.finished && !(dialog.recording && dialog.recording.lastError)
+                running: dialog.connected && !dialog.finished && !dialog.recording.lastError
             }
         }
     }
@@ -602,7 +603,7 @@ Design.Sheet {
         Accessible.role: Accessible.AlertMessage
         Layout.fillWidth: true
         color: Design.Theme.danger
-        text: dialog.archiveError || (dialog.recording ? dialog.recording.lastError || dialog.recording.error || "" : "") || measurementWorkspace.lastError || dialog.remoteRecordingCommand.message || ""
+        text: dialog.archiveError || (dialog.recording.valid ? dialog.recording.lastError || dialog.recording.error || "" : "") || measurementWorkspace.lastError || dialog.remoteRecordingCommand.message || ""
         visible: text.length > 0
         wrapMode: Text.WordWrap
     }
@@ -631,11 +632,11 @@ Design.Sheet {
             Layout.fillWidth: true
             color: Design.Theme.secondary
             font.pointSize: Design.Theme.fontSizeBody
-            text: dialog.recording ? qsTr("State: %1\nArchive: %2\n%3").arg(dialog.recording.state).arg(dialog.recording.directory).arg(dialog.recording.error || "") : qsTr("Waiting for capture confirmation. A start request alone does not confirm that recording has begun.")
+            text: dialog.recording.valid ? qsTr("State: %1\nArchive: %2\n%3").arg(dialog.recording.state).arg(dialog.recording.directory).arg(dialog.recording.error || "") : qsTr("Waiting for capture confirmation. A start request alone does not confirm that recording has begun.")
             wrapMode: Text.WrapAnywhere
         }
         Repeater {
-            model: dialog.recording && dialog.recording.points ? dialog.recording.points : []
+            model: dialog.recording.valid ? dialog.recording.points : []
 
             delegate: Design.Label {
                 required property var modelData
@@ -675,7 +676,7 @@ Design.Sheet {
             text: qsTr("Try Again")
             enabled: dialog.backend.workerState === "ready"
             visible: !dialog.backend.remote && !!dialog.measurement && dialog.measurement.state === "recording-requested" &&
-                (!dialog.recording || (!dialog.recording.pendingCommand &&
+                (!dialog.recording.valid || (!dialog.recording.pendingCommand &&
                     (!dialog.recording.state || dialog.recording.state === "failed")))
 
             onClicked: dialog.backend.startRecording(dialog.measurement.id)

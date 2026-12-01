@@ -2254,7 +2254,7 @@ private slots:
         auto *firstBackend = firstDashboard->property("backend").value<workspace::WorkspaceProxy *>();
         auto *secondBackend = secondDashboard->property("backend").value<workspace::WorkspaceProxy *>();
         QVERIFY(firstBackend && secondBackend);
-        QTRY_VERIFY_WITH_TIMEOUT(firstDashboard->property("recording").toMap().value("fresh").toBool(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(firstDashboard->property("recording").value<workspace::Recording>().fresh, 5000);
         // Every window feeds its own meters from its own timeline source.
         QCOMPARE(firstModel->sourceId(), firstBackend->timelineSourceId());
         QCOMPARE(firstMeter->source(), firstBackend->timelineSourceId());
@@ -2293,7 +2293,7 @@ private slots:
             return;
         auto *dashboard = windows.first->findChild<QObject *>("measurementDashboard");
         QVERIFY(dashboard);
-        QTRY_VERIFY_WITH_TIMEOUT(dashboard->property("recording").toMap().value("fresh").toBool(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(dashboard->property("recording").value<workspace::Recording>().fresh, 5000);
         const auto frozenMeasurements = fixture.workspace.measurements();
         // Display references belong to Live Observation; a measurement keeps its own profile.
         QVERIFY(!findVisual(windows.firstWindow->contentItem(), "liveDisplayProfile", true));

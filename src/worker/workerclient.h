@@ -12,6 +12,8 @@
 #include <QQueue>
 #include <functional>
 
+#include "workspace/workspacevalues.h"
+
 namespace worker {
 
 class WorkerClient : public QObject
@@ -24,7 +26,7 @@ class WorkerClient : public QObject
     Q_PROPERTY(bool statusFresh READ statusFresh NOTIFY statusChanged FINAL)
     Q_PROPERTY(bool launchSupported READ launchSupported CONSTANT)
     Q_PROPERTY(QVariantMap recording READ recording NOTIFY recordingChanged)
-    Q_PROPERTY(QVariantMap recordings READ recordings NOTIFY recordingsChanged)
+    Q_PROPERTY(workspace::Recordings recordings READ recordingSnapshots NOTIFY recordingsChanged)
     Q_PROPERTY(bool recordingMayBeActive READ recordingMayBeActive NOTIFY statusChanged)
     Q_PROPERTY(int activeCheckCount READ activeCheckCount NOTIFY statusChanged FINAL)
     Q_PROPERTY(int activeRecordingCount READ activeRecordingCount NOTIFY statusChanged FINAL)
@@ -42,6 +44,7 @@ public:
     bool launchSupported() const;
     QVariantMap recording() const;
     QVariantMap recordings() const;
+    workspace::Recordings recordingSnapshots() const;
     Q_INVOKABLE QVariantMap recordingFor(QString measurementId) const;
     qint64 recordingAgeMs(const QString &measurementId) const;
     Q_INVOKABLE bool observeRecording(QString measurementId, QString observerId);

@@ -91,6 +91,10 @@ bool WorkerClient::launchSupported() const
 }
 QVariantMap WorkerClient::recording() const { return m_recording; }
 QVariantMap WorkerClient::recordings() const { return m_recordings; }
+workspace::Recordings WorkerClient::recordingSnapshots() const
+{
+    return workspace::Recordings::fromVariantMap(m_recordings);
+}
 QVariantMap WorkerClient::recordingFor(QString measurementId) const
 {
     return m_recordings.value(measurementId).toMap();

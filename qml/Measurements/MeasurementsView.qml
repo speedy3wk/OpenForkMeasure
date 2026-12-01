@@ -162,7 +162,7 @@ Design.Pane {
             return false;
         if (selectedMeasurement.state !== "recording-requested")
             return true;
-        const data = localProxy.recordings[selectedMeasurementId] || null;
+        const data = localProxy.recordings.forMeasurement(selectedMeasurementId);
         return localProxy.workerState === "ready" && !!data && data.fresh === true &&
             (data.state === "stopped" || data.state === "incomplete" || data.state === "failed" ||
              data.state === "interrupted");
@@ -201,7 +201,7 @@ Design.Pane {
     }
     onVisibleChanged: if (visible) nowSeconds = Math.floor(Date.now() / 1000)
     function recordingFresh(recording, host: var, measurementId = "") {
-        if (!recording || recording.fresh !== true || !recording.lastUpdateUtc)
+        if (!recording || recording.valid === false || recording.fresh !== true || !recording.lastUpdateUtc)
             return false;
         if (host) {
             const age = host.recordingStatusAgeMs(measurementId);
@@ -320,8 +320,8 @@ Design.Pane {
             const measurement = list[i];
             if (measurement.state !== "recording-requested")
                 continue;
-            const recording = localProxy.recordings[measurement.id] || null;
-            if (!recording || recording.fresh !== true || !["stopped", "incomplete", "interrupted"].includes(recording.state) || !recording.directory)
+            const recording = localProxy.recordings.forMeasurement(measurement.id);
+            if (!recording.valid || recording.fresh !== true || !["stopped", "incomplete", "interrupted"].includes(recording.state) || !recording.directory)
                 continue;
             if (measurementsView.verificationAttempts[measurement.id] === recording.directory)
                 continue;
@@ -415,8 +415,8 @@ Design.Pane {
             return qsTr("Recorded");
         if (measurement.state === "cancelled")
             return qsTr("Cancelled");
-        const recording = localProxy.recordings[measurement.id] || null;
-        if (!recording)
+        const recording = localProxy.recordings.forMeasurement(measurement.id);
+        if (!recording.valid)
             return qsTr("Starting");
         switch (recording.state) {
         case "recording": return qsTr("Recording");
@@ -1105,7 +1105,7 @@ Design.Pane {
                                 border.width: running ? 2 : 1
                                 Accessible.role: Accessible.Button
                                 Accessible.name: (modelData.displayName || modelData.name) + ", " + measurementsView.measurementState(modelData)
-                                readonly property var recording: localProxy.recordings[modelData.id] || null
+                                readonly property recording recording: localProxy.recordings.forMeasurement(modelData.id)
                                 readonly property var assessment: modelData.state === "recorded" ? modelData.profileAssessment || ({}) :
                                     recording && modelData.state !== "preparing" && modelData.state !== "cancelled" ?
                                         localProxy.assessLiveRecording(modelData.id, measurementsView.recordingFresh(recording)) : ({})
@@ -1567,7 +1567,7 @@ Design.Pane {
         }
     }
     function measurementState(measurement: var): string {
-        const recording = localProxy.recordings[measurement.id] || null;
+        const recording = localProxy.recordings.forMeasurement(measurement.id);
         if (measurement.state === "recorded")
             return qsTr("Archive verified");
         if (measurement.state === "preparing")
@@ -1576,7 +1576,7 @@ Design.Pane {
             return qsTr("Cancelled");
         if (localProxy.workerState !== "ready")
             return qsTr("Recording state unknown");
-        if (!recording)
+        if (!recording.valid)
             return qsTr("Awaiting capture confirmation");
         switch (recording.state) {
         case "recording": return measurementsView.recordingFresh(recording) ? qsTr("Recording") : qsTr("Recording · outdated data");

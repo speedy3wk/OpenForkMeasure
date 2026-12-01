@@ -291,8 +291,8 @@ Item {
             return measurementStateText(measurement.state);
         if (backend.workerState !== "ready")
             return qsTr("Recording state unknown - reconnect audio capture");
-        const recording = backend.recordings[measurement.id];
-        if (!recording)
+        const recording = backend.recordings.forMeasurement(measurement.id);
+        if (!recording.valid)
             return qsTr("Start requested - open live measurement to check capture");
         switch (recording.state) {
         case "starting": return qsTr("Starting recording");
@@ -430,15 +430,30 @@ Item {
                         id: measurementPoint
                         objectName: "measurementPointCard"
                         required property var modelData
-                        readonly property var gainCheck: pane.gainCorrectionCheck(modelData)
+                        readonly property var gainCheck: {
+                            const method = pane ? pane.gainCorrectionCheck : null;
+                            return typeof method === "function" ? method.call(pane, modelData) : ({});
+                        }
                         readonly property bool preparing: measurementFrame?.preparing ?? false
                         readonly property bool recorded: measurementFrame?.recorded ?? false
                         // Only a preparation records from its input; a recorded or cancelled point keeps its frozen snapshot.
                         readonly property bool inputUnavailable: preparing && pane.availableSourceIds !== null &&
                             pane.availableSourceIds.indexOf(String(modelData.snapshot.sourceId).replace(/[{}]/g, "")) < 0
-                        readonly property bool expanded: pane.pointExpanded(String(modelData.id), preparing)
-                        readonly property var recordedPoint: pane.recordedPoint(measurementFrame.modelData, String(modelData.id))
-                        readonly property var qualityProblems: pane.dataQualityProblems(recordedPoint)
+                        readonly property bool expanded: {
+                            const method = pane ? pane.pointExpanded : null;
+                            return typeof method === "function" ?
+                                method.call(pane, String(modelData.id), preparing) : false;
+                        }
+                        readonly property var recordedPoint: {
+                            const method = pane ? pane.recordedPoint : null;
+                            return typeof method === "function" && measurementFrame ?
+                                method.call(pane, measurementFrame.modelData, String(modelData.id)) : ({});
+                        }
+                        readonly property var qualityProblems: {
+                            const method = pane ? pane.dataQualityProblems : null;
+                            return typeof method === "function" ?
+                                method.call(pane, recordedPoint) : [];
+                        }
                         verticalPadding: 8
                         RowLayout {
                             Layout.fillWidth: true

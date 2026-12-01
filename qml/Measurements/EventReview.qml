@@ -56,11 +56,14 @@ Item {
     // polls fail and put an error on the page every few seconds. Recorded measurements read their
     // frozen evidence, and backends without a recording list always poll.
     readonly property bool recordingConfirmed: {
-        const recordings = backend ? backend.recordings : undefined;
-        if (!recordings || !measurement || measurement.state !== "recording-requested")
+        if (!backend || !measurement || measurement.state !== "recording-requested")
             return true;
-        const recording = recordings[measurement.id];
-        return !!recording && recording.fresh === true && ["recording", "stopped", "incomplete"].includes(recording.state);
+        const recordings = backend.recordings;
+        const entry = typeof recordings.forMeasurement === "function" ?
+            recordings.forMeasurement(measurement.id) : recordings[measurement.id];
+        const recording = entry || ({valid: false});
+        return recording.valid !== false && recording.fresh === true &&
+            ["recording", "stopped", "incomplete"].includes(recording.state);
     }
     readonly property bool playerBusy: !!player && ["preparing", "playing", "stopping"].includes(player.state)
     readonly property var outputChannels: {
@@ -176,7 +179,10 @@ Item {
         resetOutputs();
         if (!localRecording || !point || !workspaceBackend)
             return;
-        const request = workspaceBackend.recordingRequest(id);
+        const requestMethod = workspaceBackend.recordingRequest;
+        if (typeof requestMethod !== "function")
+            return;
+        const request = requestMethod.call(workspaceBackend, id);
         if (!request.measurementId) {
             contextError = workspaceBackend.lastError || qsTr("The recording request is unavailable.");
             return;
