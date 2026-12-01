@@ -387,6 +387,7 @@ Design.Pane {
                 (StateHelpers.command(state) === Core.CommandState.Completed ? "" : error || state);
         }
     }
+    // Start observation after the dashboard's source model has constructed its delegates.
     Component.onCompleted: refreshObservation()
     Component.onDestruction: {
         const backend = dashboard.backend;
