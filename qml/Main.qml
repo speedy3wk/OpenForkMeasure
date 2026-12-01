@@ -489,7 +489,8 @@ Design.AppWindow {
             }
             Design.Button {
                 objectName: "quitWithoutConfirmation"
-                visible: !applicationWindow.recordingNeedsAttention && MeasurementWorker.connectionState !== Core.ConnectionState.Ready
+                visible: applicationWindow.recordingNeedsAttention === false &&
+                    MeasurementWorker.connectionState !== Core.ConnectionState.Ready
                 text: qsTr("Quit anyway")
                 onClicked: {
                     recordingExitDialog.close();
