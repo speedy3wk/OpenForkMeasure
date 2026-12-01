@@ -41,7 +41,7 @@ Item {
             ResponsiveFlow {
                 spacing: 8
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: chartProperties.dataObject.xmin
                     onValueModified: chartProperties.dataObject.xmin = value
                     from: chartProperties.dataObject.xLowLimit
@@ -61,7 +61,7 @@ Item {
                     }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: chartProperties.dataObject.xmax
                     onValueModified: chartProperties.dataObject.xmax = value
                     from: chartProperties.dataObject.xLowLimit
@@ -81,7 +81,7 @@ Item {
                     }
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: yminFloatBox
                     objectName: "delayYMin"
                     step: 1.0
@@ -99,7 +99,7 @@ Item {
                     units: chartProperties.dataObject.yLabel
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: ymaxFloatBox
                     objectName: "delayYMax"
                     step: 1.0
@@ -150,7 +150,7 @@ Item {
                     Design.ToolTip.text: qsTr("use coherence as alpha channel")
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     width: 160
                     implicitWidth: 160
                     min: 0.0
