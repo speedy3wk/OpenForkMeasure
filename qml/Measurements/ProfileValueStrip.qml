@@ -19,11 +19,14 @@ Flow {
             const limit = Number(rule.limitDb);
             // The strip shows the current sliding value; the rule label names the assessed maximum.
             const rolling = (rule.metric === "rollingLeqADb" || rule.metric === "rollingLeqCDb") && Number(rule.windowMinutes) > 0;
-            const label = rolling ? qsTr("L%1eq,%2 min").arg(rule.metric === "rollingLeqCDb" ? "C" : "A").arg(rule.windowMinutes) :
+            const label = rolling ? qsTr("L%1eq,%2 min")
+                .arg(rule.metric === "rollingLeqCDb" ? "C" : "A", rule.windowMinutes) :
                 (rule.label || rule.metric);
-            let text = qsTr("%1 %2 / %3 %4").arg(label).arg(shown)
-                .arg(isFinite(limit) ? Formatter.number(limit, limit % 1 === 0 ? 0 : 1) : "—")
-                .arg(rule.unit || "dB");
+            let text = qsTr("%1 %2 / %3 %4").arg(
+                label,
+                shown,
+                isFinite(limit) ? Formatter.number(limit, limit % 1 === 0 ? 0 : 1) : "—",
+                rule.unit || "dB");
             const details = rule.reason ? [rule.reason] : [];
             if (rule.window !== undefined) {
                 // Clock windows: the running value carries the light; the deciding
@@ -39,11 +42,11 @@ Flow {
                 const lowerBound = Number(rule.lowerBoundDb);
                 if (rule.lowerBoundDb !== null && rule.lowerBoundDb !== undefined && isFinite(lowerBound))
                     details.push(qsTr("Window certainly ≥ %1 %2.")
-                        .arg(Formatter.number(lowerBound, 1)).arg(rule.unit || "dB"));
+                        .arg(Formatter.number(lowerBound, 1), rule.unit || "dB"));
                 const budget = Number(rule.remainingBudgetDb);
                 if (rule.remainingBudgetDb !== null && rule.remainingBudgetDb !== undefined && isFinite(budget))
                     details.push(qsTr("Remaining budget: %1 %2 average until the window ends.")
-                        .arg(Formatter.number(budget, 1)).arg(rule.unit || "dB"));
+                        .arg(Formatter.number(budget, 1), rule.unit || "dB"));
             }
             return {
                 status: rule.status === "over-limit" ? "error" : rule.status === "warning" ? "busy" :
@@ -56,7 +59,7 @@ Flow {
         if (correction && correction.enabled === true && correction.method === "transfer")
             items.push({status: "idle", detail: qsTr("Location correction applied to every weighting curve."),
                         text: qsTr("Location correction from %1 to %2")
-                            .arg(correction.measurementLocation || "").arg(correction.referenceLocation || "")});
+                            .arg(correction.measurementLocation || "", correction.referenceLocation || "")});
         return items;
     }
     Repeater {
