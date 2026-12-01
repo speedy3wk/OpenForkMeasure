@@ -34,6 +34,7 @@ Item {
         return true;
     }
 
+    // Scoped settings attach once per chart panel and remain owned by the view.
     Component.onCompleted: {
         viewSettings = workspace.settings.getScopedGroup(workspace.settingsPrefix + "/charts/" + chartId, panel);
         if (!viewSettings) {
