@@ -40,6 +40,10 @@ Design.Sheet {
         }
     }
     readonly property bool connected: backend.workerState === Core.ConnectionState.Ready
+    readonly property bool local: !backend.remote
+    readonly property bool localConnectionLost: local && !connected && !monitoring
+    readonly property bool localMonitoringDisconnected: local && monitoring && !connected
+    readonly property bool hasMeasurement: measurement !== null
     readonly property bool fresh: connected && recording.valid && recording.fresh === true && secondsSinceUpdate < 5
     readonly property bool finished: recording.valid && StateHelpers.recordingEnded(recording.state)
     property var frozenRequest: ({})
@@ -354,7 +358,7 @@ Design.Sheet {
     }
 
     Design.Card {
-        visible: !dialog.backend.remote && !dialog.connected && !dialog.monitoring
+        visible: dialog.localConnectionLost
         Design.SettingRow {
             label: qsTr("Audio capture not connected")
             value: qsTr("Connect it to record levels.")
@@ -456,7 +460,7 @@ Design.Sheet {
             Design.Disclosure {
                 id: manualFactor
                 Layout.bottomMargin: 6
-                visible: !point.calibration && !dialog.backend.remote
+                visible: dialog.local && !point.calibration
                 enabled: !!dialog.measurement &&
                     dialog.measurementState === Core.MeasurementState.Preparing
                 text: qsTr("Set factor manually")
@@ -686,7 +690,7 @@ Design.Sheet {
         },
         Design.Button {
             text: qsTr("Reconnect")
-            visible: !dialog.backend.remote && dialog.monitoring && !dialog.connected
+            visible: dialog.localMonitoringDisconnected
             enabled: dialog.backend.workerState === Core.ConnectionState.Disconnected || dialog.backend.workerState === Core.ConnectionState.Error
             onClicked: dialog.backend.connectWorker()
         },
@@ -695,7 +699,7 @@ Design.Sheet {
             highlighted: true
             text: qsTr("Try Again")
             enabled: dialog.backend.workerState === Core.ConnectionState.Ready
-            visible: !dialog.backend.remote && !!dialog.measurement &&
+            visible: dialog.local && dialog.hasMeasurement &&
                     dialog.measurementState === Core.MeasurementState.RecordingRequested &&
                 (!dialog.recording.valid || (!dialog.recording.pendingCommand &&
                     (!dialog.recording.state ||
