@@ -34,6 +34,64 @@ QStringList stringListFrom(const QVariant &value)
 
 } // namespace
 
+VerificationTracker::VerificationTracker(QObject *parent)
+    : QObject(parent)
+{
+}
+
+QString VerificationTracker::attemptFor(const QString &measurementId) const
+{
+    return m_attempts.value(measurementId);
+}
+
+void VerificationTracker::setAttempt(const QString &measurementId, const QString &directory)
+{
+    if (m_attempts.value(measurementId) == directory)
+        return;
+    m_attempts.insert(measurementId, directory);
+    touch();
+}
+
+void VerificationTracker::clearAttempt(const QString &measurementId)
+{
+    if (m_attempts.remove(measurementId) > 0)
+        touch();
+}
+
+QString VerificationTracker::errorFor(const QString &measurementId) const
+{
+    return m_errors.value(measurementId);
+}
+
+void VerificationTracker::setError(const QString &measurementId, const QString &error)
+{
+    if (error.isEmpty()) {
+        clearError(measurementId);
+        return;
+    }
+    if (m_errors.value(measurementId) == error)
+        return;
+    m_errors.insert(measurementId, error);
+    touch();
+}
+
+void VerificationTracker::clearError(const QString &measurementId)
+{
+    if (m_errors.remove(measurementId) > 0)
+        touch();
+}
+
+bool VerificationTracker::containsError(const QString &error) const
+{
+    return m_errors.values().contains(error);
+}
+
+void VerificationTracker::touch()
+{
+    ++m_revision;
+    emit changed();
+}
+
 WorkerStatus WorkerStatus::fromVariantMap(const QVariantMap &status)
 {
     WorkerStatus result;

@@ -42,8 +42,7 @@ Design.Pane {
     property int nowSeconds: Math.floor(Date.now() / 1000)
     readonly property string observerId: "measurements-view-" + Date.now() + "-" + Math.random()
     property var observedIds: []
-    property var verificationAttempts: ({})
-    property var verificationErrors: ({})
+    VerificationTracker { id: verificationTracker }
     property string contextWarning: ""
     property var remoteHostContext: null
     property string remoteMeasurementId: ""
@@ -96,8 +95,10 @@ Design.Pane {
         }
         return entries;
     }
-    readonly property string visibleError: remoteMeasurementId ? "" : verificationErrors[selectedMeasurementId] || (
-        Object.keys(verificationErrors).some(function(id: string): bool { return verificationErrors[id] === MeasurementWorkspace.lastError; }) ? "" : MeasurementWorkspace.lastError)
+    readonly property string visibleError: {
+        return verificationTracker.revision < 0 ? "" : remoteMeasurementId ? "" : verificationTracker.errorFor(selectedMeasurementId) ||
+            (verificationTracker.containsError(MeasurementWorkspace.lastError) ? "" : MeasurementWorkspace.lastError);
+    }
     readonly property string notice: contextWarning || visibleError
     // A failed verification stays until it is retried; every other notice can be dismissed.
     readonly property bool noticeDismissible: contextWarning.length > 0 ||
@@ -343,34 +344,26 @@ Design.Pane {
             const recording = localProxy.recordings.forMeasurement(measurement.id);
             if (!recording.valid || recording.fresh !== true || !["stopped", "incomplete", "interrupted"].includes(recording.state) || !recording.directory)
                 continue;
-            if (measurementsView.verificationAttempts[measurement.id] === recording.directory)
+            if (verificationTracker.attemptFor(measurement.id) === recording.directory)
                 continue;
-            const attempts = Object.assign({}, measurementsView.verificationAttempts);
-            attempts[measurement.id] = recording.directory;
-            measurementsView.verificationAttempts = attempts;
+            verificationTracker.setAttempt(measurement.id, recording.directory);
             // The archive is read off the UI thread; the result arrives in onRecordingImportFinished.
             if (!MeasurementWorkspace.importRecordedMeasurementAsync(measurement.id, recording.directory)) {
-                const errors = Object.assign({}, measurementsView.verificationErrors);
-                errors[measurement.id] = MeasurementWorkspace.lastError;
-                measurementsView.verificationErrors = errors;
+                verificationTracker.setError(measurement.id, MeasurementWorkspace.lastError);
             }
         }
     }
     function finishVerification(measurementId: string, ok: bool, error: string): void {
-        const errors = Object.assign({}, measurementsView.verificationErrors);
         if (ok) {
-            delete errors[measurementId];
+            verificationTracker.clearError(measurementId);
             if (measurementsView.selectedMeasurementId === measurementId && measurementsView.page === "live")
                 measurementsView.showPage("history");
         } else {
-            errors[measurementId] = error;
+            verificationTracker.setError(measurementId, error);
         }
-        measurementsView.verificationErrors = errors;
     }
     function retryVerification(id) {
-        const attempts = Object.assign({}, verificationAttempts);
-        delete attempts[id];
-        verificationAttempts = attempts;
+        verificationTracker.clearAttempt(id);
         verifyCompleted();
     }
     function beginPreparation() {
@@ -1237,8 +1230,14 @@ Design.Pane {
                                     }
                                     Design.Label {
                                         Layout.fillWidth: true
-                                        visible: !!measurementsView.verificationErrors[card.modelData.id]
-                                        text: measurementsView.verificationErrors[card.modelData.id] || ""
+                                        visible: {
+                                            return verificationTracker.revision >= 0 &&
+                                                verificationTracker.errorFor(card.modelData.id).length > 0;
+                                        }
+                                        text: {
+                                            return verificationTracker.revision < 0 ? "" :
+                                                verificationTracker.errorFor(card.modelData.id);
+                                        }
                                         color: Design.Theme.danger
                                         wrapMode: Text.WordWrap
                                     }

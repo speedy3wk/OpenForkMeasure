@@ -19,6 +19,7 @@
 #define WORKSPACE_WORKSPACEVALUES_H
 
 #include <QList>
+#include <QHash>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -29,6 +30,36 @@
 // them on assignment, and they carry only fields the UI reads.
 
 namespace workspace {
+
+class VerificationTracker : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+
+    Q_PROPERTY(int revision READ revision NOTIFY changed FINAL)
+
+public:
+    explicit VerificationTracker(QObject *parent = nullptr);
+
+    int revision() const { return m_revision; }
+    Q_INVOKABLE QString attemptFor(const QString &measurementId) const;
+    Q_INVOKABLE void setAttempt(const QString &measurementId, const QString &directory);
+    Q_INVOKABLE void clearAttempt(const QString &measurementId);
+    Q_INVOKABLE QString errorFor(const QString &measurementId) const;
+    Q_INVOKABLE void setError(const QString &measurementId, const QString &error);
+    Q_INVOKABLE void clearError(const QString &measurementId);
+    Q_INVOKABLE bool containsError(const QString &error) const;
+
+signals:
+    void changed();
+
+private:
+    void touch();
+
+    int m_revision = 0;
+    QHash<QString, QString> m_attempts;
+    QHash<QString, QString> m_errors;
+};
 
 //! One entry of the metric catalog: a measurable quantity and what it supports.
 struct MetricCatalogEntry
