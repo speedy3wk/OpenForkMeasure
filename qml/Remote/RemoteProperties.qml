@@ -16,11 +16,25 @@ Item {
     property bool generatorAcknowledged: false
     property string generatorMessage: ""
 
+    function generatorFieldValue(generator: var, field: string): var {
+        switch (field) {
+        case "enabled": return generator.enabled;
+        case "gain": return generator.gain;
+        case "type": return generator.type;
+        case "frequency": return generator.frequency;
+        case "duration": return generator.duration;
+        case "evenPolarity": return generator.evenPolarity;
+        case "deviceId": return generator.deviceId;
+        case "channels": return generator.channels;
+        case "sweep": return {start: generator.startFrequency, end: generator.endFrequency};
+        }
+        return undefined;
+    }
     function checkGeneratorResult() {
         if (!generatorAcknowledged || !generatorCommandHost)
             return;
         const generator = generatorCommandHost.workspaceSnapshot.generator || {};
-        const actual = generator[generatorField];
+        const actual = generatorFieldValue(generator, generatorField);
         if ((generatorField === "channels" && Array.isArray(actual) &&
              actual.slice().sort().join(",") === generatorValue.slice().sort().join(",")) ||
                 (generatorField === "sweep" && generator.startFrequency === generatorValue.start &&
@@ -366,8 +380,8 @@ Item {
         }
         RowLayout {
             readonly property var host: RemoteClient.selectedHost
-            readonly property var generator: host && host.workspaceSnapshot.generator || ({})
-            visible: !!host && generator.enabled !== undefined
+            readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
+            visible: !!host && generator.available
             enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
             Design.Button {
                 objectName: "remoteGeneratorToggle"
@@ -399,10 +413,23 @@ Item {
         RowLayout {
             id: outputRouting
             readonly property var host: RemoteClient.selectedHost
-            readonly property var generator: host && host.workspaceSnapshot.generator || ({})
-            readonly property var devices: generator.devices || []
-            readonly property var currentDevice: devices.find(function(device) { return device.id === outputRouting.generator.deviceId; }) || null
-            visible: !!host && generator.enabled !== undefined
+            readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
+            readonly property var devices: generator.devices
+            readonly property generatorDevice currentDevice: {
+                for (let i = 0; i < devices.length; ++i) {
+                    if (devices[i].id === outputRouting.generator.deviceId)
+                        return devices[i];
+                }
+                return ({});
+            }
+            function channelSelected(index: int): bool {
+                for (let i = 0; i < generator.channels.length; ++i) {
+                    if (generator.channels[i] === index)
+                        return true;
+                }
+                return false;
+            }
+            visible: !!host && generator.available
             enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
             Design.ComboBox {
                 id: outputDevice
@@ -410,7 +437,13 @@ Item {
                 Layout.fillWidth: true
                 model: outputRouting.devices
                 textRole: "name"
-                currentIndex: outputRouting.devices.findIndex(function(device) { return device.id === outputRouting.generator.deviceId; })
+                currentIndex: {
+                    for (let i = 0; i < outputRouting.devices.length; ++i) {
+                        if (outputRouting.devices[i].id === outputRouting.generator.deviceId)
+                            return i;
+                    }
+                    return -1;
+                }
                 Accessible.name: qsTr("Host output device")
             }
             Design.Button {
@@ -424,17 +457,17 @@ Item {
             id: outputChannels
             Layout.fillWidth: true
             spacing: 8
-            visible: outputRouting.visible && !!outputRouting.currentDevice
+            visible: outputRouting.visible && outputRouting.currentDevice.id.length > 0
             enabled: outputRouting.enabled
             Repeater {
                 id: outputChannelRepeater
-                model: outputRouting.currentDevice ? outputRouting.currentDevice.channels : []
+                model: outputRouting.currentDevice.channels
                 delegate: Design.CheckBox {
                     id: channel
                     required property int index
                     required property string modelData
                     text: channel.modelData
-                    checked: (outputRouting.generator.channels || []).indexOf(channel.index) >= 0
+                    checked: outputRouting.channelSelected(channel.index)
                 }
             }
             Design.Button {
@@ -451,8 +484,8 @@ Item {
         }
         RowLayout {
                 readonly property var host: RemoteClient.selectedHost
-                readonly property var generator: host && host.workspaceSnapshot.generator || ({})
-                visible: !!host && generator.enabled !== undefined
+                readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
+                visible: !!host && generator.available
                 enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
                 Design.ComboBox {
                     id: remoteGeneratorType
@@ -473,8 +506,8 @@ Item {
             }
             RowLayout {
                 readonly property var host: RemoteClient.selectedHost
-                readonly property var generator: host && host.workspaceSnapshot.generator || ({})
-                visible: !!host && generator.enabled !== undefined
+                readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
+                visible: !!host && generator.available
                 enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
                 Design.SpinBox {
                     id: remoteFrequency
@@ -493,8 +526,8 @@ Item {
             }
             RowLayout {
                 readonly property var host: RemoteClient.selectedHost
-                readonly property var generator: host && host.workspaceSnapshot.generator || ({})
-                visible: !!host && generator.enabled !== undefined
+                readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
+                visible: !!host && generator.available
                 enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
                 Design.SpinBox {
                     id: remoteSweepStart
@@ -525,8 +558,8 @@ Item {
             }
             RowLayout {
                 readonly property var host: RemoteClient.selectedHost
-                readonly property var generator: host && host.workspaceSnapshot.generator || ({})
-                visible: !!host && generator.enabled !== undefined
+                readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
+                visible: !!host && generator.available
                 enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
                 Elements.FloatSpinBox {
                     id: remoteSweepDuration

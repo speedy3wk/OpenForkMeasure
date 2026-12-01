@@ -35,6 +35,67 @@ namespace remote {
 class Item;
 class GeneratorRemote;
 
+struct GeneratorDevice
+{
+    Q_GADGET
+    QML_VALUE_TYPE(generatorDevice)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString id MEMBER id FINAL)
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QStringList channels MEMBER channels FINAL)
+
+public:
+    bool operator==(const GeneratorDevice &other) const
+    {
+        return id == other.id && name == other.name && channels == other.channels;
+    }
+    bool operator!=(const GeneratorDevice &other) const { return !(*this == other); }
+
+    QString id;
+    QString name;
+    QStringList channels;
+};
+
+struct GeneratorSnapshot
+{
+    Q_GADGET
+    QML_VALUE_TYPE(generatorSnapshot)
+    QML_UNCREATABLE("Generator state is provided by a remote snapshot")
+    Q_PROPERTY(bool available MEMBER available FINAL)
+    Q_PROPERTY(bool controlEnabled MEMBER controlEnabled FINAL)
+    Q_PROPERTY(bool enabled MEMBER enabled FINAL)
+    Q_PROPERTY(double gain MEMBER gain FINAL)
+    Q_PROPERTY(int frequency MEMBER frequency FINAL)
+    Q_PROPERTY(int type MEMBER type FINAL)
+    Q_PROPERTY(QStringList types MEMBER types FINAL)
+    Q_PROPERTY(double duration MEMBER duration FINAL)
+    Q_PROPERTY(int startFrequency MEMBER startFrequency FINAL)
+    Q_PROPERTY(int endFrequency MEMBER endFrequency FINAL)
+    Q_PROPERTY(bool evenPolarity MEMBER evenPolarity FINAL)
+    Q_PROPERTY(QString deviceId MEMBER deviceId FINAL)
+    Q_PROPERTY(QList<remote::GeneratorDevice> devices MEMBER devices FINAL)
+    Q_PROPERTY(QList<int> channels MEMBER channels FINAL)
+
+public:
+    static GeneratorSnapshot fromVariantMap(const QVariantMap &generator);
+    QVariantMap toVariantMap() const;
+
+    bool available = false;
+    bool controlEnabled = false;
+    bool enabled = false;
+    double gain = 0.0;
+    int frequency = 0;
+    int type = 0;
+    QStringList types;
+    double duration = 0.0;
+    int startFrequency = 0;
+    int endFrequency = 0;
+    bool evenPolarity = false;
+    QString deviceId;
+    QList<GeneratorDevice> devices;
+    QList<int> channels;
+};
+
 //! Typed QML view of the latest server workspace snapshot.
 class WorkspaceSnapshot : public QObject
 {
@@ -61,8 +122,7 @@ class WorkspaceSnapshot : public QObject
     Q_PROPERTY(bool guidedCaptureWorkflows READ guidedCaptureWorkflows NOTIFY changed FINAL)
     Q_PROPERTY(bool profileTemplatesAvailable READ profileTemplatesAvailable NOTIFY changed FINAL)
     Q_PROPERTY(bool eventAudioRecordingAvailable READ eventAudioRecordingAvailable NOTIFY changed FINAL)
-    Q_PROPERTY(QVariantMap generator READ generator NOTIFY changed FINAL)
-    Q_PROPERTY(QVariantMap acousticChecks READ acousticChecks NOTIFY changed FINAL)
+    Q_PROPERTY(remote::GeneratorSnapshot generator READ generator NOTIFY changed FINAL)
 
 public:
     explicit WorkspaceSnapshot(QObject *parent = nullptr);
@@ -87,8 +147,7 @@ public:
     bool guidedCaptureWorkflows() const { return m_guidedCaptureWorkflows; }
     bool profileTemplatesAvailable() const { return m_profileTemplatesAvailable; }
     bool eventAudioRecordingAvailable() const { return m_eventAudioRecordingAvailable; }
-    QVariantMap generator() const { return m_generator; }
-    QVariantMap acousticChecks() const { return m_acousticChecks; }
+    GeneratorSnapshot generator() const { return m_generator; }
 
 signals:
     void changed();
@@ -113,8 +172,7 @@ private:
     bool m_guidedCaptureWorkflows = false;
     bool m_profileTemplatesAvailable = false;
     bool m_eventAudioRecordingAvailable = false;
-    QVariantMap m_generator;
-    QVariantMap m_acousticChecks;
+    GeneratorSnapshot m_generator;
 };
 
 class Client : public QObject

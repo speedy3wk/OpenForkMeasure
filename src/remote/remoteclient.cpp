@@ -40,6 +40,50 @@
 
 namespace remote {
 
+GeneratorSnapshot GeneratorSnapshot::fromVariantMap(const QVariantMap &generator)
+{
+    GeneratorSnapshot result;
+    result.available = generator.contains("enabled");
+    result.controlEnabled = generator.value("controlEnabled").toBool();
+    result.enabled = generator.value("enabled").toBool();
+    result.gain = generator.value("gain").toDouble();
+    result.frequency = generator.value("frequency").toInt();
+    result.type = generator.value("type").toInt();
+    result.types = generator.value("types").toStringList();
+    result.duration = generator.value("duration").toDouble();
+    result.startFrequency = generator.value("startFrequency").toInt();
+    result.endFrequency = generator.value("endFrequency").toInt();
+    result.evenPolarity = generator.value("evenPolarity").toBool();
+    result.deviceId = generator.value("deviceId").toString();
+    for (const auto &entry : generator.value("devices").toList()) {
+        const auto map = entry.toMap();
+        GeneratorDevice device;
+        device.id = map.value("id").toString();
+        device.name = map.value("name").toString();
+        device.channels = map.value("channels").toStringList();
+        result.devices.append(device);
+    }
+    for (const auto &entry : generator.value("channels").toList())
+        result.channels.append(entry.toInt());
+    return result;
+}
+
+QVariantMap GeneratorSnapshot::toVariantMap() const
+{
+    QVariantList devices;
+    for (const auto &device : this->devices)
+        devices.append(QVariantMap{{"id", device.id}, {"name", device.name},
+                                   {"channels", device.channels}});
+    QVariantList channels;
+    for (const int channel : this->channels)
+        channels.append(channel);
+    return {{"enabled", enabled}, {"controlEnabled", controlEnabled},
+            {"gain", gain}, {"frequency", frequency}, {"type", type}, {"types", types},
+            {"duration", duration}, {"startFrequency", startFrequency},
+            {"endFrequency", endFrequency}, {"evenPolarity", evenPolarity},
+            {"deviceId", deviceId}, {"devices", devices}, {"channels", channels}};
+}
+
 WorkspaceSnapshot::WorkspaceSnapshot(QObject *parent)
     : QObject(parent)
 {
@@ -143,8 +187,7 @@ void WorkspaceSnapshot::updateFromVariantMap(const QVariantMap &snapshot)
     m_guidedCaptureWorkflows = snapshot.value("guidedCaptureWorkflows").toBool();
     m_profileTemplatesAvailable = snapshot.value("profileTemplatesAvailable").toBool();
     m_eventAudioRecordingAvailable = snapshot.value("eventAudioRecordingAvailable").toBool();
-    m_generator = snapshot.value("generator").toMap();
-    m_acousticChecks = snapshot.value("acousticChecks").toMap();
+    m_generator = GeneratorSnapshot::fromVariantMap(snapshot.value("generator").toMap());
     emit changed();
 }
 
