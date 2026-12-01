@@ -92,7 +92,7 @@ Item {
                 spacing: 8
 
                 Design.Button {
-                    text: "flip"
+                    text: qsTr("flip")
                     width: 72
                     height: storedProperties.controlHeight
                     checkable: true
