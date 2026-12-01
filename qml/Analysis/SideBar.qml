@@ -492,7 +492,7 @@ Item {
 
                     Design.Label {
                         id:aboutButton
-                        text: "ABOUT"
+                        text: qsTr("ABOUT")
                         verticalAlignment: Text.AlignVCenter
                         rightPadding: 8
                         leftPadding: 8
