@@ -26,9 +26,15 @@ Item {
         return entry.uuid === item.sourceIdentity;
     }) || null : null
     readonly property var inputDevices: snapshot.inputDevices || []
-    readonly property var inputDevice: source ? inputDevices.find(function(device: var): bool {
-        return device.id === source.deviceId;
-    }) || null : null
+    readonly property generatorDevice inputDevice: {
+        if (!source)
+            return ({});
+        for (let i = 0; i < inputDevices.length; ++i) {
+            if (inputDevices[i].id === source.deviceId)
+                return inputDevices[i];
+        }
+        return ({});
+    }
     readonly property var sourceOptions: source ? [{name: qsTr("None"), uuid: ""}].concat(
         (snapshot.analysisSources || []).filter(function(candidate: var): bool {
             return candidate.uuid !== source.uuid && candidate.selectableInput !== false;
@@ -174,9 +180,15 @@ Item {
             numberValue.value = Number(selectedData[selected.key] || 0);
         else if (selected.type === "color")
             pane.selectedColor = selectedData[selected.key] || Design.Theme.defaultSourceColor;
-        if (selected.type === "device")
-            choices.currentIndex = inputDevices.findIndex(function(device: var): bool { return device.id === source.deviceId; });
-        else if (selected.type === "source" || selected.type === "unionInput") {
+        if (selected.type === "device") {
+            choices.currentIndex = -1;
+            for (let i = 0; i < inputDevices.length; ++i) {
+                if (inputDevices[i].id === source.deviceId) {
+                    choices.currentIndex = i;
+                    break;
+                }
+            }
+        } else if (selected.type === "source" || selected.type === "unionInput") {
             const id = selected.type === "source" ? source.input : (source.inputs || [])[slot.currentIndex] || "";
             choices.currentIndex = sourceOptions.findIndex(function(option: var): bool { return option.uuid === id; });
         } else if (selected.type === "values")
@@ -247,11 +259,28 @@ Item {
                     objectName: "remoteSourceChoice"
                     visible: !!pane.selected && ["choice", "values", "bool", "device", "channel", "source", "unionInput"].indexOf(pane.selected.type) >= 0
                     enabled: pane.writable && pane.available
-                    model: !pane.selected ? [] : pane.selected.type === "bool" ? [qsTr("Off"), qsTr("On")] :
-                           pane.selected.type === "device" ? pane.inputDevices.map(function(d: var): string { return d.name; }) :
-                           pane.selected.type === "source" || pane.selected.type === "unionInput" ? pane.sourceOptions.map(function(s: var): string { return s.name; }) :
-                           pane.selected.type === "channel" ? (pane.inputDevice ? pane.inputDevice.channels.concat([qsTr("Loop")]) : []) :
-                           pane.selectedChoices
+                    model: {
+                        if (!pane.selected)
+                            return [];
+                        if (pane.selected.type === "bool")
+                            return [qsTr("Off"), qsTr("On")];
+                        if (pane.selected.type === "device") {
+                            const names = [];
+                            for (let i = 0; i < pane.inputDevices.length; ++i)
+                                names.push(pane.inputDevices[i].name);
+                            return names;
+                        }
+                        if (pane.selected.type === "source" || pane.selected.type === "unionInput")
+                            return pane.sourceOptions.map(function(s: var): string { return s.name; });
+                        if (pane.selected.type === "channel") {
+                            const channels = [];
+                            for (let i = 0; i < pane.inputDevice.channels.length; ++i)
+                                channels.push(pane.inputDevice.channels[i]);
+                            channels.push(qsTr("Loop"));
+                            return channels;
+                        }
+                        return pane.selectedChoices;
+                    }
                 }
                 Design.ComboBox {
                     id: slot

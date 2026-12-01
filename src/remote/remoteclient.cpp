@@ -172,7 +172,17 @@ void WorkspaceSnapshot::updateFromVariantMap(const QVariantMap &snapshot)
     }
 
     m_analysisSources = snapshot.value("analysisSources").toList();
-    m_inputDevices = snapshot.value("inputDevices").toList();
+    m_inputDevices.clear();
+    const auto inputDevices = snapshot.value("inputDevices").toList();
+    m_inputDevices.reserve(inputDevices.size());
+    for (const auto &entry : inputDevices) {
+        const auto map = entry.toMap();
+        GeneratorDevice device;
+        device.id = map.value("id").toString();
+        device.name = map.value("name").toString();
+        device.channels = map.value("channels").toStringList();
+        m_inputDevices.append(device);
+    }
     m_sourceControls.clear();
     for (const auto &entry : snapshot.value("sourceControls").toList())
         m_sourceControls.append(entry.toString());

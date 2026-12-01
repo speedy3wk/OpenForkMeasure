@@ -111,7 +111,7 @@ class WorkspaceSnapshot : public QObject
     Q_PROPERTY(QList<workspace::MetricCatalogEntry> metricCatalog READ metricCatalog NOTIFY changed FINAL)
     Q_PROPERTY(QList<workspace::InputSourceEntry> inputSources READ inputSources NOTIFY changed FINAL)
     Q_PROPERTY(QVariantList analysisSources READ analysisSources NOTIFY changed FINAL)
-    Q_PROPERTY(QVariantList inputDevices READ inputDevices NOTIFY changed FINAL)
+    Q_PROPERTY(QList<remote::GeneratorDevice> inputDevices READ inputDevices NOTIFY changed FINAL)
     Q_PROPERTY(QStringList sourceControls READ sourceControls NOTIFY changed FINAL)
     Q_PROPERTY(QStringList availableChartTypes READ availableChartTypes NOTIFY changed FINAL)
     Q_PROPERTY(workspace::Recordings recordings READ recordings NOTIFY changed FINAL)
@@ -136,7 +136,7 @@ public:
     QList<workspace::MetricCatalogEntry> metricCatalog() const { return m_metricCatalog; }
     QList<workspace::InputSourceEntry> inputSources() const { return m_inputSources; }
     QVariantList analysisSources() const { return m_analysisSources; }
-    QVariantList inputDevices() const { return m_inputDevices; }
+    QList<GeneratorDevice> inputDevices() const { return m_inputDevices; }
     QStringList sourceControls() const { return m_sourceControls; }
     QStringList availableChartTypes() const { return m_availableChartTypes; }
     workspace::Recordings recordings() const { return m_recordings; }
@@ -161,7 +161,7 @@ private:
     QList<workspace::MetricCatalogEntry> m_metricCatalog;
     QList<workspace::InputSourceEntry> m_inputSources;
     QVariantList m_analysisSources;
-    QVariantList m_inputDevices;
+    QList<GeneratorDevice> m_inputDevices;
     QStringList m_sourceControls;
     QStringList m_availableChartTypes;
     workspace::Recordings m_recordings;
