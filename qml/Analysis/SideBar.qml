@@ -470,6 +470,7 @@ Item {
                     }
 
                     Image {
+                        id: logo
                         source: "qrc:/images/icons/openforkmeasure-80.png"
                         Layout.preferredHeight: 30
                         Layout.preferredWidth: 30
@@ -484,7 +485,7 @@ Item {
 
                         Timer {
                             interval: 614657
-                            running: true
+                            running: logo.visible
                             repeat: true
                             onTriggered: rotateImage.start()
                         }
