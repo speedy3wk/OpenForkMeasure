@@ -82,6 +82,7 @@ Item {
             width: Design.Theme.chartPointHandleSize
             height: Design.Theme.chartPointHandleSize
             z: mouseArea.drag.active ||  mouseArea.pressed ? 2 : 1
+            // Initial position depends on the complete delegate geometry.
             Component.onCompleted: {
                 updateCoordinates();
             }
