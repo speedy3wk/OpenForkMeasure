@@ -86,13 +86,12 @@ Item {
 
             Design.Label {
                 text: qsTr("Sources must have the same transform mode")
-                Layout.fillWidth: true
+                width: 240
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
             }
 
             ColorPicker {
-                Layout.margins: 0
                 color: unionProperties.dataObjectData.color
 
                 onColorEdited: function(selectedColor: color) { unionProperties.dataObjectData.color = selectedColor; }
@@ -103,7 +102,6 @@ Item {
             NameField {
                 target: unionProperties.dataObject
                 implicitWidth: 120
-                Layout.alignment: Qt.AlignVCenter
                 onTextEdited: unionProperties.dataObjectData.autoName = false;
             }
 
@@ -139,7 +137,7 @@ Item {
                     currentIndex: sourceModel.indexOf(unionProperties.dataObjectData.getSourceId(index))
                     textRole: "title"
                     valueRole: "source"
-                    Layout.fillWidth: true
+                    implicitWidth: 160
                     onActivated: function(index: int) {
                         if (!unionProperties.dataObjectData.setSource(sourceSelect.index, sourceModel.getShared(index))) {
                             sourceSelect.currentIndex = Qt.binding(function(): int {
