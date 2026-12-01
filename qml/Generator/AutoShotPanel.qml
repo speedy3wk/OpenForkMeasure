@@ -15,6 +15,8 @@ ColumnLayout {
     readonly property bool directEqTrace: shot.workflow === 6 && selectedSource &&
         selectedSource.objectName !== "Input"
     readonly property bool showMonitor: shot.busy && (levelCheck || shot.noiseActive)
+    readonly property bool readyPanel: shot.busy === false && levelCheck === false &&
+        directEqTrace === false
     spacing: 8
 
     function formatDb(value: real): string {
@@ -82,7 +84,7 @@ ColumnLayout {
         Design.CheckBox {
             objectName: "autoShotRecommended"
             height: panel.controlHeight
-            visible: !panel.shot.busy && !panel.levelCheck && !panel.directEqTrace
+            visible: panel.readyPanel
             text: qsTr("Recommended settings")
             checked: panel.shot.useRecommended
             onToggled: panel.shot.useRecommended = checked
@@ -160,7 +162,7 @@ ColumnLayout {
     Design.Label {
         objectName: "autoShotSessionLevel"
         Layout.fillWidth: true
-        visible: !panel.shot.busy && !panel.levelCheck
+        visible: panel.shot.busy === false && panel.levelCheck === false
         wrapMode: Text.WordWrap
         font.pointSize: Design.Theme.fontSizeBody
         color: panel.shot.hasSessionLevel ? Design.Theme.secondary : Design.Theme.warning
