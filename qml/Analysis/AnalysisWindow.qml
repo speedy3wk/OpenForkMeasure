@@ -23,6 +23,7 @@ Design.AppWindow {
     minimumHeight: 480
     visible: false
     title: qsTr("Analysis")
+    // A copied layout is an initial template, then the window owns its view state.
     Component.onCompleted: {
         if (window.templateLayout)
             analysisView.charts.viewState.copyFrom(window.templateLayout);
