@@ -61,7 +61,6 @@ Item {
                     value: windowingProperties.dataObjectData.wide
                     onValueModified: function(newValue: real) { windowingProperties.dataObjectData.wide = newValue; }
                     tooltiptext: qsTr("Wide of Tukey window, ms")
-                    Layout.alignment: Qt.AlignVCenter
                     implicitWidth: windowingProperties.elementWidth
                     visible: windowingProperties.dataObjectData.domain === 0
                 }
@@ -74,7 +73,6 @@ Item {
                     value: windowingProperties.dataObjectData.offset
                     onValueModified: function(newValue: real) { windowingProperties.dataObjectData.offset = newValue; }
                     tooltiptext: qsTr("offset zero point, ms")
-                    Layout.alignment: Qt.AlignVCenter
                     implicitWidth: windowingProperties.elementWidth
                     visible: windowingProperties.dataObjectData.domain === 0
                 }
