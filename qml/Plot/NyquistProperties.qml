@@ -41,7 +41,7 @@ Item {
         ResponsiveFlow {
             spacing: 8
 
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 id: xminFloatBox
                 min: chartProperties.dataObject.xLowLimit
                 max: chartProperties.dataObject.xHighLimit
@@ -52,7 +52,7 @@ Item {
                 units: ""
             }
 
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 id: xmaxFloatBox
                 min: chartProperties.dataObject.xLowLimit
                 max: chartProperties.dataObject.xHighLimit
@@ -63,7 +63,7 @@ Item {
                 units: ""
             }
 
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 id: yminFloatBox
                 min: chartProperties.dataObject.yLowLimit
                 max: chartProperties.dataObject.yHighLimit
@@ -73,7 +73,7 @@ Item {
                 implicitWidth: 170
             }
 
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 id: ymaxFloatBox
                 min: chartProperties.dataObject.yLowLimit
                 max: chartProperties.dataObject.yHighLimit
@@ -118,7 +118,7 @@ Item {
                 Design.ToolTip.text: qsTr("use coherence as alpha channel")
             }
 
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 width: 160
                 implicitWidth: 160
                 min: 0.0
