@@ -347,8 +347,8 @@ Design.Page {
                             visible: pointDetails.checked
                             wrapMode: Text.WordWrap
                             text: qsTr("Microphone: %1\nInterface: %2\nCalibrator: %3")
-                                .arg(pointRow.modelData.chain.microphone).arg(pointRow.modelData.chain.interface)
-                                .arg(pointRow.modelData.chain.calibrator)
+                                .arg(pointRow.modelData.chain.microphone, pointRow.modelData.chain.interface,
+                                    pointRow.modelData.chain.calibrator)
                             color: Design.Theme.secondary
                         }
                     }
