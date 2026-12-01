@@ -260,9 +260,8 @@ Item {
         noteFrame.text = triggerSeconds === null ? "" : clockText(triggerSeconds);
         Qt.callLater(function() {
             if (selectedDetails.visible && !eventGrid.sideBySide) {
-                const y = selectedDetails.mapToItem(scroll.contentItem, 0, 0).y;
-                scroll.contentItem.contentY = Math.max(0, Math.min(y,
-                    scroll.contentItem.contentHeight - scroll.availableHeight));
+                scroll.contentItem.positionViewAtChild(
+                    selectedDetails, Flickable.Contain, Qt.point(0, 0));
             }
         });
         if (selectedClip.audioCreated &&
@@ -338,11 +337,12 @@ Item {
                 workspaceBackend.metricCatalog.find(function(entry) { return entry.id === ref.metric; }) : null;
             const observed = Number(ref.correctedDb);
             return qsTr("%1 %2 %4 · limit %3%5%6")
-                .arg(metric ? metric.label : qsTr("Level"))
-                .arg(Number.isFinite(observed) ? Formatter.number(observed, 1) : "--").arg(ref.limitDb)
-                .arg(metric ? metric.unit : "dB")
-                .arg(ref.decisionWithinAudio ? "" : qsTr(" · decision outside this clip"))
-                .arg(ref.clockUncertain ? qsTr(" · timing uncertain") : "");
+                .arg(metric ? metric.label : qsTr("Level"),
+                    Number.isFinite(observed) ? Formatter.number(observed, 1) : "--",
+                    ref.limitDb,
+                    metric ? metric.unit : "dB",
+                    ref.decisionWithinAudio ? "" : qsTr(" · decision outside this clip"),
+                    ref.clockUncertain ? qsTr(" · timing uncertain") : "");
         }).join("\n");
     }
 
@@ -508,8 +508,9 @@ Item {
                                 review.inspectionId ? qsTr("Checking…") :
                                 !review.clipsLoaded ? qsTr("Not loaded") :
                                 review.clipTotal === 1 ? qsTr("1 event") :
-                                review.clipTotal > review.pageSize ? qsTr("%1–%2 of %3 events").arg(review.clipOffset + 1)
-                                    .arg(review.clipOffset + review.clips.length).arg(review.clipTotal) :
+                                review.clipTotal > review.pageSize ? qsTr("%1–%2 of %3 events")
+                                    .arg(review.clipOffset + 1, review.clipOffset + review.clips.length,
+                                        review.clipTotal) :
                                 qsTr("%1 events").arg(review.clipTotal)
                         }
                         Design.ToolButton {
