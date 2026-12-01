@@ -83,6 +83,7 @@ Design.Page {
             ids.push(sourceUuidAt(index));
         availableSourceIds = ids;
     }
+    // Capture the initial source snapshot after the SourceModel is queryable.
     Component.onCompleted: refreshAvailableSourceIds()
     Connections {
         target: sources
