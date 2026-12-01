@@ -305,7 +305,12 @@ Design.Sheet {
     }
     function weightedLevels(point, curve) {
         const peak = qsTr(" / sampled peak: %1").arg(db(point.level("sampledPeak" + curve + "Db"), curve));
-        return qsTr("\nCommitted %1 levels:\nLeq: %2%3\nFast: %4 / Slow: %5\nFast maximum: %6 / Slow maximum: %7").arg(curve).arg(db(point.level("leq" + curve + "Db"), curve)).arg(peak).arg(db(point.level("fast" + curve + "Db"), curve)).arg(db(point.level("slow" + curve + "Db"), curve)).arg(db(point.level("fastMaximum" + curve + "Db"), curve)).arg(db(point.level("slowMaximum" + curve + "Db"), curve));
+        return qsTr("\nCommitted %1 levels:\nLeq: %2%3\nFast: %4 / Slow: %5\nFast maximum: %6 / Slow maximum: %7")
+            .arg(curve, db(point.level("leq" + curve + "Db"), curve), peak,
+                db(point.level("fast" + curve + "Db"), curve),
+                db(point.level("slow" + curve + "Db"), curve),
+                db(point.level("fastMaximum" + curve + "Db"), curve),
+                db(point.level("slowMaximum" + curve + "Db"), curve));
     }
 
     // Sound pressure level that a full-scale signal represents for a pressure
@@ -319,7 +324,7 @@ Design.Sheet {
     scrollObjectName: "recordingScroll"
     preferredWidth: 580
     title: monitoring ? qsTr("Starting recording") : qsTr("Start recording")
-    subtitle: measurement ? qsTr("%1 · %2").arg(measurement.name).arg(measurement.profile.name) : ""
+    subtitle: measurement ? qsTr("%1 · %2").arg(measurement.name, measurement.profile.name) : ""
 
     onMonitoringChanged: Qt.callLater(function () {
         dialog.scrollToTop();
@@ -656,7 +661,9 @@ Design.Sheet {
             Layout.fillWidth: true
             color: Design.Theme.secondary
             font.pointSize: Design.Theme.fontSizeBody
-            text: dialog.recording.valid ? qsTr("State: %1\nArchive: %2\n%3").arg(dialog.recording.state).arg(dialog.recording.directory).arg(dialog.recording.error || "") : qsTr("Waiting for capture confirmation. A start request alone does not confirm that recording has begun.")
+            text: dialog.recording.valid ? qsTr("State: %1\nArchive: %2\n%3")
+                .arg(dialog.recording.state, dialog.recording.directory, dialog.recording.error || "") :
+                qsTr("Waiting for capture confirmation. A start request alone does not confirm that recording has begun.")
             wrapMode: Text.WrapAnywhere
         }
         Repeater {
