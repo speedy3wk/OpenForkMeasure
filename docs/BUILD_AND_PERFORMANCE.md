@@ -82,7 +82,11 @@ OpenSSL builds are cached per platform, keyed on `cmake/BuildOpenSSL.cmake`.
 
 On Unix, `scripts/qml-report.sh` runs the QML lint gate, classifies compiler
 findings and reads Qt's active `all_aotstats` aggregate. It requires `python3`;
-compiler coverage is not a runtime-performance measurement.
+compiler coverage is not a runtime-performance measurement. CI runs the
+`--ratchet` mode against `scripts/qml-baseline.json`, rejecting regressions in
+AOT coverage or shadowable-member findings. QML source formatting and user-text
+gaps are checked by `scripts/qml-format-check.sh` and
+`scripts/check-qml-strings.sh`.
 
 Packaging runs for a `v*` tag (which must match the CMake project version) or
 for a manual run with *package* enabled: macOS zip, Windows zip

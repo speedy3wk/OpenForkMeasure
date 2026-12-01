@@ -131,6 +131,10 @@ jobs:
           scripts/qml-format-check.sh
           cmake --build build --target all_qmllint --parallel 4
 
+      - name: Enforce QML compiler ratchet
+        if: runner.os == 'Linux'
+        run: scripts/qml-report.sh --ratchet build/qml-report.md
+
       - name: Test
         run: ctest --test-dir build --output-on-failure
 

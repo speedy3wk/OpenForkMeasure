@@ -299,6 +299,18 @@ measurement adds a row. Qt column: version the decision was made against.
 | Radii | One token per surface: `radiusTiny` thin bars and handles, `radiusSmall` list rows, menu items and swatches, `radiusMedium` input fields, `radius` buttons and other controls, `radiusLarge` cards, `radiusXLarge` sheets and dialogs. No literal radii in QML. | | 6.12 |
 | Font units | `Theme.fontSize*` are points. Text sized from an item's geometry converts with `Theme.pointsForPixels()`. The C++ plot axis and piano key label sizes stay pixel tokens. macOS is pixel-identical (72 dpi); Windows and Linux render 4/3 larger and must be checked for clipped text. | Qt: `pixelSize` makes the font device dependent. | 6.12 |
 | Touch | `Theme.touchInset` (7 px on iOS and Android) adds hit area around the 34 px control body; `scrollBarWidth` and `splitHandleWidth` are wider on touch. | 34 + 14 = 48 px target. | 6.12 |
+
+## Known compiler residue
+
+Qt 6.12 still reports shadowable-member fallbacks for exposed C++ methods and
+Qt-owned item types; no `Q_PROPERTY` or QML keyword eliminates those method and
+framework lookups. The chart-subsystem `FINAL` sample made no measurable
+difference (884 shadowable findings before and after adding `FINAL` to every
+chart property), so a project-wide annotation-only migration was rejected.
+
+The CI ratchet freezes AOT coverage and the measured shadowable count in
+`scripts/qml-baseline.json`. Rebaseline it only after an intentional compiler
+improvement and record the measurement.
 | Dialogs | `Design.Dialog` styles the title, body and standard buttons of every `Basic.Dialog`; `Design.ConfirmationDialog` is the one-line ask. No other dialog implementation. Standard buttons are the themed Cancel/No/Close/Yes/OK set; other `standardButtons` flags are not drawn. | The exit, delete-trace and delete-measurement asks looked different before. | 6.12 |
 | Window controls | Every visible Qt control outside `Design/` is a `Design.*` component: ScrollView, SplitView, Dialog, Popup, ProgressBar, ToolTip, TextArea, MenuBar, Drawer, Page, Button, CheckBox and Label. The attached properties `ToolTip.*` and `ScrollBar.*` are qualified with the `Design` import. Only `Basic.*` enums and `ItemDelegate` remain raw. | Keeps one styling path and the palette in `Design/`. | 6.12 |
 | Style switch measured | After selecting Basic at compile time in every QML file: `all_qmllint` 0 findings, AOT 4955/6443 (76.9 %, from 65.5 %), 32/32 tests. | | 6.12 |
