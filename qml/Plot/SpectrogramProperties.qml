@@ -41,7 +41,7 @@ Item {
         ResponsiveFlow {
             spacing: 8
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 objectName: "spectrogramHistory"
                 value: chartProperties.dataObject.historySeconds
                 onValueModified: chartProperties.dataObject.historySeconds = value
@@ -60,7 +60,7 @@ Item {
                 }
             }
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 value: chartProperties.dataObject.xmin
                 onValueModified: chartProperties.dataObject.xmin = value
                 from: chartProperties.dataObject.xLowLimit
@@ -80,7 +80,7 @@ Item {
                 }
             }
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 value: chartProperties.dataObject.xmax
                 onValueModified: chartProperties.dataObject.xmax = value
                 from: chartProperties.dataObject.xLowLimit
@@ -139,7 +139,7 @@ Item {
             }
         }
         ResponsiveFlow {
-            SelectableSpinBox {
+            Design.SpinBox {
                 objectName: "spectrogramYMin"
                 visible: timeRangeButton.checked
                 value: Math.min(chartProperties.dataObject.ymin, to)
@@ -159,7 +159,7 @@ Item {
                 }
             }
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 objectName: "spectrogramYMax"
                 visible: timeRangeButton.checked
                 value: Math.max(from, Math.min(chartProperties.dataObject.ymax, to))
@@ -188,7 +188,7 @@ Item {
                 onActivated: function(index: int) { chartProperties.dataObject.pointsPerOctave = model[index]; }
             }
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 objectName: "spectrogramFloor"
                 value: chartProperties.dataObject.floor
                 onValueModified: chartProperties.dataObject.floor = value
@@ -207,7 +207,7 @@ Item {
                 }
             }
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 value: chartProperties.dataObject.min
                 onValueModified: chartProperties.dataObject.min = value
                 from: chartProperties.dataObject.floor + 1
@@ -234,7 +234,7 @@ Item {
                 }
             }
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 value: chartProperties.dataObject.mid
                 onValueModified: chartProperties.dataObject.mid = value
                 from: chartProperties.dataObject.min + 1
@@ -262,7 +262,7 @@ Item {
                 }
             }
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 value: chartProperties.dataObject.max
                 onValueModified: chartProperties.dataObject.max = value
                 from: chartProperties.dataObject.mid + 1
