@@ -90,25 +90,10 @@ QSGRendererInterface::GraphicsApi SeriesNode::m_backend = QSGRendererInterface::
 
 QSGRendererInterface::GraphicsApi SeriesNode::chooseRhi()
 {
-#ifdef FORCE_OPENGL_RHI
-    m_backend = QSGRendererInterface::OpenGLRhi;
-    qDebug() << "force OpenGL chosen";
-
-    return m_backend;
-#endif
-
     auto device = MTLCreateSystemDefaultDevice();
     if (@available(macOS 10.15, ios 13.0, *)) {
         if ([device supportsFamily:MTLGPUFamilyApple3]) {
             m_backend = QSGRendererInterface::MetalRhi;
-            qDebug() << "Metal chosen";
-            [device release];
-            return m_backend;
-        }
-
-        if ([device supportsFamily:MTLGPUFamilyApple7]) {
-            m_backend = QSGRendererInterface::MetalRhi;
-            qDebug() << "Metal chosen";
             [device release];
             return m_backend;
         }
@@ -116,7 +101,6 @@ QSGRendererInterface::GraphicsApi SeriesNode::chooseRhi()
 
 
     m_backend = QSGRendererInterface::OpenGLRhi;
-    qDebug() << "OpenGL chosen";
     [device release];
     return m_backend;
 }
