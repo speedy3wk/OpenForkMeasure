@@ -267,7 +267,7 @@ Item {
             }
 
             Design.Button {
-                text: "even inv"
+                text: qsTr("even inv")
                 width: 96
                 height: control.controlHeight
                 checkable: true
