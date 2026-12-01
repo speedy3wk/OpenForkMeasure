@@ -746,12 +746,22 @@ QString MeterPlot::profileLabel() const
 
 QString MeterPlot::profileName() const
 {
+    if (!m_profileName.isEmpty())
+        return m_profileName;
     for (const auto &entry : m_rules) {
         const auto name = entry.toMap().value(QStringLiteral("profileName")).toString();
         if (!name.isEmpty())
             return name;
     }
     return {};
+}
+
+void MeterPlot::setProfileName(const QString &profileName)
+{
+    if (m_profileName == profileName)
+        return;
+    m_profileName = profileName;
+    emit profileNameChanged();
 }
 
 QStringList MeterPlot::profileChoices() const

@@ -46,6 +46,7 @@ Item {
     property alias measurementsMode: numericGrid.measurementsMode
     property alias historyMode: numericGrid.historyMode
     property alias rules: numericGrid.rules
+    property alias profileName: numericGrid.profileName
     property alias settings: variablePlot.settings
     property alias variableChart: variablePlot
     readonly property TimelinePlot timelinePlot: variablePlot.plot as TimelinePlot

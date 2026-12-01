@@ -78,9 +78,6 @@ Design.Pane {
     readonly property list<string> chartTypes: history || backend.remote ? ["Timeline", "Numeric"] :
         ["Timeline", "Numeric", "Spectrum", "Spectrogram"]
     // Rules for the numeric tiles, named after the profile for the properties bar.
-    readonly property var tileRules: dashboard.rules.map(function(rule: var): var {
-        return Object.assign({}, rule, {profileName: dashboard.activeProfile.name || ""});
-    })
     readonly property var factoryLayouts: measurementLayouts.presets(activeProfile, history, backend)
     property string timelineError: ""
     property string timelineRequestId: ""
@@ -766,7 +763,8 @@ Design.Pane {
                     liveSourceId: dashboard.liveSourceId
                     measurementsMode: true
                     history: dashboard.history
-                    rules: dashboard.tileRules
+                    rules: dashboard.rules
+                    profileName: dashboard.activeProfile.name || ""
                     rangeStart: dashboard.rangeStart
                     rangeEnd: dashboard.rangeEnd
                     cursorSeconds: dashboard.history ? dashboard.cursorSeconds : NaN

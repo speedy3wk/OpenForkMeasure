@@ -76,6 +76,7 @@ Item {
         measurementsMode: panel.workspace.measurementsMode
         historyMode: panel.workspace.history
         rules: panel.workspace.scopedRules
+        profileName: panel.workspace.profileName
         anchors.fill: parent
         type: {
             const saved = panel.viewSettings ? panel.viewSettings.value("type", panel.initialType) : panel.initialType;

@@ -39,6 +39,7 @@ void MeterTableModel::resize()
                 cell->setMeasurementsMode(m_measurementsMode);
                 cell->setHistoryMode(m_historyMode);
                 cell->setRules(m_rules);
+                cell->setProfileName(m_profileName);
                 if (m_settings)
                     cell->setSettings(m_settings->getSubGroup(QStringLiteral("/%1/%2").arg(r).arg(c)));
                 if (sourceList()) {
@@ -164,6 +165,22 @@ void MeterTableModel::setRules(const QVariantList &newRules)
         for (auto &cell : row)
             cell->setRules(m_rules);
     emit rulesChanged();
+}
+
+QString MeterTableModel::profileName() const
+{
+    return m_profileName;
+}
+
+void MeterTableModel::setProfileName(const QString &profileName)
+{
+    if (m_profileName == profileName)
+        return;
+    m_profileName = profileName;
+    for (auto &row : m_data)
+        for (auto &cell : row)
+            cell->setProfileName(m_profileName);
+    emit profileNameChanged();
 }
 
 bool MeterTableModel::measurementsMode() const

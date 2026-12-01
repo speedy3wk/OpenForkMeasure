@@ -46,6 +46,7 @@ Item {
     // The charts show a verified recording rather than a live source.
     property bool history: false
     property var rules: []
+    property string profileName: ""
     // Settings scope the rules belong to. Charts receive them only while it
     // matches, so a scope switch never marks the other scope's tiles.
     property string rulesScope: ""
