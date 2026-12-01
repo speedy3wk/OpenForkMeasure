@@ -6,8 +6,8 @@ QtObject {
         const total = Math.round(seconds);
         const hours = Math.floor(total / 3600);
         const minutes = Math.floor((total % 3600) / 60);
-        return hours > 0 ? qsTr("%1 h %2 min").arg(hours).arg(minutes) :
-               minutes > 0 ? qsTr("%1 min %2 s").arg(minutes).arg(total % 60) : qsTr("%1 s").arg(total);
+        return hours > 0 ? qsTr("%1 h %2 min").arg(hours, minutes) :
+               minutes > 0 ? qsTr("%1 min %2 s").arg(minutes, total % 60) : qsTr("%1 s").arg(total);
     }
     function span(startedUtc: string, endedUtc: string): string {
         const start = new Date(startedUtc);
