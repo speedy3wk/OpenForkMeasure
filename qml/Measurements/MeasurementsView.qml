@@ -1429,10 +1429,13 @@ Design.Pane {
                                                 title: targetAction === "startRecording" ? qsTr("Start remote recording?") : qsTr("Stop remote recording?")
                                                 confirmText: targetAction === "startRecording" ? qsTr("Start Recording") : qsTr("Stop Recording")
                                                 destructive: targetAction === "stopRecording"
-                                                message: (targetAction === "startRecording" ? qsTr("Start %1 on the remote host?") :
-                                                    qsTr("Stop %1 on the remote host? Other recordings continue.")).arg(targetName) +
-                                                    (targetCommand.state === Core.RecordingCommandState.Acknowledged ?
-                                                        "\n\n" + qsTr("The previous request was not confirmed. Check the current recording status before retrying.") : "")
+                                                message: targetCommand.state === Core.RecordingCommandState.Acknowledged ?
+                                                    (targetAction === "startRecording" ?
+                                                        qsTr("Start %1 on the remote host?\n\nThe previous request was not confirmed. Check the current recording status before retrying.") :
+                                                        qsTr("Stop %1 on the remote host? Other recordings continue.\n\nThe previous request was not confirmed. Check the current recording status before retrying.")).arg(targetName) :
+                                                    (targetAction === "startRecording" ?
+                                                        qsTr("Start %1 on the remote host?") :
+                                                        qsTr("Stop %1 on the remote host? Other recordings continue.")).arg(targetName)
                                                 onAccepted: {
                                                     if (!remoteCard.measurement || !targetHost || targetHost !== remoteCard.host ||
                                                         targetMeasurementId !== remoteCard.measurement.id) {
@@ -1562,10 +1565,12 @@ Design.Pane {
                                                 Design.Label {
                                                     Layout.fillWidth: true
                                                     visible: text.length > 0
-                                                    text: remoteCard.commandFailure || (remoteCard.commandMessage +
+                                                    text: remoteCard.commandFailure ||
                                                         (remoteCard.command.id.length > 0 &&
                                                          remoteCard.commandState === Core.RecordingCommandState.Unknown ?
-                                                            " " + qsTr("Open Live to review before retrying.") : ""))
+                                                            qsTr("%1 Open Live to review before retrying.")
+                                                                .arg(remoteCard.commandMessage) :
+                                                            remoteCard.commandMessage)
                                                     wrapMode: Text.Wrap
                                                 }
                                             }
