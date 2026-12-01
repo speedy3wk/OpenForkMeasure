@@ -79,6 +79,7 @@ Source {
             }
         }
 
+        // These one-time side effects allocate a missing color and connect a notification callback.
         Component.onCompleted: {
             if (!input.dataModel || !input.dataModelData) {
                 return;
