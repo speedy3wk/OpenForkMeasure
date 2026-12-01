@@ -272,6 +272,8 @@ measurement adds a row. Qt column: version the decision was made against.
 | States | One enum per domain; state sets are named C++ functions with tests. | | 6.12 |
 | Keyboard/accessibility | `Design` components get `activeFocusOnTab`, a focus ring (`Theme.borderWidthFocus`) and `Accessible.*`; lists support arrow keys. | | 6.12 |
 | Lists | `Repeater` only for small fixed sets; otherwise `ListView`. | | 6.12 |
+| Script logic | No `.js` QML support files; reusable logic lives in C++ or typed QML components. | Keeps the static QML module as the complete UI source. | 6.12 |
+| Imports | QML imports are versionless. | Qt resolves the version from the module dependency. | 6.12 |
 | Series colors | `Theme.chartSeries1` to `chartSeries3`. | | 6.12 |
 | `ResponsiveFlow` | `Layout.*` removed from children; `width`/`implicitWidth`; wrapping stays. | | 6.12 |
 | `Layout.useDefaultSizePolicy` | Not global; only per layout where needed. | | 6.12 |
