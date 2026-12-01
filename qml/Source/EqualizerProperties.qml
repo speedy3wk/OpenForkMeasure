@@ -66,7 +66,7 @@ Item {
                     implicitWidth: equalizerProperties.elementWidth
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: equalizerProperties.dataObjectData.size
                     onValueModified: equalizerProperties.dataObjectData.size = value
                     from: 1
