@@ -349,6 +349,7 @@ Item {
     onActiveChanged: if (active) Qt.callLater(syncContext)
     onRecordingConfirmedChanged: if (recordingConfirmed && active && localRecording && audioEnabled && !clipsLoaded) Qt.callLater(loadClips, 0)
     onPlayerChanged: Qt.callLater(resetOutputs)
+    // Defer initial synchronization until all referenced services and delegates exist.
     Component.onCompleted: Qt.callLater(syncContext)
     Connections {
         target: review.workspaceBackend
