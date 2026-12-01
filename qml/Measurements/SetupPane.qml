@@ -33,6 +33,7 @@ Design.Page {
     property bool awaitRemotePoint: false
     readonly property bool jobEditable: measurementWorkspace.ready && !!selectedJob &&
         selectedJob.state === Core.JobState.Draft
+    readonly property bool hasSelectedJob: selectedJob !== null
     function createJob(continueToMeasurement: bool): void { newJob.openFor(!!continueToMeasurement); }
     function addPoint(continueToMeasurement: bool): void { pointDialog.openFor(!!continueToMeasurement); }
     function prepareNew(): void { measurementPreparation.prepareNew(); }
@@ -202,7 +203,7 @@ Design.Page {
             spacing: 12
             Design.Label {
                 Layout.fillWidth: true
-                visible: setupPane.mode === "setup" && !!setupPane.selectedJob &&
+                visible: setupPane.mode === "setup" && setupPane.hasSelectedJob &&
                     setupPane.selectedJob.state !== Core.JobState.Draft
                 text: qsTr("This job is archived. Its measurements remain available; its setup can no longer be changed.")
                 color: Design.Theme.secondary
@@ -218,7 +219,7 @@ Design.Page {
 
             Design.SectionHeader {
                 Layout.topMargin: 8
-                visible: setupPane.mode === "setup" && !!setupPane.selectedJob
+                visible: setupPane.mode === "setup" && setupPane.hasSelectedJob
                 text: qsTr("Profile & limits")
                 Design.Button {
                     objectName: "editMeasurementProfile"
@@ -228,7 +229,7 @@ Design.Page {
                 }
             }
             Design.Card {
-                visible: setupPane.mode === "setup" && !!setupPane.selectedJob
+                visible: setupPane.mode === "setup" && setupPane.hasSelectedJob
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.topMargin: 10
@@ -254,7 +255,7 @@ Design.Page {
 
             Design.SectionHeader {
                 Layout.topMargin: 8
-                visible: setupPane.mode === "setup" && !!setupPane.selectedJob
+                visible: setupPane.mode === "setup" && setupPane.hasSelectedJob
                 text: qsTr("Measurement points")
                 Design.Button {
                     objectName: "addMeasurementPoint"
@@ -264,12 +265,12 @@ Design.Page {
                 }
             }
             Design.Card {
-                visible: setupPane.mode === "setup" && !!setupPane.selectedJob
+                visible: setupPane.mode === "setup" && setupPane.hasSelectedJob
                 Design.Label {
                     Layout.fillWidth: true
                     Layout.topMargin: 10
                     Layout.bottomMargin: 10
-                    visible: !!setupPane.selectedJob && setupPane.selectedJob.points.length === 0
+                    visible: setupPane.hasSelectedJob && setupPane.selectedJob.points.length === 0
                     text: qsTr("No measurement points yet. Add each microphone position you want to measure, for example FOH or Front row.")
                     color: Design.Theme.secondary
                     wrapMode: Text.WordWrap
@@ -358,7 +359,7 @@ Design.Page {
                 id: measurementPreparation
                 backend: setupPane.backend
                 Layout.fillWidth: true
-                visible: setupPane.mode === "measurement" && !!setupPane.selectedJob
+                visible: setupPane.mode === "measurement" && setupPane.hasSelectedJob
                 job: setupPane.selectedJob
                 selectedMeasurementId: setupPane.selectedMeasurementId
                 onMeasurementSelected: function(id) {
