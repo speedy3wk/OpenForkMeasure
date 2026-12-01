@@ -102,11 +102,9 @@ Item {
                     visible: !filterProperties.dataObjectData.limited
                     onValueModified: function(newValue: real) { filterProperties.dataObjectData.delay = newValue; }
                     tooltiptext: qsTr("adjust delay")
-                    Layout.alignment: Qt.AlignVCenter
                 }
 
                 ColorPicker {
-                    Layout.margins: 0
                     color: filterProperties.dataObjectData.color
 
                     onColorEdited: function(selectedColor: color) { filterProperties.dataObjectData.color = selectedColor; }
@@ -117,13 +115,12 @@ Item {
                 NameField {
                     target: filterProperties.dataObject
                     onTextEdited: filterProperties.dataObjectData.autoName = false;
-                    implicitWidth: filterProperties.elementWidth - 30
-                    Layout.minimumWidth: 100
-                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: Math.max(100, filterProperties.elementWidth - 30)
                 }
 
                 ResponsiveFlow {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
             }
 
@@ -213,7 +210,8 @@ Item {
                 }
 
                 Item {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
 
                 Design.Button {
