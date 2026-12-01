@@ -84,6 +84,42 @@ QVariantMap GeneratorSnapshot::toVariantMap() const
             {"deviceId", deviceId}, {"devices", devices}, {"channels", channels}};
 }
 
+SourceDescription SourceDescription::fromVariantMap(const QVariantMap &source)
+{
+    SourceDescription result;
+    result.rawMap = source;
+    result.uuid = source.value("uuid").toString();
+    result.name = source.value("name").toString();
+    result.color = source.value("color").toString();
+    result.kind = source.value("kind").toString();
+    result.active = source.value("active").toBool();
+    result.selectableInput = source.value("selectableInput", true).toBool();
+    result.deviceId = source.value("deviceId").toString();
+    result.controls = source.value("controls").toStringList();
+    result.types = source.value("types").toStringList();
+    result.modes = source.value("modes").toStringList();
+    result.transformModes = source.value("transformModes").toStringList();
+    result.windows = source.value("windows").toStringList();
+    result.inputFilters = source.value("inputFilters").toStringList();
+    for (const auto &entry : source.value("orders").toList())
+        result.orders.append(entry.toInt());
+    result.inputs = source.value("inputs").toStringList();
+    result.bands = QJsonArray::fromVariantList(source.value("bands").toList());
+    result.operation = source.value("operation").toInt();
+    result.count = source.value("count").toInt();
+    return result;
+}
+
+QJsonObject SourceDescription::data() const
+{
+    return QJsonObject::fromVariantMap(rawMap);
+}
+
+bool SourceDescription::operator==(const SourceDescription &other) const
+{
+    return rawMap == other.rawMap;
+}
+
 WorkspaceSnapshot::WorkspaceSnapshot(QObject *parent)
     : QObject(parent)
 {
@@ -171,7 +207,11 @@ void WorkspaceSnapshot::updateFromVariantMap(const QVariantMap &snapshot)
         m_inputSources.append(source);
     }
 
-    m_analysisSources = snapshot.value("analysisSources").toList();
+    m_analysisSources.clear();
+    const auto analysisSources = snapshot.value("analysisSources").toList();
+    m_analysisSources.reserve(analysisSources.size());
+    for (const auto &entry : analysisSources)
+        m_analysisSources.append(SourceDescription::fromVariantMap(entry.toMap()));
     m_inputDevices.clear();
     const auto inputDevices = snapshot.value("inputDevices").toList();
     m_inputDevices.reserve(inputDevices.size());

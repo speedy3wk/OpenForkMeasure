@@ -1307,7 +1307,8 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
         return bool(remoteEqualizer);
     })(), 10000);
     QVERIFY(sourceView->setProperty("dataObject", QVariant::fromValue(Shared::Source(remoteEqualizer))));
-    QTRY_VERIFY_WITH_TIMEOUT(sourceView->property("source").toMap().value("kind").toString() == "equalizer", 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(sourceView->property("source")
+                                 .value<remote::SourceDescription>().kind == "equalizer", 10000);
     auto *controlChoice = sourceView->findChild<QObject *>("remoteSourceControl");
     QVERIFY(controlChoice && controlChoice->setProperty("currentIndex", 10));
     QTRY_VERIFY(sourceApply->property("enabled").toBool());
@@ -1322,7 +1323,8 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
         return bool(remoteUnion);
     })(), 10000);
     QVERIFY(sourceView->setProperty("dataObject", QVariant::fromValue(Shared::Source(remoteUnion))));
-    QTRY_VERIFY_WITH_TIMEOUT(sourceView->property("source").toMap().value("kind").toString() == "union", 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(sourceView->property("source")
+                                 .value<remote::SourceDescription>().kind == "union", 10000);
     QTRY_VERIFY_WITH_TIMEOUT(([&] {
         const auto options = sourceView->property("sourceOptions").value<QJSValue>().toVariant().toList();
         return std::any_of(options.begin(), options.end(), [&](const QVariant &option) {
@@ -1330,7 +1332,8 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
         });
     })(), 10000);
     QVERIFY(sourceView->setProperty("dataObject", QVariant::fromValue(Shared::Source(remoteEqualizer))));
-    QTRY_VERIFY_WITH_TIMEOUT(sourceView->property("source").toMap().value("kind").toString() == "equalizer", 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(sourceView->property("source")
+                                 .value<remote::SourceDescription>().kind == "equalizer", 10000);
     QVERIFY(controlChoice->setProperty("currentIndex", 10));
     const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
     if (!screenshots.isEmpty()) {

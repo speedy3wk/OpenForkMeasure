@@ -96,6 +96,57 @@ public:
     QList<int> channels;
 };
 
+struct SourceDescription
+{
+    Q_GADGET
+    QML_VALUE_TYPE(remoteSourceDescription)
+    QML_UNCREATABLE("Remote source descriptions are provided by a workspace snapshot")
+    Q_PROPERTY(QString uuid MEMBER uuid FINAL)
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QString color MEMBER color FINAL)
+    Q_PROPERTY(QString kind MEMBER kind FINAL)
+    Q_PROPERTY(bool active MEMBER active FINAL)
+    Q_PROPERTY(bool selectableInput MEMBER selectableInput FINAL)
+    Q_PROPERTY(QString deviceId MEMBER deviceId FINAL)
+    Q_PROPERTY(QStringList controls MEMBER controls FINAL)
+    Q_PROPERTY(QStringList types MEMBER types FINAL)
+    Q_PROPERTY(QStringList modes MEMBER modes FINAL)
+    Q_PROPERTY(QStringList transformModes MEMBER transformModes FINAL)
+    Q_PROPERTY(QStringList windows MEMBER windows FINAL)
+    Q_PROPERTY(QStringList inputFilters MEMBER inputFilters FINAL)
+    Q_PROPERTY(QList<int> orders MEMBER orders FINAL)
+    Q_PROPERTY(QStringList inputs MEMBER inputs FINAL)
+    Q_PROPERTY(QJsonArray bands MEMBER bands FINAL)
+    Q_PROPERTY(int operation MEMBER operation FINAL)
+    Q_PROPERTY(int count MEMBER count FINAL)
+
+public:
+    static SourceDescription fromVariantMap(const QVariantMap &source);
+    Q_INVOKABLE QJsonObject data() const;
+    bool operator==(const SourceDescription &other) const;
+    bool operator!=(const SourceDescription &other) const { return !(*this == other); }
+
+    QString uuid;
+    QString name;
+    QString color;
+    QString kind;
+    bool active = false;
+    bool selectableInput = true;
+    QString deviceId;
+    QStringList controls;
+    QStringList types;
+    QStringList modes;
+    QStringList transformModes;
+    QStringList windows;
+    QStringList inputFilters;
+    QList<int> orders;
+    QStringList inputs;
+    QJsonArray bands;
+    int operation = 0;
+    int count = 0;
+    QVariantMap rawMap;
+};
+
 //! Typed QML view of the latest server workspace snapshot.
 class WorkspaceSnapshot : public QObject
 {
@@ -110,7 +161,7 @@ class WorkspaceSnapshot : public QObject
     Q_PROPERTY(QList<workspace::ReportLayoutEntry> reportLayouts READ reportLayouts NOTIFY changed FINAL)
     Q_PROPERTY(QList<workspace::MetricCatalogEntry> metricCatalog READ metricCatalog NOTIFY changed FINAL)
     Q_PROPERTY(QList<workspace::InputSourceEntry> inputSources READ inputSources NOTIFY changed FINAL)
-    Q_PROPERTY(QVariantList analysisSources READ analysisSources NOTIFY changed FINAL)
+    Q_PROPERTY(QList<remote::SourceDescription> analysisSources READ analysisSources NOTIFY changed FINAL)
     Q_PROPERTY(QList<remote::GeneratorDevice> inputDevices READ inputDevices NOTIFY changed FINAL)
     Q_PROPERTY(QStringList sourceControls READ sourceControls NOTIFY changed FINAL)
     Q_PROPERTY(QStringList availableChartTypes READ availableChartTypes NOTIFY changed FINAL)
@@ -135,7 +186,7 @@ public:
     QList<workspace::ReportLayoutEntry> reportLayouts() const { return m_reportLayouts; }
     QList<workspace::MetricCatalogEntry> metricCatalog() const { return m_metricCatalog; }
     QList<workspace::InputSourceEntry> inputSources() const { return m_inputSources; }
-    QVariantList analysisSources() const { return m_analysisSources; }
+    QList<SourceDescription> analysisSources() const { return m_analysisSources; }
     QList<GeneratorDevice> inputDevices() const { return m_inputDevices; }
     QStringList sourceControls() const { return m_sourceControls; }
     QStringList availableChartTypes() const { return m_availableChartTypes; }
@@ -160,7 +211,7 @@ private:
     QList<workspace::ReportLayoutEntry> m_reportLayouts;
     QList<workspace::MetricCatalogEntry> m_metricCatalog;
     QList<workspace::InputSourceEntry> m_inputSources;
-    QVariantList m_analysisSources;
+    QList<SourceDescription> m_analysisSources;
     QList<GeneratorDevice> m_inputDevices;
     QStringList m_sourceControls;
     QStringList m_availableChartTypes;

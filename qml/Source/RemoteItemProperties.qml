@@ -22,9 +22,17 @@ Item {
         return null;
     }
     readonly property var snapshot: host ? host.workspaceSnapshot : ({})
-    readonly property var source: item ? (snapshot.analysisSources || []).find(function(entry: var): bool {
-        return entry.uuid === item.sourceIdentity;
-    }) || null : null
+    readonly property var source: {
+        if (!item)
+            return null;
+        const sources = snapshot.analysisSources || [];
+        for (let i = 0; i < sources.length; ++i) {
+            if (sources[i].uuid === item.sourceIdentity)
+                return sources[i];
+        }
+        return null;
+    }
+    readonly property var sourceData: source ? source.data() : ({})
     readonly property var inputDevices: snapshot.inputDevices || []
     readonly property generatorDevice inputDevice: {
         if (!source)
@@ -35,10 +43,18 @@ Item {
         }
         return ({});
     }
-    readonly property var sourceOptions: source ? [{name: qsTr("None"), uuid: ""}].concat(
-        (snapshot.analysisSources || []).filter(function(candidate: var): bool {
-            return candidate.uuid !== source.uuid && candidate.selectableInput !== false;
-        })) : []
+    readonly property var sourceOptions: {
+        if (!source)
+            return [];
+        const result = [{name: qsTr("None"), uuid: ""}];
+        const candidates = snapshot.analysisSources || [];
+        for (let i = 0; i < candidates.length; ++i) {
+            const candidate = candidates[i];
+            if (candidate.uuid !== source.uuid && candidate.selectableInput !== false)
+                result.push(candidate.data());
+        }
+        return result;
+    }
     readonly property bool writable: !!source && !!host && host.connectionState === "connected" &&
                                      snapshot.controlEnabled === true && !commandId
     property string commandId: ""
@@ -123,14 +139,15 @@ Item {
         {key: "store", label: qsTr("Store on host"), type: "action"}
     ] : [])
     readonly property var selected: control.currentIndex >= 0 ? controls[control.currentIndex] : null
-    readonly property var selectedData: selected && selected.band && source ? (source.bands || [])[slot.currentIndex] || ({}) : source
+    readonly property var selectedData: selected && selected.band && source ?
+        (sourceData.bands || [])[slot.currentIndex] || ({}) : sourceData
     readonly property var selectedChoices: selected && selected.choicesKey ? selectedData[selected.choicesKey] || [] : selected ? selected.choices || [] : []
     readonly property bool available: !!selected && !!selectedData &&
         !(selected.key === "gain" && selectedData.gainAvailable === false) &&
         !(selected.key === "q" && selectedData.qAvailable === false) &&
         !(selectedData.limited && ["mode", "delay", "polarity"].indexOf(selected.key) >= 0) &&
         !(source.kind === "union" && selected.key === "type" && source.operation === 6) &&
-        !(selected.band && (slot.currentIndex < 0 || !(source.bands || []).length)) &&
+        !(selected.band && (slot.currentIndex < 0 || !(sourceData.bands || []).length)) &&
         !(selected.type === "unionInput" && slot.currentIndex < 0)
     readonly property var numericRange: {
         if (!selected || selected.type !== "number")
@@ -154,9 +171,9 @@ Item {
         if (key === "wide")
             return {min: 0.1, max: 10000, step: 0.1, decimals: 1};
         if (key === "minFrequency")
-            return {min: 0, max: Number(source.maxFrequency || 96000), step: 1, decimals: 0};
+            return {min: 0, max: Number(sourceData.maxFrequency || 96000), step: 1, decimals: 0};
         if (key === "maxFrequency")
-            return {min: Number(source.minFrequency || 0), max: 96000, step: 1, decimals: 0};
+            return {min: Number(sourceData.minFrequency || 0), max: 96000, step: 1, decimals: 0};
         if (key === "loudness")
             return {min: 20, max: 100, step: 0.1, decimals: 1};
         if (key === "size")
@@ -189,7 +206,8 @@ Item {
                 }
             }
         } else if (selected.type === "source" || selected.type === "unionInput") {
-            const id = selected.type === "source" ? source.input : (source.inputs || [])[slot.currentIndex] || "";
+            const id = selected.type === "source" ? sourceData.input :
+                (sourceData.inputs || [])[slot.currentIndex] || "";
             choices.currentIndex = sourceOptions.findIndex(function(option: var): bool { return option.uuid === id; });
         } else if (selected.type === "values")
             choices.currentIndex = selectedChoices.indexOf(selectedData[selected.key]);
@@ -286,7 +304,7 @@ Item {
                     id: slot
                     visible: !!pane.selected && (pane.selected.type === "unionInput" || !!pane.selected.band)
                     model: pane.source ? Array.from({length: pane.selected && pane.selected.band ?
-                        (pane.source.bands || []).length : (pane.source.count || 0)}, function(_: var, i: int): string {
+                        (pane.sourceData.bands || []).length : (pane.source.count || 0)}, function(_: var, i: int): string {
                             return pane.selected.band ? qsTr("Band %1").arg(i + 1) : qsTr("Input %1").arg(i + 1);
                         }) : []
                     onCurrentIndexChanged: if (visible) pane.syncValue()
@@ -336,7 +354,7 @@ Item {
                     objectName: "remoteSourceApply"
                     text: qsTr("Apply")
                     enabled: pane.writable && pane.available &&
-                             (pane.source.controls || []).indexOf(pane.selected.band ? "band" : pane.selected.key) >= 0 &&
+                             pane.source.controls.indexOf(pane.selected.band ? "band" : pane.selected.key) >= 0 &&
                              (!choices.visible || choices.currentIndex >= 0) &&
                              (!sourceValue.visible || sourceValue.text.trim().length > 0) &&
                              (!numberValue.visible || Number.isFinite(numberValue.value))
