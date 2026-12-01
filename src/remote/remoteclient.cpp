@@ -337,6 +337,17 @@ QVariantList Client::hosts() const
     return result;
 }
 
+QQmlListProperty<Client> Client::hostEntries()
+{
+    return {this, &m_hosts,
+            [](QQmlListProperty<Client> *list) {
+                return static_cast<QList<Client *> *>(list->data)->size();
+            },
+            [](QQmlListProperty<Client> *list, qsizetype index) {
+                return static_cast<QList<Client *> *>(list->data)->at(index);
+            }};
+}
+
 bool Client::loadSavedHosts(const QString &directory)
 {
     if (m_hostOwner || !m_hosts.isEmpty() || directory.isEmpty())

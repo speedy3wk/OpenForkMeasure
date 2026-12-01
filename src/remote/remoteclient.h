@@ -133,7 +133,7 @@ class Client : public QObject
     Q_PROPERTY(QString peerHost READ peerHost NOTIFY connectionStateChanged)
     Q_PROPERTY(int peerPort READ peerPort NOTIFY connectionStateChanged)
     Q_PROPERTY(QString serverId READ serverId NOTIFY connectionStateChanged)
-    Q_PROPERTY(QVariantList hosts READ hosts NOTIFY hostsChanged FINAL)
+    Q_PROPERTY(QQmlListProperty<remote::Client> hosts READ hostEntries NOTIFY hostsChanged FINAL)
     Q_PROPERTY(QObject *selectedHost READ selectedHost NOTIFY selectedHostChanged)
 
     const static int TIMER_INTERVAL = 250;
@@ -186,6 +186,7 @@ public:
     int peerPort() const { return m_peerPort; }
     QString serverId() const { return m_peerId.toString(QUuid::WithoutBraces); }
     QVariantList hosts() const;
+    QQmlListProperty<Client> hostEntries();
     QObject *selectedHost() const { return m_selectedHost; }
 
     QStringList generatorsList() const;

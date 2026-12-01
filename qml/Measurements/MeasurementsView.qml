@@ -72,7 +72,8 @@ Design.Pane {
         const hosts = remoteMeasurementId ? (remoteHostContext ? [remoteHostContext] : []) :
             RemoteClient.hosts;
         const entries = [];
-        for (const host of hosts) {
+        for (let hostIndex = 0; hostIndex < hosts.length; ++hostIndex) {
+            const host = hosts[hostIndex];
             const measurements = host.workspaceSnapshot.measurements || [];
             for (let i = 0; i < measurements.length; ++i) {
                 const measurement = measurements[i];

@@ -11,9 +11,16 @@ Item {
     objectName: "remoteSourceProperties"
     property var dataObject
     readonly property var item: dataObject ? dataObject.data : null
-    readonly property var host: item ? RemoteClient.hosts.find(function(peer: var): bool {
-        return peer.serverId === item.serverIdentity;
-    }) || null : null
+    readonly property var host: {
+        if (!item)
+            return null;
+        const hosts = RemoteClient.hosts;
+        for (let i = 0; i < hosts.length; ++i) {
+            if (hosts[i].serverId === item.serverIdentity)
+                return hosts[i];
+        }
+        return null;
+    }
     readonly property var snapshot: host ? host.workspaceSnapshot : ({})
     readonly property var source: item ? (snapshot.analysisSources || []).find(function(entry: var): bool {
         return entry.uuid === item.sourceIdentity;
