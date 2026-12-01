@@ -80,7 +80,6 @@ Item {
                 }
 
                 ColorPicker {
-                    Layout.margins: 0
                     color: equalizerProperties.dataObjectData.color
 
                     onColorEdited: function(selectedColor: color) { equalizerProperties.dataObjectData.color = selectedColor; }
@@ -90,13 +89,12 @@ Item {
 
                 NameField {
                     target: equalizerProperties.dataObject
-                    implicitWidth: equalizerProperties.elementWidth - 30
-                    Layout.minimumWidth: 100
-                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: Math.max(100, equalizerProperties.elementWidth - 30)
                 }
 
                 ResponsiveFlow {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
             }
 
@@ -118,7 +116,8 @@ Item {
                 }
 
                 Item {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
             }
         }
