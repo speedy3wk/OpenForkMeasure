@@ -30,6 +30,7 @@ Design.Pane {
     }
     readonly property bool observing: !history && !measurement && !backend.remote &&
         !!observedSource && typeof observedSource.liveObservation === "function"
+    readonly property bool observationArea: !history && !measurement && !backend.remote
     // The recording live tab reads peaks and live Leq meters from the recorded
     // local source, which receives the same samples as the recording.
     readonly property string recordingSourceId: dashboard.measurement && !dashboard.history && !dashboard.backend.remote ?
@@ -158,6 +159,9 @@ Design.Pane {
         measurement.state === Core.MeasurementState.Recorded ?
         measurement.profileAssessment : recording.valid ? backend.remote ?
             recording.assessment || ({}) : backend.assessLiveRecording(measurement.id, current) : ({}) : ({})
+    readonly property bool showingLiveRecording: recording.valid && !current && !history &&
+        recording.lastUpdateUtc.length > 0
+    readonly property bool liveTimeRangeAvailable: !history
     readonly property list<profile> availableProfiles: backend.profiles
     readonly property list<profile> profileChoices: {
         const list = [{id: "", name: jobProfile?.id ? qsTr("%1").arg(jobProfile.name) : qsTr("No display limits")}];
@@ -466,7 +470,7 @@ Design.Pane {
         Design.ComboBox {
             id: profileChoice
             objectName: "liveDisplayProfile"
-            visible: !dashboard.history && !dashboard.measurement && !dashboard.backend.remote
+            visible: dashboard.observationArea
             Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
             Layout.preferredWidth: Math.max(160, Math.min(280, statusRow.width * 0.25))
             model: dashboard.profileChoices
@@ -510,7 +514,7 @@ Design.Pane {
             id: sourceChoice
             objectName: "liveObservationSource"
             property bool initialSelectionPending: true
-            visible: !dashboard.history && !dashboard.measurement && !dashboard.backend.remote
+            visible: dashboard.observationArea
             Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
             Layout.preferredWidth: Math.max(200, Math.min(320, statusRow.width * 0.3))
             model: SourceModel {
@@ -637,13 +641,13 @@ Design.Pane {
                 Design.Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    visible: !!dashboard.displayPreview.error
+                    visible: dashboard.displayPreview.error.length > 0
                     text: dashboard.displayPreview.error || ""
                     color: Design.Theme.danger
                 }
                 Design.Label {
                     Layout.fillWidth: true
-                    visible: dashboard.recording.valid && !dashboard.current && !dashboard.history && !!dashboard.recording.lastUpdateUtc
+                    visible: dashboard.showingLiveRecording
                     text: dashboard.recording.valid ? qsTr("Last update %1")
                         .arg(new Date(dashboard.recording.lastUpdateUtc).toLocaleString(Qt.locale(), Locale.ShortFormat)) : ""
                     color: Design.Theme.secondary
@@ -651,7 +655,7 @@ Design.Pane {
                 }
                 Design.Label {
                     Layout.fillWidth: true
-                    visible: !!dashboard.remoteRecordingCommand.message
+                    visible: dashboard.remoteRecordingCommand.message.length > 0
                     text: dashboard.remoteRecordingCommand.message || ""
                     wrapMode: Text.Wrap
                 }
@@ -684,7 +688,9 @@ Design.Pane {
                 Design.Label {
                     objectName: "recordingError"
                     Layout.fillWidth: true
-                    visible: dashboard.observationError.length > 0 || dashboard.recording.valid && !!(dashboard.recording.lastError || dashboard.recording.error)
+                    visible: dashboard.observationError.length > 0 ||
+                        dashboard.recording.valid &&
+                        (dashboard.recording.lastError.length > 0 || dashboard.recording.error.length > 0)
                     text: dashboard.observationError || (dashboard.recording.valid ? dashboard.recording.lastError || dashboard.recording.error || "" : "")
                     wrapMode: Text.WordWrap
                     color: Design.Theme.danger
@@ -701,7 +707,7 @@ Design.Pane {
                         Design.ComboBox {
                             id: windowChoice
                             objectName: "historyTimeRange"
-                            visible: !dashboard.history
+                            visible: dashboard.liveTimeRangeAvailable
                             implicitContentWidthPolicy: ComboBox.WidestText
                             implicitWidth: Math.max(140, implicitContentWidth + leftPadding + rightPadding +
                                 ((contentItem as Text)?.leftPadding ?? 0) + ((contentItem as Text)?.rightPadding ?? 0))
