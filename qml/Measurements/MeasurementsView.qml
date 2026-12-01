@@ -575,6 +575,7 @@ Design.Pane {
             initializeRemotePage();
         }
     }
+    // Bootstrap persistent workspace state and initial selection once per window.
     Component.onCompleted: {
         if (MeasurementWorkspace.initialize() && !remoteMeasurementId)
             MeasurementWorkspace.ensureDefaultJob();
