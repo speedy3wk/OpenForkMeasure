@@ -41,7 +41,7 @@ Item {
             ResponsiveFlow {
                 spacing: 8
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: chartProperties.dataObject.xmin
                     onValueModified: chartProperties.dataObject.xmin = value
                     from: chartProperties.dataObject.xLowLimit
@@ -60,7 +60,7 @@ Item {
                     }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: chartProperties.dataObject.xmax
                     onValueModified: chartProperties.dataObject.xmax = value
                     from: chartProperties.dataObject.xLowLimit
@@ -79,7 +79,7 @@ Item {
                     }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     id: rotate
                     objectName: "phaseRotate"
                     value: chartProperties.dataObject.rotate
@@ -121,7 +121,7 @@ Item {
                     }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: chartProperties.dataObject.range
                     onValueModified: chartProperties.dataObject.range = value;
                     from: 1
@@ -178,7 +178,7 @@ Item {
                     Design.ToolTip.text: qsTr("use coherence as alpha channel")
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     width: 160
                     implicitWidth: 160
                     min: 0.0
