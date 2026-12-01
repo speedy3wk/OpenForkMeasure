@@ -15,7 +15,7 @@ Item {
     // Stroke width of the track and of the moving arc.
     property real lineWidth: 2
     property color color: Theme.accent
-    property color trackColor: Qt.alpha(Theme.secondary, 0.25)
+    property color trackColor: Color.transparent(Theme.secondary, 0.25)
     // Milliseconds per revolution.
     property int revolution: Theme.durationSpinner
     // Fraction of the circle the moving arc covers.
