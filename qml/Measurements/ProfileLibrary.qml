@@ -78,7 +78,7 @@ Design.Sheet {
                 id: more
                 text: "⋯"
                 font.pointSize: Design.Theme.fontSizeTitle
-                visible: !!row.modelData.saved || row.modelData.id === "custom"
+                visible: row.modelData.saved || row.modelData.id === "custom"
                 enabled: library.editable && !library.pendingRequestId
                 Accessible.name: qsTr("Actions for %1").arg(row.modelData.name)
                 onPressed: rowMenu.openerPressed()
@@ -88,7 +88,7 @@ Design.Sheet {
                     y: more.height
                     Design.MenuItem {
                         text: qsTr("Edit…")
-                        visible: !!row.modelData.saved
+                        visible: row.modelData.saved
                         height: visible ? implicitHeight : 0
                         onTriggered: editor.openFor(row.modelData, false)
                     }
@@ -98,7 +98,7 @@ Design.Sheet {
                     }
                     Design.MenuItem {
                         text: qsTr("Delete…")
-                        visible: !!row.modelData.saved
+                        visible: row.modelData.saved
                         height: visible ? implicitHeight : 0
                         onTriggered: {
                             deletion.profileId = row.modelData.id;
@@ -147,7 +147,7 @@ Design.Sheet {
     Design.Label {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
-        visible: !!library.workspaceBackend && library.workspaceBackend.lastError.length > 0
+        visible: library.workspaceBackend !== null && library.workspaceBackend.lastError.length > 0
         text: library.workspaceBackend ? library.workspaceBackend.lastError : ""
         color: Design.Theme.danger
     }
