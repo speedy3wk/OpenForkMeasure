@@ -257,7 +257,7 @@ Design.Sheet {
         }
     }
     Design.Card {
-        visible: !!dialog.exportResult
+        visible: dialog.exportResult !== null
         verticalPadding: 10
         Design.Label {
             objectName: "measurementReportResult"
@@ -290,7 +290,7 @@ Design.Sheet {
         Design.Label {
             Layout.fillWidth: true
             Layout.bottomMargin: 4
-            visible: resultDetails.checked && !!dialog.exportResult && !dialog.eventsMode
+            visible: resultDetails.checked && dialog.exportResult !== null && dialog.eventsMode === false
             wrapMode: Text.WrapAnywhere
             color: Design.Theme.secondary
             font.pointSize: Design.Theme.fontSizeBody
@@ -323,7 +323,7 @@ Design.Sheet {
         },
         Design.Button {
             objectName: "openExportedResult"
-            visible: !!dialog.exportResult
+            visible: dialog.exportResult !== null
             highlighted: true
             text: dialog.eventsMode ? qsTr("Open Folder") : qsTr("Open PDF")
             onClicked: {
