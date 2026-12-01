@@ -125,7 +125,6 @@ Item {
                 }
 
                 SelectableSpinBox {
-                    Layout.alignment: Qt.AlignVCenter
                     implicitWidth: 170
                     value: calculator.speed * 10
                     from: 0
