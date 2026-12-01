@@ -246,9 +246,12 @@ QString WorkspaceProxy::recordingTimeline(const QString &measurementId, const QS
 }
 
 bool WorkspaceProxy::updateTimelineSource(const QVariantMap &point, const QVariantList &intervals,
-                                          bool historical, const QVariantMap &location)
+                                          bool historical, const QVariantMap &location,
+                                          const QVariantMap &assessment)
 {
-    return m_timelineSource && m_timelineSource->update(point, intervals, historical, location);
+    auto values = point;
+    values.insert("assessment", assessment);
+    return m_timelineSource && m_timelineSource->update(values, intervals, historical, location);
 }
 
 bool WorkspaceProxy::updateRecordingTimelineSource(const QString &measurementId, const QString &measurementPointId,

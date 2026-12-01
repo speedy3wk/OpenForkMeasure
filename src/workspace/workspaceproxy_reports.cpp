@@ -96,6 +96,14 @@ QVariantMap WorkspaceProxy::previewProfile(const QVariant &profile, const QVaria
     return m_workspace->previewProfile(map, point, current);
 }
 
+QVariantMap WorkspaceProxy::previewProfileAtLocation(const QVariant &profile, const QVariantMap &point,
+                                                      const QVariantMap &location, bool current)
+{
+    auto values = point;
+    values.insert("audienceLocation", location);
+    return previewProfile(profile, values, current);
+}
+
 // Both export kinds answer through reportExportFinished under one proxy request ID.
 QString WorkspaceProxy::registerExport(const QString &backendRequestId, const QString &error)
 {

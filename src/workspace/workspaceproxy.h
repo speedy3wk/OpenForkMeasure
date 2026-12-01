@@ -216,7 +216,8 @@ public:
     Q_INVOKABLE QString recordingTimeline(const QString &measurementId, const QString &measurementPointId,
                                        double fromSeconds, double toSeconds, int maxBuckets);
     Q_INVOKABLE bool updateTimelineSource(const QVariantMap &point, const QVariantList &intervals,
-                                          bool historical = false, const QVariantMap &location = {});
+                                          bool historical, const QVariantMap &location,
+                                          const QVariantMap &assessment);
     //! The live local recording's point and timeline come straight from the worker
     //! snapshot; the timeline never passes through QML.
     Q_INVOKABLE bool updateRecordingTimelineSource(const QString &measurementId, const QString &measurementPointId,
@@ -287,6 +288,8 @@ public:
     //! Assesses a local measurement's worker snapshot without handing its timelines through QML.
     Q_INVOKABLE QVariantMap assessLiveRecording(const QString &measurementId, bool live);
     Q_INVOKABLE QVariantMap previewProfile(const QVariant &profile, const QVariantMap &point, bool current);
+    Q_INVOKABLE QVariantMap previewProfileAtLocation(const QVariant &profile, const QVariantMap &point,
+                                                    const QVariantMap &location, bool current);
     // One report entry point for both backends; the reply arrives through reportExportFinished so the
     // caller does not branch on the backend. Always returns a request ID. `clips` add verified event
     // audio on a local workspace; a remote host rejects them. `layoutId` selects a report layout of the

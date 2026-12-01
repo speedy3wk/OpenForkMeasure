@@ -161,7 +161,7 @@ Design.Pane {
         return null;
     }
     readonly property var displayPreview: usesReference ? referenceProfile ?
-        backend.previewProfile(referenceProfile, Object.assign({}, point, {audienceLocation: location}), current) :
+        backend.previewProfileAtLocation(referenceProfile, point, location, current) :
         {rules: [], error: qsTr("The selected display profile is unavailable. Choose another profile.")} : ({})
     readonly property var assessedPoint: (assessment.points || []).find(function(p: var): bool {
         return p.id === dashboard.point.id;
@@ -283,8 +283,8 @@ Design.Pane {
             return;
         }
         const intervals = dashboard.history ? dashboard.archiveTimeline : dashboard.point.timeline || [];
-        dashboard.backend.updateTimelineSource(Object.assign({}, dashboard.point, {assessment: dashboard.assessedPoint}),
-            intervals, dashboard.history, dashboard.appliedLocationCorrection);
+        dashboard.backend.updateTimelineSource(dashboard.point, intervals, dashboard.history,
+            dashboard.appliedLocationCorrection, dashboard.assessedPoint);
     }
     function refreshTimeline(): void {
         timelineRequestId = "";
