@@ -70,11 +70,11 @@ void Filter::setType(Filter::Type newType)
     }
 
     m_type = newType;
-    const auto orders = getAvailableOrders().toList();
+    const auto orders = getAvailableOrders();
     unsigned int nearest = m_order;
     unsigned int bestDistance = std::numeric_limits<unsigned int>::max();
     for (const auto &candidate : orders) {
-        const auto value = candidate.toUInt();
+        const auto value = static_cast<unsigned int>(candidate);
         const auto distance = value > m_order ? value - m_order : m_order - value;
         if (distance < bestDistance) {
             bestDistance = distance;
@@ -147,31 +147,31 @@ void Filter::setOrder(unsigned int newOrder)
     emit availableQChanged();
 }
 
-QVariant Filter::getAvailableOrders()
+QList<int> Filter::getAvailableOrders()
 {
-    QList<QVariant> orders;
+    QList<int> orders;
     switch (type()) {
     case ButterworthHPF:
     case ButterworthLPF:
-        orders = QList<QVariant>({1, 2, 3, 4, 5, 6, 7, 8, 9, 10});
+        orders = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
         break;
     case LinkwitzRileyHPF:
     case LinkwitzRileyLPF:
-        orders = QList<QVariant>({2, 4, 6, 8, 10});
+        orders = {2, 4, 6, 8, 10};
         break;
     case BesselHPF:
     case BesselLPF:
-        orders = QList<QVariant>({1, 2, 3, 4, 5, 6});
+        orders = {1, 2, 3, 4, 5, 6};
         break;
     case APF:
-        orders = QList<QVariant>({2, 4});
+        orders = {2, 4};
         break;
     case Peak:
     case HighShelf:
     case LowShelf:
     case Notch:
     case BPF:
-        orders = QList<QVariant> {1};
+        orders = {1};
         break;
     }
     return orders;

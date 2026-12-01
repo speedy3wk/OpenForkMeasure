@@ -71,7 +71,7 @@ public:
 
     unsigned int order() const;
     void setOrder(unsigned int newOrder);
-    QVariant getAvailableOrders();
+    QList<int> getAvailableOrders();
 
     bool polarity() const;
     void setPolarity(bool newPolarity);

@@ -810,7 +810,7 @@ std::optional<bool> applyFilterSetting(const Shared::Source &target, const QStri
     else if (field == "mode" && !filter->limited() &&
              integerIn(value, 0, filter->getAvailableModes().size() - 1))
         filter->setMode(static_cast<Meta::Input::Mode>(value.toInt()));
-    else if (field == "order" && integerIn(value, 1, 10) && filter->getAvailableOrders().toList().contains(value.toInt()))
+    else if (field == "order" && integerIn(value, 1, 10) && filter->getAvailableOrders().contains(value.toInt()))
         filter->setOrder(value.toInt());
     else if (field == "cornerFrequency" && realIn(value, 1, 96000))
         filter->setCornerFrequency(float(value.toDouble()));
@@ -1013,7 +1013,11 @@ void describeFilterSource(QJsonObject &description, const std::shared_ptr<Filter
     description["mode"] = int(filter->mode());
     description["modes"] = QJsonArray::fromStringList(filter->getAvailableModes());
     description["order"] = int(filter->order());
-    description["orders"] = QJsonArray::fromVariantList(filter->getAvailableOrders().toList());
+    const auto orders = filter->getAvailableOrders();
+    QJsonArray orderArray;
+    for (const int order : orders)
+        orderArray.append(order);
+    description["orders"] = orderArray;
     description["cornerFrequency"] = filter->cornerFrequency();
     description["gain"] = filter->gain();
     description["q"] = filter->q();
@@ -1084,10 +1088,13 @@ void describeEqualizerSource(QJsonObject &description, const std::shared_ptr<Sou
     for (unsigned i = 0; i < equalizer->size(); ++i) {
         const auto band = std::dynamic_pointer_cast<FilterSource>(equalizer->sourceList()->get_ref(i));
         if (!band) continue;
+        QJsonArray bandOrders;
+        for (const int order : band->getAvailableOrders())
+            bandOrders.append(order);
         bands.append(QJsonObject{{"name", band->name()}, {"color", band->color().name(QColor::HexArgb)},
             {"active", band->active()}, {"type", int(band->type())},
             {"types", QJsonArray::fromStringList(band->getAvailableTypes())},
-            {"order", int(band->order())}, {"orders", QJsonArray::fromVariantList(band->getAvailableOrders().toList())},
+            {"order", int(band->order())}, {"orders", bandOrders},
             {"cornerFrequency", band->cornerFrequency()}, {"gain", band->gain()}, {"q", band->q()},
             {"gainAvailable", band->isGainAvailable()}, {"qAvailable", band->isQAvailable()},
             {"autoName", band->autoName()}});

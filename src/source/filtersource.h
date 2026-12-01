@@ -34,7 +34,7 @@ class FilterSource : public Abstract::Source, public Meta::Filter
 
     Q_PROPERTY(Meta::Input::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
 
-    Q_PROPERTY(QVariant orders READ getAvailableOrders NOTIFY typeChanged)
+    Q_PROPERTY(QList<int> orders READ getAvailableOrders NOTIFY typeChanged)
     Q_PROPERTY(Meta::Filter::Type type READ type WRITE setType NOTIFY typeChanged)
     Q_PROPERTY(unsigned int order READ order WRITE setOrder NOTIFY orderChanged)
 
