@@ -70,7 +70,7 @@ Item {
 
                 Design.Button {
                     implicitHeight: 44
-                    text: "On"
+                    text: qsTr("On")
                     checkable: true
                     checked: filterProperties.dataObjectData.active
                     onCheckedChanged: filterProperties.dataObjectData.active = checked
