@@ -5811,7 +5811,7 @@ private slots:
             QCOMPARE(yMax->scale(), 1.0);
             QQuickItem *spin = nullptr;
             for (auto *child : yMin->childItems())
-                if (child->inherits("QQuickSpinBox"))
+                if (child->inherits("QQuickDoubleSpinBox"))
                     spin = child;
             QVERIFY(spin);
             QCOMPARE(spin->property("displayText").toString(), QString("-1ms"));
