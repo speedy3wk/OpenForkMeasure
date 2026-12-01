@@ -26,6 +26,7 @@ Design.SpinBox {
     leftPadding: down.indicator.visible ? down.indicator.width : 8
     rightPadding: up.indicator.visible ? up.indicator.width : 8
 
+    // This adjusts the basic TextInput attached by the SpinBox after construction.
     Component.onCompleted: {
         (control.contentItem as TextInput).selectByMouse = true;
     }
