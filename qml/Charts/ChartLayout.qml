@@ -135,6 +135,7 @@ Item {
     onWidthChanged: cornerTimer.restart()
     onHeightChanged: cornerTimer.restart()
 
+    // Layout creation depends on completed child components and runs exactly once.
     Component.onCompleted: {
         initializeLayout();
         completed = true;
