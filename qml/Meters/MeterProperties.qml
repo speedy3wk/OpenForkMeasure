@@ -166,7 +166,7 @@ Item {
                 Design.ToolTip.text: qsTr("Refines the peak between samples to estimate the true peak of the signal.")
             }
 
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 id:threshold
                 min: -150
                 max: 150
