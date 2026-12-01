@@ -51,7 +51,6 @@ Item {
                     to: chartProperties.dataObject.xHighLimit
                     editable: true
                     implicitWidth: 170
-                    Layout.fillWidth: true
 
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("x from")
@@ -72,7 +71,6 @@ Item {
                     to: chartProperties.dataObject.xHighLimit
                     editable: true
                     implicitWidth: 170
-                    Layout.fillWidth: true
 
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("x to")
@@ -94,7 +92,6 @@ Item {
                     to: chartProperties.dataObject.yHighLimit
                     editable: true
                     implicitWidth: 170
-                    Layout.fillWidth: true
 
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("y from")
@@ -116,7 +113,6 @@ Item {
                     to: chartProperties.dataObject.yHighLimit
                     editable: true
                     implicitWidth: 170
-                    Layout.fillWidth: true
 
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("y to")
@@ -194,7 +190,6 @@ Item {
                 Design.CheckBox {
                     id: peaks
                     text: qsTr("hold peaks")
-                    Layout.fillWidth: true
                     checked: chartProperties.dataObject.showPeaks
                     onCheckStateChanged: chartProperties.dataObject.showPeaks = checked
                     visible: mode.model[mode.currentIndex] !== "line"
@@ -204,7 +199,8 @@ Item {
                 }
 
                 ResponsiveFlow {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
 
                 Select {
