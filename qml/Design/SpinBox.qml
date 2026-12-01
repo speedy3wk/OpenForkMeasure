@@ -4,7 +4,7 @@ import QtQuick.Controls.Basic as Basic
 Basic.SpinBox {
     id: control
 
-    implicitWidth: 140
+    implicitWidth: Theme.controlWidth
     implicitHeight: Theme.controlHeight + 2 * Theme.touchInset
     topInset: Theme.touchInset
     bottomInset: Theme.touchInset

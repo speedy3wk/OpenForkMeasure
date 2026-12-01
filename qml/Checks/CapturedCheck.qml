@@ -613,7 +613,7 @@ Design.InlineEditor {
 
         GridLayout {
             Layout.fillWidth: true
-            columns: result.width > 440 ? 3 : 1
+            columns: result.width > Design.Breakpoints.calibrationResult ? 3 : 1
             columnSpacing: 16
             rowSpacing: 10
 

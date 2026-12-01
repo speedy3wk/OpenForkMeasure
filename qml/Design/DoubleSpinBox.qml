@@ -46,7 +46,7 @@ Item {
     activeFocusOnTab: true
     Accessible.role: Accessible.SpinBox
     Accessible.name: tooltiptext || String(spinbox.displayText)
-    implicitWidth: 140
+    implicitWidth: Theme.controlWidth
     implicitHeight: spinbox.implicitHeight
 
     onValueChanged: {

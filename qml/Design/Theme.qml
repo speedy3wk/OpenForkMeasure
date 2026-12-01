@@ -256,6 +256,9 @@ QtObject {
     readonly property int controlHeightMedium: 40
     // Height of large touch-friendly controls.
     readonly property int controlHeightLarge: 44
+    readonly property int controlWidth: 140
+    readonly property int menuWidth: 180
+    readonly property int menuSeparatorWidth: 200
 
     // True on devices whose primary input is touch.
     readonly property bool touchPrimary: Qt.platform.os === "ios" || Qt.platform.os === "android"

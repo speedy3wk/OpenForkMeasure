@@ -279,7 +279,7 @@ ColumnLayout {
         GridLayout {
             objectName: "autoShotMonitor"
             Layout.fillWidth: true
-            columns: width >= 560 ? 4 : 2
+            columns: width >= Design.Breakpoints.autoShotColumns ? 4 : 2
             uniformCellWidths: true
             columnSpacing: 16
             rowSpacing: 16

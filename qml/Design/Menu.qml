@@ -32,7 +32,7 @@ Basic.Menu {
     closePolicy: Basic.Popup.CloseOnEscape | Basic.Popup.CloseOnPressOutside
 
     background: Rectangle {
-        implicitWidth: 180
+        implicitWidth: Theme.menuWidth
         implicitHeight: 40
         radius: Theme.radius
         color: Theme.raised

@@ -135,6 +135,9 @@ opens Open Fork Measure `.ofm` and Open Sound Meter `.osm` projects · imports t
 macOS on Apple Silicon is validated regularly. The other platforms are
 supported by the build system; real Android devices and most audio interfaces
 are untested.
+The shared QML interface is tablet-first and honors mobile safe-area insets.
+Phone-specific layouts can be added later without changing design tokens or
+application structure.
 
 ## Build from source
 

@@ -518,7 +518,7 @@ Item {
         z: 3
         width: Math.min(legendFlow.implicitWidth, Math.max(0, chartview.width - x - 160)) + 2 * Design.Theme.spacingSmall
         height: legendFlow.implicitHeight + 2 * Design.Theme.spacingTiny
-        visible: plot !== null && variablePlot.type === "Timeline" && width > 60 && plot.legendSources.length > 0
+        visible: plot !== null && variablePlot.type === "Timeline" && width > Design.Breakpoints.timelineLegend && plot.legendSources.length > 0
         radius: Design.Theme.radiusSmall
         color: Design.Theme.raised
         opacity: 0.92

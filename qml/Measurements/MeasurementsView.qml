@@ -782,8 +782,8 @@ Design.Pane {
             objectName: "measurementSidebar"
             visible: !measurementsView.compactNavigation
             SplitView.preferredWidth: measurementsView.sidebarWidth
-            SplitView.minimumWidth: measurementsView.sidebarCollapsed ? measurementsView.collapsedSidebarWidth : 170
-            SplitView.maximumWidth: measurementsView.sidebarCollapsed ? measurementsView.collapsedSidebarWidth : Math.min(440, Math.max(170, measurementsView.width - 360))
+            SplitView.minimumWidth: measurementsView.sidebarCollapsed ? measurementsView.collapsedSidebarWidth : Design.Breakpoints.measurementSidebar
+            SplitView.maximumWidth: measurementsView.sidebarCollapsed ? measurementsView.collapsedSidebarWidth : Math.min(440, Math.max(Design.Breakpoints.measurementSidebar, measurementsView.width - Design.Breakpoints.measurementSidebarRoom))
 
             onWidthChanged: if (visible && width > 0 && !measurementsView.sidebarCollapsed)
                 measurementsView.sidebarWidth = Math.round(width)
@@ -1153,7 +1153,7 @@ Design.Pane {
                     Design.Label {
                         text: qsTr("Layout")
                         color: Design.Theme.secondary
-                        visible: jobLayoutSelector.visible && !measurementsView.compactNavigation && jobBar.width >= 720
+                        visible: jobLayoutSelector.visible && !measurementsView.compactNavigation && jobBar.width >= Design.Breakpoints.jobLayout
                     }
 
                     Charts.LayoutSelector {
@@ -1175,7 +1175,7 @@ Design.Pane {
             GridLayout {
                 id: titleBar
 
-                readonly property bool tabsInline: pageTabs.visible && width >= 700
+                readonly property bool tabsInline: pageTabs.visible && width >= Design.Breakpoints.inlineTabs
 
                 Layout.fillWidth: true
                 Layout.leftMargin: 20

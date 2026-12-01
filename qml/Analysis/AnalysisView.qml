@@ -56,7 +56,7 @@ Item {
 
             orientation: Qt.Vertical
             SplitView.fillWidth: true
-            SplitView.minimumWidth: 480
+            SplitView.minimumWidth: Design.Breakpoints.analysisWorkspace
 
             handle: Elements.ResizeHandle {
             }
@@ -74,7 +74,7 @@ Item {
                 id: innerPropertiesBar
 
                 visible: analysisView.showPropertiesBar
-                SplitView.minimumHeight: collapsed ? collapsedHeight : 140
+                SplitView.minimumHeight: collapsed ? collapsedHeight : Design.Breakpoints.propertiesMinimum
                 SplitView.preferredHeight: analysisView.propertiesPreferredHeight
                 SplitView.maximumHeight: collapsed ? collapsedHeight : Math.max(180, workspaceSplit.height * 0.55)
                 collapsed: analysisView.propertiesCollapsed
@@ -95,7 +95,7 @@ Item {
             navigationMenu: analysisView.navigationMenu
             aboutPopup: analysisView.aboutPopup
             analysisActive: analysisView.analysisActive
-            SplitView.minimumWidth: collapsed ? collapsedWidth : 200
+            SplitView.minimumWidth: collapsed ? collapsedWidth : Design.Breakpoints.sidebarMinimum
             SplitView.preferredWidth: analysisView.sidebarPreferredWidth
             SplitView.maximumWidth: collapsed ? collapsedWidth : Math.min(440, analysisView.width * 0.45)
             collapsed: analysisView.sidebarCollapsed

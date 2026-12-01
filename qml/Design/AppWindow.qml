@@ -20,6 +20,10 @@ import QtQuick.Controls.Basic as Basic
 
 // Base of every application window: theme colors and the control palette.
 Basic.ApplicationWindow {
+    topPadding: SafeArea.margins.top
+    leftPadding: SafeArea.margins.left
+    rightPadding: SafeArea.margins.right
+    bottomPadding: SafeArea.margins.bottom
     color: Theme.background
     palette.windowText: Theme.foreground
     palette.text: Theme.foreground

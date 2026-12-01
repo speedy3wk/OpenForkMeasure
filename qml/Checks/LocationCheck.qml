@@ -552,7 +552,7 @@ Design.InlineEditor {
 
         GridLayout {
             Layout.fillWidth: true
-            columns: parent.width > 380 ? 2 : 1
+            columns: parent.width > Design.Breakpoints.locationCapture ? 2 : 1
             columnSpacing: 16
             rowSpacing: 10
 
@@ -647,7 +647,7 @@ Design.InlineEditor {
 
         GridLayout {
             Layout.fillWidth: true
-            columns: offsets.width > 360 ? 2 : 1
+            columns: offsets.width > Design.Breakpoints.locationOffsets ? 2 : 1
             columnSpacing: 16
             rowSpacing: 10
 

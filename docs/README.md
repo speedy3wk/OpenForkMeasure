@@ -1,5 +1,9 @@
 # OpenForkMeasure documentation
 
+The shared interface is tablet-first and left-to-right across desktop, iOS/iPadOS,
+and Android. Mobile builds use the same QML and apply safe-area insets; a
+phone-specific layout remains a future option. documentation
+
 This directory contains technical documentation maintained for the fork.
 
 ## Current documents
