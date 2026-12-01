@@ -23,11 +23,12 @@ import OpenForkMeasure
 
 DropDown {
     id: control
-    required property SourceList sources
+    property SourceList sources: Sources
     required property Plot dataObject
     property string checkedRole : "checked"
     property string colorRole   : "color"
-    property string tooltip : ""
+    property string tooltip: qsTr("show only selected sources")
+    implicitWidth: 200
 
     Design.ToolTip.visible: tooltip ? hovered : false
     Design.ToolTip.text: tooltip
