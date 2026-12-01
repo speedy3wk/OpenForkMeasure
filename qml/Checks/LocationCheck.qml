@@ -258,7 +258,7 @@ Design.InlineEditor {
     }
     function levels(capture: var): string {
         return qsTr("A %1 dB · C %2 dB")
-            .arg(Formatter.number(capture.leqADb, 1)).arg(Formatter.number(capture.leqCDb, 1));
+            .arg(Formatter.number(capture.leqADb, 1), Formatter.number(capture.leqCDb, 1));
     }
     title: qsTr("Location correction")
     subtitle: point ? qsTr("%1 · from the monitoring location to where the audience listens").arg(point.snapshot.name) : ""
