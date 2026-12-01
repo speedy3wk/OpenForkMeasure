@@ -19,9 +19,11 @@ import QtQuick
 
 Item {
     id: control
+
     property var dataModel
     property bool highlight
     property Component propertiesComponent
+
     height: 50
     width: parent ? parent.width : 0
 }

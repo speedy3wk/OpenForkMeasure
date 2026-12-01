@@ -25,10 +25,12 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: chartProperties
+
     required property CrestFactorPlot dataObject
 
     Design.ScrollView {
         id: propertiesScroll
+
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
@@ -38,109 +40,118 @@ Item {
             spacing: 8
             width: propertiesScroll.availableWidth
 
-        ResponsiveFlow {
-            spacing: 8
+            ResponsiveFlow {
+                spacing: 8
 
-            Design.SpinBox {
-                value: chartProperties.dataObject.xmin
-                onValueModified: chartProperties.dataObject.xmin = value
-                from: chartProperties.dataObject.xLowLimit
-                to: chartProperties.dataObject.xHighLimit
-                editable: true
-                implicitWidth: 170
+                Design.SpinBox {
+                    value: chartProperties.dataObject.xmin
+                    from: chartProperties.dataObject.xLowLimit
+                    to: chartProperties.dataObject.xHighLimit
+                    editable: true
+                    implicitWidth: 170
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("x from")
+                    textFromValue: function (value: int, locale: var): string {
+                        return Number(value) + "Hz";
+                    }
+                    valueFromText: function (text: string, locale: var): int {
+                        return parseInt(text);
+                    }
 
-                Design.ToolTip.visible: hovered
-                Design.ToolTip.text: qsTr("x from")
-
-                textFromValue: function(value: int, locale: var): string {
-                    return Number(value) + "Hz"
+                    onValueModified: chartProperties.dataObject.xmin = value
                 }
 
-                valueFromText: function(text: string, locale: var): int {
-                    return parseInt(text)
-                }
-            }
+                Design.SpinBox {
+                    value: chartProperties.dataObject.xmax
+                    from: chartProperties.dataObject.xLowLimit
+                    to: chartProperties.dataObject.xHighLimit
+                    editable: true
+                    implicitWidth: 170
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("x to")
+                    textFromValue: function (value: int, locale: var): string {
+                        return Number(value) + "Hz";
+                    }
+                    valueFromText: function (text: string, locale: var): int {
+                        return parseInt(text);
+                    }
 
-            Design.SpinBox {
-                value: chartProperties.dataObject.xmax
-                onValueModified: chartProperties.dataObject.xmax = value
-                from: chartProperties.dataObject.xLowLimit
-                to: chartProperties.dataObject.xHighLimit
-                editable: true
-                implicitWidth: 170
-
-                Design.ToolTip.visible: hovered
-                Design.ToolTip.text: qsTr("x to")
-
-                textFromValue: function(value: int, locale: var): string {
-                    return Number(value) + "Hz"
+                    onValueModified: chartProperties.dataObject.xmax = value
                 }
 
-                valueFromText: function(text: string, locale: var): int {
-                    return parseInt(text)
+                Design.DoubleSpinBox {
+                    id: yminFloatBox
+
+                    min: chartProperties.dataObject.yLowLimit
+                    max: chartProperties.dataObject.yHighLimit
+                    value: chartProperties.dataObject.ymin
+                    tooltiptext: qsTr("y from")
+                    implicitWidth: 170
+
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.ymin = newValue;
+                    }
                 }
-            }
 
-            Design.DoubleSpinBox {
-                id: yminFloatBox
-                min: chartProperties.dataObject.yLowLimit
-                max: chartProperties.dataObject.yHighLimit
-                value: chartProperties.dataObject.ymin
-                tooltiptext: qsTr("y from")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
-                implicitWidth: 170
-            }
+                Design.DoubleSpinBox {
+                    id: ymaxFloatBox
 
-            Design.DoubleSpinBox {
-                id: ymaxFloatBox
-                min: chartProperties.dataObject.yLowLimit
-                max: chartProperties.dataObject.yHighLimit
-                value: chartProperties.dataObject.ymax
-                tooltiptext: qsTr("y to")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
-                implicitWidth: 170
-            }
+                    min: chartProperties.dataObject.yLowLimit
+                    max: chartProperties.dataObject.yHighLimit
+                    value: chartProperties.dataObject.ymax
+                    tooltiptext: qsTr("y to")
+                    implicitWidth: 170
 
-
-            Design.Button {
-                implicitHeight: 44
-                font.family: Design.Theme.iconFontFamily
-                text: "\ue804"
-                implicitWidth: 60
-                onClicked: fileDialog.open();
-                Design.ToolTip.visible: hovered
-                Design.ToolTip.text: qsTr("save chart as an image")
-            }
-        }
-        ResponsiveFlow {
-            spacing: 8
-
-            TitledCombo {
-                title: qsTr("ppo")
-                tooltip: qsTr("points per octave")
-                implicitWidth: 170
-                model: [1, 3, 6, 12, 24, 48]
-                currentIndex: {
-                    var ppo = chartProperties.dataObject.pointsPerOctave;
-                    model.indexOf(ppo);
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.ymax = newValue;
+                    }
                 }
-                onActivated: function(index: int) { chartProperties.dataObject.pointsPerOctave = model[index]; }
+
+                Design.Button {
+                    implicitHeight: 44
+                    font.family: Design.Theme.iconFontFamily
+                    text: "\ue804"
+                    implicitWidth: 60
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("save chart as an image")
+
+                    onClicked: fileDialog.open()
+                }
             }
 
             ResponsiveFlow {
-                width: 1
-                height: 1
-            }
+                spacing: 8
 
-            Select {
-                dataObject: chartProperties.dataObject
-            }
+                TitledCombo {
+                    title: qsTr("ppo")
+                    tooltip: qsTr("points per octave")
+                    implicitWidth: 170
+                    model: [1, 3, 6, 12, 24, 48]
+                    currentIndex: {
+                        var ppo = chartProperties.dataObject.pointsPerOctave;
+                        model.indexOf(ppo);
+                    }
 
-            SourceExportDialog {
-                id: fileDialog
-                captureTarget: chartProperties.dataObject.parent as VariableChart
+                    onActivated: function (index: int) {
+                        chartProperties.dataObject.pointsPerOctave = model[index];
+                    }
+                }
+
+                ResponsiveFlow {
+                    width: 1
+                    height: 1
+                }
+
+                Select {
+                    dataObject: chartProperties.dataObject
+                }
+
+                SourceExportDialog {
+                    id: fileDialog
+
+                    captureTarget: chartProperties.dataObject.parent as VariableChart
+                }
             }
         }
-      }
     }
 }

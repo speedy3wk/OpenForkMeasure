@@ -20,18 +20,20 @@ RowLayout {
         implicitWidth: 8
         implicitHeight: 8
         radius: Theme.radiusSmall
-        color: indicator.status === "ready" ? Theme.positive :
-               indicator.status === "error" ? Theme.danger :
-               indicator.status === "busy" ? Theme.warning : Theme.secondary
+        color: indicator.status === "ready" ? Theme.positive : indicator.status === "error" ? Theme.danger : indicator.status === "busy" ? Theme.warning : Theme.secondary
     }
+
     Label {
         Layout.alignment: Qt.AlignVCenter
         text: indicator.text
         color: Theme.secondary
         font.pointSize: Theme.fontSizeBody
         elide: Text.ElideRight
-        HoverHandler { id: hover }
         Basic.ToolTip.visible: hover.hovered && indicator.detail.length > 0
         Basic.ToolTip.text: indicator.detail
+
+        HoverHandler {
+            id: hover
+        }
     }
 }

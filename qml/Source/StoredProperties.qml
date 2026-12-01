@@ -25,6 +25,7 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: storedProperties
+
     property var dataObject
     readonly property Stored dataObjectData: dataObject.data
     property string saveas: "ofm"
@@ -32,6 +33,7 @@ Item {
 
     Design.ScrollView {
         id: propertiesScroll
+
         anchors.fill: parent
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -47,26 +49,34 @@ Item {
 
                 Design.DoubleSpinBox {
                     id: gainSpinBox
+
                     width: 160
                     height: storedProperties.controlHeight
                     value: storedProperties.dataObjectData.gain
                     from: -30
                     to: 30
                     units: "dB"
-                    onValueModified: function(newValue: real) { storedProperties.dataObjectData.gain = newValue; }
                     tooltiptext: qsTr("adjust gain")
+
+                    onValueModified: function (newValue: real) {
+                        storedProperties.dataObjectData.gain = newValue;
+                    }
                 }
 
                 Design.DoubleSpinBox {
                     id: delaySpinBox
+
                     width: 160
                     height: storedProperties.controlHeight
                     value: storedProperties.dataObjectData.delay
                     from: -100
                     to: 100
                     units: "ms"
-                    onValueModified: function(newValue: real) { storedProperties.dataObjectData.delay = newValue; }
                     tooltiptext: qsTr("adjust delay")
+
+                    onValueModified: function (newValue: real) {
+                        storedProperties.dataObjectData.delay = newValue;
+                    }
                 }
 
                 ColorPicker {
@@ -76,7 +86,9 @@ Item {
                     height: 32
                     color: storedProperties.dataObjectData.color
 
-                    onColorEdited: function(selectedColor: color) { storedProperties.dataObjectData.color = selectedColor; }
+                    onColorEdited: function (selectedColor: color) {
+                        storedProperties.dataObjectData.color = selectedColor;
+                    }
                 }
 
                 NameField {
@@ -97,11 +109,10 @@ Item {
                     height: storedProperties.controlHeight
                     checkable: true
                     checked: storedProperties.dataObjectData.inverse
-                    onCheckedChanged: storedProperties.dataObjectData.inverse = checked
-
-
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("inverse magnitude data")
+
+                    onCheckedChanged: storedProperties.dataObjectData.inverse = checked
                 }
 
                 Design.Button {
@@ -110,11 +121,10 @@ Item {
                     height: storedProperties.controlHeight
                     checkable: true
                     checked: storedProperties.dataObjectData.polarity
-                    onCheckedChanged: storedProperties.dataObjectData.polarity = checked
-
-
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("inverse polarity")
+
+                    onCheckedChanged: storedProperties.dataObjectData.polarity = checked
                 }
 
                 Design.Button {
@@ -123,39 +133,59 @@ Item {
                     height: storedProperties.controlHeight
                     checkable: true
                     checked: storedProperties.dataObjectData.ignoreCoherence
-                    onCheckedChanged: storedProperties.dataObjectData.ignoreCoherence = checked
-
-
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("ignore coherence")
+
+                    onCheckedChanged: storedProperties.dataObjectData.ignoreCoherence = checked
                 }
 
                 DropDown {
-                    displayText: qsTr("Save data as");
-
+                    displayText: qsTr("Save data as")
                     width: 170
                     height: storedProperties.controlHeight
-                    model: [{text: "OpenForkMeasure", format: "ofm"}, {text: "cal", format: "cal"},
-                            {text: "txt", format: "txt"}, {text: "csv", format: "csv"},
-                            {text: "frd", format: "frd"}, {text: "wav", format: "wav"}]
+                    model: [
+                        {
+                            text: "OpenForkMeasure",
+                            format: "ofm"
+                        },
+                        {
+                            text: "cal",
+                            format: "cal"
+                        },
+                        {
+                            text: "txt",
+                            format: "txt"
+                        },
+                        {
+                            text: "csv",
+                            format: "csv"
+                        },
+                        {
+                            text: "frd",
+                            format: "frd"
+                        },
+                        {
+                            text: "wav",
+                            format: "wav"
+                        }
+                    ]
                     textRole: "text"
                     valueRole: "format"
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("export data")
+                    enabled: storedProperties.dataObjectData.objectName === "Stored"
+                    visible: storedProperties.dataObjectData.objectName === "Stored"
 
-                    onActivated: function() {
+                    onActivated: function () {
                         storedProperties.saveas = currentValue;
                         fileDialog.open();
                     }
-
-                    Design.ToolTip.visible: hovered
-                    Design.ToolTip.text: qsTr("export data")
-
-                    enabled: storedProperties.dataObjectData.objectName === "Stored"
-                    visible: storedProperties.dataObjectData.objectName === "Stored"
                 }
             }
 
             Design.TextArea {
-                id:ta
+                id: ta
+
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.max(96, implicitHeight)
                 Layout.topMargin: 12
@@ -165,19 +195,21 @@ Item {
                 leftInset: 0
                 rightInset: 0
                 placeholderText: qsTr("notes")
-                text: storedProperties.dataObjectData.notes;
-                onTextChanged: storedProperties.dataObjectData.notes = text;
+                text: storedProperties.dataObjectData.notes
                 font.italic: true
                 wrapMode: TextEdit.WrapAnywhere
                 selectByMouse: true
                 color: Design.Theme.foreground
                 placeholderTextColor: Design.Theme.secondary
+
                 background: Rectangle {
                     radius: Design.Theme.radiusMedium
                     color: Design.Theme.background
                     border.color: ta.activeFocus ? Design.Theme.accent : Design.Theme.border
                     border.width: ta.activeFocus ? 2 : 1
                 }
+
+                onTextChanged: storedProperties.dataObjectData.notes = text
                 Keys.onEscapePressed: {
                     focus = false;
                 }
@@ -187,27 +219,29 @@ Item {
 
     SourceExportDialog {
         id: fileDialog
+
         defaultSuffix: storedProperties.saveas
+
         onAccepted: {
             switch (storedProperties.saveas) {
-                case "ofm":
-                    storedProperties.dataObjectData.save(fileDialog.selectedFile);
-                    break;
-                case "cal":
-                    storedProperties.dataObjectData.saveCal(fileDialog.selectedFile);
-                    break;
-                case "txt":
-                    storedProperties.dataObjectData.saveTXT(fileDialog.selectedFile);
-                    break;
-                case "csv":
-                    storedProperties.dataObjectData.saveCSV(fileDialog.selectedFile);
-                    break;
-                case "frd":
-                    storedProperties.dataObjectData.saveFRD(fileDialog.selectedFile);
-                    break;
-                case "wav":
-                    storedProperties.dataObjectData.saveWAV(fileDialog.selectedFile);
-                    break;
+            case "ofm":
+                storedProperties.dataObjectData.save(fileDialog.selectedFile);
+                break;
+            case "cal":
+                storedProperties.dataObjectData.saveCal(fileDialog.selectedFile);
+                break;
+            case "txt":
+                storedProperties.dataObjectData.saveTXT(fileDialog.selectedFile);
+                break;
+            case "csv":
+                storedProperties.dataObjectData.saveCSV(fileDialog.selectedFile);
+                break;
+            case "frd":
+                storedProperties.dataObjectData.saveFRD(fileDialog.selectedFile);
+                break;
+            case "wav":
+                storedProperties.dataObjectData.saveWAV(fileDialog.selectedFile);
+                break;
             }
         }
     }

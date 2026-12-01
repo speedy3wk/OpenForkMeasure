@@ -24,6 +24,7 @@ import OpenForkMeasure.Elements
 
 Item {
     id: groupProperties
+
     property var dataObject
     readonly property SourceGroup dataObjectData: dataObject.data
     readonly property int elementWidth: 200
@@ -39,10 +40,12 @@ Item {
             Layout.preferredHeight: 25
             Layout.margins: 0
             color: groupProperties.dataObjectData.color
-
-            onColorEdited: function(selectedColor: color) { groupProperties.dataObjectData.color = selectedColor; }
             Design.ToolTip.visible: hovered
             Design.ToolTip.text: qsTr("series color")
+
+            onColorEdited: function (selectedColor: color) {
+                groupProperties.dataObjectData.color = selectedColor;
+            }
         }
 
         NameField {

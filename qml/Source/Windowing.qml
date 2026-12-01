@@ -24,26 +24,29 @@ import OpenForkMeasure as Core
 Source {
     id: windowing
 
-    dataModel: []
     property Core.Windowing dataModelData: dataModel.data as Core.Windowing
-    propertiesComponent: WindowingProperties {}
+
+    dataModel: []
     height: 50
     width: parent.width
+
+    propertiesComponent: WindowingProperties {
+    }
 
     RowLayout {
         width: parent.width
 
         MulticolorCheckBox {
             id: checkbox
-            Layout.alignment: Qt.AlignVCenter
 
+            Layout.alignment: Qt.AlignVCenter
             checked: windowing.dataModelData ? windowing.dataModelData.active : false
             checkedColor: windowing.dataModelData ? windowing.dataModelData.color : ""
+
             onToggled: {
                 if (windowing.dataModelData)
-                    windowing.dataModelData.active = checked
+                    windowing.dataModelData.active = checked;
             }
-
         }
 
         ColumnLayout {
@@ -52,15 +55,14 @@ Source {
             Design.Label {
                 Layout.fillWidth: true
                 font.weight: windowing.highlight ? Font.DemiBold : Font.Normal
-                text:  (windowing.dataModelData ? windowing.dataModelData.name : "")
+                text: (windowing.dataModelData ? windowing.dataModelData.name : "")
             }
 
             Design.Label {
                 Layout.fillWidth: true
                 font.pointSize: Design.Theme.fontSizeTiny
-                text:  (windowing.dataModelData ? windowing.dataModelData.tipName : "")
+                text: (windowing.dataModelData ? windowing.dataModelData.tipName : "")
             }
-
         }
 
         Connections {

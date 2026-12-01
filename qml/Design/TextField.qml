@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic as Basic
 
 Basic.TextField {
     id: control
+
     topInset: Theme.touchInset
     bottomInset: Theme.touchInset
     implicitHeight: Math.max(Theme.controlHeight, contentHeight + topPadding + bottomPadding) + 2 * Theme.touchInset
@@ -12,6 +13,7 @@ Basic.TextField {
     selectionColor: Theme.accent
     selectedTextColor: Theme.background
     Accessible.name: placeholderText
+
     background: Rectangle {
         radius: Theme.radiusMedium
         color: control.enabled ? Theme.background : Theme.surface

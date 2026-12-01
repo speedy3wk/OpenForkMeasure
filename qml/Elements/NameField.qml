@@ -19,16 +19,16 @@ import QtQuick
 import OpenForkMeasure.Design as Design
 
 Design.TextField {
-    implicitHeight: 44
     property var target //Shared::Source
 
+    implicitHeight: 44
     placeholderText: qsTr("title")
     text: target.data.name
-    onTextEdited: target.data.name = text
     Design.ToolTip.visible: hovered
     Design.ToolTip.text: qsTr("title")
-
     selectByMouse: true
+
+    onTextEdited: target.data.name = text
     onFocusChanged: {
         if (focus) {
             selectAll();

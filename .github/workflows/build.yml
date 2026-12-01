@@ -128,6 +128,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           scripts/check-qml-strings.sh
+          scripts/qml-format-check.sh
           cmake --build build --target all_qmllint --parallel 4
 
       - name: Test

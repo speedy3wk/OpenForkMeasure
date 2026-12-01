@@ -23,57 +23,12 @@ import OpenForkMeasure
 
 DropDown {
     id: control
+
     property SourceList sources: Sources
     required property Plot dataObject
-    property string checkedRole : "checked"
-    property string colorRole   : "color"
+    property string checkedRole: "checked"
+    property string colorRole: "color"
     property string tooltip: qsTr("show only selected sources")
-    implicitWidth: 200
-
-    Design.ToolTip.visible: tooltip ? hovered : false
-    Design.ToolTip.text: tooltip
-
-    textRole: "title"
-    valueRole: "source"
-
-    model: SourceModel {
-        id: sourceModel
-        addNone: true
-        addAll: true
-        unrollGroups: true
-        list: control.sources
-        checked: control.dataObject.selected
-    }
-
-    delegate: ColoredMenuItem {
-        id: option
-        required property int index
-        required property var model
-
-        width: ListView.view.width
-        text: option.model[control.textRole]
-        hoverEnabled: control.hoverEnabled
-        checkable: option.model["source"] ? true : false
-        checked: option.model[control.checkedRole]
-        checkedColor: option.model[control.colorRole]
-
-        MouseArea {
-            anchors.fill: parent
-
-            hoverEnabled: true;
-
-            onClicked: {
-                if (option.model["source"]) {
-                    sourceModel.check(option.index, !option.checked);
-                } else {
-                    sourceModel.check(option.index, true);
-                }
-                control.dataObject.selected = sourceModel.checked;
-            }
-        }
-    }
-
-    displayText: control.updateDisplayText()
 
     function updateDisplayText(): string {
         const checked = sourceModel.checked;
@@ -88,6 +43,50 @@ DropDown {
             return qsTr("All");
         } else {
             return qsTr("Many");
+        }
+    }
+
+    implicitWidth: 200
+    Design.ToolTip.visible: tooltip ? hovered : false
+    Design.ToolTip.text: tooltip
+    textRole: "title"
+    valueRole: "source"
+    displayText: control.updateDisplayText()
+
+    model: SourceModel {
+        id: sourceModel
+
+        addNone: true
+        addAll: true
+        unrollGroups: true
+        list: control.sources
+        checked: control.dataObject.selected
+    }
+    delegate: ColoredMenuItem {
+        id: option
+
+        required property int index
+        required property var model
+
+        width: ListView.view.width
+        text: option.model[control.textRole]
+        hoverEnabled: control.hoverEnabled
+        checkable: option.model["source"] ? true : false
+        checked: option.model[control.checkedRole]
+        checkedColor: option.model[control.colorRole]
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+
+            onClicked: {
+                if (option.model["source"]) {
+                    sourceModel.check(option.index, !option.checked);
+                } else {
+                    sourceModel.check(option.index, true);
+                }
+                control.dataObject.selected = sourceModel.checked;
+            }
         }
     }
 }

@@ -26,8 +26,7 @@ Design.CheckBox {
     property bool error: false
 
     indicator: Rectangle {
-        x: checkbox.text ? (checkbox.mirrored ? checkbox.width - width - checkbox.rightPadding : checkbox.leftPadding) :
-                           checkbox.leftPadding + (checkbox.availableWidth - width) / 2
+        x: checkbox.text ? (checkbox.mirrored ? checkbox.width - width - checkbox.rightPadding : checkbox.leftPadding) : checkbox.leftPadding + (checkbox.availableWidth - width) / 2
         y: checkbox.topPadding + (checkbox.availableHeight - height) / 2
         implicitWidth: 18
         implicitHeight: 18
@@ -45,12 +44,18 @@ Design.CheckBox {
 
         Text {
             id: checkImage
+
             anchors.centerIn: parent
             text: "\u2713"
             color: Design.Theme.background
             font.pointSize: Design.Theme.fontSizeLabel
             scale: checkbox.checkState === Qt.Checked ? 1 : 0
-            Behavior on scale { NumberAnimation { duration: Design.Theme.durationFast } }
+
+            Behavior on scale {
+                NumberAnimation {
+                    duration: Design.Theme.durationFast
+                }
+            }
         }
 
         Text {

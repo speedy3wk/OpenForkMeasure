@@ -46,17 +46,24 @@ Item {
     Design.SplitView {
         anchors.fill: parent
         orientation: Qt.Horizontal
-        handle: Elements.ResizeHandle { vertical: true }
+
+        handle: Elements.ResizeHandle {
+            vertical: true
+        }
 
         Design.SplitView {
             id: workspaceSplit
+
             orientation: Qt.Vertical
             SplitView.fillWidth: true
             SplitView.minimumWidth: 480
-            handle: Elements.ResizeHandle {}
+
+            handle: Elements.ResizeHandle {
+            }
 
             ChartsSetup {
                 id: innerCharts
+
                 settingsPrefix: analysisView.settingsPrefix
                 propertiesBar: innerPropertiesBar
                 SplitView.fillHeight: true
@@ -65,18 +72,22 @@ Item {
 
             Elements.PropertiesBar {
                 id: innerPropertiesBar
+
                 visible: analysisView.showPropertiesBar
                 SplitView.minimumHeight: collapsed ? collapsedHeight : 140
                 SplitView.preferredHeight: analysisView.propertiesPreferredHeight
                 SplitView.maximumHeight: collapsed ? collapsedHeight : Math.max(180, workspaceSplit.height * 0.55)
                 collapsed: analysisView.propertiesCollapsed
-                onHeightChanged: if (!collapsed && height > 0) analysisView.propertiesHeight = Math.round(height)
+
+                onHeightChanged: if (!collapsed && height > 0)
+                    analysisView.propertiesHeight = Math.round(height)
                 onCollapsedChanged: analysisView.propertiesCollapsed = collapsed
             }
         }
 
         SideBar {
             id: innerSidebar
+
             objectName: "analysisSidebar"
             visible: analysisView.showSidebar
             propertiesBar: innerPropertiesBar
@@ -88,9 +99,10 @@ Item {
             SplitView.preferredWidth: analysisView.sidebarPreferredWidth
             SplitView.maximumWidth: collapsed ? collapsedWidth : Math.min(440, analysisView.width * 0.45)
             collapsed: analysisView.sidebarCollapsed
-            onWidthChanged: if (visible && width > 0 && !collapsed) analysisView.sidebarWidth = Math.round(width)
+
+            onWidthChanged: if (visible && width > 0 && !collapsed)
+                analysisView.sidebarWidth = Math.round(width)
             onCollapsedChanged: analysisView.sidebarCollapsed = collapsed
         }
     }
-
 }

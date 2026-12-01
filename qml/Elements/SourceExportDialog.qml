@@ -23,16 +23,18 @@ import OpenForkMeasure
 
 FileDialog {
     id: dialog
+
     property VariableChart captureTarget: null
 
     fileMode: FileDialog.SaveFile
     title: qsTr("Please choose a file's name")
     currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
     defaultSuffix: "png"
+
     onAccepted: {
         if (dialog.captureTarget !== null) {
             const target = dialog.captureTarget;
-            target.grabToImage(function(result: var): void {
+            target.grabToImage(function (result: var): void {
                 result.saveToFile(target.urlForGrab(dialog.selectedFile));
             });
         }

@@ -19,8 +19,8 @@ import QtQuick
 import OpenForkMeasure.Design as Design
 
 DropDown {
-    property string title : ""
-    property string tooltip : ""
+    property string title: ""
+    property string tooltip: ""
 
     displayText: (title ? title + ": " : "") + currentText
     Design.ToolTip.visible: tooltip ? hovered : false

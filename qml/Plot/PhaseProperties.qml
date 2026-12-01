@@ -25,10 +25,12 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: chartProperties
+
     required property PhasePlot dataObject
 
     Design.ScrollView {
         id: propertiesScroll
+
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
@@ -43,46 +45,59 @@ Item {
 
                 Design.SpinBox {
                     value: chartProperties.dataObject.xmin
-                    onValueModified: chartProperties.dataObject.xmin = value
                     from: chartProperties.dataObject.xLowLimit
                     to: chartProperties.dataObject.xHighLimit
                     editable: true
-
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("x from")
-
-                    textFromValue: function(value: int, locale: var): string {
-                        return Number(value) + "Hz"
+                    textFromValue: function (value: int, locale: var): string {
+                        return Number(value) + "Hz";
+                    }
+                    valueFromText: function (text: string, locale: var): int {
+                        return parseInt(text);
                     }
 
-                    valueFromText: function(text: string, locale: var): int {
-                        return parseInt(text)
-                    }
+                    onValueModified: chartProperties.dataObject.xmin = value
                 }
 
                 Design.SpinBox {
                     value: chartProperties.dataObject.xmax
-                    onValueModified: chartProperties.dataObject.xmax = value
                     from: chartProperties.dataObject.xLowLimit
                     to: chartProperties.dataObject.xHighLimit
                     editable: true
-
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("x to")
-
-                    textFromValue: function(value: int, locale: var): string {
-                        return Number(value) + "Hz"
+                    textFromValue: function (value: int, locale: var): string {
+                        return Number(value) + "Hz";
+                    }
+                    valueFromText: function (text: string, locale: var): int {
+                        return parseInt(text);
                     }
 
-                    valueFromText: function(text: string, locale: var): int {
-                        return parseInt(text)
-                    }
+                    onValueModified: chartProperties.dataObject.xmax = value
                 }
 
                 Design.SpinBox {
                     id: rotate
+
                     objectName: "phaseRotate"
                     value: chartProperties.dataObject.rotate
+                    from: -360
+                    to: 360
+                    wrap: true
+                    editable: true
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("rotate")
+                    textFromValue: function (value: int, locale: var): string {
+                        if (positivePeriod.currentIndex && value < 0) {
+                            value += 360;
+                        }
+                        return Number(value) + "º";
+                    }
+                    valueFromText: function (text: string, locale: var): int {
+                        return parseInt(text);
+                    }
+
                     onValueModified: {
                         if (Math.abs(value) > 180) {
                             value -= Math.abs(value) / value * 360;
@@ -90,54 +105,34 @@ Item {
                         chartProperties.dataObject.rotate = value;
                     }
 
-                    from: -360
-                    to: 360
-                    wrap: true
-                    editable: true
-
-                    Design.ToolTip.visible: hovered
-                    Design.ToolTip.text: qsTr("rotate")
-
-                    textFromValue: function(value: int, locale: var): string {
-                        if (positivePeriod.currentIndex && value < 0) {
-                            value += 360;
-                        }
-                        return Number(value) + "º"
-                    }
-
-                    valueFromText: function(text: string, locale: var): int {
-                        return parseInt(text)
-                    }
-
                     Connections {
-                        target: chartProperties.dataObject
                         function onPositivePeriodChanged() {
                             const value = chartProperties.dataObject.rotate;
                             rotate.value = value + 0.1;
-                            rotate.value = Qt.binding(function(): real {
+                            rotate.value = Qt.binding(function (): real {
                                 return chartProperties.dataObject.rotate;
                             });
                         }
+
+                        target: chartProperties.dataObject
                     }
                 }
 
                 Design.SpinBox {
                     value: chartProperties.dataObject.range
-                    onValueModified: chartProperties.dataObject.range = value;
                     from: 1
                     to: 360
                     editable: true
-
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("range")
-
-                    textFromValue: function(value: int, locale: var): string {
-                        return Number(value) + "º"
+                    textFromValue: function (value: int, locale: var): string {
+                        return Number(value) + "º";
+                    }
+                    valueFromText: function (text: string, locale: var): int {
+                        return parseInt(text);
                     }
 
-                    valueFromText: function(text: string, locale: var): int {
-                        return parseInt(text)
-                    }
+                    onValueModified: chartProperties.dataObject.range = value
                 }
 
                 Design.Button {
@@ -145,11 +140,13 @@ Item {
                     font.family: Design.Theme.iconFontFamily
                     text: "\ue804"
                     implicitWidth: 60
-                    onClicked: fileDialog.open();
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("save chart as an image")
+
+                    onClicked: fileDialog.open()
                 }
             }
+
             ResponsiveFlow {
                 TitledCombo {
                     title: qsTr("ppo")
@@ -159,23 +156,32 @@ Item {
                         var ppo = chartProperties.dataObject.pointsPerOctave;
                         model.indexOf(ppo);
                     }
-                    onActivated: function(index: int) { chartProperties.dataObject.pointsPerOctave = model[index]; }
+
+                    onActivated: function (index: int) {
+                        chartProperties.dataObject.pointsPerOctave = model[index];
+                    }
                 }
 
                 Design.ComboBox {
                     id: positivePeriod
+
                     model: ["±180º", "0..360º"]
-                    onActivated: function(index: int) { chartProperties.dataObject.positivePeriod = index === 1; }
                     currentIndex: chartProperties.dataObject.positivePeriod
+
+                    onActivated: function (index: int) {
+                        chartProperties.dataObject.positivePeriod = index === 1;
+                    }
                 }
 
                 Design.CheckBox {
                     id: coherence
+
                     text: qsTr("use coherence")
                     checked: chartProperties.dataObject.coherence
-                    onCheckStateChanged: chartProperties.dataObject.coherence = checked
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("use coherence as alpha channel")
+
+                    onCheckStateChanged: chartProperties.dataObject.coherence = checked
                 }
 
                 Design.DoubleSpinBox {
@@ -186,8 +192,11 @@ Item {
                     step: 0.05
                     value: chartProperties.dataObject.coherenceThreshold
                     tooltiptext: qsTr("coherence threshold")
-                    onValueModified: function(newValue: real) { chartProperties.dataObject.coherenceThreshold = newValue; }
                     visible: coherence.checked
+
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.coherenceThreshold = newValue;
+                    }
                 }
 
                 ResponsiveFlow {
@@ -201,10 +210,10 @@ Item {
 
                 SourceExportDialog {
                     id: fileDialog
+
                     captureTarget: chartProperties.dataObject.parent as VariableChart
                 }
             }
-
         }
     }
 }

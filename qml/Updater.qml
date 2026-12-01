@@ -21,31 +21,9 @@ import QtQuick.Controls.Basic
 
 Design.Popup {
     id: popup
-    width: 300
-    height: 100
-    x: (parent ? (parent.width  - width) / 2 : 100)
-    y: (parent ? (parent.height - height) / 2 : 100)
-
-    modal: true
-    focus: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-
-        Design.Label {
-            id: update;
-            anchors.fill: parent
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.Wrap
-            textFormat: Text.RichText
-            onLinkActivated: function(link) { Qt.openUrlExternally(link); }
-
-            text: qsTr("Checking for update...")
-        }
-
-
 
     function show() {
-        update.text = qsTr("Checking for update...")
+        update.text = qsTr("Checking for update...");
         open();
         // check();
     }
@@ -54,6 +32,29 @@ Design.Popup {
         update.text = qsTr("Update checks are not available for this fork yet.");
         if (openonavailable) {
             popup.open();
+        }
+    }
+
+    width: 300
+    height: 100
+    x: (parent ? (parent.width - width) / 2 : 100)
+    y: (parent ? (parent.height - height) / 2 : 100)
+    modal: true
+    focus: true
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+    Design.Label {
+        id: update
+
+        anchors.fill: parent
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+        wrapMode: Text.Wrap
+        textFormat: Text.RichText
+        text: qsTr("Checking for update...")
+
+        onLinkActivated: function (link) {
+            Qt.openUrlExternally(link);
         }
     }
 }

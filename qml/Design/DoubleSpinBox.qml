@@ -22,6 +22,7 @@ import QtQuick.Controls.Basic as Basic
 
 Item {
     id: control
+
     property real min: 0.0
     property real max: 1.0
     property alias from: control.min
@@ -39,10 +40,11 @@ Item {
     property string units: ""
     property string inputError: ""
     property bool initialized: false
-    implicitWidth: 140
-    implicitHeight: spinbox.implicitHeight
 
     signal valueModified(real newValue)
+
+    implicitWidth: 140
+    implicitHeight: spinbox.implicitHeight
 
     onValueChanged: {
         inputError = "";
@@ -51,6 +53,14 @@ Item {
 
     Basic.DoubleSpinBox {
         id: spinbox
+
+        function updateValue(): void {
+            const next = control.value * control.valueScale;
+            if (spinbox.value !== next) {
+                spinbox.value = next;
+            }
+        }
+
         anchors.fill: parent
         implicitWidth: control.implicitWidth
         implicitHeight: Theme.controlHeight + 2 * Theme.touchInset
@@ -65,6 +75,27 @@ Item {
         decimals: control.decimals
         stepSize: control.step
         editable: control.editable
+        ToolTip.visible: control.inputError !== "" || (control.tooltiptext ? spinbox.hovered : false)
+        ToolTip.text: control.inputError || control.tooltiptext
+        textFromValue: function (value: real, decimals: int, locale: var): string {
+            return Number(value).toLocaleString(locale, "f", decimals) + control.units;
+        }
+        valueFromText: function (text: string, locale: var): real {
+            const input = text.replace(control.units, "").trim();
+            let parsed;
+            try {
+                parsed = Number.fromLocaleString(locale, input);
+            } catch (error) {
+                parsed = NaN;
+            }
+            if (!Number.isFinite(parsed) || parsed < Math.min(spinbox.from, spinbox.to) || parsed > Math.max(spinbox.from, spinbox.to)) {
+                control.inputError = qsTr("Enter a valid number between %1 and %2.").arg(Math.min(spinbox.from, spinbox.to)).arg(Math.max(spinbox.from, spinbox.to));
+                return spinbox.value;
+            }
+            control.inputError = "";
+            return parsed;
+        }
+
         contentItem: TextInput {
             text: spinbox.displayText
             font: spinbox.font
@@ -84,6 +115,7 @@ Item {
             height: spinbox.height
             color: "transparent"
             enabled: spinbox.enabled && spinbox.value > spinbox.from
+
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 4
@@ -91,12 +123,12 @@ Item {
                 color: spinbox.down.pressed ? Theme.selection : Theme.surface
                 visible: parent.enabled && (spinbox.down.pressed || spinbox.down.hovered)
             }
+
             Text {
                 anchors.centerIn: parent
                 text: "\u2212"
                 font.pointSize: Theme.fontSizeLarge
-                color: !parent.enabled ? Theme.secondary
-                    : spinbox.down.pressed || spinbox.down.hovered ? Theme.accent : Theme.foreground
+                color: !parent.enabled ? Theme.secondary : spinbox.down.pressed || spinbox.down.hovered ? Theme.accent : Theme.foreground
             }
         }
         up.indicator: Rectangle {
@@ -106,6 +138,7 @@ Item {
             height: spinbox.height
             color: "transparent"
             enabled: spinbox.enabled && spinbox.value < spinbox.to
+
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 4
@@ -113,12 +146,12 @@ Item {
                 color: spinbox.up.pressed ? Theme.selection : Theme.surface
                 visible: parent.enabled && (spinbox.up.pressed || spinbox.up.hovered)
             }
+
             Text {
                 anchors.centerIn: parent
                 text: "+"
                 font.pointSize: Theme.fontSizeLarge
-                color: !parent.enabled ? Theme.secondary
-                    : spinbox.up.pressed || spinbox.up.hovered ? Theme.accent : Theme.foreground
+                color: !parent.enabled ? Theme.secondary : spinbox.up.pressed || spinbox.up.hovered ? Theme.accent : Theme.foreground
             }
         }
         background: Rectangle {
@@ -127,43 +160,10 @@ Item {
             border.color: spinbox.activeFocus ? Theme.accent : Theme.border
             border.width: spinbox.activeFocus ? Theme.borderWidthFocus : Theme.borderWidth
         }
-        ToolTip.visible: control.inputError !== "" ||
-            (control.tooltiptext ? spinbox.hovered : false)
-        ToolTip.text: control.inputError || control.tooltiptext
-
         validator: DoubleValidator {
             locale: spinbox.locale.name
             bottom: Math.min(spinbox.from, spinbox.to)
             top: Math.max(spinbox.from, spinbox.to)
-        }
-        textFromValue: function(value: real, decimals: int, locale: var): string {
-            return Number(value).toLocaleString(locale, "f", decimals) + control.units;
-        }
-        valueFromText: function(text: string, locale: var): real {
-            const input = text.replace(control.units, "").trim();
-            let parsed;
-            try {
-                parsed = Number.fromLocaleString(locale, input);
-            } catch (error) {
-                parsed = NaN;
-            }
-            if (!Number.isFinite(parsed) ||
-                parsed < Math.min(spinbox.from, spinbox.to) ||
-                parsed > Math.max(spinbox.from, spinbox.to)) {
-                control.inputError = qsTr("Enter a valid number between %1 and %2.")
-                    .arg(Math.min(spinbox.from, spinbox.to))
-                    .arg(Math.max(spinbox.from, spinbox.to));
-                return spinbox.value;
-            }
-            control.inputError = "";
-            return parsed;
-        }
-
-        function updateValue(): void {
-            const next = control.value * control.valueScale;
-            if (spinbox.value !== next) {
-                spinbox.value = next;
-            }
         }
 
         Component.onCompleted: {
@@ -187,19 +187,21 @@ Item {
                 (spinbox.contentItem as TextInput).selectAll();
             }
         }
-        Connections {
-            target: spinbox.contentItem
-            function onEditingFinished() {
-                spinbox.focus = false;
-            }
-        }
         Keys.onEscapePressed: spinbox.focus = false
         Keys.onReturnPressed: spinbox.focus = false
-        Keys.onPressed: function(event: KeyEvent): void {
+        Keys.onPressed: function (event: KeyEvent): void {
             if (event.modifiers & Qt.ShiftModifier) {
                 spinbox.stepSize = control.step / 10;
             }
         }
         Keys.onReleased: spinbox.stepSize = control.step
+
+        Connections {
+            function onEditingFinished() {
+                spinbox.focus = false;
+            }
+
+            target: spinbox.contentItem
+        }
     }
 }

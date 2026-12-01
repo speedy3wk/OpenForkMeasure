@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic as Basic
 // Menu row matching the chart selector popup: selection highlight, small radius.
 Basic.MenuItem {
     id: control
+
     topInset: Theme.touchInset
     bottomInset: Theme.touchInset
     implicitHeight: Math.max(41, implicitContentHeight + topPadding + bottomPadding) + 2 * Theme.touchInset
@@ -12,6 +13,7 @@ Basic.MenuItem {
     topPadding: 10
     bottomPadding: 10
     font.pointSize: Theme.fontSizeHeading
+
     contentItem: Text {
         text: control.text
         font: control.font

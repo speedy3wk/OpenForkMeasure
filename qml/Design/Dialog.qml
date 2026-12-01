@@ -25,19 +25,22 @@ import OpenForkMeasure.Design as Design
 // matching themed buttons and routes them to accept()/reject().
 Basic.Dialog {
     id: dialogRoot
+
     property bool destructive: false
     // Only the standard buttons this application uses are drawn; the flags
     // still come from Basic.Dialog so accepted/rejected keep their meaning.
-    readonly property bool hasStandardButtons: (dialogRoot.standardButtons &
-        (Basic.Dialog.Ok | Basic.Dialog.Yes | Basic.Dialog.Cancel | Basic.Dialog.No |
-         Basic.Dialog.Close)) !== 0
+    readonly property bool hasStandardButtons: (dialogRoot.standardButtons & (Basic.Dialog.Ok | Basic.Dialog.Yes | Basic.Dialog.Cancel | Basic.Dialog.No | Basic.Dialog.Close)) !== 0
+
     modal: true
     padding: Design.Theme.spacingXLarge
     topPadding: 0
+
     header: Item {
         implicitHeight: titleLabel.implicitHeight + 2 * Design.Theme.spacingXLarge
+
         Design.Label {
             id: titleLabel
+
             anchors.fill: parent
             anchors.margins: Design.Theme.spacingXLarge
             text: dialogRoot.title
@@ -49,48 +52,59 @@ Basic.Dialog {
         }
     }
     footer: Item {
-        implicitHeight: dialogRoot.hasStandardButtons ?
-                        actionRow.implicitHeight + 2 * Design.Theme.spacingXLarge : 0
+        implicitHeight: dialogRoot.hasStandardButtons ? actionRow.implicitHeight + 2 * Design.Theme.spacingXLarge : 0
+
         Design.ActionBar {
             id: actionRow
+
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.rightMargin: Design.Theme.spacingXLarge
             anchors.bottomMargin: Design.Theme.spacingXLarge
             availableWidth: dialogRoot.width - 2 * Design.Theme.spacingXLarge
+
             // Rejective actions first, the accepting one last.
             Design.Button {
                 objectName: "standardDialogButtonCancel"
                 visible: dialogRoot.standardButtons & Basic.Dialog.Cancel
                 text: qsTr("Cancel")
+
                 onClicked: dialogRoot.reject()
             }
+
             Design.Button {
                 objectName: "standardDialogButtonNo"
                 visible: dialogRoot.standardButtons & Basic.Dialog.No
                 text: qsTr("No")
+
                 onClicked: dialogRoot.reject()
             }
+
             Design.Button {
                 objectName: "standardDialogButtonClose"
                 visible: dialogRoot.standardButtons & Basic.Dialog.Close
                 text: qsTr("Close")
+
                 onClicked: dialogRoot.reject()
             }
+
             Design.Button {
                 objectName: "standardDialogButtonYes"
                 visible: dialogRoot.standardButtons & Basic.Dialog.Yes
                 text: qsTr("Yes")
                 highlighted: true
                 destructive: dialogRoot.destructive
+
                 onClicked: dialogRoot.accept()
             }
+
             Design.Button {
                 objectName: "standardDialogButtonOk"
                 visible: dialogRoot.standardButtons & Basic.Dialog.Ok
                 text: qsTr("OK")
                 highlighted: true
                 destructive: dialogRoot.destructive
+
                 onClicked: dialogRoot.accept()
             }
         }

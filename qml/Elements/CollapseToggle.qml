@@ -6,14 +6,14 @@ import OpenForkMeasure.Design as Design
 // covers the remaining strip so clicking anywhere on it opens the panel again.
 AbstractButton {
     id: control
+
     property bool collapsed: false
     property int edge: Qt.TopEdge
     property string collapsedText: qsTr("Show")
     property string expandedText: qsTr("Hide")
     readonly property bool horizontalEdge: edge === Qt.TopEdge || edge === Qt.BottomEdge
     // Direction the panel moves when it collapses.
-    readonly property real outwardRotation: edge === Qt.TopEdge ? 90 : edge === Qt.BottomEdge ? -90 :
-        edge === Qt.LeftEdge ? 0 : 180
+    readonly property real outwardRotation: edge === Qt.TopEdge ? 90 : edge === Qt.BottomEdge ? -90 : edge === Qt.LeftEdge ? 0 : 180
     readonly property real hostWidth: parent ? parent.width : 0
     readonly property real hostHeight: parent ? parent.height : 0
 
@@ -30,7 +30,9 @@ AbstractButton {
     Design.ToolTip.visible: hovered
     Design.ToolTip.delay: 600
     Design.ToolTip.text: text
-    contentItem: Item {}
+
+    contentItem: Item {
+    }
     background: Item {
         Rectangle {
             anchors.centerIn: parent
@@ -39,13 +41,19 @@ AbstractButton {
             radius: Design.Theme.radiusSmall
             color: control.down || control.hovered ? Design.Theme.hover : "transparent"
             border.color: control.activeFocus ? Design.Theme.accent : "transparent"
+
             Text {
                 anchors.centerIn: parent
                 text: "\u203A"
                 font.pointSize: Design.Theme.fontSizeLarge
                 color: control.hovered ? Design.Theme.foreground : Design.Theme.secondary
                 rotation: control.collapsed ? control.outwardRotation + 180 : control.outwardRotation
-                Behavior on rotation { NumberAnimation { duration: Design.Theme.durationNormal } }
+
+                Behavior on rotation {
+                    NumberAnimation {
+                        duration: Design.Theme.durationNormal
+                    }
+                }
             }
         }
     }

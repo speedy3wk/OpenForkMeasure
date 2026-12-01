@@ -21,17 +21,23 @@ import OpenForkMeasure.Design as Design
 
 Design.Popup {
     id: popup
-    property string text : "";
+
+    property string text: ""
     property color color: "transparent"
+
+    function showError(message: string): void {
+        color = Design.Theme.meterOver;
+        text = message;
+        open();
+    }
+
     width: 300
     height: 100
-    x: (parent ? (parent.width  - width) / 2 : 100)
+    x: (parent ? (parent.width - width) / 2 : 100)
     y: (parent ? (parent.height - height) / 2 : 100)
-
     modal: true
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-
     topPadding: 0
     bottomPadding: 0
     leftPadding: 0
@@ -42,11 +48,12 @@ Design.Popup {
         anchors.fill: parent
         border.width: Design.Theme.borderWidthThick
         radius: Design.Theme.radiusSmall
-        border.color: popup.color;
+        border.color: popup.color
         anchors.margins: 8
 
         Text {
-            id: update;
+            id: update
+
             anchors.fill: parent
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -54,11 +61,5 @@ Design.Popup {
             textFormat: Text.RichText
             text: popup.text
         }
-    }
-
-    function showError(message: string): void {
-        color = Design.Theme.meterOver;
-        text = message;
-        open();
     }
 }

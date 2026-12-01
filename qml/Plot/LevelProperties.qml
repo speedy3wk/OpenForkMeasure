@@ -25,10 +25,12 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: chartProperties
+
     required property LevelPlot dataObject
 
     Design.ScrollView {
         id: propertiesScroll
+
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
@@ -38,139 +40,160 @@ Item {
             width: propertiesScroll.availableWidth
             spacing: 8
 
-        ResponsiveFlow {
-            spacing: 8
+            ResponsiveFlow {
+                spacing: 8
 
-            Design.DoubleSpinBox {
-                id: xminFloatBox
-                min: chartProperties.dataObject.xLowLimit
-                max: chartProperties.dataObject.xHighLimit
-                value: chartProperties.dataObject.xmin
-                tooltiptext: qsTr("x from")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.xmin = newValue; }
-                implicitWidth: 170
-                units: chartProperties.dataObject.xLabel
-            }
+                Design.DoubleSpinBox {
+                    id: xminFloatBox
 
-            Design.DoubleSpinBox {
-                id: xmaxFloatBox
-                min: chartProperties.dataObject.xLowLimit
-                max: chartProperties.dataObject.xHighLimit
-                value: chartProperties.dataObject.xmax
-                tooltiptext: qsTr("x to")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.xmax = newValue; }
-                implicitWidth: 170
-                units: chartProperties.dataObject.xLabel
-            }
+                    min: chartProperties.dataObject.xLowLimit
+                    max: chartProperties.dataObject.xHighLimit
+                    value: chartProperties.dataObject.xmin
+                    tooltiptext: qsTr("x from")
+                    implicitWidth: 170
+                    units: chartProperties.dataObject.xLabel
 
-            Design.DoubleSpinBox {
-                id: yminFloatBox
-                min: chartProperties.dataObject.yLowLimit
-                max: chartProperties.dataObject.yHighLimit
-                value: chartProperties.dataObject.ymin
-                tooltiptext: qsTr("y from")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
-                implicitWidth: 170
-                units: chartProperties.dataObject.yLabel
-            }
-
-            Design.DoubleSpinBox {
-                id: ymaxFloatBox
-                min: chartProperties.dataObject.yLowLimit
-                max: chartProperties.dataObject.yHighLimit
-                value: chartProperties.dataObject.ymax
-                tooltiptext: qsTr("y to")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
-                implicitWidth: 170
-                units: chartProperties.dataObject.yLabel
-            }
-
-            Design.Button {
-                implicitHeight: 44
-                font.family: Design.Theme.iconFontFamily
-                text: "\ue804"
-                implicitWidth: 60
-                onClicked: fileDialog.open();
-                Design.ToolTip.visible: hovered
-                Design.ToolTip.text: qsTr("save chart as an image")
-            }
-
-        }
-        ResponsiveFlow {
-
-            DropDown {
-                implicitWidth: 100
-
-                model: chartProperties.dataObject.availableTypes
-                currentIndex: model.indexOf(chartProperties.dataObject.type)
-
-                onActivated: function(index) { chartProperties.dataObject.type = model[index]; }
-
-                Design.ToolTip.visible: hovered
-                Design.ToolTip.text: qsTr("type")
-            }
-
-            TitledCombo {
-                id: type
-                objectName: "levelScale"
-                implicitWidth: 100
-                model: ["dBFs", "SPL"]
-                visible: chartProperties.dataObject.type === "RMS"
-                currentIndex: chartProperties.dataObject.mode === LevelOptions.SPL ? 1 : 0
-                onActivated: function(index: int): void {
-                    chartProperties.dataObject.mode = index === 1 ? LevelOptions.SPL : LevelOptions.DBFS;
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.xmin = newValue;
+                    }
                 }
 
-                Design.ToolTip.visible: hovered
-                Design.ToolTip.text: qsTr("scale")
+                Design.DoubleSpinBox {
+                    id: xmaxFloatBox
+
+                    min: chartProperties.dataObject.xLowLimit
+                    max: chartProperties.dataObject.xHighLimit
+                    value: chartProperties.dataObject.xmax
+                    tooltiptext: qsTr("x to")
+                    implicitWidth: 170
+                    units: chartProperties.dataObject.xLabel
+
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.xmax = newValue;
+                    }
+                }
+
+                Design.DoubleSpinBox {
+                    id: yminFloatBox
+
+                    min: chartProperties.dataObject.yLowLimit
+                    max: chartProperties.dataObject.yHighLimit
+                    value: chartProperties.dataObject.ymin
+                    tooltiptext: qsTr("y from")
+                    implicitWidth: 170
+                    units: chartProperties.dataObject.yLabel
+
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.ymin = newValue;
+                    }
+                }
+
+                Design.DoubleSpinBox {
+                    id: ymaxFloatBox
+
+                    min: chartProperties.dataObject.yLowLimit
+                    max: chartProperties.dataObject.yHighLimit
+                    value: chartProperties.dataObject.ymax
+                    tooltiptext: qsTr("y to")
+                    implicitWidth: 170
+                    units: chartProperties.dataObject.yLabel
+
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.ymax = newValue;
+                    }
+                }
+
+                Design.Button {
+                    implicitHeight: 44
+                    font.family: Design.Theme.iconFontFamily
+                    text: "\ue804"
+                    implicitWidth: 60
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("save chart as an image")
+
+                    onClicked: fileDialog.open()
+                }
             }
 
-            DropDown {
-                implicitWidth: 100
-                model: chartProperties.dataObject.availableCurves
-                currentIndex: model.indexOf(chartProperties.dataObject.curve)
-                onActivated: function(index) { chartProperties.dataObject.curve = model[index]; }
+            ResponsiveFlow {
+                DropDown {
+                    implicitWidth: 100
+                    model: chartProperties.dataObject.availableTypes
+                    currentIndex: model.indexOf(chartProperties.dataObject.type)
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("type")
 
-                Design.ToolTip.visible: hovered
-                Design.ToolTip.text: qsTr("weighting")
-            }
+                    onActivated: function (index) {
+                        chartProperties.dataObject.type = model[index];
+                    }
+                }
 
-            DropDown {
-                implicitWidth: 100
+                TitledCombo {
+                    id: type
 
-                model: chartProperties.dataObject.availableTimes
-                currentIndex: model.indexOf(chartProperties.dataObject ? chartProperties.dataObject.time : "")
-                onActivated: function(index) { chartProperties.dataObject.time = model[index]; }
+                    objectName: "levelScale"
+                    implicitWidth: 100
+                    model: ["dBFs", "SPL"]
+                    visible: chartProperties.dataObject.type === "RMS"
+                    currentIndex: chartProperties.dataObject.mode === LevelOptions.SPL ? 1 : 0
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("scale")
 
-                Design.ToolTip.visible: hovered
-                Design.ToolTip.text: qsTr("time")
-            }
+                    onActivated: function (index: int): void {
+                        chartProperties.dataObject.mode = index === 1 ? LevelOptions.SPL : LevelOptions.DBFS;
+                    }
+                }
 
-            Design.Button {
-                implicitHeight: 44
-                text: qsTr("pause")
-                checkable: true
-                checked: chartProperties.dataObject.pause
-                onCheckedChanged: chartProperties.dataObject.pause = checked
+                DropDown {
+                    implicitWidth: 100
+                    model: chartProperties.dataObject.availableCurves
+                    currentIndex: model.indexOf(chartProperties.dataObject.curve)
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("weighting")
 
-                Design.ToolTip.visible: hovered
-                Design.ToolTip.text: qsTr("pause updating")
-            }
+                    onActivated: function (index) {
+                        chartProperties.dataObject.curve = model[index];
+                    }
+                }
 
-            Item {
-                width: 1
-                height: 1
-            }
+                DropDown {
+                    implicitWidth: 100
+                    model: chartProperties.dataObject.availableTimes
+                    currentIndex: model.indexOf(chartProperties.dataObject ? chartProperties.dataObject.time : "")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("time")
 
-            Select {
-                dataObject: chartProperties.dataObject
-            }
+                    onActivated: function (index) {
+                        chartProperties.dataObject.time = model[index];
+                    }
+                }
 
-            SourceExportDialog {
-                id: fileDialog
-                captureTarget: chartProperties.dataObject.parent as VariableChart
+                Design.Button {
+                    implicitHeight: 44
+                    text: qsTr("pause")
+                    checkable: true
+                    checked: chartProperties.dataObject.pause
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("pause updating")
+
+                    onCheckedChanged: chartProperties.dataObject.pause = checked
+                }
+
+                Item {
+                    width: 1
+                    height: 1
+                }
+
+                Select {
+                    dataObject: chartProperties.dataObject
+                }
+
+                SourceExportDialog {
+                    id: fileDialog
+
+                    captureTarget: chartProperties.dataObject.parent as VariableChart
+                }
             }
         }
-      }
     }
 }

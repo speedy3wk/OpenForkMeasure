@@ -31,11 +31,11 @@ import OpenForkMeasure.Measurements as Measurements
 import OpenForkMeasure.Design as Design
 
 Design.AppWindow {
-    id:applicationWindow
+    id: applicationWindow
 
     property alias propertiesBar: analysisView.propertiesBar
     property alias charts: analysisView.charts
-    property alias message : message
+    property alias message: message
     property alias dialog: closeConfirmation
     property alias sideMenu: sideMenu
     property string backgroundColor: Design.Theme.background
@@ -45,23 +45,18 @@ Design.AppWindow {
     property var measurementsWindows: []
     property var analysisWindows: []
     property bool measurementsMode: false
-    function openMeasurementPreparation() {
-        measurementsView.page = Measurements.MeasurementsView.Summary;
-    }
-    readonly property bool unconfirmedRecording: MeasurementWorkspace.measurements.some(function(measurement: var): bool {
+    readonly property bool unconfirmedRecording: MeasurementWorkspace.measurements.some(function (measurement: var): bool {
         const recording = MeasurementWorker.recordings.forMeasurement(measurement.id);
-        return measurement.state === Core.MeasurementState.RecordingRequested &&
-            (!recording.valid || recording.fresh !== true);
+        return measurement.state === Core.MeasurementState.RecordingRequested && (!recording.valid || recording.fresh !== true);
     })
-    readonly property bool recordingNeedsAttention: MeasurementWorkspace.measurements.some(function(measurement: var): bool {
+    readonly property bool recordingNeedsAttention: MeasurementWorkspace.measurements.some(function (measurement: var): bool {
         const recording = MeasurementWorker.recordings.forMeasurement(measurement.id);
         return recording.valid && recording.state === Core.RecordingState.PersistenceError;
     })
     readonly property int workerState: MeasurementWorker.connectionState
     readonly property int activeCheckCount: MeasurementWorker.activeCheckCount
     readonly property int activeRecordingCount: MeasurementWorker.activeRecordingCount
-    readonly property bool recordingStateUnknown: applicationWindow.unconfirmedRecording ||
-        (!MeasurementWorker.statusFresh && MeasurementWorker.recordingMayBeActive)
+    readonly property bool recordingStateUnknown: applicationWindow.unconfirmedRecording || (!MeasurementWorker.statusFresh && MeasurementWorker.recordingMayBeActive)
     readonly property string workerStateText: {
         if (applicationWindow.recordingNeedsAttention)
             return qsTr("Recording needs attention");
@@ -97,94 +92,14 @@ Design.AppWindow {
             return qsTr("Worker disconnected");
         }
     }
-    readonly property string workerStateKind: applicationWindow.recordingNeedsAttention ? "error" :
-        applicationWindow.recordingStateUnknown ? "busy" :
-        applicationWindow.workerState === Core.ConnectionState.Ready ?
-            (!MeasurementWorker.statusFresh ||
-             (MeasurementWorker.recordingMayBeActive && MeasurementWorker.status.activeMeasurements === 0) ? "busy" :
-             MeasurementWorker.status.state === Core.WorkerStatusState.Idle ? "idle" : "ready") :
-        applicationWindow.workerState === Core.ConnectionState.Error ? "error" :
-        applicationWindow.workerState === Core.ConnectionState.Disconnected ? "idle" : "busy"
-
-    visible: true
-    flags: Qt.Window
-    title: "OpenForkMeasure"
-    // One-time cleanup and persisted-window restoration happen after Settings is available.
-    Component.onCompleted: {
-        // Windows of a previous run that did not close cleanly leave their charts behind.
-        ApplicationSettings.removeTree("analysisWindows");
-        if (ApplicationAppearance.visibility === Appearance.FullScreen) {
-            return ;
-        }
-
-        var mainwindowSettings = ApplicationSettings.getGroup("mainwindow");
-
-        // First start: most of the screen, so charts and the properties bar both fit.
-        width   = mainwindowSettings.value("width", Math.max(minimumWidth, Math.min(1600, Math.round(Screen.desktopAvailableWidth * 0.8))));
-        height  = mainwindowSettings.value("height", Math.max(minimumHeight, Math.min(1000, Math.round(Screen.desktopAvailableHeight * 0.8))));
-        x       = mainwindowSettings.value("x", (Screen.width  - width)  / 2);
-        y       = mainwindowSettings.value("y", (Screen.height - height) / 2);
-
-        applicationWindow.onWidthChanged.connect(function() {ApplicationSettings.setValue("mainwindow/width", width)});
-        applicationWindow.onHeightChanged.connect(function() {ApplicationSettings.setValue("mainwindow/height", height)});
-        applicationWindow.onXChanged.connect(function() {ApplicationSettings.setValue("mainwindow/x", x)});
-        applicationWindow.onYChanged.connect(function() {ApplicationSettings.setValue("mainwindow/y", y)});
-
-        Qt.callLater(function() {
-            analysisView.sidebarPreferredWidth = ApplicationSettings.value("layout/sidebar/width", analysisView.sidebar.defaultWidth);
-            analysisView.sidebarCollapsed = String(ApplicationSettings.value("layout/sidebar/collapsed", false)) === "true";
-            analysisView.propertiesPreferredHeight = ApplicationSettings.value("layout/properties/height", 180);
-            analysisView.propertiesCollapsed = String(ApplicationSettings.value("layout/properties/collapsed", false)) === "true";
-            layoutPersistenceReady = true;
-        });
-    }
-    minimumWidth: 768
-    minimumHeight: 540
-    visibility: ApplicationAppearance.visibility
-
-    Binding {
-        target: Design.Theme
-        property: "dark"
-        value: ApplicationAppearance.darkMode
-    }
-
-
-    Rectangle {
-        color: Design.Theme.background
-        height: applicationWindow.height
-        anchors.fill: parent
-        z: -1
-    }
-
-    property bool askBeforeClose : true
+    readonly property string workerStateKind: applicationWindow.recordingNeedsAttention ? "error" : applicationWindow.recordingStateUnknown ? "busy" : applicationWindow.workerState === Core.ConnectionState.Ready ? (!MeasurementWorker.statusFresh || (MeasurementWorker.recordingMayBeActive && MeasurementWorker.status.activeMeasurements === 0) ? "busy" : MeasurementWorker.status.state === Core.WorkerStatusState.Idle ? "idle" : "ready") : applicationWindow.workerState === Core.ConnectionState.Error ? "error" : applicationWindow.workerState === Core.ConnectionState.Disconnected ? "idle" : "busy"
+    property bool askBeforeClose: true
     property bool exitPending: false
-    onClosing: function (close: var): void {
-        if (applicationWindow.exitPending) {
-            close.accepted = false;
-            return;
-        }
-        if (!applicationWindow.askBeforeClose) {
-            return;
-        }
-        if (MeasurementWorker.recordingMayBeActive || applicationWindow.unconfirmedRecording ||
-            applicationWindow.recordingNeedsAttention) {
-            close.accepted = false;
-            recordingExitDialog.open();
-            return;
-        }
-        if (!analysisView.charts.preparePreset()) {
-            close.accepted = false;
-            return;
-        }
-        if (!ApplicationSettings.flush()) {
-            close.accepted = false;
-            message.showError(qsTr("The current analysis view could not be saved."));
-            return;
-        }
 
-        close.accepted = false;
-        closeConfirmation.open();
+    function openMeasurementPreparation() {
+        measurementsView.page = Measurements.MeasurementsView.Summary;
     }
+
     function closeAccepted(): void {
         AutoSaver.stop();
         if (!AutoSaver.save() || !ApplicationSettings.flush()) {
@@ -194,91 +109,6 @@ Design.AppWindow {
         }
         applicationWindow.exitPending = true;
         MeasurementWorker.prepareForAppExit();
-    }
-    Connections {
-        target: MeasurementWorker
-        function onExitPreparationFinished(success: bool, error: string): void {
-            if (!applicationWindow.exitPending)
-                return;
-            applicationWindow.exitPending = false;
-            if (!success) {
-                AutoSaver.start();
-                message.showError(error);
-                return;
-            }
-            applicationWindow.askBeforeClose = false;
-            const windows = applicationWindow.measurementsWindows.concat(applicationWindow.analysisWindows);
-            for (let i = 0; i < windows.length; ++i)
-                windows[i].close();
-            applicationWindow.close();
-        }
-    }
-
-    MainMenuDrawer {
-        id:sideMenu
-        actions: appActions
-        width: analysisView.sidebar.width
-        height: applicationWindow.height
-        interactive: ApplicationAppearance.showMenuBar ? false : true
-    }
-    AppActions {
-        id: appActions
-        mainWindow: applicationWindow
-        measurementsMode: applicationWindow.measurementsMode
-        propertiesBar: analysisView.propertiesBar
-        analysisCharts: analysisView.charts
-        measurementsView: measurementsView
-        projectOpenDialog: openDialog
-        projectSaveDialog: saveDialog
-        importFileDialog: importDialog
-        shortcutEditor: shortcutsPopup
-        aboutPopup: aboutpopup
-        onModeToggleRequested: applicationWindow.measurementsMode = !applicationWindow.measurementsMode
-        onLayoutResetRequested: {
-            if (applicationWindow.measurementsMode)
-                measurementsView.requestLayoutReset();
-            else
-                analysisView.sidebar.requestLayoutReset();
-        }
-        onMeasurementsWindowRequested: function(jobId) {
-            applicationWindow.openMeasurementsWindow(jobId, "");
-        }
-        onAnalysisWindowRequested: applicationWindow.openAnalysisWindow(analysisView.charts)
-    }
-    MainMenuBar {
-        id: topMenu;
-        actions: appActions
-        projectOpenDialog: openDialog
-        projectSaveDialog: saveDialog
-    }
-
-    Component {
-        id: measurementsWindowComponent
-        Measurements.MeasurementsWindow {
-            id: measurementsWindow
-            onNewMeasurementsWindowRequested: function(jobId, measurementId) {
-                applicationWindow.openMeasurementsWindow(jobId, measurementId);
-            }
-            onNewRemoteMeasurementsWindowRequested: function(host, measurementId) {
-                applicationWindow.openRemoteMeasurementsWindow(host, measurementId);
-            }
-            onWindowClosing: {
-                applicationWindow.measurementsWindows = applicationWindow.measurementsWindows.filter(
-                    function(window) { return window !== measurementsWindow; });
-            }
-        }
-    }
-
-    Component {
-        id: analysisWindow
-        Analysis.AnalysisWindow {
-            id: analysisView
-            onNewAnalysisWindowRequested: applicationWindow.openAnalysisWindow(analysisView.charts)
-            onWindowClosing: {
-                applicationWindow.analysisWindows = applicationWindow.analysisWindows.filter(
-                    function(window) { return window !== analysisView; });
-            }
-        }
     }
 
     // The new window starts like the given charts, whose settings are saved first so the copy is complete.
@@ -331,43 +161,72 @@ Design.AppWindow {
         window.requestActivate();
     }
 
+    visible: true
+    flags: Qt.Window
+    title: "OpenForkMeasure"
+    minimumWidth: 768
+    minimumHeight: 540
+    visibility: ApplicationAppearance.visibility
     menuBar: (ApplicationAppearance.showMenuBar ? topMenu : null)
 
     header: Design.Pane {
         padding: 8
         implicitHeight: 52
-        background: Rectangle { color: Design.Theme.surface; border.color: Design.Theme.border }
+
+        background: Rectangle {
+            color: Design.Theme.surface
+            border.color: Design.Theme.border
+        }
+
         RowLayout {
             anchors.fill: parent
             anchors.margins: 8
-            Design.Label { text: "OpenForkMeasure"; font.weight: Font.DemiBold; color: Design.Theme.secondary }
-            Item { Layout.fillWidth: true }
+
+            Design.Label {
+                text: "OpenForkMeasure"
+                font.weight: Font.DemiBold
+                color: Design.Theme.secondary
+            }
+
+            Item {
+                Layout.fillWidth: true
+            }
+
             Design.ToolButton {
                 objectName: "analysisMode"
                 text: qsTr("Analysis")
                 checkable: true
                 checked: !applicationWindow.measurementsMode
+
                 onClicked: applicationWindow.measurementsMode = false
             }
+
             Design.ToolButton {
                 objectName: "measurementsMode"
                 text: qsTr("Measurements")
                 checkable: true
                 checked: applicationWindow.measurementsMode
+
                 onClicked: applicationWindow.measurementsMode = true
             }
-            Item { Layout.fillWidth: true }
+
+            Item {
+                Layout.fillWidth: true
+            }
+
             Design.ToolButton {
                 objectName: "audioEngineStatus"
                 text: applicationWindow.workerStateText
                 Accessible.name: applicationWindow.workerStateText
                 Accessible.description: qsTr("Open Measurements")
+
                 contentItem: Design.StatusIndicator {
                     objectName: "workerStatusIndicator"
                     status: applicationWindow.workerStateKind
                     text: applicationWindow.workerStateText
                     detail: MeasurementWorker.lastError
                 }
+
                 onClicked: {
                     applicationWindow.measurementsMode = true;
                     measurementsView.page = Measurements.MeasurementsView.Overview;
@@ -376,57 +235,248 @@ Design.AppWindow {
         }
     }
 
+    // One-time cleanup and persisted-window restoration happen after Settings is available.
+    Component.onCompleted: {
+        // Windows of a previous run that did not close cleanly leave their charts behind.
+        ApplicationSettings.removeTree("analysisWindows");
+        if (ApplicationAppearance.visibility === Appearance.FullScreen) {
+            return;
+        }
+
+        var mainwindowSettings = ApplicationSettings.getGroup("mainwindow");
+
+        // First start: most of the screen, so charts and the properties bar both fit.
+        width = mainwindowSettings.value("width", Math.max(minimumWidth, Math.min(1600, Math.round(Screen.desktopAvailableWidth * 0.8))));
+        height = mainwindowSettings.value("height", Math.max(minimumHeight, Math.min(1000, Math.round(Screen.desktopAvailableHeight * 0.8))));
+        x = mainwindowSettings.value("x", (Screen.width - width) / 2);
+        y = mainwindowSettings.value("y", (Screen.height - height) / 2);
+
+        applicationWindow.onWidthChanged.connect(function () {
+            ApplicationSettings.setValue("mainwindow/width", width);
+        });
+        applicationWindow.onHeightChanged.connect(function () {
+            ApplicationSettings.setValue("mainwindow/height", height);
+        });
+        applicationWindow.onXChanged.connect(function () {
+            ApplicationSettings.setValue("mainwindow/x", x);
+        });
+        applicationWindow.onYChanged.connect(function () {
+            ApplicationSettings.setValue("mainwindow/y", y);
+        });
+
+        Qt.callLater(function () {
+            analysisView.sidebarPreferredWidth = ApplicationSettings.value("layout/sidebar/width", analysisView.sidebar.defaultWidth);
+            analysisView.sidebarCollapsed = String(ApplicationSettings.value("layout/sidebar/collapsed", false)) === "true";
+            analysisView.propertiesPreferredHeight = ApplicationSettings.value("layout/properties/height", 180);
+            analysisView.propertiesCollapsed = String(ApplicationSettings.value("layout/properties/collapsed", false)) === "true";
+            layoutPersistenceReady = true;
+        });
+    }
+    onClosing: function (close: var): void {
+        if (applicationWindow.exitPending) {
+            close.accepted = false;
+            return;
+        }
+        if (!applicationWindow.askBeforeClose) {
+            return;
+        }
+        if (MeasurementWorker.recordingMayBeActive || applicationWindow.unconfirmedRecording || applicationWindow.recordingNeedsAttention) {
+            close.accepted = false;
+            recordingExitDialog.open();
+            return;
+        }
+        if (!analysisView.charts.preparePreset()) {
+            close.accepted = false;
+            return;
+        }
+        if (!ApplicationSettings.flush()) {
+            close.accepted = false;
+            message.showError(qsTr("The current analysis view could not be saved."));
+            return;
+        }
+
+        close.accepted = false;
+        closeConfirmation.open();
+    }
+
+    Binding {
+        target: Design.Theme
+        property: "dark"
+        value: ApplicationAppearance.darkMode
+    }
+
+    Rectangle {
+        color: Design.Theme.background
+        height: applicationWindow.height
+        anchors.fill: parent
+        z: -1
+    }
+
+    Connections {
+        function onExitPreparationFinished(success: bool, error: string): void {
+            if (!applicationWindow.exitPending)
+                return;
+            applicationWindow.exitPending = false;
+            if (!success) {
+                AutoSaver.start();
+                message.showError(error);
+                return;
+            }
+            applicationWindow.askBeforeClose = false;
+            const windows = applicationWindow.measurementsWindows.concat(applicationWindow.analysisWindows);
+            for (let i = 0; i < windows.length; ++i)
+                windows[i].close();
+            applicationWindow.close();
+        }
+
+        target: MeasurementWorker
+    }
+
+    MainMenuDrawer {
+        id: sideMenu
+
+        actions: appActions
+        width: analysisView.sidebar.width
+        height: applicationWindow.height
+        interactive: ApplicationAppearance.showMenuBar ? false : true
+    }
+
+    AppActions {
+        id: appActions
+
+        mainWindow: applicationWindow
+        measurementsMode: applicationWindow.measurementsMode
+        propertiesBar: analysisView.propertiesBar
+        analysisCharts: analysisView.charts
+        measurementsView: measurementsView
+        projectOpenDialog: openDialog
+        projectSaveDialog: saveDialog
+        importFileDialog: importDialog
+        shortcutEditor: shortcutsPopup
+        aboutPopup: aboutpopup
+
+        onModeToggleRequested: applicationWindow.measurementsMode = !applicationWindow.measurementsMode
+        onLayoutResetRequested: {
+            if (applicationWindow.measurementsMode)
+                measurementsView.requestLayoutReset();
+            else
+                analysisView.sidebar.requestLayoutReset();
+        }
+        onMeasurementsWindowRequested: function (jobId) {
+            applicationWindow.openMeasurementsWindow(jobId, "");
+        }
+        onAnalysisWindowRequested: applicationWindow.openAnalysisWindow(analysisView.charts)
+    }
+
+    MainMenuBar {
+        id: topMenu
+
+        actions: appActions
+        projectOpenDialog: openDialog
+        projectSaveDialog: saveDialog
+    }
+
+    Component {
+        id: measurementsWindowComponent
+
+        Measurements.MeasurementsWindow {
+            id: measurementsWindow
+
+            onNewMeasurementsWindowRequested: function (jobId, measurementId) {
+                applicationWindow.openMeasurementsWindow(jobId, measurementId);
+            }
+            onNewRemoteMeasurementsWindowRequested: function (host, measurementId) {
+                applicationWindow.openRemoteMeasurementsWindow(host, measurementId);
+            }
+            onWindowClosing: {
+                applicationWindow.measurementsWindows = applicationWindow.measurementsWindows.filter(function (window) {
+                    return window !== measurementsWindow;
+                });
+            }
+        }
+    }
+
+    Component {
+        id: analysisWindow
+
+        Analysis.AnalysisWindow {
+            id: analysisView
+
+            onNewAnalysisWindowRequested: applicationWindow.openAnalysisWindow(analysisView.charts)
+            onWindowClosing: {
+                applicationWindow.analysisWindows = applicationWindow.analysisWindows.filter(function (window) {
+                    return window !== analysisView;
+                });
+            }
+        }
+    }
+
     Analysis.AnalysisView {
         id: analysisView
+
         anchors.fill: parent
         visible: !applicationWindow.measurementsMode
         navigationMenu: sideMenu
         aboutPopup: aboutpopup
         analysisActive: !applicationWindow.measurementsMode
+
         // The sizes are loaded in Component.onCompleted; the timers save what
         // the user drags afterwards.
-        onSidebarWidthChanged: if (layoutPersistenceReady) sidebarSaveTimer.restart()
-        onSidebarCollapsedChanged: if (layoutPersistenceReady) ApplicationSettings.setValue("layout/sidebar/collapsed", sidebarCollapsed)
-        onPropertiesHeightChanged: if (layoutPersistenceReady) propertiesSaveTimer.restart()
-        onPropertiesCollapsedChanged: if (layoutPersistenceReady) ApplicationSettings.setValue("layout/properties/collapsed", propertiesCollapsed)
+        onSidebarWidthChanged: if (layoutPersistenceReady)
+            sidebarSaveTimer.restart()
+        onSidebarCollapsedChanged: if (layoutPersistenceReady)
+            ApplicationSettings.setValue("layout/sidebar/collapsed", sidebarCollapsed)
+        onPropertiesHeightChanged: if (layoutPersistenceReady)
+            propertiesSaveTimer.restart()
+        onPropertiesCollapsedChanged: if (layoutPersistenceReady)
+            ApplicationSettings.setValue("layout/properties/collapsed", propertiesCollapsed)
     }
 
     Measurements.MeasurementsView {
         id: measurementsView
+
         sidebarWidth: ApplicationSettings.value("layout/measurements/sidebarWidth", 230)
-        onSidebarWidthChanged: measurementSidebarSaveTimer.restart()
         sidebarCollapsed: String(ApplicationSettings.value("layout/measurements/sidebarCollapsed", false)) === "true"
-        onSidebarCollapsedChanged: ApplicationSettings.setValue("layout/measurements/sidebarCollapsed", sidebarCollapsed)
         anchors.fill: parent
         visible: applicationWindow.measurementsMode
-        onNewMeasurementsWindowRequested: function(jobId, measurementId) {
+
+        onSidebarWidthChanged: measurementSidebarSaveTimer.restart()
+        onSidebarCollapsedChanged: ApplicationSettings.setValue("layout/measurements/sidebarCollapsed", sidebarCollapsed)
+        onNewMeasurementsWindowRequested: function (jobId, measurementId) {
             applicationWindow.openMeasurementsWindow(jobId, measurementId);
         }
-        onNewRemoteMeasurementsWindowRequested: function(host, measurementId) {
+        onNewRemoteMeasurementsWindowRequested: function (host, measurementId) {
             applicationWindow.openRemoteMeasurementsWindow(host, measurementId);
         }
     }
 
     Timer {
         id: measurementSidebarSaveTimer
+
         interval: 200
+
         onTriggered: ApplicationSettings.setValue("layout/measurements/sidebarWidth", measurementsView.sidebarWidth)
     }
 
     Timer {
         id: propertiesSaveTimer
+
         interval: 200
+
         onTriggered: ApplicationSettings.setValue("layout/properties/height", analysisView.propertiesHeight)
     }
 
     Timer {
         id: sidebarSaveTimer
+
         interval: 200
+
         onTriggered: ApplicationSettings.setValue("layout/sidebar/width", analysisView.sidebarWidth)
     }
 
     About {
         id: aboutpopup
+
         x: 100
         y: 100
         width: applicationWindow.width - 200
@@ -443,18 +493,21 @@ Design.AppWindow {
         id: message
 
         Connections {
-            target: Notifier
             function onNewMessage(title, text) {
                 message.showError(title + "<br/>" + text);
             }
+
             function onErrorReported(text) {
                 message.showError(text);
             }
+
+            target: Notifier
         }
     }
 
     Design.Dialog {
         id: exitPreparationDialog
+
         objectName: "exitPreparationDialog"
         parent: Overlay.overlay
         anchors.centerIn: parent
@@ -463,37 +516,43 @@ Design.AppWindow {
         closePolicy: Popup.NoAutoClose
         visible: applicationWindow.exitPending
         title: qsTr("Closing…")
-        contentItem: Label { text: qsTr("Checking worker status…") }
+
+        contentItem: Label {
+            text: qsTr("Checking worker status…")
+        }
     }
+
     Design.Dialog {
         id: recordingExitDialog
+
         objectName: "recordingExitDialog"
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(parent.width - 48, 560)
         modal: true
-        title: applicationWindow.recordingNeedsAttention ? qsTr("Recording needs attention") :
-                                                          qsTr("Capture is active or unconfirmed")
+        title: applicationWindow.recordingNeedsAttention ? qsTr("Recording needs attention") : qsTr("Capture is active or unconfirmed")
+
         contentItem: ColumnLayout {
             Design.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: applicationWindow.recordingNeedsAttention ?
-                    qsTr("Resolve the archive error in Measurements before quitting. Once storage is available, use Stop to retry saving.") :
-                    qsTr("Stop recordings or checks before quitting, or keep the application minimized. A lost connection does not confirm that capture stopped. If the worker cannot be reached, you can still quit; an unfinished recording is then not confirmed.")
+                text: applicationWindow.recordingNeedsAttention ? qsTr("Resolve the archive error in Measurements before quitting. Once storage is available, use Stop to retry saving.") : qsTr("Stop recordings or checks before quitting, or keep the application minimized. A lost connection does not confirm that capture stopped. If the worker cannot be reached, you can still quit; an unfinished recording is then not confirmed.")
             }
+
             Design.Button {
                 text: qsTr("Keep application minimized")
+
                 onClicked: {
                     recordingExitDialog.close();
                     applicationWindow.showMinimized();
                 }
             }
+
             Design.Button {
                 objectName: "quitWithoutConfirmation"
-                visible: applicationWindow.recordingNeedsAttention === false &&
-                    MeasurementWorker.connectionState !== Core.ConnectionState.Ready
+                visible: applicationWindow.recordingNeedsAttention === false && MeasurementWorker.connectionState !== Core.ConnectionState.Ready
                 text: qsTr("Quit anyway")
+
                 onClicked: {
                     recordingExitDialog.close();
                     applicationWindow.askBeforeClose = false;
@@ -503,12 +562,15 @@ Design.AppWindow {
                     applicationWindow.close();
                 }
             }
+
             Design.Button {
                 id: returnFromCaptureExitButton
+
+                readonly property bool goToMeasurements: applicationWindow.recordingNeedsAttention || applicationWindow.unconfirmedRecording || applicationWindow.activeRecordingCount > 0
+
                 objectName: "returnFromCaptureExit"
-                readonly property bool goToMeasurements: applicationWindow.recordingNeedsAttention ||
-                    applicationWindow.unconfirmedRecording || applicationWindow.activeRecordingCount > 0
                 text: returnFromCaptureExitButton.goToMeasurements ? qsTr("Return to measurements") : qsTr("Return")
+
                 onClicked: {
                     if (returnFromCaptureExitButton.goToMeasurements) {
                         applicationWindow.measurementsMode = true;
@@ -521,29 +583,30 @@ Design.AppWindow {
     }
 
     Shortcuts {
-        id:shortcutsPopup
+        id: shortcutsPopup
+
         anchors.centerIn: parent
     }
 
     Elements.SourceExportDialog {
         id: saveDialog
+
         currentFolder: applicationWindow.homeFolder
         defaultSuffix: "ofm"
         nameFilters: ["OpenForkMeasure (*.ofm)"]
-        onAccepted: Sources.save(saveDialog.selectedFile);
+
+        onAccepted: Sources.save(saveDialog.selectedFile)
     }
 
     Elements.SourceExportDialog {
         id: openDialog
+
         fileMode: FileDialog.OpenFile
         currentFolder: applicationWindow.homeFolder
         defaultSuffix: "ofm"
-        nameFilters: [
-            "OpenForkMeasure & Open Sound Meter (*.ofm *.osm)",
-            "OpenForkMeasure (*.ofm)",
-            "Open Sound Meter (*.osm)"
-        ]
-        onAccepted: function(): void {
+        nameFilters: ["OpenForkMeasure & Open Sound Meter (*.ofm *.osm)", "OpenForkMeasure (*.ofm)", "Open Sound Meter (*.osm)"]
+
+        onAccepted: function (): void {
             analysisView.propertiesBar.clear();
             if (!Sources.load(openDialog.selectedFile)) {
                 message.showError(qsTr("could not open the file"));
@@ -553,19 +616,13 @@ Design.AppWindow {
 
     Elements.SourceExportDialog {
         id: importDialog
+
         fileMode: FileDialog.OpenFile
         currentFolder: applicationWindow.homeFolder
         defaultSuffix: "txt"
-        nameFilters: [
-            "txt transfer data file (*.txt *.cal)",
-            "csv transfer data file (*.csv)",
-            "txt impulse data file (*.txt)",
-            "csv impulse data file (*.csv)",
-            "wav impulse data file (*.wav)",
-            "frd transfer data file (*.frd)",
-            "Open Sound Meter (*.osm *.ofm)"
-        ]
-        onAccepted: function(): void {
+        nameFilters: ["txt transfer data file (*.txt *.cal)", "csv transfer data file (*.csv)", "txt impulse data file (*.txt)", "csv impulse data file (*.csv)", "wav impulse data file (*.wav)", "frd transfer data file (*.frd)", "Open Sound Meter (*.osm *.ofm)"]
+
+        onAccepted: function (): void {
             analysisView.propertiesBar.clear();
             if (!Sources.import(importDialog.selectedFile, importDialog.selectedNameFilter.index)) {
                 message.showError(qsTr("could not open the file"));
@@ -575,10 +632,12 @@ Design.AppWindow {
 
     Design.ConfirmationDialog {
         id: closeConfirmation
+
         objectName: "closeAppConfirmation"
         title: qsTr("Close OpenForkMeasure?")
         message: qsTr("The analysis sources and settings are saved before the worker stops capture.")
         confirmText: qsTr("Close")
+
         onAccepted: applicationWindow.closeAccepted()
     }
 }

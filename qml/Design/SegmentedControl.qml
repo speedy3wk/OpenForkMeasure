@@ -6,13 +6,10 @@ import QtQuick.Layouts
 // macOS-style segmented control. `model` is a list of {value, text}.
 Rectangle {
     id: control
+
     property var model: []
     property var currentValue: ""
     property string objectNamePrefix: "segment_"
-    signal activated(var value)
-    component SegmentButton: Button {
-        property real naturalWidth
-    }
 
     // Equal segment widths, measured with the selected (semibold) weight so selection never reflows.
     readonly property real segmentWidth: {
@@ -24,23 +21,33 @@ Rectangle {
         }
         return widest;
     }
+
+    signal activated(var value)
+
     implicitHeight: row.implicitHeight + 4
     implicitWidth: row.implicitWidth + 4
     radius: Theme.radius
     color: Theme.surface
     border.color: Theme.border
     Accessible.role: Accessible.PageTabList
+
     RowLayout {
         id: row
+
         anchors.fill: parent
         anchors.margins: 2
         spacing: Theme.spacingTiny
+
         Repeater {
             id: segments
+
             model: control.model
+
             delegate: SegmentButton {
                 id: segment
+
                 required property var modelData
+
                 objectName: control.objectNamePrefix + (modelData.name || modelData.value)
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -60,21 +67,35 @@ Rectangle {
                 checked: control.currentValue === modelData.value
                 font.weight: checked ? Font.DemiBold : Font.Normal
                 Accessible.role: Accessible.PageTab
-                TextMetrics {
-                    id: metrics
-                    font: Qt.font({family: segment.font.family, pointSize: segment.font.pointSize, weight: Font.DemiBold})
-                    text: segment.modelData.text
-                }
-                onClicked: {
-                    checked = Qt.binding(function(): bool { return control.currentValue === segment.modelData.value; });
-                    control.activated(modelData.value);
-                }
+
                 background: Rectangle {
                     radius: Theme.radius - 2
                     color: segment.checked ? Theme.raised : segment.hovered ? Theme.selection : "transparent"
                     border.color: segment.activeFocus ? Theme.accent : segment.checked ? Theme.border : "transparent"
                 }
+
+                onClicked: {
+                    checked = Qt.binding(function (): bool {
+                        return control.currentValue === segment.modelData.value;
+                    });
+                    control.activated(modelData.value);
+                }
+
+                TextMetrics {
+                    id: metrics
+
+                    font: Qt.font({
+                        family: segment.font.family,
+                        pointSize: segment.font.pointSize,
+                        weight: Font.DemiBold
+                    })
+                    text: segment.modelData.text
+                }
             }
         }
+    }
+
+    component SegmentButton: Button {
+        property real naturalWidth
     }
 }

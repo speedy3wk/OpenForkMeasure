@@ -21,7 +21,9 @@ import QtQuick.Controls.Basic as Basic
 // Small floating hint on the raised surface.
 Basic.ToolTip {
     id: control
+
     padding: Theme.spacingMedium
+
     background: Rectangle {
         radius: Theme.radiusSmall
         color: Theme.raised

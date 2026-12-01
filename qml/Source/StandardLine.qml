@@ -23,23 +23,28 @@ import OpenForkMeasure as Core
 
 Source {
     id: standardLineItem
+
     property Core.StandardLine dataModelData: dataModel.data as Core.StandardLine
-    propertiesComponent: StandardLineProperties {}
+
     height: 50
     width: parent.width
+
+    propertiesComponent: StandardLineProperties {
+    }
 
     RowLayout {
         width: parent.width
 
         MulticolorCheckBox {
             id: checkbox
-            Layout.alignment: Qt.AlignVCenter
 
+            Layout.alignment: Qt.AlignVCenter
             checked: standardLineItem.dataModelData ? standardLineItem.dataModelData.active : false
             checkedColor: standardLineItem.dataModel ? standardLineItem.dataModelData.color : ""
+
             onToggled: {
                 if (standardLineItem.dataModelData)
-                    standardLineItem.dataModelData.active = checked
+                    standardLineItem.dataModelData.active = checked;
             }
         }
 
@@ -49,9 +54,8 @@ Source {
             Design.Label {
                 Layout.fillWidth: true
                 font.weight: standardLineItem.highlight ? Font.DemiBold : Font.Normal
-                text:  (standardLineItem.dataModel ? standardLineItem.dataModelData.name : "")
+                text: (standardLineItem.dataModel ? standardLineItem.dataModelData.name : "")
             }
-
         }
 
         Connections {

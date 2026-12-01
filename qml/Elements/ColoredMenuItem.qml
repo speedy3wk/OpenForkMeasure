@@ -22,7 +22,8 @@ import OpenForkMeasure.Design as Design
 
 MenuItem {
     id: control
-    property color checkedColor : Design.Theme.accent
+
+    property color checkedColor: Design.Theme.accent
 
     contentItem: Text {
         leftPadding: 26
@@ -53,7 +54,12 @@ MenuItem {
             color: Design.Theme.onSwatch
             font.pointSize: Design.Theme.fontSizeLabel
             scale: control.checked ? 1 : 0
-            Behavior on scale { NumberAnimation { duration: Design.Theme.durationFast } }
+
+            Behavior on scale {
+                NumberAnimation {
+                    duration: Design.Theme.durationFast
+                }
+            }
         }
     }
 }

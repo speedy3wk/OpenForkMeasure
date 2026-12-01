@@ -24,25 +24,28 @@ import OpenForkMeasure as Core
 Source {
     id: group
 
-    dataModel: []
     property Core.Equalizer sharedEqualizer: dataModel.data as Core.Equalizer
-    propertiesComponent: EqualizerProperties {}
 
+    dataModel: []
     width: parent.width
     height: 50
+
+    propertiesComponent: EqualizerProperties {
+    }
 
     RowLayout {
         width: parent.width
 
         MulticolorCheckBox {
             id: checkbox
-            Layout.alignment: Qt.AlignVCenter
 
+            Layout.alignment: Qt.AlignVCenter
             checked: group.sharedEqualizer ? group.sharedEqualizer.active : false
             checkedColor: group.sharedEqualizer ? group.sharedEqualizer.color : ""
+
             onToggled: {
                 if (group.sharedEqualizer) {
-                    group.sharedEqualizer.active = checked
+                    group.sharedEqualizer.active = checked;
                 }
             }
         }
@@ -51,11 +54,10 @@ Source {
             Layout.fillWidth: true
 
             RowLayout {
-
                 Design.Label {
                     Layout.fillWidth: true
                     font.weight: group.highlight ? Font.DemiBold : Font.Normal
-                    text:  (group.sharedEqualizer ? group.sharedEqualizer.name : "")
+                    text: (group.sharedEqualizer ? group.sharedEqualizer.name : "")
                 }
             }
         }

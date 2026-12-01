@@ -23,6 +23,7 @@ import OpenForkMeasure.Elements
 
 Item {
     id: control
+
     // Optional: a chart without a properties bar still shows its tiles.
     property PropertiesBar propertiesBar: null
     property alias settings: meterTableModel.settings
@@ -36,32 +37,39 @@ Item {
     property alias profileName: meterTableModel.profileName
     property alias measurementsMode: meterTableModel.measurementsMode
     property alias historyMode: meterTableModel.historyMode
-    anchors.fill: parent
 
     function ownsProperties(object: var): bool {
         return object && object.grid === view;
     }
 
-    TableView{
+    anchors.fill: parent
+
+    TableView {
         id: view
+
+        property int cellWidth: Math.max(1, Math.floor(width / Math.max(1, columns)) - columnSpacing)
+        property int cellHeight: Math.max(1, Math.floor(height / Math.max(1, rows)) - rowSpacing)
+
+        function updateCellLayout(): void {
+            forceLayout();
+        }
+
         objectName: "numericMeterGrid"
         anchors.fill: parent
         columnSpacing: 6
         rowSpacing: 6
         clip: false
         reuseItems: true
-
-        property int cellWidth: Math.max(1, Math.floor(width / Math.max(1, columns)) - columnSpacing)
-        property int cellHeight: Math.max(1, Math.floor(height / Math.max(1, rows)) - rowSpacing)
-
-        columnWidthProvider : function(): real {return control.width > 0 ? cellWidth : 1; }
-        rowHeightProvider : function(): real { return control.height > 0 ? cellHeight : 1; }
-        function updateCellLayout(): void { forceLayout(); }
-        onCellWidthChanged: Qt.callLater(updateCellLayout)
-        onCellHeightChanged: Qt.callLater(updateCellLayout)
+        columnWidthProvider: function (): real {
+            return control.width > 0 ? cellWidth : 1;
+        }
+        rowHeightProvider: function (): real {
+            return control.height > 0 ? cellHeight : 1;
+        }
 
         model: MeterTableModel {
             id: meterTableModel
+
             sourceList: control.sourceList
         }
         delegate: Meter {
@@ -76,20 +84,25 @@ Item {
             dataSource: meter
         }
 
+        onCellWidthChanged: Qt.callLater(updateCellLayout)
+        onCellHeightChanged: Qt.callLater(updateCellLayout)
+
         Connections {
-            target: meterTableModel
             function onRowsAboutToBeRemoved(parent: var, first: int, last: int): void {
                 const bar = control.propertiesBar;
                 const current = bar && bar.currentObject;
                 if (control.ownsProperties(current) && current.row >= first && current.row <= last)
                     bar.reset();
             }
+
             function onColumnsAboutToBeRemoved(parent: var, first: int, last: int): void {
                 const bar = control.propertiesBar;
                 const current = bar && bar.currentObject;
                 if (control.ownsProperties(current) && current.column >= first && current.column <= last)
                     bar.reset();
             }
+
+            target: meterTableModel
         }
     }
 }

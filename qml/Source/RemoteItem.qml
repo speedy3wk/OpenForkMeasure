@@ -22,23 +22,28 @@ import OpenForkMeasure.Elements
 
 Source {
     id: item
-    property var dataModelData : dataModel.data
-    propertiesComponent: RemoteItemProperties {}
+
+    property var dataModelData: dataModel.data
+
     height: 50
     width: parent.width
+
+    propertiesComponent: RemoteItemProperties {
+    }
 
     RowLayout {
         width: parent.width
 
         MulticolorCheckBox {
             id: checkbox
-            Layout.alignment: Qt.AlignVCenter
 
+            Layout.alignment: Qt.AlignVCenter
             checked: item.dataModel && item.dataModelData ? item.dataModelData.active : false
             checkedColor: item.dataModel && item.dataModelData ? item.dataModelData.color : ""
+
             onToggled: {
                 if (item.dataModel && item.dataModelData)
-                    item.dataModelData.active = checked
+                    item.dataModelData.active = checked;
             }
         }
 
@@ -48,33 +53,37 @@ Source {
             Design.Label {
                 Layout.fillWidth: true
                 font.weight: item.highlight ? Font.DemiBold : Font.Normal
-                text:  (item.dataModel && item.dataModelData ? item.dataModelData.name : "")
+                text: (item.dataModel && item.dataModelData ? item.dataModelData.name : "")
             }
 
             RowLayout {
                 Rectangle {
                     id: indicator
-                    Layout.preferredWidth: 7
-                    Layout.preferredHeight: 7
-                    radius: width /2
-                    color: updateColor()
+
                     function updateColor(): color {
                         if (item.dataModel && item.dataModelData) {
-                            switch(item.dataModelData.state) {
-                                case 1:
-                                    return Design.Theme.meterWarn;
-                                case 2:
-                                    return Design.Theme.meterOk;
+                            switch (item.dataModelData.state) {
+                            case 1:
+                                return Design.Theme.meterWarn;
+                            case 2:
+                                return Design.Theme.meterOk;
                             }
                         }
                         //error or unknown state
                         return Design.Theme.meterOver;
                     }
+
+                    Layout.preferredWidth: 7
+                    Layout.preferredHeight: 7
+                    radius: width / 2
+                    color: updateColor()
+
                     Connections {
-                        target: item.dataModelData
                         function onStateChanged() {
                             indicator.color = indicator.updateColor();
                         }
+
+                        target: item.dataModelData
                     }
                 }
 
@@ -82,32 +91,28 @@ Source {
                     Layout.fillWidth: true
                     font.weight: item.highlight ? Font.DemiBold : Font.Normal
                     font.pointSize: Design.Theme.fontSizeTiny
-                    text:  (item.dataModel && item.dataModelData ? "@" + item.dataModelData.host : "")
+                    text: (item.dataModel && item.dataModelData ? "@" + item.dataModelData.host : "")
                 }
             }
         }
-
     }
 
     Design.Button {
         anchors.right: parent.right
         anchors.top: parent.top
-
         font.family: Design.Theme.iconFontFamily
         font.weight: Font.Normal
         text: "\ue808"
-
         font.pointSize: Design.Theme.fontSizeBody
         rightPadding: 31
         leftPadding: 4
+        Design.ToolTip.visible: hovered
+        Design.ToolTip.text: qsTr("refresh data")
 
         background: Rectangle {
             color: "transparent"
         }
 
-        Design.ToolTip.visible: hovered
-        Design.ToolTip.text: qsTr("refresh data")
-
-        onClicked: item.dataModelData.refresh();
+        onClicked: item.dataModelData.refresh()
     }
 }

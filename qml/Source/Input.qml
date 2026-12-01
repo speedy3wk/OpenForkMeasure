@@ -26,26 +26,45 @@ Source {
     id: input
 
     property Core.InputSource dataModelData: dataModel.data as Core.InputSource
-    propertiesComponent: InputProperties {}
+
     height: 50
     width: (parent ? parent.width : 0)
+
+    propertiesComponent: InputProperties {
+    }
 
     RowLayout {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.rightMargin: 10
 
+        // These one-time side effects allocate a missing color and connect a notification callback.
+        Component.onCompleted: {
+            if (!input.dataModel || !input.dataModelData) {
+                return;
+            }
+            if (!input.dataModelData.isColorValid()) {
+                input.dataModelData.color = Sources.nextColor();
+            }
+            input.dataModelData.errorChanged.connect(function (error: bool): void {
+                if (error) {
+                    Notifier.showError(qsTr("Can't start the %1.<br/>Device is not supported or busy.").arg(input.dataModelData.name));
+                }
+            });
+        }
+
         MulticolorCheckBox {
             id: checkbox
+
             Layout.alignment: Qt.AlignVCenter
             checked: (input.dataModelData ? input.dataModelData.active : false)
             checkedColor: (input.dataModelData ? input.dataModelData.color : "none")
+            error: (input.dataModelData ? input.dataModelData.error : false)
 
             onCheckStateChanged: {
                 if (input.dataModel && input.dataModelData)
-                    input.dataModelData.active = checked
+                    input.dataModelData.active = checked;
             }
-            error: (input.dataModelData ? input.dataModelData.error : false)
         }
 
         ColumnLayout {
@@ -56,42 +75,28 @@ Source {
                 rightPadding: 76
                 elide: Text.ElideRight
                 font.weight: input.highlight ? Font.DemiBold : Font.Normal
-                text:  (input.dataModelData ? input.dataModelData.name : "")
+                text: (input.dataModelData ? input.dataModelData.name : "")
             }
 
             LevelBar {
                 dBV: (input.dataModelData ? input.dataModelData.level : 0)
-                peak:(input.dataModelData ? input.dataModelData.measurementPeak : 0)
+                peak: (input.dataModelData ? input.dataModelData.measurementPeak : 0)
                 Layout.fillWidth: true
             }
 
             LevelBar {
                 dBV: (input.dataModelData ? input.dataModelData.referenceLevel : 0)
-                peak:(input.dataModelData ? input.dataModelData.referencePeak : 0)
+                peak: (input.dataModelData ? input.dataModelData.referencePeak : 0)
                 Layout.fillWidth: true
             }
         }
 
         Connections {
-            target: input.dataModelData
             function onColorChanged() {
                 checkbox.checkedColor = input.dataModelData.color;
             }
-        }
 
-        // These one-time side effects allocate a missing color and connect a notification callback.
-        Component.onCompleted: {
-            if (!input.dataModel || !input.dataModelData) {
-                return;
-            }
-            if (!input.dataModelData.isColorValid()) {
-                input.dataModelData.color = Sources.nextColor();
-            }
-            input.dataModelData.errorChanged.connect(function(error: bool): void {
-                if (error) {
-                    Notifier.showError(qsTr("Can't start the %1.<br/>Device is not supported or busy.").arg(input.dataModelData.name));
-                }
-            });
+            target: input.dataModelData
         }
     }
 }

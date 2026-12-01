@@ -24,7 +24,9 @@ import OpenForkMeasure
 
 Item {
     id: targetTrace
+
     required property PropertiesBar propertiesBar
+
     height: 50
     width: parent.width
 
@@ -33,13 +35,14 @@ Item {
 
         MulticolorCheckBox {
             id: checkbox
+
             objectName: "targetTraceCheckbox"
             Layout.alignment: Qt.AlignVCenter
-
             checked: TargetTraceModel.active
             checkedColor: TargetTraceModel.color
+
             onToggled: {
-                TargetTraceModel.active = checked
+                TargetTraceModel.active = checked;
             }
         }
 
@@ -51,15 +54,17 @@ Item {
                 text: qsTr("Target Trace")
 
                 PropertiesOpener {
-                   propertiesBar: targetTrace.propertiesBar
-                   expandBar: true
-                   propertiesComponent: TargetTraceProperties {}
-                   onClicked: {
-                       open();
-                   }
+                    propertiesBar: targetTrace.propertiesBar
+                    expandBar: true
+
+                    propertiesComponent: TargetTraceProperties {
+                    }
+
+                    onClicked: {
+                        open();
+                    }
                 }
             }
         }
-
     }
 }

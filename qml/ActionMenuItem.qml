@@ -8,11 +8,11 @@ import OpenForkMeasure.Design as Design
 Controls.MenuItem {
     id: control
 
-    readonly property string shortcutText: action && action.shortcut && typeof action.shortcut === "string" ?
-                                               ShortcutRegistry.displayText(action.shortcut) : ""
+    readonly property string shortcutText: action && action.shortcut && typeof action.shortcut === "string" ? ShortcutRegistry.displayText(action.shortcut) : ""
 
     contentItem: RowLayout {
         spacing: 24
+
         Controls.Label {
             Layout.fillWidth: true
             text: control.text.replace(/&&/g, "\u0001").replace(/&/g, "").replace(/\u0001/g, "&")
@@ -20,6 +20,7 @@ Controls.MenuItem {
             elide: Text.ElideRight
             color: control.enabled ? Design.Theme.foreground : Design.Theme.secondary
         }
+
         Controls.Label {
             visible: text.length > 0
             text: control.shortcutText

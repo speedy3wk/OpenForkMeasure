@@ -24,17 +24,33 @@ QtObject {
     // layer above it, and every step between background, surface, hover and
     // border stays visibly separated instead of collapsing into near-white.
     readonly property var lightPalette: ({
-        background: "#F6F7F9", surface: "#E9EDF2", raised: "#FFFFFF",
-        foreground: "#1E2228", secondary: "#59626F", border: "#CBD3DE",
-        accent: "#1F5AE0", selection: "#D6E4FA", warning: "#8A560A", danger: "#BE3A31", positive: "#256B52"
-    })
+            background: "#F6F7F9",
+            surface: "#E9EDF2",
+            raised: "#FFFFFF",
+            foreground: "#1E2228",
+            secondary: "#59626F",
+            border: "#CBD3DE",
+            accent: "#1F5AE0",
+            selection: "#D6E4FA",
+            warning: "#8A560A",
+            danger: "#BE3A31",
+            positive: "#256B52"
+        })
 
     // Dark palette: the same roles, tuned for dark surfaces.
     readonly property var darkPalette: ({
-        background: "#202328", surface: "#1C1F24", raised: "#272B31",
-        foreground: "#ECEEF2", secondary: "#ADB5C2", border: "#363C45",
-        accent: "#91B5FF", selection: "#293951", warning: "#E6B35F", danger: "#FF9B91", positive: "#90CBAA"
-    })
+            background: "#202328",
+            surface: "#1C1F24",
+            raised: "#272B31",
+            foreground: "#ECEEF2",
+            secondary: "#ADB5C2",
+            border: "#363C45",
+            accent: "#91B5FF",
+            selection: "#293951",
+            warning: "#E6B35F",
+            danger: "#FF9B91",
+            positive: "#90CBAA"
+        })
 
     // Active palette, selected by `dark`.
     readonly property var palette: dark ? darkPalette : lightPalette
@@ -176,19 +192,12 @@ QtObject {
 
     // Pixels per point on the primary screen. Only geometry-driven text
     // (sized from an item's height) converts through this.
-    readonly property real pixelsPerPoint: Application.screens.length > 0 ?
-        Application.screens[0].logicalPixelDensity * 25.4 / 72 : 96 / 72
-
-    function pixelsForPoints(points: real): real {
-        return points * pixelsPerPoint;
-    }
-
-    function pointsForPixels(pixels: real): real {
-        return pixels / pixelsPerPoint;
-    }
+    readonly property real pixelsPerPoint: Application.screens.length > 0 ? Application.screens[0].logicalPixelDensity * 25.4 / 72 : 96 / 72
 
     // Tabular figures so digits keep a constant width in numeric readouts.
-    readonly property var tabularFigures: ({ "tnum": 1 })
+    readonly property var tabularFigures: ({
+            "tnum": 1
+        })
 
     // ------------------------------------------------------------------
     // Shape
@@ -270,4 +279,12 @@ QtObject {
     readonly property int durationSlow: 1200
     // One revolution of an indeterminate progress ring.
     readonly property int durationSpinner: 900
+
+    function pixelsForPoints(points: real): real {
+        return points * pixelsPerPoint;
+    }
+
+    function pointsForPixels(pixels: real): real {
+        return pixels / pixelsPerPoint;
+    }
 }

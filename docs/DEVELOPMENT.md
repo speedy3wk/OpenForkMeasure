@@ -247,6 +247,20 @@ Qt shows no errors by itself; every red text is one of our own labels bound to
 - Prefer a status in the affected item (for example "Input unavailable" with a
   button that fixes it) over a transient error.
 
+## QML coding conventions
+
+QML follows the Qt coding order: `id`, property declarations, signal
+declarations, functions, object properties and child objects, separated by
+blank lines. `.qmlformat.ini` enforces grouping and spacing through
+`scripts/qml-format-check.sh`.
+
+Design QML uses concrete types, `required property` for delegate inputs,
+`pragma ComponentBehavior: Bound`, and id-qualified parent lookups. Use the
+shared `Design/` controls and tokens instead of restyling Qt controls locally.
+User text goes through `qsTr()`, formatted values through `Formatter`, and own
+QML properties use `final` unless a deliberate override or extension point is
+required.
+
 ## QML decision log
 
 Decisions for the QML modernization. Every later rejection and every

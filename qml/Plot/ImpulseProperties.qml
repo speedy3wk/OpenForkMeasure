@@ -25,10 +25,12 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: chartProperties
+
     required property ImpulsePlot dataObject
 
     Design.ScrollView {
         id: propertiesScroll
+
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
@@ -38,108 +40,120 @@ Item {
             spacing: 8
             width: propertiesScroll.availableWidth
 
-        ResponsiveFlow {
-            spacing: 8
+            ResponsiveFlow {
+                spacing: 8
 
-            Design.DoubleSpinBox {
-                id: xminFloatBox
-                min: chartProperties.dataObject.xLowLimit
-                max: chartProperties.dataObject.xHighLimit
-                value: chartProperties.dataObject.xmin
-                tooltiptext: qsTr("x from")
-                onValueModified: function(newValue: real): void {
-                    chartProperties.dataObject.xmin = newValue;
+                Design.DoubleSpinBox {
+                    id: xminFloatBox
+
+                    min: chartProperties.dataObject.xLowLimit
+                    max: chartProperties.dataObject.xHighLimit
+                    value: chartProperties.dataObject.xmin
+                    tooltiptext: qsTr("x from")
+                    implicitWidth: 170
+                    units: "ms"
+
+                    onValueModified: function (newValue: real): void {
+                        chartProperties.dataObject.xmin = newValue;
+                    }
                 }
-                implicitWidth: 170
-                units: "ms"
+
+                Design.DoubleSpinBox {
+                    id: xmaxFloatBox
+
+                    min: chartProperties.dataObject.xLowLimit
+                    max: chartProperties.dataObject.xHighLimit
+                    value: chartProperties.dataObject.xmax
+                    tooltiptext: qsTr("x to")
+                    implicitWidth: 170
+                    units: "ms"
+
+                    onValueModified: function (newValue: real): void {
+                        chartProperties.dataObject.xmax = newValue;
+                    }
+                }
+
+                Design.DoubleSpinBox {
+                    id: yminFloatBox
+
+                    min: chartProperties.dataObject.yLowLimit
+                    max: chartProperties.dataObject.yHighLimit
+                    value: chartProperties.dataObject.ymin
+                    tooltiptext: qsTr("y from")
+                    implicitWidth: 170
+                    units: chartProperties.dataObject.yLabel
+
+                    onValueModified: function (newValue: real): void {
+                        chartProperties.dataObject.ymin = newValue;
+                    }
+                }
+
+                Design.DoubleSpinBox {
+                    id: ymaxFloatBox
+
+                    min: chartProperties.dataObject.yLowLimit
+                    max: chartProperties.dataObject.yHighLimit
+                    value: chartProperties.dataObject.ymax
+                    tooltiptext: qsTr("y to")
+                    implicitWidth: 170
+                    units: chartProperties.dataObject.yLabel
+
+                    onValueModified: function (newValue: real): void {
+                        chartProperties.dataObject.ymax = newValue;
+                    }
+                }
+
+                Design.Button {
+                    implicitHeight: 44
+                    font.family: Design.Theme.iconFontFamily
+                    text: "\ue804"
+                    implicitWidth: 60
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("save chart as an image")
+
+                    onClicked: fileDialog.open()
+                }
             }
 
-            Design.DoubleSpinBox {
-                id: xmaxFloatBox
-                min: chartProperties.dataObject.xLowLimit
-                max: chartProperties.dataObject.xHighLimit
-                value: chartProperties.dataObject.xmax
-                tooltiptext: qsTr("x to")
-                onValueModified: function(newValue: real): void {
-                    chartProperties.dataObject.xmax = newValue;
-                }
-                implicitWidth: 170
-                units: "ms"
-            }
+            ResponsiveFlow {
+                spacing: 5
 
-            Design.DoubleSpinBox {
-                id: yminFloatBox
-                min: chartProperties.dataObject.yLowLimit
-                max: chartProperties.dataObject.yHighLimit
-                value: chartProperties.dataObject.ymin
-                tooltiptext: qsTr("y from")
-                onValueModified: function(newValue: real): void {
-                    chartProperties.dataObject.ymin = newValue;
-                }
-                implicitWidth: 170
-                units: chartProperties.dataObject.yLabel
-            }
+                TitledCombo {
+                    tooltip: qsTr("Y axis mode")
+                    model: ["Linear", "Log"]
+                    currentIndex: chartProperties.dataObject.mode
 
-            Design.DoubleSpinBox {
-                id: ymaxFloatBox
-                min: chartProperties.dataObject.yLowLimit
-                max: chartProperties.dataObject.yHighLimit
-                value: chartProperties.dataObject.ymax
-                tooltiptext: qsTr("y to")
-                onValueModified: function(newValue: real): void {
-                    chartProperties.dataObject.ymax = newValue;
+                    onActivated: function (index: int) {
+                        chartProperties.dataObject.mode = index;
+                    }
                 }
-                implicitWidth: 170
-                units: chartProperties.dataObject.yLabel
-            }
 
-            Design.Button {
-                implicitHeight: 44
-                font.family: Design.Theme.iconFontFamily
-                text: "\ue804"
-                implicitWidth: 60
-                onClicked: fileDialog.open();
-                Design.ToolTip.visible: hovered
-                Design.ToolTip.text: qsTr("save chart as an image")
+                Design.Button {
+                    implicitHeight: 44
+                    text: qsTr("normalize")
+                    checkable: true
+                    checked: chartProperties.dataObject.normalized
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("normalize data")
+
+                    onCheckedChanged: chartProperties.dataObject.normalized = checked
+                }
+
+                Item {
+                    width: 1
+                    height: 1
+                }
+
+                Select {
+                    dataObject: chartProperties.dataObject
+                }
+
+                SourceExportDialog {
+                    id: fileDialog
+
+                    captureTarget: chartProperties.dataObject.parent as VariableChart
+                }
             }
         }
-        ResponsiveFlow {
-            spacing: 5
-
-            TitledCombo {
-                tooltip: qsTr("Y axis mode")
-                model: ["Linear", "Log"]
-
-                currentIndex: chartProperties.dataObject.mode
-                onActivated: function(index: int) { chartProperties.dataObject.mode = index; }
-            }
-
-            Design.Button {
-                implicitHeight: 44
-                text: qsTr("normalize")
-                checkable: true
-                checked: chartProperties.dataObject.normalized
-                onCheckedChanged: chartProperties.dataObject.normalized = checked
-
-
-                Design.ToolTip.visible: hovered
-                Design.ToolTip.text: qsTr("normalize data")
-            }
-
-            Item {
-                width: 1
-                height: 1
-            }
-
-            Select {
-                dataObject: chartProperties.dataObject
-            }
-
-            SourceExportDialog {
-                id: fileDialog
-                captureTarget: chartProperties.dataObject.parent as VariableChart
-            }
-        }
-      }
     }
 }

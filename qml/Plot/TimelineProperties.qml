@@ -8,119 +8,151 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: properties
+
     required property TimelinePlot dataObject
     property SourceList sources: Sources
     property bool fixedSource: false
 
     Design.ScrollView {
         id: scroll
+
         anchors.fill: parent
         contentWidth: availableWidth
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
         ColumnLayout {
             width: scroll.availableWidth
             spacing: 8
+
             Flow {
                 Layout.fillWidth: true
                 Layout.preferredHeight: childrenRect.height
                 spacing: 8
+
                 Design.CheckBox {
                     text: qsTr("Follow full timeline")
                     visible: !properties.fixedSource
                     checked: properties.dataObject.autoRange
+
                     onToggled: properties.dataObject.autoRange = checked
                 }
+
                 Design.CheckBox {
                     text: qsTr("Automatic level range")
                     checked: properties.dataObject.autoScale
+
                     onToggled: properties.dataObject.autoScale = checked
                 }
+
                 Design.CheckBox {
                     objectName: "timelineShowExceedance"
                     text: qsTr("Highlight exceedance")
                     checked: properties.dataObject.showExceedance
-                    onToggled: properties.dataObject.showExceedance = checked
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("Fill each shown curve above its profile limit")
+
+                    onToggled: properties.dataObject.showExceedance = checked
                 }
+
                 ColorPicker {
                     objectName: "timelineExceedanceColor"
                     height: 32
                     enabled: properties.dataObject.showExceedance
                     color: properties.dataObject.effectiveExceedanceColor
-                    onColorEdited: function(selectedColor: color): void {
-                        properties.dataObject.exceedanceColor = selectedColor;
-                    }
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("Exceedance color")
+
+                    onColorEdited: function (selectedColor: color): void {
+                        properties.dataObject.exceedanceColor = selectedColor;
+                    }
                 }
+
                 Design.ComboBox {
                     id: timeAxis
+
+                    readonly property list<var> choices: [
+                        {
+                            text: qsTr("Automatic"),
+                            mode: TimelinePlot.Automatic
+                        },
+                        {
+                            text: qsTr("Clock time"),
+                            mode: TimelinePlot.Clock
+                        },
+                        {
+                            text: qsTr("Elapsed time"),
+                            mode: TimelinePlot.Relative
+                        }
+                    ]
+
                     objectName: "timelineTimeAxis"
                     implicitContentWidthPolicy: ComboBox.WidestText
-                    readonly property list<var> choices: [
-                        {text: qsTr("Automatic"), mode: TimelinePlot.Automatic},
-                        {text: qsTr("Clock time"), mode: TimelinePlot.Clock},
-                        {text: qsTr("Elapsed time"), mode: TimelinePlot.Relative}
-                    ]
-                    model: choices.map(function(choice: var): string { return choice.text; })
-                    currentIndex: Math.max(0, choices.findIndex(function(choice: var): bool {
+                    model: choices.map(function (choice: var): string {
+                        return choice.text;
+                    })
+                    currentIndex: Math.max(0, choices.findIndex(function (choice: var): bool {
                         return choice.mode === properties.dataObject.timeAxis;
                     }))
-                    onActivated: function(index: int): void {
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: properties.dataObject.clockAvailable ? qsTr("Time axis: clock time of the recording or elapsed time. Automatic uses the clock time, except for the last minutes of a live input.") : qsTr("Time axis: no trustworthy clock for the shown sources, so it shows elapsed time.")
+
+                    onActivated: function (index: int): void {
                         properties.dataObject.timeAxis = timeAxis.choices[index].mode;
                     }
-                    Design.ToolTip.visible: hovered
-                    Design.ToolTip.text: properties.dataObject.clockAvailable
-                        ? qsTr("Time axis: clock time of the recording or elapsed time. Automatic uses the clock time, except for the last minutes of a live input.")
-                        : qsTr("Time axis: no trustworthy clock for the shown sources, so it shows elapsed time.")
                 }
+
                 Design.Button {
                     objectName: "timelineReset"
                     text: qsTr("reset")
                     height: 32
-                    onClicked: properties.dataObject.resetAxis()
                     Design.ToolTip.visible: hovered
-                    Design.ToolTip.text: properties.fixedSource
-                        ? qsTr("Show the whole measurement range again with the automatic level range.")
-                        : qsTr("Follow the full timeline again with the automatic level range.")
+                    Design.ToolTip.text: properties.fixedSource ? qsTr("Show the whole measurement range again with the automatic level range.") : qsTr("Follow the full timeline again with the automatic level range.")
+
+                    onClicked: properties.dataObject.resetAxis()
                 }
             }
+
             // Curves the shown sources provide.
             Flow {
                 objectName: "timelineCurves"
                 Layout.fillWidth: true
                 Layout.preferredHeight: childrenRect.height
                 spacing: 8
+
                 Repeater {
                     model: properties.dataObject.curveEntries
+
                     delegate: Design.CheckBox {
                         required property timelineCurveEntry modelData
+
                         objectName: "timelineCurve" + modelData.curve
                         text: modelData.name
                         checked: modelData.shown
-                        onToggled: properties.dataObject.setCurveShown(modelData.curve, checked)
                         Design.ToolTip.visible: hovered
-                        Design.ToolTip.text: (modelData.running ? qsTr("Running value since start or reset") :
-                                       qsTr("Level of each interval")) +
-                                      (modelData.limitText ? " · " + modelData.limitText : "")
+                        Design.ToolTip.text: (modelData.running ? qsTr("Running value since start or reset") : qsTr("Level of each interval")) + (modelData.limitText ? " · " + modelData.limitText : "")
+
+                        onToggled: properties.dataObject.setCurveShown(modelData.curve, checked)
                     }
                 }
+
                 Design.Button {
                     objectName: "timelineDefaultCurves"
                     text: qsTr("profile curves")
                     height: 32
                     enabled: !properties.dataObject.defaultCurves
-                    onClicked: properties.dataObject.resetCurves()
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("Show LAeq and the curves the profile assesses")
+
+                    onClicked: properties.dataObject.resetCurves()
                 }
             }
+
             Flow {
                 Layout.fillWidth: true
                 Layout.preferredHeight: childrenRect.height
                 spacing: 8
+
                 Design.DoubleSpinBox {
                     width: 170
                     visible: !properties.fixedSource
@@ -130,10 +162,12 @@ Item {
                     value: properties.dataObject.xmin
                     units: "s"
                     tooltiptext: qsTr("Timeline start")
-                    onValueModified: function(newValue: real): void {
+
+                    onValueModified: function (newValue: real): void {
                         properties.dataObject.setViewport(newValue, properties.dataObject.xmax);
                     }
                 }
+
                 Design.DoubleSpinBox {
                     width: 170
                     visible: !properties.fixedSource
@@ -143,10 +177,12 @@ Item {
                     value: properties.dataObject.xmax
                     units: "s"
                     tooltiptext: qsTr("Timeline end")
-                    onValueModified: function(newValue: real): void {
+
+                    onValueModified: function (newValue: real): void {
                         properties.dataObject.setViewport(properties.dataObject.xmin, newValue);
                     }
                 }
+
                 Design.DoubleSpinBox {
                     width: 170
                     enabled: !properties.dataObject.autoScale
@@ -155,8 +191,12 @@ Item {
                     value: properties.dataObject.ymin
                     units: "dB"
                     tooltiptext: qsTr("Minimum level")
-                    onValueModified: function(newValue: real): void { properties.dataObject.ymin = newValue; }
+
+                    onValueModified: function (newValue: real): void {
+                        properties.dataObject.ymin = newValue;
+                    }
                 }
+
                 Design.DoubleSpinBox {
                     width: 170
                     enabled: !properties.dataObject.autoScale
@@ -165,9 +205,13 @@ Item {
                     value: properties.dataObject.ymax
                     units: "dB"
                     tooltiptext: qsTr("Maximum level")
-                    onValueModified: function(newValue: real): void { properties.dataObject.ymax = newValue; }
+
+                    onValueModified: function (newValue: real): void {
+                        properties.dataObject.ymax = newValue;
+                    }
                 }
             }
+
             Select {
                 visible: !properties.fixedSource
                 sources: properties.sources

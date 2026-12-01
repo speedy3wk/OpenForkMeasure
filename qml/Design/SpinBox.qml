@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic as Basic
 
 Basic.SpinBox {
     id: control
+
     implicitWidth: 140
     implicitHeight: Theme.controlHeight + 2 * Theme.touchInset
     topInset: Theme.touchInset
@@ -10,6 +11,7 @@ Basic.SpinBox {
     leftPadding: down.indicator.visible ? down.indicator.width : 8
     rightPadding: up.indicator.visible ? up.indicator.width : 8
     font.features: Theme.tabularFigures
+
     contentItem: TextInput {
         text: control.displayText
         font: control.font
@@ -28,6 +30,7 @@ Basic.SpinBox {
         height: control.height
         color: "transparent"
         enabled: control.enabled && control.value > control.from
+
         Rectangle {
             anchors.fill: parent
             anchors.margins: 4
@@ -35,12 +38,12 @@ Basic.SpinBox {
             color: control.down.pressed ? Theme.selection : Theme.surface
             visible: parent.enabled && (control.down.pressed || control.down.hovered)
         }
+
         Text {
             anchors.centerIn: parent
             text: "\u2212"
             font.pointSize: Theme.fontSizeLarge
-            color: !parent.enabled ? Theme.secondary
-                 : control.down.pressed || control.down.hovered ? Theme.accent : Theme.foreground
+            color: !parent.enabled ? Theme.secondary : control.down.pressed || control.down.hovered ? Theme.accent : Theme.foreground
         }
     }
     up.indicator: Rectangle {
@@ -49,6 +52,7 @@ Basic.SpinBox {
         height: control.height
         color: "transparent"
         enabled: control.enabled && control.value < control.to
+
         Rectangle {
             anchors.fill: parent
             anchors.margins: 4
@@ -56,12 +60,12 @@ Basic.SpinBox {
             color: control.up.pressed ? Theme.selection : Theme.surface
             visible: parent.enabled && (control.up.pressed || control.up.hovered)
         }
+
         Text {
             anchors.centerIn: parent
             text: "+"
             font.pointSize: Theme.fontSizeLarge
-            color: !parent.enabled ? Theme.secondary
-                 : control.up.pressed || control.up.hovered ? Theme.accent : Theme.foreground
+            color: !parent.enabled ? Theme.secondary : control.up.pressed || control.up.hovered ? Theme.accent : Theme.foreground
         }
     }
     background: Rectangle {
@@ -77,12 +81,14 @@ Basic.SpinBox {
             (control.contentItem as TextInput).selectAll();
         }
     }
+    Keys.onEscapePressed: control.focus = false
+    Keys.onReturnPressed: control.focus = false
+
     Connections {
-        target: control.contentItem
         function onEditingFinished() {
             control.focus = false;
         }
+
+        target: control.contentItem
     }
-    Keys.onEscapePressed: control.focus = false
-    Keys.onReturnPressed: control.focus = false
 }

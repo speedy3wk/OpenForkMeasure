@@ -21,7 +21,8 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: propertiesBar
-    property var currentObject : null
+
+    property var currentObject: null
     property Component currentComponent: null
     property string errorMessage: ""
     property string placeholderText: qsTr("Click a chart or a trace to change its properties")
@@ -29,6 +30,55 @@ Item {
     property bool collapsed: false
     readonly property int collapsedHeight: 16
     property real expandedHeight: -1
+
+    function open(pushObject: var, propertiesComponent: var): void {
+        if (currentObject === pushObject && currentComponent === propertiesComponent)
+            return;
+        if (!propertiesComponent) {
+            failToOpen(qsTr("Properties are unavailable for this item."));
+            console.error("properties component not set for ", pushObject);
+            return;
+        }
+        if (propertiesComponent.status !== Component.Ready) {
+            failToOpen(propertiesComponent.errorString() || qsTr("Could not load properties."));
+            return;
+        }
+
+        const item = propertiesStack.replace(propertiesComponent, {
+            dataObject: pushObject
+        });
+        if (!item) {
+            failToOpen(propertiesComponent.errorString() || qsTr("Could not create the properties panel."));
+            return;
+        }
+
+        errorMessage = "";
+        currentObject = pushObject;
+        currentComponent = propertiesComponent;
+    }
+
+    // Sidebar items reveal a collapsed bar; charts and meters use open() so resizing and drag & drop keep the layout.
+    function openExpanded(pushObject: var, propertiesComponent: var): void {
+        collapsed = false;
+        open(pushObject, propertiesComponent);
+    }
+
+    function failToOpen(message: string): void {
+        reset();
+        errorMessage = message;
+        console.error("Could not open item properties:", message);
+    }
+
+    function reset(): void {
+        propertiesStack.clear();
+        currentObject = null;
+        currentComponent = null;
+        errorMessage = "";
+    }
+
+    function clear(): void {
+        reset();
+    }
 
     onCollapsedChanged: {
         // Restores the height a SplitView drag may have clamped while collapsed.
@@ -62,24 +112,25 @@ Item {
 
     StackView {
         id: propertiesStack
+
         anchors.fill: parent
         anchors.margins: 12
         visible: !propertiesBar.collapsed
 
         replaceEnter: Transition {
             PropertyAnimation {
-                property:   "opacity"
-                from:       0
-                to:         1
-                duration:   100
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: 100
             }
         }
         replaceExit: Transition {
             PropertyAnimation {
-                property:   "opacity"
-                from:       1
-                to:         0
-                duration:   100
+                property: "opacity"
+                from: 1
+                to: 0
+                duration: 100
             }
         }
     }
@@ -90,53 +141,7 @@ Item {
         collapsed: propertiesBar.collapsed
         collapsedText: qsTr("Show properties")
         expandedText: qsTr("Hide properties")
+
         onClicked: propertiesBar.collapsed = !propertiesBar.collapsed
-    }
-
-    function open(pushObject: var, propertiesComponent: var): void {
-        if (currentObject === pushObject && currentComponent === propertiesComponent)
-            return;
-        if (!propertiesComponent) {
-            failToOpen(qsTr("Properties are unavailable for this item."));
-            console.error("properties component not set for ", pushObject);
-            return;
-        }
-        if (propertiesComponent.status !== Component.Ready) {
-            failToOpen(propertiesComponent.errorString() || qsTr("Could not load properties."));
-            return;
-        }
-
-        const item = propertiesStack.replace(propertiesComponent, {dataObject: pushObject});
-        if (!item) {
-            failToOpen(propertiesComponent.errorString() || qsTr("Could not create the properties panel."));
-            return;
-        }
-
-        errorMessage = "";
-        currentObject = pushObject;
-        currentComponent = propertiesComponent;
-    }
-
-    // Sidebar items reveal a collapsed bar; charts and meters use open() so resizing and drag & drop keep the layout.
-    function openExpanded(pushObject: var, propertiesComponent: var): void {
-        collapsed = false;
-        open(pushObject, propertiesComponent);
-    }
-
-    function failToOpen(message: string): void {
-        reset();
-        errorMessage = message;
-        console.error("Could not open item properties:", message);
-    }
-
-    function reset(): void {
-        propertiesStack.clear();
-        currentObject = null;
-        currentComponent = null;
-        errorMessage = "";
-    }
-
-    function clear(): void {
-        reset();
     }
 }

@@ -22,6 +22,7 @@ import OpenForkMeasure.Design as Design
 
 Design.Popup {
     id: popup
+
     modal: true
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -72,7 +73,7 @@ Design.Popup {
                         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                         Layout.fillWidth: true
                         text: qsTr("Fork maintained by speedy3wk")
-                     }
+                    }
                 }
             }
 
@@ -81,7 +82,10 @@ Design.Popup {
                 Layout.fillHeight: false
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                onLinkActivated: function(link) { Qt.openUrlExternally(link); }
+
+                onLinkActivated: function (link) {
+                    Qt.openUrlExternally(link);
+                }
             }
 
             Design.Label {
@@ -101,14 +105,16 @@ Design.Popup {
         implicitWidth: closeLabel.implicitWidth
         implicitHeight: closeLabel.implicitHeight
 
+        onClicked: {
+            popup.close();
+        }
+
         Design.Label {
             id: closeLabel
+
             font.family: Design.Theme.iconFontFamily
             font.pointSize: Design.Theme.fontSizeGlyph
             text: "\ue803"
-        }
-        onClicked: {
-            popup.close();
         }
     }
 }

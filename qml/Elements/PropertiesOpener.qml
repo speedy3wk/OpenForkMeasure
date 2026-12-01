@@ -24,7 +24,7 @@ MouseArea {
     property var pushObject
     // Sidebar items set this; charts and meters keep a collapsed bar collapsed.
     property bool expandBar: false
-    anchors.fill: parent
+
     function open() {
         if (!propertiesBar)
             return;
@@ -33,4 +33,6 @@ MouseArea {
         else
             propertiesBar.open(pushObject, propertiesComponent);
     }
+
+    anchors.fill: parent
 }

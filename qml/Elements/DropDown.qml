@@ -21,10 +21,18 @@ import OpenForkMeasure.Design as Design
 
 Design.ComboBox {
     id: control
+
     implicitWidth: 140
     implicitHeight: 44
     leftPadding: 12
     rightPadding: 36
+
+    background: Rectangle {
+        radius: Design.Theme.radiusMedium
+        color: control.enabled ? Design.Theme.background : Design.Theme.surface
+        border.color: control.activeFocus || control.hovered || control.down ? Design.Theme.accent : Design.Theme.border
+        border.width: control.activeFocus ? 2 : 1
+    }
 
     // Padding and icon installation require the control's contentItem.
     Component.onCompleted: {
@@ -34,23 +42,6 @@ Design.ComboBox {
             input.rightPadding = 0;
         }
     }
-
-    background: Rectangle {
-        radius: Design.Theme.radiusMedium
-        color: control.enabled ? Design.Theme.background : Design.Theme.surface
-        border.color: control.activeFocus || control.hovered || control.down ? Design.Theme.accent : Design.Theme.border
-        border.width: control.activeFocus ? 2 : 1
-    }
-
-    Connections {
-        target: control.popup.exit
-        function onRunningChanged() {
-            if (!control.popup.exit.running) {
-                control.popup.scale = 1.0;
-            }
-        }
-    }
-
     popup.onOpened: {
         let maxWidth = control.width;
         for (let i = 0; i < control.count; ++i) {
@@ -65,8 +56,19 @@ Design.ComboBox {
         }
     }
 
+    Connections {
+        function onRunningChanged() {
+            if (!control.popup.exit.running) {
+                control.popup.scale = 1.0;
+            }
+        }
+
+        target: control.popup.exit
+    }
+
     TextMetrics {
         id: textMetrics
+
         font: control.font
     }
 }

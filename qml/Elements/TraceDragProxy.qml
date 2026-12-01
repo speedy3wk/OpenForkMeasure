@@ -22,7 +22,6 @@ import OpenForkMeasure.Design as Design
 // can navigate into or out of groups while the pointer is held.
 Item {
     id: proxy
-    objectName: "analysisTraceDragProxy"
 
     final property sourceShared source
     final property SourceList origin: null
@@ -57,9 +56,13 @@ Item {
         proxy.origin = null;
     }
 
+    objectName: "analysisTraceDragProxy"
+
     PointHandler {
         id: tracker
+
         acceptedButtons: Qt.LeftButton
+
         onActiveChanged: {
             if (!tracker.active)
                 proxy.finish();
@@ -68,6 +71,7 @@ Item {
 
     Rectangle {
         id: ghost
+
         x: tracker.point.position.x - ghost.width / 2
         y: tracker.point.position.y - ghost.height / 2
         width: Math.min(220, Math.max(120, ghostLabel.implicitWidth + 32))
@@ -85,6 +89,7 @@ Item {
 
         Design.Label {
             id: ghostLabel
+
             anchors.fill: parent
             anchors.leftMargin: 12
             anchors.rightMargin: 12

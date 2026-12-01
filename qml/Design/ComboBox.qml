@@ -5,6 +5,10 @@ import QtQuick.Controls.Basic as Basic
 
 Basic.ComboBox {
     id: control
+
+    // Draws a divider above this entry, e.g. between quick picks and the full list.
+    property int separatorIndex: -1
+
     implicitWidth: Math.max(140, implicitContentWidth + leftPadding + rightPadding)
     topInset: Theme.touchInset
     bottomInset: Theme.touchInset
@@ -15,12 +19,16 @@ Basic.ComboBox {
     palette.base: Theme.background
     palette.highlight: Theme.accent
     palette.highlightedText: Theme.background
-    // Draws a divider above this entry, e.g. between quick picks and the full list.
-    property int separatorIndex: -1
+    // No popup padding: Qt sizes the popup to the raw content height, so any
+    // padding here leaves the list a few pixels short and shows a scrollbar.
+    popup.padding: 0
+
     delegate: Basic.ItemDelegate {
         id: option
+
         required property int index
         required property var model
+
         objectName: "comboBoxOption-" + index
         width: control.popup.availableWidth
         implicitHeight: Math.max(41, implicitContentHeight + topPadding + bottomPadding)
@@ -36,6 +44,7 @@ Basic.ComboBox {
         }
         font.pointSize: Theme.fontSizeHeading
         highlighted: control.highlightedIndex === index
+
         contentItem: Text {
             objectName: "comboBoxOptionText"
             text: option.text
@@ -58,9 +67,6 @@ Basic.ComboBox {
             }
         }
     }
-    // No popup padding: Qt sizes the popup to the raw content height, so any
-    // padding here leaves the list a few pixels short and shows a scrollbar.
-    popup.padding: 0
     popup.background: Rectangle {
         radius: Theme.radius
         color: Theme.raised

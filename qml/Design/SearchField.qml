@@ -20,6 +20,7 @@ import QtQuick.Controls.Basic as Basic
 
 Basic.SearchField {
     id: control
+
     topInset: Theme.touchInset
     bottomInset: Theme.touchInset
     implicitHeight: Theme.controlHeight + 2 * Theme.touchInset
@@ -27,6 +28,7 @@ Basic.SearchField {
     rightPadding: Theme.spacingMedium + clearIndicator.implicitIndicatorWidth
     font.features: Theme.tabularFigures
     Accessible.name: placeholderText
+
     background: Rectangle {
         radius: Theme.radiusMedium
         color: control.enabled ? Theme.background : Theme.surface

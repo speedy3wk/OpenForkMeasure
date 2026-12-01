@@ -25,12 +25,14 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: standardLineProperties
+
     property var dataObject
     readonly property StandardLine dataObjectData: dataObject.data
     readonly property int elementWidth: Math.max(140, Math.min(200, width / 6))
 
     Design.ScrollView {
         id: propertiesScroll
+
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
@@ -41,30 +43,33 @@ Item {
             width: propertiesScroll.availableWidth
 
             ResponsiveFlow {
-
                 DropDown {
                     id: modeSelect
+
                     model: standardLineProperties.dataObjectData.modes
                     currentIndex: standardLineProperties.dataObjectData.mode
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("Standard")
-                    onActivated: function(index: int) { standardLineProperties.dataObjectData.mode = index; }
                     implicitWidth: 200
+
+                    onActivated: function (index: int) {
+                        standardLineProperties.dataObjectData.mode = index;
+                    }
                 }
 
                 Design.SpinBox {
                     value: standardLineProperties.dataObjectData.loudness
-                    onValueModified: standardLineProperties.dataObjectData.loudness = value
                     from: 20
                     to: 100
                     editable: true
                     visible: standardLineProperties.dataObjectData.mode === StandardLine.ELC
+
+                    onValueModified: standardLineProperties.dataObjectData.loudness = value
                 }
 
                 Design.Label {
                     text: qsTr("phon")
                     visible: standardLineProperties.dataObjectData.mode === StandardLine.ELC
-
                     horizontalAlignment: Text.AlignLeft
                 }
 
@@ -75,10 +80,12 @@ Item {
 
                 ColorPicker {
                     color: standardLineProperties.dataObjectData.color
-
-                    onColorEdited: function(selectedColor: color) { standardLineProperties.dataObjectData.color = selectedColor; }
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("series color")
+
+                    onColorEdited: function (selectedColor: color) {
+                        standardLineProperties.dataObjectData.color = selectedColor;
+                    }
                 }
 
                 NameField {
@@ -90,24 +97,29 @@ Item {
             ResponsiveFlow {
                 DropDown {
                     id: transformModeSelect
+
                     model: standardLineProperties.dataObjectData.transformModes
                     currentIndex: standardLineProperties.dataObjectData.transformMode
                     displayText: (standardLineProperties.dataObjectData.transformMode === InputOptions.LFT ? "LTW" : (transformModeSelect.width > 120 ? "Power:" : "") + currentText)
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("Transfrom mode")
-                    onActivated: function(index: int) { standardLineProperties.dataObjectData.transformMode = index; }
                     implicitWidth: standardLineProperties.elementWidth
 
+                    onActivated: function (index: int) {
+                        standardLineProperties.dataObjectData.transformMode = index;
+                    }
                 }
 
                 DropDown {
                     model: [44100, 48000, 96000, 192000]
                     currentIndex: model.indexOf(standardLineProperties.dataObjectData.sampleRate)
-                    onActivated: function(index: int) { standardLineProperties.dataObjectData.sampleRate = valueAt(index); }
-
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("Sample rate")
                     implicitWidth: standardLineProperties.elementWidth
+
+                    onActivated: function (index: int) {
+                        standardLineProperties.dataObjectData.sampleRate = valueAt(index);
+                    }
                 }
             }
         }

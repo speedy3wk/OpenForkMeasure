@@ -26,6 +26,7 @@ import OpenForkMeasure.Elements
 
 Item {
     id: equalizerProperties
+
     property var dataObject
     readonly property Equalizer dataObjectData: dataObject.data
     readonly property int elementWidth: 200
@@ -33,6 +34,7 @@ Item {
 
     Design.ScrollView {
         id: propertiesScroll
+
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
@@ -47,42 +49,50 @@ Item {
 
                 DropDown {
                     id: modeSelect
+
                     model: equalizerProperties.dataObjectData.modes
                     currentIndex: equalizerProperties.dataObjectData.mode
                     displayText: (equalizerProperties.dataObjectData.mode === InputOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("Transfrom mode")
-                    onActivated: function(index: int) { equalizerProperties.dataObjectData.mode = index; }
                     implicitWidth: equalizerProperties.elementWidth
+
+                    onActivated: function (index: int) {
+                        equalizerProperties.dataObjectData.mode = index;
+                    }
                 }
 
                 DropDown {
                     model: [44100, 48000, 96000, 192000]
                     currentIndex: model.indexOf(equalizerProperties.dataObjectData.sampleRate)
-                    onActivated: function(index: int) { equalizerProperties.dataObjectData.sampleRate = valueAt(index); }
-
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("Sample rate")
                     implicitWidth: equalizerProperties.elementWidth
+
+                    onActivated: function (index: int) {
+                        equalizerProperties.dataObjectData.sampleRate = valueAt(index);
+                    }
                 }
 
                 Design.SpinBox {
                     value: equalizerProperties.dataObjectData.size
-                    onValueModified: equalizerProperties.dataObjectData.size = value
                     from: 1
                     to: 32
                     editable: true
-
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("filter count")
+
+                    onValueModified: equalizerProperties.dataObjectData.size = value
                 }
 
                 ColorPicker {
                     color: equalizerProperties.dataObjectData.color
-
-                    onColorEdited: function(selectedColor: color) { equalizerProperties.dataObjectData.color = selectedColor; }
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("series color")
+
+                    onColorEdited: function (selectedColor: color) {
+                        equalizerProperties.dataObjectData.color = selectedColor;
+                    }
                 }
 
                 NameField {
@@ -101,13 +111,12 @@ Item {
 
                 DropDown {
                     model: ["OpenForkMeasure"]
-                    displayText: qsTr("Export to");
+                    displayText: qsTr("Export to")
                     implicitWidth: equalizerProperties.elementWidth
-
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("export data")
 
-                    onActivated: function() {
+                    onActivated: function () {
                         equalizerProperties.saveas = "ofm";
                         fileDialog.open();
                     }
@@ -123,12 +132,14 @@ Item {
 
     SourceExportDialog {
         id: fileDialog
+
         defaultSuffix: equalizerProperties.saveas
+
         onAccepted: {
             switch (equalizerProperties.saveas) {
-                case "ofm":
-                    equalizerProperties.dataObjectData.save(fileDialog.selectedFile);
-                    break;
+            case "ofm":
+                equalizerProperties.dataObjectData.save(fileDialog.selectedFile);
+                break;
             }
         }
     }

@@ -3,7 +3,9 @@ import QtQuick.Controls.Basic as Basic
 
 Basic.Button {
     id: control
+
     property bool destructive: false
+
     implicitWidth: Math.max(80, implicitContentWidth + leftPadding + rightPadding)
     topInset: Theme.touchInset
     bottomInset: Theme.touchInset
@@ -14,6 +16,7 @@ Basic.Button {
     bottomPadding: 8
     hoverEnabled: true
     opacity: enabled ? 1 : 0.5
+
     contentItem: Text {
         text: control.text
         font: control.font
@@ -24,9 +27,7 @@ Basic.Button {
     }
     background: Rectangle {
         radius: Theme.radius
-        color: control.highlighted ? (control.destructive ? Theme.danger : Theme.accent) :
-               control.checked ? Theme.selection :
-               control.down || control.hovered ? Theme.hover : Theme.background
+        color: control.highlighted ? (control.destructive ? Theme.danger : Theme.accent) : control.checked ? Theme.selection : control.down || control.hovered ? Theme.hover : Theme.background
         border.color: control.activeFocus || control.checked ? Theme.accent : Theme.border
         border.width: control.activeFocus ? Theme.borderWidthFocus : Theme.borderWidth
     }

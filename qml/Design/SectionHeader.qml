@@ -3,9 +3,12 @@ import QtQuick.Layouts
 
 RowLayout {
     id: header
+
     property string text: ""
+
     Layout.fillWidth: true
     spacing: Theme.spacingSmall
+
     Label {
         Layout.fillWidth: true
         text: header.text.toUpperCase()

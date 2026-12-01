@@ -22,10 +22,12 @@ import QtQuick.Controls.Basic as Basic
 // own orientation, so both implicit sizes are the same.
 Basic.SplitView {
     id: splitView
+
     handle: Rectangle {
         implicitWidth: Theme.splitHandleWidth
         implicitHeight: Theme.splitHandleWidth
         color: Theme.background
+
         Rectangle {
             anchors.centerIn: parent
             width: parent.width

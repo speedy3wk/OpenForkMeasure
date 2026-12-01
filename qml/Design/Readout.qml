@@ -4,13 +4,16 @@ import QtQuick.Layouts
 // Large measured value with caption, used wherever a single number is the answer.
 ColumnLayout {
     id: readout
+
     property string label: ""
     property string value: "\u2014"
     property string unit: ""
     property string caption: ""
     property color valueColor: Theme.foreground
     property real valueSize: Theme.fontSizeDisplay
+
     spacing: Theme.spacingTiny
+
     Label {
         Layout.fillWidth: true
         visible: text.length > 0
@@ -19,8 +22,10 @@ ColumnLayout {
         font.pointSize: Theme.fontSizeBody
         elide: Text.ElideRight
     }
+
     RowLayout {
         spacing: Theme.spacingSmall
+
         Label {
             text: readout.value
             color: readout.valueColor
@@ -28,6 +33,7 @@ ColumnLayout {
             font.weight: Font.DemiBold
             font.features: Theme.tabularFigures
         }
+
         Label {
             Layout.alignment: Qt.AlignBaseline
             visible: text.length > 0
@@ -35,6 +41,7 @@ ColumnLayout {
             color: Theme.secondary
         }
     }
+
     Label {
         Layout.fillWidth: true
         visible: text.length > 0

@@ -25,7 +25,7 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: chartsLayout
-    objectName: "analysisCharts"
+
     required property Elements.PropertiesBar propertiesBar
     property Settings settings: ApplicationSettings
     property string settingsPrefix: "analysis"
@@ -35,9 +35,7 @@ Item {
     property SourceList liveSourceList: Sources
     property string liveSourceId: ""
     readonly property list<string> spectralTypes: ["Spectrum", "Spectrogram"]
-    property list<string> chartTypes: ["Spectrum", "Magnitude", "Phase", "Impulse", "Step",
-        "Coherence", "Group Delay", "Phase Delay", "Spectrogram", "Level", "Timeline",
-        "Numeric", "Crest Factor", "Nyquist"]
+    property list<string> chartTypes: ["Spectrum", "Magnitude", "Phase", "Impulse", "Step", "Coherence", "Group Delay", "Phase Delay", "Spectrogram", "Level", "Timeline", "Numeric", "Crest Factor", "Nyquist"]
     property list<string> initialTypes: ["Spectrum"]
     // Built-in layouts for this scope; the first is the first-start and reset layout.
     property var factoryPresets: []
@@ -59,16 +57,12 @@ Item {
     // The range a timeline shows inside its home range; NaN shows the home range.
     property real viewStart: NaN
     property real viewEnd: NaN
-    // A timeline's shown range was changed by panning or zooming it.
-    signal viewportEdited(real fromSeconds, real toSeconds)
     // Linked cursor of the timelines in seconds: set by the owner to show it, reported back while
     // the mouse is over a timeline (NaN when it leaves).
     property real cursorSeconds: NaN
-    signal cursorHovered(real seconds)
     property var locationCorrection: ({})
     property string unavailableReason: ""
     property var eventMarkers: []
-    signal eventRequested(var marker)
     property alias viewState: analysisViewState
     readonly property int count: analysisViewState.count
     property bool completed: false
@@ -94,53 +88,17 @@ Item {
     readonly property real minimumChartHeight: 150
     readonly property real handleSize: 7
 
-    ViewLayout {
-        id: analysisViewState
-        objectName: "analysisViewState"
-        settingsPrefix: chartsLayout.settingsPrefix
-        fixedSources: chartsLayout.fixedSourceId.length > 0
-        factoryPresets: chartsLayout.factoryPresets
-        settings: chartsLayout.settings
-        sources: chartsLayout.sourceList
-        onStructureChanged: {
-            if (chartsLayout.completed) {
-                chartsLayout.initializeLayout();
-                chartsLayout.renderLayout();
-            }
-        }
-        onAboutToReplaceLayout: chartsLayout.discardCharts()
-        onLastErrorChanged: {
-            if (lastError) {
-                const error = lastError;
-                Qt.callLater(function() { Notifier.showError(error); });
-            }
-        }
-    }
+    // Preset accessors. SideBar drives the preset menu through these instead of
+    // reaching into viewState, whose type the compiler cannot trust.
+    readonly property var presets: analysisViewState.presets
+    // Layout-wide values saved with the layout and its presets, such as the History navigator height.
+    readonly property var layoutOptions: analysisViewState.options
+    readonly property string currentPresetId: analysisViewState.currentPresetId
 
-    Timer {
-        id: sizeTimer
-        interval: 250
-        onTriggered: {
-            chartsLayout.saveRatios();
-            chartsLayout.rebuildCorners();
-        }
-    }
-
-    Timer {
-        id: cornerTimer
-        interval: 120
-        onTriggered: chartsLayout.rebuildCorners()
-    }
-
-    onWidthChanged: cornerTimer.restart()
-    onHeightChanged: cornerTimer.restart()
-
-    // Layout creation depends on completed child components and runs exactly once.
-    Component.onCompleted: {
-        initializeLayout();
-        completed = true;
-        renderLayout();
-    }
+    // A timeline's shown range was changed by panning or zooming it.
+    signal viewportEdited(real fromSeconds, real toSeconds)
+    signal cursorHovered(real seconds)
+    signal eventRequested(var marker)
 
     function initializeLayout(): void {
         const key = chartsLayout.settingsPrefix + "/initialized";
@@ -244,8 +202,7 @@ Item {
             if (!panel) {
                 panel = chartComponent.createObject(parking, {
                     chartId: node.id,
-                    initialType: chartsLayout.initialTypes[Math.min(activeChartIndex(node.id),
-                        chartsLayout.initialTypes.length - 1)],
+                    initialType: chartsLayout.initialTypes[Math.min(activeChartIndex(node.id), chartsLayout.initialTypes.length - 1)],
                     workspace: chartsLayout,
                     propertiesBar: chartsLayout.propertiesBar
                 });
@@ -286,7 +243,7 @@ Item {
         split.secondItem.SplitView.minimumHeight = minimumHeightFor(node.second);
         split.secondItem.SplitView.fillWidth = split.orientation === Qt.Horizontal;
         split.secondItem.SplitView.fillHeight = split.orientation === Qt.Vertical;
-        Qt.callLater(function() {
+        Qt.callLater(function () {
             if (chartsLayout && split)
                 chartsLayout.initializeSplit(split);
         });
@@ -358,15 +315,16 @@ Item {
 
     function cornerPoints(): var {
         const segments = handleSegments();
-        const verticals = segments.filter(function(segment) { return segment.horizontal; });
-        const horizontals = segments.filter(function(segment) { return !segment.horizontal; });
+        const verticals = segments.filter(function (segment) {
+            return segment.horizontal;
+        });
+        const horizontals = segments.filter(function (segment) {
+            return !segment.horizontal;
+        });
         const points = [];
         for (const vertical of verticals) {
             for (const horizontal of horizontals) {
-                if (vertical.position < horizontal.from - handleSize ||
-                    vertical.position > horizontal.to + handleSize ||
-                    horizontal.position < vertical.from - handleSize ||
-                    horizontal.position > vertical.to + handleSize)
+                if (vertical.position < horizontal.from - handleSize || vertical.position > horizontal.to + handleSize || horizontal.position < vertical.from - handleSize || horizontal.position > vertical.to + handleSize)
                     continue;
                 points.push({
                     horizontalId: vertical.splitId,
@@ -411,13 +369,13 @@ Item {
                     Notifier.showError(qsTr("Could not create an analysis resize corner."));
                     continue;
                 }
-                corner.dragStarted.connect(function(sceneX: real, sceneY: real): void {
+                corner.dragStarted.connect(function (sceneX: real, sceneY: real): void {
                     chartsLayout.beginCornerDrag(corner, sceneX, sceneY);
                 });
-                corner.dragMoved.connect(function(sceneX: real, sceneY: real): void {
+                corner.dragMoved.connect(function (sceneX: real, sceneY: real): void {
                     chartsLayout.updateCornerDrag(sceneX, sceneY);
                 });
-                corner.dragFinished.connect(function(): void {
+                corner.dragFinished.connect(function (): void {
                     chartsLayout.endCornerDrag();
                 });
             }
@@ -442,8 +400,7 @@ Item {
 
     function beginCornerDrag(corner, sceneX, sceneY): void {
         const splits = cornerSplits(corner);
-        if (!splits.horizontal || !splits.vertical ||
-            !splits.horizontal.firstItem || !splits.vertical.firstItem)
+        if (!splits.horizontal || !splits.vertical || !splits.horizontal.firstItem || !splits.vertical.firstItem)
             return;
         activeCornerItem = corner;
         cornerStartX = sceneX;
@@ -468,14 +425,8 @@ Item {
         const horizontalSecondMinimum = minimumWidthFor(horizontal.nodeData.second);
         const verticalMinimum = minimumHeightFor(vertical.nodeData.first);
         const verticalSecondMinimum = minimumHeightFor(vertical.nodeData.second);
-        horizontal.firstItem.SplitView.preferredWidth = Math.max(
-            horizontalMinimum,
-            Math.min(horizontalSize - horizontalSecondMinimum,
-                     cornerStartWidth + (sceneX - cornerStartX)));
-        vertical.firstItem.SplitView.preferredHeight = Math.max(
-            verticalMinimum,
-            Math.min(verticalSize - verticalSecondMinimum,
-                     cornerStartHeight + (sceneY - cornerStartY)));
+        horizontal.firstItem.SplitView.preferredWidth = Math.max(horizontalMinimum, Math.min(horizontalSize - horizontalSecondMinimum, cornerStartWidth + (sceneX - cornerStartX)));
+        vertical.firstItem.SplitView.preferredHeight = Math.max(verticalMinimum, Math.min(verticalSize - verticalSecondMinimum, cornerStartHeight + (sceneY - cornerStartY)));
         // The grip sits on the crossing, so it follows the pointer; the final
         // position is re-derived from real geometry when the drag ends.
         const point = canvas.mapFromItem(null, sceneX, sceneY);
@@ -567,15 +518,9 @@ Item {
         return preparePreset() && analysisViewState.updatePreset(id);
     }
 
-    // Preset accessors. SideBar drives the preset menu through these instead of
-    // reaching into viewState, whose type the compiler cannot trust.
-    readonly property var presets: analysisViewState.presets
-    // Layout-wide values saved with the layout and its presets, such as the History navigator height.
-    readonly property var layoutOptions: analysisViewState.options
     function setLayoutOption(key: string, value: var): bool {
         return analysisViewState.setOption(key, value);
     }
-    readonly property string currentPresetId: analysisViewState.currentPresetId
 
     function renamePreset(id: string, name: string): bool {
         return analysisViewState.renamePreset(id, name);
@@ -658,19 +603,84 @@ Item {
         draggingChart = false;
     }
 
+    objectName: "analysisCharts"
+
+    onWidthChanged: cornerTimer.restart()
+    onHeightChanged: cornerTimer.restart()
+
+    // Layout creation depends on completed child components and runs exactly once.
+    Component.onCompleted: {
+        initializeLayout();
+        completed = true;
+        renderLayout();
+    }
+
+    ViewLayout {
+        id: analysisViewState
+
+        objectName: "analysisViewState"
+        settingsPrefix: chartsLayout.settingsPrefix
+        fixedSources: chartsLayout.fixedSourceId.length > 0
+        factoryPresets: chartsLayout.factoryPresets
+        settings: chartsLayout.settings
+        sources: chartsLayout.sourceList
+
+        onStructureChanged: {
+            if (chartsLayout.completed) {
+                chartsLayout.initializeLayout();
+                chartsLayout.renderLayout();
+            }
+        }
+        onAboutToReplaceLayout: chartsLayout.discardCharts()
+        onLastErrorChanged: {
+            if (lastError) {
+                const error = lastError;
+                Qt.callLater(function () {
+                    Notifier.showError(error);
+                });
+            }
+        }
+    }
+
+    Timer {
+        id: sizeTimer
+
+        interval: 250
+
+        onTriggered: {
+            chartsLayout.saveRatios();
+            chartsLayout.rebuildCorners();
+        }
+    }
+
+    Timer {
+        id: cornerTimer
+
+        interval: 120
+
+        onTriggered: chartsLayout.rebuildCorners()
+    }
+
     Flickable {
         id: scroll
+
         anchors.fill: parent
         clip: true
         contentWidth: Math.max(width, chartsLayout.minimumWidthFor(analysisViewState.layout))
         contentHeight: Math.max(height, chartsLayout.minimumHeightFor(analysisViewState.layout))
         interactive: contentWidth > width || contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        ScrollBar.horizontal: ScrollBar {
+            policy: ScrollBar.AsNeeded
+        }
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AsNeeded
+        }
 
         Item {
             id: canvas
+
             width: scroll.contentWidth
             height: scroll.contentHeight
         }
@@ -678,6 +688,7 @@ Item {
 
     Item {
         id: parking
+
         visible: false
     }
 
@@ -691,8 +702,10 @@ Item {
         radius: Design.Theme.radiusMedium
         color: Design.Theme.raised
         border.color: Design.Theme.accent
+
         Design.Label {
             id: dragLabel
+
             anchors.centerIn: parent
             text: qsTr("Move chart")
         }
@@ -700,19 +713,24 @@ Item {
 
     Component {
         id: chartComponent
-        ChartPanel {}
+
+        ChartPanel {
+        }
     }
 
     Component {
         id: cornerComponent
-        Elements.CornerResizeHandle {}
+
+        Elements.CornerResizeHandle {
+        }
     }
 
     Component {
         id: splitComponent
+
         Design.SplitView {
             id: split
-            objectName: "analysisSplit-" + splitId
+
             readonly property bool isAnalysisSplit: true
             property string splitId: ""
             property real currentRatio: 0.5
@@ -722,12 +740,21 @@ Item {
             property bool ready: false
             // The final layout update can arrive after the handle is released.
             property bool userResizePending: false
+
+            objectName: "analysisSplit-" + splitId
+
+            handle: Elements.ResizeHandle {
+                vertical: split.orientation === Qt.Horizontal
+            }
+
             onWidthChanged: {
-                if (orientation === Qt.Horizontal) chartsLayout.initializeSplit(split);
+                if (orientation === Qt.Horizontal)
+                    chartsLayout.initializeSplit(split);
                 chartsLayout.positionCorners();
             }
             onHeightChanged: {
-                if (orientation === Qt.Vertical) chartsLayout.initializeSplit(split);
+                if (orientation === Qt.Vertical)
+                    chartsLayout.initializeSplit(split);
                 chartsLayout.positionCorners();
             }
             onResizingChanged: {
@@ -736,30 +763,33 @@ Item {
                 else if (userResizePending)
                     chartsLayout.recordSplitSize(split);
             }
+
             Connections {
+                function onWidthChanged() {
+                    if (split.userResizePending && split.orientation === Qt.Horizontal)
+                        chartsLayout.recordSplitSize(split);
+                }
+
+                function onHeightChanged() {
+                    if (split.userResizePending && split.orientation === Qt.Vertical)
+                        chartsLayout.recordSplitSize(split);
+                }
+
                 target: split.firstItem
-                function onWidthChanged() {
-                    if (split.userResizePending && split.orientation === Qt.Horizontal)
-                        chartsLayout.recordSplitSize(split);
-                }
-                function onHeightChanged() {
-                    if (split.userResizePending && split.orientation === Qt.Vertical)
-                        chartsLayout.recordSplitSize(split);
-                }
             }
+
             Connections {
-                target: split.secondItem
                 function onWidthChanged() {
                     if (split.userResizePending && split.orientation === Qt.Horizontal)
                         chartsLayout.recordSplitSize(split);
                 }
+
                 function onHeightChanged() {
                     if (split.userResizePending && split.orientation === Qt.Vertical)
                         chartsLayout.recordSplitSize(split);
                 }
-            }
-            handle: Elements.ResizeHandle {
-                vertical: split.orientation === Qt.Horizontal
+
+                target: split.secondItem
             }
         }
     }
