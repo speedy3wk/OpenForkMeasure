@@ -42,7 +42,7 @@ Item {
                 id: axis
                 spacing: 8
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: chartProperties.dataObject.xmin
                     onValueModified: chartProperties.dataObject.xmin = value
                     from: chartProperties.dataObject.xLowLimit
@@ -62,7 +62,7 @@ Item {
                     }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: chartProperties.dataObject.xmax
                     onValueModified: chartProperties.dataObject.xmax = value
                     from: chartProperties.dataObject.xLowLimit
@@ -82,7 +82,7 @@ Item {
                     }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     id: ymin
                     value: chartProperties.dataObject.ymin
                     onValueModified: chartProperties.dataObject.ymin = value
@@ -103,7 +103,7 @@ Item {
                     }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     id: ymax
                     value: chartProperties.dataObject.ymax
                     onValueModified: chartProperties.dataObject.ymax = value
