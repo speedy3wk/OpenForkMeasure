@@ -129,6 +129,66 @@ bool LocationCorrection::operator==(const LocationCorrection &other) const
            curveDb == other.curveDb;
 }
 
+AcousticCalibration AcousticCalibration::fromVariantMap(const QVariantMap &calibration)
+{
+    AcousticCalibration result;
+    result.rawMap = calibration;
+    result.referenceDb = calibration.value("referenceDb").toDouble();
+    result.frequencyHz = calibration.value("frequencyHz").toDouble();
+    result.pascalsPerFullScale = calibration.value("pascalsPerFullScale").toDouble();
+    return result;
+}
+
+QVariantMap AcousticCalibration::toVariantMap() const
+{
+    return rawMap.isEmpty() ? QVariantMap() : rawMap;
+}
+
+bool AcousticCalibration::operator==(const AcousticCalibration &other) const
+{
+    return rawMap == other.rawMap &&
+           referenceDb == other.referenceDb &&
+           frequencyHz == other.frequencyHz &&
+           pascalsPerFullScale == other.pascalsPerFullScale;
+}
+
+RangeShortfall RangeShortfall::fromVariantMap(const QVariantMap &shortfall)
+{
+    RangeShortfall result;
+    result.label = shortfall.value("label").toString();
+    result.requiredDb = shortfall.value("requiredDb").toDouble();
+    return result;
+}
+
+bool RangeShortfall::operator==(const RangeShortfall &other) const
+{
+    return label == other.label && requiredDb == other.requiredDb;
+}
+
+MeasurementRange MeasurementRange::fromVariantMap(const QVariantMap &range)
+{
+    MeasurementRange result;
+    result.rawMap = range;
+    result.sufficient = range.value("sufficient", true).toBool();
+    result.clipLevelDb = range.value("clipLevelDb").toDouble();
+    for (const auto &entry : range.value("shortfalls").toList())
+        result.shortfalls.append(RangeShortfall::fromVariantMap(entry.toMap()));
+    return result;
+}
+
+QVariantMap MeasurementRange::toVariantMap() const
+{
+    return rawMap;
+}
+
+bool MeasurementRange::operator==(const MeasurementRange &other) const
+{
+    return sufficient == other.sufficient &&
+           clipLevelDb == other.clipLevelDb &&
+           shortfalls == other.shortfalls &&
+           rawMap == other.rawMap;
+}
+
 WorkerStatus WorkerStatus::fromVariantMap(const QVariantMap &status)
 {
     WorkerStatus result;
@@ -368,8 +428,10 @@ MeasurementChain MeasurementChain::fromVariantMap(const QVariantMap &chain)
     result.interfaceName = chain.value("interface").toString();
     result.calibrator = chain.value("calibrator").toString();
     result.sourceSnapshot = SourceSnapshot::fromVariantMap(chain.value("sourceSnapshot").toMap());
-    result.acousticCalibration = chain.value("acousticCalibration").toMap();
-    result.audienceLocation = chain.value("audienceLocation").toMap();
+    result.acousticCalibration =
+        AcousticCalibration::fromVariantMap(chain.value("acousticCalibration").toMap());
+    result.audienceLocation =
+        LocationCorrection::fromVariantMap(chain.value("audienceLocation").toMap());
     return result;
 }
 
@@ -480,7 +542,8 @@ MeasurementPoint MeasurementPoint::fromVariantMap(const QVariantMap &point)
     result.calibrationChanges = point.value("calibrationChanges").toString();
     result.calibrationUtc = point.value("calibrationUtc").toString();
     result.quickAlignment = point.value("quickAlignment").toBool();
-    result.measurementRange = point.value("measurementRange").toMap();
+    result.measurementRange =
+        MeasurementRange::fromVariantMap(point.value("measurementRange").toMap());
     return result;
 }
 

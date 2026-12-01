@@ -95,6 +95,67 @@ public:
     QVariantMap rawMap;
 };
 
+struct AcousticCalibration
+{
+    Q_GADGET
+    QML_VALUE_TYPE(acousticCalibration)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(bool available READ available FINAL)
+    Q_PROPERTY(double referenceDb MEMBER referenceDb FINAL)
+    Q_PROPERTY(double frequencyHz MEMBER frequencyHz FINAL)
+    Q_PROPERTY(double pascalsPerFullScale MEMBER pascalsPerFullScale FINAL)
+
+public:
+    static AcousticCalibration fromVariantMap(const QVariantMap &calibration);
+    QVariantMap toVariantMap() const;
+    bool available() const { return !rawMap.isEmpty(); }
+    bool operator==(const AcousticCalibration &other) const;
+    bool operator!=(const AcousticCalibration &other) const { return !(*this == other); }
+
+    double referenceDb = 0.0;
+    double frequencyHz = 0.0;
+    double pascalsPerFullScale = 0.0;
+    QVariantMap rawMap;
+};
+
+struct RangeShortfall
+{
+    Q_GADGET
+    QML_VALUE_TYPE(rangeShortfall)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString label MEMBER label FINAL)
+    Q_PROPERTY(double requiredDb MEMBER requiredDb FINAL)
+
+public:
+    static RangeShortfall fromVariantMap(const QVariantMap &shortfall);
+    bool operator==(const RangeShortfall &other) const;
+    bool operator!=(const RangeShortfall &other) const { return !(*this == other); }
+
+    QString label;
+    double requiredDb = 0.0;
+};
+
+struct MeasurementRange
+{
+    Q_GADGET
+    QML_VALUE_TYPE(measurementRange)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(bool sufficient MEMBER sufficient FINAL)
+    Q_PROPERTY(double clipLevelDb MEMBER clipLevelDb FINAL)
+    Q_PROPERTY(QList<RangeShortfall> shortfalls MEMBER shortfalls FINAL)
+
+public:
+    static MeasurementRange fromVariantMap(const QVariantMap &range);
+    QVariantMap toVariantMap() const;
+    bool operator==(const MeasurementRange &other) const;
+    bool operator!=(const MeasurementRange &other) const { return !(*this == other); }
+
+    bool sufficient = true;
+    double clipLevelDb = 0.0;
+    QList<RangeShortfall> shortfalls;
+    QVariantMap rawMap;
+};
+
 //! One entry of the metric catalog: a measurable quantity and what it supports.
 struct MetricCatalogEntry
 {
@@ -425,8 +486,8 @@ struct MeasurementChain
     Q_PROPERTY(QString interface MEMBER interfaceName FINAL)
     Q_PROPERTY(QString calibrator MEMBER calibrator FINAL)
     Q_PROPERTY(workspace::SourceSnapshot sourceSnapshot MEMBER sourceSnapshot FINAL)
-    Q_PROPERTY(QVariantMap acousticCalibration MEMBER acousticCalibration FINAL)
-    Q_PROPERTY(QVariantMap audienceLocation MEMBER audienceLocation FINAL)
+    Q_PROPERTY(workspace::AcousticCalibration acousticCalibration MEMBER acousticCalibration FINAL)
+    Q_PROPERTY(workspace::LocationCorrection audienceLocation MEMBER audienceLocation FINAL)
 
 public:
     static MeasurementChain fromVariantMap(const QVariantMap &chain);
@@ -437,8 +498,8 @@ public:
     QString interfaceName;
     QString calibrator;
     SourceSnapshot sourceSnapshot;
-    QVariantMap acousticCalibration;
-    QVariantMap audienceLocation;
+    AcousticCalibration acousticCalibration;
+    LocationCorrection audienceLocation;
 };
 
 //! One measurement point configured on a job.
@@ -551,7 +612,7 @@ struct MeasurementPoint
     Q_PROPERTY(QString calibrationChanges MEMBER calibrationChanges FINAL)
     Q_PROPERTY(QString calibrationUtc MEMBER calibrationUtc FINAL)
     Q_PROPERTY(bool quickAlignment MEMBER quickAlignment FINAL)
-    Q_PROPERTY(QVariantMap measurementRange MEMBER measurementRange FINAL)
+    Q_PROPERTY(workspace::MeasurementRange measurementRange MEMBER measurementRange FINAL)
 
 public:
     static MeasurementPoint fromVariantMap(const QVariantMap &point);
@@ -568,7 +629,7 @@ public:
     QString calibrationChanges;
     QString calibrationUtc;
     bool quickAlignment = false;
-    QVariantMap measurementRange;
+    MeasurementRange measurementRange;
 };
 
 //! One prepared, active, or recorded measurement exposed to QML as a non-copyable object.

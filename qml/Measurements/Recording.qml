@@ -209,8 +209,7 @@ Design.Sheet {
                 }
             }
         }
-        const calibration = prepared && prepared.snapshot.chain.acousticCalibration &&
-            prepared.snapshot.chain.acousticCalibration.pascalsPerFullScale !== undefined ?
+        const calibration = prepared && prepared.snapshot.chain.acousticCalibration.available ?
             prepared.snapshot.chain.acousticCalibration : null;
         const suggestion = scaleSuggestions[id];
         return point ? String(point.pascalsPerFullScale) : calibration ? String(calibration.pascalsPerFullScale) :
