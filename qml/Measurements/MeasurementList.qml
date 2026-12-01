@@ -198,7 +198,7 @@ Item {
         if (!windows.length)
             return qsTr("No clock-aligned 30-minute windows");
         const complete = windows.filter(function(window: var): bool { return window.complete === true; }).length;
-        return qsTr("%1 complete · %2 partial").arg(complete).arg(windows.length - complete);
+        return qsTr("%1 complete · %2 partial").arg(complete, windows.length - complete);
     }
     // From this deviation on the clock is flagged; windows stay complete up to 1000 ppm.
     readonly property real driftWarningPpm: 200
@@ -290,7 +290,7 @@ Item {
         if (!location.enabled)
             return qsTr("Correction not applied");
         return qsTr("Applied correction · %1 → %2")
-            .arg(location.measurementLocation || "").arg(location.referenceLocation || "");
+            .arg(location.measurementLocation || "", location.referenceLocation || "");
     }
     function measurementStateText(state: int): string {
         switch (state) {
@@ -859,7 +859,7 @@ Item {
         title: qsTr("New measurement")
         subtitle: !pane.job ? "" : (pane.job.points || []).length === 1 ?
             qsTr("Uses the profile and the measurement point of “%1”. Calibration is done per measurement; recording starts later.").arg(pane.job.name) :
-            qsTr("Uses the profile and the %1 measurement points of “%2”. Calibration is done per measurement; recording starts later.").arg((pane.job.points || []).length).arg(pane.job.name)
+            qsTr("Uses the profile and the %1 measurement points of “%2”. Calibration is done per measurement; recording starts later.").arg((pane.job.points || []).length, pane.job.name)
         preferredWidth: 480
         // A dialog starts without the error of an earlier action.
         onAboutToShow: pane.measurementWorkspace.clearError()
