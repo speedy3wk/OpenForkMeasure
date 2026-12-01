@@ -98,6 +98,7 @@ Item {
             function onPaletteChanged() { Qt.callLater(variablePlot.applyTheme); }
         }
 
+        // The opener and theme helpers need the fully constructed chart item.
         Component.onCompleted: {
             initOpener();
             applyTheme();
@@ -212,6 +213,7 @@ Item {
                                Design.Theme.pianoKeyBorder, Design.Theme.pianoKeyLabel);
             piano.setKeyLabelFontSize(Design.Theme.pianoKeyLabelFontSize);
         }
+        // Apply font metrics once the native piano item exists.
         Component.onCompleted: piano.applyTheme()
         Connections {
             target: Design.Theme
