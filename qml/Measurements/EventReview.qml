@@ -52,6 +52,9 @@ Item {
         return p.id === review.measurementPointId;
     }) || (measurement.points || [])[0] || null : null
     readonly property var selectedClip: clips.find(function(clip) { return clip.id === review.selectedClipId; }) || null
+    readonly property bool hasMeasurement: measurement !== null
+    readonly property bool hasSelectedClip: selectedClip !== null
+    readonly property bool hasPoint: point !== null
     readonly property bool localRecording: !!measurement && !remote &&
         (StateHelpers.measurement(measurement.state) === Core.MeasurementState.RecordingRequested ||
          StateHelpers.measurement(measurement.state) === Core.MeasurementState.Recorded)
@@ -559,7 +562,7 @@ Item {
                                     spacing: 12
                                     Design.CheckBox {
                                         objectName: "exportEvent_" + eventCard.modelData.id
-                                        visible: !!review.measurement &&
+                                        visible: review.hasMeasurement &&
                                             StateHelpers.measurement(review.measurement.state) === Core.MeasurementState.Recorded
                                         enabled: eventCard.modelData.audioCreated &&
                                             ["complete", "partial"].indexOf(eventCard.modelData.state) >= 0 &&
@@ -678,7 +681,7 @@ Item {
                     ColumnLayout {
                         id: selectedDetails
                         Layout.fillWidth: true
-                        visible: !!review.selectedClip
+                        visible: review.hasSelectedClip
                         spacing: 8
                         Design.SectionHeader {
                             // Same height as the list header so both columns start on one line.
@@ -694,7 +697,7 @@ Item {
                                 valueObjectName: "eventAudioIntegrity"
                                 Design.Button {
                                     text: qsTr("Verify Again")
-                                    visible: !review.verifiedClip && !!review.selectedClip &&
+                                    visible: !review.verifiedClip && review.hasSelectedClip &&
                                              review.selectedClip.audioCreated &&
                                              ["complete", "partial"].indexOf(review.selectedClip.state) >= 0
                                     enabled: !review.inspectionId
@@ -900,7 +903,7 @@ Item {
                 }
             }
             Design.Card {
-                visible: review.localRecording && !!review.point
+                visible: review.localRecording && review.hasPoint
                 verticalPadding: 10
                 spacing: 8
                 Design.Label {
