@@ -41,7 +41,7 @@ Item {
         ResponsiveFlow {
             spacing: 8
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 value: chartProperties.dataObject.xmin
                 onValueModified: chartProperties.dataObject.xmin = value
                 from: chartProperties.dataObject.xLowLimit
@@ -61,7 +61,7 @@ Item {
                 }
             }
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 value: chartProperties.dataObject.xmax
                 onValueModified: chartProperties.dataObject.xmax = value
                 from: chartProperties.dataObject.xLowLimit
@@ -81,7 +81,7 @@ Item {
                 }
             }
 
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 id: yminFloatBox
                 min: chartProperties.dataObject.yLowLimit
                 max: chartProperties.dataObject.yHighLimit
@@ -91,7 +91,7 @@ Item {
                 implicitWidth: 170
             }
 
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 id: ymaxFloatBox
                 min: chartProperties.dataObject.yLowLimit
                 max: chartProperties.dataObject.yHighLimit
