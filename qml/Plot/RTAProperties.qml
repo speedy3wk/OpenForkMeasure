@@ -226,6 +226,7 @@ Item {
         }
     }
 
+    // Enable mode-driven PPO normalization only after the initial currentIndex was applied.
     Component.onCompleted: {
         mode.checkModePPO = true;
     }
