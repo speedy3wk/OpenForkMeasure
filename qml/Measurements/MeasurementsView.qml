@@ -66,7 +66,9 @@ Design.Pane {
     property bool remoteInitialPagePending: false
     readonly property string currentRemoteMeasurementId: remoteMeasurementId || selectedRemoteMeasurementId
     readonly property bool remoteContext: !!currentRemoteMeasurementId || remotePreparationContext
-    readonly property bool hasRemoteBackend: remoteBackend !== null
+    readonly property bool hasRemoteBackend: Boolean(remoteBackend && remoteBackend.serverId)
+    readonly property int remoteConnectionState: remoteBackend ?
+        remoteBackend.connectionState : Core.ConnectionState.Unknown
     readonly property bool hasContextJob: contextJob !== null
     readonly property bool hasSelectedMeasurement: selectedMeasurement !== null
     readonly property bool localOverviewEmpty: !remoteContext &&
@@ -761,7 +763,7 @@ Design.Pane {
                             topPadding: 0
                             bottomPadding: 0
                             visible: !measurementsView.remoteMeasurementId && measurementsView.hasRemoteBackend
-                            enabled: visible && measurementsView.hasRemoteBackend && measurementsView.remoteBackend.connectionState === Core.ConnectionState.Connected &&
+                            enabled: visible && measurementsView.remoteConnectionState === Core.ConnectionState.Connected &&
                                      measurementsView.remoteSnapshot.controlEnabled === true
                             Accessible.name: qsTr("New measurement on the selected host")
                             Design.ToolTip.visible: hovered
@@ -1206,7 +1208,7 @@ Design.Pane {
                                 objectName: "newRemoteMeasurementCompact"
                                 text: qsTr("New on Remote Host")
                                 visible: measurementsView.hasRemoteBackend
-                                enabled: visible && measurementsView.hasRemoteBackend && measurementsView.remoteBackend.connectionState === Core.ConnectionState.Connected &&
+                                enabled: visible && measurementsView.remoteConnectionState === Core.ConnectionState.Connected &&
                                          measurementsView.remoteSnapshot.controlEnabled === true
                                 onClicked: measurementsView.beginRemotePreparation()
                             }
@@ -1377,7 +1379,7 @@ Design.Pane {
                                         Layout.fillWidth: true
                                         Layout.leftMargin: 20
                                         visible: measurementsView.remoteContext &&
-                                            measurementsView.remoteSnapshot.measurements.length > 0
+                                            (measurementsView.remoteSnapshot.measurements || []).length > 0
                                         text: measurementsView.remoteBackend ? qsTr("Remote · %1:%2 · %3 · %4")
                                               .arg(measurementsView.remoteBackend.peerHost)
                                               .arg(measurementsView.remoteBackend.peerPort)
@@ -1475,7 +1477,7 @@ Design.Pane {
                                                 Design.Label {
                                                     Layout.fillWidth: true
                                                     text: remoteCard.host ? qsTr("%1:%2 · %3")
-                                                        .arg(remoteCard.host.peerHost).arg(remoteCard.host.peerPort)
+                                                        .arg(remoteCard.host.peerHost, remoteCard.host.peerPort)
                                                         .arg(remoteCard.host.connectionStateName) : ""
                                                     color: Design.Theme.secondary
                                                     wrapMode: Text.Wrap
