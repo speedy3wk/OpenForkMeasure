@@ -69,7 +69,6 @@ Item {
                 to: chartProperties.dataObject.xHighLimit
                 editable: true
                 implicitWidth: 170
-                Layout.fillWidth: true
 
                 Design.ToolTip.visible: hovered
                 Design.ToolTip.text: qsTr("x from")
@@ -90,7 +89,6 @@ Item {
                 to: chartProperties.dataObject.xHighLimit
                 editable: true
                 implicitWidth: 170
-                Layout.fillWidth: true
 
                 Design.ToolTip.visible: hovered
                 Design.ToolTip.text: qsTr("x to")
@@ -217,7 +215,7 @@ Item {
                 from: chartProperties.dataObject.floor + 1
                 to: chartProperties.dataObject.mid - 1
                 editable: true
-                Layout.fillWidth: true
+                implicitWidth: 170
 
                 Design.ToolTip.visible: hovered
                 Design.ToolTip.text: qsTr("min dB point")
@@ -244,7 +242,7 @@ Item {
                 from: chartProperties.dataObject.min + 1
                 to: chartProperties.dataObject.max - 1
                 editable: true
-                Layout.fillWidth: true
+                implicitWidth: 170
 
                 Design.ToolTip.visible: hovered
                 Design.ToolTip.text: qsTr("mid dB point")
@@ -272,7 +270,7 @@ Item {
                 from: chartProperties.dataObject.mid + 1
                 to: 20
                 editable: true
-                Layout.fillWidth: true
+                implicitWidth: 170
 
                 Design.ToolTip.visible: hovered
                 Design.ToolTip.text: qsTr("max dB point")
@@ -295,7 +293,8 @@ Item {
             }
 
             ResponsiveFlow {
-                Layout.fillWidth: true
+                width: 1
+                height: 1
             }
 
             TitledCombo {
