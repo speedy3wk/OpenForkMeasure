@@ -47,8 +47,8 @@ Item {
     activeFocusOnTab: true
     Accessible.role: Accessible.Slider
     Accessible.name: qsTr("Recording navigator")
-    Accessible.description: qsTr("Shows %1 to %2 of %3").arg(pointText(shownFrom)).arg(pointText(shownTo))
-        .arg(timeText(duration))
+    Accessible.description: qsTr("Shows %1 to %2 of %3")
+        .arg(pointText(shownFrom), pointText(shownTo), timeText(duration))
 
     function timeText(seconds: real): string {
         const total = Math.max(0, Math.round(seconds));
@@ -267,7 +267,8 @@ Item {
             id: durationLabel
             anchors.right: parent.right
             text: navigator.clockAvailable ?
-                qsTr("%1 (%2)").arg(navigator.pointText(navigator.duration)).arg(navigator.timeText(navigator.duration)) :
+                qsTr("%1 (%2)").arg(
+                    navigator.pointText(navigator.duration), navigator.timeText(navigator.duration)) :
                 navigator.timeText(navigator.duration)
             color: Design.Theme.secondary
         }
