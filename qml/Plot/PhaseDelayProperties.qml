@@ -50,7 +50,6 @@ Item {
                     to: chartProperties.dataObject.xHighLimit
                     editable: true
                     implicitWidth: 170
-                    Layout.fillWidth: true
 
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("x from")
@@ -71,7 +70,6 @@ Item {
                     to: chartProperties.dataObject.xHighLimit
                     editable: true
                     implicitWidth: 170
-                    Layout.fillWidth: true
 
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("x to")
@@ -92,12 +90,13 @@ Item {
                     decimals: 0
                     valueScale: chartProperties.dataObject.yScale
                     value: chartProperties.dataObject.ymin
-                    onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
+                    onValueModified: function(newValue: real): void {
+                        chartProperties.dataObject.ymin = newValue;
+                    }
                     from: chartProperties.dataObject.yLowLimit
                     to: chartProperties.dataObject.yHighLimit
                     editable: true
                     implicitWidth: 170
-                    Layout.fillWidth: true
                     tooltiptext: qsTr("y from")
                     units: chartProperties.dataObject.yLabel
                 }
@@ -109,11 +108,12 @@ Item {
                     decimals: 0
                     valueScale: chartProperties.dataObject.yScale
                     value: chartProperties.dataObject.ymax
-                    onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
+                    onValueModified: function(newValue: real): void {
+                        chartProperties.dataObject.ymax = newValue;
+                    }
                     min: chartProperties.dataObject.yLowLimit
                     max: chartProperties.dataObject.yHighLimit
                     implicitWidth: 170
-                    Layout.fillWidth: true
                     tooltiptext: qsTr("y to")
                     units: chartProperties.dataObject.yLabel
                 }
@@ -134,7 +134,6 @@ Item {
                 TitledCombo {
                     title: qsTr("ppo")
                     tooltip: qsTr("points per octave")
-                    Layout.fillWidth: true
                     model: [1, 3, 6, 12, 24, 48]
                     currentIndex: {
                         var ppo = chartProperties.dataObject.pointsPerOctave;
@@ -146,7 +145,6 @@ Item {
                 Design.CheckBox {
                     id: coherence
                     text: qsTr("use coherence")
-                    Layout.fillWidth: true
                     checked: chartProperties.dataObject.coherence
                     onCheckStateChanged: chartProperties.dataObject.coherence = checked
 
@@ -167,7 +165,8 @@ Item {
                 }
 
                 ResponsiveFlow {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
 
                 Select {
