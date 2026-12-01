@@ -11,6 +11,9 @@ Design.InlineEditor {
     objectName: "capturedCheckDialog"
     property var point: null
     property var preview: null
+    readonly property bool hasPreview: preview !== null
+    readonly property bool waitingForFreeSource: sourceBlocked &&
+        captureActive === false && busy === false
     required property WorkspaceProxy backend
     readonly property WorkspaceProxy measurementWorkspace: backend
     property string calibrationSourceId: ""
@@ -381,7 +384,8 @@ Design.InlineEditor {
         qsTr("%1 · %2").arg(point.snapshot.name).arg(point.snapshot.chain.calibrator) : point.snapshot.name) : ""
 
     Design.Card {
-        visible: !editor.backend.remote && editor.backend.workerState !== Core.ConnectionState.Ready
+        visible: editor.backend.remote === false &&
+            editor.backend.workerState !== Core.ConnectionState.Ready
         Design.SettingRow {
             label: qsTr("Audio engine not connected")
             value: qsTr("Connect it to measure the calibrator.")
@@ -499,7 +503,7 @@ Design.InlineEditor {
             .arg(editor.preview.levelsAvailable ? editor.formatDb(editor.preview.evidence.deviationDb) : qsTr("unavailable"))
             .arg(editor.preview.stabilityAvailable ? editor.formatDb(editor.preview.evidence.stabilityRangeDb) : qsTr("unavailable"))
             .arg(Formatter.number(editor.preview.durationSeconds, 1)) : ""
-        visible: !!editor.preview
+        visible: editor.hasPreview
         verticalPadding: 14
         spacing: 10
         Accessible.role: Accessible.StaticText
@@ -560,7 +564,7 @@ Design.InlineEditor {
     }
     RowLayout {
         Layout.fillWidth: true
-        visible: !!editor.preview
+        visible: editor.hasPreview
         spacing: 12
         Design.Label {
             Layout.fillWidth: true
@@ -589,7 +593,7 @@ Design.InlineEditor {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         color: Design.Theme.secondary
-        visible: editor.sourceBlocked && !editor.captureActive && !editor.busy &&
+        visible: editor.waitingForFreeSource &&
             (editor.offersCorrection || editor.setupStep && editor.backend.workerState === Core.ConnectionState.Ready)
         text: editor.sourceLocked ? qsTr("Stop generator automation before calibrating this source.") :
             editor.offersCorrection ? qsTr("Waiting for the input to become free before changing calibration.") :
@@ -625,7 +629,7 @@ Design.InlineEditor {
             objectName: "saveCapturedCheck"
             text: editor.sourceOnly ? qsTr("Done") : qsTr("Keep Check")
             highlighted: !editor.offersCorrection
-            visible: !!editor.preview
+            visible: editor.hasPreview
             enabled: !editor.busy && !!editor.preview
             onClicked: editor.saveCheck(false)
         },
