@@ -32,7 +32,7 @@ Design.Sheet {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         color: Design.Theme.danger
-        visible: !!dialog.workspaceBackend && dialog.workspaceBackend.lastError.length > 0
+        visible: dialog.workspaceBackend !== null && dialog.workspaceBackend.lastError.length > 0
         text: dialog.workspaceBackend ? dialog.workspaceBackend.lastError : ""
     }
     actions: [
