@@ -50,7 +50,6 @@ Item {
                 to: chartProperties.dataObject.xHighLimit
                 editable: true
                 implicitWidth: 170
-                Layout.fillWidth: true
 
                 Design.ToolTip.visible: hovered
                 Design.ToolTip.text: qsTr("x from")
@@ -71,7 +70,6 @@ Item {
                 to: chartProperties.dataObject.xHighLimit
                 editable: true
                 implicitWidth: 170
-                Layout.fillWidth: true
 
                 Design.ToolTip.visible: hovered
                 Design.ToolTip.text: qsTr("x to")
@@ -93,7 +91,6 @@ Item {
                 tooltiptext: qsTr("y from")
                 onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
                 implicitWidth: 170
-                Layout.fillWidth: true
                 units: chartProperties.dataObject.yLabel
             }
 
@@ -105,7 +102,6 @@ Item {
                 tooltiptext: qsTr("y to")
                 onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
                 implicitWidth: 170
-                Layout.fillWidth: true
                 units: chartProperties.dataObject.yLabel
             }
 
@@ -125,7 +121,6 @@ Item {
             TitledCombo {
                 title: qsTr("ppo")
                 tooltip: qsTr("points per octave")
-                Layout.fillWidth: true
                 model: [1, 3, 6, 12, 24, 48]
                 currentIndex: {
                     var ppo = chartProperties.dataObject.pointsPerOctave;
@@ -142,7 +137,6 @@ Item {
 
             DropDown {
                 id: type
-                Layout.fillWidth: true
                 model: ["normal", "squared", "SNR"]
                 currentIndex: chartProperties.dataObject.type
                 Design.ToolTip.visible: hovered
@@ -162,7 +156,6 @@ Item {
             ColorPicker {
                 id: colorPicker
 
-                Layout.margins: 5
                 color: chartProperties.dataObject.thresholdColor
 
                 onColorEdited: function(selectedColor: color) { chartProperties.dataObject.thresholdColor = selectedColor; }
@@ -182,7 +175,8 @@ Item {
             }
 
             ResponsiveFlow {
-                Layout.fillWidth: true
+                width: 1
+                height: 1
             }
 
             Select {
