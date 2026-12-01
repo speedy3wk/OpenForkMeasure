@@ -109,7 +109,7 @@ Item {
                 onActivated: function(index: int) { inputProperties.dataObjectData.averageType = index; }
             }
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 objectName: "inputAverageCount"
                 width: inputProperties.elementWidth
                 height: inputProperties.controlHeight
@@ -211,7 +211,7 @@ Item {
             Row {
                 spacing: 4
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     id: delaySpin
                     objectName: "inputDelay"
                     width: 112
@@ -492,7 +492,7 @@ Item {
                                 Design.ToolTip.text: qsTr("Quick SPL alignment: fit and switch on the 114 dB calibrator, wait for a settled signal, then apply. Uses unweighted raw input; no stability check or recording evidence.")
                                 Accessible.name: qsTr("Quick SPL calibration to 114 dB")
                             }
-                            FloatSpinBox {
+                            Design.DoubleSpinBox {
                                 id: gainSpinBox
                                 objectName: "splCalibrationGain"
                                 enabled: !inputProperties.sourceBusy
@@ -544,7 +544,7 @@ Item {
                 Design.SettingRow {
                     label: qsTr("Reference channel offset")
                     value: qsTr("Reference input only, not SPL calibration")
-                    FloatSpinBox {
+                    Design.DoubleSpinBox {
                         id: referenceOffsetSpinBox
                         objectName: "referenceChannelOffset"
                         enabled: !inputProperties.sourceBusy
