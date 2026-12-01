@@ -276,11 +276,16 @@ Design.Sheet {
             wrapMode: Text.WordWrap
             color: Design.Theme.secondary
             text: !dialog.exportResult ? "" : dialog.eventsMode ?
-                qsTr("%n event clip(s)", "", dialog.exportedClipCount) + " · " + dialog.destinationPath :
+                qsTr("%n event clip(s) · %1", "", dialog.exportedClipCount)
+                    .arg(dialog.destinationPath) :
                 dialog.backend.remote ? qsTr("The original report from the measurement computer was saved.") :
-                (dialog.pageCount === 1 ? qsTr("1 page") : qsTr("%1 pages").arg(dialog.pageCount)) +
-                (dialog.eventAudioIncluded ? " · " + qsTr("%n event clip(s)", "", dialog.exportedClipCount) : "") +
-                " · " + dialog.destinationPath
+                dialog.eventAudioIncluded ?
+                    qsTr("%1 · %n event clip(s) · %2", "", dialog.exportedClipCount)
+                        .arg(dialog.pageCount === 1 ? qsTr("1 page") : qsTr("%1 pages").arg(dialog.pageCount))
+                        .arg(dialog.destinationPath) :
+                    qsTr("%1 · %2")
+                        .arg(dialog.pageCount === 1 ? qsTr("1 page") : qsTr("%1 pages").arg(dialog.pageCount))
+                        .arg(dialog.destinationPath)
         }
         Design.Disclosure {
             id: resultDetails
