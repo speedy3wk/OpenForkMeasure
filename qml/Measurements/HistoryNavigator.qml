@@ -122,7 +122,7 @@ Item {
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
                 strokeWidth: 0
-                fillColor: Qt.alpha(Design.Theme.secondary, 0.45)
+                fillColor: Color.transparent(Design.Theme.secondary, 0.45)
                 PathPolyline {
                     path: navigator.levelOutline(track.width, track.height)
                 }
@@ -136,7 +136,7 @@ Item {
             width: Math.max(navigator.minimumBlockWidth,
                             navigator.position(navigator.shownTo) - navigator.position(navigator.shownFrom))
             height: parent.height
-            color: Qt.alpha(Design.Theme.accent, 0.25)
+            color: Color.transparent(Design.Theme.accent, 0.25)
             border.color: Design.Theme.accent
             border.width: 1
             radius: Design.Theme.radiusSmall
@@ -145,7 +145,7 @@ Item {
             component Grip: Rectangle {
                 width: navigator.handleWidth
                 height: parent.height
-                color: Qt.alpha(Design.Theme.accent, 0.55)
+                color: Color.transparent(Design.Theme.accent, 0.55)
                 radius: Design.Theme.radiusSmall
                 Column {
                     anchors.centerIn: parent
