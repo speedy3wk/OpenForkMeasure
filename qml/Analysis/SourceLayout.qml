@@ -438,7 +438,7 @@ ListView {
                 }
 
                 Design.ToolTip {
-                    text: "clone source"
+                    text: qsTr("clone source")
                     visible: cloneButton.hovered
                     y: bottomPadding - cloneButton.height
                     x: content.width - rightPadding - availableWidth - leftMargin - rightMargin
