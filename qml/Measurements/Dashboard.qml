@@ -31,6 +31,9 @@ Design.Pane {
     readonly property bool observing: !history && !measurement && !backend.remote &&
         !!observedSource && typeof observedSource.liveObservation === "function"
     readonly property bool observationArea: !history && !measurement && !backend.remote
+    readonly property bool hasMeasurement: measurement !== null
+    readonly property bool localWorkerUnavailable: backend.remote === false &&
+        backend.workerState !== Core.ConnectionState.Ready
     // The recording live tab reads peaks and live Leq meters from the recorded
     // local source, which receives the same samples as the recording.
     readonly property string recordingSourceId: dashboard.measurement && !dashboard.history && !dashboard.backend.remote ?
@@ -491,7 +494,7 @@ Design.Pane {
         }
         Design.Label {
             objectName: "recordingElapsed"
-            visible: dashboard.showMeasurements && !!dashboard.measurement
+            visible: dashboard.showMeasurements && dashboard.hasMeasurement
             font.pointSize: Design.Theme.fontSizeLarge
             font.weight: Font.DemiBold
             font.features: Design.Theme.tabularFigures
@@ -833,7 +836,7 @@ Design.Pane {
                     Design.Button {
                         id: reconnectInput
                         text: qsTr("Reconnect Input")
-                        visible: !dashboard.backend.remote && !!dashboard.measurement && dashboard.backend.workerState !== Core.ConnectionState.Ready
+                        visible: dashboard.localWorkerUnavailable && dashboard.hasMeasurement
                         onClicked: dashboard.backend.connectWorker()
                     }
                     Design.Button {
@@ -841,7 +844,7 @@ Design.Pane {
                         objectName: "importRecordedMeasurement"
                         text: qsTr("Retry Verification")
                         highlighted: true
-                        visible: !!dashboard.measurement &&
+                        visible: dashboard.hasMeasurement &&
                             dashboard.measurement.state === Core.MeasurementState.RecordingRequested &&
                             dashboard.recording.valid &&
                             StateHelpers.recordingReviewable(dashboard.recording.state)
@@ -861,7 +864,7 @@ Design.Pane {
                         objectName: "liveRecordingReport"
                         text: qsTr("Export Report…")
                         highlighted: true
-                        visible: !!dashboard.measurement &&
+                        visible: dashboard.hasMeasurement &&
                             dashboard.measurement.state === Core.MeasurementState.Recorded
                         onClicked: report.openReport(dashboard.measurement.id, true)
                     }
