@@ -669,7 +669,26 @@ Design.Sheet {
                 color: Design.Theme.secondary
                 font.pointSize: Design.Theme.fontSizeBody
                 objectName: "recordingPointLevels"
-                text: qsTr("%1\nCommitted frames: %2 / dropped input frames: %3\nTechnical input complete: %4 (not calibration acceptance)\nSample rate: %5 Hz / pressure factor: %6 Pa/full scale").arg(dialog.measurement ? dialog.measurement.pointName(modelData.id) : modelData.id).arg(modelData.committedFrames).arg(modelData.droppedFrames).arg(modelData.inputComplete).arg(modelData.sampleRate).arg(modelData.pascalsPerFullScale) + "\n" + qsTr("Committed Z levels, reference 20 uPa:\nLeq: %1 / sampled peak: %2\nFast: %3 / Slow: %4\nFast maximum: %5 / Slow maximum: %6\nInvalid samples: %7 / clipped samples: %8").arg(dialog.db(modelData.leqZDb)).arg(dialog.db(modelData.sampledPeakZDb)).arg(dialog.db(modelData.fastZDb)).arg(dialog.db(modelData.slowZDb)).arg(dialog.db(modelData.fastMaximumZDb)).arg(dialog.db(modelData.slowMaximumZDb)).arg(modelData.invalidSamples).arg(modelData.clippedSamples) + "\n" + qsTr("C-weighted peak: sampled %1 / LCpeak %2\n%3").arg(dialog.db(modelData.lcpeakSampledEstimateDb, "C")).arg(dialog.db(modelData.lcpeakInterpolatedEstimateDb, "C")).arg(dialog.halfHourSummary(modelData)) + dialog.weightedLevels(modelData, "A") + dialog.weightedLevels(modelData, "C")
+                text: qsTr("%1\nCommitted frames: %2 / dropped input frames: %3\nTechnical input complete: %4 (not calibration acceptance)\nSample rate: %5 Hz / pressure factor: %6 Pa/full scale\nCommitted Z levels, reference 20 uPa:\nLeq: %7 / sampled peak: %8\nFast: %9 / Slow: %10\nFast maximum: %11 / Slow maximum: %12\nInvalid samples: %13 / clipped samples: %14\nC-weighted peak: sampled %15 / LCpeak %16\n%17%18%19")
+                    .arg(dialog.measurement ? dialog.measurement.pointName(modelData.id) : modelData.id)
+                    .arg(modelData.committedFrames)
+                    .arg(modelData.droppedFrames)
+                    .arg(modelData.inputComplete)
+                    .arg(modelData.sampleRate)
+                    .arg(modelData.pascalsPerFullScale)
+                    .arg(dialog.db(modelData.leqZDb))
+                    .arg(dialog.db(modelData.sampledPeakZDb))
+                    .arg(dialog.db(modelData.fastZDb))
+                    .arg(dialog.db(modelData.slowZDb))
+                    .arg(dialog.db(modelData.fastMaximumZDb))
+                    .arg(dialog.db(modelData.slowMaximumZDb))
+                    .arg(modelData.invalidSamples)
+                    .arg(modelData.clippedSamples)
+                    .arg(dialog.db(modelData.lcpeakSampledEstimateDb, "C"))
+                    .arg(dialog.db(modelData.lcpeakInterpolatedEstimateDb, "C"))
+                    .arg(dialog.halfHourSummary(modelData))
+                    .arg(dialog.weightedLevels(modelData, "A"))
+                    .arg(dialog.weightedLevels(modelData, "C"))
                 wrapMode: Text.WrapAnywhere
             }
         }
