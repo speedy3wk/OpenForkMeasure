@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
-import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure
 import OpenForkMeasure as Core
 
@@ -394,7 +393,7 @@ Item {
                     generatorConfirmation.open();
                 }
             }
-            Elements.FloatSpinBox {
+            Design.DoubleSpinBox {
                 id: remoteGeneratorGain
                 onValueModified: function(newValue: real) { remoteGeneratorGain.value = newValue; }
                 Layout.preferredWidth: 130
@@ -562,7 +561,7 @@ Item {
                 readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
                 visible: host !== null && generator.available
                 enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
-                Elements.FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: remoteSweepDuration
                     onValueModified: function(newValue: real) { remoteSweepDuration.value = newValue; }
                     from: 0.5
