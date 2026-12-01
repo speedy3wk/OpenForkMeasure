@@ -121,7 +121,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: childrenRect.height
                 spacing: 8
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     width: 170
                     visible: !properties.fixedSource
                     enabled: !properties.dataObject.autoRange
@@ -134,7 +134,7 @@ Item {
                         properties.dataObject.setViewport(newValue, properties.dataObject.xmax);
                     }
                 }
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     width: 170
                     visible: !properties.fixedSource
                     enabled: !properties.dataObject.autoRange
@@ -147,7 +147,7 @@ Item {
                         properties.dataObject.setViewport(properties.dataObject.xmin, newValue);
                     }
                 }
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     width: 170
                     enabled: !properties.dataObject.autoScale
                     min: properties.dataObject.yLowLimit
@@ -157,7 +157,7 @@ Item {
                     tooltiptext: qsTr("Minimum level")
                     onValueModified: function(newValue: real): void { properties.dataObject.ymin = newValue; }
                 }
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     width: 170
                     enabled: !properties.dataObject.autoScale
                     min: properties.dataObject.ymin
