@@ -110,13 +110,12 @@ Item {
                 }
 
                 Item {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
 
                 ColorPicker {
                     id: colorPicker
-
-                    Layout.margins: 5
                     color: windowingProperties.dataObjectData.color
 
                     onColorEdited: function(selectedColor: color) { windowingProperties.dataObjectData.color = selectedColor; }
@@ -125,7 +124,6 @@ Item {
                 NameField {
                     implicitWidth: 130
                     target: windowingProperties.dataObject
-                    Layout.alignment: Qt.AlignVCenter
                 }
             }
 
@@ -198,7 +196,8 @@ Item {
                 }
 
                 Item {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
 
                 Design.Button {
