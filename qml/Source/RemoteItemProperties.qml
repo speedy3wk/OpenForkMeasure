@@ -3,7 +3,6 @@ import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
-import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure
 import OpenForkMeasure as Core
 
@@ -336,9 +335,8 @@ Item {
                         Accessible.name: qsTr("Selected color")
                     }
                 }
-                Elements.FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: numberValue
-                    onValueModified: function(newValue: real) { numberValue.value = newValue; }
                     objectName: "remoteSourceNumber"
                     visible: pane.hasSelected && pane.selected.type === "number"
                     enabled: pane.writable && pane.available
