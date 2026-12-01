@@ -69,11 +69,11 @@ Item {
                 }
 
                 Item {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
 
                 ColorPicker {
-                    Layout.margins: 0
                     color: standardLineProperties.dataObjectData.color
 
                     onColorEdited: function(selectedColor: color) { standardLineProperties.dataObjectData.color = selectedColor; }
@@ -84,7 +84,6 @@ Item {
                 NameField {
                     target: standardLineProperties.dataObject
                     implicitWidth: 100
-                    Layout.alignment: Qt.AlignVCenter
                 }
             }
 
