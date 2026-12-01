@@ -49,13 +49,14 @@ Item {
                 step: 0.1
                 units: "dB"
                 indicators: false
-                onValueModified: function(newValue: real) { TargetTraceModel.width = value; }
-                Layout.preferredWidth: targetTraceProperties.elementWidth * 2
+                onValueModified: function(newValue: real): void { TargetTraceModel.width = newValue; }
+                width: targetTraceProperties.elementWidth * 2
                 tooltiptext: qsTr("width")
             }
 
             Rectangle {
-                Layout.preferredWidth: targetTraceProperties.elementWidth * 2
+                width: targetTraceProperties.elementWidth * 2
+                height: 1
             }
 
             FloatSpinBox {
@@ -65,13 +66,14 @@ Item {
                 step: 0.1
                 units: "dB"
                 indicators: false
-                onValueModified: function(newValue: real) { TargetTraceModel.offset = value; }
-                Layout.preferredWidth: targetTraceProperties.elementWidth * 2
+                onValueModified: function(newValue: real): void { TargetTraceModel.offset = newValue; }
+                width: targetTraceProperties.elementWidth * 2
                 tooltiptext: qsTr("SPL offset")
             }
 
             Rectangle {
-                Layout.fillWidth: true
+                width: 1
+                height: 1
             }
 
             DropDown {
@@ -81,7 +83,7 @@ Item {
                 Design.ToolTip.visible: hovered
                 Design.ToolTip.text: qsTr("Preset")
                 onActivated: function(index: int) { TargetTraceModel.preset = index; }
-                Layout.preferredWidth: 200
+                width: 200
             }
         }
 
@@ -94,7 +96,7 @@ Item {
                 ResponsiveFlow {
                     id: tracePoint
                     required property int index
-                    Layout.fillWidth: true
+                    width: targetTraceProperties.elementWidth * 2
 
                     FloatSpinBox {
                         id: frequency
@@ -105,8 +107,7 @@ Item {
                         step: 1
                         units: "Hz"
                         indicators: false
-                        Layout.preferredWidth: targetTraceProperties.elementWidth
-                        Layout.fillWidth: true
+                        width: targetTraceProperties.elementWidth
                         decimals: 0
                         onValueModified: function(newValue: real) { TargetTraceModel.setFrequency(tracePoint.index, newValue); }
                         tooltiptext: qsTr("frequency " + (tracePoint.index + 1))
@@ -136,8 +137,7 @@ Item {
                         decimals: 1
                         units: "dB"
                         indicators: false
-                        Layout.preferredWidth: targetTraceProperties.elementWidth
-                        Layout.fillWidth: true
+                        width: targetTraceProperties.elementWidth
                         onValueModified: function(newValue: real) { TargetTraceModel.setGain(tracePoint.index, newValue); }
                         tooltiptext: qsTr("gain " + (tracePoint.index + 1))
 
