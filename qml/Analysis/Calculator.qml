@@ -58,7 +58,7 @@ Item {
             ResponsiveFlow {
                 spacing: 0
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     id: frequencySB
                     editable: true
                     from: 1
@@ -77,7 +77,7 @@ Item {
                     }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     id: time
                     property int decimals: 1000
                     editable: true
@@ -100,7 +100,7 @@ Item {
                     }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: calculator.temp
                     onValueChanged: {
                         if (value != calculator.temp) {
@@ -124,7 +124,7 @@ Item {
                     }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     implicitWidth: 170
                     value: calculator.speed * 10
                     from: 0
@@ -146,7 +146,7 @@ Item {
             ResponsiveFlow {
                 spacing: 0
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     property int decimals: 1000
                     editable: true
                     stepSize: 10
@@ -167,7 +167,7 @@ Item {
                     }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     property int decimals: 1000
                     editable: true
                     stepSize: 1
