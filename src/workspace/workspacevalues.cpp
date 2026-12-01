@@ -147,4 +147,69 @@ bool Profile::operator==(const Profile &other) const
            assessmentRules == other.assessmentRules;
 }
 
+MeasurementChain MeasurementChain::fromVariantMap(const QVariantMap &chain)
+{
+    MeasurementChain result;
+    result.microphone = chain.value("microphone").toString();
+    result.interfaceName = chain.value("interface").toString();
+    result.calibrator = chain.value("calibrator").toString();
+    result.sourceSnapshot.name = chain.value("sourceSnapshot").toMap().value("name").toString();
+    return result;
+}
+
+bool MeasurementChain::operator==(const MeasurementChain &other) const
+{
+    return microphone == other.microphone &&
+           interfaceName == other.interfaceName &&
+           calibrator == other.calibrator &&
+           sourceSnapshot == other.sourceSnapshot;
+}
+
+JobPoint JobPoint::fromVariantMap(const QVariantMap &point)
+{
+    JobPoint result;
+    result.id = point.value("id").toString();
+    result.name = point.value("name").toString();
+    result.sourceId = point.value("sourceId").toString();
+    result.chain = MeasurementChain::fromVariantMap(point.value("chain").toMap());
+    return result;
+}
+
+bool JobPoint::operator==(const JobPoint &other) const
+{
+    return id == other.id &&
+           name == other.name &&
+           sourceId == other.sourceId &&
+           chain == other.chain;
+}
+
+Job Job::fromVariantMap(const QVariantMap &job)
+{
+    Job result;
+    result.id = job.value("id").toString();
+    result.name = job.value("name").toString();
+    result.profile = Profile::fromVariantMap(job.value("profile").toMap());
+    result.createdUtc = job.value("createdUtc").toString();
+    result.state = job.value("state").toString();
+    result.venue = job.value("venue").toString();
+    result.client = job.value("client").toString();
+    const auto pointsList = job.value("points").toList();
+    result.points.reserve(pointsList.size());
+    for (const auto &entry : pointsList)
+        result.points.append(JobPoint::fromVariantMap(entry.toMap()));
+    return result;
+}
+
+bool Job::operator==(const Job &other) const
+{
+    return id == other.id &&
+           name == other.name &&
+           profile == other.profile &&
+           createdUtc == other.createdUtc &&
+           state == other.state &&
+           venue == other.venue &&
+           client == other.client &&
+           points == other.points;
+}
+
 } // namespace workspace

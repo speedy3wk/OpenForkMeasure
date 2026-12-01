@@ -33,16 +33,32 @@ ColumnLayout {
         const result = [];
         for (let i = 0; i < additionalRules.count; ++i) {
             const entry = additionalRules.get(i);
-            result.push(Object.assign({}, entry.definition, {
-                limitDb: Number(entry.thresholdText), comparison: entry.comparison
-            }));
+            const rule = {
+                id: entry.definition.id,
+                metric: entry.definition.metric,
+                limitDb: Number(entry.thresholdText),
+                comparison: entry.comparison
+            };
+            if (entry.definition.windowMinutes > 0)
+                rule.windowMinutes = entry.definition.windowMinutes;
+            result.push(rule);
         }
-        if (leqRow.threshold.text.length)
-            result.push(Object.assign({}, leqRule || {id: uniqueId("custom-leq-a", result), metric: "leqADb"},
-                {limitDb: Number(leqRow.threshold.text), comparison: leqRow.comparison.currentIndex === 1 ? "less-than" : "less-or-equal"}));
-        if (peakRow.threshold.text.length)
-            result.push(Object.assign({}, peakRule || {id: uniqueId("custom-peak-c", result), metric: "sampledPeakCDb"},
-                {limitDb: Number(peakRow.threshold.text), comparison: peakRow.comparison.currentIndex === 1 ? "less-than" : "less-or-equal"}));
+        if (leqRow.threshold.text.length) {
+            result.push({
+                id: leqRule ? leqRule.id : uniqueId("custom-leq-a", result),
+                metric: "leqADb",
+                limitDb: Number(leqRow.threshold.text),
+                comparison: leqRow.comparison.currentIndex === 1 ? "less-than" : "less-or-equal"
+            });
+        }
+        if (peakRow.threshold.text.length) {
+            result.push({
+                id: peakRule ? peakRule.id : uniqueId("custom-peak-c", result),
+                metric: "sampledPeakCDb",
+                limitDb: Number(peakRow.threshold.text),
+                comparison: peakRow.comparison.currentIndex === 1 ? "less-than" : "less-or-equal"
+            });
+        }
         return result;
     }
     readonly property bool valid: selectedProfile.id.length > 0 && (!custom ||
@@ -93,8 +109,13 @@ ColumnLayout {
         additionalRules.append({definition: definition, thresholdText: "", comparison: definition.comparison});
     }
     function setWindowMinutes(index: int, minutes: int): void {
-        additionalRules.setProperty(index, "definition",
-            Object.assign({}, additionalRules.get(index).definition, {windowMinutes: minutes}));
+        const def = additionalRules.get(index).definition;
+        additionalRules.setProperty(index, "definition", {
+            id: def.id,
+            metric: def.metric,
+            comparison: def.comparison,
+            windowMinutes: minutes
+        });
     }
     function loadRules(profile) {
         leqRow.threshold.text = "";

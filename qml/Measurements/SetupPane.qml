@@ -279,7 +279,7 @@ Design.Page {
                     model: setupPane.selectedJob ? setupPane.selectedJob.points : []
                     delegate: ColumnLayout {
                         id: pointRow
-                        required property var modelData
+                        required property jobPoint modelData
                         required property int index
                         // A point never switches inputs by itself; one whose input is gone waits for a new choice.
                         readonly property bool inputUnavailable: !setupPane.backend.remote &&
@@ -621,7 +621,13 @@ Design.Page {
         property bool continueToMeasurement: false
         function inheritEquipment() {
             const sourceId = setupPane.sourceUuidAt(source.currentIndex);
-            const points = setupPane.measurementWorkspace.jobs.reduce(function(result: var, job: var): var { return result.concat(job.points || []); }, []);
+            const jobs = setupPane.measurementWorkspace.jobs;
+            const points = [];
+            for (let i = 0; i < jobs.length; ++i) {
+                const jobPoints = jobs[i].points;
+                for (let j = 0; j < jobPoints.length; ++j)
+                    points.push(jobPoints[j]);
+            }
             const previous = points.find(function(point: var): bool { return point.sourceId === sourceId; });
             if (previous) {
                 microphone.text = previous.chain.microphone || "";

@@ -258,6 +258,95 @@ public:
     QVariantMap rawMap;
 };
 
+//! Snapshot of the input source stored inside a job point's measurement chain.
+struct SourceSnapshot
+{
+    Q_GADGET
+    QML_VALUE_TYPE(sourceSnapshot)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString name MEMBER name FINAL)
+
+public:
+    bool operator==(const SourceSnapshot &other) const { return name == other.name; }
+    bool operator!=(const SourceSnapshot &other) const { return !(*this == other); }
+
+    QString name;
+};
+
+//! Documented measurement chain of a job point.
+struct MeasurementChain
+{
+    Q_GADGET
+    QML_VALUE_TYPE(measurementChain)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString microphone MEMBER microphone FINAL)
+    Q_PROPERTY(QString interface MEMBER interfaceName FINAL)
+    Q_PROPERTY(QString calibrator MEMBER calibrator FINAL)
+    Q_PROPERTY(workspace::SourceSnapshot sourceSnapshot MEMBER sourceSnapshot FINAL)
+
+public:
+    static MeasurementChain fromVariantMap(const QVariantMap &chain);
+    bool operator==(const MeasurementChain &other) const;
+    bool operator!=(const MeasurementChain &other) const { return !(*this == other); }
+
+    QString microphone;
+    QString interfaceName;
+    QString calibrator;
+    SourceSnapshot sourceSnapshot;
+};
+
+//! One measurement point configured on a job.
+struct JobPoint
+{
+    Q_GADGET
+    QML_VALUE_TYPE(jobPoint)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString id MEMBER id FINAL)
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QString sourceId MEMBER sourceId FINAL)
+    Q_PROPERTY(workspace::MeasurementChain chain MEMBER chain FINAL)
+
+public:
+    static JobPoint fromVariantMap(const QVariantMap &point);
+    bool operator==(const JobPoint &other) const;
+    bool operator!=(const JobPoint &other) const { return !(*this == other); }
+
+    QString id;
+    QString name;
+    QString sourceId;
+    MeasurementChain chain;
+};
+
+//! One measurement job with its profile and configured points.
+struct Job
+{
+    Q_GADGET
+    QML_VALUE_TYPE(job)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString id MEMBER id FINAL)
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(workspace::Profile profile MEMBER profile FINAL)
+    Q_PROPERTY(QString createdUtc MEMBER createdUtc FINAL)
+    Q_PROPERTY(QString state MEMBER state FINAL)
+    Q_PROPERTY(QString venue MEMBER venue FINAL)
+    Q_PROPERTY(QString client MEMBER client FINAL)
+    Q_PROPERTY(QList<workspace::JobPoint> points MEMBER points FINAL)
+
+public:
+    static Job fromVariantMap(const QVariantMap &job);
+    bool operator==(const Job &other) const;
+    bool operator!=(const Job &other) const { return !(*this == other); }
+
+    QString id;
+    QString name;
+    Profile profile;
+    QString createdUtc;
+    QString state;
+    QString venue;
+    QString client;
+    QList<JobPoint> points;
+};
+
 //! One input source of a remote host as its list shows it.
 struct InputSourceEntry
 {

@@ -89,7 +89,7 @@ class WorkspaceProxy : public QObject
 
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged FINAL)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
-    Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged FINAL)
+    Q_PROPERTY(QList<workspace::Job> jobs READ jobs NOTIFY jobsChanged FINAL)
     Q_PROPERTY(QVariantList measurements READ measurements NOTIFY measurementsChanged FINAL)
     Q_PROPERTY(QList<workspace::Profile> profiles READ profiles NOTIFY profilesChanged FINAL)
     // [{id, name, builtIn}] of the report layouts: the built-in "default" first, then the custom ones.
@@ -140,7 +140,7 @@ public:
 
     bool ready() const;
     QString lastError() const;
-    QVariantList jobs() const;
+    QList<workspace::Job> jobs() const;
     QVariantList measurements() const;
     QList<workspace::Profile> profiles() const;
     QList<workspace::ReportLayoutEntry> reportLayouts() const;

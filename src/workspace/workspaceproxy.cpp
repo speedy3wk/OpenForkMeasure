@@ -251,11 +251,15 @@ QString WorkspaceProxy::lastError() const
     return m_workspace ? m_workspace->lastError() : QString();
 }
 
-QVariantList WorkspaceProxy::jobs() const
+QList<workspace::Job> WorkspaceProxy::jobs() const
 {
-    if (m_remoteHost)
-        return listFrom(m_remoteHost->workspaceSnapshot(), "jobs");
-    return m_workspace ? m_workspace->jobs() : QVariantList();
+    QList<workspace::Job> result;
+    const auto raw = m_remoteHost ? listFrom(m_remoteHost->workspaceSnapshot(), "jobs") :
+        m_workspace ? m_workspace->jobs() : QVariantList();
+    result.reserve(raw.size());
+    for (const auto &entry : raw)
+        result.append(Job::fromVariantMap(entry.toMap()));
+    return result;
 }
 
 QVariantList WorkspaceProxy::measurements() const

@@ -89,7 +89,7 @@ Design.Pane {
     // A failed verification stays until it is retried; every other notice can be dismissed.
     readonly property bool noticeDismissible: contextWarning.length > 0 ||
         (visibleError.length > 0 && visibleError === MeasurementWorkspace.lastError)
-    readonly property var selectedJob: MeasurementWorkspace.jobs.find(function(job: var): bool { return job.id === selectedJobId; }) || null
+    readonly property var selectedJob: MeasurementWorkspace.jobs.find(function(entry: job): bool { return entry.id === selectedJobId; }) || null
     readonly property var selectedMeasurement: MeasurementWorkspace.measurements.find(function(measurement) { return measurement.id === selectedMeasurementId; }) || null
     RecordingTimes { id: recordingTimes }
     readonly property var shownMeasurement: currentRemoteMeasurementId ? remoteSelectedMeasurement : selectedMeasurement
@@ -108,9 +108,9 @@ Design.Pane {
     // Live without a measurement observes the selected source and records nothing.
     readonly property bool dashboardShown: page === "live" || page === "history"
     readonly property bool liveObservation: page === "live" && !selectedMeasurement && !currentRemoteMeasurementId
-    readonly property var contextJobs: remoteContext ? workspaceProxy.jobs : MeasurementWorkspace.jobs
+    readonly property list<job> contextJobs: remoteContext ? workspaceProxy.jobs : MeasurementWorkspace.jobs
     readonly property string contextJobId: remoteContext ? selectedRemoteJobId : selectedJobId
-    readonly property var contextJob: contextJobs.find(function(job) { return job.id === contextJobId; }) || null
+    readonly property var contextJob: contextJobs.find(function(entry: job): bool { return entry.id === contextJobId; }) || null
     readonly property var localJobMeasurements: MeasurementWorkspace.measurements.filter(function(measurement) {
         return measurement.jobId === measurementsView.selectedJobId;
     })
