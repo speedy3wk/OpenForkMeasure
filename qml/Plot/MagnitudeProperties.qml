@@ -51,7 +51,6 @@ Item {
                     tooltiptext: qsTr("x from")
                     onValueModified: function(newValue: real) { chartProperties.dataObject.xmin = newValue; }
                     implicitWidth: 170
-                    Layout.fillWidth: true
                     units: chartProperties.dataObject.xLabel
                 }
 
@@ -63,7 +62,6 @@ Item {
                     tooltiptext: qsTr("x to")
                     onValueModified: function(newValue: real) { chartProperties.dataObject.xmax = newValue; }
                     implicitWidth: 170
-                    Layout.fillWidth: true
                     units: chartProperties.dataObject.xLabel
                 }
 
@@ -75,7 +73,6 @@ Item {
                     tooltiptext: qsTr("y from")
                     onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
                     implicitWidth: 170
-                    Layout.fillWidth: true
                     units: chartProperties.dataObject.yLabel
                     step: 1
                 }
@@ -88,7 +85,6 @@ Item {
                     tooltiptext: qsTr("y to")
                     onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
                     implicitWidth: 170
-                    Layout.fillWidth: true
                     units: chartProperties.dataObject.yLabel
                     step: 1
                 }
@@ -176,7 +172,8 @@ Item {
                 }
 
                 Item {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
 
                 Select {
