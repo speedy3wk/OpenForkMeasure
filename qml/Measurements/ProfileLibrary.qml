@@ -125,7 +125,7 @@ Design.Sheet {
             objectName: "newSavedMeasurementProfile"
             text: qsTr("New Profile…")
             enabled: library.editable && !library.pendingRequestId
-            onClicked: editor.openFor(null, false)
+            onClicked: editor.openFor(({}), false)
         }
     }
     Design.Card {
@@ -158,7 +158,7 @@ Design.Sheet {
         id: editor
         objectName: "savedMeasurementProfileEditor"
         property string profileId: ""
-        function openFor(entry: var, duplicate: bool): void {
+        function openFor(entry: profile, duplicate: bool): void {
             profileId = entry && entry.saved && !duplicate ? entry.id : "";
             name.text = entry && entry.saved ? entry.name + (duplicate ? qsTr(" copy") : "") : "";
             form.openFor(entry);

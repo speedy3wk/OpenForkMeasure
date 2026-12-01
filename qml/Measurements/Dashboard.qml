@@ -11,7 +11,7 @@ import OpenForkMeasure.Elements as Elements
 Design.Pane {
     id: dashboard
     objectName: "measurementDashboard"
-    property var measurement: null
+    property Measurement measurement: null
     required property WorkspaceProxy backend
     property bool history: false
     property int pointIndex: 0
@@ -641,7 +641,8 @@ Design.Pane {
                 Design.Label {
                     Layout.fillWidth: true
                     visible: dashboard.recording.valid && !dashboard.current && !dashboard.history && !!dashboard.recording.lastUpdateUtc
-                    text: dashboard.recording.valid ? qsTr("Last update %1").arg(Qt.formatDateTime(new Date(dashboard.recording.lastUpdateUtc), Locale.ShortFormat)) : ""
+                    text: dashboard.recording.valid ? qsTr("Last update %1")
+                        .arg(new Date(dashboard.recording.lastUpdateUtc).toLocaleString(Qt.locale(), Locale.ShortFormat)) : ""
                     color: Design.Theme.secondary
                     wrapMode: Text.WordWrap
                 }
@@ -882,7 +883,7 @@ Design.Pane {
         property QtObject targetHost: null
         readonly property recordingCommand targetCommand: targetRemote ?
             dashboard.backend.recordingCommands.forMeasurement(targetMeasurementId) : ({})
-        function openFor(measurement: var): void {
+        function openFor(measurement: Measurement): void {
             stop.targetMeasurementId = measurement.id;
             stop.targetName = measurement.displayName || measurement.name || "";
             stop.targetRemote = dashboard.backend.remote;
@@ -919,7 +920,7 @@ Design.Pane {
         id: reviewRemoteCommand
         objectName: "remoteRetryConfirmation"
         property string targetMeasurementId: ""
-        function openFor(measurement) {
+        function openFor(measurement: Measurement): void {
             targetMeasurementId = measurement.id;
             open();
         }

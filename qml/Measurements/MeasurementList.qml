@@ -115,11 +115,11 @@ Item {
     }
     implicitHeight: content.implicitHeight
     implicitWidth: content.implicitWidth
-    function setUpRecording(measurement) {
+    function setUpRecording(measurement: Measurement): void {
         if (measurement && measurement.state === "preparing")
             recordingDialog.openFor(measurement);
     }
-    function assessmentStatus(status) {
+    function assessmentStatus(status: string): string {
         switch (status) {
         case "under-limit":
             return qsTr("Below limits in the recorded data");
@@ -223,7 +223,7 @@ Item {
             (driftWarning(point) ? qsTr(" · unusually large") : "");
     }
     // The frozen recording evidence of one point; empty while the measurement is not recorded.
-    function recordedPoint(measurement: var, id: string): var {
+    function recordedPoint(measurement: Measurement, id: string): recordingPoint {
         const evidence = (measurement || {}).recordingEvidence || {};
         return (evidence.points || []).find(function(point: var): bool { return point.id === id; }) || ({});
     }
@@ -261,7 +261,7 @@ Item {
             capturedDialog.openForSource(String(point.snapshot.sourceId), String(point.snapshot.name));
     }
     // Latest valid captured pre-check whose deviation is large enough to justify a gain change.
-    function gainCorrectionCheck(point) {
+    function gainCorrectionCheck(point: measurementPoint): fieldCheck {
         const checks = point.checks || [];
         for (let i = checks.length - 1; i >= 0; --i) {
             const check = checks[i];
@@ -273,16 +273,16 @@ Item {
                 Math.abs(o.evidence ? o.evidence.deviationDb : 0) >= 0.1)
                 return check;
         }
-        return null;
+        return ({});
     }
-    function locationSummary(point) {
+    function locationSummary(point: measurementPoint): string {
         const location = point.snapshot.chain.audienceLocation || {};
         if (location.enabled !== true)
             return location.enabled === false ? qsTr("Correction not applied") : qsTr("No location correction");
         return qsTr("Applied correction · %1 → %2")
             .arg(location.measurementLocation || "").arg(location.referenceLocation || "");
     }
-    function measurementStateText(state) {
+    function measurementStateText(state: string): string {
         switch (state) {
         case "preparing": return qsTr("Preparation - not recording");
         case "cancelled": return qsTr("Cancelled");
@@ -291,7 +291,7 @@ Item {
         default: return qsTr("Unknown measurement state");
         }
     }
-    function recordingStateText(measurement) {
+    function recordingStateText(measurement: Measurement): string {
         if (measurement.state !== "recording-requested")
             return measurementStateText(measurement.state);
         if (backend.workerState !== "ready")
@@ -434,8 +434,8 @@ Item {
                     delegate: Design.Card {
                         id: measurementPoint
                         objectName: "measurementPointCard"
-                        required property var modelData
-                        readonly property var gainCheck: {
+                        required property measurementPoint modelData
+                        readonly property fieldCheck gainCheck: {
                             const method = pane ? pane.gainCorrectionCheck : null;
                             return typeof method === "function" ? method.call(pane, modelData) : ({});
                         }
@@ -449,12 +449,12 @@ Item {
                             return typeof method === "function" ?
                                 method.call(pane, String(modelData.id), preparing) : false;
                         }
-                        readonly property var recordedPoint: {
+                        readonly property recordingPoint recordedPoint: {
                             const method = pane ? pane.recordedPoint : null;
                             return typeof method === "function" && measurementFrame ?
                                 method.call(pane, measurementFrame.modelData, String(modelData.id)) : ({});
                         }
-                        readonly property var qualityProblems: {
+                        readonly property list<string> qualityProblems: {
                             const method = pane ? pane.dataQualityProblems : null;
                             return typeof method === "function" ?
                                 method.call(pane, recordedPoint) : [];
@@ -529,7 +529,7 @@ Item {
                                 Design.Button {
                                     objectName: "applyAcousticGain"
                                     text: qsTr("Apply Gain…")
-                                    visible: measurementPoint.preparing && !!measurementPoint.gainCheck
+                                    visible: measurementPoint.preparing && measurementPoint.gainCheck.id.length > 0
                                     onClicked: {
                                         gainConfirmation.point = measurementPoint.modelData;
                                         gainConfirmation.checkId = measurementPoint.gainCheck.id;
@@ -795,7 +795,7 @@ Item {
     Design.Sheet {
         id: gainConfirmation
         objectName: "acousticGainConfirmation"
-        property var point: null
+        property measurementPoint point: ({})
         property string checkId: ""
         property real proposedGainDb: 0
         title: qsTr("Apply gain correction?")
