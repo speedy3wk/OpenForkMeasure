@@ -84,14 +84,16 @@ QVariantMap WorkspaceProxy::assessLiveRecording(const QString &measurementId, bo
     return assessRecording(measurementId, points, live);
 }
 
-QVariantMap WorkspaceProxy::previewProfile(const QVariantMap &profile, const QVariantMap &point, bool current)
+QVariantMap WorkspaceProxy::previewProfile(const QVariant &profile, const QVariantMap &point, bool current)
 {
     if (!m_workspace) {
         const auto error = tr("The measurement workspace is unavailable.");
         setError(error);
         return {{"rules", QVariantList{}}, {"error", error}};
     }
-    return m_workspace->previewProfile(profile, point, current);
+    const auto map = profile.canConvert<workspace::Profile>() ?
+        profile.value<workspace::Profile>().toVariantMap() : profile.toMap();
+    return m_workspace->previewProfile(map, point, current);
 }
 
 // Both export kinds answer through reportExportFinished under one proxy request ID.

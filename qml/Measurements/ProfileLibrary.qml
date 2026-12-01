@@ -12,9 +12,9 @@ Design.Sheet {
     property bool canChoose: false
     property string pendingRequestId: ""
     property string action: ""
-    readonly property var profiles: workspaceBackend ? workspaceBackend.profiles : []
-    readonly property var builtInProfiles: profiles.filter(function(profile) { return !profile.saved; })
-    readonly property var savedProfiles: profiles.filter(function(profile) { return !!profile.saved; })
+    readonly property list<profile> profiles: workspaceBackend ? workspaceBackend.profiles : []
+    readonly property list<profile> builtInProfiles: profiles.filter(function(entry: profile): bool { return !entry.saved; })
+    readonly property list<profile> savedProfiles: profiles.filter(function(entry: profile): bool { return entry.saved; })
     readonly property bool editable: backend.ready && backend.profileTemplatesAvailable
     signal profileSelected(var profile)
     function command(operation: string, args: var): void {
@@ -32,7 +32,7 @@ Design.Sheet {
 
     component ProfileRow: ColumnLayout {
         id: row
-        required property var modelData
+        required property profile modelData
         required property int index
         Layout.fillWidth: true
         spacing: 0
@@ -158,10 +158,10 @@ Design.Sheet {
         id: editor
         objectName: "savedMeasurementProfileEditor"
         property string profileId: ""
-        function openFor(profile, duplicate) {
-            profileId = profile && profile.saved && !duplicate ? profile.id : "";
-            name.text = profile && profile.saved ? profile.name + (duplicate ? qsTr(" copy") : "") : "";
-            form.openFor(profile);
+        function openFor(entry: var, duplicate: bool): void {
+            profileId = entry && entry.saved && !duplicate ? entry.id : "";
+            name.text = entry && entry.saved ? entry.name + (duplicate ? qsTr(" copy") : "") : "";
+            form.openFor(entry);
             open();
             scrollToTop();
             name.forceActiveFocus();

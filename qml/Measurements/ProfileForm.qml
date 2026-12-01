@@ -8,9 +8,9 @@ import OpenForkMeasure
 
 ColumnLayout {
     id: form
-    property var profiles: []
+    property list<profile> profiles: []
     property list<metricCatalogEntry> metrics: []
-    property var choices: []
+    property list<profile> choices: []
     property bool customOnly: false
     property string objectNamePrefix: ""
     property int extraRevision: 0
@@ -21,9 +21,9 @@ ColumnLayout {
     })
     readonly property real comparisonTextWidth: Math.max(atOrBelowMetrics.width, belowMetrics.width)
     readonly property var comparisonChoices: [qsTr("At or below"), qsTr("Below")]
-    readonly property var selectedProfile: selector.currentIndex >= 0 && selector.currentIndex < choices.length ? choices[selector.currentIndex] : null
-    readonly property string profileId: selectedProfile ? selectedProfile.id : ""
-    readonly property bool custom: customOnly || !!selectedProfile && (selectedProfile.id === "custom" || selectedProfile.saved === true)
+    readonly property profile selectedProfile: selector.currentIndex >= 0 && selector.currentIndex < choices.length ? choices[selector.currentIndex] : ({})
+    readonly property string profileId: selectedProfile.id
+    readonly property bool custom: customOnly || (selectedProfile.id === "custom" || selectedProfile.saved === true)
     readonly property string rationale: custom ? reason.text : ""
     // The revision makes edits to ListModel roles invalidate these derived values.
     readonly property var rules: buildRules(form.extraRevision)
@@ -45,7 +45,7 @@ ColumnLayout {
                 {limitDb: Number(peakRow.threshold.text), comparison: peakRow.comparison.currentIndex === 1 ? "less-than" : "less-or-equal"}));
         return result;
     }
-    readonly property bool valid: !!selectedProfile && (!custom ||
+    readonly property bool valid: selectedProfile.id.length > 0 && (!custom ||
         ((!leqRow.threshold.text.length || (leqRow.threshold.acceptableInput && finiteNumber(leqRow.threshold.text))) &&
          (!peakRow.threshold.text.length || (peakRow.threshold.acceptableInput && finiteNumber(peakRow.threshold.text))) &&
          extraInputsValid(form.extraRevision) &&
@@ -122,10 +122,13 @@ ColumnLayout {
         }
     }
     function openFor(profile: var): void {
-        choices = profiles.slice();
+        const list = [];
+        for (let i = 0; i < profiles.length; ++i)
+            list.push(profiles[i]);
+        choices = list;
         const id = profile ? profile.templateId || profile.id : "";
-        const index = choices.findIndex(function(p: var): bool { return p.id === id; });
-        const customIndex = choices.findIndex(function(p: var): bool { return p.id === "custom"; });
+        const index = choices.findIndex(function(p: profile): bool { return p.id === id; });
+        const customIndex = choices.findIndex(function(p: profile): bool { return p.id === "custom"; });
         selector.currentIndex = index >= 0 ? index : customIndex >= 0 ? customIndex : 0;
         loadRules(profile && (profile.id === "custom" || profile.saved) ? profile : null);
     }
@@ -208,7 +211,7 @@ ColumnLayout {
             model: form.choices
             delegate: ColumnLayout {
                 id: choice
-                required property var modelData
+                required property profile modelData
                 required property int index
                 readonly property bool selected: selector.currentIndex === choice.index
                 Layout.fillWidth: true

@@ -83,4 +83,68 @@ RecordingCommand RecordingCommands::forMeasurement(const QString &measurementId)
     return {};
 }
 
+ProfileRule ProfileRule::fromVariantMap(const QVariantMap &rule)
+{
+    ProfileRule result;
+    result.id = rule.value("id").toString();
+    result.metric = rule.value("metric").toString();
+    result.label = rule.value("label").toString();
+    result.unit = rule.value("unit").toString();
+    result.comparison = rule.value("comparison").toString();
+    result.limitDb = rule.value("limitDb").toDouble();
+    result.warningDb = rule.value("warningDb").toDouble();
+    result.correction = rule.value("correction").toString();
+    result.windowMinutes = rule.value("windowMinutes").toInt();
+    return result;
+}
+
+bool ProfileRule::operator==(const ProfileRule &other) const
+{
+    return id == other.id &&
+           metric == other.metric &&
+           label == other.label &&
+           unit == other.unit &&
+           comparison == other.comparison &&
+           limitDb == other.limitDb &&
+           warningDb == other.warningDb &&
+           correction == other.correction &&
+           windowMinutes == other.windowMinutes;
+}
+
+Profile Profile::fromVariantMap(const QVariantMap &profile)
+{
+    Profile result;
+    result.rawMap = profile;
+    result.id = profile.value("id").toString();
+    result.name = profile.value("name").toString();
+    result.kind = profile.value("kind").toString();
+    result.scope = profile.value("scope").toString();
+    result.source = profile.value("source").toString();
+    result.revision = profile.value("revision").toInt();
+    result.saved = profile.value("saved").toBool();
+    result.templateId = profile.value("templateId").toString();
+    result.templateRevision = profile.value("templateRevision").toInt();
+    result.instructions = stringListFrom(profile.value("instructions"));
+    const auto rules = profile.value("assessmentRules").toList();
+    result.assessmentRules.reserve(rules.size());
+    for (const auto &entry : rules)
+        result.assessmentRules.append(ProfileRule::fromVariantMap(entry.toMap()));
+    return result;
+}
+
+bool Profile::operator==(const Profile &other) const
+{
+    return id == other.id &&
+           name == other.name &&
+           kind == other.kind &&
+           scope == other.scope &&
+           source == other.source &&
+           revision == other.revision &&
+           saved == other.saved &&
+           templateId == other.templateId &&
+           templateRevision == other.templateRevision &&
+           instructions == other.instructions &&
+           assessmentRules == other.assessmentRules;
+}
+
 } // namespace workspace

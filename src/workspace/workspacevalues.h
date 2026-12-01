@@ -22,6 +22,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 // Small flat workspace records handed to QML. They are value types: QML copies
@@ -185,6 +186,76 @@ public:
 
     int count = 0;
     QList<RecordingCommand> entries;
+};
+
+//! One rule inside a measurement or assessment profile.
+struct ProfileRule
+{
+    Q_GADGET
+    QML_VALUE_TYPE(profileRule)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString id MEMBER id FINAL)
+    Q_PROPERTY(QString metric MEMBER metric FINAL)
+    Q_PROPERTY(QString label MEMBER label FINAL)
+    Q_PROPERTY(QString unit MEMBER unit FINAL)
+    Q_PROPERTY(QString comparison MEMBER comparison FINAL)
+    Q_PROPERTY(double limitDb MEMBER limitDb FINAL)
+    Q_PROPERTY(double warningDb MEMBER warningDb FINAL)
+    Q_PROPERTY(QString correction MEMBER correction FINAL)
+    Q_PROPERTY(int windowMinutes MEMBER windowMinutes FINAL)
+
+public:
+    static ProfileRule fromVariantMap(const QVariantMap &rule);
+    bool operator==(const ProfileRule &other) const;
+    bool operator!=(const ProfileRule &other) const { return !(*this == other); }
+
+    QString id;
+    QString metric;
+    QString label;
+    QString unit;
+    QString comparison;
+    double limitDb = 0.0;
+    double warningDb = 0.0;
+    QString correction;
+    int windowMinutes = 0;
+};
+
+//! One built-in or saved custom assessment profile.
+struct Profile
+{
+    Q_GADGET
+    QML_VALUE_TYPE(profile)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString id MEMBER id FINAL)
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QString kind MEMBER kind FINAL)
+    Q_PROPERTY(QString scope MEMBER scope FINAL)
+    Q_PROPERTY(QString source MEMBER source FINAL)
+    Q_PROPERTY(int revision MEMBER revision FINAL)
+    Q_PROPERTY(bool saved MEMBER saved FINAL)
+    Q_PROPERTY(QString templateId MEMBER templateId FINAL)
+    Q_PROPERTY(int templateRevision MEMBER templateRevision FINAL)
+    Q_PROPERTY(QStringList instructions MEMBER instructions FINAL)
+    Q_PROPERTY(QList<workspace::ProfileRule> assessmentRules MEMBER assessmentRules FINAL)
+
+public:
+    static Profile fromVariantMap(const QVariantMap &profile);
+    QVariantMap toVariantMap() const { return rawMap; }
+    bool operator==(const Profile &other) const;
+    bool operator!=(const Profile &other) const { return !(*this == other); }
+
+    QString id;
+    QString name;
+    QString kind;
+    QString scope;
+    QString source;
+    int revision = 0;
+    bool saved = false;
+    QString templateId;
+    int templateRevision = 0;
+    QStringList instructions;
+    QList<ProfileRule> assessmentRules;
+    QVariantMap rawMap;
 };
 
 //! One input source of a remote host as its list shows it.

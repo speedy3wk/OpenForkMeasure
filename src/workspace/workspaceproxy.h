@@ -91,7 +91,7 @@ class WorkspaceProxy : public QObject
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
     Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged FINAL)
     Q_PROPERTY(QVariantList measurements READ measurements NOTIFY measurementsChanged FINAL)
-    Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged FINAL)
+    Q_PROPERTY(QList<workspace::Profile> profiles READ profiles NOTIFY profilesChanged FINAL)
     // [{id, name, builtIn}] of the report layouts: the built-in "default" first, then the custom ones.
     // A remote host lists its own layouts.
     Q_PROPERTY(QList<workspace::ReportLayoutEntry> reportLayouts READ reportLayouts
@@ -142,7 +142,7 @@ public:
     QString lastError() const;
     QVariantList jobs() const;
     QVariantList measurements() const;
-    QVariantList profiles() const;
+    QList<workspace::Profile> profiles() const;
     QList<workspace::ReportLayoutEntry> reportLayouts() const;
     QList<workspace::MetricCatalogEntry> metricCatalog() const;
     QList<workspace::ReportLanguage> reportLanguages() const;
@@ -284,7 +284,7 @@ public:
     Q_INVOKABLE QVariantMap assessRecording(const QString &measurementId, const QVariantList &points, bool live);
     //! Assesses a local measurement's worker snapshot without handing its timelines through QML.
     Q_INVOKABLE QVariantMap assessLiveRecording(const QString &measurementId, bool live);
-    Q_INVOKABLE QVariantMap previewProfile(const QVariantMap &profile, const QVariantMap &point, bool current);
+    Q_INVOKABLE QVariantMap previewProfile(const QVariant &profile, const QVariantMap &point, bool current);
     // One report entry point for both backends; the reply arrives through reportExportFinished so the
     // caller does not branch on the backend. Always returns a request ID. `clips` add verified event
     // audio on a local workspace; a remote host rejects them. `layoutId` selects a report layout of the

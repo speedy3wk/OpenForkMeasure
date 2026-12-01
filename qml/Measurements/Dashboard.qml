@@ -139,10 +139,20 @@ Design.Pane {
     }
     readonly property bool current: measurement ? !!recording && workerReady && recording.fresh === true && recording.state === "recording" && ageSeconds < 5 : observing && observation.available === true && ageSeconds < 5
     readonly property var assessment: measurement ? measurement.state === "recorded" ? measurement.profileAssessment : recording ? backend.remote ? recording.assessment || ({}) : backend.assessLiveRecording(measurement.id, current) : ({}) : ({})
-    readonly property var availableProfiles: backend.profiles
-    readonly property var profileChoices: [{id: "", name: jobProfile?.id ?
-        qsTr("%1").arg(jobProfile.name) : qsTr("No display limits")}].concat(availableProfiles)
-    readonly property var displayProfile: availableProfiles.find(function(profile: var): bool { return profile.id === displayProfileId; }) || null
+    readonly property list<profile> availableProfiles: backend.profiles
+    readonly property list<profile> profileChoices: {
+        const list = [{id: "", name: jobProfile?.id ? qsTr("%1").arg(jobProfile.name) : qsTr("No display limits")}];
+        for (let i = 0; i < availableProfiles.length; ++i)
+            list.push(availableProfiles[i]);
+        return list;
+    }
+    readonly property var displayProfile: {
+        for (let i = 0; i < availableProfiles.length; ++i) {
+            if (availableProfiles[i].id === displayProfileId)
+                return availableProfiles[i];
+        }
+        return null;
+    }
     readonly property var displayPreview: usesReference ? referenceProfile ?
         backend.previewProfile(referenceProfile, Object.assign({}, point, {audienceLocation: location}), current) :
         {rules: [], error: qsTr("The selected display profile is unavailable. Choose another profile.")} : ({})
@@ -447,7 +457,7 @@ Design.Pane {
             Layout.preferredWidth: Math.max(160, Math.min(280, statusRow.width * 0.25))
             model: dashboard.profileChoices
             textRole: "name"
-            currentIndex: dashboard.profileChoices.findIndex(function(profile) { return profile.id === dashboard.displayProfileId; })
+            currentIndex: dashboard.profileChoices.findIndex(function(entry: profile): bool { return entry.id === dashboard.displayProfileId; })
             Accessible.name: qsTr("Limits shown")
             onActivated: function(index) { dashboard.displayProfileId = dashboard.profileChoices[index].id; }
         }

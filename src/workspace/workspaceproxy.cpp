@@ -265,11 +265,15 @@ QVariantList WorkspaceProxy::measurements() const
     return m_workspace ? m_workspace->measurements() : QVariantList();
 }
 
-QVariantList WorkspaceProxy::profiles() const
+QList<workspace::Profile> WorkspaceProxy::profiles() const
 {
-    if (m_remoteHost)
-        return listFrom(m_remoteHost->workspaceSnapshot(), "profiles");
-    return m_workspace ? m_workspace->profiles() : QVariantList();
+    QList<workspace::Profile> result;
+    const auto raw = m_remoteHost ? listFrom(m_remoteHost->workspaceSnapshot(), "profiles") :
+        m_workspace ? m_workspace->profiles() : QVariantList();
+    result.reserve(raw.size());
+    for (const auto &entry : raw)
+        result.append(Profile::fromVariantMap(entry.toMap()));
+    return result;
 }
 
 QList<workspace::ReportLayoutEntry> WorkspaceProxy::reportLayouts() const
