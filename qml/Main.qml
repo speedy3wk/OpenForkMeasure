@@ -26,6 +26,7 @@ import OpenForkMeasure
 import OpenForkMeasure as Core
 
 import OpenForkMeasure.Analysis as Analysis
+import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure.Measurements as Measurements
 import OpenForkMeasure.Design as Design
 
@@ -524,20 +525,17 @@ Design.AppWindow {
         anchors.centerIn: parent
     }
 
-    FileDialog {
+    Elements.SourceExportDialog {
         id: saveDialog
-        fileMode: FileDialog.SaveFile
-        title: qsTr("Please choose a file's name")
         currentFolder: applicationWindow.homeFolder
         defaultSuffix: "ofm"
         nameFilters: ["OpenForkMeasure (*.ofm)"]
         onAccepted: Sources.save(saveDialog.selectedFile);
     }
 
-    FileDialog {
+    Elements.SourceExportDialog {
         id: openDialog
         fileMode: FileDialog.OpenFile
-        title: qsTr("Please choose a file's name")
         currentFolder: applicationWindow.homeFolder
         defaultSuffix: "ofm"
         nameFilters: [
@@ -553,10 +551,9 @@ Design.AppWindow {
         }
     }
 
-    FileDialog {
+    Elements.SourceExportDialog {
         id: importDialog
         fileMode: FileDialog.OpenFile
-        title: qsTr("Please choose a file's name")
         currentFolder: applicationWindow.homeFolder
         defaultSuffix: "txt"
         nameFilters: [
