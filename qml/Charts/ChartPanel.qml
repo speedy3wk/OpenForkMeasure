@@ -339,12 +339,17 @@ Item {
     Item {
         anchors.fill: parent
         visible: view.type === "Timeline"
-        Repeater {
+        ListView {
+            id: markerList
+            anchors.fill: parent
             model: panel.workspace.eventMarkers
-            delegate: Rectangle {
-                id: markerLine
-                objectName: "measurementEventMarker"
+            orientation: ListView.Horizontal
+            interactive: false
+            cacheBuffer: Math.max(width * 2, 1000)
+            delegate: Item {
+                id: marker
                 required property var modelData
+                required property int index
                 readonly property real seconds: Number(modelData.seconds)
                 readonly property real position: {
                     const plot = panel.variableChart.plot;
@@ -360,24 +365,30 @@ Item {
                     default: return qsTr("Event");
                     }
                 }
-                x: position - width / 2
-                y: 40
-                width: markerArea.containsMouse ? 5 : 3
-                height: parent.height - 60
-                visible: position >= 0
-                color: Design.Theme.warning
-                opacity: markerArea.containsMouse ? 1 : 0.7
-                MouseArea {
-                    id: markerArea
-                    anchors.fill: parent
-                    anchors.margins: -5
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: panel.workspace.eventRequested(markerLine.modelData)
-                    Design.ToolTip.visible: containsMouse
-                    Design.ToolTip.text: {
-                        const plot = panel.variableChart.plot as TimelinePlot;
-                        return markerLine.kindText + (plot ? " · " + plot.timeText(markerLine.seconds) : "");
+                width: 1
+                height: markerList.height
+                Rectangle {
+                    id: markerLine
+                    objectName: "measurementEventMarker"
+                    x: marker.position - marker.index - width / 2
+                    y: 40
+                    width: markerArea.containsMouse ? 5 : 3
+                    height: marker.height - 60
+                    visible: marker.position >= 0
+                    color: Design.Theme.warning
+                    opacity: markerArea.containsMouse ? 1 : 0.7
+                    MouseArea {
+                        id: markerArea
+                        anchors.fill: parent
+                        anchors.margins: -5
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: panel.workspace.eventRequested(marker.modelData)
+                        Design.ToolTip.visible: containsMouse
+                        Design.ToolTip.text: {
+                            const plot = panel.variableChart.plot as TimelinePlot;
+                            return marker.kindText + (plot ? " · " + plot.timeText(marker.seconds) : "");
+                        }
                     }
                 }
             }
