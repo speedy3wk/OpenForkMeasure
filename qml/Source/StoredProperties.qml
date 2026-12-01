@@ -45,7 +45,7 @@ Item {
                 Layout.preferredHeight: childrenRect.height
                 spacing: 8
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: gainSpinBox
                     width: 160
                     height: storedProperties.controlHeight
@@ -57,7 +57,7 @@ Item {
                     tooltiptext: qsTr("adjust gain")
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: delaySpinBox
                     width: 160
                     height: storedProperties.controlHeight
