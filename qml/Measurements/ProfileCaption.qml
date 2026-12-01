@@ -9,9 +9,11 @@ QtObject {
             return qsTr("No limits");
         return rules.map(function(rule: var): string {
             const metric = metrics.find(function(entry: var): bool { return entry.id === rule.metric; });
-            return qsTr("%1 %2 %3 %4").arg(rule.label || (metric ? metric.label : rule.metric))
-                .arg(rule.comparison === "less-than" ? "<" : "\u2264").arg(rule.limitDb)
-                .arg(rule.unit || (metric ? metric.unit : "dB"));
+            return qsTr("%1 %2 %3 %4").arg(
+                rule.label || (metric ? metric.label : rule.metric),
+                rule.comparison === "less-than" ? "<" : "\u2264",
+                rule.limitDb,
+                rule.unit || (metric ? metric.unit : "dB"));
         }).join(" · ");
     }
     function caption(profile: var): string {
