@@ -22,7 +22,7 @@ Design.Label {
                 .arg(Formatter.number(Number(shortfalls[i].requiredDb), 1)));
         }
         return qsTr("Measurement range too small: the input clips at %1 dB SPL, but %2. Reduce the input gain, then calibrate again.")
-            .arg(Formatter.number(Number(range.clipLevelDb), 1)).arg(labels.join(qsTr(" and ")));
+            .arg(Formatter.number(Number(range.clipLevelDb), 1), labels.join(qsTr(" and ")));
     }
     Accessible.role: Accessible.AlertMessage
     Accessible.name: text
