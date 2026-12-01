@@ -116,7 +116,7 @@ Item {
 
             Design.Button {
                 implicitHeight: 44
-                text: "normalize"
+                text: qsTr("normalize")
                 checkable: true
                 checked: chartProperties.dataObject.normalized
                 onCheckedChanged: chartProperties.dataObject.normalized = checked
