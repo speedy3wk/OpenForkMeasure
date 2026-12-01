@@ -37,13 +37,12 @@ Source {
             id: checkbox
             Layout.alignment: Qt.AlignVCenter
 
-            checkedColor: (unionItem.dataModel && unionItem.dataModelData ? unionItem.dataModelData.color : "")
-
-            onCheckStateChanged: {
-                unionItem.dataModelData.active = checked
-            }
-            Component.onCompleted: {
-                checked = unionItem.dataModelData.active
+            checked: unionItem.dataModelData ? unionItem.dataModelData.active : false
+            checkedColor: unionItem.dataModel && unionItem.dataModelData ?
+                unionItem.dataModelData.color : ""
+            onToggled: {
+                if (unionItem.dataModelData)
+                    unionItem.dataModelData.active = checked
             }
         }
 
@@ -85,12 +84,6 @@ Source {
 
         Connections {
             target: unionItem.dataModelData
-            function onColorChanged() {
-                checkbox.checkedColor = unionItem.dataModelData.color;
-            }
-            function onActiveChanged() {
-                checkbox.checked = unionItem.dataModelData ? unionItem.dataModelData.active : false;
-            }
         }
     }
 }
