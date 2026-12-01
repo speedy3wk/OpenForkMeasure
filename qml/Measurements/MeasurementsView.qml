@@ -66,6 +66,11 @@ Design.Pane {
     property bool remoteInitialPagePending: false
     readonly property string currentRemoteMeasurementId: remoteMeasurementId || selectedRemoteMeasurementId
     readonly property bool remoteContext: !!currentRemoteMeasurementId || remotePreparationContext
+    readonly property bool hasRemoteBackend: remoteBackend !== null
+    readonly property bool hasContextJob: contextJob !== null
+    readonly property bool hasSelectedMeasurement: selectedMeasurement !== null
+    readonly property bool localOverviewEmpty: !remoteContext &&
+        remoteMeasurementId.length === 0 && localJobMeasurements.length === 0
     readonly property var remoteBackend: remoteMeasurementId ? remoteHostContext : remoteContext ? selectedRemoteHost :
         RemoteClient.selectedHost
     // The host this pane's content is showing. Unlike remoteBackend, which also
@@ -755,8 +760,8 @@ Design.Pane {
                             font.pointSize: Design.Theme.fontSizeTitle
                             topPadding: 0
                             bottomPadding: 0
-                            visible: !measurementsView.remoteMeasurementId && !!measurementsView.remoteBackend
-                            enabled: visible && !!measurementsView.remoteBackend && measurementsView.remoteBackend.connectionState === Core.ConnectionState.Connected &&
+                            visible: !measurementsView.remoteMeasurementId && measurementsView.hasRemoteBackend
+                            enabled: visible && measurementsView.hasRemoteBackend && measurementsView.remoteBackend.connectionState === Core.ConnectionState.Connected &&
                                      measurementsView.remoteSnapshot.controlEnabled === true
                             Accessible.name: qsTr("New measurement on the selected host")
                             Design.ToolTip.visible: hovered
@@ -791,7 +796,7 @@ Design.Pane {
                     }
                     Item {
                         Layout.fillHeight: true
-                        visible: !measurementList.visible && !remoteMeasurementList.visible
+                        visible: !(measurementList.visible || remoteMeasurementList.visible)
                     }
                     Design.ToolButton {
                         Layout.leftMargin: 4
@@ -1001,7 +1006,7 @@ Design.Pane {
                             (measurementsView.remoteSelectedMeasurement || measurementsView.selectedMeasurement)?.profile ?? null
                         Layout.maximumWidth: Math.max(0, titleBar.width / 3)
                         Layout.alignment: Qt.AlignBaseline
-                        visible: !!profile && !!profile.name
+                        visible: profile !== null && profile.name.length > 0
                         text: profile ? profile.name : ""
                         color: Design.Theme.secondary
                         font.pointSize: Design.Theme.fontSizeLabel
@@ -1061,7 +1066,7 @@ Design.Pane {
                         objectName: "measurementActions"
                         text: "⋯"
                         font.pointSize: Design.Theme.fontSizeTitle
-                        visible: !!measurementsView.selectedMeasurement &&
+                        visible: measurementsView.hasSelectedMeasurement &&
                             measurementsView.page !== MeasurementsView.Overview &&
                             measurementsView.page !== MeasurementsView.Setup
                         Accessible.name: qsTr("Measurement actions")
@@ -1141,7 +1146,7 @@ Design.Pane {
                 Layout.fillWidth: true
                 Layout.leftMargin: 20
                 Layout.bottomMargin: 6
-                visible: measurementsView.remoteContext && !!measurementsView.remoteBackend
+                visible: measurementsView.remoteContext && measurementsView.hasRemoteBackend
                 text: measurementsView.remoteBackend ? qsTr("%1 · %2 · %3")
                     .arg(measurementsView.remoteBackend.peerHost)
                     .arg(measurementsView.remoteBackend.connectionState === Core.ConnectionState.Connected ?
@@ -1175,7 +1180,7 @@ Design.Pane {
                             Layout.fillWidth: true
                             Layout.leftMargin: 20
                             Layout.rightMargin: 20
-                            visible: !!measurementsView.contextJob
+                            visible: measurementsView.hasContextJob
                             text: measurementsView.contextJob ?
                                 qsTr("%1 · %2 · %3")
                                     .arg(measurementsView.contextJob.name)
@@ -1200,8 +1205,8 @@ Design.Pane {
                             Design.Button {
                                 objectName: "newRemoteMeasurementCompact"
                                 text: qsTr("New on Remote Host")
-                                visible: !!measurementsView.remoteBackend
-                                enabled: visible && !!measurementsView.remoteBackend && measurementsView.remoteBackend.connectionState === Core.ConnectionState.Connected &&
+                                visible: measurementsView.hasRemoteBackend
+                                enabled: visible && measurementsView.hasRemoteBackend && measurementsView.remoteBackend.connectionState === Core.ConnectionState.Connected &&
                                          measurementsView.remoteSnapshot.controlEnabled === true
                                 onClicked: measurementsView.beginRemotePreparation()
                             }
@@ -1371,7 +1376,8 @@ Design.Pane {
                                     Design.Label {
                                         Layout.fillWidth: true
                                         Layout.leftMargin: 20
-                                        visible: measurementsView.remoteContext && !!measurementsView.remoteSnapshot.measurements && measurementsView.remoteSnapshot.measurements.length > 0
+                                        visible: measurementsView.remoteContext &&
+                                            measurementsView.remoteSnapshot.measurements.length > 0
                                         text: measurementsView.remoteBackend ? qsTr("Remote · %1:%2 · %3 · %4")
                                               .arg(measurementsView.remoteBackend.peerHost)
                                               .arg(measurementsView.remoteBackend.peerPort)
@@ -1569,7 +1575,7 @@ Design.Pane {
                             objectName: "measurementEmptyState"
                             Layout.fillWidth: true
                             Layout.topMargin: 48
-                            visible: !measurementsView.remoteContext && !measurementsView.remoteMeasurementId && measurementsView.localJobMeasurements.length === 0
+                            visible: measurementsView.localOverviewEmpty
                             spacing: 10
                             Design.Label {
                                 Layout.alignment: Qt.AlignHCenter
