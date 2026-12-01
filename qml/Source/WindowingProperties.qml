@@ -53,7 +53,7 @@ Item {
                     implicitWidth: windowingProperties.elementWidth
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: wideSpinBox
                     from: 0.1
                     to: 10000
@@ -65,7 +65,7 @@ Item {
                     visible: windowingProperties.dataObjectData.domain === 0
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: offsetSpinBox
                     from: -2000
                     to: 2000
@@ -77,7 +77,7 @@ Item {
                     visible: windowingProperties.dataObjectData.domain === 0
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     value: windowingProperties.dataObjectData.minFrequency
                     from: 0
                     to: 96000
@@ -92,7 +92,7 @@ Item {
                     visible: windowingProperties.dataObjectData.domain === 1
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     value: windowingProperties.dataObjectData.maxFrequency
                     from: 0
                     to: 96000
