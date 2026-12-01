@@ -69,9 +69,9 @@ Item {
                 SplitView.minimumHeight: collapsed ? collapsedHeight : 140
                 SplitView.preferredHeight: analysisView.propertiesPreferredHeight
                 SplitView.maximumHeight: collapsed ? collapsedHeight : Math.max(180, workspaceSplit.height * 0.55)
+                collapsed: analysisView.propertiesCollapsed
                 onHeightChanged: if (!collapsed && height > 0) analysisView.propertiesHeight = Math.round(height)
                 onCollapsedChanged: analysisView.propertiesCollapsed = collapsed
-                Component.onCompleted: collapsed = analysisView.propertiesCollapsed
             }
         }
 
@@ -87,14 +87,10 @@ Item {
             SplitView.minimumWidth: collapsed ? collapsedWidth : 200
             SplitView.preferredWidth: analysisView.sidebarPreferredWidth
             SplitView.maximumWidth: collapsed ? collapsedWidth : Math.min(440, analysisView.width * 0.45)
+            collapsed: analysisView.sidebarCollapsed
             onWidthChanged: if (visible && width > 0 && !collapsed) analysisView.sidebarWidth = Math.round(width)
             onCollapsedChanged: analysisView.sidebarCollapsed = collapsed
-            Component.onCompleted: collapsed = analysisView.sidebarCollapsed
         }
     }
 
-    // The collapse toggles live inside the panels and write their own state, so
-    // the view mirrors it in both directions instead of binding it.
-    onSidebarCollapsedChanged: if (innerSidebar.collapsed !== sidebarCollapsed) innerSidebar.collapsed = sidebarCollapsed
-    onPropertiesCollapsedChanged: if (innerPropertiesBar.collapsed !== propertiesCollapsed) innerPropertiesBar.collapsed = propertiesCollapsed
 }
