@@ -40,24 +40,11 @@ Source {
             id: checkbox
             Layout.alignment: Qt.AlignVCenter
 
-            checkedColor: (group.sharedGroup ? group.sharedGroup.color : "")
-
-            onCheckStateChanged: {
+            checked: group.sharedGroup ? group.sharedGroup.active : false
+            checkedColor: group.sharedGroup ? group.sharedGroup.color : ""
+            onToggled: {
                 if (group.sharedGroup) {
                     group.sharedGroup.active = checked
-                }
-            }
-            Component.onCompleted: {
-                checked = group.sharedGroup ? group.sharedGroup.active : false
-            }
-
-            Connections {
-                target: group.sharedGroup
-                function onColorChanged() {
-                    checkbox.checkedColor = group.sharedGroup.color;
-                }
-                function onActiveChanged() {
-                    checkbox.checked = group.sharedGroup ? group.sharedGroup.active : false;
                 }
             }
         }
