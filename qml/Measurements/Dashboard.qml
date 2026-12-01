@@ -31,7 +31,9 @@ Design.Pane {
     readonly property bool observing: !history && !measurement && !backend.remote &&
         !!observedSource && typeof observedSource.liveObservation === "function"
     readonly property bool observationArea: !history && !measurement && !backend.remote
-    readonly property bool hasMeasurement: measurement !== null
+    readonly property bool hasMeasurement: Boolean(measurement && measurement.id)
+    readonly property int measurementState: measurement ?
+        measurement.state : Core.MeasurementState.Unknown
     readonly property bool localWorkerUnavailable: backend.remote === false &&
         backend.workerState !== Core.ConnectionState.Ready
     // The recording live tab reads peaks and live Leq meters from the recorded
@@ -99,11 +101,11 @@ Design.Pane {
     readonly property Core.recording recording: measurement && backend ?
         backend.recordings.forMeasurement(measurement.id) : ({})
 
-    readonly property bool archiveAvailable: !!measurement &&
-        measurement.state === Core.MeasurementState.Recorded
-    readonly property bool showMeasurements: history ? archiveAvailable : measurement ?
-        measurement.state !== Core.MeasurementState.Recorded &&
-            measurement.state !== Core.MeasurementState.Cancelled : observing
+    readonly property bool archiveAvailable:
+        measurementState === Core.MeasurementState.Recorded
+    readonly property bool showMeasurements: history ? archiveAvailable : hasMeasurement ?
+        measurementState !== Core.MeasurementState.Recorded &&
+            measurementState !== Core.MeasurementState.Cancelled : observing
     readonly property var points: history ? archiveAvailable ? measurement.recordingEvidence.points || [] : [] :
         recording.measurementId ? recording.points || [] : []
     readonly property var point: measurement ? points[pointIndex] || {} : observation
@@ -137,8 +139,8 @@ Design.Pane {
         const stamp = measurement ? recording.valid ? recording.lastUpdateUtc : "" : observation.updatedUtc;
         return stamp ? Math.max(0, nowSeconds - Math.floor(new Date(stamp).getTime() / 1000)) : 999;
     }
-    readonly property bool stopVisible: !!measurement &&
-        measurement.state === Core.MeasurementState.RecordingRequested &&
+    readonly property bool stopVisible: hasMeasurement &&
+        measurementState === Core.MeasurementState.RecordingRequested &&
         (!recording.valid || !StateHelpers.recordingEnded(recording.state))
     readonly property bool stopEnabled: workerReady && recording.valid && recording.fresh === true &&
                                         (backend.remote ? backend.controlEnabled && current &&
@@ -159,7 +161,7 @@ Design.Pane {
         ageSeconds < 5 :
         observing && observation.available === true && ageSeconds < 5
     readonly property var assessment: measurement ?
-        measurement.state === Core.MeasurementState.Recorded ?
+        measurementState === Core.MeasurementState.Recorded ?
         measurement.profileAssessment : recording.valid ? backend.remote ?
             recording.assessment || ({}) : backend.assessLiveRecording(measurement.id, current) : ({}) : ({})
     readonly property bool showingLiveRecording: recording.valid && !current && !history &&
@@ -446,8 +448,8 @@ Design.Pane {
                 !dashboard.measurement ? dashboard.backend.remote ? qsTr("Remote measurement unavailable · reconnect") :
                 !dashboard.observedSource ? qsTr("No input source") :
                 dashboard.current ? qsTr("Live · not recorded") : qsTr("Live · waiting for input") :
-                dashboard.measurement.state === Core.MeasurementState.Recorded ? qsTr("Recording finished") :
-                dashboard.measurement.state === Core.MeasurementState.Preparing ? qsTr("Prepared · not recording") :
+                dashboard.measurementState === Core.MeasurementState.Recorded ? qsTr("Recording finished") :
+                dashboard.measurementState === Core.MeasurementState.Preparing ? qsTr("Prepared · not recording") :
                     (!dashboard.recording.valid || !dashboard.workerReady ?
                         qsTr("Recording state unknown · reconnect") :
                         dashboard.recording.stateText(dashboard.current))
@@ -610,7 +612,7 @@ Design.Pane {
                                     qsTr("Whole-recording levels and recorded maxima.") :
                                     qsTr("Select a completed measurement. History becomes available after its recording has been stopped and verified.") :
                                     dashboard.measurement &&
-                                        dashboard.measurement.state === Core.MeasurementState.Recorded ?
+                                        dashboard.measurementState === Core.MeasurementState.Recorded ?
                                     qsTr("This measurement has finished. Its archived levels are in History.") :
                                     qsTr("Shows the selected input and profile.")
                                 color: Design.Theme.secondary
@@ -644,7 +646,7 @@ Design.Pane {
                 Design.Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    visible: dashboard.displayPreview.error.length > 0
+                    visible: (dashboard.displayPreview.error || "").length > 0
                     text: dashboard.displayPreview.error || ""
                     color: Design.Theme.danger
                 }
@@ -845,7 +847,7 @@ Design.Pane {
                         text: qsTr("Retry Verification")
                         highlighted: true
                         visible: dashboard.hasMeasurement &&
-                            dashboard.measurement.state === Core.MeasurementState.RecordingRequested &&
+                            dashboard.measurementState === Core.MeasurementState.RecordingRequested &&
                             dashboard.recording.valid &&
                             StateHelpers.recordingReviewable(dashboard.recording.state)
                         enabled: !dashboard.backend.remote || (dashboard.backend.controlEnabled && !dashboard.pendingRequestId)
@@ -865,7 +867,7 @@ Design.Pane {
                         text: qsTr("Export Report…")
                         highlighted: true
                         visible: dashboard.hasMeasurement &&
-                            dashboard.measurement.state === Core.MeasurementState.Recorded
+                            dashboard.measurementState === Core.MeasurementState.Recorded
                         onClicked: report.openReport(dashboard.measurement.id, true)
                     }
                 }
