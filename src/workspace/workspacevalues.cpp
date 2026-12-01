@@ -92,6 +92,43 @@ void VerificationTracker::touch()
     emit changed();
 }
 
+LocationCorrection LocationCorrection::fromVariantMap(const QVariantMap &correction)
+{
+    LocationCorrection result;
+    result.rawMap = correction;
+    result.enabled = !correction.contains("enabled") || correction.value("enabled").toBool();
+    result.method = correction.value("method").toString();
+    result.measurementLocation = correction.value("measurementLocation").toString();
+    result.referenceLocation = correction.value("referenceLocation").toString();
+    result.evidence = correction.value("evidence").toString();
+    result.bands = QJsonArray::fromVariantList(correction.value("bands").toList());
+    result.curveDb = QJsonObject::fromVariantMap(correction.value("curveDb").toMap());
+    return result;
+}
+
+QVariantMap LocationCorrection::toVariantMap() const
+{
+    if (!rawMap.isEmpty())
+        return rawMap;
+    if (method.isEmpty() && measurementLocation.isEmpty() && referenceLocation.isEmpty() &&
+        evidence.isEmpty() && bands.isEmpty() && curveDb.isEmpty())
+        return {};
+    return {{"enabled", enabled}, {"method", method},
+            {"measurementLocation", measurementLocation},
+            {"referenceLocation", referenceLocation}, {"evidence", evidence},
+            {"bands", bands.toVariantList()}, {"curveDb", curveDb.toVariantMap()}};
+}
+
+bool LocationCorrection::operator==(const LocationCorrection &other) const
+{
+    return rawMap == other.rawMap &&
+           enabled == other.enabled && method == other.method &&
+           measurementLocation == other.measurementLocation &&
+           referenceLocation == other.referenceLocation &&
+           evidence == other.evidence && bands == other.bands &&
+           curveDb == other.curveDb;
+}
+
 WorkerStatus WorkerStatus::fromVariantMap(const QVariantMap &status)
 {
     WorkerStatus result;

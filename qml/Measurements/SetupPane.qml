@@ -780,7 +780,8 @@ Design.Page {
                         sourceSnapshot: selected ? selected.toJSON() : ({})
                     };
                     chain.audienceLocation = selected && selected.locationCorrection &&
-                        Object.keys(selected.locationCorrection).length ? selected.locationCorrection : {
+                        selected.locationCorrection.available ?
+                        selected.locationCorrection : {
                             measurementLocation: pointName.text.trim(),
                             referenceLocation: pointName.text.trim(),
                             method: "direct", bands: [], evidence: ""

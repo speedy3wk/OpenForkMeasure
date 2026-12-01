@@ -377,9 +377,19 @@ QVariantMap InputSource::locationCorrection() const
     return m_locationCorrection;
 }
 
+workspace::LocationCorrection InputSource::locationCorrectionValue() const
+{
+    return workspace::LocationCorrection::fromVariantMap(locationCorrection());
+}
+
 void InputSource::setLocationCorrection(const QVariantMap &location)
 {
     applyLocationCorrection(location);
+}
+
+void InputSource::setLocationCorrectionValue(const workspace::LocationCorrection &location)
+{
+    setLocationCorrection(location.toVariantMap());
 }
 
 bool InputSource::applyLocationCorrection(const QVariantMap &location)

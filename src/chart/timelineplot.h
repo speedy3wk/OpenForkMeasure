@@ -183,7 +183,8 @@ public:
     Q_PROPERTY(QList<workspace::ProfileRule> rules READ ruleEntries WRITE setRuleEntries
                NOTIFY rulesChanged FINAL)
     //! Measured location transfer; every curve is corrected from the same bands.
-    Q_PROPERTY(QVariantMap locationCorrection READ locationCorrection WRITE setLocationCorrection NOTIFY correctionChanged)
+    Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrectionValue
+               WRITE setLocationCorrectionValue NOTIFY correctionChanged)
     Q_PROPERTY(QString unavailableReason READ unavailableReason WRITE setUnavailableReason NOTIFY unavailableReasonChanged)
     Q_PROPERTY(bool autoRange READ autoRange WRITE setAutoRange NOTIFY autoRangeChanged)
     Q_PROPERTY(bool autoScale READ autoScale WRITE setAutoScale NOTIFY autoScaleChanged)
@@ -209,7 +210,15 @@ public:
     void setRuleEntries(const QList<workspace::ProfileRule> &rules);
 
     QVariantMap locationCorrection() const { return m_locationCorrection; }
+    workspace::LocationCorrection locationCorrectionValue() const
+    {
+        return workspace::LocationCorrection::fromVariantMap(m_locationCorrection);
+    }
     void setLocationCorrection(const QVariantMap &location);
+    void setLocationCorrectionValue(const workspace::LocationCorrection &location)
+    {
+        setLocationCorrection(location.toVariantMap());
+    }
 
     QString unavailableReason() const;
     void setUnavailableReason(const QString &reason);

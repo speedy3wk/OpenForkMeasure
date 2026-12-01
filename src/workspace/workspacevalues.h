@@ -20,6 +20,8 @@
 
 #include <QList>
 #include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -59,6 +61,38 @@ private:
     int m_revision = 0;
     QHash<QString, QString> m_attempts;
     QHash<QString, QString> m_errors;
+};
+
+//! Location-transfer definition exposed to QML; raw JSON remains the storage format.
+struct LocationCorrection
+{
+    Q_GADGET
+    QML_VALUE_TYPE(locationCorrection)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(bool available READ available FINAL)
+    Q_PROPERTY(bool enabled MEMBER enabled FINAL)
+    Q_PROPERTY(QString method MEMBER method FINAL)
+    Q_PROPERTY(QString measurementLocation MEMBER measurementLocation FINAL)
+    Q_PROPERTY(QString referenceLocation MEMBER referenceLocation FINAL)
+    Q_PROPERTY(QString evidence MEMBER evidence FINAL)
+    Q_PROPERTY(QJsonArray bands MEMBER bands FINAL)
+    Q_PROPERTY(QJsonObject curveDb MEMBER curveDb FINAL)
+
+public:
+    static LocationCorrection fromVariantMap(const QVariantMap &correction);
+    QVariantMap toVariantMap() const;
+    bool available() const { return !rawMap.isEmpty(); }
+    bool operator==(const LocationCorrection &other) const;
+    bool operator!=(const LocationCorrection &other) const { return !(*this == other); }
+
+    bool enabled = false;
+    QString method;
+    QString measurementLocation;
+    QString referenceLocation;
+    QString evidence;
+    QJsonArray bands;
+    QJsonObject curveDb;
+    QVariantMap rawMap;
 };
 
 //! One entry of the metric catalog: a measurable quantity and what it supports.
