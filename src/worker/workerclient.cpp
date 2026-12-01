@@ -76,6 +76,10 @@ WorkerClient::~WorkerClient()
 QString WorkerClient::connectionState() const { return m_state; }
 QString WorkerClient::lastError() const { return m_lastError; }
 QVariantMap WorkerClient::status() const { return m_status; }
+workspace::WorkerStatus WorkerClient::statusSnapshot() const
+{
+    return workspace::WorkerStatus::fromVariantMap(m_status);
+}
 QString WorkerClient::lastUpdateUtc() const { return m_lastUpdateUtc; }
 bool WorkerClient::statusFresh() const
 {
@@ -90,6 +94,10 @@ bool WorkerClient::launchSupported() const
 #endif
 }
 QVariantMap WorkerClient::recording() const { return m_recording; }
+workspace::Recording WorkerClient::recordingSnapshot() const
+{
+    return workspace::Recording::fromVariantMap(m_legacyMeasurement, m_recording);
+}
 QVariantMap WorkerClient::recordings() const { return m_recordings; }
 workspace::Recordings WorkerClient::recordingSnapshots() const
 {

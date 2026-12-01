@@ -21,11 +21,11 @@ class WorkerClient : public QObject
     Q_OBJECT
     Q_PROPERTY(QString connectionState READ connectionState NOTIFY connectionStateChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
-    Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
+    Q_PROPERTY(workspace::WorkerStatus status READ statusSnapshot NOTIFY statusChanged)
     Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY statusChanged)
     Q_PROPERTY(bool statusFresh READ statusFresh NOTIFY statusChanged FINAL)
     Q_PROPERTY(bool launchSupported READ launchSupported CONSTANT)
-    Q_PROPERTY(QVariantMap recording READ recording NOTIFY recordingChanged)
+    Q_PROPERTY(workspace::Recording recording READ recordingSnapshot NOTIFY recordingChanged)
     Q_PROPERTY(workspace::Recordings recordings READ recordingSnapshots NOTIFY recordingsChanged)
     Q_PROPERTY(bool recordingMayBeActive READ recordingMayBeActive NOTIFY statusChanged)
     Q_PROPERTY(int activeCheckCount READ activeCheckCount NOTIFY statusChanged FINAL)
@@ -39,10 +39,12 @@ public:
     QString connectionState() const;
     QString lastError() const;
     QVariantMap status() const;
+    workspace::WorkerStatus statusSnapshot() const;
     QString lastUpdateUtc() const;
     bool statusFresh() const;
     bool launchSupported() const;
     QVariantMap recording() const;
+    workspace::Recording recordingSnapshot() const;
     QVariantMap recordings() const;
     workspace::Recordings recordingSnapshots() const;
     Q_INVOKABLE QVariantMap recordingFor(QString measurementId) const;
