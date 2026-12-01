@@ -197,6 +197,7 @@ Item {
             }
         }
     }
+    // Import caller-provided analysis state once; subsequent edits belong to this calculator.
     Component.onCompleted: {
         if (dataObject && dataObject.frequency) {
             frequency = dataObject.frequency;
