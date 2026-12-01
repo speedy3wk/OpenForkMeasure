@@ -92,7 +92,7 @@ Item {
                     Design.ToolTip.text: qsTr("inverse polarity")
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: delaySpinBox
                     implicitWidth: 170
                     value: filterProperties.dataObjectData.delay
@@ -147,7 +147,7 @@ Item {
                     implicitWidth: filterProperties.elementWidth
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: cornerFrequency
                     width: 240
                     implicitWidth: 240
@@ -162,7 +162,7 @@ Item {
                     tooltiptext: qsTr("frequency")
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: gain
                     width: 180
                     implicitWidth: 180
@@ -179,7 +179,7 @@ Item {
                     tooltiptext: qsTr("gain")
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: q
                     width: 150
                     implicitWidth: 150
