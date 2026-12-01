@@ -32,6 +32,7 @@ Basic.Dialog {
     readonly property bool hasStandardButtons: (dialogRoot.standardButtons & (Basic.Dialog.Ok | Basic.Dialog.Yes | Basic.Dialog.Cancel | Basic.Dialog.No | Basic.Dialog.Close)) !== 0
 
     modal: true
+    focus: true
     padding: Design.Theme.spacingXLarge
     topPadding: 0
 

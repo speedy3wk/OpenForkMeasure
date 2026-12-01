@@ -27,10 +27,14 @@ Basic.TextArea {
     placeholderTextColor: Theme.secondary
     selectionColor: Theme.accent
     selectedTextColor: Theme.background
+    activeFocusOnTab: true
+    Accessible.role: Accessible.EditableText
+    Accessible.name: placeholderText
 
     background: Rectangle {
         radius: Theme.radiusMedium
         color: control.enabled ? Theme.background : Theme.surface
         border.color: control.activeFocus ? Theme.accent : Theme.border
+        border.width: control.activeFocus ? Theme.borderWidthFocus : Theme.borderWidth
     }
 }

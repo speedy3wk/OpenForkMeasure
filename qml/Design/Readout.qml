@@ -12,6 +12,8 @@ ColumnLayout {
     property color valueColor: Theme.foreground
     property real valueSize: Theme.fontSizeDisplay
 
+    Accessible.role: Accessible.StaticText
+    Accessible.name: [label, value, unit, caption].filter(Boolean).join(" ")
     spacing: Theme.spacingTiny
 
     Label {

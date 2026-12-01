@@ -22,6 +22,9 @@ Basic.ComboBox {
     // No popup padding: Qt sizes the popup to the raw content height, so any
     // padding here leaves the list a few pixels short and shows a scrollbar.
     popup.padding: 0
+    activeFocusOnTab: true
+    Accessible.role: Accessible.ComboBox
+    Accessible.name: displayText
 
     delegate: Basic.ItemDelegate {
         id: option

@@ -11,6 +11,9 @@ Basic.SpinBox {
     leftPadding: down.indicator.visible ? down.indicator.width : 8
     rightPadding: up.indicator.visible ? up.indicator.width : 8
     font.features: Theme.tabularFigures
+    activeFocusOnTab: true
+    Accessible.role: Accessible.SpinBox
+    Accessible.name: displayText
 
     contentItem: TextInput {
         text: control.displayText

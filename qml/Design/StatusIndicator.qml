@@ -13,6 +13,8 @@ RowLayout {
     // Shown as a tooltip when non-empty, for the reason behind a failure.
     property string detail: ""
 
+    Accessible.role: Accessible.StaticText
+    Accessible.name: detail ? text + ". " + detail : text
     spacing: 6
 
     Rectangle {

@@ -445,6 +445,10 @@ openforkmeasure_add_app_test(tst_analysisui)
 add_test(NAME analysisui COMMAND tst_analysisui)
 set_tests_properties(analysisui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 
+openforkmeasure_add_app_test(tst_designui)
+add_test(NAME designui COMMAND tst_designui)
+set_tests_properties(designui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+
 if(APPLE AND NOT IOS)
     add_test(NAME macosdeployment COMMAND "${CMAKE_COMMAND}"
         "-DDEPLOY_SCRIPT=${PROJECT_SOURCE_DIR}/cmake/DeployMacOSBundle.cmake"
@@ -497,7 +501,7 @@ set(OPENFORKMEASURE_TEST_TARGETS
     tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_measurementreport tst_templateengine tst_workerinput
     tst_meterplot tst_autoshot tst_remote tst_shortcutregistry tst_settings tst_commandline
     tst_formatter
-    tst_commonui tst_analysisui
+    tst_commonui tst_analysisui tst_designui
 )
 foreach(test_target tst_eventaudio tst_sourcecapture
         tst_measurementworker tst_workerclient tst_workerinput tst_workspace tst_measurementreport)

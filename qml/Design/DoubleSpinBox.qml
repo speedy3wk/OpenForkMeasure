@@ -43,6 +43,9 @@ Item {
 
     signal valueModified(real newValue)
 
+    activeFocusOnTab: true
+    Accessible.role: Accessible.SpinBox
+    Accessible.name: tooltiptext || String(spinbox.displayText)
     implicitWidth: 140
     implicitHeight: spinbox.implicitHeight
 
@@ -50,6 +53,8 @@ Item {
         inputError = "";
         spinbox.updateValue();
     }
+    onActiveFocusChanged: if (activeFocus)
+        spinbox.forceActiveFocus()
 
     Basic.DoubleSpinBox {
         id: spinbox

@@ -27,6 +27,8 @@ Basic.SearchField {
     leftPadding: Theme.spacingMedium + searchIndicator.implicitIndicatorWidth
     rightPadding: Theme.spacingMedium + clearIndicator.implicitIndicatorWidth
     font.features: Theme.tabularFigures
+    activeFocusOnTab: true
+    Accessible.role: Accessible.EditableText
     Accessible.name: placeholderText
 
     background: Rectangle {

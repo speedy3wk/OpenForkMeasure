@@ -13,6 +13,9 @@ Basic.MenuItem {
     topPadding: 10
     bottomPadding: 10
     font.pointSize: Theme.fontSizeHeading
+    activeFocusOnTab: true
+    Accessible.role: Accessible.MenuItem
+    Accessible.name: text
 
     contentItem: Text {
         text: control.text

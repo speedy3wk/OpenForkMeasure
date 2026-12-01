@@ -15,7 +15,10 @@ Basic.Button {
     topPadding: 8
     bottomPadding: 8
     hoverEnabled: true
+    activeFocusOnTab: true
     opacity: enabled ? 1 : 0.5
+    Accessible.role: Accessible.Button
+    Accessible.name: text
 
     contentItem: Text {
         text: control.text

@@ -12,6 +12,8 @@ Basic.TextField {
     placeholderTextColor: Theme.secondary
     selectionColor: Theme.accent
     selectedTextColor: Theme.background
+    activeFocusOnTab: true
+    Accessible.role: Accessible.EditableText
     Accessible.name: placeholderText
 
     background: Rectangle {
