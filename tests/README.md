@@ -333,7 +333,8 @@ components: the properties bar (collapse, placeholder, panel switching), the
 dropdown, the numeric meter tiles, the floating point editors and their locale
 handling, the color picker, the input error notification, the source group
 color indicators and the busy indicator (hidden while stopped, spinning with
-the theme accent while running). `tst_analysisui` covers `AnalysisView`: the panels it shows,
+the theme accent while running). `tst_designui` instantiates each interactive
+Design control and checks tab focus plus its accessible role. `tst_analysisui` covers `AnalysisView`: the panels it shows,
 the sidebar and properties bar visibility switches, the layout it reports and
 restores, and the settings scope a secondary analysis window passes to its
 charts. `tst_measurementui` covers the measurement side. The measurement UI
