@@ -38,24 +38,11 @@ Source {
             id: checkbox
             Layout.alignment: Qt.AlignVCenter
 
-            checkedColor: (group.sharedEqualizer ? group.sharedEqualizer.color : "")
-
-            onCheckStateChanged: {
+            checked: group.sharedEqualizer ? group.sharedEqualizer.active : false
+            checkedColor: group.sharedEqualizer ? group.sharedEqualizer.color : ""
+            onToggled: {
                 if (group.sharedEqualizer) {
                     group.sharedEqualizer.active = checked
-                }
-            }
-            Component.onCompleted: {
-                checked = group.sharedEqualizer ? group.sharedEqualizer.active : false
-            }
-
-            Connections {
-                target: group.sharedEqualizer
-                function onColorChanged() {
-                    checkbox.checkedColor = group.sharedEqualizer.color;
-                }
-                function onActiveChanged() {
-                    checkbox.checked = group.sharedEqualizer ? group.sharedEqualizer.active : false;
                 }
             }
         }
