@@ -437,7 +437,7 @@ Item {
                         readonly property bool preparing: measurementFrame?.preparing ?? false
                         readonly property bool recorded: measurementFrame?.recorded ?? false
                         // Only a preparation records from its input; a recorded or cancelled point keeps its frozen snapshot.
-                        readonly property bool inputUnavailable: preparing && pane.availableSourceIds !== null &&
+                        readonly property bool inputUnavailable: preparing && !!pane && pane.availableSourceIds !== null &&
                             pane.availableSourceIds.indexOf(String(modelData.snapshot.sourceId).replace(/[{}]/g, "")) < 0
                         readonly property bool expanded: {
                             const method = pane ? pane.pointExpanded : null;
@@ -503,7 +503,11 @@ Item {
                             Design.SettingRow {
                                 id: preCalibrationRow
                                 readonly property bool calibrated: calibration.calibrated
-                                readonly property string captured: pane.latestCheck(measurementPoint.modelData, "pre")
+                                readonly property string captured: {
+                                    const method = pane ? pane.latestCheck : null;
+                                    return typeof method === "function" ?
+                                        method.call(pane, measurementPoint.modelData, "pre") : "";
+                                }
                                 label: qsTr("Calibration")
                                 value: measurementPoint.preparing ?
                                     (preCalibrationRow.calibrated ? (preCalibrationRow.captured || calibration.summary) : "") :
@@ -554,7 +558,12 @@ Item {
                             Design.SettingRow {
                                 visible: measurementPoint.recorded
                                 label: qsTr("Post-check")
-                                value: pane.latestCheck(measurementPoint.modelData, "post") || qsTr("No post-check documented")
+                                value: {
+                                    const method = pane ? pane.latestCheck : null;
+                                    const text = typeof method === "function" ?
+                                        method.call(pane, measurementPoint.modelData, "post") : "";
+                                    return text || qsTr("No post-check documented");
+                                }
                                 Design.Button {
                                     objectName: "capturedPostCheck"
                                     text: qsTr("Check…")
@@ -588,20 +597,37 @@ Item {
                                 visible: measurementPoint.recorded
                                 label: qsTr("30-minute windows")
                                 valueObjectName: "recordingWindows"
-                                value: pane.windowCoverage(measurementPoint.recordedPoint)
+                                value: {
+                                    const method = pane ? pane.windowCoverage : null;
+                                    return typeof method === "function" ?
+                                        method.call(pane, measurementPoint.recordedPoint) : "";
+                                }
                             }
                             Design.Divider { visible: measurementPoint.recorded }
                             Design.SettingRow {
                                 visible: measurementPoint.recorded
                                 label: qsTr("Input clock against system clock")
                                 valueObjectName: "recordingInputClock"
-                                value: pane.driftText(measurementPoint.recordedPoint)
-                                valueColor: pane.driftWarning(measurementPoint.recordedPoint) ? Design.Theme.warning : Design.Theme.secondary
+                                value: {
+                                    const method = pane ? pane.driftText : null;
+                                    return typeof method === "function" ?
+                                        method.call(pane, measurementPoint.recordedPoint) : "";
+                                }
+                                valueColor: {
+                                    const method = pane ? pane.driftWarning : null;
+                                    return typeof method === "function" &&
+                                        method.call(pane, measurementPoint.recordedPoint) ?
+                                            Design.Theme.warning : Design.Theme.secondary;
+                                }
                             }
                             Design.Divider {}
                             Design.SettingRow {
                                 label: qsTr("Location correction")
-                                value: pane.locationSummary(measurementPoint.modelData)
+                                value: {
+                                    const method = pane ? pane.locationSummary : null;
+                                    return typeof method === "function" ?
+                                        method.call(pane, measurementPoint.modelData) : "";
+                                }
                                 valueObjectName: "measurementPointLocationStatus"
                                 Design.Switch {
                                     objectName: "useLocationCorrection"

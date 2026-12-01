@@ -61,15 +61,22 @@ Design.Pane {
     readonly property var contextHost: remoteMeasurementId ? remoteHostContext :
         remoteContext ? selectedRemoteHost : null
     readonly property var remoteSnapshot: remoteBackend ? remoteBackend.workspaceSnapshot : ({})
-    readonly property var remoteSelectedMeasurement: (remoteSnapshot.measurements || []).find(function(measurement: var): bool {
-        return measurement.id === measurementsView.currentRemoteMeasurementId;
-    }) || null
+    readonly property var remoteSelectedMeasurement: {
+        const list = remoteSnapshot.measurements || [];
+        for (let i = 0; i < list.length; ++i) {
+            if (list[i].id === measurementsView.currentRemoteMeasurementId)
+                return list[i];
+        }
+        return null;
+    }
     readonly property var remoteSidebarEntries: {
         const hosts = remoteMeasurementId ? (remoteHostContext ? [remoteHostContext] : []) :
             RemoteClient.hosts;
         const entries = [];
         for (const host of hosts) {
-            for (const measurement of host.workspaceSnapshot.measurements || []) {
+            const measurements = host.workspaceSnapshot.measurements || [];
+            for (let i = 0; i < measurements.length; ++i) {
+                const measurement = measurements[i];
                 if (!remoteMeasurementId || measurement.id === remoteMeasurementId)
                     entries.push({host: host, measurement: measurement});
             }
@@ -79,9 +86,15 @@ Design.Pane {
     readonly property var overviewRemoteEntries: {
         if (!remoteContext)
             return compactNavigation ? remoteSidebarEntries : [];
-        return (remoteSnapshot.measurements || []).filter(function(measurement: var): bool {
-            return remoteMeasurementId ? measurement.id === remoteMeasurementId : measurement.jobId === selectedRemoteJobId;
-        }).map(function(measurement: var): var { return {host: remoteBackend, measurement: measurement}; });
+        const entries = [];
+        const measurements = remoteSnapshot.measurements || [];
+        for (let i = 0; i < measurements.length; ++i) {
+            const measurement = measurements[i];
+            if (remoteMeasurementId ? measurement.id === remoteMeasurementId :
+                    measurement.jobId === selectedRemoteJobId)
+                entries.push({host: remoteBackend, measurement: measurement});
+        }
+        return entries;
     }
     readonly property string visibleError: remoteMeasurementId ? "" : verificationErrors[selectedMeasurementId] || (
         Object.keys(verificationErrors).some(function(id: string): bool { return verificationErrors[id] === MeasurementWorkspace.lastError; }) ? "" : MeasurementWorkspace.lastError)
@@ -281,7 +294,14 @@ Design.Pane {
         selectedRemoteMeasurementId = id;
         remotePreparationContext = true;
         selectedMeasurementId = "";
-        const measurement = (host.workspaceSnapshot.measurements || []).find(function(s) { return s.id === id; });
+        let measurement = null;
+        const measurements = host.workspaceSnapshot.measurements || [];
+        for (let i = 0; i < measurements.length; ++i) {
+            if (measurements[i].id === id) {
+                measurement = measurements[i];
+                break;
+            }
+        }
         selectedRemoteJobId = measurement ? measurement.jobId : "";
         if (!measurement || measurement.state === "preparing") {
             activeRemotePreparationHost = host;
@@ -381,12 +401,33 @@ Design.Pane {
             return;
         const previousJobId = selectedRemoteHost === host ? selectedRemoteJobId : "";
         const jobs = host.workspaceSnapshot.jobs || [];
-        const job = jobs.find(function(entry) { return entry.id === previousJobId && entry.state === "draft"; }) ||
-            jobs.find(function(entry) { return entry.state === "draft"; }) || null;
-        const pending = job && host === activeRemotePreparationHost ? (host.workspaceSnapshot.measurements || []).find(function(measurement) {
-            return measurement.id === measurementsView.activeRemotePreparationId && measurement.jobId === job.id &&
-                measurement.state === "preparing";
-        }) : null;
+        let job = null;
+        for (let i = 0; i < jobs.length; ++i) {
+            if (jobs[i].id === previousJobId && jobs[i].state === "draft") {
+                job = jobs[i];
+                break;
+            }
+        }
+        if (!job) {
+            for (let i = 0; i < jobs.length; ++i) {
+                if (jobs[i].state === "draft") {
+                    job = jobs[i];
+                    break;
+                }
+            }
+        }
+        let pending = null;
+        const measurements = host.workspaceSnapshot.measurements || [];
+        if (job && host === activeRemotePreparationHost) {
+            for (let i = 0; i < measurements.length; ++i) {
+                const measurement = measurements[i];
+                if (measurement.id === measurementsView.activeRemotePreparationId &&
+                    measurement.jobId === job.id && measurement.state === "preparing") {
+                    pending = measurement;
+                    break;
+                }
+            }
+        }
         if (pending) {
             selectRemoteMeasurement(host, pending.id);
             return;
@@ -1252,11 +1293,15 @@ Design.Pane {
                                             objectName: "remoteMeasurementCard"
                                             required property var modelData
                                             readonly property var host: modelData.host
-                                            readonly property var measurement: modelData.measurement
+                                            readonly property var measurement: modelData ? modelData.measurement : null
+                                            readonly property string measurementId: measurement ? measurement.id : ""
+                                            readonly property string measurementState: measurement ? measurement.state : ""
+                                            readonly property string measurementName: measurement ?
+                                                measurement.displayName || measurement.name : ""
                                             readonly property var snapshot: host ? host.workspaceSnapshot : ({})
-                                            readonly property var recording: snapshot.recordings ?
-                                                snapshot.recordings[measurement.id] || null : null
-                                            readonly property recordingCommand command: host ?
+                                            readonly property recording recording: snapshot.recordings && measurement ?
+                                                snapshot.recordings.forMeasurement(measurement.id) : ({})
+                                            readonly property recordingCommand command: host && measurement ?
                                                 host.recordingCommands.forMeasurement(measurement.id) : ({})
                                             readonly property string commandState: command.state || ""
                                             readonly property string commandMessage: command.message || ""
@@ -1289,7 +1334,7 @@ Design.Pane {
                                                     (targetCommand.state === "acknowledged" ?
                                                         "\n\n" + qsTr("The previous request was not confirmed. Check the current recording status before retrying.") : "")
                                                 onAccepted: {
-                                                    if (!targetHost || targetHost !== remoteCard.host ||
+                                                    if (!remoteCard.measurement || !targetHost || targetHost !== remoteCard.host ||
                                                         targetMeasurementId !== remoteCard.measurement.id) {
                                                         remoteCard.commandFailure = qsTr("The selected remote measurement changed; no request was sent.");
                                                         return;
@@ -1298,14 +1343,14 @@ Design.Pane {
                                                     if (targetHost.connectionState !== "connected" ||
                                                         targetHost.workspaceSnapshot.controlEnabled !== true ||
                                                         targetHost.workspaceSnapshot.workerState !== "ready" ||
-                                                        (remoteCard.recording &&
+                                                        (remoteCard.recording.valid &&
                                                          ["measurement-start", "measurement-stop"].includes(remoteCard.recording.pendingCommand)) ||
                                                         (targetAction === "stopRecording" &&
                                                             (!measurementsView.recordingFresh(remoteCard.recording, targetHost, targetMeasurementId) ||
                                                              remoteCard.recording.state !== "recording")) ||
                                                         (targetAction === "startRecording" &&
                                                             (remoteCard.measurement.state !== "recording-requested" ||
-                                                             remoteCard.recording && !!remoteCard.recording.state))) {
+                                                             remoteCard.recording.valid && !!remoteCard.recording.state))) {
                                                         remoteCard.commandFailure = qsTr("The remote recording status changed; review it before retrying.");
                                                         return;
                                                     }
@@ -1319,7 +1364,7 @@ Design.Pane {
                                                 width: parent.width
                                                 Design.Label {
                                                     Layout.fillWidth: true
-                                                    text: remoteCard.measurement.displayName || remoteCard.measurement.name
+                                                    text: remoteCard.measurementName
                                                     font.pointSize: Design.Theme.fontSizeHeading
                                                     font.weight: Font.DemiBold
                                                     elide: Text.ElideRight
@@ -1334,15 +1379,15 @@ Design.Pane {
                                                 }
                                                 Design.Label {
                                                     Layout.fillWidth: true
-                                                    text: remoteCard.recording ? remoteCard.recording.state || qsTr("Awaiting capture confirmation")
-                                                          : remoteCard.measurement.state || qsTr("Unknown")
+                                                    text: remoteCard.recording.valid ? remoteCard.recording.state || qsTr("Awaiting capture confirmation")
+                                                          : remoteCard.measurementState || qsTr("Unknown")
                                                     color: Design.Theme.secondary
                                                 }
                                                 // The card summarises the measurement; the full
                                                 // readouts live in the measurement view.
                                                 Design.Label {
                                                     Layout.fillWidth: true
-                                                    visible: remoteCard.recording && remoteCard.recording.state === "recording"
+                                                    visible: remoteCard.recording.valid && remoteCard.recording.state === "recording"
                                                     text: qsTr("Recording")
                                                     color: Design.Theme.secondary
                                                 }
@@ -1367,43 +1412,43 @@ Design.Pane {
                                                         text: qsTr("Export report")
                                                         width: Math.min(implicitWidth, parent.width)
                                                         enabled: remoteCard.host && remoteCard.host.connectionState === "connected" &&
-                                                                 (remoteCard.measurement.state === "preparing" ||
-                                                                  remoteCard.measurement.state === "recorded")
+                                                                 (remoteCard.measurementState === "preparing" ||
+                                                                  remoteCard.measurementState === "recorded")
                                                         onClicked: {
                                                             remoteReportLoader.active = true;
                                                             const report = remoteReportLoader.item as ExportSheet;
                                                             report.backend.remoteHost = remoteCard.host;
-                                                            report.openReport(remoteCard.measurement.id,
-                                                                remoteCard.measurement.state === "recorded");
+                                                            report.openReport(remoteCard.measurementId,
+                                                                remoteCard.measurementState === "recorded");
                                                         }
                                                     }
                                                     Design.Button {
                                                         objectName: "remoteStart"
                                                         text: qsTr("Start")
                                                         width: Math.min(implicitWidth, parent.width)
-                                                        visible: remoteCard.measurement.state === "recording-requested" &&
-                                                                 (!remoteCard.recording || !remoteCard.recording.state)
+                                                        visible: remoteCard.measurementState === "recording-requested" &&
+                                                                 (!remoteCard.recording.valid || !remoteCard.recording.state)
                                                         enabled: remoteCard.snapshot.controlEnabled === true && !!remoteCard.host &&
                                                                  remoteCard.host.connectionState === "connected" &&
                                                                  remoteCard.snapshot.workerState === "ready" &&
-                                                                 remoteCard.measurement.state === "recording-requested" &&
+                                                                 remoteCard.measurementState === "recording-requested" &&
                                                                  !remoteCard.waitingForWorker &&
-                                                                 (!remoteCard.recording || !["measurement-start", "measurement-stop"].includes(remoteCard.recording.pendingCommand)) &&
-                                                                 (!remoteCard.recording || !remoteCard.recording.state)
+                                                                 (!remoteCard.recording.valid || !["measurement-start", "measurement-stop"].includes(remoteCard.recording.pendingCommand)) &&
+                                                                 (!remoteCard.recording.valid || !remoteCard.recording.state)
                                                         onClicked: { remoteCard.commandFailure = ""; remoteConfirm.openFor(remoteCard.host, remoteCard.measurement, "startRecording"); }
                                                     }
                                                     Design.Button {
                                                         objectName: "remoteStop"
                                                         text: qsTr("Stop")
                                                         width: Math.min(implicitWidth, parent.width)
-                                                        visible: remoteCard.measurement.state === "recording-requested" &&
-                                                                 !!remoteCard.recording &&
+                                                        visible: remoteCard.measurementState === "recording-requested" &&
+                                                                 remoteCard.recording.valid &&
                                                                  ["starting", "recording", "persistence-error"].includes(remoteCard.recording.state)
                                                         enabled: remoteCard.snapshot.controlEnabled === true && !!remoteCard.host &&
                                                                  remoteCard.host.connectionState === "connected" &&
                                                                  remoteCard.snapshot.workerState === "ready" &&
-                                                                 !!remoteCard.recording &&
-                                                                 measurementsView.recordingFresh(remoteCard.recording, remoteCard.host, remoteCard.measurement.id) &&
+                                                                 remoteCard.recording.valid &&
+                                                                 measurementsView.recordingFresh(remoteCard.recording, remoteCard.host, remoteCard.measurementId) &&
                                                                  remoteCard.recording.state === "recording" &&
                                                                  !["measurement-start", "measurement-stop"].includes(remoteCard.recording.pendingCommand) &&
                                                                  !remoteCard.waitingForWorker

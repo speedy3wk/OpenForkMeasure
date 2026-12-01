@@ -1483,7 +1483,11 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QTRY_VERIFY(confirmPreparation && confirmPreparation->property("enabled").toBool());
     QVERIFY(QMetaObject::invokeMethod(confirmPreparation, "clicked"));
     QTRY_VERIFY_WITH_TIMEOUT(!prepareDialog->property("visible").toBool(), 10000);
-    QTRY_VERIFY_WITH_TIMEOUT(mainPane->property("remoteSelectedMeasurement").toMap().value("name").toString() == "Remote UI measurement", 10000);
+    QTRY_VERIFY_WITH_TIMEOUT([&] {
+        const auto *measurement = qobject_cast<workspace::Measurement *>(
+            mainPane->property("remoteSelectedMeasurement").value<QObject *>());
+        return measurement && measurement->name() == "Remote UI measurement";
+    }(), 10000);
     QTRY_VERIFY_WITH_TIMEOUT(findVisual(mainQuickWindow->contentItem(), "capturedPreCheck"), 10000);
     auto *guidedAction = findVisual(mainQuickWindow->contentItem(), "capturedPreCheck");
     QVERIFY(guidedAction && QMetaObject::invokeMethod(guidedAction, "clicked"));

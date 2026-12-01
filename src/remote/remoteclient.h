@@ -21,6 +21,8 @@
 #include <QElapsedTimer>
 #include <QObject>
 #include <QList>
+#include <QQmlListProperty>
+#include <QVariantMap>
 #include "network.h"
 #include "settings.h"
 #include "remote/generatorremote.h"
@@ -33,6 +35,88 @@ namespace remote {
 class Item;
 class GeneratorRemote;
 
+//! Typed QML view of the latest server workspace snapshot.
+class WorkspaceSnapshot : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Workspace snapshots are provided by a remote client")
+
+    Q_PROPERTY(int protocolVersion READ protocolVersion NOTIFY changed FINAL)
+    Q_PROPERTY(QList<workspace::Job> jobs READ jobs NOTIFY changed FINAL)
+    Q_PROPERTY(QQmlListProperty<workspace::Measurement> measurements READ measurements NOTIFY changed FINAL)
+    Q_PROPERTY(QList<workspace::Profile> profiles READ profiles NOTIFY changed FINAL)
+    Q_PROPERTY(QList<workspace::ReportLayoutEntry> reportLayouts READ reportLayouts NOTIFY changed FINAL)
+    Q_PROPERTY(QList<workspace::MetricCatalogEntry> metricCatalog READ metricCatalog NOTIFY changed FINAL)
+    Q_PROPERTY(QList<workspace::InputSourceEntry> inputSources READ inputSources NOTIFY changed FINAL)
+    Q_PROPERTY(QVariantList analysisSources READ analysisSources NOTIFY changed FINAL)
+    Q_PROPERTY(QVariantList inputDevices READ inputDevices NOTIFY changed FINAL)
+    Q_PROPERTY(QStringList sourceControls READ sourceControls NOTIFY changed FINAL)
+    Q_PROPERTY(QStringList availableChartTypes READ availableChartTypes NOTIFY changed FINAL)
+    Q_PROPERTY(workspace::Recordings recordings READ recordings NOTIFY changed FINAL)
+    Q_PROPERTY(workspace::WorkerStatus workerStatus READ workerStatus NOTIFY changed FINAL)
+    Q_PROPERTY(QString workerState READ workerState NOTIFY changed FINAL)
+    Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY changed FINAL)
+    Q_PROPERTY(bool controlEnabled READ controlEnabled NOTIFY changed FINAL)
+    Q_PROPERTY(bool guidedCaptureWorkflows READ guidedCaptureWorkflows NOTIFY changed FINAL)
+    Q_PROPERTY(bool profileTemplatesAvailable READ profileTemplatesAvailable NOTIFY changed FINAL)
+    Q_PROPERTY(bool eventAudioRecordingAvailable READ eventAudioRecordingAvailable NOTIFY changed FINAL)
+    Q_PROPERTY(QVariantMap generator READ generator NOTIFY changed FINAL)
+    Q_PROPERTY(QVariantMap acousticChecks READ acousticChecks NOTIFY changed FINAL)
+
+public:
+    explicit WorkspaceSnapshot(QObject *parent = nullptr);
+    void updateFromVariantMap(const QVariantMap &snapshot);
+
+    int protocolVersion() const { return m_protocolVersion; }
+    QList<workspace::Job> jobs() const { return m_jobs; }
+    QQmlListProperty<workspace::Measurement> measurements();
+    QList<workspace::Profile> profiles() const { return m_profiles; }
+    QList<workspace::ReportLayoutEntry> reportLayouts() const { return m_reportLayouts; }
+    QList<workspace::MetricCatalogEntry> metricCatalog() const { return m_metricCatalog; }
+    QList<workspace::InputSourceEntry> inputSources() const { return m_inputSources; }
+    QVariantList analysisSources() const { return m_analysisSources; }
+    QVariantList inputDevices() const { return m_inputDevices; }
+    QStringList sourceControls() const { return m_sourceControls; }
+    QStringList availableChartTypes() const { return m_availableChartTypes; }
+    workspace::Recordings recordings() const { return m_recordings; }
+    workspace::WorkerStatus workerStatus() const { return m_workerStatus; }
+    QString workerState() const { return m_workerState; }
+    QString lastUpdateUtc() const { return m_lastUpdateUtc; }
+    bool controlEnabled() const { return m_controlEnabled; }
+    bool guidedCaptureWorkflows() const { return m_guidedCaptureWorkflows; }
+    bool profileTemplatesAvailable() const { return m_profileTemplatesAvailable; }
+    bool eventAudioRecordingAvailable() const { return m_eventAudioRecordingAvailable; }
+    QVariantMap generator() const { return m_generator; }
+    QVariantMap acousticChecks() const { return m_acousticChecks; }
+
+signals:
+    void changed();
+
+private:
+    int m_protocolVersion = 0;
+    QList<workspace::Job> m_jobs;
+    QList<workspace::Measurement *> m_measurements;
+    QList<workspace::Profile> m_profiles;
+    QList<workspace::ReportLayoutEntry> m_reportLayouts;
+    QList<workspace::MetricCatalogEntry> m_metricCatalog;
+    QList<workspace::InputSourceEntry> m_inputSources;
+    QVariantList m_analysisSources;
+    QVariantList m_inputDevices;
+    QStringList m_sourceControls;
+    QStringList m_availableChartTypes;
+    workspace::Recordings m_recordings;
+    workspace::WorkerStatus m_workerStatus;
+    QString m_workerState;
+    QString m_lastUpdateUtc;
+    bool m_controlEnabled = false;
+    bool m_guidedCaptureWorkflows = false;
+    bool m_profileTemplatesAvailable = false;
+    bool m_eventAudioRecordingAvailable = false;
+    QVariantMap m_generator;
+    QVariantMap m_acousticChecks;
+};
+
 class Client : public QObject
 {
     Q_OBJECT
@@ -42,7 +126,8 @@ class Client : public QObject
     Q_PROPERTY(QString connectionState READ connectionState NOTIFY connectionStateChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY connectionStateChanged)
     Q_PROPERTY(QString discoveredHosts READ discoveredHosts NOTIFY discoveredHostsChanged)
-    Q_PROPERTY(QVariantMap workspaceSnapshot READ workspaceSnapshot NOTIFY workspaceSnapshotChanged)
+    Q_PROPERTY(remote::WorkspaceSnapshot *workspaceSnapshot READ workspaceSnapshotView
+               NOTIFY workspaceSnapshotChanged)
     Q_PROPERTY(workspace::RecordingCommands recordingCommands READ recordingCommands
                NOTIFY recordingCommandsChanged)
     Q_PROPERTY(QString peerHost READ peerHost NOTIFY connectionStateChanged)
@@ -90,6 +175,7 @@ public:
     QString lastError() const { return m_lastError; }
     QString discoveredHosts() const { return m_discoveredHosts; }
     QVariantMap workspaceSnapshot() const { return m_workspaceSnapshot; }
+    WorkspaceSnapshot *workspaceSnapshotView() const { return m_workspaceSnapshotView; }
     workspace::RecordingCommands recordingCommands() const
     {
         return workspace::RecordingCommands::fromVariantMap(m_recordingCommands);
@@ -181,6 +267,7 @@ private:
     QTimer m_settingsTimer;
     int m_settingsCursor = 0;
     QVariantMap m_workspaceSnapshot;
+    WorkspaceSnapshot *m_workspaceSnapshotView = nullptr;
     QVariantMap m_recordingCommands;
     QElapsedTimer m_workspaceAge;
     bool m_workspaceRequest = false;
