@@ -265,12 +265,23 @@ struct SourceSnapshot
     QML_VALUE_TYPE(sourceSnapshot)
     QML_STRUCTURED_VALUE
     Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(int dataChanel MEMBER dataChanel FINAL)
+    Q_PROPERTY(QString deviceName MEMBER deviceName FINAL)
+    Q_PROPERTY(double gain MEMBER gain FINAL)
+    Q_PROPERTY(bool hasDataChanel MEMBER hasDataChanel FINAL)
+    Q_PROPERTY(bool hasGain MEMBER hasGain FINAL)
 
 public:
-    bool operator==(const SourceSnapshot &other) const { return name == other.name; }
+    static SourceSnapshot fromVariantMap(const QVariantMap &snapshot);
+    bool operator==(const SourceSnapshot &other) const;
     bool operator!=(const SourceSnapshot &other) const { return !(*this == other); }
 
     QString name;
+    int dataChanel = -1;
+    QString deviceName;
+    double gain = 0.0;
+    bool hasDataChanel = false;
+    bool hasGain = false;
 };
 
 //! Documented measurement chain of a job point.
@@ -283,6 +294,8 @@ struct MeasurementChain
     Q_PROPERTY(QString interface MEMBER interfaceName FINAL)
     Q_PROPERTY(QString calibrator MEMBER calibrator FINAL)
     Q_PROPERTY(workspace::SourceSnapshot sourceSnapshot MEMBER sourceSnapshot FINAL)
+    Q_PROPERTY(QVariantMap acousticCalibration MEMBER acousticCalibration FINAL)
+    Q_PROPERTY(QVariantMap audienceLocation MEMBER audienceLocation FINAL)
 
 public:
     static MeasurementChain fromVariantMap(const QVariantMap &chain);
@@ -293,6 +306,8 @@ public:
     QString interfaceName;
     QString calibrator;
     SourceSnapshot sourceSnapshot;
+    QVariantMap acousticCalibration;
+    QVariantMap audienceLocation;
 };
 
 //! One measurement point configured on a job.
@@ -345,6 +360,142 @@ public:
     QString venue;
     QString client;
     QList<JobPoint> points;
+};
+
+//! Frozen point configuration captured when a measurement is prepared.
+struct PointSnapshot
+{
+    Q_GADGET
+    QML_VALUE_TYPE(pointSnapshot)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QString sourceId MEMBER sourceId FINAL)
+    Q_PROPERTY(workspace::MeasurementChain chain MEMBER chain FINAL)
+
+public:
+    static PointSnapshot fromVariantMap(const QVariantMap &snapshot);
+    bool operator==(const PointSnapshot &other) const;
+    bool operator!=(const PointSnapshot &other) const { return !(*this == other); }
+
+    QString name;
+    QString sourceId;
+    MeasurementChain chain;
+};
+
+//! One captured pre- or post-check attached to a measurement point.
+struct FieldCheck
+{
+    Q_GADGET
+    QML_VALUE_TYPE(fieldCheck)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString id MEMBER id FINAL)
+    Q_PROPERTY(QString recordedUtc MEMBER recordedUtc FINAL)
+    Q_PROPERTY(bool outdated MEMBER outdated FINAL)
+    Q_PROPERTY(QVariantMap observation MEMBER observation FINAL)
+
+public:
+    static FieldCheck fromVariantMap(const QVariantMap &check);
+    bool operator==(const FieldCheck &other) const;
+    bool operator!=(const FieldCheck &other) const { return !(*this == other); }
+
+    QString id;
+    QString recordedUtc;
+    bool outdated = false;
+    QVariantMap observation;
+};
+
+//! One point inside a measurement, carrying its frozen snapshot, checks and status.
+struct MeasurementPoint
+{
+    Q_GADGET
+    QML_VALUE_TYPE(measurementPoint)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString id MEMBER id FINAL)
+    Q_PROPERTY(QString jobPointId MEMBER jobPointId FINAL)
+    Q_PROPERTY(workspace::PointSnapshot snapshot MEMBER snapshot FINAL)
+    Q_PROPERTY(QList<workspace::FieldCheck> checks MEMBER checks FINAL)
+    Q_PROPERTY(QString preCheckStatus MEMBER preCheckStatus FINAL)
+    Q_PROPERTY(QString postCheckStatus MEMBER postCheckStatus FINAL)
+    Q_PROPERTY(QString calibrationState MEMBER calibrationState FINAL)
+    Q_PROPERTY(QString calibrationChanges MEMBER calibrationChanges FINAL)
+    Q_PROPERTY(QString calibrationUtc MEMBER calibrationUtc FINAL)
+    Q_PROPERTY(bool quickAlignment MEMBER quickAlignment FINAL)
+    Q_PROPERTY(QVariantMap measurementRange MEMBER measurementRange FINAL)
+
+public:
+    static MeasurementPoint fromVariantMap(const QVariantMap &point);
+    bool operator==(const MeasurementPoint &other) const;
+    bool operator!=(const MeasurementPoint &other) const { return !(*this == other); }
+
+    QString id;
+    QString jobPointId;
+    PointSnapshot snapshot;
+    QList<FieldCheck> checks;
+    QString preCheckStatus;
+    QString postCheckStatus;
+    QString calibrationState;
+    QString calibrationChanges;
+    QString calibrationUtc;
+    bool quickAlignment = false;
+    QVariantMap measurementRange;
+};
+
+//! One prepared, active, or recorded measurement exposed to QML as a non-copyable object.
+class Measurement : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Measurements are provided by WorkspaceProxy")
+
+    Q_PROPERTY(QString id READ id CONSTANT FINAL)
+    Q_PROPERTY(QString jobId READ jobId CONSTANT FINAL)
+    Q_PROPERTY(QString name READ name NOTIFY changed FINAL)
+    Q_PROPERTY(QString operatorName READ operatorName NOTIFY changed FINAL)
+    Q_PROPERTY(QString displayName READ displayName NOTIFY changed FINAL)
+    Q_PROPERTY(QString createdUtc READ createdUtc CONSTANT FINAL)
+    Q_PROPERTY(workspace::Profile profile READ profile NOTIFY changed FINAL)
+    Q_PROPERTY(QString state READ state NOTIFY changed FINAL)
+    Q_PROPERTY(QList<workspace::MeasurementPoint> points READ points NOTIFY changed FINAL)
+    Q_PROPERTY(QVariantMap recordingEvidence READ recordingEvidence NOTIFY changed FINAL)
+    Q_PROPERTY(QVariantMap profileAssessment READ profileAssessment NOTIFY changed FINAL)
+    Q_PROPERTY(QString evidenceStatus READ evidenceStatus NOTIFY changed FINAL)
+    Q_PROPERTY(bool recording READ recording NOTIFY changed FINAL)
+
+public:
+    explicit Measurement(QObject *parent = nullptr);
+    void updateFromVariantMap(const QVariantMap &measurement);
+
+    QString id() const { return m_id; }
+    QString jobId() const { return m_jobId; }
+    QString name() const { return m_name; }
+    QString operatorName() const { return m_operatorName; }
+    QString displayName() const { return m_displayName; }
+    QString createdUtc() const { return m_createdUtc; }
+    Profile profile() const { return m_profile; }
+    QString state() const { return m_state; }
+    QList<MeasurementPoint> points() const { return m_points; }
+    QVariantMap recordingEvidence() const { return m_recordingEvidence; }
+    QVariantMap profileAssessment() const { return m_profileAssessment; }
+    QString evidenceStatus() const { return m_evidenceStatus; }
+    bool recording() const { return m_recording; }
+
+signals:
+    void changed();
+
+private:
+    QString m_id;
+    QString m_jobId;
+    QString m_name;
+    QString m_operatorName;
+    QString m_displayName;
+    QString m_createdUtc;
+    Profile m_profile;
+    QString m_state;
+    QList<MeasurementPoint> m_points;
+    QVariantMap m_recordingEvidence;
+    QVariantMap m_profileAssessment;
+    QString m_evidenceStatus;
+    bool m_recording = false;
 };
 
 //! One input source of a remote host as its list shows it.

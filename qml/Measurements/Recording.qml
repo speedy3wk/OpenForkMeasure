@@ -54,11 +54,19 @@ Design.Sheet {
     property int secondsSinceUpdate: 0
     property var measurement: null
     readonly property bool eventAudioSupported: backend.eventAudioRecordingAvailable
-    readonly property bool hasEventTrigger: !!measurement && (measurement.profile.assessmentRules || []).some(function(rule) {
-        return (measurementWorkspace.metricCatalog || []).some(function(metric) {
-            return metric.id === rule.metric && metric.eventTriggerAvailable === true;
-        });
-    })
+    readonly property bool hasEventTrigger: {
+        if (!measurement || !measurementWorkspace)
+            return false;
+        const rules = measurement.profile.assessmentRules || [];
+        const catalog = measurementWorkspace.metricCatalog || [];
+        for (let i = 0; i < rules.length; ++i) {
+            for (let j = 0; j < catalog.length; ++j) {
+                if (catalog[j].id === rules[i].metric && catalog[j].eventTriggerAvailable === true)
+                    return true;
+            }
+        }
+        return false;
+    }
     required property WorkspaceProxy backend
     readonly property WorkspaceProxy measurementWorkspace: backend
     property string pendingRequestId: ""
@@ -188,10 +196,18 @@ Design.Sheet {
         const point = frozenRequest.points ? frozenRequest.points.find(function (p) {
             return p.id === id;
         }) : null;
-        const prepared = measurement ? measurement.points.find(function (p) {
-            return p.id === id;
-        }) : null;
-        const calibration = prepared ? prepared.snapshot.chain.acousticCalibration : null;
+        let prepared = null;
+        if (measurement) {
+            for (let i = 0; i < measurement.points.length; ++i) {
+                if (measurement.points[i].id === id) {
+                    prepared = measurement.points[i];
+                    break;
+                }
+            }
+        }
+        const calibration = prepared && prepared.snapshot.chain.acousticCalibration &&
+            prepared.snapshot.chain.acousticCalibration.pascalsPerFullScale !== undefined ?
+            prepared.snapshot.chain.acousticCalibration : null;
         const suggestion = scaleSuggestions[id];
         return point ? String(point.pascalsPerFullScale) : calibration ? String(calibration.pascalsPerFullScale) :
             suggestion && suggestion.pascalsPerFullScale ? String(suggestion.pascalsPerFullScale) : "";
@@ -210,9 +226,14 @@ Design.Sheet {
     function refreshPreparation(): void {
         if (!visible || !measurement || monitoring)
             return;
-        const current = measurementWorkspace.measurements.find(function(candidate: var): bool {
-            return candidate.id === dialog.measurement.id;
-        });
+        let current = null;
+        const list = measurementWorkspace.measurements;
+        for (let i = 0; i < list.length; ++i) {
+            if (list[i].id === dialog.measurement.id) {
+                current = list[i];
+                break;
+            }
+        }
         if (current)
             loadScales(current);
     }
@@ -220,16 +241,18 @@ Design.Sheet {
         dialog.measurement = measurement;
         const suggestions = {};
         if (!backend.remote && measurement.state === "preparing") {
-            measurement.points.forEach(function(point) {
+            for (let i = 0; i < measurement.points.length; ++i) {
+                const point = measurement.points[i];
                 suggestions[point.id] = measurementWorkspace.recordingScaleSuggestion(point.id);
-            });
+            }
         }
         scaleSuggestions = suggestions;
         const initialScales = {};
-        measurement.points.forEach(function(point) {
+        for (let i = 0; i < measurement.points.length; ++i) {
+            const point = measurement.points[i];
             const value = Number(dialog.frozenScale(point.id));
             initialScales[point.id] = Number.isFinite(value) && value > 0 ? value : 0;
-        });
+        }
         scales = initialScales;
     }
     function openFor(measurement) {
@@ -249,9 +272,15 @@ Design.Sheet {
         updateRecording();
     }
     function pointName(id) {
-        const point = measurement ? measurement.points.find(function (p) {
-            return p.id === id;
-        }) : null;
+        let point = null;
+        if (measurement) {
+            for (let i = 0; i < measurement.points.length; ++i) {
+                if (measurement.points[i].id === id) {
+                    point = measurement.points[i];
+                    break;
+                }
+            }
+        }
         return point ? point.snapshot.name : id;
     }
     function weightedLevels(point, curve) {
@@ -341,8 +370,8 @@ Design.Sheet {
             Design.SettingRow {
                 label: point.modelData.snapshot.name
                 valueObjectName: "recordingInputDescription"
-                value: [point.source.dataChanel === undefined ? "" : dialog.backend.inputChannelName(point.source),
-                    typeof point.source.gain === "number" ? qsTr("Gain %1 dB").arg(point.source.gain.toFixed(1)) : ""]
+                value: [!point.source.hasDataChanel ? "" : dialog.backend.inputChannelName(point.source),
+                    point.source.hasGain ? qsTr("Gain %1 dB").arg(point.source.gain.toFixed(1)) : ""]
                     .filter(function(part: string): bool { return part.length > 0; }).join(" · ")
             }
             Elements.RangeWarning {
@@ -653,9 +682,21 @@ Design.Sheet {
         },
         Design.Button {
 
-            enabled: !dialog.pendingRequestId && !dialog.remoteStarting && dialog.remoteRecordingCommand.busy !== true && dialog.connected && dialog.backend.workerStatus.measurementRecordingAvailable && confirmation.checked && (!eventAudio.checked || dialog.eventAudioSupported && dialog.hasEventTrigger && eventBudget.currentIndex >= 0) && dialog.measurement && dialog.measurement.points.length > 0 && (dialog.backend.remote || dialog.measurement.points.every(function(point: var): bool {
-                return Number.isFinite(dialog.scales[point.id]) && dialog.scales[point.id] > 0;
-            }))
+            enabled: {
+                if (dialog.pendingRequestId || dialog.remoteStarting || dialog.remoteRecordingCommand.busy === true ||
+                    !dialog.connected || !dialog.backend.workerStatus.measurementRecordingAvailable || !confirmation.checked ||
+                    (eventAudio.checked && (!dialog.eventAudioSupported || !dialog.hasEventTrigger || eventBudget.currentIndex < 0)) ||
+                    !dialog.measurement || dialog.measurement.points.length <= 0)
+                    return false;
+                if (dialog.backend.remote)
+                    return true;
+                for (let i = 0; i < dialog.measurement.points.length; ++i) {
+                    const id = dialog.measurement.points[i].id;
+                    if (!Number.isFinite(dialog.scales[id]) || dialog.scales[id] <= 0)
+                        return false;
+                }
+                return true;
+            }
             highlighted: true
             objectName: "startMeasurementRecording"
             text: qsTr("Start Recording")

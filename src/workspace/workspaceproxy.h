@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
 #include <QHash>
+#include <QQmlListProperty>
 #include <QPointer>
 #include <QSet>
 #include <QStringList>
@@ -90,7 +91,7 @@ class WorkspaceProxy : public QObject
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged FINAL)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
     Q_PROPERTY(QList<workspace::Job> jobs READ jobs NOTIFY jobsChanged FINAL)
-    Q_PROPERTY(QVariantList measurements READ measurements NOTIFY measurementsChanged FINAL)
+    Q_PROPERTY(QQmlListProperty<workspace::Measurement> measurements READ measurements NOTIFY measurementsChanged FINAL)
     Q_PROPERTY(QList<workspace::Profile> profiles READ profiles NOTIFY profilesChanged FINAL)
     // [{id, name, builtIn}] of the report layouts: the built-in "default" first, then the custom ones.
     // A remote host lists its own layouts.
@@ -141,7 +142,7 @@ public:
     bool ready() const;
     QString lastError() const;
     QList<workspace::Job> jobs() const;
-    QVariantList measurements() const;
+    QQmlListProperty<workspace::Measurement> measurements();
     QList<workspace::Profile> profiles() const;
     QList<workspace::ReportLayoutEntry> reportLayouts() const;
     QList<workspace::MetricCatalogEntry> metricCatalog() const;
@@ -301,7 +302,7 @@ public:
                                          const QVariantList &clips);
     // The clips an event-audio export can select ({clips, count, error}); always empty on a remote host.
     Q_INVOKABLE QVariantMap exportableEventClips(const QString &measurementId);
-    Q_INVOKABLE QString inputChannelName(const QVariantMap &sourceSnapshot) const;
+    Q_INVOKABLE QString inputChannelName(const QVariant &sourceSnapshot) const;
 
     // Worker commands. A remote host runs them on its own worker.
     Q_INVOKABLE bool startRecording(const QString &measurementId);
@@ -376,6 +377,7 @@ private:
     void connectWorkerSignals();
     void connectRemoteHost();
     void emitAllChanged();
+    void syncMeasurements();
     void clearLocalObservations();
 
     // Which local object a command needs. QML evaluates the localWorkspace and
@@ -407,6 +409,7 @@ private:
 
     Workspace *m_workspace = nullptr;
     QPointer<worker::WorkerClient> m_worker;
+    QList<workspace::Measurement *> m_measurements;
     SourceList *m_timelineSourceList = nullptr;
     std::shared_ptr<source::MeasurementTimelineSource> m_timelineSource;
     remote::Client *m_remoteHost = nullptr;

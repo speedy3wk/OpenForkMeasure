@@ -90,7 +90,14 @@ Design.Pane {
     readonly property bool noticeDismissible: contextWarning.length > 0 ||
         (visibleError.length > 0 && visibleError === MeasurementWorkspace.lastError)
     readonly property var selectedJob: MeasurementWorkspace.jobs.find(function(entry: job): bool { return entry.id === selectedJobId; }) || null
-    readonly property var selectedMeasurement: MeasurementWorkspace.measurements.find(function(measurement) { return measurement.id === selectedMeasurementId; }) || null
+    readonly property Measurement selectedMeasurement: {
+        const list = localProxy.measurements;
+        for (let i = 0; i < list.length; ++i) {
+            if (list[i].id === selectedMeasurementId)
+                return list[i];
+        }
+        return null;
+    }
     RecordingTimes { id: recordingTimes }
     readonly property var shownMeasurement: currentRemoteMeasurementId ? remoteSelectedMeasurement : selectedMeasurement
     // The points of the shown measurement with the status the assessment gives each.
@@ -111,16 +118,27 @@ Design.Pane {
     readonly property list<job> contextJobs: remoteContext ? workspaceProxy.jobs : MeasurementWorkspace.jobs
     readonly property string contextJobId: remoteContext ? selectedRemoteJobId : selectedJobId
     readonly property var contextJob: contextJobs.find(function(entry: job): bool { return entry.id === contextJobId; }) || null
-    readonly property var localJobMeasurements: MeasurementWorkspace.measurements.filter(function(measurement) {
-        return measurement.jobId === measurementsView.selectedJobId;
-    })
+    readonly property var localJobMeasurements: {
+        const result = [];
+        const list = localProxy.measurements;
+        for (let i = 0; i < list.length; ++i) {
+            if (list[i].jobId === measurementsView.selectedJobId)
+                result.push(list[i]);
+        }
+        return result;
+    }
     // One preparation per window and job; other windows or remote clients may prepare in parallel.
     property string activePreparationId: ""
     property var activeRemotePreparationHost: null
     property string activeRemotePreparationId: ""
-    readonly property var localPreparation: localJobMeasurements.find(function(measurement) {
-        return measurement.id === measurementsView.activePreparationId && measurement.state === "preparing";
-    }) || null
+    readonly property Measurement localPreparation: {
+        for (let i = 0; i < localJobMeasurements.length; ++i) {
+            const m = localJobMeasurements[i];
+            if (m.id === measurementsView.activePreparationId && m.state === "preparing")
+                return m;
+        }
+        return null;
+    }
     readonly property bool localPreparing: !!localPreparation
     onSelectedMeasurementIdChanged: rememberPreparation()
     readonly property bool layoutResettable: dashboardShown && dashboard.layoutAvailable
@@ -130,9 +148,14 @@ Design.Pane {
     }
 
     function rememberPreparation() {
-        const measurement = MeasurementWorkspace.measurements.find(function(s) { return s.id === measurementsView.selectedMeasurementId; });
-        if (measurement && measurement.state === "preparing")
-            activePreparationId = measurement.id;
+        const list = localProxy.measurements;
+        for (let i = 0; i < list.length; ++i) {
+            const measurement = list[i];
+            if (measurement.id === measurementsView.selectedMeasurementId && measurement.state === "preparing") {
+                activePreparationId = measurement.id;
+                return;
+            }
+        }
     }
     readonly property bool deletable: {
         if (!selectedMeasurement)
@@ -238,7 +261,14 @@ Design.Pane {
         selectedRemoteHost = null;
         remotePreparationContext = false;
         selectedMeasurementId = id;
-        const measurement = MeasurementWorkspace.measurements.find(function(s) { return s.id === id; });
+        let measurement = null;
+        const list = localProxy.measurements;
+        for (let i = 0; i < list.length; ++i) {
+            if (list[i].id === id) {
+                measurement = list[i];
+                break;
+            }
+        }
         if (measurement) {
             selectedJobId = measurement.jobId;
             page = pageForMeasurement(measurement);
@@ -266,9 +296,14 @@ Design.Pane {
         }
     }
     function updateSubscriptions(): void {
-        const ids = measurementsView.remoteMeasurementId ? [] : MeasurementWorkspace.measurements.filter(function(s: var): bool {
-            return s.state === "recording-requested";
-        }).map(function(s: var): string { return s.id; });
+        const ids = [];
+        if (!measurementsView.remoteMeasurementId) {
+            const list = localProxy.measurements;
+            for (let i = 0; i < list.length; ++i) {
+                if (list[i].state === "recording-requested")
+                    ids.push(list[i].id);
+            }
+        }
         for (const id of measurementsView.observedIds)
             if (ids.indexOf(id) < 0)
                 localProxy.releaseRecording(id, measurementsView.observerId);
@@ -280,7 +315,9 @@ Design.Pane {
     function verifyCompleted(): void {
         if (measurementsView.remoteMeasurementId || localProxy.workerState !== "ready")
             return;
-        for (const measurement of MeasurementWorkspace.measurements) {
+        const list = localProxy.measurements;
+        for (let i = 0; i < list.length; ++i) {
+            const measurement = list[i];
             if (measurement.state !== "recording-requested")
                 continue;
             const recording = localProxy.recordings[measurement.id] || null;
@@ -458,6 +495,9 @@ Design.Pane {
     Connections {
         target: MeasurementWorkspace
         function onJobsChanged() { measurementsView.selectFirstJob(); }
+    }
+    Connections {
+        target: localProxy
         function onMeasurementsChanged() {
             if (measurementsView.selectedMeasurementId && !measurementsView.selectedMeasurement) {
                 measurementsView.selectedMeasurementId = "";

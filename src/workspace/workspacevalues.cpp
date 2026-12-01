@@ -147,13 +147,49 @@ bool Profile::operator==(const Profile &other) const
            assessmentRules == other.assessmentRules;
 }
 
+SourceSnapshot SourceSnapshot::fromVariantMap(const QVariantMap &snapshot)
+{
+    SourceSnapshot result;
+    result.name = snapshot.value("name").toString();
+    result.deviceName = snapshot.value("deviceName").toString();
+    if (snapshot.contains("dataChanel")) {
+        bool ok = false;
+        const int channel = snapshot.value("dataChanel").toInt(&ok);
+        if (ok) {
+            result.dataChanel = channel;
+            result.hasDataChanel = true;
+        }
+    }
+    if (snapshot.contains("gain")) {
+        bool ok = false;
+        const double g = snapshot.value("gain").toDouble(&ok);
+        if (ok) {
+            result.gain = g;
+            result.hasGain = true;
+        }
+    }
+    return result;
+}
+
+bool SourceSnapshot::operator==(const SourceSnapshot &other) const
+{
+    return name == other.name &&
+           dataChanel == other.dataChanel &&
+           deviceName == other.deviceName &&
+           gain == other.gain &&
+           hasDataChanel == other.hasDataChanel &&
+           hasGain == other.hasGain;
+}
+
 MeasurementChain MeasurementChain::fromVariantMap(const QVariantMap &chain)
 {
     MeasurementChain result;
     result.microphone = chain.value("microphone").toString();
     result.interfaceName = chain.value("interface").toString();
     result.calibrator = chain.value("calibrator").toString();
-    result.sourceSnapshot.name = chain.value("sourceSnapshot").toMap().value("name").toString();
+    result.sourceSnapshot = SourceSnapshot::fromVariantMap(chain.value("sourceSnapshot").toMap());
+    result.acousticCalibration = chain.value("acousticCalibration").toMap();
+    result.audienceLocation = chain.value("audienceLocation").toMap();
     return result;
 }
 
@@ -162,7 +198,9 @@ bool MeasurementChain::operator==(const MeasurementChain &other) const
     return microphone == other.microphone &&
            interfaceName == other.interfaceName &&
            calibrator == other.calibrator &&
-           sourceSnapshot == other.sourceSnapshot;
+           sourceSnapshot == other.sourceSnapshot &&
+           acousticCalibration == other.acousticCalibration &&
+           audienceLocation == other.audienceLocation;
 }
 
 JobPoint JobPoint::fromVariantMap(const QVariantMap &point)
@@ -210,6 +248,125 @@ bool Job::operator==(const Job &other) const
            venue == other.venue &&
            client == other.client &&
            points == other.points;
+}
+
+PointSnapshot PointSnapshot::fromVariantMap(const QVariantMap &snapshot)
+{
+    PointSnapshot result;
+    result.name = snapshot.value("name").toString();
+    result.sourceId = snapshot.value("sourceId").toString();
+    result.chain = MeasurementChain::fromVariantMap(snapshot.value("chain").toMap());
+    return result;
+}
+
+bool PointSnapshot::operator==(const PointSnapshot &other) const
+{
+    return name == other.name &&
+           sourceId == other.sourceId &&
+           chain == other.chain;
+}
+
+FieldCheck FieldCheck::fromVariantMap(const QVariantMap &check)
+{
+    FieldCheck result;
+    result.id = check.value("id").toString();
+    result.recordedUtc = check.value("recordedUtc").toString();
+    result.outdated = check.value("outdated").toBool();
+    result.observation = check.value("observation").toMap();
+    return result;
+}
+
+bool FieldCheck::operator==(const FieldCheck &other) const
+{
+    return id == other.id &&
+           recordedUtc == other.recordedUtc &&
+           outdated == other.outdated &&
+           observation == other.observation;
+}
+
+MeasurementPoint MeasurementPoint::fromVariantMap(const QVariantMap &point)
+{
+    MeasurementPoint result;
+    result.id = point.value("id").toString();
+    result.jobPointId = point.value("jobPointId").toString();
+    result.snapshot = PointSnapshot::fromVariantMap(point.value("snapshot").toMap());
+    const auto checksList = point.value("checks").toList();
+    result.checks.reserve(checksList.size());
+    for (const auto &entry : checksList)
+        result.checks.append(FieldCheck::fromVariantMap(entry.toMap()));
+    result.preCheckStatus = point.value("preCheckStatus").toString();
+    result.postCheckStatus = point.value("postCheckStatus").toString();
+    result.calibrationState = point.value("calibrationState").toString();
+    result.calibrationChanges = point.value("calibrationChanges").toString();
+    result.calibrationUtc = point.value("calibrationUtc").toString();
+    result.quickAlignment = point.value("quickAlignment").toBool();
+    result.measurementRange = point.value("measurementRange").toMap();
+    return result;
+}
+
+bool MeasurementPoint::operator==(const MeasurementPoint &other) const
+{
+    return id == other.id &&
+           jobPointId == other.jobPointId &&
+           snapshot == other.snapshot &&
+           checks == other.checks &&
+           preCheckStatus == other.preCheckStatus &&
+           postCheckStatus == other.postCheckStatus &&
+           calibrationState == other.calibrationState &&
+           calibrationChanges == other.calibrationChanges &&
+           calibrationUtc == other.calibrationUtc &&
+           quickAlignment == other.quickAlignment &&
+           measurementRange == other.measurementRange;
+}
+
+Measurement::Measurement(QObject *parent)
+    : QObject(parent)
+{
+}
+
+void Measurement::updateFromVariantMap(const QVariantMap &measurement)
+{
+    const auto nextId = measurement.value("id").toString();
+    const auto nextJobId = measurement.value("jobId").toString();
+    const auto nextName = measurement.value("name").toString();
+    const auto nextOperatorName = measurement.value("operatorName").toString();
+    const auto nextDisplayName = measurement.value("displayName").toString();
+    const auto nextCreatedUtc = measurement.value("createdUtc").toString();
+    const auto nextProfile = Profile::fromVariantMap(measurement.value("profile").toMap());
+    const auto nextState = measurement.value("state").toString();
+    const auto pointsList = measurement.value("points").toList();
+    QList<MeasurementPoint> nextPoints;
+    nextPoints.reserve(pointsList.size());
+    for (const auto &entry : pointsList)
+        nextPoints.append(MeasurementPoint::fromVariantMap(entry.toMap()));
+    const auto nextRecordingEvidence = measurement.value("recordingEvidence").toMap();
+    const auto nextProfileAssessment = measurement.value("profileAssessment").toMap();
+    const auto nextEvidenceStatus = measurement.value("evidenceStatus").toString();
+    const bool nextRecording = measurement.value("recording").toBool();
+
+    if (m_id == nextId && m_jobId == nextJobId && m_name == nextName &&
+        m_operatorName == nextOperatorName && m_displayName == nextDisplayName &&
+        m_createdUtc == nextCreatedUtc && m_profile == nextProfile && m_state == nextState &&
+        m_points == nextPoints && m_recordingEvidence == nextRecordingEvidence &&
+        m_profileAssessment == nextProfileAssessment && m_evidenceStatus == nextEvidenceStatus &&
+        m_recording == nextRecording) {
+        return;
+    }
+
+    m_id = nextId;
+    m_jobId = nextJobId;
+    m_name = nextName;
+    m_operatorName = nextOperatorName;
+    m_displayName = nextDisplayName;
+    m_createdUtc = nextCreatedUtc;
+    m_profile = nextProfile;
+    m_state = nextState;
+    m_points = nextPoints;
+    m_recordingEvidence = nextRecordingEvidence;
+    m_profileAssessment = nextProfileAssessment;
+    m_evidenceStatus = nextEvidenceStatus;
+    m_recording = nextRecording;
+    emit changed();
 }
 
 } // namespace workspace

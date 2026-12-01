@@ -4422,7 +4422,8 @@ private slots:
         QVERIFY(gainAction);
         QVERIFY(QMetaObject::invokeMethod(gainAction, "clicked"));
         QTRY_VERIFY(find("acousticGainConfirmation")->property("visible").toBool());
-        QCOMPARE(find("acousticGainConfirmation")->property("point").toMap().value("id").toString(), measurementPointId);
+        QCOMPARE(find("acousticGainConfirmation")->property("point").value<workspace::MeasurementPoint>().id,
+                 measurementPointId);
         QVERIFY(std::abs(find("acousticGainConfirmation")->property("proposedGainDb").toDouble() -
                          (94 - (20 * std::log10(0.5) + 140))) < 1e-10);
         if (!screenshotDirectory.isEmpty()) {

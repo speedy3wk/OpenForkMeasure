@@ -164,7 +164,13 @@ Design.InlineEditor {
             inspectionError = measurementWorkspace.lastError || qsTr("Calibration adjustment failed.");
             return;
         }
-        const nextPoint = measurement.points.find(function(p: var): bool { return p.id === editor.point.id; });
+        let nextPoint = null;
+        for (let i = 0; i < measurement.points.length; ++i) {
+            if (measurement.points[i].id === editor.point.id) {
+                nextPoint = measurement.points[i];
+                break;
+            }
+        }
         if (!nextPoint) {
             inspectionError = qsTr("The measurement point is unavailable. Refresh this preparation.");
             return;
@@ -213,10 +219,26 @@ Design.InlineEditor {
             close();
             return;
         }
-        const measurement = measurementWorkspace.measurements.find(function(s: var): bool {
-            return s.points.some(function(p: var): bool { return p.id === editor.point.id; });
-        });
-        const updatedPoint = measurement ? measurement.points.find(function(p: var): bool { return p.id === editor.point.id; }) : null;
+        let measurement = null;
+        const list = measurementWorkspace.measurements;
+        for (let i = 0; i < list.length && !measurement; ++i) {
+            const pts = list[i].points;
+            for (let j = 0; j < pts.length; ++j) {
+                if (pts[j].id === editor.point.id) {
+                    measurement = list[i];
+                    break;
+                }
+            }
+        }
+        let updatedPoint = null;
+        if (measurement) {
+            for (let j = 0; j < measurement.points.length; ++j) {
+                if (measurement.points[j].id === editor.point.id) {
+                    updatedPoint = measurement.points[j];
+                    break;
+                }
+            }
+        }
         if (!updatedPoint || !updatedPoint.checks.length) {
             inspectionError = qsTr("The documented calibration check is unavailable. Refresh this preparation.");
             return;

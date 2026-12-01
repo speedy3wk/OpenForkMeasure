@@ -177,11 +177,21 @@ QVariantMap WorkspaceProxy::exportableEventClips(const QString &measurementId)
     return m_workspace->exportableEventClips(measurementId);
 }
 
-QString WorkspaceProxy::inputChannelName(const QVariantMap &sourceSnapshot) const
+QString WorkspaceProxy::inputChannelName(const QVariant &sourceSnapshot) const
 {
+    QVariantMap map;
+    if (sourceSnapshot.canConvert<workspace::SourceSnapshot>()) {
+        const auto s = sourceSnapshot.value<workspace::SourceSnapshot>();
+        if (s.hasDataChanel)
+            map.insert("dataChanel", s.dataChanel);
+        if (!s.deviceName.isEmpty())
+            map.insert("deviceName", s.deviceName);
+    } else {
+        map = sourceSnapshot.toMap();
+    }
     if (m_remoteHost || !m_workspace)
-        return Workspace::formatInputChannelName(sourceSnapshot);
-    return m_workspace->inputChannelName(sourceSnapshot);
+        return Workspace::formatInputChannelName(map);
+    return m_workspace->inputChannelName(map);
 }
 
 } // namespace workspace

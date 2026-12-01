@@ -396,7 +396,13 @@ Design.Page {
         function openFor(job: var): void {
             jobDeletion.jobId = job.id;
             jobDeletion.jobName = job.name;
-            jobDeletion.measurementCount = setupPane.measurementWorkspace.measurements.filter(function(s: var): bool { return s.jobId === job.id; }).length;
+            let count = 0;
+            const list = setupPane.measurementWorkspace.measurements;
+            for (let i = 0; i < list.length; ++i) {
+                if (list[i].jobId === job.id)
+                    ++count;
+            }
+            jobDeletion.measurementCount = count;
             open();
         }
         title: qsTr("Delete “%1”?").arg(jobDeletion.jobName)

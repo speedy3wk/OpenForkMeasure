@@ -102,7 +102,16 @@ Design.Pane {
     readonly property var points: history ? archiveAvailable ? measurement.recordingEvidence.points || [] : [] :
         recording ? recording.points || [] : []
     readonly property var point: measurement ? points[pointIndex] || {} : observation
-    readonly property var preparedPoint: measurement && points[pointIndex] ? measurement.points.find(function(p: var): bool { return p.id === points[pointIndex].id; }) || null : null
+    readonly property var preparedPoint: {
+        if (!measurement || !points[pointIndex])
+            return null;
+        const targetId = points[pointIndex].id;
+        for (let i = 0; i < measurement.points.length; ++i) {
+            if (measurement.points[i].id === targetId)
+                return measurement.points[i];
+        }
+        return null;
+    }
     Checks.CalibrationState {
         id: preparedCalibration
         calibrationState: String((dashboard.preparedPoint || ({})).calibrationState || "")
@@ -596,9 +605,16 @@ Design.Pane {
                             Design.Label {
                                 Layout.fillWidth: true
                                 visible: dashboard.history && dashboard.archiveAvailable
-                                text: dashboard.measurement && dashboard.measurement.points.some(function(p: var): bool { return p.postCheckStatus === "missing"; }) ?
-                                    qsTr("No post-check yet. Run it in Summary.") :
-                                    qsTr("Post-check documented.")
+                                text: {
+                                    if (!dashboard.measurement)
+                                        return qsTr("Post-check documented.");
+                                    const pts = dashboard.measurement.points;
+                                    for (let i = 0; i < pts.length; ++i) {
+                                        if (pts[i].postCheckStatus === "missing")
+                                            return qsTr("No post-check yet. Run it in Summary.");
+                                    }
+                                    return qsTr("Post-check documented.");
+                                }
                                 wrapMode: Text.WordWrap
                             }
                         }

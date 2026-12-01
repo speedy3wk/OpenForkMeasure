@@ -83,7 +83,7 @@ void WorkspaceProxy::connectWorkspace()
         emit lastErrorChanged();
     });
     connect(m_workspace, &Workspace::jobsChanged, this, &WorkspaceProxy::jobsChanged);
-    connect(m_workspace, &Workspace::measurementsChanged, this, &WorkspaceProxy::measurementsChanged);
+    connect(m_workspace, &Workspace::measurementsChanged, this, &WorkspaceProxy::syncMeasurements);
     connect(m_workspace, &Workspace::profilesChanged, this, &WorkspaceProxy::profilesChanged);
     connect(m_workspace, &Workspace::reportLayoutsChanged, this, &WorkspaceProxy::reportLayoutsChanged);
     connect(m_workspace, &Workspace::operatorAnnotationsChanged, this,
@@ -170,7 +170,7 @@ void WorkspaceProxy::emitAllChanged()
     emit readyChanged();
     emit lastErrorChanged();
     emit jobsChanged();
-    emit measurementsChanged();
+    syncMeasurements();
     emit profilesChanged();
     emit reportLayoutsChanged();
     emit metricCatalogChanged();
@@ -262,11 +262,41 @@ QList<workspace::Job> WorkspaceProxy::jobs() const
     return result;
 }
 
-QVariantList WorkspaceProxy::measurements() const
+QQmlListProperty<workspace::Measurement> WorkspaceProxy::measurements()
 {
-    if (m_remoteHost)
-        return listFrom(m_remoteHost->workspaceSnapshot(), "measurements");
-    return m_workspace ? m_workspace->measurements() : QVariantList();
+    return {this, &m_measurements,
+            [](QQmlListProperty<Measurement> *list) {
+                return static_cast<QList<Measurement *> *>(list->data)->size();
+            },
+            [](QQmlListProperty<Measurement> *list, qsizetype index) {
+                return static_cast<QList<Measurement *> *>(list->data)->at(index);
+            }};
+}
+
+void WorkspaceProxy::syncMeasurements()
+{
+    const auto raw = m_remoteHost ? listFrom(m_remoteHost->workspaceSnapshot(), "measurements") :
+        m_workspace ? m_workspace->measurements() : QVariantList();
+    QHash<QString, Measurement *> existing;
+    existing.reserve(m_measurements.size());
+    for (auto *entry : m_measurements)
+        existing.insert(entry->id(), entry);
+
+    QList<Measurement *> next;
+    next.reserve(raw.size());
+    for (const auto &value : raw) {
+        const auto map = value.toMap();
+        const auto id = map.value("id").toString();
+        auto *measurement = existing.take(id);
+        if (!measurement)
+            measurement = new Measurement(this);
+        measurement->updateFromVariantMap(map);
+        next.append(measurement);
+    }
+    for (auto *obsolete : existing)
+        obsolete->deleteLater();
+    m_measurements = std::move(next);
+    emit measurementsChanged();
 }
 
 QList<workspace::Profile> WorkspaceProxy::profiles() const

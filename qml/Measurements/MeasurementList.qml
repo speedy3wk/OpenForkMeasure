@@ -45,9 +45,18 @@ Item {
             (preparing && pane.collapsedPointIds.indexOf(pointId) < 0);
     }
     function prepareNew() {
-        measurementName.text = pane.job ? qsTr("Measurement %1").arg(
-            pane.measurementWorkspace.measurements.filter(function(s) { return s.jobId === pane.job.id; }).length + 1) : "";
-        const previous = pane.job ? pane.measurementWorkspace.measurements.filter(function(s) { return s.jobId === pane.job.id; }) : [];
+        let count = 0;
+        const previous = [];
+        if (pane.job) {
+            const list = pane.measurementWorkspace.measurements;
+            for (let i = 0; i < list.length; ++i) {
+                if (list[i].jobId === pane.job.id) {
+                    ++count;
+                    previous.push(list[i]);
+                }
+            }
+        }
+        measurementName.text = pane.job ? qsTr("Measurement %1").arg(count + 1) : "";
         if (!operatorName.text && previous.length)
             operatorName.text = previous[previous.length - 1].operatorName;
         prepareDialog.open();
@@ -92,9 +101,18 @@ Item {
             }
         }
     }
-    readonly property var measurements: measurementWorkspace.measurements.filter(function (measurement) {
-        return pane.job && measurement.jobId === pane.job.id && measurement.id === pane.selectedMeasurementId;
-    })
+    readonly property var measurements: {
+        const result = [];
+        if (!pane.job)
+            return result;
+        const list = measurementWorkspace.measurements;
+        for (let i = 0; i < list.length; ++i) {
+            const m = list[i];
+            if (m.jobId === pane.job.id && m.id === pane.selectedMeasurementId)
+                result.push(m);
+        }
+        return result;
+    }
     implicitHeight: content.implicitHeight
     implicitWidth: content.implicitWidth
     function setUpRecording(measurement) {
@@ -296,7 +314,7 @@ Item {
             model: pane.measurements
             delegate: ColumnLayout {
                 id: measurementFrame
-                required property var modelData
+                required property Measurement modelData
                 readonly property bool preparing: modelData.state === "preparing"
                 readonly property bool recorded: modelData.state === "recorded"
                 Layout.fillWidth: true
