@@ -227,13 +227,13 @@ void GeneratorThread::setChannels(const QSet<int> &channels)
     }
     emit channelsChanged(channels);
 }
-QVariant GeneratorThread::getAvailableTypes() const
+QStringList GeneratorThread::getAvailableTypes() const
 {
     QStringList nameList;
     foreach (OutputDevice *o, m_sources) {
         nameList << o->name();
     }
-    return QVariant::fromValue(nameList);
+    return nameList;
 }
 void GeneratorThread::setFrequency(int frequency)
 {

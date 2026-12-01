@@ -594,11 +594,11 @@ private slots:
     {
         Chart::MeterPlot meter;
         meter.setType("Leq Raster");
-        QVERIFY(meter.getAvailableTimes().toStringList().contains(" 15 min"));
+        QVERIFY(meter.getAvailableTimes().contains(" 15 min"));
         meter.setTime(" 15 min");
         QCOMPARE(meter.timeName(), QString(" 15 min"));
         meter.setHistoryMode(true);
-        QCOMPARE(meter.getAvailableTimes().toStringList(), QStringList{" 30 min"});
+        QCOMPARE(meter.getAvailableTimes(), QStringList{" 30 min"});
         QCOMPARE(meter.timeName(), QString(" 30 min"));
         meter.setTime(" 10 min");
         QCOMPARE(meter.timeName(), QString(" 30 min"));
@@ -897,7 +897,7 @@ private slots:
         meter.setHistoryMode(true);
         meter.setSourceList(&sources);
         meter.setSource(source->uuid());
-        const auto types = meter.getAvailableTypes().toStringList();
+        const auto types = meter.getAvailableTypes();
         QVERIFY(!types.contains("Crest"));
         QVERIFY(!types.contains("Time"));
         QVERIFY(types.contains("RMS"));
@@ -921,7 +921,7 @@ private slots:
         QVERIFY(!meter.maximumAvailable());
 
         meter.setHistoryMode(false);
-        QVERIFY(meter.getAvailableTypes().toStringList().contains("Crest"));
+        QVERIFY(meter.getAvailableTypes().contains("Crest"));
     }
 
     void recordingLiveSourceAddsMetersButKeepsRecordedValues()
@@ -1972,8 +1972,8 @@ private slots:
     {
         QFETCH(bool, remote);
         auto &generator = AutoShotTestSupport::generator(m_navigationGenerator);
-        QTRY_VERIFY(generator.getAvailableTypes().toStringList().contains("Sin"));
-        const auto sinType = generator.getAvailableTypes().toStringList().indexOf("Sin");
+        QTRY_VERIFY(generator.getAvailableTypes().contains("Sin"));
+        const auto sinType = generator.getAvailableTypes().indexOf("Sin");
         QVERIFY(sinType >= 0);
         generator.setType(static_cast<int>(sinType));
         generator.setFrequency(1000);
@@ -7768,7 +7768,7 @@ private slots:
         source->live.sampleUtcMs -= 3000;
         QCOMPARE(meter.indication(), QString("unknown"));
         QCOMPARE(meter.value(), QString("unavailable"));
-        const auto types = meter.getAvailableTypes().toStringList();
+        const auto types = meter.getAvailableTypes();
         QCOMPARE(types.indexOf("Leq Raster"), types.indexOf("Leq") + 1);
         meter.setType(Chart::MeterPlot::Leq);
         QVERIFY(meter.previewText().isEmpty());
@@ -7778,7 +7778,7 @@ private slots:
     {
         Chart::MeterPlot meter;
         meter.setType(Chart::MeterPlot::LeqRaster);
-        const auto times = meter.getAvailableTimes().toStringList();
+        const auto times = meter.getAvailableTimes();
         QCOMPARE(times, (QStringList{"  5 min", " 10 min", " 15 min", " 30 min"}));
         QCOMPARE(meter.timeName(), QString(" 30 min"));
         QVERIFY(meter.title().endsWith("30 min"));

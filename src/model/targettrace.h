@@ -33,7 +33,7 @@ class TargetTrace : public QObject
     Q_PROPERTY(QColor color READ color WRITE setColor NOTIFY colorChanged)
     Q_PROPERTY(qreal offset READ offset WRITE setOffset NOTIFY offsetChanged)
 
-    Q_PROPERTY(QVariant presets READ getAvailablePresets CONSTANT)
+    Q_PROPERTY(QStringList presets READ getAvailablePresets CONSTANT)
     Q_PROPERTY(unsigned preset READ preset WRITE setPreset NOTIFY presetChanged)
 
 public:
@@ -65,7 +65,7 @@ public:
     const std::vector<QPointF> &points() const;
 
     static const QList<std::pair<QString, std::vector<QPointF>>>    m_presets;
-    QVariant getAvailablePresets() const;
+    QStringList getAvailablePresets() const;
 
     unsigned preset() const;
     void setPreset(unsigned newPreset);

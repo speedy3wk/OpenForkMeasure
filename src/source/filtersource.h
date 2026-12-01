@@ -27,8 +27,8 @@ class FilterSource : public Abstract::Source, public Meta::Filter
 {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(QVariant modes READ getAvailableModes CONSTANT)
-    Q_PROPERTY(QVariant types READ getAvailableTypes CONSTANT)
+    Q_PROPERTY(QStringList modes READ getAvailableModes CONSTANT)
+    Q_PROPERTY(QStringList types READ getAvailableTypes CONSTANT)
 
     Q_PROPERTY(bool autoName READ autoName WRITE setAutoName NOTIFY autoNameChanged)
 

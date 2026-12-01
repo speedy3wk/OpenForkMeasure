@@ -648,9 +648,9 @@ void MeterPlot::setHistoryMode(bool historyMode)
     if (m_historyMode == historyMode)
         return;
     m_historyMode = historyMode;
-    if (m_historyMode && !getAvailableTypes().toStringList().contains(typeName()))
+    if (m_historyMode && !getAvailableTypes().contains(typeName()))
         setType(RMS);
-    if (m_historyMode && !getAvailableTimes().toStringList().contains(m_rasterTime) && m_type == LeqRaster)
+    if (m_historyMode && !getAvailableTimes().contains(m_rasterTime) && m_type == LeqRaster)
         m_rasterTime = QStringLiteral(" 30 min");
     emit historyModeChanged();
     emit measurementsModeChanged();
@@ -670,7 +670,7 @@ void MeterPlot::setMeasurementsMode(bool measurementsMode)
     m_measurementsMode = measurementsMode;
     if (m_measurementsMode) {
         setMode(SPL);
-        if (!getAvailableTypes().toStringList().contains(typeName()))
+        if (!getAvailableTypes().contains(typeName()))
             setType(RMS);
     }
     emit measurementsModeChanged();
@@ -778,14 +778,14 @@ QStringList MeterPlot::choices() const
     QStringList list;
     for (const auto &rule : m_profileRules)
         list << QStringLiteral("● ") + rule.label;
-    return list + getAvailableTypes().toStringList();
+    return list + getAvailableTypes();
 }
 
 int MeterPlot::choiceIndex() const
 {
     if (const auto *rule = matchedRule())
         return int(rule - m_profileRules.data());
-    const auto index = getAvailableTypes().toStringList().indexOf(typeName());
+    const auto index = getAvailableTypes().indexOf(typeName());
     return index < 0 ? -1 : int(m_profileRules.size() + std::size_t(index));
 }
 
@@ -797,7 +797,7 @@ void MeterPlot::applyChoice(int index)
         applyRule(m_profileRules[std::size_t(index)]);
         return;
     }
-    const auto types = getAvailableTypes().toStringList();
+    const auto types = getAvailableTypes();
     const auto typeIndex = index - qsizetype(m_profileRules.size());
     if (typeIndex < types.size())
         setType(types[typeIndex]);
@@ -891,7 +891,7 @@ void MeterPlot::setThreshold(float threshold)
     }
 }
 
-QVariant MeterPlot::getAvailableTypes() const
+QStringList MeterPlot::getAvailableTypes() const
 {
     // Level and Leq types first, then the analysis-only types.
     static const Type order[] = {RMS, Peak, Leq, LeqRaster, LE, LEX, Crest, Time, THDN, Gain, Delay};
@@ -907,11 +907,11 @@ QVariant MeterPlot::getAvailableTypes() const
     return typeList;
 }
 
-QVariant MeterPlot::getAvailableTimes() const
+QStringList MeterPlot::getAvailableTimes() const
 {
     switch (m_type) {
     case Type::Leq: {
-        auto times = math::Leq::availableTimes().toStringList();
+        auto times = math::Leq::availableTimes();
         times << math::Leq::totalTimeName();
         return times;
     }
@@ -966,7 +966,7 @@ void MeterPlot::setTime(const QString &time)
 {
     switch (m_type) {
     case LeqRaster:
-        if (m_rasterTime != time && getAvailableTimes().toStringList().contains(time)) {
+        if (m_rasterTime != time && getAvailableTimes().contains(time)) {
             m_rasterTime = time;
             emit timeChanged(timeName());
             emit valueChanged();
@@ -977,7 +977,7 @@ void MeterPlot::setTime(const QString &time)
             if (m_leqTotal)
                 break;
             m_leqTotal = true;
-        } else if (math::Leq::availableTimes().toStringList().contains(time)) {
+        } else if (math::Leq::availableTimes().contains(time)) {
             m_leqTotal = false;
             m_leq.setTime(time);
         } else {

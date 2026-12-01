@@ -250,7 +250,7 @@ void StandardLine::setTransformMode(const Meta::Input::Mode &newTransformMode)
     emit transformModeChanged();
 }
 
-QVariant StandardLine::getAvailableTransformModes()
+QStringList StandardLine::getAvailableTransformModes()
 {
     return Meta::Input::getAvailableModes();
 }
@@ -280,7 +280,7 @@ void StandardLine::setMode(const Mode &mode)
     }
 }
 
-QVariant StandardLine::getAvailableModes() const
+QStringList StandardLine::getAvailableModes() const
 {
     QStringList typeList;
     for (const auto &type : m_modeMap) {

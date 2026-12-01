@@ -45,9 +45,9 @@ class InputItem : public remote::Item, public Meta::Input
                windowFunctionTypeChanged)
 
     //constant meta properties
-    Q_PROPERTY(QVariant modes READ getAvailableModes CONSTANT)
-    Q_PROPERTY(QVariant inputFilters READ getAvailableInputFilters CONSTANT)
-    Q_PROPERTY(QVariant windows READ getAvailableWindowTypes CONSTANT)
+    Q_PROPERTY(QStringList modes READ getAvailableModes CONSTANT)
+    Q_PROPERTY(QStringList inputFilters READ getAvailableInputFilters CONSTANT)
+    Q_PROPERTY(QStringList windows READ getAvailableWindowTypes CONSTANT)
 
     Q_PROPERTY(long estimated READ estimated WRITE setEstimated NOTIFY estimatedChanged)
     Q_PROPERTY(long estimatedDelta READ estimatedDelta WRITE setEstimatedDelta NOTIFY estimatedChanged)

@@ -49,9 +49,9 @@ public:
     QML_ELEMENT
     Q_ENUM(Type);
 
-    Q_PROPERTY(QVariant availableCurves READ getAvailableCurves CONSTANT)
-    Q_PROPERTY(QVariant availableTimes READ getAvailableTimes NOTIFY typeChanged)
-    Q_PROPERTY(QVariant availableTypes READ getAvailableTypes NOTIFY measurementsModeChanged)
+    Q_PROPERTY(QStringList availableCurves READ getAvailableCurves CONSTANT)
+    Q_PROPERTY(QStringList availableTimes READ getAvailableTimes NOTIFY typeChanged)
+    Q_PROPERTY(QStringList availableTypes READ getAvailableTypes NOTIFY measurementsModeChanged)
 
     Q_PROPERTY(QUuid source READ source WRITE setSource NOTIFY sourceChanged FINAL)
     Q_PROPERTY(SourceList *list READ sourceList WRITE setSourceList NOTIFY sourceListChanged)
@@ -118,8 +118,8 @@ public:
     float threshold() const;
     void setThreshold(float threshold);
 
-    QVariant getAvailableTypes() const;
-    QVariant getAvailableTimes() const override;
+    QStringList getAvailableTypes() const;
+    QStringList getAvailableTimes() const override;
     QString timeName() const override;
     void setTime(const QString &time) override;
 

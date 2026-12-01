@@ -54,8 +54,8 @@ public:
 
     Windowing();
 
-    static QVariant getAvailableModes();
-    static QVariant getAvailableWindowTypes();
+    static QStringList getAvailableModes();
+    static QStringList getAvailableWindowTypes();
 
     static const std::map<Mode, QString> m_modeMap;
     static const std::map<Mode, int> m_FFTsizes;

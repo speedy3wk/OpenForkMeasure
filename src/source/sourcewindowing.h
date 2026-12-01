@@ -43,8 +43,8 @@ class Windowing : public Abstract::Source, public Meta::Windowing
                windowFunctionTypeChanged)
 
     //constant meta properties
-    Q_PROPERTY(QVariant modes READ getAvailableModes CONSTANT)
-    Q_PROPERTY(QVariant windows READ getAvailableWindowTypes CONSTANT)
+    Q_PROPERTY(QStringList modes READ getAvailableModes CONSTANT)
+    Q_PROPERTY(QStringList windows READ getAvailableWindowTypes CONSTANT)
 
 public:
     Windowing(QObject *parent = nullptr);

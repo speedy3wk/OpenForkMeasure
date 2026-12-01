@@ -72,9 +72,9 @@ class InputSource : public Abstract::Source, public Meta::Input
                windowFunctionTypeChanged)
 
     //constant meta properties
-    Q_PROPERTY(QVariant modes READ getAvailableModes CONSTANT)
-    Q_PROPERTY(QVariant inputFilters READ getAvailableInputFilters CONSTANT)
-    Q_PROPERTY(QVariant windows READ getAvailableWindowTypes CONSTANT)
+    Q_PROPERTY(QStringList modes READ getAvailableModes CONSTANT)
+    Q_PROPERTY(QStringList inputFilters READ getAvailableInputFilters CONSTANT)
+    Q_PROPERTY(QStringList windows READ getAvailableWindowTypes CONSTANT)
 
     //local properties
     Q_PROPERTY(QString deviceId READ deviceId WRITE setDeviceId NOTIFY deviceIdChanged REVISION NO_API_REVISION)

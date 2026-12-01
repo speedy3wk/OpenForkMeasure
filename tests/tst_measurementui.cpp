@@ -3737,7 +3737,7 @@ private slots:
                         .value<Chart::MeterPlot *>();
         QVERIFY(leq);
         QVERIFY(leq->measurementsMode());
-        QVERIFY(!leq->getAvailableTypes().toStringList().contains("Gain"));
+        QVERIFY(!leq->getAvailableTypes().contains("Gain"));
         QVERIFY(!leq->profileMatched());
         leq->setThreshold(70.0f);
         leq->setChoiceIndex(0);

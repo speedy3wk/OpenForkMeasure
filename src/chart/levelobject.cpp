@@ -24,12 +24,12 @@ LevelObject::LevelObject() : m_curve(Weighting::A), m_time(Meter::Slow), m_mode(
 {
 }
 
-QVariant LevelObject::getAvailableCurves() const
+QStringList LevelObject::getAvailableCurves() const
 {
     return Weighting::availableCurves();
 }
 
-QVariant LevelObject::getAvailableTimes() const
+QStringList LevelObject::getAvailableTimes() const
 {
     return Meter::availableTimes();
 }

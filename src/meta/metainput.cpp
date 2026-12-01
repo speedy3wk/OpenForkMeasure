@@ -134,7 +134,7 @@ void Input::setOffset(float newOffset)
     emit offsetChanged(m_offset);
 }
 
-QVariant Input::getAvailableModes()
+QStringList Input::getAvailableModes()
 {
     QStringList typeList;
     for (const auto &type : m_modeMap) {
@@ -143,12 +143,12 @@ QVariant Input::getAvailableModes()
     return typeList;
 }
 
-QVariant Input::getAvailableWindowTypes()
+QStringList Input::getAvailableWindowTypes()
 {
     return WindowFunction::getTypes();
 }
 
-QVariant Input::getAvailableInputFilters()
+QStringList Input::getAvailableInputFilters()
 {
     QStringList typeList;
     for (const auto &type : m_inputFilterMap) {

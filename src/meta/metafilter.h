@@ -51,11 +51,11 @@ public:
 
     Type type() const;
     void setType(Type newType);
-    QVariant getAvailableTypes() const;
+    QStringList getAvailableTypes() const;
 
     const Input::Mode &mode() const;
     void setMode(const Input::Mode &newMode);
-    static QVariant getAvailableModes();
+    static QStringList getAvailableModes();
 
     float cornerFrequency() const;
     void setCornerFrequency(float newFrequency);

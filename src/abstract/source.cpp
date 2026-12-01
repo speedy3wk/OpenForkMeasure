@@ -149,7 +149,7 @@ QJsonObject Source::levels()
         curveData["SPLCorrectionDb"] = splCorrection(key.curve);
         if (!curveData.contains("Leq") && property("levelResponse").toInt() == Meter::Exponential) {
             QJsonObject leq;
-            for (const auto &window : math::Leq::availableTimes().toStringList()) {
+            for (const auto &window : math::Leq::availableTimes()) {
                 leq[window] = levelValue(sampleLeq(key.curve, window));
             }
             curveData["Leq"] = leq;
@@ -210,7 +210,7 @@ void Source::setLevels(const QJsonObject &data)
         m_levelsData.m_peaks[key] = readLevelValue(curveData["Peak"].toObject()[time]);
         if (key.time == Meter::Fast) {
             const auto leq = curveData["Leq"].toObject();
-            for (const auto &window : math::Leq::availableTimes().toStringList())
+            for (const auto &window : math::Leq::availableTimes())
                 m_levelsData.m_sampleLeq[key.curve][window] = readLevelValue(leq[window]);
             const auto statistics = curveData["Statistics"].toObject();
             for (auto it = statistics.begin(); it != statistics.end(); ++it) {

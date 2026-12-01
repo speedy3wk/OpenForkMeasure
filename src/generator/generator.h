@@ -39,7 +39,7 @@ class Generator : public QObject
     Q_PROPERTY(int type READ getType WRITE setType NOTIFY typeChanged)
 
     //Available generator types. Constant list.
-    Q_PROPERTY(QVariant types READ getAvailableTypes CONSTANT)
+    Q_PROPERTY(QStringList types READ getAvailableTypes CONSTANT)
     Q_PROPERTY(QString deviceId READ deviceId WRITE setDeviceId NOTIFY deviceIdChanged)
 
     //Frequency
@@ -84,7 +84,7 @@ public:
     }
     void setType(int t);
 
-    QVariant getAvailableTypes(void) const
+    QStringList getAvailableTypes(void) const
     {
         return m_thread.getAvailableTypes();
     }

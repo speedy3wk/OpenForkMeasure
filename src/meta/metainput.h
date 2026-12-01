@@ -48,9 +48,9 @@ public:
 
     Input();
 
-    static QVariant getAvailableModes();
-    static QVariant getAvailableWindowTypes();
-    static QVariant getAvailableInputFilters();
+    static QStringList getAvailableModes();
+    static QStringList getAvailableWindowTypes();
+    static QStringList getAvailableInputFilters();
 
     bool polarity() const;
     void setPolarity(bool polarity);

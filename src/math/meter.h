@@ -67,7 +67,7 @@ public:
     void setResponse(Response response);
     static constexpr Time allTimes[] = {Fast, Slow};
 
-    static QVariant availableTimes();
+    static QStringList availableTimes();
     static QString timeName(Time time);
     static Time timeByName(QString name);
 

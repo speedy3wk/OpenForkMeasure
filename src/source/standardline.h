@@ -40,9 +40,9 @@ public:
     Q_ENUM(Mode);
     Q_PROPERTY(float loudness READ loudness WRITE setLoudness NOTIFY loudnessChanged)
     Q_PROPERTY(StandardLine::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
-    Q_PROPERTY(QVariant modes READ getAvailableModes CONSTANT)
+    Q_PROPERTY(QStringList modes READ getAvailableModes CONSTANT)
 
-    Q_PROPERTY(QVariant transformModes READ getAvailableTransformModes CONSTANT)
+    Q_PROPERTY(QStringList transformModes READ getAvailableTransformModes CONSTANT)
     Q_PROPERTY(Meta::Input::Mode transformMode READ transformMode WRITE setTransformMode NOTIFY transformModeChanged)
 
 public:
@@ -58,11 +58,11 @@ public:
     Mode mode() const;
     void setMode(const int &mode);
     void setMode(const Mode &mode);
-    QVariant getAvailableModes() const;
+    QStringList getAvailableModes() const;
 
     Meta::Input::Mode transformMode() const;
     void setTransformMode(const Meta::Input::Mode &newTransformMode);
-    static QVariant getAvailableTransformModes();
+    static QStringList getAvailableTransformModes();
 
 signals:
     void loudnessChanged(float);

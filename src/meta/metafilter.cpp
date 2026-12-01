@@ -91,7 +91,7 @@ void Filter::setType(Filter::Type newType)
     emit availableQChanged();
 }
 
-QVariant Filter::getAvailableTypes() const
+QStringList Filter::getAvailableTypes() const
 {
     QStringList typeList;
     for (const auto &type : m_typeMap) {
@@ -115,7 +115,7 @@ void Filter::setMode(const Input::Mode &newMode)
     emit modeChanged(m_mode);
 }
 
-QVariant Filter::getAvailableModes()
+QStringList Filter::getAvailableModes()
 {
     return Input::getAvailableModes();
 }

@@ -124,7 +124,7 @@ private slots:
     {
         auto &generator = autoShotGenerator();
         auto *shot = generator.autoShot();
-        QTRY_VERIFY(generator.getAvailableTypes().toStringList().contains("Pink"));
+        QTRY_VERIFY(generator.getAvailableTypes().contains("Pink"));
         QCOMPARE(shot->thread(), QCoreApplication::instance()->thread());
         SourceList list(nullptr, false);
         shot->setWorkflow(AutoShotStateMachine::Transfer);
@@ -173,7 +173,7 @@ private slots:
     {
         auto &generator = autoShotGenerator();
         auto *shot = generator.autoShot();
-        QTRY_VERIFY(generator.getAvailableTypes().toStringList().contains("Pink"));
+        QTRY_VERIFY(generator.getAvailableTypes().contains("Pink"));
         shot->m_hasSessionLevel = false;
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
@@ -332,7 +332,7 @@ private slots:
     {
         auto &generator = autoShotGenerator();
         auto *shot = generator.autoShot();
-        QTRY_VERIFY(generator.getAvailableTypes().toStringList().contains("Pink"));
+        QTRY_VERIFY(generator.getAvailableTypes().contains("Pink"));
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
         auto source = autoShotSource(list, stream, Meta::Input::FFT14);
@@ -353,7 +353,7 @@ private slots:
     {
         auto &generator = autoShotGenerator();
         auto *shot = generator.autoShot();
-        QTRY_VERIFY(generator.getAvailableTypes().toStringList().contains("Pink"));
+        QTRY_VERIFY(generator.getAvailableTypes().contains("Pink"));
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
         auto source = autoShotSource(list, stream);
@@ -427,7 +427,7 @@ private slots:
     {
         auto &generator = autoShotGenerator();
         auto *shot = generator.autoShot();
-        QTRY_VERIFY(generator.getAvailableTypes().toStringList().contains("Pink"));
+        QTRY_VERIFY(generator.getAvailableTypes().contains("Pink"));
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
         auto source = autoShotSource(list, stream);
@@ -497,7 +497,7 @@ private slots:
     {
         auto &generator = autoShotGenerator();
         auto *shot = generator.autoShot();
-        QTRY_VERIFY(generator.getAvailableTypes().toStringList().contains("Pink"));
+        QTRY_VERIFY(generator.getAvailableTypes().contains("Pink"));
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
         auto source = autoShotSource(list, stream, Meta::Input::FFT14);

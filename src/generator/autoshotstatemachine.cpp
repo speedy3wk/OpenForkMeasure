@@ -366,7 +366,7 @@ void AutoShotStateMachine::start(SourceList *sources)
         finish(Failed, tr("Turn the generator off and select its output channels before starting."));
         return;
     }
-    m_pinkType = int(m_generator->getAvailableTypes().toStringList().indexOf(QStringLiteral("Pink")));
+    m_pinkType = int(m_generator->getAvailableTypes().indexOf(QStringLiteral("Pink")));
     if (m_pinkType < 0) {
         finish(Failed, tr("The pink-noise generator is unavailable."));
         return;

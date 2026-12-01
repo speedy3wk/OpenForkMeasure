@@ -33,7 +33,7 @@ public:
 
     Input::Mode mode() const;
     void setMode(const Input::Mode &newMode);
-    static QVariant getAvailableModes();
+    static QStringList getAvailableModes();
 
     virtual unsigned size() const  = 0;
     virtual void setSize(unsigned) = 0;
