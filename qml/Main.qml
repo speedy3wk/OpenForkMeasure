@@ -107,6 +107,7 @@ Design.AppWindow {
     visible: true
     flags: Qt.Window
     title: "OpenForkMeasure"
+    // One-time cleanup and persisted-window restoration happen after Settings is available.
     Component.onCompleted: {
         // Windows of a previous run that did not close cleanly leave their charts behind.
         ApplicationSettings.removeTree("analysisWindows");
