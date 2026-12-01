@@ -51,7 +51,6 @@ Item {
                 tooltiptext: qsTr("x from")
                 onValueModified: function(newValue: real) { chartProperties.dataObject.xmin = newValue; }
                 implicitWidth: 170
-                Layout.fillWidth: true
                 units: "ms"
             }
 
@@ -63,7 +62,6 @@ Item {
                 tooltiptext: qsTr("x to")
                 onValueModified: function(newValue: real) { chartProperties.dataObject.xmax = newValue; }
                 implicitWidth: 170
-                Layout.fillWidth: true
                 units: "ms"
             }
 
@@ -75,7 +73,6 @@ Item {
                 tooltiptext: qsTr("y from")
                 onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
                 implicitWidth: 170
-                Layout.fillWidth: true
             }
 
             FloatSpinBox {
@@ -86,7 +83,6 @@ Item {
                 tooltiptext: qsTr("y to")
                 onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
                 implicitWidth: 170
-                Layout.fillWidth: true
             }
 
 
@@ -114,7 +110,8 @@ Item {
             }
 
             ResponsiveFlow {
-                Layout.fillWidth: true
+                width: 1
+                height: 1
             }
 
             Select {
