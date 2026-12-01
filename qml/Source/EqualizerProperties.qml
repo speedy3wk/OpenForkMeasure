@@ -18,9 +18,7 @@
 
 import QtQuick
 import OpenForkMeasure.Design as Design
-import QtCore
 import QtQuick.Controls.Basic
-import QtQuick.Dialogs
 import QtQuick.Layouts
 
 import OpenForkMeasure
@@ -123,11 +121,8 @@ Item {
         }
     }
 
-    FileDialog {
+    SourceExportDialog {
         id: fileDialog
-        fileMode: FileDialog.SaveFile
-        title: "Please choose a file's name"
-        currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
         defaultSuffix: equalizerProperties.saveas
         onAccepted: {
             switch (equalizerProperties.saveas) {
