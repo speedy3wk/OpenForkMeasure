@@ -52,7 +52,7 @@ Item {
                     implicitWidth: 200
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: standardLineProperties.dataObjectData.loudness
                     onValueModified: standardLineProperties.dataObjectData.loudness = value
                     from: 20
