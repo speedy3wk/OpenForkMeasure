@@ -49,9 +49,10 @@ Item {
                 max: chartProperties.dataObject.xHighLimit
                 value: chartProperties.dataObject.xmin
                 tooltiptext: qsTr("x from")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.xmin = newValue; }
+                onValueModified: function(newValue: real): void {
+                    chartProperties.dataObject.xmin = newValue;
+                }
                 implicitWidth: 170
-                Layout.fillWidth: true
                 units: "ms"
             }
 
@@ -61,9 +62,10 @@ Item {
                 max: chartProperties.dataObject.xHighLimit
                 value: chartProperties.dataObject.xmax
                 tooltiptext: qsTr("x to")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.xmax = newValue; }
+                onValueModified: function(newValue: real): void {
+                    chartProperties.dataObject.xmax = newValue;
+                }
                 implicitWidth: 170
-                Layout.fillWidth: true
                 units: "ms"
             }
 
@@ -73,9 +75,10 @@ Item {
                 max: chartProperties.dataObject.yHighLimit
                 value: chartProperties.dataObject.ymin
                 tooltiptext: qsTr("y from")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
+                onValueModified: function(newValue: real): void {
+                    chartProperties.dataObject.ymin = newValue;
+                }
                 implicitWidth: 170
-                Layout.fillWidth: true
                 units: chartProperties.dataObject.yLabel
             }
 
@@ -85,9 +88,10 @@ Item {
                 max: chartProperties.dataObject.yHighLimit
                 value: chartProperties.dataObject.ymax
                 tooltiptext: qsTr("y to")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
+                onValueModified: function(newValue: real): void {
+                    chartProperties.dataObject.ymax = newValue;
+                }
                 implicitWidth: 170
-                Layout.fillWidth: true
                 units: chartProperties.dataObject.yLabel
             }
 
@@ -125,7 +129,8 @@ Item {
             }
 
             Item {
-                Layout.fillWidth: true
+                width: 1
+                height: 1
             }
 
             Select {
