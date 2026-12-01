@@ -281,11 +281,11 @@ Design.Sheet {
                 dialog.backend.remote ? qsTr("The original report from the measurement computer was saved.") :
                 dialog.eventAudioIncluded ?
                     qsTr("%1 · %n event clip(s) · %2", "", dialog.exportedClipCount)
-                        .arg(dialog.pageCount === 1 ? qsTr("1 page") : qsTr("%1 pages").arg(dialog.pageCount))
-                        .arg(dialog.destinationPath) :
+                        .arg(dialog.pageCount === 1 ? qsTr("1 page") : qsTr("%1 pages").arg(dialog.pageCount),
+                            dialog.destinationPath) :
                     qsTr("%1 · %2")
-                        .arg(dialog.pageCount === 1 ? qsTr("1 page") : qsTr("%1 pages").arg(dialog.pageCount))
-                        .arg(dialog.destinationPath)
+                        .arg(dialog.pageCount === 1 ? qsTr("1 page") : qsTr("%1 pages").arg(dialog.pageCount),
+                            dialog.destinationPath)
         }
         Design.Disclosure {
             id: resultDetails
@@ -301,7 +301,7 @@ Design.Sheet {
             font.pointSize: Design.Theme.fontSizeBody
             text: !dialog.exportResult ? "" : dialog.backend.remote ? qsTr("Folder: %1").arg(dialog.folderName) :
                 qsTr("Report ID: %1\nFolder: %2\nSnapshot SHA-256: %3").arg(dialog.reportId)
-                    .arg(dialog.folderName).arg(dialog.snapshotSha256)
+                    .arg(dialog.folderName, dialog.snapshotSha256)
         }
     }
     Design.Label {
