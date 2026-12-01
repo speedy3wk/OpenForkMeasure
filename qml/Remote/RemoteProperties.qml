@@ -382,7 +382,7 @@ Item {
         RowLayout {
             readonly property var host: RemoteClient.selectedHost
             readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
-            visible: !!host && generator.available
+            visible: host !== null && generator.available
             enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
             Design.Button {
                 objectName: "remoteGeneratorToggle"
@@ -430,7 +430,7 @@ Item {
                 }
                 return false;
             }
-            visible: !!host && generator.available
+            visible: host !== null && generator.available
             enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
             Design.ComboBox {
                 id: outputDevice
@@ -486,7 +486,7 @@ Item {
         RowLayout {
                 readonly property var host: RemoteClient.selectedHost
                 readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
-                visible: !!host && generator.available
+                visible: host !== null && generator.available
                 enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
                 Design.ComboBox {
                     id: remoteGeneratorType
@@ -508,7 +508,7 @@ Item {
             RowLayout {
                 readonly property var host: RemoteClient.selectedHost
                 readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
-                visible: !!host && generator.available
+                visible: host !== null && generator.available
                 enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
                 Design.SpinBox {
                     id: remoteFrequency
@@ -528,7 +528,7 @@ Item {
             RowLayout {
                 readonly property var host: RemoteClient.selectedHost
                 readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
-                visible: !!host && generator.available
+                visible: host !== null && generator.available
                 enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
                 Design.SpinBox {
                     id: remoteSweepStart
@@ -560,7 +560,7 @@ Item {
             RowLayout {
                 readonly property var host: RemoteClient.selectedHost
                 readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
-                visible: !!host && generator.available
+                visible: host !== null && generator.available
                 enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
                 Elements.FloatSpinBox {
                     id: remoteSweepDuration
