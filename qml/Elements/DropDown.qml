@@ -26,6 +26,7 @@ Design.ComboBox {
     leftPadding: 12
     rightPadding: 36
 
+    // Padding and icon installation require the control's contentItem.
     Component.onCompleted: {
         if (!editable) {
             const input = control.contentItem as TextInput;
