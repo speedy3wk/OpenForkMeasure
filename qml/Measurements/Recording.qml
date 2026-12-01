@@ -288,8 +288,8 @@ Design.Sheet {
         return point ? point.snapshot.name : id;
     }
     function weightedLevels(point, curve) {
-        const peak = qsTr(" / sampled peak: %1").arg(db(point["sampledPeak" + curve + "Db"], curve));
-        return qsTr("\nCommitted %1 levels:\nLeq: %2%3\nFast: %4 / Slow: %5\nFast maximum: %6 / Slow maximum: %7").arg(curve).arg(db(point["leq" + curve + "Db"], curve)).arg(peak).arg(db(point["fast" + curve + "Db"], curve)).arg(db(point["slow" + curve + "Db"], curve)).arg(db(point["fastMaximum" + curve + "Db"], curve)).arg(db(point["slowMaximum" + curve + "Db"], curve));
+        const peak = qsTr(" / sampled peak: %1").arg(db(point.level("sampledPeak" + curve + "Db"), curve));
+        return qsTr("\nCommitted %1 levels:\nLeq: %2%3\nFast: %4 / Slow: %5\nFast maximum: %6 / Slow maximum: %7").arg(curve).arg(db(point.level("leq" + curve + "Db"), curve)).arg(peak).arg(db(point.level("fast" + curve + "Db"), curve)).arg(db(point.level("slow" + curve + "Db"), curve)).arg(db(point.level("fastMaximum" + curve + "Db"), curve)).arg(db(point.level("slowMaximum" + curve + "Db"), curve));
     }
 
     // Sound pressure level that a full-scale signal represents for a pressure
@@ -642,7 +642,7 @@ Design.Sheet {
             model: dialog.recording.valid ? dialog.recording.points : []
 
             delegate: Design.Label {
-                required property var modelData
+                required property recordingPoint modelData
 
                 Layout.fillWidth: true
                 color: Design.Theme.secondary

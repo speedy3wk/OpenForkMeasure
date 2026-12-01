@@ -238,6 +238,73 @@ RecordingCommand RecordingCommands::forMeasurement(const QString &measurementId)
     return {};
 }
 
+RecordingPoint RecordingPoint::fromVariantMap(const QVariantMap &point)
+{
+    RecordingPoint result;
+    result.rawMap = point;
+    result.id = point.value("id").toString();
+    result.committedFrames = point.value("committedFrames").toDouble();
+    result.droppedFrames = point.value("droppedFrames").toDouble();
+    result.inputComplete = point.value("inputComplete").toBool();
+    result.sampleRate = point.value("sampleRate").toDouble();
+    result.pascalsPerFullScale = point.value("pascalsPerFullScale").toDouble();
+    result.invalidSamples = point.value("invalidSamples").toDouble();
+    result.clippedSamples = point.value("clippedSamples").toDouble();
+    result.slowADb = point.value("slowADb").toDouble();
+    result.slowCDb = point.value("slowCDb").toDouble();
+    result.leqZDb = point.value("leqZDb").toDouble();
+    result.sampledPeakZDb = point.value("sampledPeakZDb").toDouble();
+    result.fastZDb = point.value("fastZDb").toDouble();
+    result.slowZDb = point.value("slowZDb").toDouble();
+    result.fastMaximumZDb = point.value("fastMaximumZDb").toDouble();
+    result.slowMaximumZDb = point.value("slowMaximumZDb").toDouble();
+    result.lcpeakSampledEstimateDb = point.value("lcpeakSampledEstimateDb").toDouble();
+    result.lcpeakInterpolatedEstimateDb = point.value("lcpeakInterpolatedEstimateDb").toDouble();
+    result.halfHourLeqA = QJsonArray::fromVariantList(point.value("halfHourLeqA").toList());
+    result.fieldCheck = QJsonObject::fromVariantMap(point.value("fieldCheck").toMap());
+    return result;
+}
+
+double RecordingPoint::level(const QString &key) const
+{
+    return rawMap.value(key).toDouble();
+}
+
+bool RecordingPoint::operator==(const RecordingPoint &other) const
+{
+    return rawMap == other.rawMap && id == other.id;
+}
+
+RecordingAssessment RecordingAssessment::fromVariantMap(const QVariantMap &assessment)
+{
+    RecordingAssessment result;
+    result.rawMap = assessment;
+    result.status = assessment.value("status").toString();
+    result.reason = assessment.value("reason").toString();
+    result.points = QJsonArray::fromVariantList(assessment.value("points").toList());
+    return result;
+}
+
+bool RecordingAssessment::operator==(const RecordingAssessment &other) const
+{
+    return rawMap == other.rawMap;
+}
+
+RecordingEvidence RecordingEvidence::fromVariantMap(const QVariantMap &evidence)
+{
+    RecordingEvidence result;
+    result.rawMap = evidence;
+    result.startedUtc = evidence.value("startedUtc").toString();
+    result.endedUtc = evidence.value("endedUtc").toString();
+    result.points = QJsonArray::fromVariantList(evidence.value("points").toList());
+    return result;
+}
+
+bool RecordingEvidence::operator==(const RecordingEvidence &other) const
+{
+    return rawMap == other.rawMap;
+}
+
 Recording Recording::fromVariantMap(const QString &measurementId, const QVariantMap &recording)
 {
     Recording result;
@@ -252,8 +319,11 @@ Recording Recording::fromVariantMap(const QString &measurementId, const QVariant
     result.startedUtc = recording.value("startedUtc").toString();
     result.observing = recording.value("observing").toBool();
     result.observerCount = recording.value("observerCount").toInt();
-    result.points = recording.value("points").toList();
-    result.assessment = recording.value("assessment").toMap();
+    const auto points = recording.value("points").toList();
+    result.points.reserve(points.size());
+    for (const auto &point : points)
+        result.points.append(RecordingPoint::fromVariantMap(point.toMap()));
+    result.assessment = RecordingAssessment::fromVariantMap(recording.value("assessment").toMap());
     return result;
 }
 
@@ -582,8 +652,10 @@ void Measurement::updateFromVariantMap(const QVariantMap &measurement)
     nextPoints.reserve(pointsList.size());
     for (const auto &entry : pointsList)
         nextPoints.append(MeasurementPoint::fromVariantMap(entry.toMap()));
-    const auto nextRecordingEvidence = measurement.value("recordingEvidence").toMap();
-    const auto nextProfileAssessment = measurement.value("profileAssessment").toMap();
+    const auto nextRecordingEvidence =
+        RecordingEvidence::fromVariantMap(measurement.value("recordingEvidence").toMap());
+    const auto nextProfileAssessment =
+        RecordingAssessment::fromVariantMap(measurement.value("profileAssessment").toMap());
     const auto nextEvidenceStatus = measurement.value("evidenceStatus").toString();
     const bool nextRecording = measurement.value("recording").toBool();
 

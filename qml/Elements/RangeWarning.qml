@@ -12,11 +12,17 @@ Design.Label {
     visible: shortfalls.length > 0
     wrapMode: Text.WordWrap
     color: Design.Theme.warning
-    text: !visible ? "" : qsTr("Measurement range too small: the input clips at %1 dB SPL, but %2. Reduce the input gain, then calibrate again.")
-        .arg(Number(range.clipLevelDb).toFixed(1))
-        .arg(shortfalls.map(function(entry: var): string {
-            return qsTr("%1 needs %2 dB").arg(entry.label).arg(Number(entry.requiredDb).toFixed(1));
-        }).join(qsTr(" and ")))
+    text: {
+        if (!visible)
+            return "";
+        const labels = [];
+        for (let i = 0; i < shortfalls.length; ++i) {
+            labels.push(qsTr("%1 needs %2 dB").arg(shortfalls[i].label)
+                .arg(Number(shortfalls[i].requiredDb).toFixed(1)));
+        }
+        return qsTr("Measurement range too small: the input clips at %1 dB SPL, but %2. Reduce the input gain, then calibrate again.")
+            .arg(Number(range.clipLevelDb).toFixed(1)).arg(labels.join(qsTr(" and ")));
+    }
     Accessible.role: Accessible.AlertMessage
     Accessible.name: text
 }
