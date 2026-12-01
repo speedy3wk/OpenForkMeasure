@@ -70,7 +70,8 @@ Design.Popup {
         pendingId = "";
         pendingSequence = "";
         messageIsError = false;
-        message = qsTr("“%1” now uses %2.").arg(ShortcutRegistry.title(id)).arg(ShortcutRegistry.displayText(sequence));
+        message = qsTr("“%1” now uses %2.").arg(
+            ShortcutRegistry.title(id), ShortcutRegistry.displayText(sequence));
         stopRecording();
     }
     function record(sequence: var): void {
@@ -86,7 +87,8 @@ Design.Popup {
             pendingId = id;
             pendingSequence = sequence;
             messageIsError = true;
-            message = qsTr("%1 is already used by “%2”.").arg(ShortcutRegistry.displayText(sequence)).arg(ShortcutRegistry.title(other));
+            message = qsTr("%1 is already used by “%2”.").arg(
+                ShortcutRegistry.displayText(sequence), ShortcutRegistry.title(other));
             stopRecording();
             return;
         }
@@ -159,7 +161,7 @@ Design.Popup {
             }
         }
 
-        Design.TextField {
+        Design.SearchField {
             id: search
             objectName: "shortcutSearch"
             Layout.fillWidth: true
