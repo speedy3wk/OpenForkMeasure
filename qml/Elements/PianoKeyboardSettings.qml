@@ -94,7 +94,7 @@ ColumnLayout {
             text: qsTr("A4 tuning")
             color: Design.Theme.secondary
         }
-        FloatSpinBox {
+        Design.DoubleSpinBox {
             objectName: "pianoTuning"
             Layout.fillWidth: true
             min: 1
