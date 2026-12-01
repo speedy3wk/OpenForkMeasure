@@ -126,7 +126,9 @@ jobs:
 
       - name: Lint QML
         if: runner.os == 'Linux'
-        run: cmake --build build --target all_qmllint --parallel 4
+        run: |
+          scripts/check-qml-strings.sh
+          cmake --build build --target all_qmllint --parallel 4
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
