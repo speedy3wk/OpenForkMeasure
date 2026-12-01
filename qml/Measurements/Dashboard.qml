@@ -912,9 +912,9 @@ Design.Pane {
         title: qsTr("Stop this recording?")
         confirmText: qsTr("Stop Recording")
         destructive: true
-        message: qsTr("Stop %1 and save its remaining level data? Other recordings continue.").arg(targetName) +
-            (targetCommand.state === Core.RecordingCommandState.Acknowledged ?
-                "\n\n" + qsTr("The previous request was not confirmed. Check the current recording status before retrying.") : "")
+        message: targetCommand.state === Core.RecordingCommandState.Acknowledged ?
+            qsTr("Stop %1 and save its remaining level data? Other recordings continue.\n\nThe previous request was not confirmed. Check the current recording status before retrying.").arg(targetName) :
+            qsTr("Stop %1 and save its remaining level data? Other recordings continue.").arg(targetName)
         onAccepted: {
             if (!dashboard.measurement || dashboard.measurement.id !== targetMeasurementId ||
                 dashboard.backend.remote !== targetRemote || dashboard.backend.remoteHost !== targetHost) {
