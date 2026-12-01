@@ -247,17 +247,15 @@ Design.InlineEditor {
     readonly property int step: target ? 2 : measurementCapture ? 1 : 0
     readonly property real progress: capture.valid && capture.points && capture.points.length ?
         Number(capture.points[0].committedFrames) / Number(capture.points[0].sampleRate) / 20 : 0
-    function signedDb(value: real): string {
-        return (value >= 0 ? "+" : "\u2212") + Math.abs(value).toFixed(2);
-    }
     // The corrections the measured transfer gives each weighting curve; the captures were already
     // checked for a steady noise level, so a target here is usable.
     readonly property locationTransferPreview transfer: backend.locationTransferPreview(measurementCapture || ({}), target || ({}))
     function correctionText(value: real): string {
-        return transfer.available ? signedDb(value) : "\u2014";
+        return transfer.available ? Formatter.signedNumber(value, 2) : "\u2014";
     }
     function levels(capture: var): string {
-        return qsTr("A %1 dB · C %2 dB").arg(Number(capture.leqADb).toFixed(1)).arg(Number(capture.leqCDb).toFixed(1));
+        return qsTr("A %1 dB · C %2 dB")
+            .arg(Formatter.number(capture.leqADb, 1)).arg(Formatter.number(capture.leqCDb, 1));
     }
     title: qsTr("Location correction")
     subtitle: point ? qsTr("%1 · from the monitoring location to where the audience listens").arg(point.snapshot.name) : ""
@@ -417,9 +415,10 @@ Design.InlineEditor {
                 id: liveReadout
                 Layout.fillWidth: true
                 label: qsTr("Level now")
-                value: editor.liveLevel.cDb !== undefined ? editor.liveLevel.cDb.toFixed(1) : "\u2014"
+                value: editor.liveLevel.cDb !== undefined ? Formatter.number(editor.liveLevel.cDb, 1) : "\u2014"
                 unit: qsTr("dB(C)")
-                caption: editor.liveLevel.aDb !== undefined ? qsTr("%1 dB(A)").arg(editor.liveLevel.aDb.toFixed(1)) : ""
+                caption: editor.liveLevel.aDb !== undefined ?
+                    qsTr("%1 dB(A)").arg(Formatter.number(editor.liveLevel.aDb, 1)) : ""
                 valueSize: Design.Theme.fontSizeReadout
             }
             Design.Readout {
@@ -427,15 +426,17 @@ Design.InlineEditor {
                 objectName: "locationSignalToNoise"
                 Layout.fillWidth: true
                 label: qsTr("Above background")
-                value: Number.isFinite(editor.signalAboveBackground) ? (editor.signalAboveBackground >= 0 ? "+" : "\u2212") + Math.abs(editor.signalAboveBackground).toFixed(1) : "\u2014"
+                value: Number.isFinite(editor.signalAboveBackground) ?
+                    Formatter.signedNumber(editor.signalAboveBackground, 1) : "\u2014"
                 unit: Number.isFinite(editor.signalAboveBackground) ? qsTr("dB") : ""
                 valueSize: Design.Theme.fontSizeReadout
                 valueColor: Number.isFinite(editor.signalAboveBackground) && editor.signalAboveBackground < 10 ?
                     Design.Theme.warning : Design.Theme.foreground
                 caption: !editor.backgroundLevel ? qsTr("Measure the background with the test noise off.") :
                     editor.signalAboveBackground < 10 ? qsTr("Too close to the background. Raise the test noise.") :
-                    editor.measurementCapture ? qsTr("Background %1 dB(C), measured at the monitoring location").arg(editor.backgroundLevel.cDb.toFixed(1)) :
-                    qsTr("Background %1 dB(C)").arg(editor.backgroundLevel.cDb.toFixed(1))
+                    editor.measurementCapture ? qsTr("Background %1 dB(C), measured at the monitoring location")
+                        .arg(Formatter.number(editor.backgroundLevel.cDb, 1)) :
+                    qsTr("Background %1 dB(C)").arg(Formatter.number(editor.backgroundLevel.cDb, 1))
             }
         }
         Design.Button {
@@ -477,7 +478,8 @@ Design.InlineEditor {
             wrapMode: Text.WordWrap
             color: Design.Theme.secondary
             text: editor.remoteRecordingCommand.busy === true ? editor.remoteRecordingCommand.message :
-                editor.fresh ? qsTr("%1 of 20 s · keep the signal steady").arg(Math.min(20, editor.progress * 20).toFixed(0)) :
+                editor.fresh ? qsTr("%1 of 20 s · keep the signal steady")
+                    .arg(Formatter.number(Math.min(20, editor.progress * 20), 0)) :
                 qsTr("Waiting for the recording engine to confirm…")
         }
     }
@@ -519,7 +521,7 @@ Design.InlineEditor {
                 Layout.fillWidth: true
                 label: qsTr("Random error per band")
                 value: editor.transfer.available && editor.transfer.randomErrorDb > 0 ?
-                    "\u00b1" + editor.transfer.randomErrorDb.toFixed(2) : "\u2014"
+                    "\u00b1" + Formatter.number(editor.transfer.randomErrorDb, 2) : "\u2014"
                 unit: qsTr("dB")
             }
             Design.Readout {

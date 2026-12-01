@@ -329,10 +329,6 @@ Item {
             noteMessage = workspaceBackend.lastError || qsTr("The operator note could not be saved.");
         }
     }
-    function pointName(id) {
-        const match = measurement ? (measurement.points || []).find(function(p) { return p.id === id; }) : null;
-        return match ? match.snapshot.name : id;
-    }
     function triggerText(clip) {
         return (clip.triggerReferences || []).map(function(ref) {
             const metric = workspaceBackend && workspaceBackend.metricCatalog ?
@@ -340,7 +336,7 @@ Item {
             const observed = Number(ref.correctedDb);
             return qsTr("%1 %2 %4 · limit %3%5%6")
                 .arg(metric ? metric.label : qsTr("Level"))
-                .arg(Number.isFinite(observed) ? observed.toFixed(1) : "--").arg(ref.limitDb)
+                .arg(Number.isFinite(observed) ? Formatter.number(observed, 1) : "--").arg(ref.limitDb)
                 .arg(metric ? metric.unit : "dB")
                 .arg(ref.decisionWithinAudio ? "" : qsTr(" · decision outside this clip"))
                 .arg(ref.clockUncertain ? qsTr(" · timing uncertain") : "");
@@ -709,7 +705,9 @@ Item {
                                 label: qsTr("Clip")
                                 valueObjectName: "selectedEventDetails"
                                 value: !review.selectedClip ? "" : [
-                                    qsTr("%1 s before the event").arg((Number(review.selectedClip.actualPreRollFrames) / Number(review.selectedClip.sampleRate)).toFixed(1)),
+                                    qsTr("%1 s before the event").arg(Formatter.number(
+                                        Number(review.selectedClip.actualPreRollFrames) /
+                                        Number(review.selectedClip.sampleRate), 1)),
                                     Number(review.selectedClip.clippedSamples) > 0 ? qsTr("%1 clipped samples").arg(review.selectedClip.clippedSamples) : qsTr("no clipping"),
                                     Number(review.selectedClip.invalidSamples) > 0 ? qsTr("%1 invalid samples").arg(review.selectedClip.invalidSamples) : "",
                                     review.selectedClip.clockUncertain ? qsTr("timing uncertain") : "",
@@ -892,7 +890,7 @@ Item {
                                     wrapMode: Text.WordWrap
                                     color: Design.Theme.secondary
                                     font.pointSize: Design.Theme.fontSizeBody
-                                    text: [review.pointName(note.modelData.measurementPointId), note.modelData.author]
+                                    text: [review.measurement.pointName(note.modelData.measurementPointId), note.modelData.author]
                                         .filter(function(value) { return !!value; }).join(" · ")
                                 }
                             }

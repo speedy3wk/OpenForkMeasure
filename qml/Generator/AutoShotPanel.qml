@@ -18,7 +18,7 @@ ColumnLayout {
     spacing: 8
 
     function formatDb(value: real): string {
-        return value <= -139.9 ? "\u2212\u221e" : value.toFixed(1).replace("-", "\u2212")
+        return value <= -139.9 ? "\u2212\u221e" : Formatter.number(value, 1)
     }
 
     Connections {
@@ -241,7 +241,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 label: qsTr("SNR")
                 value: Number.isFinite(panel.shot.snr) && panel.shot.noiseFloor > -139.9 ?
-                    panel.shot.snr.toFixed(1) : "\u2014"
+                    Formatter.number(panel.shot.snr, 1) : "\u2014"
                 unit: "dB"
                 caption: qsTr("minimum 10 dB")
                 valueSize: Design.Theme.fontSizeReadoutSmall

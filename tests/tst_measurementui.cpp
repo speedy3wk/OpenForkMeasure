@@ -2296,6 +2296,7 @@ private slots:
         auto *dashboard = windows.first->findChild<QObject *>("measurementDashboard");
         QVERIFY(dashboard);
         QTRY_VERIFY_WITH_TIMEOUT(dashboard->property("recording").value<workspace::Recording>().fresh, 5000);
+        QVERIFY(!findVisual(windows.firstWindow->contentItem(), "reviewUnconfirmedRemoteCommand", true));
         const auto frozenMeasurements = fixture.workspace.measurements();
         // Display references belong to Live Observation; a measurement keeps its own profile.
         QVERIFY(!findVisual(windows.firstWindow->contentItem(), "liveDisplayProfile", true));
@@ -2908,6 +2909,8 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(assistant, "openFor", Q_ARG(QVariant, point)));
         QTRY_VERIFY(assistant->property("visible").toBool());
         QVERIFY(find("locationCorrectionSheet")->property("modal").toBool());
+        QTRY_VERIFY(find("locationCorrectionSheet")->property("height").toDouble() >=
+                    std::min(window->height() - 32.0, 480.0));
         QVERIFY(!find("startLocationCheck")->property("enabled").toBool());
         QVERIFY(find("locationSignalUnchanged"));
         QVERIFY(find("locationCorrectionTarget"));
@@ -3442,7 +3445,10 @@ private slots:
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
             {{"microphone", "Mic / 123"}, {"interface", "Interface / 456"}, {"calibrator", "Calibrator / 789"},
-             {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChannel", 1}}}}));
+             {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChannel", 1}}},
+             {"audienceLocation", QVariantMap{{"enabled", false}, {"method", "direct"},
+                 {"measurementLocation", "FOH"}, {"referenceLocation", "FOH"},
+                 {"bands", QVariantList{}}}}}));
         QVERIFY(workspace.prepareMeasurement(jobId, "Folding measurement", "GUI test"));
         provideTestQmlServices();
         QQmlApplicationEngine engine;
@@ -3590,7 +3596,8 @@ private slots:
         QCOMPARE(find("recordingDataQuality")->property("text").toString(),
                  QString("Complete input · no gaps, invalid or clipped samples"));
         QCOMPARE(find("recordingWindows")->property("text").toString(), QString("1 complete · 0 partial"));
-        QVERIFY(find("recordingInputClock")->property("text").toString().contains("12.5 ppm"));
+        QVERIFY(find("recordingInputClock")->property("text").toString()
+                    .contains(QLocale().toString(12.5, 'f', 1) + " ppm"));
 
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshots.isEmpty()) {
@@ -3981,7 +3988,7 @@ private slots:
         QTRY_VERIFY(findVisual(window->contentItem(), "recordingPointLevels", true));
         const auto technicalText = findVisual(window->contentItem(), "recordingPointLevels", true)
             ->property("text").toString();
-        QVERIFY(technicalText.contains("140.00 dB(C)"));
+        QVERIFY(technicalText.contains(QLocale().toString(140.0, 'f', 2) + " dB(C)"));
         QVERIFY(!technicalText.contains("135 dB"));
         QVERIFY(!technicalText.contains("99 dB"));
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
@@ -4340,6 +4347,10 @@ private slots:
                                           Q_ARG(QVariant, QVariant(point)), Q_ARG(QString, QString("pre"))));
         QTRY_VERIFY(find("capturedCheckDialog")->property("visible").toBool());
         QVERIFY(find("calibrationSheet")->property("modal").toBool());
+        QCOMPARE(find("calibrationSheet")->property("height").toDouble(),
+                 std::min(window->height() - 32.0,
+                          std::max(480.0,
+                              find("capturedCheckDialog")->property("implicitHeight").toDouble())));
         QVERIFY(!find("saveCapturedCheck")->property("visible").toBool());
         if (theme == "Light" && windowWidth == 760 && fontPixelSize == 0 && !audience) {
             QVERIFY(find("acousticDuration")->setProperty("value", 30));

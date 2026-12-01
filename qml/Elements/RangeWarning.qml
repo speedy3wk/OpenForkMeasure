@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 
 // Warns when the calibrated input clips below the levels the profile limits require.
@@ -18,10 +19,10 @@ Design.Label {
         const labels = [];
         for (let i = 0; i < shortfalls.length; ++i) {
             labels.push(qsTr("%1 needs %2 dB").arg(shortfalls[i].label)
-                .arg(Number(shortfalls[i].requiredDb).toFixed(1)));
+                .arg(Formatter.number(Number(shortfalls[i].requiredDb), 1)));
         }
         return qsTr("Measurement range too small: the input clips at %1 dB SPL, but %2. Reduce the input gain, then calibrate again.")
-            .arg(Number(range.clipLevelDb).toFixed(1)).arg(labels.join(qsTr(" and ")));
+            .arg(Formatter.number(Number(range.clipLevelDb), 1)).arg(labels.join(qsTr(" and ")));
     }
     Accessible.role: Accessible.AlertMessage
     Accessible.name: text

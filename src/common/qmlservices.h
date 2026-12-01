@@ -23,6 +23,7 @@
 #include "common/appearance.h"
 #include "common/autosaver.h"
 #include "common/settings.h"
+#include "common/formatter.h"
 #include "generator/generator.h"
 #include "audio/eventaudioplayer.h"
 #include "worker/workerclient.h"
@@ -74,6 +75,23 @@ struct ApplicationSettingsSingleton
 
 public:
     static Settings *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<Settings>::create(engine); }
+};
+
+struct FormatterSingleton
+{
+    Q_GADGET
+    QML_FOREIGN(Formatter)
+    QML_SINGLETON
+    QML_NAMED_ELEMENT(Formatter)
+
+public:
+    static Formatter *create(QQmlEngine *, QJSEngine *engine)
+    {
+        static Formatter formatter;
+        Q_ASSERT(engine->thread() == formatter.thread());
+        QJSEngine::setObjectOwnership(&formatter, QJSEngine::CppOwnership);
+        return &formatter;
+    }
 };
 
 struct ApplicationAppearanceSingleton

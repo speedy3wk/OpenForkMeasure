@@ -162,7 +162,10 @@ struct LocationCorrection
 public:
     static LocationCorrection fromVariantMap(const QVariantMap &correction);
     QVariantMap toVariantMap() const;
-    bool available() const { return !rawMap.isEmpty(); }
+    bool available() const
+    {
+        return method == QStringLiteral("transfer") && !bands.isEmpty();
+    }
     bool operator==(const LocationCorrection &other) const;
     bool operator!=(const LocationCorrection &other) const { return !(*this == other); }
 
@@ -533,6 +536,7 @@ public:
     Q_INVOKABLE static bool isEnded(const QVariant &state);
     Q_INVOKABLE static bool isReviewable(const QVariant &state);
     Q_INVOKABLE static bool isConfirmed(const QVariant &state);
+    Q_INVOKABLE QString stateText(bool current = true) const;
     bool isValid() const { return !measurementId.isEmpty(); }
     bool operator==(const Recording &other) const;
     bool operator!=(const Recording &other) const { return !(*this == other); }
@@ -931,6 +935,7 @@ public:
     QString state() const { return m_state; }
     MeasurementState::State stateValue() const;
     QList<MeasurementPoint> points() const { return m_points; }
+    Q_INVOKABLE QString pointName(const QString &measurementPointId) const;
     RecordingEvidence recordingEvidence() const { return m_recordingEvidence; }
     RecordingAssessment profileAssessment() const { return m_profileAssessment; }
     QString evidenceStatus() const { return m_evidenceStatus; }

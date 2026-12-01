@@ -72,9 +72,6 @@ Item {
                                                    : qsTr("%1 s").arg(rounded);
     }
 
-    function signedDb(value: real): string {
-        return (value > 0 ? "+" : "") + value.toFixed(1);
-    }
 
     VariableChart {
         id: variablePlot
@@ -453,8 +450,9 @@ Item {
                 if (chartview.timelinePlot)
                     return chartview.timelinePlot.readoutText(cursor.cursorX, cursor.cursorY, Design.Theme.foreground);
                 const frequency = variablePlot.plot.x2v(cursor.cursorX);
-                let result = "%1".arg(variablePlot.plot.y2v(cursor.cursorY).toFixed(2)) + variablePlot.plot.yLabel + "\n" +
-                             "%1".arg(frequency.toFixed(2)) + variablePlot.plot.xLabel;
+                let result = "%1".arg(Formatter.number(variablePlot.plot.y2v(cursor.cursorY), 2)) +
+                    variablePlot.plot.yLabel + "\n" +
+                    "%1".arg(Formatter.number(frequency, 2)) + variablePlot.plot.xLabel;
                 if (chartview.showKeyboard && frequency >= variablePlot.plot.xmin && frequency <= variablePlot.plot.xmax)
                     result += "  " + variablePlot.frequencyNote(frequency, variablePlot.referencePitch);
                 return result;

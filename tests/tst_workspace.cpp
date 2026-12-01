@@ -113,6 +113,33 @@ private slots:
             QVERIFY(!workspace::Recording::isConfirmed(state));
     }
 
+    void locationCorrectionAvailabilityFollowsMeasuredEvidence()
+    {
+        const auto direct = workspace::LocationCorrection::fromVariantMap(
+            {{"enabled", false}, {"method", "direct"},
+             {"measurementLocation", "FOH"}, {"referenceLocation", "FOH"},
+             {"bands", QVariantList{}}});
+        QVERIFY(!direct.available());
+        QVERIFY(!direct.enabled);
+
+        const auto measured = workspace::LocationCorrection::fromVariantMap(
+            {{"enabled", true}, {"method", "transfer"},
+             {"measurementLocation", "FOH"}, {"referenceLocation", "Audience"},
+             {"bands", QVariantList{QVariantMap{{"frequency", 1000.0}}}}});
+        QVERIFY(measured.available());
+        QVERIFY(measured.enabled);
+    }
+
+    void emptyRecordingCommandIsNotARealRemoteRequest()
+    {
+        QVERIFY(workspace::RecordingCommand{}.id.isEmpty());
+        const auto command = workspace::RecordingCommand::fromVariantMap(
+            QStringLiteral("measurement"),
+            {{"id", "request"}, {"state", "unknown"}});
+        QVERIFY(!command.id.isEmpty());
+        QCOMPARE(command.stateValue(), RecordingCommandState::Unknown);
+    }
+
     void sourceCalibrationWithoutPreparation_data()
     {
         QTest::addColumn<QString>("scenario");

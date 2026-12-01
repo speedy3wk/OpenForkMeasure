@@ -482,11 +482,21 @@ target_include_directories(tst_commandline PRIVATE ../src)
 target_link_libraries(tst_commandline PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME commandline COMMAND tst_commandline)
 
+add_executable(tst_formatter
+    tst_formatter.cpp
+    ../src/common/formatter.cpp
+    ../src/common/formatter.h
+)
+target_include_directories(tst_formatter PRIVATE ../src)
+target_link_libraries(tst_formatter PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME formatter COMMAND tst_formatter)
+
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_fouriertransform tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_iec tst_fieldcheckaccumulator tst_workspace
     tst_measurementui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
     tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_measurementreport tst_templateengine tst_workerinput
     tst_meterplot tst_autoshot tst_remote tst_shortcutregistry tst_settings tst_commandline
+    tst_formatter
     tst_commonui tst_analysisui
 )
 foreach(test_target tst_eventaudio tst_sourcecapture

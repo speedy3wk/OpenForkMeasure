@@ -1556,7 +1556,8 @@ Design.Pane {
                                                     Layout.fillWidth: true
                                                     visible: text.length > 0
                                                     text: remoteCard.commandFailure || (remoteCard.commandMessage +
-                                                        (remoteCard.commandState === Core.RecordingCommandState.Unknown ?
+                                                        (remoteCard.command.id.length > 0 &&
+                                                         remoteCard.commandState === Core.RecordingCommandState.Unknown ?
                                                             " " + qsTr("Open Live to review before retrying.") : ""))
                                                     wrapMode: Text.Wrap
                                                 }

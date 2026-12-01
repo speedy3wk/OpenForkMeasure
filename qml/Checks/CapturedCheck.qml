@@ -330,7 +330,7 @@ Design.InlineEditor {
     readonly property real liveLowerBoundDb: editor.liveClipped ? editor.numberField(editor.liveCheck, "leqDb") : NaN
     readonly property real previewLowerBoundDb: editor.previewClipped ? editor.numberField(editor.previewEvidence, "leqDb") : NaN
     function lowerBoundText(value: real, decimals: int): string {
-        return Number.isFinite(value) ? "\u2265 " + value.toFixed(decimals) : "\u2014";
+        return Number.isFinite(value) ? "\u2265 " + Formatter.number(value, decimals) : "\u2014";
     }
     readonly property string captureStatus: {
         if (!capture.valid)
@@ -344,7 +344,8 @@ Design.InlineEditor {
             qsTr("Waiting for the recording engine");
         const parts = [state];
         if (liveCheck && capture.state === Core.RecordingState.Recording)
-            parts.push(qsTr("%1 of %2 s").arg(Number(liveCheck.durationSeconds).toFixed(1)).arg(duration.value));
+            parts.push(qsTr("%1 of %2 s")
+                .arg(Formatter.number(Number(liveCheck.durationSeconds), 1)).arg(duration.value));
         if (remoteRecordingCommand.busy === true && remoteRecordingCommand.message)
             parts.push(remoteRecordingCommand.message);
         if (!captureFresh)
@@ -373,7 +374,7 @@ Design.InlineEditor {
         return qsTr("Keep the check to document it for this measurement.");
     }
     function formatDb(value: real): string {
-        return Number(value).toFixed(2);
+        return Formatter.number(Number(value), 2);
     }
     scrollObjectName: "capturedCheckScroll"
     subtitle: sourceOnly ? calibrationSourceName : point ? (point.snapshot.chain.calibrator ?
@@ -466,7 +467,8 @@ Design.InlineEditor {
         Design.Readout {
             label: qsTr("Calibrator level")
             value: editor.liveClipped ? editor.lowerBoundText(editor.liveLowerBoundDb, 1) :
-                editor.liveCheck && editor.liveCheck.levelsAvailable ? Number(editor.liveCheck.leqDb).toFixed(1) : "\u2014"
+                editor.liveCheck && editor.liveCheck.levelsAvailable ?
+                    Formatter.number(editor.liveCheck.leqDb, 1) : "\u2014"
             unit: qsTr("dB")
             valueColor: editor.liveClipped ? Design.Theme.warning : Design.Theme.foreground
             caption: editor.liveClipped ? qsTr("Input clipped: reduce the input gain") :
@@ -496,7 +498,7 @@ Design.InlineEditor {
                 editor.preview.levelsAvailable ? editor.formatDb(editor.preview.evidence.leqDb) : qsTr("unavailable"))
             .arg(editor.preview.levelsAvailable ? editor.formatDb(editor.preview.evidence.deviationDb) : qsTr("unavailable"))
             .arg(editor.preview.stabilityAvailable ? editor.formatDb(editor.preview.evidence.stabilityRangeDb) : qsTr("unavailable"))
-            .arg(Number(editor.preview.durationSeconds).toFixed(1)) : ""
+            .arg(Formatter.number(editor.preview.durationSeconds, 1)) : ""
         visible: !!editor.preview
         verticalPadding: 14
         spacing: 10
@@ -515,7 +517,7 @@ Design.InlineEditor {
                 unit: qsTr("dB")
                 valueColor: editor.previewClipped ? Design.Theme.warning : Design.Theme.foreground
                 caption: editor.previewClipped ? qsTr("input clipped") : editor.preview && editor.preview.durationSeconds > 0 ?
-                    qsTr("over %1 s").arg(Number(editor.preview.durationSeconds).toFixed(1)) : ""
+                    qsTr("over %1 s").arg(Formatter.number(editor.preview.durationSeconds, 1)) : ""
             }
             Design.Readout {
                 Layout.fillWidth: true
@@ -540,8 +542,8 @@ Design.InlineEditor {
         Layout.fillWidth: true
         visible: Number.isFinite(editor.clipLevelDb)
         text: !visible ? "" : qsTr("After this calibration, the input clips at %1 dB SPL (peak), %2 dB above the calibrator level.")
-            .arg(editor.clipLevelDb.toFixed(1))
-            .arg(editor.headroomDb.toFixed(1))
+            .arg(Formatter.number(editor.clipLevelDb, 1))
+            .arg(Formatter.number(editor.headroomDb, 1))
         color: Design.Theme.secondary
         wrapMode: Text.WordWrap
     }

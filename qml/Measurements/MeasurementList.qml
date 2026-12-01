@@ -218,8 +218,8 @@ Item {
         const ppm = Number(clock.driftPpm);
         const perHour = ppm * 3600e-6;
         return qsTr("%1 ppm · %2 s per hour · effective %3 Hz")
-            .arg((ppm >= 0 ? "+" : "") + ppm.toFixed(1))
-            .arg((perHour >= 0 ? "+" : "") + perHour.toFixed(2))
+            .arg(Formatter.signedNumber(ppm, 1))
+            .arg(Formatter.signedNumber(perHour, 2))
             .arg(Number(clock.effectiveSampleRate).toLocaleString(Qt.locale(), 'f', 1)) +
             (driftWarning(point) ? qsTr(" · unusually large") : "");
     }
@@ -241,7 +241,8 @@ Item {
     function levelText(value) {
         if (value === "-inf")
             return "-inf";
-        return typeof value === "number" && Number.isFinite(value) ? value.toFixed(1) : qsTr("unavailable");
+        return typeof value === "number" && Number.isFinite(value) ?
+            Formatter.number(value, 1) : qsTr("unavailable");
     }
     function latestCheck(point, phase) {
         const checks = point.checks || [];
@@ -300,7 +301,7 @@ Item {
         default: return qsTr("Unknown measurement state");
         }
     }
-    function recordingStateText(measurement: Measurement): string {
+    function measurementStatusText(measurement: Measurement): string {
         if (measurement.state !== Core.MeasurementState.RecordingRequested)
             return measurementStateText(measurement.state);
         if (backend.workerState !== Core.ConnectionState.Ready)
@@ -308,15 +309,7 @@ Item {
         const recording = backend.recordings.forMeasurement(measurement.id);
         if (!recording.valid)
             return qsTr("Start requested - open live measurement to check capture");
-        switch (recording.state) {
-        case Core.RecordingState.Starting: return qsTr("Starting recording");
-        case Core.RecordingState.Recording: return qsTr("Recording");
-        case Core.RecordingState.Stopped: return qsTr("Stopped - review recording");
-        case Core.RecordingState.Incomplete: return qsTr("Incomplete - review recording");
-        case Core.RecordingState.Failed: return qsTr("Recording failed");
-        case Core.RecordingState.Interrupted: return qsTr("Interrupted - review recording");
-        default: return qsTr("Unknown recording state");
-        }
+        return recording.stateText(true);
     }
 
 
@@ -354,7 +347,7 @@ Item {
                                 }
                                 Design.Label {
                                     Layout.fillWidth: true
-                                    text: pane.recordingStateText(measurementFrame.modelData)
+                                    text: pane.measurementStatusText(measurementFrame.modelData)
                                     font.weight: Font.DemiBold
                                     wrapMode: Text.WordWrap
                                 }
@@ -648,8 +641,14 @@ Item {
                                     checked: measurementPoint.modelData.snapshot.chain.audienceLocation.enabled
                                     enabled: measurementPoint.preparing && !capturedDialog.busy && !locationDialog.busy
                                     Accessible.name: qsTr("Apply location correction")
-                                    onClicked: pane.runCommand("setLocationEnabled",
-                                        {measurementPointId: measurementPoint.modelData.id, enabled: checked})
+                                    onClicked: {
+                                        const requested = checked;
+                                        checked = Qt.binding(function(): bool {
+                                            return measurementPoint.modelData.snapshot.chain.audienceLocation.enabled;
+                                        });
+                                        pane.runCommand("setLocationEnabled",
+                                            {measurementPointId: measurementPoint.modelData.id, enabled: requested});
+                                    }
                                 }
                                 Design.Button {
                                     objectName: "determineLocationCorrection"
@@ -710,9 +709,9 @@ Item {
                                             color: Design.Theme.secondary
                                             text: qsTr("Reference %1 dB · reading %2 dB · deviation %3 dB · stability %4 dB\n%5 s · %6 samples · clipped %7 · invalid %8\nOperator: %9 · protocol: %10\nInput: %11\nDigest: %12")
                                                     .arg(checkRecord.observation.evidence.referenceDb)
-                                                    .arg(checkRecord.observation.levelsAvailable ? Number(checkRecord.observation.evidence.leqDb).toFixed(2) : qsTr("unavailable"))
-                                                    .arg(checkRecord.observation.levelsAvailable ? Number(checkRecord.observation.evidence.deviationDb).toFixed(2) : qsTr("unavailable"))
-                                                    .arg(checkRecord.observation.stabilityAvailable ? Number(checkRecord.observation.evidence.stabilityRangeDb).toFixed(2) : qsTr("unavailable"))
+                                                    .arg(checkRecord.observation.levelsAvailable ? Formatter.number(checkRecord.observation.evidence.leqDb, 2) : qsTr("unavailable"))
+                                                    .arg(checkRecord.observation.levelsAvailable ? Formatter.number(checkRecord.observation.evidence.deviationDb, 2) : qsTr("unavailable"))
+                                                    .arg(checkRecord.observation.stabilityAvailable ? Formatter.number(checkRecord.observation.evidence.stabilityRangeDb, 2) : qsTr("unavailable"))
                                                     .arg(checkRecord.observation.durationSeconds)
                                                     .arg(checkRecord.observation.evidence.sampleCount)
                                                     .arg(checkRecord.observation.evidence.clippedSampleCount)
@@ -760,7 +759,7 @@ Item {
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(parent.width - 32, 580)
-        height: Math.min(parent.height - 32, capturedDialog.implicitHeight)
+        height: Math.min(parent.height - 32, Math.max(480, capturedDialog.implicitHeight))
         modal: true
         padding: 0
         closePolicy: Popup.NoAutoClose
@@ -785,7 +784,7 @@ Item {
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(parent.width - 32, 580)
-        height: Math.min(parent.height - 32, locationDialog.implicitHeight)
+        height: Math.min(parent.height - 32, Math.max(480, locationDialog.implicitHeight))
         modal: true
         padding: 0
         closePolicy: Popup.NoAutoClose
@@ -813,7 +812,7 @@ Item {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             text: qsTr("The input gain of this measurement changes by %1 dB. Earlier calibration checks become outdated, so the calibration is checked again before recording.")
-                .arg(gainConfirmation.proposedGainDb.toFixed(2))
+                .arg(Formatter.number(gainConfirmation.proposedGainDb, 2))
         }
         actions: [
             Design.Button { text: qsTr("Cancel"); onClicked: gainConfirmation.close() },

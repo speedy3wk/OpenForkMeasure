@@ -231,23 +231,6 @@ Design.Pane {
             pointIndex = index;
     }
 
-    function recordingStateText(): string {
-        if (!recording.valid || !workerReady)
-            return qsTr("Recording state unknown · reconnect");
-        switch (recording.state) {
-        case Core.RecordingState.Starting: return qsTr("Starting recording");
-        case Core.RecordingState.Recording:
-            return current ? qsTr("Recording") : qsTr("Recording · values outdated");
-        case Core.RecordingState.Stopped: return qsTr("Recording stopped · verifying archive");
-        case Core.RecordingState.Incomplete: return qsTr("Recording incomplete · verifying archive");
-        case Core.RecordingState.Failed: return qsTr("Recording failed");
-        case Core.RecordingState.Interrupted: return qsTr("Recording interrupted · verifying archive");
-        case Core.RecordingState.PersistenceError:
-            return qsTr("Recording archive error · stop and review required");
-        default: return qsTr("Waiting for capture confirmation");
-        }
-    }
-
     function refreshObservation(): void {
         nowSeconds = Math.floor(Date.now() / 1000);
         if (history || measurement || backend.remote) {
@@ -457,7 +440,9 @@ Design.Pane {
                 dashboard.current ? qsTr("Live · not recorded") : qsTr("Live · waiting for input") :
                 dashboard.measurement.state === Core.MeasurementState.Recorded ? qsTr("Recording finished") :
                 dashboard.measurement.state === Core.MeasurementState.Preparing ? qsTr("Prepared · not recording") :
-                    dashboard.recordingStateText()
+                    (!dashboard.recording.valid || !dashboard.workerReady ?
+                        qsTr("Recording state unknown · reconnect") :
+                        dashboard.recording.stateText(dashboard.current))
             color: dashboard.current || dashboard.history ? Design.Theme.foreground : Design.Theme.secondary
             Accessible.role: Accessible.StaticText
         }
@@ -678,7 +663,8 @@ Design.Pane {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 12
-                    visible: dashboard.remoteRecordingCommand.state === Core.RecordingCommandState.Unknown
+                    visible: dashboard.backend.remote && dashboard.remoteRecordingCommand.id.length > 0 &&
+                        dashboard.remoteRecordingCommand.state === Core.RecordingCommandState.Unknown
                     Design.Label {
                         Layout.fillWidth: true
                         text: dashboard.remoteRecordingCommand.reviewable === true ?

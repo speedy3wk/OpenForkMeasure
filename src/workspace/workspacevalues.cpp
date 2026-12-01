@@ -19,6 +19,7 @@
 
 #include <QVariantList>
 #include <QVariantMap>
+#include <QCoreApplication>
 
 MeasurementState::State MeasurementState::fromString(const QString &state)
 {
@@ -216,7 +217,7 @@ LocationCorrection LocationCorrection::fromVariantMap(const QVariantMap &correct
 {
     LocationCorrection result;
     result.rawMap = correction;
-    result.enabled = !correction.contains("enabled") || correction.value("enabled").toBool();
+    result.enabled = correction.value("enabled").toBool();
     result.method = correction.value("method").toString();
     result.measurementLocation = correction.value("measurementLocation").toString();
     result.referenceLocation = correction.value("referenceLocation").toString();
@@ -524,6 +525,32 @@ bool Recording::isConfirmed(const QVariant &state)
     const auto value = RecordingState::fromValue(state);
     return value == RecordingState::Recording || value == RecordingState::Stopped ||
            value == RecordingState::Incomplete;
+}
+
+QString Recording::stateText(bool current) const
+{
+    switch (stateValue()) {
+    case RecordingState::Starting:
+        return QCoreApplication::translate("recording", "Starting recording");
+    case RecordingState::Recording:
+        return current ? QCoreApplication::translate("recording", "Recording") :
+            QCoreApplication::translate("recording", "Recording · values outdated");
+    case RecordingState::Stopping:
+        return QCoreApplication::translate("recording", "Stopping recording");
+    case RecordingState::Stopped:
+        return QCoreApplication::translate("recording", "Recording stopped · verifying archive");
+    case RecordingState::Incomplete:
+        return QCoreApplication::translate("recording", "Recording incomplete · verifying archive");
+    case RecordingState::Failed:
+        return QCoreApplication::translate("recording", "Recording failed");
+    case RecordingState::Interrupted:
+        return QCoreApplication::translate("recording", "Recording interrupted · verifying archive");
+    case RecordingState::PersistenceError:
+        return QCoreApplication::translate("recording",
+                                       "Recording archive error · stop and review required");
+    default:
+        return QCoreApplication::translate("recording", "Waiting for capture confirmation");
+    }
 }
 
 bool Recording::operator==(const Recording &other) const
@@ -900,6 +927,14 @@ bool MeasurementPoint::operator==(const MeasurementPoint &other) const
 Measurement::Measurement(QObject *parent)
     : QObject(parent)
 {
+}
+
+QString Measurement::pointName(const QString &measurementPointId) const
+{
+    for (const auto &point : m_points)
+        if (point.id == measurementPointId)
+            return point.snapshot.name;
+    return measurementPointId;
 }
 
 void Measurement::updateFromVariantMap(const QVariantMap &measurement)
