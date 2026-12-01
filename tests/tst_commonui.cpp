@@ -473,13 +473,13 @@ private slots:
         provideTestQmlServices();
         provideTestAppearance(false);
         QQmlEngine engine;
-        QQmlComponent component(&engine, "OpenForkMeasure.Elements", "FloatSpinBox");
+        QQmlComponent component(&engine, "OpenForkMeasure.Design", "DoubleSpinBox");
         std::unique_ptr<QObject> editor(component.createWithInitialProperties(
             {{"from", -90.0}, {"to", 90.0}, {"value", 6.5}, {"decimals", 1}}));
         QVERIFY2(editor, qPrintable(component.errorString()));
         QObject *spinBox = nullptr;
         for (auto *child : editor->findChildren<QObject *>()) {
-            if (child->inherits("QQuickSpinBox")) {
+            if (child->inherits("QQuickDoubleSpinBox")) {
                 spinBox = child;
                 break;
             }
@@ -493,7 +493,7 @@ private slots:
             const auto result = parse.call({QJSValue(locale.toString(-12.5, 'f', 1)),
                                             engine.toScriptValue(locale)});
             QVERIFY2(!result.isError(), qPrintable(result.toString()));
-            QCOMPARE(result.toInt(), -125);
+            QCOMPARE(result.toNumber(), -12.5);
         }
     }
 
@@ -505,9 +505,9 @@ private slots:
         QQmlApplicationEngine engine;
         provideTestAppearance(false);
         const auto qml = QString(
-            "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure.Elements as Elements\n"
+            "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure.Design as Design\n"
             "ApplicationWindow { id: root; visible: true; width: 400; height: 300; property real gain: 6.041199826\n"
-            " Elements.FloatSpinBox { objectName: \"gain\"; from: -90; to: 90; decimals: 1;"
+            " Design.DoubleSpinBox { objectName: \"gain\"; from: -90; to: 90; decimals: 1;"
             " anchors.centerIn: parent; width: 160; height: 44;"
             " value: root.gain; onValueModified: function(newValue: real) { root.gain = newValue; } }\n}");
         engine.loadData(qml.toUtf8(), QUrl::fromLocalFile(directory.filePath("gain.qml")));
