@@ -343,9 +343,11 @@ ColumnLayout {
                 Design.Divider {}
                 LimitRow {
                     removable: true
-                    label: extra.descriptor ? extra.descriptor.label + " · " + extra.descriptor.unit +
-                        (extra.descriptor.recordingAvailable ? "" : qsTr(" · unavailable")) :
-                        extra.definition.metric + qsTr(" · unavailable")
+                    label: extra.descriptor ?
+                        (extra.descriptor.recordingAvailable ?
+                            qsTr("%1 · %2").arg(extra.descriptor.label).arg(extra.descriptor.unit) :
+                            qsTr("%1 · %2 · unavailable").arg(extra.descriptor.label).arg(extra.descriptor.unit)) :
+                        qsTr("%1 · unavailable").arg(extra.definition.metric)
                     comparison.objectName: form.objectNamePrefix + "customComparison_" + extra.definition.id
                     comparison.currentIndex: extra.comparison === "less-than" ? 1 : 0
                     comparison.Accessible.name: qsTr("Threshold comparison")
