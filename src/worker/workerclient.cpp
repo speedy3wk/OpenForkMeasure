@@ -74,6 +74,10 @@ WorkerClient::~WorkerClient()
 }
 
 QString WorkerClient::connectionState() const { return m_state; }
+ConnectionState::State WorkerClient::connectionStateValue() const
+{
+    return ConnectionState::fromString(m_state);
+}
 QString WorkerClient::lastError() const { return m_lastError; }
 QVariantMap WorkerClient::status() const { return m_status; }
 workspace::WorkerStatus WorkerClient::statusSnapshot() const

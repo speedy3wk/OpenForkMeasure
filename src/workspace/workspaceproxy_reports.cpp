@@ -7,7 +7,7 @@
 
 namespace workspace {
 
-QVariantMap WorkspaceProxy::clippingEvents(const QString &measurementId, const QString &measurementPointId)
+QVariant WorkspaceProxy::clippingEvents(const QString &measurementId, const QString &measurementPointId)
 {
     return runPayload(QStringLiteral("clippingEvents"),
                       {{"measurementId", measurementId}, {"measurementPointId", measurementPointId}},
@@ -53,7 +53,7 @@ bool WorkspaceProxy::recordOperatorAnnotation(const QString &measurementId, cons
                       }, true);
 }
 
-QVariantMap WorkspaceProxy::operatorAnnotations(const QString &measurementId, int offset, int limit)
+QVariant WorkspaceProxy::operatorAnnotations(const QString &measurementId, int offset, int limit)
 {
     return runPayload(QStringLiteral("operatorAnnotations"),
                       {{"measurementId", measurementId}, {"offset", offset}, {"limit", limit}},
@@ -62,7 +62,7 @@ QVariantMap WorkspaceProxy::operatorAnnotations(const QString &measurementId, in
                       }, true);
 }
 
-QVariantMap WorkspaceProxy::assessRecording(const QString &measurementId, const QVariantList &points, bool live)
+QVariant WorkspaceProxy::assessRecording(const QString &measurementId, const QVariantList &points, bool live)
 {
     return runPayload(QStringLiteral("assessRecording"),
                       {{"measurementId", measurementId}, {"points", points}, {"live", live}},
@@ -71,7 +71,7 @@ QVariantMap WorkspaceProxy::assessRecording(const QString &measurementId, const 
                       }, true);
 }
 
-QVariantMap WorkspaceProxy::assessLiveRecording(const QString &measurementId, bool live)
+QVariant WorkspaceProxy::assessLiveRecording(const QString &measurementId, bool live)
 {
     if (!m_workspace || !m_worker || m_remoteHost)
         return {};
@@ -84,19 +84,19 @@ QVariantMap WorkspaceProxy::assessLiveRecording(const QString &measurementId, bo
     return assessRecording(measurementId, points, live);
 }
 
-QVariantMap WorkspaceProxy::previewProfile(const QVariant &profile, const QVariantMap &point, bool current)
+QVariant WorkspaceProxy::previewProfile(const QVariant &profile, const QVariantMap &point, bool current)
 {
     if (!m_workspace) {
         const auto error = tr("The measurement workspace is unavailable.");
         setError(error);
-        return {{"rules", QVariantList{}}, {"error", error}};
+        return QVariantMap{{"rules", QVariantList{}}, {"error", error}};
     }
     const auto map = profile.canConvert<workspace::Profile>() ?
         profile.value<workspace::Profile>().toVariantMap() : profile.toMap();
     return m_workspace->previewProfile(map, point, current);
 }
 
-QVariantMap WorkspaceProxy::previewProfileAtLocation(const QVariant &profile, const QVariantMap &point,
+QVariant WorkspaceProxy::previewProfileAtLocation(const QVariant &profile, const QVariantMap &point,
                                                       const QVariantMap &location, bool current)
 {
     auto values = point;
@@ -178,10 +178,10 @@ QString WorkspaceProxy::exportEventAudio(const QString &measurementId, const QUr
     return registerExport(backendRequestId, error);
 }
 
-QVariantMap WorkspaceProxy::exportableEventClips(const QString &measurementId)
+QVariant WorkspaceProxy::exportableEventClips(const QString &measurementId)
 {
     if (m_remoteHost || !m_workspace)
-        return {{"clips", QVariantList()}, {"count", 0}, {"error", QString()}};
+        return QVariantMap{{"clips", QVariantList()}, {"count", 0}, {"error", QString()}};
     return m_workspace->exportableEventClips(measurementId);
 }
 

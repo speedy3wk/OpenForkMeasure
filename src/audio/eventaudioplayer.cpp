@@ -260,6 +260,20 @@ EventAudioPlayer::~EventAudioPlayer()
 }
 
 QString EventAudioPlayer::state() const { return m_state; }
+EventAudioPlayerState::State EventAudioPlayer::stateValue() const
+{
+    if (m_state == QStringLiteral("idle"))
+        return EventAudioPlayerState::Idle;
+    if (m_state == QStringLiteral("preparing"))
+        return EventAudioPlayerState::Preparing;
+    if (m_state == QStringLiteral("playing"))
+        return EventAudioPlayerState::Playing;
+    if (m_state == QStringLiteral("stopping"))
+        return EventAudioPlayerState::Stopping;
+    if (m_state == QStringLiteral("error"))
+        return EventAudioPlayerState::Error;
+    return EventAudioPlayerState::Unknown;
+}
 QString EventAudioPlayer::lastError() const { return m_lastError; }
 QString EventAudioPlayer::measurementId() const { return m_measurementId; }
 QString EventAudioPlayer::clipId() const { return m_clipId; }
@@ -284,11 +298,11 @@ bool EventAudioPlayer::fail(const QString &message)
     return false;
 }
 
-QVariantList EventAudioPlayer::outputDevices() const
+QJsonArray EventAudioPlayer::outputDevices() const
 {
     QVariantList result;
     if (!m_services.devices || !m_services.deviceKey)
-        return result;
+        return {};
     for (const auto &device : m_services.devices()) {
         if (device.id().isEmpty() || device.name().isEmpty() || device.outputChannels().isEmpty() ||
             device.outputChannels().size() > MaximumOutputChannels || m_services.deviceKey(device.id()).isEmpty())
@@ -296,7 +310,7 @@ QVariantList EventAudioPlayer::outputDevices() const
         result.append(QVariantMap{{"id", device.id()}, {"name", device.name()},
                                   {"backend", device.pluginName()}, {"channels", device.outputChannels()}});
     }
-    return result;
+    return QJsonArray::fromVariantList(result);
 }
 
 bool EventAudioPlayer::selectedDeviceAvailable() const

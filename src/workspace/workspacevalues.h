@@ -31,7 +31,88 @@
 // Small flat workspace records handed to QML. They are value types: QML copies
 // them on assignment, and they carry only fields the UI reads.
 
+namespace MeasurementState
+{
+    Q_NAMESPACE
+    QML_NAMED_ELEMENT(MeasurementState)
+    enum State { Unknown, Preparing, RecordingRequested, Recorded, Cancelled };
+    Q_ENUM_NS(State)
+    Q_INVOKABLE State fromString(const QString &state);
+}
+
+namespace ConnectionState
+{
+    Q_NAMESPACE
+    QML_NAMED_ELEMENT(ConnectionState)
+    enum State {
+        Unknown, Disconnected, Connecting, Authenticating, Connected, Reconnecting, Ready, Error,
+        Stale, Offline
+    };
+    Q_ENUM_NS(State)
+    State fromString(const QString &state);
+}
+
+namespace CommandState
+{
+    Q_NAMESPACE
+    QML_NAMED_ELEMENT(CommandState)
+    enum State { Unknown, Pending, Completed, Failed, Denied, Unavailable };
+    Q_ENUM_NS(State)
+    State fromString(const QString &state);
+}
+
+namespace JobState
+{
+    Q_NAMESPACE
+    QML_NAMED_ELEMENT(JobState)
+    enum State { Unknown, Draft, Archived };
+    Q_ENUM_NS(State)
+}
+
+namespace RecordingState
+{
+    Q_NAMESPACE
+    QML_NAMED_ELEMENT(RecordingState)
+    enum State {
+        Unknown, Starting, Recording, Stopping, Stopped, Incomplete, Failed, Interrupted,
+        PersistenceError
+    };
+    Q_ENUM_NS(State)
+    State fromValue(const QVariant &state);
+}
+
+namespace RecordingCommandState
+{
+    Q_NAMESPACE
+    QML_NAMED_ELEMENT(RecordingCommandState)
+    enum State { Unknown, Sending, Pending, Acknowledged, Confirmed, Failed, Completed };
+    Q_ENUM_NS(State)
+}
+
+namespace WorkerStatusState
+{
+    Q_NAMESPACE
+    QML_NAMED_ELEMENT(WorkerStatusState)
+    enum State { Unknown, Idle, Observing, Recording };
+    Q_ENUM_NS(State)
+}
+
 namespace workspace {
+
+class StateHelpers : public QObject
+{
+    Q_OBJECT
+    QML_SINGLETON
+    QML_NAMED_ELEMENT(StateHelpers)
+
+public:
+    Q_INVOKABLE static int measurement(const QVariant &state);
+    Q_INVOKABLE static int command(const QString &state);
+    Q_INVOKABLE static bool recordingEnded(const QVariant &state);
+    Q_INVOKABLE static bool recordingReviewable(const QVariant &state);
+    Q_INVOKABLE static bool recordingConfirmed(const QVariant &state);
+    Q_INVOKABLE static bool recordingConfirmedText(const QVariant &state);
+};
 
 class VerificationTracker : public QObject
 {
@@ -234,8 +315,8 @@ struct WorkerStatus
     Q_GADGET
     QML_VALUE_TYPE(workerStatus)
     QML_UNCREATABLE("Worker status is provided by WorkspaceProxy")
-    //! "idle", "observing" or "recording".
-    Q_PROPERTY(QString state MEMBER state FINAL)
+public:
+    Q_PROPERTY(WorkerStatusState::State state READ stateValue FINAL)
     Q_PROPERTY(QString instanceId MEMBER instanceId FINAL)
     Q_PROPERTY(QString startedUtc MEMBER startedUtc FINAL)
     Q_PROPERTY(int activeMeasurements MEMBER activeMeasurements FINAL)
@@ -251,6 +332,7 @@ struct WorkerStatus
 
 public:
     static WorkerStatus fromVariantMap(const QVariantMap &status);
+    WorkerStatusState::State stateValue() const;
 
     QString state;
     QString instanceId;
@@ -272,11 +354,11 @@ struct RecordingCommand
     Q_GADGET
     QML_VALUE_TYPE(recordingCommand)
     QML_STRUCTURED_VALUE
+public:
     Q_PROPERTY(QString measurementId MEMBER measurementId FINAL)
     Q_PROPERTY(QString id MEMBER id FINAL)
     Q_PROPERTY(QString operation MEMBER operation FINAL)
-    //! "sending", "pending", "acknowledged", "confirmed", "failed", "unknown", ...
-    Q_PROPERTY(QString state MEMBER state FINAL)
+    Q_PROPERTY(RecordingCommandState::State state READ stateValue FINAL)
     //! True while the host has not answered yet; the UI blocks a second request.
     Q_PROPERTY(bool busy MEMBER busy FINAL)
     //! True when the recording can be reviewed although the command was not confirmed.
@@ -285,6 +367,7 @@ struct RecordingCommand
 
 public:
     static RecordingCommand fromVariantMap(const QString &measurementId, const QVariantMap &command);
+    RecordingCommandState::State stateValue() const;
 
     QString measurementId;
     QString id;
@@ -321,8 +404,12 @@ struct RecordingPoint
     Q_PROPERTY(QString id MEMBER id FINAL)
     Q_PROPERTY(double committedFrames MEMBER committedFrames FINAL)
     Q_PROPERTY(double droppedFrames MEMBER droppedFrames FINAL)
+    Q_PROPERTY(double missingSamples MEMBER missingSamples FINAL)
+    Q_PROPERTY(double uncertainIntervals MEMBER uncertainIntervals FINAL)
+    Q_PROPERTY(double durationSeconds MEMBER durationSeconds FINAL)
     Q_PROPERTY(bool inputComplete MEMBER inputComplete FINAL)
     Q_PROPERTY(double sampleRate MEMBER sampleRate FINAL)
+    Q_PROPERTY(QString measurementTimeZone MEMBER measurementTimeZone FINAL)
     Q_PROPERTY(double pascalsPerFullScale MEMBER pascalsPerFullScale FINAL)
     Q_PROPERTY(double invalidSamples MEMBER invalidSamples FINAL)
     Q_PROPERTY(double clippedSamples MEMBER clippedSamples FINAL)
@@ -338,6 +425,8 @@ struct RecordingPoint
     Q_PROPERTY(double lcpeakInterpolatedEstimateDb MEMBER lcpeakInterpolatedEstimateDb FINAL)
     Q_PROPERTY(QJsonArray halfHourLeqA MEMBER halfHourLeqA FINAL)
     Q_PROPERTY(QJsonObject fieldCheck MEMBER fieldCheck FINAL)
+    Q_PROPERTY(QJsonObject profileLevels MEMBER profileLevels FINAL)
+    Q_PROPERTY(QJsonArray timeline MEMBER timeline FINAL)
 
 public:
     static RecordingPoint fromVariantMap(const QVariantMap &point);
@@ -348,8 +437,12 @@ public:
     QString id;
     double committedFrames = 0.0;
     double droppedFrames = 0.0;
+    double missingSamples = 0.0;
+    double uncertainIntervals = 0.0;
+    double durationSeconds = 0.0;
     bool inputComplete = false;
     double sampleRate = 0.0;
+    QString measurementTimeZone;
     double pascalsPerFullScale = 0.0;
     double invalidSamples = 0.0;
     double clippedSamples = 0.0;
@@ -365,6 +458,8 @@ public:
     double lcpeakInterpolatedEstimateDb = 0.0;
     QJsonArray halfHourLeqA;
     QJsonObject fieldCheck;
+    QJsonObject profileLevels;
+    QJsonArray timeline;
     QVariantMap rawMap;
 };
 
@@ -396,7 +491,7 @@ struct RecordingEvidence
     Q_PROPERTY(bool available READ available FINAL)
     Q_PROPERTY(QString startedUtc MEMBER startedUtc FINAL)
     Q_PROPERTY(QString endedUtc MEMBER endedUtc FINAL)
-    Q_PROPERTY(QJsonArray points MEMBER points FINAL)
+    Q_PROPERTY(QList<workspace::RecordingPoint> points MEMBER points FINAL)
 
 public:
     static RecordingEvidence fromVariantMap(const QVariantMap &evidence);
@@ -406,7 +501,7 @@ public:
 
     QString startedUtc;
     QString endedUtc;
-    QJsonArray points;
+    QList<RecordingPoint> points;
     QVariantMap rawMap;
 };
 
@@ -416,9 +511,10 @@ struct Recording
     Q_GADGET
     QML_VALUE_TYPE(recording)
     QML_STRUCTURED_VALUE
+public:
     Q_PROPERTY(QString measurementId MEMBER measurementId FINAL)
     Q_PROPERTY(bool valid READ isValid FINAL)
-    Q_PROPERTY(QString state MEMBER state FINAL)
+    Q_PROPERTY(RecordingState::State state READ stateValue FINAL)
     Q_PROPERTY(bool fresh MEMBER fresh FINAL)
     Q_PROPERTY(QString lastUpdateUtc MEMBER lastUpdateUtc FINAL)
     Q_PROPERTY(QString lastError MEMBER lastError FINAL)
@@ -433,6 +529,10 @@ struct Recording
 
 public:
     static Recording fromVariantMap(const QString &measurementId, const QVariantMap &recording);
+    RecordingState::State stateValue() const;
+    Q_INVOKABLE static bool isEnded(const QVariant &state);
+    Q_INVOKABLE static bool isReviewable(const QVariant &state);
+    Q_INVOKABLE static bool isConfirmed(const QVariant &state);
     bool isValid() const { return !measurementId.isEmpty(); }
     bool operator==(const Recording &other) const;
     bool operator!=(const Recording &other) const { return !(*this == other); }
@@ -627,17 +727,19 @@ struct Job
     Q_GADGET
     QML_VALUE_TYPE(job)
     QML_STRUCTURED_VALUE
+public:
     Q_PROPERTY(QString id MEMBER id FINAL)
     Q_PROPERTY(QString name MEMBER name FINAL)
     Q_PROPERTY(workspace::Profile profile MEMBER profile FINAL)
     Q_PROPERTY(QString createdUtc MEMBER createdUtc FINAL)
-    Q_PROPERTY(QString state MEMBER state FINAL)
+    Q_PROPERTY(JobState::State state READ stateValue FINAL)
     Q_PROPERTY(QString venue MEMBER venue FINAL)
     Q_PROPERTY(QString client MEMBER client FINAL)
     Q_PROPERTY(QList<workspace::JobPoint> points MEMBER points FINAL)
 
 public:
     static Job fromVariantMap(const QVariantMap &job);
+    JobState::State stateValue() const;
     bool operator==(const Job &other) const;
     bool operator!=(const Job &other) const { return !(*this == other); }
 
@@ -800,6 +902,7 @@ class Measurement : public QObject
     QML_ELEMENT
     QML_UNCREATABLE("Measurements are provided by WorkspaceProxy")
 
+public:
     Q_PROPERTY(QString id READ id CONSTANT FINAL)
     Q_PROPERTY(QString jobId READ jobId CONSTANT FINAL)
     Q_PROPERTY(QString name READ name NOTIFY changed FINAL)
@@ -807,7 +910,7 @@ class Measurement : public QObject
     Q_PROPERTY(QString displayName READ displayName NOTIFY changed FINAL)
     Q_PROPERTY(QString createdUtc READ createdUtc CONSTANT FINAL)
     Q_PROPERTY(workspace::Profile profile READ profile NOTIFY changed FINAL)
-    Q_PROPERTY(QString state READ state NOTIFY changed FINAL)
+    Q_PROPERTY(MeasurementState::State state READ stateValue NOTIFY changed FINAL)
     Q_PROPERTY(QList<workspace::MeasurementPoint> points READ points NOTIFY changed FINAL)
     Q_PROPERTY(workspace::RecordingEvidence recordingEvidence READ recordingEvidence NOTIFY changed FINAL)
     Q_PROPERTY(workspace::RecordingAssessment profileAssessment READ profileAssessment NOTIFY changed FINAL)
@@ -826,6 +929,7 @@ public:
     QString createdUtc() const { return m_createdUtc; }
     Profile profile() const { return m_profile; }
     QString state() const { return m_state; }
+    MeasurementState::State stateValue() const;
     QList<MeasurementPoint> points() const { return m_points; }
     RecordingEvidence recordingEvidence() const { return m_recordingEvidence; }
     RecordingAssessment profileAssessment() const { return m_profileAssessment; }

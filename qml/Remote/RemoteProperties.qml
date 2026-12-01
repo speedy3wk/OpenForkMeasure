@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure
+import OpenForkMeasure as Core
 
 Item {
     id: remoteProperties
@@ -67,7 +68,7 @@ Item {
         function onWorkspaceCommandFinished(id, response) {
             if (id !== remoteProperties.generatorCommandId)
                 return;
-            if (response.state !== "pending" && response.state !== "completed") {
+            if (["pending", "completed"].indexOf(response.state) < 0) {
                 generatorTimeout.stop();
                 remoteProperties.generatorCommandId = "";
                 remoteProperties.generatorMessage = response.error || qsTr("Generator command failed.");
@@ -382,7 +383,7 @@ Item {
             readonly property var host: RemoteClient.selectedHost
             readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
             visible: !!host && generator.available
-            enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
+            enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
             Design.Button {
                 objectName: "remoteGeneratorToggle"
                 text: parent.generator.enabled ? qsTr("Stop remote generator") : qsTr("Start remote generator")
@@ -430,7 +431,7 @@ Item {
                 return false;
             }
             visible: !!host && generator.available
-            enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
+            enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
             Design.ComboBox {
                 id: outputDevice
                 objectName: "remoteGeneratorDevice"
@@ -486,7 +487,7 @@ Item {
                 readonly property var host: RemoteClient.selectedHost
                 readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
                 visible: !!host && generator.available
-                enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
+                enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
                 Design.ComboBox {
                     id: remoteGeneratorType
                     Layout.fillWidth: true
@@ -508,7 +509,7 @@ Item {
                 readonly property var host: RemoteClient.selectedHost
                 readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
                 visible: !!host && generator.available
-                enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
+                enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
                 Design.SpinBox {
                     id: remoteFrequency
                     from: 0
@@ -528,7 +529,7 @@ Item {
                 readonly property var host: RemoteClient.selectedHost
                 readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
                 visible: !!host && generator.available
-                enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
+                enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
                 Design.SpinBox {
                     id: remoteSweepStart
                     from: 20
@@ -560,7 +561,7 @@ Item {
                 readonly property var host: RemoteClient.selectedHost
                 readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
                 visible: !!host && generator.available
-                enabled: visible && generator.controlEnabled === true && host.connectionState === "connected" && !remoteProperties.generatorCommandId
+                enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
                 Elements.FloatSpinBox {
                     id: remoteSweepDuration
                     onValueModified: function(newValue: real) { remoteSweepDuration.value = newValue; }

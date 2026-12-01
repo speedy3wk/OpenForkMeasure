@@ -212,17 +212,20 @@ only surface at runtime. Reduce this incrementally:
   that can outlive it need `?.`/`??` guards.
 - Expose C++ enums to QML with `Q_ENUM(Name)` (unqualified, or moc drops it)
   and, for gadgets, a `QML_FOREIGN_NAMESPACE` such as `InputOptions` or
-  `LevelOptions`. Enum keys must start with an uppercase letter to be
-  reachable from QML; write enum values, not combo-box indexes.
+  `LevelOptions`. Use standalone `Q_NAMESPACE` enum groups when an enum value
+  type also needs to stay lowercase. Enum keys must start with an uppercase
+  letter to be reachable from QML; write enum values, not combo-box indexes.
 
-The workspace is the exception. Its jobs, measurements, points and checks stay
-`QVariantMap` because the same data crosses SQLite, the worker IPC and the
-remote JSON snapshot, and a typed hierarchy would make every new field more
-expensive to add. QVariant-based compiler findings are fallbacks, not runtime
-defects, and dynamic model boundaries need not be typed. Some findings reveal a
-stable value that can be typed cleanly; inspect them individually. Do not add
-adapters just to raise the compiler-coverage percentage. `scripts/qml-report.sh`
-lists these findings separately.
+The workspace QML boundary uses value types for copied records and QObject
+object lists for growing, stable-identity collections such as measurements.
+JSON and `QVariantMap` remain storage and transport formats inside C++; JSON is
+not the QML interface. Raw maps are converted at the boundary into the typed
+records in `workspacevalues.h`, while worker IPC, SQLite columns and remote
+protocol handling keep their existing raw representations. Adding a workspace
+field therefore updates its JSON key, typed value member and QML property.
+Command result transport may use `QVariant` only where its payload is selected
+from several schema-specific result shapes; do not expose `QVariantMap` or
+`QVariantList` directly from a QML invokable.
 
 [`SpectrogramProperties.qml`](../qml/Plot/SpectrogramProperties.qml) is the
 reference example. To see what the compiler cannot handle in a file, run

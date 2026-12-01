@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure
+import OpenForkMeasure as Core
 
 Item {
     id: pane
@@ -55,7 +56,7 @@ Item {
         }
         return result;
     }
-    readonly property bool writable: !!source && !!host && host.connectionState === "connected" &&
+    readonly property bool writable: !!source && !!host && host.connectionState === Core.ConnectionState.Connected &&
                                      snapshot.controlEnabled === true && !commandId
     property string commandId: ""
     property string message: ""
@@ -222,7 +223,7 @@ Item {
             if (id !== pane.commandId)
                 return;
             pane.commandId = "";
-            pane.message = response.state === "completed" ? qsTr("Host confirmed the change.") :
+            pane.message = ["completed"].indexOf(response.state) >= 0 ? qsTr("Host confirmed the change.") :
                            response.error || qsTr("Result unknown; refresh the host before retrying.");
         }
     }

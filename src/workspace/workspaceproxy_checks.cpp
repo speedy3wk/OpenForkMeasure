@@ -6,7 +6,7 @@
 
 namespace workspace {
 
-QVariantMap WorkspaceProxy::inspectCapturedCheck(const QString &measurementPointId, const QString &captureId,
+QVariant WorkspaceProxy::inspectCapturedCheck(const QString &measurementPointId, const QString &captureId,
                                                  const QString &directory, bool post)
 {
     return runPayload(QStringLiteral("inspectCapturedCheck"),
@@ -28,7 +28,7 @@ bool WorkspaceProxy::recordCapturedCheck(const QString &measurementPointId, cons
                       });
 }
 
-QVariantMap WorkspaceProxy::inspectGuidedCheck(const QString &measurementPointId, const QString &directory, bool post)
+QVariant WorkspaceProxy::inspectGuidedCheck(const QString &measurementPointId, const QString &directory, bool post)
 {
     return runPayload(QStringLiteral("inspectGuidedCheck"),
                       {{"measurementPointId", measurementPointId}, {"directory", directory}, {"post", post}},
@@ -48,7 +48,7 @@ bool WorkspaceProxy::recordGuidedCheck(const QString &measurementPointId, const 
                       }, true);
 }
 
-QVariantMap WorkspaceProxy::prepareAcousticCheck(const QString &measurementPointId, const QString &phase,
+QVariant WorkspaceProxy::prepareAcousticCheck(const QString &measurementPointId, const QString &phase,
                                                  double referenceDb, double frequencyHz, int durationSeconds)
 {
     return runPayload(QStringLiteral("prepareAcousticCheck"),
@@ -80,7 +80,7 @@ QString WorkspaceProxy::captureCheck(const QString &measurementPointId, const QS
     return m_lastRequestId;
 }
 
-QVariantMap WorkspaceProxy::prepareSourceAcousticCheck(const QString &sourceId, double referenceDb,
+QVariant WorkspaceProxy::prepareSourceAcousticCheck(const QString &sourceId, double referenceDb,
                                                        double frequencyHz, int durationSeconds)
 {
     return runPayload(QStringLiteral("prepareSourceAcousticCheck"),
@@ -92,7 +92,7 @@ QVariantMap WorkspaceProxy::prepareSourceAcousticCheck(const QString &sourceId, 
                       }, true);
 }
 
-QVariantMap WorkspaceProxy::inspectSourceAcousticCheck(const QString &sourceId, const QString &captureId)
+QVariant WorkspaceProxy::inspectSourceAcousticCheck(const QString &sourceId, const QString &captureId)
 {
     return runPayload(QStringLiteral("inspectSourceAcousticCheck"),
                       {{"sourceId", sourceId}, {"captureId", captureId}},
@@ -122,7 +122,7 @@ bool WorkspaceProxy::confirmSourceCalibration(const QString &sourceId, const QSt
                       }, true);
 }
 
-QVariantMap WorkspaceProxy::applyCapturedGain(const QString &measurementPointId, const QString &checkId,
+QVariant WorkspaceProxy::applyCapturedGain(const QString &measurementPointId, const QString &checkId,
                                               bool confirmed)
 {
     return runPayload(QStringLiteral("applyCapturedGain"),
@@ -132,7 +132,7 @@ QVariantMap WorkspaceProxy::applyCapturedGain(const QString &measurementPointId,
                       });
 }
 
-QVariantMap WorkspaceProxy::prepareLocationCheck(const QString &measurementPointId, const QString &position,
+QVariant WorkspaceProxy::prepareLocationCheck(const QString &measurementPointId, const QString &position,
                                                  const QString &locationName, int durationSeconds,
                                                  const QVariantMap &signalSettings, const QString &baselineId)
 {
@@ -168,7 +168,7 @@ QString WorkspaceProxy::captureLocation(const QString &measurementPointId, const
     return m_lastRequestId;
 }
 
-QVariantMap WorkspaceProxy::inspectLocationCheck(const QString &measurementPointId, const QString &captureId)
+QVariant WorkspaceProxy::inspectLocationCheck(const QString &measurementPointId, const QString &captureId)
 {
     return runPayload(QStringLiteral("inspectLocation"),
                       {{"measurementPointId", measurementPointId}, {"captureId", captureId}},

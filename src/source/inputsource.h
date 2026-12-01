@@ -125,7 +125,7 @@ public:
     bool canResetLevelStatistics() const override;
     std::shared_ptr<const math::EnergyTimeline> timelineSnapshot() const override;
     bool liveInputTimeline() const override { return true; }
-    Q_INVOKABLE QVariantMap liveObservation() const;
+    Q_INVOKABLE QJsonObject liveObservation() const;
     QVariantMap locationCorrection() const;
     workspace::LocationCorrection locationCorrectionValue() const;
     void setLocationCorrection(const QVariantMap &location);

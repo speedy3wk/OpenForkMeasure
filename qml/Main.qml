@@ -22,6 +22,7 @@ import QtQuick.Layouts
 import QtQuick.Window
 import QtQuick.Dialogs
 import OpenForkMeasure
+import OpenForkMeasure as Core
 
 import OpenForkMeasure.Analysis as Analysis
 import OpenForkMeasure.Measurements as Measurements
@@ -43,17 +44,18 @@ Design.AppWindow {
     property var analysisWindows: []
     property bool measurementsMode: false
     function openMeasurementPreparation() {
-        measurementsView.page = "summary";
+        measurementsView.page = Measurements.MeasurementsView.Summary;
     }
     readonly property bool unconfirmedRecording: MeasurementWorkspace.measurements.some(function(measurement: var): bool {
         const recording = MeasurementWorker.recordings.forMeasurement(measurement.id);
-        return measurement.state === "recording-requested" && (!recording.valid || recording.fresh !== true);
+        return measurement.state === Core.MeasurementState.RecordingRequested &&
+            (!recording.valid || recording.fresh !== true);
     })
     readonly property bool recordingNeedsAttention: MeasurementWorkspace.measurements.some(function(measurement: var): bool {
         const recording = MeasurementWorker.recordings.forMeasurement(measurement.id);
-        return recording.valid && recording.state === "persistence-error";
+        return recording.valid && recording.state === Core.RecordingState.PersistenceError;
     })
-    readonly property string workerState: MeasurementWorker.connectionState
+    readonly property int workerState: MeasurementWorker.connectionState
     readonly property int activeCheckCount: MeasurementWorker.activeCheckCount
     readonly property int activeRecordingCount: MeasurementWorker.activeRecordingCount
     readonly property bool recordingStateUnknown: applicationWindow.unconfirmedRecording ||
@@ -66,7 +68,7 @@ Design.AppWindow {
         if (applicationWindow.recordingStateUnknown)
             return qsTr("Capture state unknown");
         switch (applicationWindow.workerState) {
-        case "ready":
+        case Core.ConnectionState.Ready:
             if (!MeasurementWorker.statusFresh)
                 return qsTr("Worker status updating…");
             if (MeasurementWorker.recordingMayBeActive && MeasurementWorker.status.activeMeasurements === 0)
@@ -77,17 +79,17 @@ Design.AppWindow {
                 return qsTr("%1 recordings active").arg(applicationWindow.activeRecordingCount);
             if (applicationWindow.activeCheckCount > 0)
                 return qsTr("Check active");
-            if (MeasurementWorker.status.state === "recording")
+            if (MeasurementWorker.status.state === Core.WorkerStatusState.Recording)
                 return qsTr("Capture active");
-            if (MeasurementWorker.status.state === "observing")
+            if (MeasurementWorker.status.state === Core.WorkerStatusState.Observing)
                 return qsTr("Live input active");
             return qsTr("Worker idle");
-        case "connecting":
-        case "authenticating":
+        case Core.ConnectionState.Connecting:
+        case Core.ConnectionState.Authenticating:
             return qsTr("Worker connecting…");
-        case "reconnecting":
+        case Core.ConnectionState.Reconnecting:
             return qsTr("Worker reconnecting…");
-        case "error":
+        case Core.ConnectionState.Error:
             return qsTr("Worker unavailable");
         default:
             return qsTr("Worker disconnected");
@@ -95,12 +97,12 @@ Design.AppWindow {
     }
     readonly property string workerStateKind: applicationWindow.recordingNeedsAttention ? "error" :
         applicationWindow.recordingStateUnknown ? "busy" :
-        applicationWindow.workerState === "ready" ?
+        applicationWindow.workerState === Core.ConnectionState.Ready ?
             (!MeasurementWorker.statusFresh ||
              (MeasurementWorker.recordingMayBeActive && MeasurementWorker.status.activeMeasurements === 0) ? "busy" :
-             MeasurementWorker.status.state === "idle" ? "idle" : "ready") :
-        applicationWindow.workerState === "error" ? "error" :
-        applicationWindow.workerState === "disconnected" ? "idle" : "busy"
+             MeasurementWorker.status.state === Core.WorkerStatusState.Idle ? "idle" : "ready") :
+        applicationWindow.workerState === Core.ConnectionState.Error ? "error" :
+        applicationWindow.workerState === Core.ConnectionState.Disconnected ? "idle" : "busy"
 
     visible: true
     flags: Qt.Window
@@ -365,7 +367,7 @@ Design.AppWindow {
                 }
                 onClicked: {
                     applicationWindow.measurementsMode = true;
-                    measurementsView.page = "overview";
+                    measurementsView.page = Measurements.MeasurementsView.Overview;
                 }
             }
         }
@@ -486,7 +488,7 @@ Design.AppWindow {
             }
             Design.Button {
                 objectName: "quitWithoutConfirmation"
-                visible: !applicationWindow.recordingNeedsAttention && MeasurementWorker.connectionState !== "ready"
+                visible: !applicationWindow.recordingNeedsAttention && MeasurementWorker.connectionState !== Core.ConnectionState.Ready
                 text: qsTr("Quit anyway")
                 onClicked: {
                     recordingExitDialog.close();
@@ -506,7 +508,7 @@ Design.AppWindow {
                 onClicked: {
                     if (returnFromCaptureExitButton.goToMeasurements) {
                         applicationWindow.measurementsMode = true;
-                        measurementsView.page = "overview";
+                        measurementsView.page = Measurements.MeasurementsView.Overview;
                     }
                     recordingExitDialog.close();
                 }

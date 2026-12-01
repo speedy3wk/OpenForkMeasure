@@ -167,7 +167,7 @@ class WorkspaceSnapshot : public QObject
     Q_PROPERTY(QStringList availableChartTypes READ availableChartTypes NOTIFY changed FINAL)
     Q_PROPERTY(workspace::Recordings recordings READ recordings NOTIFY changed FINAL)
     Q_PROPERTY(workspace::WorkerStatus workerStatus READ workerStatus NOTIFY changed FINAL)
-    Q_PROPERTY(QString workerState READ workerState NOTIFY changed FINAL)
+    Q_PROPERTY(ConnectionState::State workerState READ workerStateValue NOTIFY changed FINAL)
     Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY changed FINAL)
     Q_PROPERTY(bool controlEnabled READ controlEnabled NOTIFY changed FINAL)
     Q_PROPERTY(bool guidedCaptureWorkflows READ guidedCaptureWorkflows NOTIFY changed FINAL)
@@ -193,6 +193,10 @@ public:
     workspace::Recordings recordings() const { return m_recordings; }
     workspace::WorkerStatus workerStatus() const { return m_workerStatus; }
     QString workerState() const { return m_workerState; }
+    ConnectionState::State workerStateValue() const
+    {
+        return ConnectionState::fromString(m_workerState);
+    }
     QString lastUpdateUtc() const { return m_lastUpdateUtc; }
     bool controlEnabled() const { return m_controlEnabled; }
     bool guidedCaptureWorkflows() const { return m_guidedCaptureWorkflows; }
@@ -232,7 +236,9 @@ class Client : public QObject
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(QStringList generatorsList READ generatorsList NOTIFY generatorsListChanged FINAL)
     Q_PROPERTY(SharedGeneratorRemote controlledGenerator READ controlledGenerator NOTIFY controlledGeneratorChanged FINAL)
-    Q_PROPERTY(QString connectionState READ connectionState NOTIFY connectionStateChanged)
+    Q_PROPERTY(ConnectionState::State connectionState READ connectionStateValue
+               NOTIFY connectionStateChanged)
+    Q_PROPERTY(QString connectionStateName READ connectionState NOTIFY connectionStateChanged FINAL)
     Q_PROPERTY(QString lastError READ lastError NOTIFY connectionStateChanged)
     Q_PROPERTY(QString discoveredHosts READ discoveredHosts NOTIFY discoveredHostsChanged)
     Q_PROPERTY(remote::WorkspaceSnapshot *workspaceSnapshot READ workspaceSnapshotView
@@ -281,6 +287,10 @@ public:
     //! The longest an export may stay pending on the host before the client gives up (default 10 minutes).
     void setReportWaitLimit(qint64 milliseconds) { m_reportWaitLimitMs = milliseconds; }
     QString connectionState() const { return m_connectionState; }
+    ConnectionState::State connectionStateValue() const
+    {
+        return ConnectionState::fromString(m_connectionState);
+    }
     QString lastError() const { return m_lastError; }
     QString discoveredHosts() const { return m_discoveredHosts; }
     QVariantMap workspaceSnapshot() const { return m_workspaceSnapshot; }

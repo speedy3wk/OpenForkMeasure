@@ -6,26 +6,39 @@ import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
 import OpenForkMeasure.Charts as Charts
 import OpenForkMeasure
+import OpenForkMeasure as Core
 
 Design.Pane {
+    enum Page {
+        Overview,
+        Live,
+        Setup,
+        History,
+        Events,
+        Summary,
+        Recording
+    }
+
     id: measurementsView
     objectName: "measurementsView"
     padding: 0
     property string selectedJobId: ""
     property string selectedMeasurementId: ""
     property string selectedPointId: ""
-    property string page: "overview"
-    // The measurement tab last shown; empty until a measurement page is opened,
-    // so a measurement first opens on the tab its state starts on. Leaving the
-    // measurement pages returns to Summary.
-    property string measurementPage: ""
+    property int page: MeasurementsView.Overview
+    // The measurement tab last shown. Leaving the measurement pages returns to Summary.
+    property int measurementPage: MeasurementsView.Summary
+    property bool measurementPageSet: false
     onPageChanged: {
         // A failed action's error belongs to the page where it happened. Context warnings stay until dismissed.
         MeasurementWorkspace.clearError();
-        if (page === "summary" || page === "live" || page === "events" || page === "history")
+        if (page === MeasurementsView.Summary || page === MeasurementsView.Live ||
+            page === MeasurementsView.Events || page === MeasurementsView.History) {
             measurementPage = page;
-        else if (page === "overview" || page === "setup")
-            measurementPage = "summary";
+            measurementPageSet = true;
+        } else if (page === MeasurementsView.Overview || page === MeasurementsView.Setup) {
+            measurementPage = MeasurementsView.Summary;
+        }
     }
     property int sidebarWidth: 230
     property bool sidebarCollapsed: false
@@ -135,11 +148,13 @@ Design.Pane {
         });
     }
     // Live without a measurement observes the selected source and records nothing.
-    readonly property bool dashboardShown: page === "live" || page === "history"
-    readonly property bool liveObservation: page === "live" && !selectedMeasurement && !currentRemoteMeasurementId
-    readonly property list<job> contextJobs: remoteContext ? workspaceProxy.jobs : MeasurementWorkspace.jobs
+    readonly property bool dashboardShown: page === MeasurementsView.Live ||
+        page === MeasurementsView.History
+    readonly property bool liveObservation: page === MeasurementsView.Live &&
+        !selectedMeasurement && !currentRemoteMeasurementId
+    readonly property list<Core.job> contextJobs: remoteContext ? workspaceProxy.jobs : MeasurementWorkspace.jobs
     readonly property string contextJobId: remoteContext ? selectedRemoteJobId : selectedJobId
-    readonly property var contextJob: contextJobs.find(function(entry: job): bool { return entry.id === contextJobId; }) || null
+    readonly property var contextJob: contextJobs.find(function(entry: Core.job): bool { return entry.id === contextJobId; }) || null
     readonly property var localJobMeasurements: {
         const result = [];
         const list = localProxy.measurements;
@@ -156,7 +171,8 @@ Design.Pane {
     readonly property Measurement localPreparation: {
         for (let i = 0; i < localJobMeasurements.length; ++i) {
             const m = localJobMeasurements[i];
-            if (m.id === measurementsView.activePreparationId && m.state === "preparing")
+            if (m.id === measurementsView.activePreparationId &&
+                m.state === Core.MeasurementState.Preparing)
                 return m;
         }
         return null;
@@ -173,7 +189,8 @@ Design.Pane {
         const list = localProxy.measurements;
         for (let i = 0; i < list.length; ++i) {
             const measurement = list[i];
-            if (measurement.id === measurementsView.selectedMeasurementId && measurement.state === "preparing") {
+            if (measurement.id === measurementsView.selectedMeasurementId &&
+                measurement.state === Core.MeasurementState.Preparing) {
                 activePreparationId = measurement.id;
                 return;
             }
@@ -182,24 +199,25 @@ Design.Pane {
     readonly property bool deletable: {
         if (!selectedMeasurement)
             return false;
-        if (selectedMeasurement.state !== "recording-requested")
+        if (selectedMeasurement.state !== Core.MeasurementState.RecordingRequested)
             return true;
         const data = localProxy.recordings.forMeasurement(selectedMeasurementId);
-        return localProxy.workerState === "ready" && !!data && data.fresh === true &&
-            (data.state === "stopped" || data.state === "incomplete" || data.state === "failed" ||
-             data.state === "interrupted");
+        return localProxy.workerState === Core.ConnectionState.Ready && !!data && data.fresh === true &&
+            StateHelpers.recordingEnded(data.state);
     }
     signal newMeasurementsWindowRequested(string jobId, string measurementId)
     readonly property var recordingMeasurement: currentRemoteMeasurementId ? remoteSelectedMeasurement : selectedMeasurement
     readonly property bool recordingActionAvailable: dashboard.stopAvailable ||
-                                                     (!!recordingMeasurement && recordingMeasurement.state === "preparing")
+                                                     (!!recordingMeasurement &&
+                                                      recordingMeasurement.state === Core.MeasurementState.Preparing)
     readonly property string recordingActionText: dashboard.stopAvailable ? qsTr("Stop Recording…") : qsTr("Set Up Recording…")
     // Starting and stopping always go through the confirmation sheets used by the buttons.
     function triggerRecordingAction() {
         if (dashboard.stopAvailable) {
             dashboard.requestStop();
-        } else if (recordingMeasurement && recordingMeasurement.state === "preparing") {
-            page = "summary";
+        } else if (recordingMeasurement &&
+                   recordingMeasurement.state === Core.MeasurementState.Preparing) {
+            page = MeasurementsView.Summary;
             preparation.setUpRecording(recordingMeasurement);
         }
     }
@@ -239,7 +257,7 @@ Design.Pane {
                 return;
         }
         for (let i = 0; i < jobs.length; ++i) {
-            if (jobs[i].state === "draft") {
+            if (jobs[i].state === Core.JobState.Draft) {
                 selectedJobId = jobs[i].id;
                 return;
             }
@@ -261,29 +279,30 @@ Design.Pane {
             selectedJobId = id;
             selectedMeasurementId = "";
         }
-        page = "overview";
+        page = MeasurementsView.Overview;
     }
     function observeLive(): void {
         selectMeasurement("");
-        page = "live";
+        page = MeasurementsView.Live;
     }
     // Opens a measurement tab and remembers it as the user's choice.
-    function showPage(value) {
+    function showPage(value: int): void {
         measurementPage = value;
+        measurementPageSet = true;
         page = value;
     }
     // The tab a measurement opens on: the one the user last chose, as long as that
     // tab has content for this measurement; otherwise the tab its state starts on.
-    function pageForMeasurement(measurement) {
-        if (!measurement || measurement.state === "preparing")
-            return "summary";
-        const recorded = measurement.state === "recorded";
-        if (!measurementPage)
-            return recorded ? "history" : "live";
-        if (recorded && measurementPage === "live")
-            return "history";
-        if (!recorded && measurementPage === "history")
-            return "live";
+    function pageForMeasurement(measurement: Measurement): int {
+        if (!measurement || measurement.state === Core.MeasurementState.Preparing)
+            return MeasurementsView.Summary;
+        const recorded = measurement.state === Core.MeasurementState.Recorded;
+        if (!measurementPageSet)
+            return recorded ? MeasurementsView.History : MeasurementsView.Live;
+        if (recorded && measurementPage === MeasurementsView.Live)
+            return MeasurementsView.History;
+        if (!recorded && measurementPage === MeasurementsView.History)
+            return MeasurementsView.Live;
         return measurementPage;
     }
     function selectMeasurement(id) {
@@ -320,7 +339,7 @@ Design.Pane {
             }
         }
         selectedRemoteJobId = measurement ? measurement.jobId : "";
-        if (!measurement || measurement.state === "preparing") {
+        if (!measurement || measurement.state === Core.MeasurementState.Preparing) {
             activeRemotePreparationHost = host;
             activeRemotePreparationId = id;
         }
@@ -337,7 +356,7 @@ Design.Pane {
         if (!measurementsView.remoteMeasurementId) {
             const list = localProxy.measurements;
             for (let i = 0; i < list.length; ++i) {
-                if (list[i].state === "recording-requested")
+                if (list[i].state === Core.MeasurementState.RecordingRequested)
                     ids.push(list[i].id);
             }
         }
@@ -350,15 +369,16 @@ Design.Pane {
         measurementsView.observedIds = ids;
     }
     function verifyCompleted(): void {
-        if (measurementsView.remoteMeasurementId || localProxy.workerState !== "ready")
+        if (measurementsView.remoteMeasurementId || localProxy.workerState !== Core.ConnectionState.Ready)
             return;
         const list = localProxy.measurements;
         for (let i = 0; i < list.length; ++i) {
             const measurement = list[i];
-            if (measurement.state !== "recording-requested")
+            if (measurement.state !== Core.MeasurementState.RecordingRequested)
                 continue;
             const recording = localProxy.recordings.forMeasurement(measurement.id);
-            if (!recording.valid || recording.fresh !== true || !["stopped", "incomplete", "interrupted"].includes(recording.state) || !recording.directory)
+            if (!recording.valid || recording.fresh !== true ||
+                !StateHelpers.recordingReviewable(recording.state) || !recording.directory)
                 continue;
             if (verificationTracker.attemptFor(measurement.id) === recording.directory)
                 continue;
@@ -372,8 +392,9 @@ Design.Pane {
     function finishVerification(measurementId: string, ok: bool, error: string): void {
         if (ok) {
             verificationTracker.clearError(measurementId);
-            if (measurementsView.selectedMeasurementId === measurementId && measurementsView.page === "live")
-                measurementsView.showPage("history");
+            if (measurementsView.selectedMeasurementId === measurementId &&
+                measurementsView.page === MeasurementsView.Live)
+                measurementsView.showPage(MeasurementsView.History);
         } else {
             verificationTracker.setError(measurementId, error);
         }
@@ -387,11 +408,11 @@ Design.Pane {
         selectedRemoteHost = null;
         remotePreparationContext = false;
         selectFirstJob();
-        if (selectedJob && selectedJob.state !== "draft") {
+        if (selectedJob && selectedJob.state !== Core.JobState.Draft) {
             let draft = null;
             const jobs = MeasurementWorkspace.jobs;
             for (let i = 0; i < jobs.length; ++i) {
-                if (jobs[i].state === "draft") {
+                if (jobs[i].state === Core.JobState.Draft) {
                     draft = jobs[i];
                     break;
                 }
@@ -403,7 +424,7 @@ Design.Pane {
             return;
         }
         selectedMeasurementId = "";
-        page = "setup";
+        page = MeasurementsView.Setup;
         if (!selectedJob)
             preparation.createJob(true);
         else if (!selectedJob.points.length)
@@ -413,20 +434,20 @@ Design.Pane {
     }
     function beginRemotePreparation() {
         const host = remoteBackend;
-        if (!host || host.connectionState !== "connected" || !host.workspaceSnapshot.controlEnabled)
+        if (!host || host.connectionState !== Core.ConnectionState.Connected || !host.workspaceSnapshot.controlEnabled)
             return;
         const previousJobId = selectedRemoteHost === host ? selectedRemoteJobId : "";
         const jobs = host.workspaceSnapshot.jobs || [];
         let job = null;
         for (let i = 0; i < jobs.length; ++i) {
-            if (jobs[i].id === previousJobId && jobs[i].state === "draft") {
+            if (jobs[i].id === previousJobId && jobs[i].state === Core.JobState.Draft) {
                 job = jobs[i];
                 break;
             }
         }
         if (!job) {
             for (let i = 0; i < jobs.length; ++i) {
-                if (jobs[i].state === "draft") {
+                if (jobs[i].state === Core.JobState.Draft) {
                     job = jobs[i];
                     break;
                 }
@@ -438,7 +459,7 @@ Design.Pane {
             for (let i = 0; i < measurements.length; ++i) {
                 const measurement = measurements[i];
                 if (measurement.id === measurementsView.activeRemotePreparationId &&
-                    measurement.jobId === job.id && measurement.state === "preparing") {
+                    measurement.jobId === job.id && measurement.state === Core.MeasurementState.Preparing) {
                     pending = measurement;
                     break;
                 }
@@ -453,7 +474,7 @@ Design.Pane {
         remotePreparationContext = true;
         selectedMeasurementId = "";
         selectedRemoteJobId = job ? job.id : "";
-        page = "setup";
+        page = MeasurementsView.Setup;
         Qt.callLater(function() {
             if (measurementsView.remoteBackend !== host || measurementsView.selectedRemoteJobId !== (job ? job.id : ""))
                 return;
@@ -465,23 +486,45 @@ Design.Pane {
                 preparation.prepareNew();
         });
     }
-    function shortState(measurement: var): string {
-        if (measurement.state === "preparing")
+    function shortState(measurement: Measurement): string {
+        if (measurement.state === Core.MeasurementState.Preparing)
             return qsTr("Preparing");
-        if (measurement.state === "recorded")
+        if (measurement.state === Core.MeasurementState.Recorded)
             return qsTr("Recorded");
-        if (measurement.state === "cancelled")
+        if (measurement.state === Core.MeasurementState.Cancelled)
             return qsTr("Cancelled");
         const recording = localProxy.recordings.forMeasurement(measurement.id);
         if (!recording.valid)
             return qsTr("Starting");
         switch (recording.state) {
-        case "recording": return qsTr("Recording");
-        case "stopped":
-        case "incomplete":
-        case "interrupted": return qsTr("Verifying");
-        case "failed": return qsTr("Failed");
+        case Core.RecordingState.Recording: return qsTr("Recording");
+        case Core.RecordingState.Stopped:
+        case Core.RecordingState.Incomplete:
+        case Core.RecordingState.Interrupted: return qsTr("Verifying");
+        case Core.RecordingState.Failed: return qsTr("Failed");
         default: return qsTr("Starting");
+        }
+    }
+    function measurementStateLabel(state: int): string {
+        switch (state) {
+        case Core.MeasurementState.Preparing: return qsTr("Preparing");
+        case Core.MeasurementState.RecordingRequested: return qsTr("Awaiting capture confirmation");
+        case Core.MeasurementState.Recorded: return qsTr("Recorded");
+        case Core.MeasurementState.Cancelled: return qsTr("Cancelled");
+        default: return qsTr("Unknown");
+        }
+    }
+    function recordingStateLabel(recording: Core.recording): string {
+        switch (recording.state) {
+        case Core.RecordingState.Starting: return qsTr("Starting");
+        case Core.RecordingState.Recording: return qsTr("Recording");
+        case Core.RecordingState.Stopping: return qsTr("Stopping");
+        case Core.RecordingState.Stopped: return qsTr("Stopped");
+        case Core.RecordingState.Incomplete: return qsTr("Incomplete");
+        case Core.RecordingState.Failed: return qsTr("Recording failed");
+        case Core.RecordingState.Interrupted: return qsTr("Interrupted");
+        case Core.RecordingState.PersistenceError: return qsTr("Recording archive error");
+        default: return qsTr("Awaiting capture confirmation");
         }
     }
     function assessmentLabel(status: string): string {
@@ -501,11 +544,11 @@ Design.Pane {
         default: return Design.Theme.secondary;
         }
     }
-    function stateColor(measurement) {
+    function stateColor(measurement: Measurement): color {
         switch (measurement.state) {
-        case "preparing": return Design.Theme.warning;
-        case "recorded": return Design.Theme.positive;
-        case "cancelled": return Design.Theme.secondary;
+        case Core.MeasurementState.Preparing: return Design.Theme.warning;
+        case Core.MeasurementState.Recorded: return Design.Theme.positive;
+        case Core.MeasurementState.Cancelled: return Design.Theme.secondary;
         default: return Design.Theme.danger;
         }
     }
@@ -528,7 +571,7 @@ Design.Pane {
         updateSubscriptions();
         remoteInitialPagePending = !!remoteMeasurementId;
         if (remoteMeasurementId) {
-            page = "live";
+            page = MeasurementsView.Live;
             initializeRemotePage();
         }
     }
@@ -558,11 +601,13 @@ Design.Pane {
         function onMeasurementsChanged() {
             if (measurementsView.selectedMeasurementId && !measurementsView.selectedMeasurement) {
                 measurementsView.selectedMeasurementId = "";
-                measurementsView.page = "overview";
+                measurementsView.page = MeasurementsView.Overview;
             }
             Qt.callLater(measurementsView.updateSubscriptions);
-            if (measurementsView.page === "live" && measurementsView.selectedMeasurement && measurementsView.selectedMeasurement.state === "recorded")
-                measurementsView.showPage("history");
+            if (measurementsView.page === MeasurementsView.Live &&
+                measurementsView.selectedMeasurement &&
+                measurementsView.selectedMeasurement.state === Core.MeasurementState.Recorded)
+                measurementsView.showPage(MeasurementsView.History);
             Qt.callLater(measurementsView.verifyCompleted);
         }
     }
@@ -581,7 +626,7 @@ Design.Pane {
         target: workspaceProxy
         function onCommandFinished(requestId: string, operation: string, state: string,
                                    error: string, result: var): void {
-            if (state === "unknown" && error)
+            if (StateHelpers.command(state) === Core.CommandState.Unknown && error)
                 measurementsView.contextWarning = error;
         }
     }
@@ -622,8 +667,8 @@ Design.Pane {
                         objectName: "measurementOverview"
                         Layout.fillWidth: true
                         title: qsTr("Overview")
-                        selected: measurementsView.page === "overview"
-                        onClicked: measurementsView.page = "overview"
+                        selected: measurementsView.page === MeasurementsView.Overview
+                        onClicked: measurementsView.page = MeasurementsView.Overview
                     }
                     Design.SidebarRow {
                         objectName: "measurementSetup"
@@ -632,8 +677,8 @@ Design.Pane {
                         title: qsTr("Setup")
                         detail: measurementsView.contextJob ? (measurementsView.contextJob.points || []).length === 1 ? qsTr("1 point") :
                             qsTr("%1 points").arg((measurementsView.contextJob.points || []).length) : ""
-                        selected: measurementsView.page === "setup"
-                        onClicked: measurementsView.page = "setup"
+                        selected: measurementsView.page === MeasurementsView.Setup
+                        onClicked: measurementsView.page = MeasurementsView.Setup
                     }
                     Design.SidebarRow {
                         objectName: "measurementLiveObservation"
@@ -682,8 +727,9 @@ Design.Pane {
                             title: modelData.displayName || modelData.name
                             detail: measurementsView.shortState(modelData)
                             dotColor: measurementsView.stateColor(modelData)
-                            selected: modelData.id === measurementsView.selectedMeasurementId && measurementsView.page !== "overview" &&
-                                      measurementsView.page !== "setup"
+                            selected: modelData.id === measurementsView.selectedMeasurementId &&
+                                measurementsView.page !== MeasurementsView.Overview &&
+                                measurementsView.page !== MeasurementsView.Setup
                             onClicked: measurementsView.selectMeasurement(modelData.id)
                         }
                     }
@@ -709,7 +755,7 @@ Design.Pane {
                             topPadding: 0
                             bottomPadding: 0
                             visible: !measurementsView.remoteMeasurementId && !!measurementsView.remoteBackend
-                            enabled: visible && !!measurementsView.remoteBackend && measurementsView.remoteBackend.connectionState === "connected" &&
+                            enabled: visible && !!measurementsView.remoteBackend && measurementsView.remoteBackend.connectionState === Core.ConnectionState.Connected &&
                                      measurementsView.remoteSnapshot.controlEnabled === true
                             Accessible.name: qsTr("New measurement on the selected host")
                             Design.ToolTip.visible: hovered
@@ -735,9 +781,10 @@ Design.Pane {
                             width: remoteMeasurementList.width
                             title: modelData.measurement.displayName || modelData.measurement.name
                             detail: modelData.host.peerHost
-                            dotColor: modelData.host.connectionState === "connected" ? measurementsView.stateColor(modelData.measurement) : Design.Theme.secondary
+                            dotColor: modelData.host.connectionState === Core.ConnectionState.Connected ? measurementsView.stateColor(modelData.measurement) : Design.Theme.secondary
                             selected: modelData.host === measurementsView.remoteBackend &&
-                                      modelData.measurement.id === measurementsView.currentRemoteMeasurementId && measurementsView.page !== "overview"
+                                      modelData.measurement.id === measurementsView.currentRemoteMeasurementId &&
+                                        measurementsView.page !== MeasurementsView.Overview
                             onClicked: measurementsView.selectRemoteMeasurement(modelData.host, modelData.measurement.id)
                         }
                     }
@@ -787,8 +834,9 @@ Design.Pane {
                     spacing: 10
                     Design.ToolButton {
                         text: qsTr("‹ Overview")
-                        visible: measurementsView.compactNavigation && measurementsView.page !== "overview"
-                        onClicked: measurementsView.page = "overview"
+                        visible: measurementsView.compactNavigation &&
+                            measurementsView.page !== MeasurementsView.Overview
+                        onClicked: measurementsView.page = MeasurementsView.Overview
                     }
                     Design.Label {
                         text: qsTr("Job")
@@ -829,7 +877,7 @@ Design.Pane {
                                 text: qsTr("New Job…")
                                 enabled: preparation.measurementWorkspace.ready
                                 onTriggered: {
-                                    measurementsView.page = "setup";
+                                    measurementsView.page = MeasurementsView.Setup;
                                     preparation.createJob(false);
                                 }
                             }
@@ -877,7 +925,8 @@ Design.Pane {
                         Layout.minimumWidth: 0
                         Layout.preferredWidth: implicitWidth
                         visible: !measurementsView.compactNavigation
-                        text: measurementsView.contextJob ? (measurementsView.contextJob.state === "draft" ? "" : qsTr("Archived · ")) +
+                        text: measurementsView.contextJob ?
+                            (measurementsView.contextJob.state === Core.JobState.Draft ? "" : qsTr("Archived · ")) +
                             measurementsView.contextJob.profile.name : ""
                         color: Design.Theme.secondary
                         elide: Text.ElideRight
@@ -925,24 +974,29 @@ Design.Pane {
                     spacing: 8
                     Design.ToolButton {
                         text: qsTr("‹ Overview")
-                        visible: measurementsView.compactNavigation && measurementsView.remoteMeasurementId.length > 0 && measurementsView.page !== "overview"
-                        onClicked: measurementsView.page = "overview"
+                        visible: measurementsView.compactNavigation &&
+                            measurementsView.remoteMeasurementId.length > 0 &&
+                            measurementsView.page !== MeasurementsView.Overview
+                        onClicked: measurementsView.page = MeasurementsView.Overview
                     }
                     Design.Label {
                         Layout.minimumWidth: 0
-                        text: measurementsView.page === "overview" ? qsTr("Overview") : measurementsView.page === "setup" ? qsTr("Setup") :
+                        text: measurementsView.page === MeasurementsView.Overview ? qsTr("Overview") :
+                              measurementsView.page === MeasurementsView.Setup ? qsTr("Setup") :
                               measurementsView.liveObservation ? qsTr("Live Observation") :
                               measurementsView.remoteSelectedMeasurement ?
                                   measurementsView.remoteSelectedMeasurement.displayName || measurementsView.remoteSelectedMeasurement.name :
                               measurementsView.selectedMeasurement ? measurementsView.selectedMeasurement.displayName || measurementsView.selectedMeasurement.name :
-                              measurementsView.page === "live" ? qsTr("Live") : qsTr("Measurement")
+                              measurementsView.page === MeasurementsView.Live ? qsTr("Live") : qsTr("Measurement")
                         font.pointSize: Design.Theme.fontSizePageTitle
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                     }
                     Design.Label {
                         objectName: "measurementProfileName"
-                        readonly property var profile: measurementsView.page === "overview" || measurementsView.page === "setup" ? null :
+                        readonly property var profile:
+                            measurementsView.page === MeasurementsView.Overview ||
+                            measurementsView.page === MeasurementsView.Setup ? null :
                             (measurementsView.remoteSelectedMeasurement || measurementsView.selectedMeasurement)?.profile ?? null
                         Layout.maximumWidth: Math.max(0, titleBar.width / 3)
                         Layout.alignment: Qt.AlignBaseline
@@ -964,12 +1018,16 @@ Design.Pane {
                     Layout.row: titleBar.tabsInline ? 0 : 1
                     Layout.column: titleBar.tabsInline ? 1 : 0
                     Layout.columnSpan: titleBar.tabsInline ? 1 : 2
-                    visible: measurementsView.page !== "overview" && measurementsView.page !== "setup" && !measurementsView.liveObservation
+                    visible: measurementsView.page !== MeasurementsView.Overview &&
+                        measurementsView.page !== MeasurementsView.Setup &&
+                        !measurementsView.liveObservation
                     objectNamePrefix: "measurementPage_"
-                    model: [{value: "summary", text: qsTr("Summary")}, {value: "live", text: qsTr("Live")},
-                            {value: "events", text: qsTr("Events")}, {value: "history", text: qsTr("History")}]
+                    model: [{value: MeasurementsView.Summary, name: "summary", text: qsTr("Summary")},
+                            {value: MeasurementsView.Live, name: "live", text: qsTr("Live")},
+                            {value: MeasurementsView.Events, name: "events", text: qsTr("Events")},
+                            {value: MeasurementsView.History, name: "history", text: qsTr("History")}]
                     currentValue: measurementsView.page
-                    onActivated: function(value) { measurementsView.showPage(value); }
+                    onActivated: function(value: int): void { measurementsView.showPage(value); }
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -983,7 +1041,9 @@ Design.Pane {
                         objectName: "measurementPointChoice"
                         Layout.minimumWidth: 120
                         Layout.maximumWidth: 280
-                        visible: (measurementsView.page === "live" || measurementsView.page === "events" || measurementsView.page === "history") &&
+                        visible: (measurementsView.page === MeasurementsView.Live ||
+                                  measurementsView.page === MeasurementsView.Events ||
+                                  measurementsView.page === MeasurementsView.History) &&
                                  !measurementsView.liveObservation && measurementsView.pointChoices.length > 1
                         points: measurementsView.pointChoices
                         selectedId: measurementsView.selectedPointId
@@ -1000,7 +1060,9 @@ Design.Pane {
                         objectName: "measurementActions"
                         text: "⋯"
                         font.pointSize: Design.Theme.fontSizeTitle
-                        visible: !!measurementsView.selectedMeasurement && measurementsView.page !== "overview" && measurementsView.page !== "setup"
+                        visible: !!measurementsView.selectedMeasurement &&
+                            measurementsView.page !== MeasurementsView.Overview &&
+                            measurementsView.page !== MeasurementsView.Setup
                         Accessible.name: qsTr("Measurement actions")
                         onPressed: measurementMenu.openerPressed()
                         onClicked: measurementMenu.toggleFromOpener()
@@ -1066,8 +1128,8 @@ Design.Pane {
                 Layout.fillWidth: true
                 Layout.leftMargin: 20
                 Layout.bottomMargin: 6
-                visible: EventAudioPlayer.state === "error" &&
-                         measurementsView.page !== "events"
+                visible: EventAudioPlayer.state === Core.EventAudioPlayerState.Error &&
+                         measurementsView.page !== MeasurementsView.Events
                 text: EventAudioPlayer.lastError
                 color: Design.Theme.danger
                 wrapMode: Text.WordWrap
@@ -1081,9 +1143,9 @@ Design.Pane {
                 visible: measurementsView.remoteContext && !!measurementsView.remoteBackend
                 text: measurementsView.remoteBackend ? qsTr("%1 · %2 · %3")
                     .arg(measurementsView.remoteBackend.peerHost)
-                    .arg(measurementsView.remoteBackend.connectionState === "connected" ?
+                    .arg(measurementsView.remoteBackend.connectionState === Core.ConnectionState.Connected ?
                          (measurementsView.remoteSnapshot.controlEnabled ? qsTr("control granted") : qsTr("read-only")) :
-                         measurementsView.remoteBackend.connectionState)
+                         measurementsView.remoteBackend.connectionStateName)
                     .arg(measurementsView.remoteSnapshot.lastUpdateUtc ?
                          qsTr("updated %1").arg(new Date(measurementsView.remoteSnapshot.lastUpdateUtc).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)) :
                          qsTr("no data yet")) : ""
@@ -1095,8 +1157,10 @@ Design.Pane {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 Layout.fillHeight: true
-                currentIndex: measurementsView.page === "overview" ? 0 : measurementsView.page === "summary" || measurementsView.page === "setup" ? 1 :
-                              measurementsView.page === "events" ? 3 : 2
+                currentIndex: measurementsView.page === MeasurementsView.Overview ? 0 :
+                    measurementsView.page === MeasurementsView.Summary ||
+                    measurementsView.page === MeasurementsView.Setup ? 1 :
+                    measurementsView.page === MeasurementsView.Events ? 3 : 2
                 Design.ScrollView {
                     id: overview
                     clip: true
@@ -1136,7 +1200,7 @@ Design.Pane {
                                 objectName: "newRemoteMeasurementCompact"
                                 text: qsTr("New on Remote Host")
                                 visible: !!measurementsView.remoteBackend
-                                enabled: visible && !!measurementsView.remoteBackend && measurementsView.remoteBackend.connectionState === "connected" &&
+                                enabled: visible && !!measurementsView.remoteBackend && measurementsView.remoteBackend.connectionState === Core.ConnectionState.Connected &&
                                          measurementsView.remoteSnapshot.controlEnabled === true
                                 onClicked: measurementsView.beginRemotePreparation()
                             }
@@ -1162,9 +1226,11 @@ Design.Pane {
                                 border.width: running ? 2 : 1
                                 Accessible.role: Accessible.Button
                                 Accessible.name: (modelData.displayName || modelData.name) + ", " + measurementsView.measurementState(modelData)
-                                readonly property recording recording: localProxy.recordings.forMeasurement(modelData.id)
-                                readonly property var assessment: modelData.state === "recorded" ? modelData.profileAssessment || ({}) :
-                                    recording && modelData.state !== "preparing" && modelData.state !== "cancelled" ?
+                                readonly property Core.recording recording: localProxy.recordings.forMeasurement(modelData.id)
+                                readonly property var assessment:
+                                    modelData.state === Core.MeasurementState.Recorded ? modelData.profileAssessment || ({}) :
+                                    recording && modelData.state !== Core.MeasurementState.Preparing &&
+                                        modelData.state !== Core.MeasurementState.Cancelled ?
                                         localProxy.assessLiveRecording(modelData.id, measurementsView.recordingFresh(recording)) : ({})
                                 // One row per point that the assessment covers: its status and the profile values.
                                 readonly property var pointRows: (modelData.points || []).map(function(point: var): var {
@@ -1175,14 +1241,16 @@ Design.Pane {
                                             rules: result ? result.rules || [] : [],
                                             correction: (card.modelData.profile || ({})).kind === "occupational" ? ({}) : location};
                                 }).filter(function(row: var): bool { return row.assessed; })
-                                readonly property bool running: modelData.state === "recording-requested"
+                                readonly property bool running:
+                                    modelData.state === Core.MeasurementState.RecordingRequested
                                 // Running measurements show their points; finished ones fold them away until asked.
                                 property bool expandedByUser: false
                                 property bool collapsedByUser: false
                                 readonly property bool expanded: expandedByUser || (running && !collapsedByUser)
                                 readonly property string statusText: pointRows.length ?
                                     measurementsView.assessmentLabel(String(assessment.status || "")) : ""
-                                readonly property string timeText: modelData.state === "recorded" && modelData.recordingEvidence ?
+                                readonly property string timeText:
+                                    modelData.state === Core.MeasurementState.Recorded && modelData.recordingEvidence ?
                                     recordingTimes.span(modelData.recordingEvidence.startedUtc, modelData.recordingEvidence.endedUtc) :
                                     running && recording && recording.startedUtc ?
                                     recordingTimes.running(recording.startedUtc, measurementsView.nowSeconds * 1000) : ""
@@ -1304,7 +1372,9 @@ Design.Pane {
                                         Layout.leftMargin: 20
                                         visible: measurementsView.remoteContext && !!measurementsView.remoteSnapshot.measurements && measurementsView.remoteSnapshot.measurements.length > 0
                                         text: measurementsView.remoteBackend ? qsTr("Remote · %1:%2 · %3 · %4")
-                                              .arg(measurementsView.remoteBackend.peerHost).arg(measurementsView.remoteBackend.peerPort).arg(measurementsView.remoteBackend.connectionState)
+                                              .arg(measurementsView.remoteBackend.peerHost)
+                                              .arg(measurementsView.remoteBackend.peerPort)
+                                              .arg(measurementsView.remoteBackend.connectionStateName)
                                               .arg(measurementsView.remoteSnapshot.controlEnabled ? qsTr("control granted") : qsTr("read-only")) : ""
                                         font.weight: Font.DemiBold
                                     }
@@ -1317,15 +1387,16 @@ Design.Pane {
                                             readonly property var host: modelData.host
                                             readonly property var measurement: modelData ? modelData.measurement : null
                                             readonly property string measurementId: measurement ? measurement.id : ""
-                                            readonly property string measurementState: measurement ? measurement.state : ""
+                                            readonly property int measurementState: measurement ?
+                                                measurement.state : Core.MeasurementState.Unknown
                                             readonly property string measurementName: measurement ?
                                                 measurement.displayName || measurement.name : ""
                                             readonly property var snapshot: host ? host.workspaceSnapshot : ({})
-                                            readonly property recording recording: snapshot.recordings && measurement ?
+                                            readonly property Core.recording recording: snapshot.recordings && measurement ?
                                                 snapshot.recordings.forMeasurement(measurement.id) : ({})
-                                            readonly property recordingCommand command: host && measurement ?
+                                            readonly property Core.recordingCommand command: host && measurement ?
                                                 host.recordingCommands.forMeasurement(measurement.id) : ({})
-                                            readonly property string commandState: command.state || ""
+                                            readonly property int commandState: command.state
                                             readonly property string commandMessage: command.message || ""
                                             readonly property bool waitingForWorker: command.busy === true
                                             property string commandFailure: ""
@@ -1339,7 +1410,7 @@ Design.Pane {
                                                 property string targetMeasurementId: ""
                                                 property string targetName: ""
                                                 property string targetAction: ""
-                                                readonly property recordingCommand targetCommand: targetHost ?
+                                                readonly property Core.recordingCommand targetCommand: targetHost ?
                                                     targetHost.recordingCommands.forMeasurement(targetMeasurementId) : ({})
                                                 function openFor(host: var, measurement: var, action: string): void {
                                                     targetHost = host;
@@ -1353,7 +1424,7 @@ Design.Pane {
                                                 destructive: targetAction === "stopRecording"
                                                 message: (targetAction === "startRecording" ? qsTr("Start %1 on the remote host?") :
                                                     qsTr("Stop %1 on the remote host? Other recordings continue.")).arg(targetName) +
-                                                    (targetCommand.state === "acknowledged" ?
+                                                    (targetCommand.state === Core.RecordingCommandState.Acknowledged ?
                                                         "\n\n" + qsTr("The previous request was not confirmed. Check the current recording status before retrying.") : "")
                                                 onAccepted: {
                                                     if (!remoteCard.measurement || !targetHost || targetHost !== remoteCard.host ||
@@ -1362,16 +1433,16 @@ Design.Pane {
                                                         return;
                                                     }
                                                     measurementsView.nowSeconds = Math.floor(Date.now() / 1000);
-                                                    if (targetHost.connectionState !== "connected" ||
+                                                    if (targetHost.connectionState !== Core.ConnectionState.Connected ||
                                                         targetHost.workspaceSnapshot.controlEnabled !== true ||
-                                                        targetHost.workspaceSnapshot.workerState !== "ready" ||
+                                                        targetHost.workspaceSnapshot.workerState !== Core.ConnectionState.Ready ||
                                                         (remoteCard.recording.valid &&
                                                          ["measurement-start", "measurement-stop"].includes(remoteCard.recording.pendingCommand)) ||
                                                         (targetAction === "stopRecording" &&
                                                             (!measurementsView.recordingFresh(remoteCard.recording, targetHost, targetMeasurementId) ||
-                                                             remoteCard.recording.state !== "recording")) ||
+                                                             remoteCard.recording.state !== Core.RecordingState.Recording)) ||
                                                         (targetAction === "startRecording" &&
-                                                            (remoteCard.measurement.state !== "recording-requested" ||
+                                                            (remoteCard.measurement.state !== Core.MeasurementState.RecordingRequested ||
                                                              remoteCard.recording.valid && !!remoteCard.recording.state))) {
                                                         remoteCard.commandFailure = qsTr("The remote recording status changed; review it before retrying.");
                                                         return;
@@ -1395,21 +1466,23 @@ Design.Pane {
                                                     Layout.fillWidth: true
                                                     text: remoteCard.host ? qsTr("%1:%2 · %3")
                                                         .arg(remoteCard.host.peerHost).arg(remoteCard.host.peerPort)
-                                                        .arg(remoteCard.host.connectionState) : ""
+                                                        .arg(remoteCard.host.connectionStateName) : ""
                                                     color: Design.Theme.secondary
                                                     wrapMode: Text.Wrap
                                                 }
                                                 Design.Label {
                                                     Layout.fillWidth: true
-                                                    text: remoteCard.recording.valid ? remoteCard.recording.state || qsTr("Awaiting capture confirmation")
-                                                          : remoteCard.measurementState || qsTr("Unknown")
+                                                    text: remoteCard.recording.valid ?
+                                                        measurementsView.recordingStateLabel(remoteCard.recording) :
+                                                        measurementsView.measurementStateLabel(remoteCard.measurementState)
                                                     color: Design.Theme.secondary
                                                 }
                                                 // The card summarises the measurement; the full
                                                 // readouts live in the measurement view.
                                                 Design.Label {
                                                     Layout.fillWidth: true
-                                                    visible: remoteCard.recording.valid && remoteCard.recording.state === "recording"
+                                                    visible: remoteCard.recording.valid &&
+                                                        remoteCard.recording.state === Core.RecordingState.Recording
                                                     text: qsTr("Recording")
                                                     color: Design.Theme.secondary
                                                 }
@@ -1433,27 +1506,27 @@ Design.Pane {
                                                         objectName: "remoteReport"
                                                         text: qsTr("Export report")
                                                         width: Math.min(implicitWidth, parent.width)
-                                                        enabled: remoteCard.host && remoteCard.host.connectionState === "connected" &&
-                                                                 (remoteCard.measurementState === "preparing" ||
-                                                                  remoteCard.measurementState === "recorded")
+                                                        enabled: remoteCard.host && remoteCard.host.connectionState === Core.ConnectionState.Connected &&
+                                                                 (remoteCard.measurementState === Core.MeasurementState.Preparing ||
+                                                                  remoteCard.measurementState === Core.MeasurementState.Recorded)
                                                         onClicked: {
                                                             remoteReportLoader.active = true;
                                                             const report = remoteReportLoader.item as ExportSheet;
                                                             report.backend.remoteHost = remoteCard.host;
                                                             report.openReport(remoteCard.measurementId,
-                                                                remoteCard.measurementState === "recorded");
+                                                                remoteCard.measurementState === Core.MeasurementState.Recorded);
                                                         }
                                                     }
                                                     Design.Button {
                                                         objectName: "remoteStart"
                                                         text: qsTr("Start")
                                                         width: Math.min(implicitWidth, parent.width)
-                                                        visible: remoteCard.measurementState === "recording-requested" &&
+                                                        visible: remoteCard.measurementState === Core.MeasurementState.RecordingRequested &&
                                                                  (!remoteCard.recording.valid || !remoteCard.recording.state)
                                                         enabled: remoteCard.snapshot.controlEnabled === true && !!remoteCard.host &&
-                                                                 remoteCard.host.connectionState === "connected" &&
-                                                                 remoteCard.snapshot.workerState === "ready" &&
-                                                                 remoteCard.measurementState === "recording-requested" &&
+                                                                 remoteCard.host.connectionState === Core.ConnectionState.Connected &&
+                                                                 remoteCard.snapshot.workerState === Core.ConnectionState.Ready &&
+                                                                 remoteCard.measurementState === Core.MeasurementState.RecordingRequested &&
                                                                  !remoteCard.waitingForWorker &&
                                                                  (!remoteCard.recording.valid || !["measurement-start", "measurement-stop"].includes(remoteCard.recording.pendingCommand)) &&
                                                                  (!remoteCard.recording.valid || !remoteCard.recording.state)
@@ -1463,15 +1536,17 @@ Design.Pane {
                                                         objectName: "remoteStop"
                                                         text: qsTr("Stop")
                                                         width: Math.min(implicitWidth, parent.width)
-                                                        visible: remoteCard.measurementState === "recording-requested" &&
+                                                        visible: remoteCard.measurementState === Core.MeasurementState.RecordingRequested &&
                                                                  remoteCard.recording.valid &&
-                                                                 ["starting", "recording", "persistence-error"].includes(remoteCard.recording.state)
+                                                                 (remoteCard.recording.state === Core.RecordingState.Starting ||
+                                                                  remoteCard.recording.state === Core.RecordingState.Recording ||
+                                                                  remoteCard.recording.state === Core.RecordingState.PersistenceError)
                                                         enabled: remoteCard.snapshot.controlEnabled === true && !!remoteCard.host &&
-                                                                 remoteCard.host.connectionState === "connected" &&
-                                                                 remoteCard.snapshot.workerState === "ready" &&
+                                                                 remoteCard.host.connectionState === Core.ConnectionState.Connected &&
+                                                                 remoteCard.snapshot.workerState === Core.ConnectionState.Ready &&
                                                                  remoteCard.recording.valid &&
                                                                  measurementsView.recordingFresh(remoteCard.recording, remoteCard.host, remoteCard.measurementId) &&
-                                                                 remoteCard.recording.state === "recording" &&
+                                                                 remoteCard.recording.state === Core.RecordingState.Recording &&
                                                                  !["measurement-start", "measurement-stop"].includes(remoteCard.recording.pendingCommand) &&
                                                                  !remoteCard.waitingForWorker
                                                         onClicked: { remoteCard.commandFailure = ""; remoteConfirm.openFor(remoteCard.host, remoteCard.measurement, "stopRecording"); }
@@ -1481,7 +1556,7 @@ Design.Pane {
                                                     Layout.fillWidth: true
                                                     visible: text.length > 0
                                                     text: remoteCard.commandFailure || (remoteCard.commandMessage +
-                                                        (remoteCard.commandState === "unknown" ?
+                                                        (remoteCard.commandState === Core.RecordingCommandState.Unknown ?
                                                             " " + qsTr("Open Live to review before retrying.") : ""))
                                                     wrapMode: Text.Wrap
                                                 }
@@ -1531,7 +1606,7 @@ Design.Pane {
                 }
                 SetupPane {
                     id: preparation
-                    mode: measurementsView.page === "setup" ? "setup" : "measurement"
+                    mode: measurementsView.page === MeasurementsView.Setup ? "setup" : "measurement"
                     backend: workspaceProxy
                     Binding {
                         target: preparation
@@ -1555,7 +1630,7 @@ Design.Pane {
                     onMeasurementSelected: function(id) {
                         if (measurementsView.remoteContext) {
                             measurementsView.selectRemoteMeasurement(measurementsView.remoteBackend, id);
-                            measurementsView.showPage("summary");
+                            measurementsView.showPage(MeasurementsView.Summary);
                         } else {
                             measurementsView.selectMeasurement(id);
                         }
@@ -1567,14 +1642,14 @@ Design.Pane {
                             measurementsView.selectRemoteMeasurement(measurementsView.remoteBackend, id);
                         else
                             measurementsView.selectMeasurement(id);
-                        measurementsView.showPage("live");
+                        measurementsView.showPage(MeasurementsView.Live);
                     }
                     onHistoryRequested: function(id) {
                         if (measurementsView.remoteContext)
                             measurementsView.selectRemoteMeasurement(measurementsView.remoteBackend, id);
                         else
                             measurementsView.selectMeasurement(id);
-                        measurementsView.showPage("history");
+                        measurementsView.showPage(MeasurementsView.History);
                     }
                 }
                 Dashboard {
@@ -1582,16 +1657,17 @@ Design.Pane {
                     measurement: measurementsView.currentRemoteMeasurementId ? measurementsView.remoteSelectedMeasurement : measurementsView.selectedMeasurement
                     backend: workspaceProxy
                     jobProfile: !measurementsView.remoteContext && measurementsView.selectedJob ? measurementsView.selectedJob.profile : null
-                    history: measurementsView.page === "history" ||
-                             (measurementsView.page === "events" && !!measurement && measurement.state === "recorded")
+                    history: measurementsView.page === MeasurementsView.History ||
+                             (measurementsView.page === MeasurementsView.Events &&
+                              !!measurement && measurement.state === Core.MeasurementState.Recorded)
                     layoutInHeader: !measurementsView.remoteMeasurementId
                     selectedPointId: measurementsView.selectedPointId
                     eventMarkers: eventReview.point && point.id === eventReview.point.id ? eventReview.markers : []
                     markerCoverage: eventReview.markerCoverage
                     onVerificationRequested: measurementsView.retryVerification(measurementsView.selectedMeasurementId)
-                    onHistoryRequested: measurementsView.showPage("history")
+                    onHistoryRequested: measurementsView.showPage(MeasurementsView.History)
                     onEventRequested: function(marker) {
-                        measurementsView.showPage("events");
+                        measurementsView.showPage(MeasurementsView.Events);
                         if (marker.kind === "clip")
                             eventReview.selectClip(marker.id);
                     }
@@ -1602,7 +1678,9 @@ Design.Pane {
                     backend: workspaceProxy
                     player: EventAudioPlayer
                     measurementPointId: measurementsView.selectedPointId
-                    active: measurementsView.page === "live" || measurementsView.page === "events" || measurementsView.page === "history"
+                    active: measurementsView.page === MeasurementsView.Live ||
+                        measurementsView.page === MeasurementsView.Events ||
+                        measurementsView.page === MeasurementsView.History
                     onEventAudioExportRequested: function(clips) {
                         if (measurementsView.selectedMeasurement && !measurementsView.remoteContext)
                             eventExport.openEvents(measurementsView.selectedMeasurement.id, clips);
@@ -1635,23 +1713,23 @@ Design.Pane {
     }
     function measurementState(measurement: var): string {
         const recording = localProxy.recordings.forMeasurement(measurement.id);
-        if (measurement.state === "recorded")
+        if (measurement.state === Core.MeasurementState.Recorded)
             return qsTr("Archive verified");
-        if (measurement.state === "preparing")
+        if (measurement.state === Core.MeasurementState.Preparing)
             return qsTr("Preparation · not recording");
-        if (measurement.state === "cancelled")
+        if (measurement.state === Core.MeasurementState.Cancelled)
             return qsTr("Cancelled");
-        if (localProxy.workerState !== "ready")
+        if (localProxy.workerState !== Core.ConnectionState.Ready)
             return qsTr("Recording state unknown");
         if (!recording.valid)
             return qsTr("Awaiting capture confirmation");
         switch (recording.state) {
-        case "recording": return measurementsView.recordingFresh(recording) ? qsTr("Recording") : qsTr("Recording · outdated data");
-        case "starting": return qsTr("Starting");
-        case "stopped": return qsTr("Stopped · verifying archive");
-        case "incomplete": return qsTr("Incomplete · verifying archive");
-        case "failed": return qsTr("Recording failed");
-        case "interrupted": return qsTr("Interrupted · verifying archive");
+        case Core.RecordingState.Recording: return measurementsView.recordingFresh(recording) ? qsTr("Recording") : qsTr("Recording · outdated data");
+        case Core.RecordingState.Starting: return qsTr("Starting");
+        case Core.RecordingState.Stopped: return qsTr("Stopped · verifying archive");
+        case Core.RecordingState.Incomplete: return qsTr("Incomplete · verifying archive");
+        case Core.RecordingState.Failed: return qsTr("Recording failed");
+        case Core.RecordingState.Interrupted: return qsTr("Interrupted · verifying archive");
         default: return recording.state || qsTr("Awaiting capture confirmation");
         }
     }

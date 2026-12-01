@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure
+import OpenForkMeasure as Core
 
 Design.InlineEditor {
     id: editor
@@ -24,9 +25,9 @@ Design.InlineEditor {
     property bool generatorStarted: false
     readonly property GeneratorModel generator: GeneratorModel
     readonly property bool guidedAvailable: backend.guidedCaptureWorkflows
-    readonly property recording capture: operationId ?
+    readonly property Core.recording capture: operationId ?
         backend.recordings.forMeasurement(operationId) : ({})
-    readonly property recordingCommand remoteRecordingCommand: backend.remote && operationId ?
+    readonly property Core.recordingCommand remoteRecordingCommand: backend.remote && operationId ?
         backend.recordingCommands.forMeasurement(operationId) : ({})
     readonly property real captureAgeMs: {
         if (!capture.valid)
@@ -38,9 +39,11 @@ Design.InlineEditor {
         return nowMs - Date.parse(capture.lastUpdateUtc);
     }
     readonly property bool fresh: capture.valid && capture.fresh === true &&
-        backend.workerState === "ready" && Number.isFinite(captureAgeMs) && captureAgeMs < 5000
+        backend.workerState === Core.ConnectionState.Ready && Number.isFinite(captureAgeMs) && captureAgeMs < 5000
     readonly property bool activeCapture: !!operationId && (!capture.valid || !capture.state ?
-        !capture.lastError : ["starting", "recording", "persistence-error"].includes(capture.state))
+        !capture.lastError : capture.state === Core.RecordingState.Starting ||
+            capture.state === Core.RecordingState.Recording ||
+            capture.state === Core.RecordingState.PersistenceError)
     readonly property string observer: "location-" + Date.now() + "-" + Math.random()
     property string observedId: ""
     busy: activeCapture || !!pendingRequestId
@@ -84,8 +87,9 @@ Design.InlineEditor {
         }
         const request = backend.prepareLocationCheck(args.measurementPointId, args.position, args.locationName,
             args.durationSeconds, args.signalSettings, args.baselineId);
-        if (request.measurementId && backend.startRecordingRequest(request))
-            operationId = request.measurementId;
+        const measurementId = request.measurementId;
+        if (measurementId && backend.startRecordingRequest(request))
+            operationId = measurementId;
         else
             takeError(backend.lastError);
     }
@@ -193,7 +197,7 @@ Design.InlineEditor {
             observedId = id;
             backend.observeRecording(id, observer);
         }
-        if (visible && fresh && capture.state === "stopped" && !inspected) {
+        if (visible && fresh && capture.state === Core.RecordingState.Stopped && !inspected) {
             inspected = true;
             inspect();
         }
@@ -227,11 +231,11 @@ Design.InlineEditor {
             if (requestId !== editor.pendingRequestId)
                 return;
             editor.pendingRequestId = "";
-            if (state === "pending" && editor.action === "captureLocation") {
+            if (StateHelpers.command(state) === Core.CommandState.Pending && editor.action === "captureLocation") {
                 editor.operationId = (result || {}).captureId || "";
-            } else if (state === "pending" && editor.action === "stopRecording") {
+            } else if (StateHelpers.command(state) === Core.CommandState.Pending && editor.action === "stopRecording") {
                 editor.error = "";
-            } else if (state !== "completed") {
+            } else if (StateHelpers.command(state) !== Core.CommandState.Completed) {
                 editor.error = error || qsTr("Capture state is unknown; verify before retrying.");
             } else if (editor.action === "inspectLocation") {
                 editor.acceptResult(result);
@@ -299,7 +303,7 @@ Design.InlineEditor {
     }
 
     Design.Card {
-        visible: !editor.backend.remote && editor.backend.workerState !== "ready"
+        visible: !editor.backend.remote && editor.backend.workerState !== Core.ConnectionState.Ready
         Design.SettingRow {
             label: qsTr("Audio engine not connected")
             value: qsTr("Connect it to compare both locations.")
@@ -590,7 +594,7 @@ Design.InlineEditor {
             highlighted: true
             visible: !editor.target && !editor.activeCapture
             text: editor.error ? qsTr("Measure Again") : editor.measurementCapture ? qsTr("Measure Target") : qsTr("Measure")
-            enabled: editor.backend.workerState === "ready" && !editor.busy &&
+            enabled: editor.backend.workerState === Core.ConnectionState.Ready && !editor.busy &&
                 unchanged.checked && editor.guidedAvailable && (!editor.measurementCapture || !!targetName.text.trim())
             onClicked: editor.start()
         },

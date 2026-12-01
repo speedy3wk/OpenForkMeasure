@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure
+import OpenForkMeasure as Core
 import OpenForkMeasure.Checks as Checks
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
@@ -15,37 +16,39 @@ Design.Sheet {
     readonly property string captureState: {
         if (!connected)
             return qsTr("Connection lost - recording state unknown");
-        if (!fresh && recording.valid && recording.state === "recording")
+        if (!fresh && recording.valid && recording.state === Core.RecordingState.Recording)
             return qsTr("Waiting for updated levels - last values shown");
         if (!recording.valid || !recording.state)
             return qsTr("Waiting for capture confirmation");
         switch (recording.state) {
-        case "starting":
+        case Core.RecordingState.Starting:
             return qsTr("Starting recording");
-        case "recording":
+        case Core.RecordingState.Recording:
             return qsTr("Recording");
-        case "stopped":
+        case Core.RecordingState.Stopped:
             return qsTr("Recording stopped");
-        case "incomplete":
+        case Core.RecordingState.Incomplete:
             return qsTr("Recording incomplete");
-        case "failed":
+        case Core.RecordingState.Failed:
             return qsTr("Recording failed");
-        case "interrupted":
+        case Core.RecordingState.Interrupted:
             return qsTr("Recording interrupted");
-        case "persistence-error":
+        case Core.RecordingState.PersistenceError:
             return qsTr("Recording archive error - stop and review required");
         default:
             return qsTr("Unknown recording state");
         }
     }
-    readonly property bool connected: backend.workerState === "ready"
+    readonly property bool connected: backend.workerState === Core.ConnectionState.Ready
     readonly property bool fresh: connected && recording.valid && recording.fresh === true && secondsSinceUpdate < 5
-    readonly property bool finished: recording.valid && (recording.state === "stopped" || recording.state === "incomplete" || recording.state === "failed" || recording.state === "interrupted")
+    readonly property bool finished: recording.valid && StateHelpers.recordingEnded(recording.state)
     property var frozenRequest: ({})
-    readonly property string measurementState: stateOverride.length > 0 ?
-        stateOverride : measurement ? measurement.state : ""
-    readonly property bool monitoring: !!measurement && measurementState !== "preparing"
-    readonly property recording recording: measurement ?
+    readonly property int measurementState: stateOverride !== Core.MeasurementState.Unknown ?
+        stateOverride : measurement ? StateHelpers.measurement(measurement.state) :
+            Core.MeasurementState.Unknown
+    readonly property bool monitoring: !!measurement &&
+        measurementState !== Core.MeasurementState.Preparing
+    readonly property Core.recording recording: measurement ?
         backend.recordings.forMeasurement(measurement.id) : ({})
     readonly property string observerId: "recording-dialog-" + Date.now() + "-" + Math.random()
     property string observedMeasurementId: ""
@@ -56,7 +59,7 @@ Design.Sheet {
     property var scaleSuggestions: ({})
     property int secondsSinceUpdate: 0
     property var measurement: null
-    property string stateOverride: ""
+    property int stateOverride: Core.MeasurementState.Unknown
     readonly property bool eventAudioSupported: backend.eventAudioRecordingAvailable
     readonly property bool hasEventTrigger: {
         if (!measurement || !measurementWorkspace)
@@ -76,7 +79,7 @@ Design.Sheet {
     property string pendingRequestId: ""
     property string pendingAction: ""
     property bool remoteStarting: false
-    readonly property recordingCommand remoteRecordingCommand: backend.remote && measurement ?
+    readonly property Core.recordingCommand remoteRecordingCommand: backend.remote && measurement ?
         backend.recordingCommands.forMeasurement(measurement.id) : ({})
 
     signal recordingStarted(string measurementId)
@@ -92,7 +95,7 @@ Design.Sheet {
         target: dialog.backend
         // A gain change, also from the manual factor, re-syncs the preparation and its frozen factor.
         function onMeasurementsChanged(): void {
-            if (dialog.measurement && dialog.measurementState === "preparing")
+            if (dialog.measurement && dialog.measurementState === Core.MeasurementState.Preparing)
                 dialog.refreshPreparation();
         }
         function onRemoteHostChanged(): void {
@@ -108,22 +111,22 @@ Design.Sheet {
             if (requestId !== dialog.pendingRequestId)
                 return;
             dialog.pendingRequestId = "";
-            if (dialog.pendingAction === "prepareRecording" && state === "completed") {
+            if (dialog.pendingAction === "prepareRecording" && StateHelpers.command(state) === Core.CommandState.Completed) {
                 dialog.frozenRequest = result || {};
-                dialog.stateOverride = "recording-requested";
+                dialog.stateOverride = Core.MeasurementState.RecordingRequested;
                 dialog.runCommand("startRecording", {measurementId: dialog.measurement.id, confirmed: true});
-            } else if (dialog.pendingAction === "startRecording" && state === "pending") {
+            } else if (dialog.pendingAction === "startRecording" && StateHelpers.command(state) === Core.CommandState.Pending) {
                 dialog.remoteStarting = true;
                 dialog.archiveError = qsTr("Waiting for worker confirmation.");
                 dialog.updateRecording();
-            } else if (dialog.pendingAction === "stopRecording" && state === "pending") {
+            } else if (dialog.pendingAction === "stopRecording" && StateHelpers.command(state) === Core.CommandState.Pending) {
                 dialog.archiveError = qsTr("Waiting for worker confirmation.");
-            } else if (state !== "completed") {
+            } else if (StateHelpers.command(state) !== Core.CommandState.Completed) {
                 dialog.remoteStarting = false;
                 dialog.archiveError = error || qsTr("Remote result unknown; check the worker before retrying.");
             } else if (dialog.pendingAction === "importRecordedMeasurement") {
                 dialog.archiveError = "";
-                dialog.stateOverride = "recorded";
+                dialog.stateOverride = Core.MeasurementState.Recorded;
             }
         }
     }
@@ -141,7 +144,8 @@ Design.Sheet {
     }
     function reviewArchive() {
         if (!fresh || !recording.valid || !measurement ||
-            !["stopped", "incomplete", "interrupted"].includes(recording.state) || measurementState === "recorded")
+            !StateHelpers.recordingReviewable(recording.state) ||
+            measurementState === Core.MeasurementState.Recorded)
             return;
         archiveInspected = true;
         if (backend.remote) {
@@ -160,7 +164,7 @@ Design.Sheet {
                 return;
             if (ok) {
                 dialog.archiveError = "";
-                dialog.stateOverride = "recorded";
+                dialog.stateOverride = Core.MeasurementState.Recorded;
             } else {
                 dialog.archiveError = error || qsTr("Archive verification failed. Retry reviewing this recording.");
             }
@@ -178,12 +182,14 @@ Design.Sheet {
             secondsSinceUpdate = Number.isFinite(age) ? Math.max(0, Math.floor(age)) : 5;
         }
         lastMeasurementUpdate = stamp;
-        if ((remoteStarting || !backend.remote && visible && monitoring) && fresh && recording.state === "recording") {
+        if ((remoteStarting || !backend.remote && visible && monitoring) && fresh &&
+            recording.state === Core.RecordingState.Recording) {
             remoteStarting = false;
             archiveError = "";
             recordingStarted(measurement.id);
         } else if (remoteStarting && fresh &&
-                   (recording.state === "failed" || recording.state === "interrupted")) {
+                   (recording.state === Core.RecordingState.Failed ||
+                    recording.state === Core.RecordingState.Interrupted)) {
             remoteStarting = false;
             archiveError = recording.lastError || recording.error || qsTr("Recording did not start.");
         }
@@ -243,7 +249,7 @@ Design.Sheet {
     function loadScales(measurement: var): void {
         dialog.measurement = measurement;
         const suggestions = {};
-        if (!backend.remote && measurementState === "preparing") {
+        if (!backend.remote && measurementState === Core.MeasurementState.Preparing) {
             for (let i = 0; i < measurement.points.length; ++i) {
                 const point = measurement.points[i];
                 suggestions[point.id] = measurementWorkspace.recordingScaleSuggestion(point.id);
@@ -273,8 +279,11 @@ Design.Sheet {
         }
         if (!measurement || !measurement.points)
             return;
-        stateOverride = "";
-        frozenRequest = !backend.remote && (measurement.state === "recording-requested" || measurement.state === "recorded") ? measurementWorkspace.recordingRequest(measurement.id) : {};
+        stateOverride = Core.MeasurementState.Unknown;
+        frozenRequest = !backend.remote &&
+            (measurement.state === Core.MeasurementState.RecordingRequested ||
+             measurement.state === Core.MeasurementState.Recorded) ?
+            measurementWorkspace.recordingRequest(measurement.id) : {};
         loadScales(measurement);
         confirmation.checked = false;
         eventAudio.checked = false;
@@ -362,7 +371,7 @@ Design.Sheet {
             value: qsTr("Connect it to record levels.")
             Design.Button {
                 text: qsTr("Connect")
-                enabled: dialog.backend.workerState === "disconnected" || dialog.backend.workerState === "error"
+                enabled: dialog.backend.workerState === Core.ConnectionState.Disconnected || dialog.backend.workerState === Core.ConnectionState.Error
                 onClicked: dialog.backend.connectWorker()
             }
         }
@@ -422,7 +431,8 @@ Design.Sheet {
                     objectName: "recordingCalibrate"
                     visible: !calibrationRow.current
                     text: qsTr("Calibrate…")
-                    enabled: !!dialog.measurement && dialog.measurementState === "preparing"
+                    enabled: !!dialog.measurement &&
+                        dialog.measurementState === Core.MeasurementState.Preparing
                     onClicked: dialog.calibrationRequested(point.modelData)
                 }
             }
@@ -457,7 +467,8 @@ Design.Sheet {
                 id: manualFactor
                 Layout.bottomMargin: 6
                 visible: !point.calibration && !dialog.backend.remote
-                enabled: !!dialog.measurement && dialog.measurementState === "preparing"
+                enabled: !!dialog.measurement &&
+                    dialog.measurementState === Core.MeasurementState.Preparing
                 text: qsTr("Set factor manually")
             }
             Design.SettingRow {
@@ -638,10 +649,12 @@ Design.Sheet {
         visible: dialog.monitoring && diagnostics.checked
 
         Design.Button {
-            enabled: dialog.backend.workerState === "ready"
+            enabled: dialog.backend.workerState === Core.ConnectionState.Ready
             objectName: "refreshMeasurementRecording"
             text: qsTr("Refresh Status")
-            visible: dialog.measurement && (dialog.measurementState === "recording-requested" || dialog.measurementState === "recorded")
+            visible: dialog.measurement &&
+                (dialog.measurementState === Core.MeasurementState.RecordingRequested ||
+                 dialog.measurementState === Core.MeasurementState.Recorded)
 
             onClicked: dialog.backend.observeRecording(dialog.measurement.id, dialog.observerId)
         }
@@ -684,17 +697,19 @@ Design.Sheet {
         Design.Button {
             text: qsTr("Reconnect")
             visible: !dialog.backend.remote && dialog.monitoring && !dialog.connected
-            enabled: dialog.backend.workerState === "disconnected" || dialog.backend.workerState === "error"
+            enabled: dialog.backend.workerState === Core.ConnectionState.Disconnected || dialog.backend.workerState === Core.ConnectionState.Error
             onClicked: dialog.backend.connectWorker()
         },
         Design.Button {
             objectName: "retryMeasurementRecording"
             highlighted: true
             text: qsTr("Try Again")
-            enabled: dialog.backend.workerState === "ready"
-            visible: !dialog.backend.remote && !!dialog.measurement && dialog.measurementState === "recording-requested" &&
+            enabled: dialog.backend.workerState === Core.ConnectionState.Ready
+            visible: !dialog.backend.remote && !!dialog.measurement &&
+                    dialog.measurementState === Core.MeasurementState.RecordingRequested &&
                 (!dialog.recording.valid || (!dialog.recording.pendingCommand &&
-                    (!dialog.recording.state || dialog.recording.state === "failed")))
+                    (!dialog.recording.state ||
+                     dialog.recording.state === Core.RecordingState.Failed)))
 
             onClicked: dialog.backend.startRecording(dialog.measurement.id)
         },
@@ -736,7 +751,7 @@ Design.Sheet {
                     // Queue the start first: observing the measurement polls the worker, which would
                     // reject a measurement it has not been told to start yet.
                     dialog.backend.startRecordingRequest(request);
-                    dialog.stateOverride = "recording-requested";
+                    dialog.stateOverride = Core.MeasurementState.RecordingRequested;
                 }
             }
         }

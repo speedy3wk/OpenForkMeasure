@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import OpenForkMeasure
+import OpenForkMeasure as Core
 import OpenForkMeasure.Checks as Checks
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
@@ -86,7 +87,7 @@ Item {
             if (requestId !== pane.pendingRequestId)
                 return;
             pane.pendingRequestId = "";
-            if (state !== "completed")
+            if (StateHelpers.command(state) !== Core.CommandState.Completed)
                 return;
             if (pane.pendingAction === "prepareMeasurement") {
                 const measurementId = (result || {}).measurementId;
@@ -116,7 +117,7 @@ Item {
     implicitHeight: content.implicitHeight
     implicitWidth: content.implicitWidth
     function setUpRecording(measurement: Measurement): void {
-        if (measurement && measurement.state === "preparing")
+        if (measurement && measurement.state === Core.MeasurementState.Preparing)
             recordingDialog.openFor(measurement);
     }
     function assessmentStatus(status: string): string {
@@ -224,8 +225,14 @@ Item {
     }
     // The frozen recording evidence of one point; empty while the measurement is not recorded.
     function recordedPoint(measurement: Measurement, id: string): recordingPoint {
-        const evidence = (measurement || {}).recordingEvidence || {};
-        return (evidence.points || []).find(function(point: var): bool { return point.id === id; }) || ({});
+        if (!measurement)
+            return ({});
+        const points = measurement.recordingEvidence.points;
+        for (let i = 0; i < points.length; ++i) {
+            if (points[i].id === id)
+                return points[i];
+        }
+        return ({});
     }
     function formatTime(iso) {
         const date = new Date(iso);
@@ -282,30 +289,30 @@ Item {
         return qsTr("Applied correction · %1 → %2")
             .arg(location.measurementLocation || "").arg(location.referenceLocation || "");
     }
-    function measurementStateText(state: string): string {
+    function measurementStateText(state: int): string {
         switch (state) {
-        case "preparing": return qsTr("Preparation - not recording");
-        case "cancelled": return qsTr("Cancelled");
-        case "recorded": return qsTr("Recording imported - archive checked");
-        case "recording-requested": return qsTr("Start requested - waiting for capture");
+        case Core.MeasurementState.Preparing: return qsTr("Preparation - not recording");
+        case Core.MeasurementState.Cancelled: return qsTr("Cancelled");
+        case Core.MeasurementState.Recorded: return qsTr("Recording imported - archive checked");
+        case Core.MeasurementState.RecordingRequested: return qsTr("Start requested - waiting for capture");
         default: return qsTr("Unknown measurement state");
         }
     }
     function recordingStateText(measurement: Measurement): string {
-        if (measurement.state !== "recording-requested")
+        if (measurement.state !== Core.MeasurementState.RecordingRequested)
             return measurementStateText(measurement.state);
-        if (backend.workerState !== "ready")
+        if (backend.workerState !== Core.ConnectionState.Ready)
             return qsTr("Recording state unknown - reconnect audio capture");
         const recording = backend.recordings.forMeasurement(measurement.id);
         if (!recording.valid)
             return qsTr("Start requested - open live measurement to check capture");
         switch (recording.state) {
-        case "starting": return qsTr("Starting recording");
-        case "recording": return qsTr("Recording");
-        case "stopped": return qsTr("Stopped - review recording");
-        case "incomplete": return qsTr("Incomplete - review recording");
-        case "failed": return qsTr("Recording failed");
-        case "interrupted": return qsTr("Interrupted - review recording");
+        case Core.RecordingState.Starting: return qsTr("Starting recording");
+        case Core.RecordingState.Recording: return qsTr("Recording");
+        case Core.RecordingState.Stopped: return qsTr("Stopped - review recording");
+        case Core.RecordingState.Incomplete: return qsTr("Incomplete - review recording");
+        case Core.RecordingState.Failed: return qsTr("Recording failed");
+        case Core.RecordingState.Interrupted: return qsTr("Interrupted - review recording");
         default: return qsTr("Unknown recording state");
         }
     }
@@ -320,8 +327,8 @@ Item {
             delegate: ColumnLayout {
                 id: measurementFrame
                 required property Measurement modelData
-                readonly property bool preparing: modelData.state === "preparing"
-                readonly property bool recorded: modelData.state === "recorded"
+                readonly property bool preparing: modelData.state === Core.MeasurementState.Preparing
+                readonly property bool recorded: modelData.state === Core.MeasurementState.Recorded
                 Layout.fillWidth: true
                 spacing: 12
                 Design.Card {
@@ -340,7 +347,8 @@ Item {
                                     radius: Design.Theme.radiusSmall
                                     color: measurementFrame.preparing ? Design.Theme.warning :
                                         measurementFrame.recorded ? Design.Theme.positive :
-                                        measurementFrame.modelData.state === "cancelled" ? Design.Theme.secondary : Design.Theme.danger
+                                        measurementFrame.modelData.state === Core.MeasurementState.Cancelled ?
+                                            Design.Theme.secondary : Design.Theme.danger
                                 }
                                 Design.Label {
                                     Layout.fillWidth: true
@@ -403,7 +411,7 @@ Item {
                                 highlighted: true
                                 text: measurementFrame.preparing ? qsTr("Set Up Recording…") :
                                     measurementFrame.recorded ? qsTr("Open History") : qsTr("Open Live")
-                                enabled: measurementFrame.modelData.state !== "cancelled"
+                                enabled: measurementFrame.modelData.state !== Core.MeasurementState.Cancelled
                                 onClicked: {
                                     if (measurementFrame.preparing)
                                         recordingDialog.openFor(measurementFrame.modelData);
@@ -418,7 +426,7 @@ Item {
                                 Layout.fillWidth: true
                                 text: qsTr("Stop Recording…")
                                 destructive: true
-                                visible: measurementFrame.modelData.state === "recording-requested"
+                                visible: measurementFrame.modelData.state === Core.MeasurementState.RecordingRequested
                                 enabled: pane.stopAvailable
                                 onClicked: pane.stopRequested(measurementFrame.modelData.id)
                             }
@@ -450,14 +458,12 @@ Item {
                                 method.call(pane, String(modelData.id), preparing) : false;
                         }
                         readonly property recordingPoint recordedPoint: {
-                            const method = pane ? pane.recordedPoint : null;
-                            return typeof method === "function" && measurementFrame ?
-                                method.call(pane, measurementFrame.modelData, String(modelData.id)) : ({});
+                            if (!measurementFrame || !pane)
+                                return ({});
+                            return pane.recordedPoint(measurementFrame.modelData, String(modelData.id));
                         }
                         readonly property list<string> qualityProblems: {
-                            const method = pane ? pane.dataQualityProblems : null;
-                            return typeof method === "function" ?
-                                method.call(pane, recordedPoint) : [];
+                            return pane ? pane.dataQualityProblems(recordedPoint) : [];
                         }
                         verticalPadding: 8
                         RowLayout {
@@ -726,7 +732,8 @@ Item {
                     Design.Button {
                         objectName: "prepareReport"
                         text: qsTr("Export Report…")
-                        enabled: pane.backend.ready && measurementFrame.modelData.state !== "recording-requested"
+                        enabled: pane.backend.ready &&
+                            measurementFrame.modelData.state !== Core.MeasurementState.RecordingRequested
                         onClicked: reportDialog.openReport(measurementFrame.modelData.id, measurementFrame.recorded)
                     }
                     Item { Layout.fillWidth: true }

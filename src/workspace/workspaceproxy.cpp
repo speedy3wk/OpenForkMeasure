@@ -342,7 +342,7 @@ QStringList WorkspaceProxy::availableChartTypes(const QString &profileId) const
     return m_workspace ? m_workspace->availableChartTypes(profileId) : QStringList();
 }
 
-QVariantMap WorkspaceProxy::meterConfiguration(const QString &metric, int windowMinutes) const
+QVariant WorkspaceProxy::meterConfiguration(const QString &metric, int windowMinutes) const
 {
     return assessment::meterConfiguration(metric, windowMinutes).toVariantMap();
 }
@@ -412,6 +412,11 @@ QString WorkspaceProxy::workerState() const
     if (m_remoteHost)
         return m_remoteHost->workspaceSnapshot().value("workerState").toString();
     return m_worker ? m_worker->connectionState() : QString();
+}
+
+ConnectionState::State WorkspaceProxy::workerStateValue() const
+{
+    return ConnectionState::fromString(workerState());
 }
 
 workspace::WorkerStatus WorkspaceProxy::workerStatus() const
@@ -560,8 +565,8 @@ bool WorkspaceProxy::runCommand(const QString &operation, const QVariantMap &arg
 }
 
 QVariantMap WorkspaceProxy::runPayload(const QString &operation, const QVariantMap &arguments,
-                                       const std::function<QVariantMap()> &local, bool localOnly,
-                                       LocalBackend backend)
+                                      const std::function<QVariantMap()> &local, bool localOnly,
+                                      LocalBackend backend)
 {
     if (!m_remoteHost) {
         const auto requestId = nextRequestId();

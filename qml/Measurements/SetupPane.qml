@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import OpenForkMeasure
+import OpenForkMeasure as Core
 import OpenForkMeasure.Design as Design
 
 Design.Page {
@@ -30,7 +31,8 @@ Design.Page {
     property string pendingAction: ""
     property string newRemoteJobId: ""
     property bool awaitRemotePoint: false
-    readonly property bool jobEditable: measurementWorkspace.ready && !!selectedJob && selectedJob.state === "draft"
+    readonly property bool jobEditable: measurementWorkspace.ready && !!selectedJob &&
+        selectedJob.state === Core.JobState.Draft
     function createJob(continueToMeasurement: bool): void { newJob.openFor(!!continueToMeasurement); }
     function addPoint(continueToMeasurement: bool): void { pointDialog.openFor(!!continueToMeasurement); }
     function prepareNew(): void { measurementPreparation.prepareNew(); }
@@ -126,7 +128,7 @@ Design.Page {
             if (requestId !== setupPane.pendingRequestId)
                 return;
             setupPane.pendingRequestId = "";
-            if (state !== "completed") {
+            if (StateHelpers.command(state) !== Core.CommandState.Completed) {
                 if (setupPane.pendingAction === "addPoint" || setupPane.pendingAction === "updateAudienceLocation")
                     pointError.text = error || qsTr("The request failed; refresh before retrying.");
                 return;
@@ -176,7 +178,9 @@ Design.Page {
 
     function selectFirstJob(): void {
         if (!measurementWorkspace.jobs.some(function(job: var): bool { return job.id === selectedJobId; })) {
-            const first = measurementWorkspace.jobs.find(function(job: var): bool { return job.state === "draft"; });
+            const first = measurementWorkspace.jobs.find(function(job: Core.job): bool {
+                return job.state === Core.JobState.Draft;
+            });
             selectedJobId = first ? first.id : measurementWorkspace.jobs.length ? measurementWorkspace.jobs[0].id : "";
         }
     }
@@ -197,7 +201,8 @@ Design.Page {
             spacing: 12
             Design.Label {
                 Layout.fillWidth: true
-                visible: setupPane.mode === "setup" && !!setupPane.selectedJob && setupPane.selectedJob.state !== "draft"
+                visible: setupPane.mode === "setup" && !!setupPane.selectedJob &&
+                    setupPane.selectedJob.state !== Core.JobState.Draft
                 text: qsTr("This job is archived. Its measurements remain available; its setup can no longer be changed.")
                 color: Design.Theme.secondary
                 wrapMode: Text.WordWrap

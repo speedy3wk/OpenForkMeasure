@@ -20,7 +20,127 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+MeasurementState::State MeasurementState::fromString(const QString &state)
+{
+    if (state == QStringLiteral("preparing"))
+        return Preparing;
+    if (state == QStringLiteral("recording-requested"))
+        return RecordingRequested;
+    if (state == QStringLiteral("recorded"))
+        return Recorded;
+    if (state == QStringLiteral("cancelled"))
+        return Cancelled;
+    return Unknown;
+}
+
+RecordingState::State RecordingState::fromValue(const QVariant &state)
+{
+    if (state.metaType() == QMetaType::fromType<RecordingState::State>())
+        return state.value<RecordingState::State>();
+    if (state.metaType().id() == QMetaType::Int ||
+        state.metaType().id() == QMetaType::UInt ||
+        state.metaType().id() == QMetaType::LongLong ||
+        state.metaType().id() == QMetaType::ULongLong) {
+        const auto value = state.toInt();
+        if (value >= Unknown && value <= PersistenceError)
+            return static_cast<RecordingState::State>(value);
+    }
+    const auto text = state.toString().toLower();
+    if (text == QStringLiteral("starting"))
+        return Starting;
+    if (text == QStringLiteral("recording"))
+        return Recording;
+    if (text == QStringLiteral("stopping"))
+        return Stopping;
+    if (text == QStringLiteral("stopped"))
+        return Stopped;
+    if (text == QStringLiteral("incomplete"))
+        return Incomplete;
+    if (text == QStringLiteral("failed"))
+        return Failed;
+    if (text == QStringLiteral("interrupted"))
+        return Interrupted;
+    if (text == QStringLiteral("persistence-error"))
+        return PersistenceError;
+    return Unknown;
+}
+
+ConnectionState::State ConnectionState::fromString(const QString &state)
+{
+    if (state == QStringLiteral("disconnected"))
+        return Disconnected;
+    if (state == QStringLiteral("connecting"))
+        return Connecting;
+    if (state == QStringLiteral("authenticating"))
+        return Authenticating;
+    if (state == QStringLiteral("connected"))
+        return Connected;
+    if (state == QStringLiteral("reconnecting"))
+        return Reconnecting;
+    if (state == QStringLiteral("ready"))
+        return Ready;
+    if (state == QStringLiteral("error"))
+        return Error;
+    if (state == QStringLiteral("stale"))
+        return Stale;
+    if (state == QStringLiteral("offline"))
+        return Offline;
+    return Unknown;
+}
+
+CommandState::State CommandState::fromString(const QString &state)
+{
+    if (state == QStringLiteral("pending"))
+        return Pending;
+    if (state == QStringLiteral("completed"))
+        return Completed;
+    if (state == QStringLiteral("failed"))
+        return Failed;
+    if (state == QStringLiteral("denied"))
+        return Denied;
+    if (state == QStringLiteral("unavailable"))
+        return Unavailable;
+    return Unknown;
+}
+
 namespace workspace {
+
+int StateHelpers::measurement(const QVariant &state)
+{
+    if (state.metaType() == QMetaType::fromType<MeasurementState::State>())
+        return static_cast<int>(state.value<MeasurementState::State>());
+    if (state.metaType().id() == QMetaType::Int) {
+        const auto value = state.toInt();
+        if (value >= MeasurementState::Unknown && value <= MeasurementState::Cancelled)
+            return value;
+    }
+    return static_cast<int>(MeasurementState::fromString(state.toString()));
+}
+
+int StateHelpers::command(const QString &state)
+{
+    return static_cast<int>(CommandState::fromString(state));
+}
+
+bool StateHelpers::recordingEnded(const QVariant &state)
+{
+    return Recording::isEnded(state);
+}
+
+bool StateHelpers::recordingReviewable(const QVariant &state)
+{
+    return Recording::isReviewable(state);
+}
+
+bool StateHelpers::recordingConfirmed(const QVariant &state)
+{
+    return Recording::isConfirmed(state);
+}
+
+bool StateHelpers::recordingConfirmedText(const QVariant &state)
+{
+    return Recording::isConfirmed(state);
+}
 
 namespace {
 
@@ -207,6 +327,17 @@ WorkerStatus WorkerStatus::fromVariantMap(const QVariantMap &status)
     return result;
 }
 
+WorkerStatusState::State WorkerStatus::stateValue() const
+{
+    if (state == QStringLiteral("idle"))
+        return WorkerStatusState::Idle;
+    if (state == QStringLiteral("observing"))
+        return WorkerStatusState::Observing;
+    if (state == QStringLiteral("recording"))
+        return WorkerStatusState::Recording;
+    return WorkerStatusState::Unknown;
+}
+
 RecordingCommand RecordingCommand::fromVariantMap(const QString &measurementId, const QVariantMap &command)
 {
     RecordingCommand result;
@@ -218,6 +349,23 @@ RecordingCommand RecordingCommand::fromVariantMap(const QString &measurementId, 
     result.reviewable = command.value("reviewable").toBool();
     result.message = command.value("message").toString();
     return result;
+}
+
+RecordingCommandState::State RecordingCommand::stateValue() const
+{
+    if (state == QStringLiteral("sending"))
+        return RecordingCommandState::Sending;
+    if (state == QStringLiteral("pending"))
+        return RecordingCommandState::Pending;
+    if (state == QStringLiteral("acknowledged"))
+        return RecordingCommandState::Acknowledged;
+    if (state == QStringLiteral("confirmed"))
+        return RecordingCommandState::Confirmed;
+    if (state == QStringLiteral("failed"))
+        return RecordingCommandState::Failed;
+    if (state == QStringLiteral("completed"))
+        return RecordingCommandState::Completed;
+    return RecordingCommandState::Unknown;
 }
 
 RecordingCommands RecordingCommands::fromVariantMap(const QVariantMap &commands)
@@ -245,8 +393,12 @@ RecordingPoint RecordingPoint::fromVariantMap(const QVariantMap &point)
     result.id = point.value("id").toString();
     result.committedFrames = point.value("committedFrames").toDouble();
     result.droppedFrames = point.value("droppedFrames").toDouble();
+    result.missingSamples = point.value("missingSamples").toDouble();
+    result.uncertainIntervals = point.value("uncertainIntervals").toDouble();
+    result.durationSeconds = point.value("durationSeconds").toDouble();
     result.inputComplete = point.value("inputComplete").toBool();
     result.sampleRate = point.value("sampleRate").toDouble();
+    result.measurementTimeZone = point.value("measurementTimeZone").toString();
     result.pascalsPerFullScale = point.value("pascalsPerFullScale").toDouble();
     result.invalidSamples = point.value("invalidSamples").toDouble();
     result.clippedSamples = point.value("clippedSamples").toDouble();
@@ -262,6 +414,8 @@ RecordingPoint RecordingPoint::fromVariantMap(const QVariantMap &point)
     result.lcpeakInterpolatedEstimateDb = point.value("lcpeakInterpolatedEstimateDb").toDouble();
     result.halfHourLeqA = QJsonArray::fromVariantList(point.value("halfHourLeqA").toList());
     result.fieldCheck = QJsonObject::fromVariantMap(point.value("fieldCheck").toMap());
+    result.profileLevels = QJsonObject::fromVariantMap(point.value("profileLevels").toMap());
+    result.timeline = QJsonArray::fromVariantList(point.value("timeline").toList());
     return result;
 }
 
@@ -296,7 +450,10 @@ RecordingEvidence RecordingEvidence::fromVariantMap(const QVariantMap &evidence)
     result.rawMap = evidence;
     result.startedUtc = evidence.value("startedUtc").toString();
     result.endedUtc = evidence.value("endedUtc").toString();
-    result.points = QJsonArray::fromVariantList(evidence.value("points").toList());
+    const auto points = evidence.value("points").toList();
+    result.points.reserve(points.size());
+    for (const auto &point : points)
+        result.points.append(RecordingPoint::fromVariantMap(point.toMap()));
     return result;
 }
 
@@ -325,6 +482,48 @@ Recording Recording::fromVariantMap(const QString &measurementId, const QVariant
         result.points.append(RecordingPoint::fromVariantMap(point.toMap()));
     result.assessment = RecordingAssessment::fromVariantMap(recording.value("assessment").toMap());
     return result;
+}
+
+RecordingState::State Recording::stateValue() const
+{
+    if (state == QStringLiteral("starting"))
+        return RecordingState::Starting;
+    if (state == QStringLiteral("recording"))
+        return RecordingState::Recording;
+    if (state == QStringLiteral("stopping"))
+        return RecordingState::Stopping;
+    if (state == QStringLiteral("stopped"))
+        return RecordingState::Stopped;
+    if (state == QStringLiteral("incomplete"))
+        return RecordingState::Incomplete;
+    if (state == QStringLiteral("failed"))
+        return RecordingState::Failed;
+    if (state == QStringLiteral("interrupted"))
+        return RecordingState::Interrupted;
+    if (state == QStringLiteral("persistence-error"))
+        return RecordingState::PersistenceError;
+    return RecordingState::Unknown;
+}
+
+bool Recording::isEnded(const QVariant &state)
+{
+    const auto value = RecordingState::fromValue(state);
+    return value == RecordingState::Stopped || value == RecordingState::Incomplete ||
+           value == RecordingState::Failed || value == RecordingState::Interrupted;
+}
+
+bool Recording::isReviewable(const QVariant &state)
+{
+    const auto value = RecordingState::fromValue(state);
+    return value == RecordingState::Stopped || value == RecordingState::Incomplete ||
+           value == RecordingState::Interrupted;
+}
+
+bool Recording::isConfirmed(const QVariant &state)
+{
+    const auto value = RecordingState::fromValue(state);
+    return value == RecordingState::Recording || value == RecordingState::Stopped ||
+           value == RecordingState::Incomplete;
 }
 
 bool Recording::operator==(const Recording &other) const
@@ -550,6 +749,15 @@ Job Job::fromVariantMap(const QVariantMap &job)
     return result;
 }
 
+JobState::State Job::stateValue() const
+{
+    if (state == QStringLiteral("draft"))
+        return JobState::Draft;
+    if (state == QStringLiteral("archived"))
+        return JobState::Archived;
+    return JobState::Unknown;
+}
+
 bool Job::operator==(const Job &other) const
 {
     return id == other.id &&
@@ -739,6 +947,19 @@ void Measurement::updateFromVariantMap(const QVariantMap &measurement)
     m_evidenceStatus = nextEvidenceStatus;
     m_recording = nextRecording;
     emit changed();
+}
+
+MeasurementState::State Measurement::stateValue() const
+{
+    if (m_state == QStringLiteral("preparing"))
+        return MeasurementState::Preparing;
+    if (m_state == QStringLiteral("recording-requested"))
+        return MeasurementState::RecordingRequested;
+    if (m_state == QStringLiteral("recorded"))
+        return MeasurementState::Recorded;
+    if (m_state == QStringLiteral("cancelled"))
+        return MeasurementState::Cancelled;
+    return MeasurementState::Unknown;
 }
 
 } // namespace workspace

@@ -67,7 +67,10 @@ public:
     Q_INVOKABLE void resetAverage() noexcept override;
     Q_INVOKABLE Shared::Source store() override;
     Q_INVOKABLE void applyAutoGain(const float reference) override;
-    Q_INVOKABLE QVariantMap liveObservation() const { return m_liveObservation; }
+    Q_INVOKABLE QJsonObject liveObservation() const
+    {
+        return QJsonObject::fromVariantMap(m_liveObservation);
+    }
     void setLiveObservation(const QVariantMap &snapshot) { m_liveObservation = snapshot; }
     math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const override;

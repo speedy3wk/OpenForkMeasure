@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure
+import OpenForkMeasure as Core
 import OpenForkMeasure.Design as Design
 
 Design.Sheet {
@@ -59,7 +60,7 @@ Design.Sheet {
             if (requestId !== dialog.pendingRequestId)
                 return;
             dialog.pendingRequestId = "";
-            if (state === "completed")
+            if (StateHelpers.command(state) === Core.CommandState.Completed)
                 dialog.close();
         }
     }

@@ -30,6 +30,16 @@
 // resources, so the qrc prefix is set once per test in initTestCase.
 namespace TestQmlHelpers {
 
+enum class MeasurementPage {
+    Overview,
+    Live,
+    Setup,
+    History,
+    Events,
+    Summary,
+    Recording
+};
+
 inline QString &qrcPrefix()
 {
     static QString prefix = QStringLiteral("tst_commonui");

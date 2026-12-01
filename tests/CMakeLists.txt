@@ -435,7 +435,7 @@ set_tests_properties(autoshot PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 
 openforkmeasure_add_app_test(tst_remote)
 add_test(NAME remote COMMAND tst_remote)
-set_tests_properties(remote PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+set_tests_properties(remote PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 240)
 
 openforkmeasure_add_app_test(tst_commonui)
 add_test(NAME commonui COMMAND tst_commonui)

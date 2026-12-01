@@ -81,7 +81,7 @@ void WorkspaceProxy::connectWorker()
     m_worker->connectToWorker(true);
 }
 
-QVariantMap WorkspaceProxy::recordingFor(const QString &measurementId) const
+QVariant WorkspaceProxy::recordingFor(const QString &measurementId) const
 {
     if (m_remoteHost)
         return recordings().value(measurementId).toMap();

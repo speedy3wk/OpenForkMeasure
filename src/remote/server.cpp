@@ -1228,7 +1228,7 @@ QByteArray sourceDataReply(const Shared::Source &source)
     object["uuid"]    = source->uuid().toString();
     object["levels"] = source->levels();
     if (const auto inputSource = std::dynamic_pointer_cast<InputSource>(source)) {
-        object["liveObservation"] = QJsonObject::fromVariantMap(inputSource->liveObservation());
+        object["liveObservation"] = inputSource->liveObservation();
         object["liveLeq"] = liveLevels(*inputSource);
         object["liveLeqWindows"] = liveLeqWindows(*inputSource);
         object["timeline"] = liveTimeline(*inputSource);

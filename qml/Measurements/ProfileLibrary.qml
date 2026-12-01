@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure
+import OpenForkMeasure as Core
 import OpenForkMeasure.Design as Design
 
 Design.Sheet {
@@ -231,7 +232,7 @@ Design.Sheet {
             if (requestId !== library.pendingRequestId)
                 return;
             library.pendingRequestId = "";
-            if (state === "completed" && library.action === "saveProfile")
+            if (StateHelpers.command(state) === Core.CommandState.Completed && library.action === "saveProfile")
                 editor.close();
         }
     }

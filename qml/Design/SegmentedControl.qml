@@ -7,9 +7,9 @@ import QtQuick.Layouts
 Rectangle {
     id: control
     property var model: []
-    property string currentValue: ""
+    property var currentValue: ""
     property string objectNamePrefix: "segment_"
-    signal activated(string value)
+    signal activated(var value)
     component SegmentButton: Button {
         property real naturalWidth
     }
@@ -41,7 +41,7 @@ Rectangle {
             delegate: SegmentButton {
                 id: segment
                 required property var modelData
-                objectName: control.objectNamePrefix + modelData.value
+                objectName: control.objectNamePrefix + (modelData.name || modelData.value)
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumWidth: 0

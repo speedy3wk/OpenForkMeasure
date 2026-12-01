@@ -82,6 +82,9 @@
 #include "autoshottestsupport.h"
 #include "testisolation.h"
 #include "testqmlservices.h"
+#include "testqmlhelpers.h"
+
+using TestQmlHelpers::MeasurementPage;
 
 static void provideTestAppearance(bool darkMode)
 {
@@ -296,7 +299,7 @@ private slots:
 
         // The live observation carries the same values to the measurement timeline.
         math::EnergyTimeline decoded;
-        for (const auto &row : source.liveObservation().value("timeline").toList()) {
+        for (const auto &row : source.liveObservation().value("timeline").toArray().toVariantList()) {
             QString error;
             QVERIFY2(common::appendTimelineIntervalFromJson(QJsonObject::fromVariantMap(row.toMap()),
                                                                 decoded, error), qPrintable(error));
@@ -338,7 +341,7 @@ private slots:
 
         const auto observation = source.liveObservation();
         QVERIFY(observation.value("available").toBool());
-        const auto rows = observation.value("timeline").toList();
+        const auto rows = observation.value("timeline").toArray().toVariantList();
         QCOMPARE(rows.size(), 181);
         const auto invalid = rows[0].toMap();
         QCOMPARE(invalid.value("sampleCount").toString(), QStringLiteral("8"));
@@ -382,7 +385,7 @@ private slots:
                         leq.addSample(0.1f);
         };
         const auto rows = [&source] {
-            return source.liveObservation().value("timeline").toList();
+            return source.liveObservation().value("timeline").toArray().toVariantList();
         };
         const auto starts = [](const QVariantList &list) {
             QList<QString> result;
@@ -6536,7 +6539,7 @@ private slots:
         QCOMPARE(button->property("text").toString(), QString("Worker disconnected"));
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
         QTRY_VERIFY(window->property("measurementsMode").toBool());
-        QCOMPARE(pane->property("page").toString(), QString("overview"));
+        QCOMPARE(pane->property("page").toInt(), static_cast<int>(MeasurementPage::Overview));
 
         worker.connectToWorker(false);
         QTRY_COMPARE(button->property("text").toString(), QString("Worker idle"));

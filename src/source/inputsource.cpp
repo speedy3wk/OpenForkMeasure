@@ -628,14 +628,15 @@ std::deque<math::TimelineCurveValues> InputSource::runningCurvesLocked() const
     return result;
 }
 
-QVariantMap InputSource::liveObservation() const
+QJsonObject InputSource::liveObservation() const
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     const auto a = m_levelMeters.m_leq.find(Weighting::A);
     const auto c = m_levelMeters.m_leq.find(Weighting::C);
     if (!active() || m_error || levelResponse() != Meter::Exponential ||
         a == m_levelMeters.m_leq.end() || c == m_levelMeters.m_leq.end())
-        return {{"available", false}, {"reason", tr("Observe an active input with exponential Fast/Slow.")}};
+        return QJsonObject::fromVariantMap(
+            {{"available", false}, {"reason", tr("Observe an active input with exponential Fast/Slow.")}});
     const auto db = [](double value) -> QVariant {
         if (value == -std::numeric_limits<double>::infinity())
             return QString("-inf");
@@ -697,14 +698,15 @@ QVariantMap InputSource::liveObservation() const
             timeline.removeFirst();
         begin = end;
     }
-    return {{"available", true}, {"observation", true}, {"sourceId", uuid().toString(QUuid::WithoutBraces)},
+    return QJsonObject::fromVariantMap({
+        {"available", true}, {"observation", true}, {"sourceId", uuid().toString(QUuid::WithoutBraces)},
         {"audienceLocation", locationCorrection()},
         {"sourceName", name()}, {"updatedUtc", live.sampleUtcMs > 0 ?
             QDateTime::fromMSecsSinceEpoch(live.sampleUtcMs, QTimeZone::UTC).toString(Qt::ISODateWithMs) : QString()},
         {"leqADb", db(a->second.sampleValue("  1 min"))},
         {"fastADb", db(level(Weighting::A, Meter::Fast))}, {"slowADb", db(level(Weighting::A, Meter::Slow))},
         {"fastCDb", db(level(Weighting::C, Meter::Fast))}, {"slowCDb", db(level(Weighting::C, Meter::Slow))},
-        {"sampleRate", sampleRate()}, {"timeline", timeline}};
+        {"sampleRate", sampleRate()}, {"timeline", timeline}});
 }
 float InputSource::measurementPeak() const
 {

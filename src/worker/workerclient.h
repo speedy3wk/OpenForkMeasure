@@ -19,7 +19,8 @@ namespace worker {
 class WorkerClient : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(QString connectionState READ connectionState NOTIFY connectionStateChanged)
+    Q_PROPERTY(ConnectionState::State connectionState READ connectionStateValue
+               NOTIFY connectionStateChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
     Q_PROPERTY(workspace::WorkerStatus status READ statusSnapshot NOTIFY statusChanged)
     Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY statusChanged)
@@ -37,6 +38,7 @@ public:
     ~WorkerClient() override;
 
     QString connectionState() const;
+    ConnectionState::State connectionStateValue() const;
     QString lastError() const;
     QVariantMap status() const;
     workspace::WorkerStatus statusSnapshot() const;
@@ -47,7 +49,7 @@ public:
     workspace::Recording recordingSnapshot() const;
     QVariantMap recordings() const;
     workspace::Recordings recordingSnapshots() const;
-    Q_INVOKABLE QVariantMap recordingFor(QString measurementId) const;
+    QVariantMap recordingFor(QString measurementId) const;
     qint64 recordingAgeMs(const QString &measurementId) const;
     Q_INVOKABLE bool observeRecording(QString measurementId, QString observerId);
     Q_INVOKABLE void releaseRecording(QString measurementId, QString observerId);

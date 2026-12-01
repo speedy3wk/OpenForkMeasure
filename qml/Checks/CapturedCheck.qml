@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure
+import OpenForkMeasure as Core
 import OpenForkMeasure.Design as Design
 import OpenForkMeasure.Elements as Elements
 
@@ -32,9 +33,9 @@ Design.InlineEditor {
     property double currentTimeMs: Date.now()
     readonly property string observerId: "guided-calibration-" + Date.now() + "-" + Math.random()
     property string observedId: ""
-    readonly property recording capture: operationId ?
+    readonly property Core.recording capture: operationId ?
         backend.recordings.forMeasurement(operationId) : ({})
-    readonly property recordingCommand remoteRecordingCommand: backend.remote && operationId ?
+    readonly property Core.recordingCommand remoteRecordingCommand: backend.remote && operationId ?
         backend.recordingCommands.forMeasurement(operationId) : ({})
     readonly property var liveCheck: capture.valid && capture.points && capture.points.length ? capture.points[0].fieldCheck : null
     readonly property real captureAgeMs: {
@@ -46,11 +47,13 @@ Design.InlineEditor {
         }
         return currentTimeMs - Date.parse(capture.lastUpdateUtc);
     }
-    readonly property bool captureFresh: backend.workerState === "ready" && capture.valid &&
+    readonly property bool captureFresh: backend.workerState === Core.ConnectionState.Ready && capture.valid &&
         capture.fresh === true && Number.isFinite(captureAgeMs) && captureAgeMs < 5000
     readonly property bool captureActive: operationId !== "" &&
         (!capture.valid || !capture.state ? !capture.lastError :
-            capture.state === "starting" || capture.state === "recording" || capture.state === "persistence-error")
+            capture.state === Core.RecordingState.Starting ||
+            capture.state === Core.RecordingState.Recording ||
+            capture.state === Core.RecordingState.PersistenceError)
     readonly property bool guided: !!operationId
     readonly property bool sourceBlocked: sourceLocked ||
         (currentTimeMs > 0 && inputSourceId ? backend.sourceMayBeRecording(inputSourceId) : true)
@@ -132,7 +135,8 @@ Design.InlineEditor {
         }
     }
     function inspectFinishedCapture(): void {
-        if (!visible || !captureFresh || captureInspected || capture.state !== "stopped")
+        if (!visible || !captureFresh || captureInspected ||
+            capture.state !== Core.RecordingState.Stopped)
             return;
         captureInspected = true;
         if (!backend.remote)
@@ -266,11 +270,11 @@ Design.InlineEditor {
             if (requestId !== editor.pendingRequestId)
                 return;
             editor.pendingRequestId = "";
-            if (state === "pending" && editor.pendingAction === "captureCheck") {
+            if (StateHelpers.command(state) === Core.CommandState.Pending && editor.pendingAction === "captureCheck") {
                 editor.operationId = (result || {}).captureId || "";
-            } else if (state === "pending" && editor.pendingAction === "stopRecording") {
+            } else if (StateHelpers.command(state) === Core.CommandState.Pending && editor.pendingAction === "stopRecording") {
                 editor.inspectionError = "";
-            } else if (state !== "completed") {
+            } else if (StateHelpers.command(state) !== Core.CommandState.Completed) {
                 editor.inspectionError = error || qsTr("Capture state is unknown. Refresh before retrying.");
             } else if (editor.pendingAction === "inspectCapturedCheck") {
                 editor.preview = result;
@@ -331,14 +335,15 @@ Design.InlineEditor {
     readonly property string captureStatus: {
         if (!capture.valid)
             return "";
-        const state = capture.state === "starting" ? qsTr("Starting…") :
-            capture.state === "recording" ? qsTr("Measuring") :
-            capture.state === "stopped" ? qsTr("Measurement finished") :
-            capture.state === "persistence-error" ? qsTr("The measurement could not be saved") :
-            capture.state === "failed" || capture.state === "interrupted" ? qsTr("Measurement stopped unexpectedly") :
+        const state = capture.state === Core.RecordingState.Starting ? qsTr("Starting…") :
+            capture.state === Core.RecordingState.Recording ? qsTr("Measuring") :
+            capture.state === Core.RecordingState.Stopped ? qsTr("Measurement finished") :
+            capture.state === Core.RecordingState.PersistenceError ? qsTr("The measurement could not be saved") :
+            capture.state === Core.RecordingState.Failed ||
+            capture.state === Core.RecordingState.Interrupted ? qsTr("Measurement stopped unexpectedly") :
             qsTr("Waiting for the recording engine");
         const parts = [state];
-        if (liveCheck && capture.state === "recording")
+        if (liveCheck && capture.state === Core.RecordingState.Recording)
             parts.push(qsTr("%1 of %2 s").arg(Number(liveCheck.durationSeconds).toFixed(1)).arg(duration.value));
         if (remoteRecordingCommand.busy === true && remoteRecordingCommand.message)
             parts.push(remoteRecordingCommand.message);
@@ -375,7 +380,7 @@ Design.InlineEditor {
         qsTr("%1 · %2").arg(point.snapshot.name).arg(point.snapshot.chain.calibrator) : point.snapshot.name) : ""
 
     Design.Card {
-        visible: !editor.backend.remote && editor.backend.workerState !== "ready"
+        visible: !editor.backend.remote && editor.backend.workerState !== Core.ConnectionState.Ready
         Design.SettingRow {
             label: qsTr("Audio engine not connected")
             value: qsTr("Connect it to measure the calibrator.")
@@ -583,7 +588,7 @@ Design.InlineEditor {
         wrapMode: Text.WordWrap
         color: Design.Theme.secondary
         visible: editor.sourceBlocked && !editor.captureActive && !editor.busy &&
-            (editor.offersCorrection || editor.setupStep && editor.backend.workerState === "ready")
+            (editor.offersCorrection || editor.setupStep && editor.backend.workerState === Core.ConnectionState.Ready)
         text: editor.sourceLocked ? qsTr("Stop generator automation before calibrating this source.") :
             editor.offersCorrection ? qsTr("Waiting for the input to become free before changing calibration.") :
             qsTr("This input is in use by a running recording.")
@@ -603,7 +608,7 @@ Design.InlineEditor {
             text: qsTr("Measure")
             highlighted: true
             visible: editor.setupStep
-            enabled: editor.backend.workerState === "ready" && !editor.busy &&
+            enabled: editor.backend.workerState === Core.ConnectionState.Ready && !editor.busy &&
                 editor.guidedAvailable && !editor.sourceBlocked
             onClicked: editor.startCapture()
         },

@@ -3,6 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import OpenForkMeasure
+import OpenForkMeasure as Core
 import OpenForkMeasure.Design as Design
 
 Item {
@@ -51,21 +53,25 @@ Item {
     }) || (measurement.points || [])[0] || null : null
     readonly property var selectedClip: clips.find(function(clip) { return clip.id === review.selectedClipId; }) || null
     readonly property bool localRecording: !!measurement && !remote &&
-        (measurement.state === "recording-requested" || measurement.state === "recorded")
+        (StateHelpers.measurement(measurement.state) === Core.MeasurementState.RecordingRequested ||
+         StateHelpers.measurement(measurement.state) === Core.MeasurementState.Recorded)
     // A running recording needs the worker's confirmation; otherwise the position lookups behind the
     // polls fail and put an error on the page every few seconds. Recorded measurements read their
     // frozen evidence, and backends without a recording list always poll.
     readonly property bool recordingConfirmed: {
-        if (!backend || !measurement || measurement.state !== "recording-requested")
+        if (!backend || !measurement || StateHelpers.measurement(measurement.state) !== Core.MeasurementState.RecordingRequested)
             return true;
         const recordings = backend.recordings;
         const entry = typeof recordings.forMeasurement === "function" ?
             recordings.forMeasurement(measurement.id) : recordings[measurement.id];
         const recording = entry || ({valid: false});
         return recording.valid !== false && recording.fresh === true &&
-            ["recording", "stopped", "incomplete"].includes(recording.state);
+            StateHelpers.recordingConfirmedText(String(recording.state));
     }
-    readonly property bool playerBusy: !!player && ["preparing", "playing", "stopping"].includes(player.state)
+    readonly property bool playerBusy: !!player &&
+        (player.state === Core.EventAudioPlayerState.Preparing ||
+         player.state === Core.EventAudioPlayerState.Playing ||
+         player.state === Core.EventAudioPlayerState.Stopping)
     readonly property var outputChannels: {
         if (outputChoice.currentIndex < 0 || outputChoice.currentIndex >= outputDevices.length)
             return [];
@@ -256,7 +262,8 @@ Item {
                     scroll.contentItem.contentHeight - scroll.availableHeight));
             }
         });
-        if (selectedClip.audioCreated && ["complete", "partial"].includes(selectedClip.state)) {
+        if (selectedClip.audioCreated &&
+            ["complete", "partial"].indexOf(selectedClip.state) >= 0) {
             if (inspectionId)
                 pendingVerification = true;
             else
@@ -390,6 +397,9 @@ Item {
                     review.clipError = qsTr("The clip could not be verified or changed. Refresh and retry.");
                 }
             }
+            function onRecordingsChanged(): void {
+                Qt.callLater(review.syncContext);
+            }
             if (review.pendingVerification)
                 review.inspectSelected();
         }
@@ -416,14 +426,14 @@ Item {
         interval: 10000
         repeat: true
         running: review.active && review.localRecording && review.audioEnabled && review.recordingConfirmed &&
-                 review.measurement.state === "recording-requested"
+                 StateHelpers.measurement(review.measurement.state) === Core.MeasurementState.RecordingRequested
         onTriggered: if (!review.inspectionId && review.clipOffset === 0) review.loadClips(0)
     }
     Timer {
         interval: 5000
         repeat: true
         running: review.active && review.localRecording && review.recordingConfirmed &&
-                 review.measurement.state === "recording-requested"
+                 StateHelpers.measurement(review.measurement.state) === Core.MeasurementState.RecordingRequested
         onTriggered: review.loadClipping()
     }
 
@@ -552,9 +562,10 @@ Item {
                                     spacing: 12
                                     Design.CheckBox {
                                         objectName: "exportEvent_" + eventCard.modelData.id
-                                        visible: !!review.measurement && review.measurement.state === "recorded"
+                                        visible: !!review.measurement &&
+                                            StateHelpers.measurement(review.measurement.state) === Core.MeasurementState.Recorded
                                         enabled: eventCard.modelData.audioCreated &&
-                                            ["complete", "partial"].includes(eventCard.modelData.state) &&
+                                            ["complete", "partial"].indexOf(eventCard.modelData.state) >= 0 &&
                                             (review.isSelected(review.point.id, eventCard.modelData.id) ||
                                              review.selectedClips.length < 4096)
                                         checked: !!review.point && review.isSelected(review.point.id, eventCard.modelData.id)
@@ -606,7 +617,9 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 12
-                        visible: review.localRecording && review.measurement.state === "recorded" && review.selectedClips.length > 0
+                        visible: review.localRecording &&
+                            StateHelpers.measurement(review.measurement.state) === Core.MeasurementState.Recorded &&
+                            review.selectedClips.length > 0
                         Design.Label {
                             Layout.fillWidth: true
                             text: review.selectedClips.length === 1 ? qsTr("1 clip selected for export") :
@@ -685,7 +698,8 @@ Item {
                                 Design.Button {
                                     text: qsTr("Verify Again")
                                     visible: !review.verifiedClip && !!review.selectedClip &&
-                                             review.selectedClip.audioCreated && ["complete", "partial"].includes(review.selectedClip.state)
+                                             review.selectedClip.audioCreated &&
+                                             ["complete", "partial"].indexOf(review.selectedClip.state) >= 0
                                     enabled: !review.inspectionId
                                     onClicked: review.inspectSelected()
                                 }
@@ -783,9 +797,9 @@ Item {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
                                 text: !review.player ? "" : review.player.lastError ? review.player.lastError :
-                                    review.player.state === "playing" ? qsTr("Playing") :
-                                    review.player.state === "preparing" ? qsTr("Preparing…") :
-                                    review.player.state === "stopping" ? qsTr("Stopping…") :
+                                    review.player.state === Core.EventAudioPlayerState.Playing ? qsTr("Playing") :
+                                    review.player.state === Core.EventAudioPlayerState.Preparing ? qsTr("Preparing…") :
+                                    review.player.state === Core.EventAudioPlayerState.Stopping ? qsTr("Stopping…") :
                                     outputChoice.currentIndex < 0 ? qsTr("Choose the headphone output.") :
                                     firstChannel.currentIndex < 0 ? qsTr("Choose the output channel.") :
                                     secondChannel.currentIndex > 0 && secondChannel.currentIndex - 1 === firstChannel.currentIndex ?
@@ -919,7 +933,8 @@ Item {
                         id: noteFrame
                         objectName: "eventNoteFrame"
                         width: parent.fieldWidth
-                        placeholderText: review.measurement && review.measurement.state === "recorded" ?
+                        placeholderText: review.measurement &&
+                            StateHelpers.measurement(review.measurement.state) === Core.MeasurementState.Recorded ?
                             qsTr("Position · end of recording") : qsTr("Position · now")
                         Accessible.name: qsTr("Position in the recording")
                         Accessible.description: qsTr("Enter m:ss or h:mm:ss. Leave empty for the current position.")
