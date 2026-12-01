@@ -49,7 +49,6 @@ Item {
                     from: chartProperties.dataObject.xLowLimit
                     to: chartProperties.dataObject.xHighLimit
                     editable: true
-                    Layout.fillWidth: true
 
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("x from")
@@ -69,7 +68,6 @@ Item {
                     from: chartProperties.dataObject.xLowLimit
                     to: chartProperties.dataObject.xHighLimit
                     editable: true
-                    Layout.fillWidth: true
 
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("x to")
@@ -98,7 +96,6 @@ Item {
                     to: 360
                     wrap: true
                     editable: true
-                    Layout.fillWidth: true
 
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("rotate")
@@ -132,7 +129,6 @@ Item {
                     from: 1
                     to: 360
                     editable: true
-                    Layout.fillWidth: true
 
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("range")
@@ -161,7 +157,6 @@ Item {
                     title: qsTr("ppo")
                     tooltip: qsTr("points per octave")
                     model: [1, 3, 6, 12, 24, 48]
-                    Layout.fillWidth: true
                     currentIndex: {
                         var ppo = chartProperties.dataObject.pointsPerOctave;
                         model.indexOf(ppo);
@@ -172,7 +167,6 @@ Item {
                 Design.ComboBox {
                     id: positivePeriod
                     model: ["±180º", "0..360º"]
-                    Layout.fillWidth: true
                     onActivated: function(index: int) { chartProperties.dataObject.positivePeriod = index === 1; }
                     currentIndex: chartProperties.dataObject.positivePeriod
                 }
@@ -182,7 +176,6 @@ Item {
                     text: qsTr("use coherence")
                     checked: chartProperties.dataObject.coherence
                     onCheckStateChanged: chartProperties.dataObject.coherence = checked
-                    Layout.fillWidth: true
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("use coherence as alpha channel")
                 }
@@ -200,7 +193,8 @@ Item {
                 }
 
                 ResponsiveFlow {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
 
                 Select {
