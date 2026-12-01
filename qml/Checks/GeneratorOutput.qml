@@ -29,6 +29,7 @@ ColumnLayout {
                 output.generator.deviceId = deviceModel.deviceId(index);
                 channels.list = deviceModel.channelNames(index);
             }
+            // The delegate's initial index is available only after construction.
             Component.onCompleted: channels.list = deviceModel.channelNames(currentIndex)
             Connections {
                 target: deviceModel
