@@ -16,10 +16,8 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtCore
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import QtQuick.Dialogs
 
 import OpenForkMeasure.Elements
 import OpenForkMeasure
@@ -317,19 +315,10 @@ Item {
                 }
             }
 
-            FileDialog {
+            SourceExportDialog {
                 id: fileDialog
                 objectName: "spectrogramExportDialog"
-                fileMode: FileDialog.SaveFile
-                title: "Please choose a file's name"
-                currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
-                defaultSuffix: "png"
-                onAccepted: {
-                    const chart = chartProperties.dataObject.parent as VariableChart;
-                    chart.grabToImage(function(result: var): void {
-                        result.saveToFile(chart.urlForGrab(fileDialog.selectedFile));
-                    });
-                }
+                captureTarget: chartProperties.dataObject.parent as VariableChart
             }
         }
       }
