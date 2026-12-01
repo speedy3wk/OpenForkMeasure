@@ -42,7 +42,7 @@ Item {
             Layout.alignment: Qt.AlignTop
             Layout.fillHeight: true
 
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 value: TargetTraceModel.width
                 from: -20
                 to: 20
@@ -59,7 +59,7 @@ Item {
                 height: 1
             }
 
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 value: TargetTraceModel.offset
                 from: 40
                 to: 1400
@@ -98,7 +98,7 @@ Item {
                     required property int index
                     width: targetTraceProperties.elementWidth * 2
 
-                    FloatSpinBox {
+                    Design.DoubleSpinBox {
                         id: frequency
                         objectName: "targetTraceFrequency-" + tracePoint.index
                         value: TargetTraceModel.frequency(tracePoint.index)
@@ -127,7 +127,7 @@ Item {
                         }
                     }
 
-                    FloatSpinBox {
+                    Design.DoubleSpinBox {
                         id: gain
                         objectName: "targetTraceGain-" + tracePoint.index
                         value: TargetTraceModel.gain(tracePoint.index)
