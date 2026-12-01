@@ -148,7 +148,7 @@ Item {
 
             Design.Button {
                 implicitHeight: 44
-                text: "pause"
+                text: qsTr("pause")
                 checkable: true
                 checked: chartProperties.dataObject.pause
                 onCheckedChanged: chartProperties.dataObject.pause = checked
