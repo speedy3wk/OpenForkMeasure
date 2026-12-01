@@ -50,7 +50,6 @@ Item {
                 to: chartProperties.dataObject.xHighLimit
                 editable: true
                 implicitWidth: 170
-                Layout.fillWidth: true
 
                 Design.ToolTip.visible: hovered
                 Design.ToolTip.text: qsTr("x from")
@@ -71,7 +70,6 @@ Item {
                 to: chartProperties.dataObject.xHighLimit
                 editable: true
                 implicitWidth: 170
-                Layout.fillWidth: true
 
                 Design.ToolTip.visible: hovered
                 Design.ToolTip.text: qsTr("x to")
@@ -93,7 +91,6 @@ Item {
                 tooltiptext: qsTr("y from")
                 onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
                 implicitWidth: 170
-                Layout.fillWidth: true
             }
 
             FloatSpinBox {
@@ -104,7 +101,6 @@ Item {
                 tooltiptext: qsTr("y to")
                 onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
                 implicitWidth: 170
-                Layout.fillWidth: true
             }
 
 
@@ -134,7 +130,8 @@ Item {
             }
 
             ResponsiveFlow {
-                Layout.fillWidth: true
+                width: 1
+                height: 1
             }
 
             Select {
