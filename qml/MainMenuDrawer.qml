@@ -86,7 +86,7 @@ Design.Drawer {
                     Layout.fillWidth: true
                 }
                 ToolSeparator {
-                    visible: !!entry.modelData.separator
+                    visible: entry.modelData.separator === true
                     orientation: Qt.Horizontal
                     Layout.fillWidth: true
                 }
