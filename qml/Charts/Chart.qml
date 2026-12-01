@@ -602,7 +602,8 @@ Item {
                     text: !modelData.running && modelData.curve <= 1 && timelineLegend.interval
                         ? modelData.name + "," + timelineLegend.interval : modelData.name
                     swatchColor: timelineLegend.multipleSources && modelData.curve <= 1
-                        ? Qt.rgba(Design.Theme.foreground.r, Design.Theme.foreground.g, Design.Theme.foreground.b, modelData.color.a)
+                        ? Color.rgba(Design.Theme.foreground.r, Design.Theme.foreground.g,
+                            Design.Theme.foreground.b, modelData.color.a)
                         : modelData.color
                     enabledTrace: modelData.shown
                     toggles: true
