@@ -18,7 +18,13 @@ Item {
     readonly property string capitalPrefix: selector.namePrefix.charAt(0).toUpperCase() + selector.namePrefix.slice(1)
 
     readonly property string currentId: selector.charts.currentPresetId
-    readonly property var entries: [{id: "", name: qsTr("Current layout"), builtin: false}].concat(selector.charts.presets)
+    readonly property var entries: {
+        const result = [{id: "", name: qsTr("Current layout"), builtin: false}];
+        const presets = selector.charts.presets;
+        for (let i = 0; i < presets.length; ++i)
+            result.push(presets[i]);
+        return result;
+    }
     readonly property bool selectedBuiltin: {
         const entry = selector.entries.find(function(item: var): bool { return item.id === selector.currentId; });
         return !!entry && entry.builtin === true;

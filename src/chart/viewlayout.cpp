@@ -15,6 +15,56 @@
 #include <functional>
 
 namespace Chart {
+
+ViewLayoutNode::ViewLayoutNode(const QJsonObject &node, QObject *parent)
+    : QObject(parent)
+    , m_kind(node.value(QStringLiteral("kind")).toString())
+    , m_id(node.value(QStringLiteral("id")).toString())
+    , m_orientation(node.value(QStringLiteral("orientation")).toString())
+    , m_ratio(node.value(QStringLiteral("ratio")).toDouble())
+{
+    const auto first = node.value(QStringLiteral("first")).toObject();
+    const auto second = node.value(QStringLiteral("second")).toObject();
+    if (!first.isEmpty())
+        m_first = new ViewLayoutNode(first, this);
+    if (!second.isEmpty())
+        m_second = new ViewLayoutNode(second, this);
+}
+
+ViewLayoutOptions ViewLayoutOptions::fromJson(const QJsonObject &options)
+{
+    ViewLayoutOptions result;
+    result.historyNavigatorHeight = options.value(QStringLiteral("historyNavigatorHeight")).toDouble();
+    return result;
+}
+
+ViewLayoutPreset ViewLayoutPreset::fromVariantMap(const QVariantMap &preset)
+{
+    ViewLayoutPreset result;
+    result.rawMap = preset;
+    result.id = preset.value("id").toString();
+    result.name = preset.value("name").toString();
+    result.builtin = preset.value("builtin").toBool();
+    result.node = QJsonObject::fromVariantMap(preset.value("node").toMap());
+    result.charts = QJsonArray::fromVariantList(preset.value("charts").toList());
+    return result;
+}
+
+QVariantMap ViewLayoutPreset::toVariantMap() const
+{
+    if (!rawMap.isEmpty())
+        return rawMap;
+    return {
+        {"id", id}, {"name", name}, {"builtin", builtin},
+        {"node", node.toVariantMap()}, {"charts", charts.toVariantList()}
+    };
+}
+
+bool ViewLayoutPreset::operator==(const ViewLayoutPreset &other) const
+{
+    return id == other.id && name == other.name && builtin == other.builtin &&
+           node == other.node && charts == other.charts && rawMap == other.rawMap;
+}
 namespace {
 
 QString newId()
@@ -273,6 +323,7 @@ void ViewLayout::setSettings(Settings *settings)
         if (!m_quickIds.contains(id))
             m_quickIds.append(id);
     saveQuickIds();
+    syncLayoutEntry();
     emit settingsChanged();
     emit layoutChanged();
     emit optionsChanged();
@@ -333,6 +384,34 @@ QJsonArray ViewLayout::factoryLayouts() const
     return result;
 }
 
+QList<ViewLayoutPreset> ViewLayout::presetEntries() const
+{
+    QList<ViewLayoutPreset> result;
+    const auto values = presets();
+    result.reserve(values.size());
+    for (const auto &value : values)
+        result.append(ViewLayoutPreset::fromVariantMap(value.toMap()));
+    return result;
+}
+
+QList<ViewLayoutPreset> ViewLayout::factoryPresetEntries() const
+{
+    QList<ViewLayoutPreset> result;
+    result.reserve(m_factorySpec.size());
+    for (const auto &value : m_factorySpec)
+        result.append(ViewLayoutPreset::fromVariantMap(value.toMap()));
+    return result;
+}
+
+void ViewLayout::setFactoryPresetEntries(const QList<ViewLayoutPreset> &presets)
+{
+    QVariantList result;
+    result.reserve(presets.size());
+    for (const auto &preset : presets)
+        result.append(preset.toVariantMap());
+    setFactoryPresets(result);
+}
+
 QJsonObject ViewLayout::findPreset(const QString &id) const
 {
     if (id.isEmpty())
@@ -364,6 +443,10 @@ void ViewLayout::setSources(SourceList *sources)
 
 QVariantMap ViewLayout::layout() const { return m_layout.toVariantMap(); }
 QVariantMap ViewLayout::options() const { return m_options.toVariantMap(); }
+ViewLayoutOptions ViewLayout::optionEntries() const
+{
+    return ViewLayoutOptions::fromJson(m_options);
+}
 int ViewLayout::count() const { return static_cast<int>(chartIds().size()); }
 QStringList ViewLayout::chartIds() const { return layoutCharts(m_layout); }
 QString ViewLayout::currentPresetId() const { return m_currentPresetId; }
@@ -415,6 +498,7 @@ bool ViewLayout::commitLayout(const QJsonObject &layout, bool structure)
         return fail(tr("Could not save the layout."));
     m_fresh = false;
     m_layout = layout;
+    syncLayoutEntry();
     emit layoutChanged();
     if (structure)
         emit structureChanged();
@@ -838,6 +922,7 @@ bool ViewLayout::applySnapshot(const QJsonObject &preset)
     const bool optionsDiffer = m_options != nextOptions;
     m_options = nextOptions;
     m_layout = nextLayout;
+    syncLayoutEntry();
     m_quickIds = chartIds();
     saveQuickIds();
     emit layoutChanged();
@@ -845,6 +930,14 @@ bool ViewLayout::applySnapshot(const QJsonObject &preset)
         emit optionsChanged();
     emit structureChanged();
     return true;
+}
+
+void ViewLayout::syncLayoutEntry()
+{
+    auto *previous = m_layoutEntry;
+    m_layoutEntry = new ViewLayoutNode(m_layout, this);
+    if (previous)
+        previous->deleteLater();
 }
 
 } // namespace Chart

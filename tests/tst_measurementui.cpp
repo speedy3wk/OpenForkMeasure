@@ -36,6 +36,7 @@
 #include "audio/inputtiming.h"
 #include "audio/outputstreamregistry.h"
 #include "chart/meterplot.h"
+#include "chart/viewlayout.h"
 #include "common/wavfile.h"
 #include "audio/eventaudioplayer.h"
 #include "workspace/workspace.h"
@@ -4726,7 +4727,9 @@ private slots:
         QTRY_COMPARE(shownDashboard->property("navigatorTrackHeight").toDouble(), 90.0);
         auto *historyLayout = find("measurementTimeline");
         QVERIFY(historyLayout);
-        QCOMPARE(historyLayout->property("layoutOptions").toMap().value("historyNavigatorHeight").toDouble(), 90.0);
+        QCOMPARE(historyLayout->property("layoutOptions")
+                     .value<Chart::ViewLayoutOptions>().historyNavigatorHeight,
+                 90.0);
         // The navigator's cursor is linked to the dashboard and its timelines; leaving clears it.
         QVERIFY(std::isnan(shownDashboard->property("cursorSeconds").toDouble()));
         QVERIFY(QMetaObject::invokeMethod(navigator, "cursorMoved", Q_ARG(double, half)));
