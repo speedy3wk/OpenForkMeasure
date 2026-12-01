@@ -18,6 +18,9 @@ Design.InlineEditor {
     signal contextWarning(string warning)
     property var measurementCapture: null
     property var target: null
+    readonly property bool hasMeasurementCapture: measurementCapture !== null
+    readonly property bool hasTarget: target !== null
+    readonly property bool targetStepIdle: hasTarget === false && activeCapture === false
     property bool inspected: false
     property double nowMs: Date.now()
     property var liveLevel: ({})
@@ -301,7 +304,8 @@ Design.InlineEditor {
     }
 
     Design.Card {
-        visible: !editor.backend.remote && editor.backend.workerState !== Core.ConnectionState.Ready
+        visible: editor.backend.remote === false &&
+            editor.backend.workerState !== Core.ConnectionState.Ready
         Design.SettingRow {
             label: qsTr("Audio engine not connected")
             value: qsTr("Connect it to compare both locations.")
@@ -310,29 +314,29 @@ Design.InlineEditor {
     }
     Design.Card {
         objectName: "locationMonitoringResult"
-        visible: !!editor.measurementCapture
+        visible: editor.hasMeasurementCapture
         Design.SettingRow {
             label: qsTr("Monitoring location · %1").arg(editor.point ? editor.point.snapshot.name : "")
             valueObjectName: "locationMonitoringLevels"
             value: editor.measurementCapture ? editor.levels(editor.measurementCapture) : ""
         }
-        Design.Divider { visible: !!editor.target }
+        Design.Divider { visible: editor.hasTarget }
         Design.SettingRow {
-            visible: !!editor.target
+            visible: editor.hasTarget
             label: qsTr("Target location · %1").arg(editor.target ? editor.target.locationName : "")
             value: editor.target ? editor.levels(editor.target) : ""
         }
     }
     Design.Label {
         Layout.fillWidth: true
-        visible: !editor.target && !editor.activeCapture
+        visible: editor.targetStepIdle
         wrapMode: Text.WordWrap
         text: editor.measurementCapture ?
             qsTr("Move the microphone to the target location. Keep the test signal and all gains unchanged.") :
             qsTr("Place the microphone at its monitoring location and play broadband pink noise through the system, clearly above the background noise.")
     }
     Design.Card {
-        visible: !editor.target && !editor.activeCapture && !!editor.measurementCapture
+        visible: editor.targetStepIdle && editor.hasMeasurementCapture
         Design.SettingRow {
             label: qsTr("Target location")
             Design.TextField {
@@ -400,7 +404,8 @@ Design.InlineEditor {
     }
     Design.Card {
         objectName: "locationLiveLevel"
-        visible: !editor.target && (editor.liveLevel.cDb !== undefined || editor.activeCapture)
+        visible: editor.hasTarget === false &&
+            (editor.liveLevel.cDb !== undefined || editor.activeCapture)
         // The readouts are taller than a setting row, so the card needs more
         // room above and below than the default padding gives them.
         verticalPadding: Design.Theme.spacingLarge
@@ -441,7 +446,8 @@ Design.InlineEditor {
         }
         Design.Button {
             objectName: "locationMeasureBackground"
-            visible: !editor.measurementCapture && !editor.activeCapture && !editor.internalNoise && editor.liveLevel.cDb !== undefined
+            visible: editor.hasMeasurementCapture === false && editor.activeCapture === false &&
+                editor.internalNoise === false && editor.liveLevel.cDb !== undefined
             text: qsTr("Use as Background")
             Accessible.name: qsTr("Use the current level as background noise")
             onClicked: editor.backgroundLevel = editor.liveLevel
@@ -452,7 +458,7 @@ Design.InlineEditor {
         objectName: "locationSignalUnchanged"
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        visible: !editor.target && !editor.activeCapture
+        visible: editor.targetStepIdle
         text: editor.measurementCapture ? qsTr("Same test signal, system and input gains unchanged") :
             qsTr("Test noise is running clearly above the background noise")
         contentItem: Design.Label { text: unchanged.text; wrapMode: Text.WordWrap; leftPadding: unchanged.indicator.width + unchanged.spacing }
@@ -489,7 +495,7 @@ Design.InlineEditor {
         objectName: "measuredLocationOffsets"
         readonly property string text: editor.target ? qsTr("Third-octave transfer · Monitoring location → %1")
             .arg(editor.target.locationName) : ""
-        visible: !!editor.target
+        visible: editor.hasTarget
         verticalPadding: 14
         spacing: 10
         Accessible.role: Accessible.StaticText
@@ -544,7 +550,7 @@ Design.InlineEditor {
         objectName: "microphoneReturnedToMonitoringLocation"
         Layout.fillWidth: true
         Layout.minimumWidth: 0
-        visible: !!editor.target
+        visible: editor.hasTarget
         text: qsTr("The microphone is back at its monitoring location")
         contentItem: Design.Label { text: returned.text; wrapMode: Text.WordWrap; leftPadding: returned.indicator.width + returned.spacing }
     }
@@ -552,7 +558,7 @@ Design.InlineEditor {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         color: Design.Theme.secondary
-        visible: !!editor.target
+        visible: editor.hasTarget
         text: editor.internalNoise ?
             qsTr("The correction is added to this measurement and the test noise stops. The calibration check stays valid.") :
             qsTr("The correction is added to this measurement. The calibration check stays valid. Stop the test noise before recording.")
@@ -579,7 +585,7 @@ Design.InlineEditor {
         Design.Button {
             objectName: "locationBackToStart"
             text: qsTr("Back")
-            visible: !!editor.measurementCapture && !editor.target && !editor.activeCapture
+            visible: editor.hasMeasurementCapture && editor.targetStepIdle
             enabled: !editor.busy
             Accessible.name: qsTr("Back to the monitoring location")
             onClicked: editor.backToStart()
@@ -587,14 +593,14 @@ Design.InlineEditor {
         Design.Button {
             objectName: "locationMeasureTargetAgain"
             text: qsTr("Measure Target Again")
-            visible: !!editor.target
+            visible: editor.hasTarget
             enabled: !editor.busy
             onClicked: editor.measureTargetAgain()
         },
         Design.Button {
             objectName: "startLocationCheck"
             highlighted: true
-            visible: !editor.target && !editor.activeCapture
+            visible: editor.targetStepIdle
             text: editor.error ? qsTr("Measure Again") : editor.measurementCapture ? qsTr("Measure Target") : qsTr("Measure")
             enabled: editor.backend.workerState === Core.ConnectionState.Ready && !editor.busy &&
                 unchanged.checked && editor.guidedAvailable && (!editor.measurementCapture || !!targetName.text.trim())
@@ -611,7 +617,7 @@ Design.InlineEditor {
             objectName: "applyMeasuredLocation"
             text: qsTr("Apply Correction")
             highlighted: true
-            visible: !!editor.target
+            visible: editor.hasTarget
             enabled: !editor.busy && !!editor.target && returned.checked
             onClicked: {
                 if (editor.backend.remote) {
