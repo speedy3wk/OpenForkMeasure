@@ -42,7 +42,7 @@ Design.Pane {
     property int nowSeconds: Math.floor(Date.now() / 1000)
     readonly property string observerId: "measurements-view-" + Date.now() + "-" + Math.random()
     property var observedIds: []
-    VerificationTracker { id: verificationTracker }
+    VerificationTracker { id: verificationTracker; objectName: "verificationTracker" }
     property string contextWarning: ""
     property var remoteHostContext: null
     property string remoteMeasurementId: ""
@@ -103,7 +103,14 @@ Design.Pane {
     // A failed verification stays until it is retried; every other notice can be dismissed.
     readonly property bool noticeDismissible: contextWarning.length > 0 ||
         (visibleError.length > 0 && visibleError === MeasurementWorkspace.lastError)
-    readonly property var selectedJob: MeasurementWorkspace.jobs.find(function(entry: job): bool { return entry.id === selectedJobId; }) || null
+    readonly property var selectedJob: {
+        const jobs = MeasurementWorkspace.jobs;
+        for (let i = 0; i < jobs.length; ++i) {
+            if (jobs[i].id === selectedJobId)
+                return jobs[i];
+        }
+        return null;
+    }
     readonly property Measurement selectedMeasurement: {
         const list = localProxy.measurements;
         for (let i = 0; i < list.length; ++i) {
@@ -225,10 +232,18 @@ Design.Pane {
     }
 
     function selectFirstJob() {
-        if (!MeasurementWorkspace.jobs.some(function(job) { return job.id === selectedJobId; })) {
-            const first = MeasurementWorkspace.jobs.find(function(job) { return job.state === "draft"; });
-            selectedJobId = first ? first.id : MeasurementWorkspace.jobs.length ? MeasurementWorkspace.jobs[0].id : "";
+        const jobs = MeasurementWorkspace.jobs;
+        for (let i = 0; i < jobs.length; ++i) {
+            if (jobs[i].id === selectedJobId)
+                return;
         }
+        for (let i = 0; i < jobs.length; ++i) {
+            if (jobs[i].state === "draft") {
+                selectedJobId = jobs[i].id;
+                return;
+            }
+        }
+        selectedJobId = jobs.length ? jobs[0].id : "";
     }
     function selectFirstPoint() {
         const measurement = currentRemoteMeasurementId ? remoteSelectedMeasurement : selectedMeasurement;
@@ -372,7 +387,14 @@ Design.Pane {
         remotePreparationContext = false;
         selectFirstJob();
         if (selectedJob && selectedJob.state !== "draft") {
-            const draft = MeasurementWorkspace.jobs.find(function(job) { return job.state === "draft"; });
+            let draft = null;
+            const jobs = MeasurementWorkspace.jobs;
+            for (let i = 0; i < jobs.length; ++i) {
+                if (jobs[i].state === "draft") {
+                    draft = jobs[i];
+                    break;
+                }
+            }
             selectedJobId = draft ? draft.id : "";
         }
         if (localPreparation) {

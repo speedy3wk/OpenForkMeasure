@@ -1785,7 +1785,7 @@ private slots:
         // Without an explicit choice, observation shows the job profile as reference.
         const auto jobProfileId = workspace.jobs().first().toMap().value("profile").toMap().value("id").toString();
         QVERIFY(!jobProfileId.isEmpty());
-        QCOMPARE(dashboard->property("activeProfile").toMap().value("id").toString(), jobProfileId);
+        QCOMPARE(dashboard->property("activeProfile").value<workspace::Profile>().id, jobProfileId);
         QTRY_COMPARE(dashboard->property("rules").toList().first().toMap().value("status").toString(), "over-limit");
         QVERIFY(findVisual(window->contentItem(), "profileValueStrip", true));
         QVERIFY(dashboard->setProperty("displayProfileId", saved.value("id")));
@@ -2554,19 +2554,27 @@ private slots:
         snapshot["state"] = "stopped";
         snapshot["directory"] = fixture.directory.filePath("missing-archive-1");
         fixture.worker.update(fixture.ids[1], snapshot);
-        QTRY_VERIFY(pane->property("verificationErrors").toMap().contains(fixture.ids[1]));
-        QVERIFY(!pane->property("verificationErrors").toMap().contains(fixture.ids[0]));
-        const auto firstError = pane->property("verificationErrors").toMap().value(fixture.ids[1]);
+        auto *verification = pane->findChild<QObject *>("verificationTracker");
+        QVERIFY(verification);
+        const auto verificationError = [&](const QString &id) {
+            QString error;
+            QMetaObject::invokeMethod(verification, "errorFor", Q_RETURN_ARG(QString, error),
+                                      Q_ARG(QString, id));
+            return error;
+        };
+        QTRY_VERIFY(!verificationError(fixture.ids[1]).isEmpty());
+        QVERIFY(verificationError(fixture.ids[0]).isEmpty());
+        const auto firstError = verificationError(fixture.ids[1]);
         auto otherSnapshot = fixture.worker.snapshots.value(fixture.ids[0]).toMap();
         otherSnapshot["state"] = "stopped";
         otherSnapshot["directory"] = fixture.directory.filePath("missing-archive-0");
         otherSnapshot["fresh"] = true;
         fixture.worker.update(fixture.ids[0], otherSnapshot);
-        QTRY_VERIFY(pane->property("verificationErrors").toMap().contains(fixture.ids[0]));
+        QTRY_VERIFY(!verificationError(fixture.ids[0]).isEmpty());
         QVERIFY(fixture.workspace.renameMeasurement(fixture.ids[0], "Another display name"));
         QVERIFY(fixture.workspace.lastError().isEmpty());
-        QCOMPARE(pane->property("verificationErrors").toMap().value(fixture.ids[1]), firstError);
-        QCOMPARE(pane->property("visibleError").toString(), firstError.toString());
+        QCOMPARE(verificationError(fixture.ids[1]), firstError);
+        QCOMPARE(pane->property("visibleError").toString(), firstError);
         QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
     }
 

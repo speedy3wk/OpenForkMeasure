@@ -127,6 +127,8 @@ add_executable(tst_workspace
     ../src/workspace/workspace_capturedchecks.cpp
     ../src/workspace/workspace_reports.cpp
     ../src/workspace/workspace_recording.cpp
+    ../src/workspace/workspacevalues.cpp
+    ../src/workspace/workspacevalues.h
     ../src/report/measurementreport.cpp
     ../src/report/templateengine.cpp
     ../src/report/reporttranslator.cpp
@@ -138,7 +140,7 @@ add_executable(tst_workspace
 )
 target_sources(tst_workspace PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_workspace PRIVATE ../src)
-target_link_libraries(tst_workspace PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
+target_link_libraries(tst_workspace PRIVATE Qt6::Gui Qt6::Qml Qt6::Sql Qt6::Test)
 openforkmeasure_add_report_translations(tst_workspace)
 
 set(OPENFORKMEASURE_WORKER_INPUT_SOURCES
@@ -205,6 +207,8 @@ add_executable(tst_measurementreport
     ../src/workspace/workspace_capturedchecks.cpp
     ../src/workspace/workspace_reports.cpp
     ../src/workspace/workspace_recording.cpp
+    ../src/workspace/workspacevalues.cpp
+    ../src/workspace/workspacevalues.h
     ../src/storage/timeseriesarchive.cpp
     ../src/math/fieldcheckaccumulator.cpp
     ../src/math/energyaccumulator.cpp
@@ -230,7 +234,7 @@ target_compile_definitions(tst_measurementreport PRIVATE
     PROFILE_EXTRACT_SCRIPT="${PROJECT_SOURCE_DIR}/cmake/ExtractProfileStrings.cmake"
     REPORT_CMAKE_COMMAND="${CMAKE_COMMAND}"
 )
-target_link_libraries(tst_measurementreport PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
+target_link_libraries(tst_measurementreport PRIVATE Qt6::Gui Qt6::Qml Qt6::Sql Qt6::Test)
 # The golden fixtures use their own profile texts, which the profile catalog of this test contains in addition.
 openforkmeasure_add_report_translations(tst_measurementreport
     EXTRA_PROFILE_TS "${CMAKE_CURRENT_SOURCE_DIR}/data/report/profile_fixture_de.ts")

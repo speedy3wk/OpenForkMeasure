@@ -18,6 +18,7 @@
 
 #include "report/reportlayout.h"
 #include "storage/timeseriesarchive.h"
+#include "workspace/workspacevalues.h"
 
 namespace audio { class EventAudioPlayer; }
 namespace storage { struct EventAudioInventory; struct EventAudioEvidence; }
@@ -37,10 +38,11 @@ class Workspace : public QObject
     Q_OBJECT
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
-    Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged)
-    Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged)
-    Q_PROPERTY(QVariantList reportLayouts READ reportLayouts NOTIFY reportLayoutsChanged)
-    Q_PROPERTY(QVariantList metricCatalog READ metricCatalog CONSTANT)
+    Q_PROPERTY(QList<workspace::Job> jobs READ jobEntries NOTIFY jobsChanged)
+    Q_PROPERTY(QList<workspace::Profile> profiles READ profileEntries NOTIFY profilesChanged)
+    Q_PROPERTY(QList<workspace::ReportLayoutEntry> reportLayouts READ reportLayoutEntries
+               NOTIFY reportLayoutsChanged)
+    Q_PROPERTY(QList<workspace::MetricCatalogEntry> metricCatalog READ metricCatalogEntries CONSTANT)
     Q_PROPERTY(QVariantList measurements READ measurements NOTIFY measurementsChanged)
 
 public:
@@ -57,6 +59,10 @@ public:
     QVariantList reportLayoutDetails() const;
     QVariantList metricCatalog() const;
     QVariantList measurements() const;
+    QList<Job> jobEntries() const;
+    QList<Profile> profileEntries() const;
+    QList<ReportLayoutEntry> reportLayoutEntries() const;
+    QList<MetricCatalogEntry> metricCatalogEntries() const;
 
     Q_INVOKABLE bool initialize();
     Q_INVOKABLE bool reload();
