@@ -511,7 +511,8 @@ Item {
         z: 3
         width: Math.min(legendFlow.implicitWidth, Math.max(0, chartview.width - x - 160)) + 2 * Design.Theme.spacingSmall
         height: legendFlow.implicitHeight + 2 * Design.Theme.spacingTiny
-        visible: !!plot && variablePlot.type === "Timeline" && width > 60 && plot.legendSources.length > 0
+        visible: plot !== null && variablePlot.type === "Timeline" && width > 60 &&
+            plot.legendSources.length > 0
         radius: Design.Theme.radiusSmall
         color: Design.Theme.raised
         opacity: 0.92
@@ -609,7 +610,7 @@ Item {
             }
             LegendEntry {
                 objectName: "timelineLegendLimit"
-                visible: !!timelineLegend.plot && timelineLegend.plot.hasLimits
+                visible: timelineLegend.plot !== null && timelineLegend.plot.hasLimits
                 text: qsTr("Limits")
                 swatchColor: timelineLegend.plot ? timelineLegend.plot.limitColor : "transparent"
                 dashed: true
@@ -617,7 +618,7 @@ Item {
             LegendEntry {
                 objectName: "timelineLegendCorrection"
                 readonly property var applied: timelineLegend.plot ? timelineLegend.plot.locationCorrection : ({})
-                visible: !!applied && applied.enabled === true && applied.method === "transfer"
+                visible: applied !== null && applied.enabled === true && applied.method === "transfer"
                 text: qsTr("Location correction %1 → %2").arg(applied.measurementLocation || "")
                     .arg(applied.referenceLocation || "")
                 swatchColor: "transparent"
