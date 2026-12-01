@@ -99,7 +99,7 @@ Item {
                 }
             }
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 id: gainSpinBox
                 objectName: "sidebarGeneratorGain"
                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
