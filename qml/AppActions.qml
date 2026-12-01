@@ -82,7 +82,7 @@ Item {
     property alias newAnalysisWindow: newAnalysisWindowAction
 
     function sequence(id) {
-        return (ShortcutRegistry.sequences[id] || [])[0] || "";
+        return ShortcutRegistry.sequences.primary(id);
     }
 
     function newWorkspace() {

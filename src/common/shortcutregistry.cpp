@@ -173,6 +173,20 @@ QVariantMap ShortcutRegistry::sequences() const
     return result;
 }
 
+QString ShortcutSequences::primary(const QString &actionId) const
+{
+    const auto sequences = entries.value(actionId);
+    return sequences.isEmpty() ? QString() : sequences.first();
+}
+
+ShortcutSequences ShortcutRegistry::sequenceEntries() const
+{
+    ShortcutSequences result;
+    for (const auto &entry : m_entries)
+        result.entries.insert(entry.id, portable(entry.current));
+    return result;
+}
+
 QVariantList ShortcutRegistry::actions() const
 {
     QVariantList result;
@@ -187,6 +201,27 @@ QVariantList ShortcutRegistry::actions() const
             {"defaultText", entry.defaults.isEmpty() ? QString() : entry.defaults.first().toString(QKeySequence::NativeText)},
             {"overridden", entry.overridden},
         });
+    }
+    return result;
+}
+
+QList<ShortcutAction> ShortcutRegistry::actionEntries() const
+{
+    QList<ShortcutAction> result;
+    result.reserve(m_entries.size());
+    for (const auto &entry : m_entries) {
+        ShortcutAction action;
+        action.id = entry.id;
+        action.title = translated(entry.title);
+        action.group = translated(entry.group);
+        action.scope = int(entry.scope);
+        action.sequences = portable(entry.current);
+        action.text = entry.current.isEmpty() ? QString() :
+            entry.current.first().toString(QKeySequence::NativeText);
+        action.defaultText = entry.defaults.isEmpty() ? QString() :
+            entry.defaults.first().toString(QKeySequence::NativeText);
+        action.overridden = entry.overridden;
+        result.append(action);
     }
     return result;
 }

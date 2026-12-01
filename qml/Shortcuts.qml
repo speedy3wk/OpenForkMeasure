@@ -41,10 +41,16 @@ Design.Popup {
 
     readonly property var filteredActions: {
         const query = search.text.trim().toLowerCase();
-        return ShortcutRegistry.actions.filter(function(action: var): bool {
-            return !query || action.title.toLowerCase().includes(query) || action.group.toLowerCase().includes(query) ||
-                   action.text.toLowerCase().includes(query);
-        });
+        const actions = ShortcutRegistry.actions;
+        const result = [];
+        for (let i = 0; i < actions.length; ++i) {
+            const action = actions[i];
+            if (!query || action.title.toLowerCase().includes(query) ||
+                action.group.toLowerCase().includes(query) ||
+                action.text.toLowerCase().includes(query))
+                result.push(action);
+        }
+        return result;
     }
 
     function startRecording(id: string): void {
@@ -180,7 +186,7 @@ Design.Popup {
             }
             delegate: Rectangle {
                 id: row
-                required property var modelData
+                required property shortcutAction modelData
                 readonly property bool recording: popup.recordingId === modelData.id
                 width: ListView.view.width
                 implicitHeight: rowLayout.implicitHeight + 8
