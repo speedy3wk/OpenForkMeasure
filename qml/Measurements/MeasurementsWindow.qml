@@ -22,8 +22,13 @@ Design.AppWindow {
     minimumWidth: 600
     minimumHeight: 540
     visible: false
-    title: measurementsView.remoteMeasurementId && measurementsView.remoteHostContext ? measurementsView.remoteHostContext.peerHost + ":" + measurementsView.remoteHostContext.peerPort + " · " + qsTr("Measurements") :
-           measurementsView.selectedMeasurement ? (measurementsView.selectedMeasurement.displayName || measurementsView.selectedMeasurement.name) + " · " + qsTr("Measurements") : qsTr("Measurements")
+    title: measurementsView.remoteMeasurementId && measurementsView.remoteHostContext ?
+        qsTr("%1:%2 · Measurements").arg(measurementsView.remoteHostContext.peerHost)
+            .arg(measurementsView.remoteHostContext.peerPort) :
+        measurementsView.selectedMeasurement ?
+            qsTr("%1 · Measurements").arg(measurementsView.selectedMeasurement.displayName ||
+                measurementsView.selectedMeasurement.name) :
+            qsTr("Measurements")
     function selectFirstJob() { measurementsView.selectFirstJob(); }
     function selectMeasurement(id: string): void { measurementsView.selectMeasurement(id); }
     onClosing: {
