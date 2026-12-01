@@ -41,7 +41,7 @@ Item {
         ResponsiveFlow {
             spacing: 8
 
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 id: xminFloatBox
                 min: chartProperties.dataObject.xLowLimit
                 max: chartProperties.dataObject.xHighLimit
@@ -52,7 +52,7 @@ Item {
                 units: chartProperties.dataObject.xLabel
             }
 
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 id: xmaxFloatBox
                 min: chartProperties.dataObject.xLowLimit
                 max: chartProperties.dataObject.xHighLimit
@@ -63,7 +63,7 @@ Item {
                 units: chartProperties.dataObject.xLabel
             }
 
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 id: yminFloatBox
                 min: chartProperties.dataObject.yLowLimit
                 max: chartProperties.dataObject.yHighLimit
@@ -74,7 +74,7 @@ Item {
                 units: chartProperties.dataObject.yLabel
             }
 
-            FloatSpinBox {
+            Design.DoubleSpinBox {
                 id: ymaxFloatBox
                 min: chartProperties.dataObject.yLowLimit
                 max: chartProperties.dataObject.yHighLimit
