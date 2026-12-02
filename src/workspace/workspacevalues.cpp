@@ -413,32 +413,49 @@ RecordingPoint RecordingPoint::fromVariantMap(const QVariantMap& point)
     return result;
 }
 
+namespace
+{
+
+double jsonDouble(const QJsonValue& value)
+{
+    if (value.isDouble())
+        return value.toDouble();
+    if (value.isString()) {
+        bool ok = false;
+        const auto parsed = value.toString().toDouble(&ok);
+        return ok ? parsed : 0.0;
+    }
+    return 0.0;
+}
+
+} // namespace
+
 RecordingPoint RecordingPoint::fromJsonObject(const QJsonObject& point)
 {
     RecordingPoint result;
     result.rawJson = point;
     result.id = point.value("id").toString();
-    result.committedFrames = point.value("committedFrames").toDouble();
-    result.droppedFrames = point.value("droppedFrames").toDouble();
-    result.missingSamples = point.value("missingSamples").toDouble();
-    result.uncertainIntervals = point.value("uncertainIntervals").toDouble();
-    result.durationSeconds = point.value("durationSeconds").toDouble();
+    result.committedFrames = jsonDouble(point.value("committedFrames"));
+    result.droppedFrames = jsonDouble(point.value("droppedFrames"));
+    result.missingSamples = jsonDouble(point.value("missingSamples"));
+    result.uncertainIntervals = jsonDouble(point.value("uncertainIntervals"));
+    result.durationSeconds = jsonDouble(point.value("durationSeconds"));
     result.inputComplete = point.value("inputComplete").toBool();
-    result.sampleRate = point.value("sampleRate").toDouble();
+    result.sampleRate = jsonDouble(point.value("sampleRate"));
     result.measurementTimeZone = point.value("measurementTimeZone").toString();
-    result.pascalsPerFullScale = point.value("pascalsPerFullScale").toDouble();
-    result.invalidSamples = point.value("invalidSamples").toDouble();
-    result.clippedSamples = point.value("clippedSamples").toDouble();
-    result.slowADb = point.value("slowADb").toDouble();
-    result.slowCDb = point.value("slowCDb").toDouble();
-    result.leqZDb = point.value("leqZDb").toDouble();
-    result.sampledPeakZDb = point.value("sampledPeakZDb").toDouble();
-    result.fastZDb = point.value("fastZDb").toDouble();
-    result.slowZDb = point.value("slowZDb").toDouble();
-    result.fastMaximumZDb = point.value("fastMaximumZDb").toDouble();
-    result.slowMaximumZDb = point.value("slowMaximumZDb").toDouble();
-    result.lcpeakSampledEstimateDb = point.value("lcpeakSampledEstimateDb").toDouble();
-    result.lcpeakInterpolatedEstimateDb = point.value("lcpeakInterpolatedEstimateDb").toDouble();
+    result.pascalsPerFullScale = jsonDouble(point.value("pascalsPerFullScale"));
+    result.invalidSamples = jsonDouble(point.value("invalidSamples"));
+    result.clippedSamples = jsonDouble(point.value("clippedSamples"));
+    result.slowADb = jsonDouble(point.value("slowADb"));
+    result.slowCDb = jsonDouble(point.value("slowCDb"));
+    result.leqZDb = jsonDouble(point.value("leqZDb"));
+    result.sampledPeakZDb = jsonDouble(point.value("sampledPeakZDb"));
+    result.fastZDb = jsonDouble(point.value("fastZDb"));
+    result.slowZDb = jsonDouble(point.value("slowZDb"));
+    result.fastMaximumZDb = jsonDouble(point.value("fastMaximumZDb"));
+    result.slowMaximumZDb = jsonDouble(point.value("slowMaximumZDb"));
+    result.lcpeakSampledEstimateDb = jsonDouble(point.value("lcpeakSampledEstimateDb"));
+    result.lcpeakInterpolatedEstimateDb = jsonDouble(point.value("lcpeakInterpolatedEstimateDb"));
     result.halfHourLeqA = point.value("halfHourLeqA").toArray();
     result.fieldCheck = point.value("fieldCheck").toObject();
     result.profileLevels = point.value("profileLevels").toObject();
@@ -448,7 +465,7 @@ RecordingPoint RecordingPoint::fromJsonObject(const QJsonObject& point)
 
 double RecordingPoint::level(const QString& key) const
 {
-    return !rawJson.isEmpty() ? rawJson.value(key).toDouble() : rawMap.value(key).toDouble();
+    return !rawJson.isEmpty() ? jsonDouble(rawJson.value(key)) : rawMap.value(key).toDouble();
 }
 
 bool RecordingPoint::operator==(const RecordingPoint& other) const

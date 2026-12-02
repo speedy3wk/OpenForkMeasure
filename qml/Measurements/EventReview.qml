@@ -176,7 +176,7 @@ Item {
             selectedClips = [];
         }
         const key = currentContextKey();
-        if (key === contextKey) {
+        if (key === contextKey && !contextError) {
             if (active && localRecording && audioEnabled && recordingConfirmed && !clipsLoaded && !inspectionId)
                 loadClips(clipOffset);
             return;
@@ -430,11 +430,13 @@ Item {
                     review.clipError = qsTr("The clip could not be verified or changed. Refresh and retry.");
                 }
             }
-            function onRecordingsChanged(): void {
-                Qt.callLater(review.syncContext);
-            }
             if (review.pendingVerification)
                 review.inspectSelected();
+        }
+
+        function onRecordingsChanged(): void {
+            if (review.contextError || !review.clipsLoaded || !review.recordingConfirmed)
+                Qt.callLater(review.syncContext);
         }
 
         function onOperatorAnnotationsChanged(measurementId) {
