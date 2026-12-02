@@ -719,8 +719,8 @@ void Server::releaseStoppedChecks(const QString& measurementPointId, const QStri
     for (auto it = m_acousticChecks.begin(); it != m_acousticChecks.end();) {
         const auto recording = m_worker->recordingFor(it.key());
         if (it.key() != keepId && it.value().value("measurementPointId").toString() == measurementPointId &&
-            it.value().value("phase").toString() == phase && recording.value("fresh").toBool() &&
-            (recording.value("state") == "stopped" || recording.value("state") == "failed")) {
+            it.value().value("phase").toString() == phase && recording.fresh &&
+            (recording.state == "stopped" || recording.state == "failed")) {
             m_worker->releaseRecording(it.key(), QStringLiteral("remote-server"));
             m_observedMeasurements.remove(it.key());
             it = m_acousticChecks.erase(it);
@@ -1343,10 +1343,10 @@ QString Server::generatorChangeBlocker(const QJsonObject& args) const
     if (!confirmed(args))
         return tr("Generator changes require explicit confirmation.");
     const auto statusTime = QDateTime::fromString(m_worker->lastUpdateUtc(), Qt::ISODateWithMs);
-    if (m_worker->connectionState() != "ready" || !m_worker->status().contains("activeMeasurements") ||
+    if (m_worker->connectionState() != "ready" || !m_worker->statusSnapshot().hasActiveMeasurements ||
         !statusTime.isValid() || statusTime.msecsTo(QDateTime::currentDateTimeUtc()) > 5000)
         return tr("A current worker status is required for generator changes.");
-    if (m_worker->status().value("activeMeasurements").toInt() != 0)
+    if (m_worker->statusSnapshot().activeMeasurements != 0)
         return tr("Generator changes are unavailable during an active recording.");
     return {};
 }
@@ -1478,9 +1478,9 @@ QString Server::sourceChangeBlocker(const QJsonObject& args, const Shared::Sourc
         return tr("Source changes require explicit confirmation.");
     if (m_worker->connectionState() != "ready" || !statusTime.isValid() ||
         statusTime.msecsTo(QDateTime::currentDateTimeUtc()) > 5000 ||
-        !m_worker->status().contains("activeMeasurements"))
+        !m_worker->statusSnapshot().hasActiveMeasurements)
         return tr("A current worker status is required for source changes.");
-    if (m_worker->status().value("activeMeasurements").toInt() != 0 || frozen)
+    if (m_worker->statusSnapshot().activeMeasurements != 0 || frozen)
         return tr("Source changes are locked by an active capture or frozen preparation.");
     return {};
 }
@@ -1770,13 +1770,13 @@ void Server::commandCapturedCheck(const QString& operation, const QJsonObject& a
     const auto check = m_acousticChecks.value(checkId);
     const auto recording = m_worker->recordingFor(checkId);
     if (check.isEmpty() || check.value("measurementPointId").toString() != argString(args, "measurementPointId") ||
-        !recording.value("fresh").toBool() || recording.value("measurementId").toString() != checkId ||
-        recording.value("state").toString() != "stopped" || recording.value("directory").toString().isEmpty()) {
+        !recording.fresh || recording.measurementId != checkId || recording.state != "stopped" ||
+        recording.directory.isEmpty()) {
         out.error = tr("A fresh, completed check for the targeted point is required.");
         return;
     }
     const auto measurementPointId = argString(args, "measurementPointId");
-    const auto directory = QDir(recording.value("directory").toString()).filePath(measurementPointId);
+    const auto directory = QDir(recording.directory).filePath(measurementPointId);
     const auto post = check.value("phase").toString() == "post";
     if (operation == "inspectCapturedCheck") {
         out.result = m_workspace->inspectGuidedCheck(measurementPointId, directory, post);
@@ -1811,8 +1811,7 @@ bool Server::locationCapturesReady(const QStringList& captureIds, const QString&
         const auto check = m_acousticChecks.value(id);
         const auto recording = m_worker->recordingFor(id);
         valid &= check.value("measurementPointId").toString() == measurementPointId &&
-                 check.value("phase").toString() == "location" && recording.value("fresh").toBool() &&
-                 recording.value("state").toString() == "stopped";
+                 check.value("phase").toString() == "location" && recording.fresh && recording.state == "stopped";
     }
     return valid;
 }
@@ -1878,9 +1877,8 @@ void Server::commandStopRecording(const QJsonObject& args, CommandOutcome& out)
     const auto recording = m_worker->recordingFor(measurementId);
     if (!confirmed(args))
         out.error = tr("Stopping a recording requires explicit confirmation.");
-    else if (QUuid(measurementId).isNull() || !recording.value("fresh").toBool() ||
-             recording.value("measurementId").toString() != measurementId ||
-             recording.value("state").toString() != "recording")
+    else if (QUuid(measurementId).isNull() || !recording.fresh || recording.measurementId != measurementId ||
+             recording.state != "recording")
         out.error = tr("A fresh recording status for the targeted measurement is required.");
     else {
         out.ok = m_worker->stopRecording(measurementId);
@@ -1894,12 +1892,11 @@ void Server::commandImportRecordedMeasurement(const QJsonObject& args, CommandOu
 {
     const auto measurementId = argString(args, "measurementId");
     const auto recording = m_worker->recordingFor(measurementId);
-    if (!recording.value("fresh").toBool() || recording.value("measurementId").toString() != measurementId ||
-        !QStringList{"stopped", "incomplete", "interrupted"}.contains(recording.value("state").toString()) ||
-        recording.value("directory").toString().isEmpty())
+    if (!recording.fresh || recording.measurementId != measurementId ||
+        !QStringList{"stopped", "incomplete", "interrupted"}.contains(recording.state) || recording.directory.isEmpty())
         out.error = tr("A fresh, ended server recording is required.");
     else
-        out.ok = m_workspace->importRecordedMeasurement(measurementId, recording.value("directory").toString());
+        out.ok = m_workspace->importRecordedMeasurement(measurementId, recording.directory);
 }
 
 void Server::commandSetLocationEnabled(const QJsonObject& args, CommandOutcome& out)
@@ -2081,17 +2078,19 @@ QSet<QString> Server::syncObservedRecordings()
     return knownMeasurements;
 }
 
-QVariantMap Server::recordingSnapshots(const QSet<QString>& knownMeasurements) const
+QJsonObject Server::recordingSnapshots(const QSet<QString>& knownMeasurements) const
 {
-    auto recordings = m_worker->recordings();
+    auto recordings = m_worker->recordingsJson();
     for (auto it = recordings.begin(); it != recordings.end(); ++it) {
-        auto recording = it.value().toMap();
+        auto recording = it.value().toObject();
         recording.remove("directory");
-        recording["statusAgeMs"] = m_worker->recordingAgeMs(it.key());
+        recording.insert("statusAgeMs", m_worker->recordingAgeMs(it.key()));
         if (knownMeasurements.contains(it.key()))
-            recording["assessment"] = m_workspace->assessRecording(
-                it.key(), recording.value("points").toList(),
-                recording.value("fresh").toBool() && recording.value("state").toString() == "recording");
+            recording.insert(
+                "assessment",
+                QJsonObject::fromVariantMap(m_workspace->assessRecording(
+                    it.key(), recording.value("points").toArray().toVariantList(),
+                    recording.value("fresh").toBool() && recording.value("state").toString() == "recording")));
         it.value() = recording;
     }
     return recordings;
@@ -2173,8 +2172,8 @@ QByteArray Server::workspaceSnapshotReply()
                                                              "resetAverage",
                                                              "autoGain94",
                                                              "store"}},
-                               {"recordings", QJsonObject::fromVariantMap(recordings)},
-                               {"workerStatus", QJsonObject::fromVariantMap(m_worker->status())},
+                               {"recordings", recordings},
+                               {"workerStatus", m_worker->statusSnapshot().toJson()},
                                {"workerState", m_worker->connectionState()},
                                {"lastUpdateUtc", m_worker->lastUpdateUtc()},
                                {"controlEnabled", m_controlEnabled},

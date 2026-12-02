@@ -84,11 +84,13 @@ QVariant WorkspaceProxy::assessLiveRecording(const QString& measurementId, bool 
 {
     if (!m_workspace || !m_worker || m_remoteHost)
         return {};
-    auto points = m_worker->recordings().value(measurementId).toMap().value("points").toList();
-    for (auto& point : points) {
-        auto values = point.toMap();
+    const auto recording = m_worker->recordingFor(measurementId);
+    QVariantList points;
+    points.reserve(recording.points.size());
+    for (const auto& point : recording.points) {
+        auto values = point.toJson();
         values.remove("timeline");
-        point = values;
+        points.append(values.toVariantMap());
     }
     return assessRecording(measurementId, points, live);
 }

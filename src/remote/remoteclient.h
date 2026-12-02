@@ -175,29 +175,32 @@ class WorkspaceSnapshot : public QObject
 
 public:
     explicit WorkspaceSnapshot(QObject* parent = nullptr);
-    void updateFromVariantMap(const QVariantMap& snapshot);
+    void updateFromJson(const QJsonObject& snapshot);
+    void clear();
 
     int protocolVersion() const { return m_protocolVersion; }
-    QList<workspace::Job> jobs() const { return m_jobs; }
+    const QList<workspace::Job>& jobs() const { return m_jobs; }
     QQmlListProperty<workspace::Measurement> measurements();
-    QList<workspace::Profile> profiles() const { return m_profiles; }
-    QList<workspace::ReportLayoutEntry> reportLayouts() const { return m_reportLayouts; }
-    QList<workspace::MetricCatalogEntry> metricCatalog() const { return m_metricCatalog; }
-    QList<workspace::InputSourceEntry> inputSources() const { return m_inputSources; }
-    QList<SourceDescription> analysisSources() const { return m_analysisSources; }
-    QList<GeneratorDevice> inputDevices() const { return m_inputDevices; }
-    QStringList sourceControls() const { return m_sourceControls; }
-    QStringList availableChartTypes() const { return m_availableChartTypes; }
-    workspace::Recordings recordings() const { return m_recordings; }
-    workspace::WorkerStatus workerStatus() const { return m_workerStatus; }
-    QString workerState() const { return m_workerState; }
+    const QList<workspace::Measurement*>& measurementObjects() const { return m_measurements; }
+    const QList<workspace::Profile>& profiles() const { return m_profiles; }
+    const QList<workspace::ReportLayoutEntry>& reportLayouts() const { return m_reportLayouts; }
+    QJsonObject reportLayoutJson(const QString& layoutId) const { return m_reportLayoutDetails.value(layoutId); }
+    const QList<workspace::MetricCatalogEntry>& metricCatalog() const { return m_metricCatalog; }
+    const QList<workspace::InputSourceEntry>& inputSources() const { return m_inputSources; }
+    const QList<SourceDescription>& analysisSources() const { return m_analysisSources; }
+    const QList<GeneratorDevice>& inputDevices() const { return m_inputDevices; }
+    const QStringList& sourceControls() const { return m_sourceControls; }
+    const QStringList& availableChartTypes() const { return m_availableChartTypes; }
+    const workspace::Recordings& recordings() const { return m_recordings; }
+    const workspace::WorkerStatus& workerStatus() const { return m_workerStatus; }
+    const QString& workerState() const { return m_workerState; }
     ConnectionState::State workerStateValue() const { return ConnectionState::fromString(m_workerState); }
-    QString lastUpdateUtc() const { return m_lastUpdateUtc; }
+    const QString& lastUpdateUtc() const { return m_lastUpdateUtc; }
     bool controlEnabled() const { return m_controlEnabled; }
     bool guidedCaptureWorkflows() const { return m_guidedCaptureWorkflows; }
     bool profileTemplatesAvailable() const { return m_profileTemplatesAvailable; }
     bool eventAudioRecordingAvailable() const { return m_eventAudioRecordingAvailable; }
-    GeneratorSnapshot generator() const { return m_generator; }
+    const GeneratorSnapshot& generator() const { return m_generator; }
 
 signals:
     void changed();
@@ -208,6 +211,7 @@ private:
     QList<workspace::Measurement*> m_measurements;
     QList<workspace::Profile> m_profiles;
     QList<workspace::ReportLayoutEntry> m_reportLayouts;
+    QHash<QString, QJsonObject> m_reportLayoutDetails;
     QList<workspace::MetricCatalogEntry> m_metricCatalog;
     QList<workspace::InputSourceEntry> m_inputSources;
     QList<SourceDescription> m_analysisSources;
@@ -283,7 +287,6 @@ public:
     ConnectionState::State connectionStateValue() const { return ConnectionState::fromString(m_connectionState); }
     QString lastError() const { return m_lastError; }
     QString discoveredHosts() const { return m_discoveredHosts; }
-    QVariantMap workspaceSnapshot() const { return m_workspaceSnapshot; }
     WorkspaceSnapshot* workspaceSnapshotView() const { return m_workspaceSnapshotView; }
     workspace::RecordingCommands recordingCommands() const
     {
@@ -376,7 +379,6 @@ private:
     QTimer m_workspaceTimer;
     QTimer m_settingsTimer;
     int m_settingsCursor = 0;
-    QVariantMap m_workspaceSnapshot;
     WorkspaceSnapshot* m_workspaceSnapshotView = nullptr;
     QVariantMap m_recordingCommands;
     QElapsedTimer m_workspaceAge;

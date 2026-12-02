@@ -67,11 +67,8 @@ QVariant WorkspaceProxy::reportLayout(const QString& layoutId)
 {
     if (m_remoteHost) {
         const auto id = layoutId.isEmpty() ? QStringLiteral("default") : layoutId;
-        for (const auto& entry : m_remoteHost->workspaceSnapshot().value("reportLayouts").toList()) {
-            if (entry.toMap().value("id").toString() == id)
-                return entry.toMap();
-        }
-        return {};
+        const auto layout = m_remoteHost->workspaceSnapshotView()->reportLayoutJson(id);
+        return layout.isEmpty() ? QVariant() : QVariant(layout.toVariantMap());
     }
     return m_workspace ? m_workspace->reportLayout(layoutId) : QVariantMap();
 }
@@ -259,27 +256,25 @@ bool WorkspaceProxy::updateRecordingTimelineSource(const QString& measurementId,
 {
     if (!m_timelineSource || !m_worker || m_remoteHost)
         return false;
-    const auto points = m_worker->recordings().value(measurementId).toMap().value("points").toList();
-    for (const auto& value : points) {
-        auto point = value.toMap();
-        if (point.value("id").toString() != measurementPointId)
+    const auto recording = m_worker->recordingFor(measurementId);
+    for (const auto& point : recording.points) {
+        if (point.id != measurementPointId)
             continue;
-        const auto intervals = point.take("timeline").toList();
-        point.insert("assessment", assessment);
-        return m_timelineSource->update(point, intervals, false, location);
+        auto pointMap = point.toJson().toVariantMap();
+        const auto intervals = pointMap.take("timeline").toList();
+        pointMap.insert("assessment", assessment);
+        return m_timelineSource->update(pointMap, intervals, false, location);
     }
     return false;
 }
 
 double WorkspaceProxy::recordingTimelineEnd(const QString& measurementId, const QString& measurementPointId) const
 {
-    const auto points = recordings().value(measurementId).toMap().value("points").toList();
-    for (const auto& value : points) {
-        const auto point = value.toMap();
-        if (point.value("id").toString() != measurementPointId)
+    const auto recording = recordingSnapshots().forMeasurement(measurementId);
+    for (const auto& point : recording.points) {
+        if (point.id != measurementPointId)
             continue;
-        const auto timeline = point.value("timeline").toList();
-        return timeline.isEmpty() ? 0 : timeline.last().toMap().value("endSeconds").toDouble();
+        return point.timeline.isEmpty() ? 0 : point.timeline.last().toObject().value("endSeconds").toDouble();
     }
     return 0;
 }

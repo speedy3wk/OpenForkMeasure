@@ -319,6 +319,8 @@ public:
 
 public:
     static WorkerStatus fromVariantMap(const QVariantMap& status);
+    static WorkerStatus fromJson(const QJsonObject& status);
+    QJsonObject toJson() const;
     WorkerStatusState::State stateValue() const;
 
     QString state;
@@ -330,6 +332,9 @@ public:
     bool captureAvailable = false;
     bool inputBridgeAvailable = false;
     bool exclusiveCheckPlayback = false;
+    bool hasActiveMeasurements = false;
+    bool hasActiveSourceIds = false;
+    bool hasActiveCheckIds = false;
     QStringList measurementIds;
     QStringList activeSourceIds;
     QStringList activeCheckIds;
@@ -415,11 +420,13 @@ struct RecordingPoint {
 public:
     static RecordingPoint fromVariantMap(const QVariantMap& point);
     static RecordingPoint fromJsonObject(const QJsonObject& point);
+    QJsonObject toJson() const;
     Q_INVOKABLE double level(const QString& key) const;
     bool operator==(const RecordingPoint& other) const;
     bool operator!=(const RecordingPoint& other) const { return !(*this == other); }
 
     QString id;
+    QString sourceId;
     double committedFrames = 0.0;
     double droppedFrames = 0.0;
     double missingSamples = 0.0;
@@ -515,6 +522,7 @@ public:
 public:
     static Recording fromVariantMap(const QString& measurementId, const QVariantMap& recording);
     static Recording fromJsonObject(const QString& measurementId, const QJsonObject& recording);
+    QJsonObject toJson() const;
     RecordingState::State stateValue() const;
     Q_INVOKABLE static bool isEnded(const QVariant& state);
     Q_INVOKABLE static bool isReviewable(const QVariant& state);
@@ -535,8 +543,12 @@ public:
     QString startedUtc;
     bool observing = false;
     int observerCount = 0;
+    qint64 statusAgeMs = -1;
+    bool hasStatusAgeMs = false;
     QList<RecordingPoint> points;
     RecordingAssessment assessment;
+    QJsonObject request;
+    QJsonObject rawJson;
 };
 
 //! Recording snapshots keyed by measurement id.
@@ -548,6 +560,8 @@ struct Recordings {
 
 public:
     static Recordings fromVariantMap(const QVariantMap& recordings);
+    static Recordings fromJsonObject(const QJsonObject& recordings);
+    QJsonObject toJson() const;
 
     Q_INVOKABLE workspace::Recording forMeasurement(const QString& measurementId) const;
 

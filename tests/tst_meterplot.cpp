@@ -6984,7 +6984,7 @@ private slots:
         QCOMPARE(window->property("charts").value<QObject*>(), charts);
         QCOMPARE(charts->property("count"), count);
         QCOMPARE(list->count(), 0);
-        QVERIFY(worker.recordings().isEmpty());
+        QCOMPARE(worker.recordingSnapshots().count, 0);
         QTest::qWait(250);
         auto* variableChart = window->findChild<Chart::VariableChart*>();
         QVERIFY(variableChart);

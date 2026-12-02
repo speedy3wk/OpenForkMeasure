@@ -315,10 +315,57 @@ WorkerStatus WorkerStatus::fromVariantMap(const QVariantMap& status)
     result.captureAvailable = status.value("captureAvailable").toBool();
     result.inputBridgeAvailable = status.value("inputBridgeAvailable").toBool();
     result.exclusiveCheckPlayback = status.value("exclusiveCheckPlayback").toBool();
+    result.hasActiveMeasurements = status.contains("activeMeasurements");
+    result.hasActiveSourceIds = status.contains("activeSourceIds");
+    result.hasActiveCheckIds = status.contains("activeCheckIds");
     result.measurementIds = stringListFrom(status.value("measurementIds"));
     result.activeSourceIds = stringListFrom(status.value("activeSourceIds"));
     result.activeCheckIds = stringListFrom(status.value("activeCheckIds"));
     return result;
+}
+
+WorkerStatus WorkerStatus::fromJson(const QJsonObject& status)
+{
+    WorkerStatus result;
+    result.state = status.value("state").toString();
+    result.instanceId = status.value("instanceId").toString();
+    result.startedUtc = status.value("startedUtc").toString();
+    result.activeMeasurements = status.value("activeMeasurements").toInt();
+    result.activeDevices = status.value("activeDevices").toInt();
+    result.measurementRecordingAvailable = status.value("measurementRecordingAvailable").toBool();
+    result.captureAvailable = status.value("captureAvailable").toBool();
+    result.inputBridgeAvailable = status.value("inputBridgeAvailable").toBool();
+    result.exclusiveCheckPlayback = status.value("exclusiveCheckPlayback").toBool();
+    result.hasActiveMeasurements = status.contains("activeMeasurements");
+    result.hasActiveSourceIds = status.contains("activeSourceIds");
+    result.hasActiveCheckIds = status.contains("activeCheckIds");
+    for (const auto& entry : status.value("measurementIds").toArray())
+        result.measurementIds.append(entry.toString());
+    for (const auto& entry : status.value("activeSourceIds").toArray())
+        result.activeSourceIds.append(entry.toString());
+    for (const auto& entry : status.value("activeCheckIds").toArray())
+        result.activeCheckIds.append(entry.toString());
+    return result;
+}
+
+QJsonObject WorkerStatus::toJson() const
+{
+    QJsonObject object{{"state", state},
+                       {"instanceId", instanceId},
+                       {"startedUtc", startedUtc},
+                       {"activeDevices", activeDevices},
+                       {"measurementRecordingAvailable", measurementRecordingAvailable},
+                       {"captureAvailable", captureAvailable},
+                       {"inputBridgeAvailable", inputBridgeAvailable},
+                       {"exclusiveCheckPlayback", exclusiveCheckPlayback},
+                       {"measurementIds", QJsonArray::fromStringList(measurementIds)}};
+    if (hasActiveMeasurements)
+        object.insert("activeMeasurements", activeMeasurements);
+    if (hasActiveSourceIds)
+        object.insert("activeSourceIds", QJsonArray::fromStringList(activeSourceIds));
+    if (hasActiveCheckIds)
+        object.insert("activeCheckIds", QJsonArray::fromStringList(activeCheckIds));
+    return object;
 }
 
 WorkerStatusState::State WorkerStatus::stateValue() const
@@ -385,6 +432,7 @@ RecordingPoint RecordingPoint::fromVariantMap(const QVariantMap& point)
     RecordingPoint result;
     result.rawMap = point;
     result.id = point.value("id").toString();
+    result.sourceId = point.value("sourceId").toString();
     result.committedFrames = point.value("committedFrames").toDouble();
     result.droppedFrames = point.value("droppedFrames").toDouble();
     result.missingSamples = point.value("missingSamples").toDouble();
@@ -435,6 +483,7 @@ RecordingPoint RecordingPoint::fromJsonObject(const QJsonObject& point)
     RecordingPoint result;
     result.rawJson = point;
     result.id = point.value("id").toString();
+    result.sourceId = point.value("sourceId").toString();
     result.committedFrames = jsonDouble(point.value("committedFrames"));
     result.droppedFrames = jsonDouble(point.value("droppedFrames"));
     result.missingSamples = jsonDouble(point.value("missingSamples"));
@@ -461,6 +510,41 @@ RecordingPoint RecordingPoint::fromJsonObject(const QJsonObject& point)
     result.profileLevels = point.value("profileLevels").toObject();
     result.timeline = point.value("timeline").toArray();
     return result;
+}
+
+QJsonObject RecordingPoint::toJson() const
+{
+    if (!rawJson.isEmpty())
+        return rawJson;
+    if (!rawMap.isEmpty())
+        return QJsonObject::fromVariantMap(rawMap);
+    return QJsonObject{{"id", id},
+                       {"sourceId", sourceId},
+                       {"committedFrames", committedFrames},
+                       {"droppedFrames", droppedFrames},
+                       {"missingSamples", missingSamples},
+                       {"uncertainIntervals", uncertainIntervals},
+                       {"durationSeconds", durationSeconds},
+                       {"inputComplete", inputComplete},
+                       {"sampleRate", sampleRate},
+                       {"measurementTimeZone", measurementTimeZone},
+                       {"pascalsPerFullScale", pascalsPerFullScale},
+                       {"invalidSamples", invalidSamples},
+                       {"clippedSamples", clippedSamples},
+                       {"slowADb", slowADb},
+                       {"slowCDb", slowCDb},
+                       {"leqZDb", leqZDb},
+                       {"sampledPeakZDb", sampledPeakZDb},
+                       {"fastZDb", fastZDb},
+                       {"slowZDb", slowZDb},
+                       {"fastMaximumZDb", fastMaximumZDb},
+                       {"slowMaximumZDb", slowMaximumZDb},
+                       {"lcpeakSampledEstimateDb", lcpeakSampledEstimateDb},
+                       {"lcpeakInterpolatedEstimateDb", lcpeakInterpolatedEstimateDb},
+                       {"halfHourLeqA", halfHourLeqA},
+                       {"fieldCheck", fieldCheck},
+                       {"profileLevels", profileLevels},
+                       {"timeline", timeline}};
 }
 
 double RecordingPoint::level(const QString& key) const
@@ -530,17 +614,25 @@ Recording Recording::fromVariantMap(const QString& measurementId, const QVariant
     result.startedUtc = recording.value("startedUtc").toString();
     result.observing = recording.value("observing").toBool();
     result.observerCount = recording.value("observerCount").toInt();
+    result.hasStatusAgeMs = recording.contains("statusAgeMs");
+    if (result.hasStatusAgeMs) {
+        bool ok = false;
+        const auto age = recording.value("statusAgeMs").toLongLong(&ok);
+        result.statusAgeMs = ok ? age : -1;
+    }
     const auto points = recording.value("points").toList();
     result.points.reserve(points.size());
     for (const auto& point : points)
         result.points.append(RecordingPoint::fromVariantMap(point.toMap()));
     result.assessment = RecordingAssessment::fromVariantMap(recording.value("assessment").toMap());
+    result.request = QJsonObject::fromVariantMap(recording.value("request").toMap());
     return result;
 }
 
 Recording Recording::fromJsonObject(const QString& measurementId, const QJsonObject& recording)
 {
     Recording result;
+    result.rawJson = recording;
     result.measurementId = measurementId;
     result.state = recording.value("state").toString();
     result.fresh = recording.value("fresh").toBool();
@@ -552,12 +644,52 @@ Recording Recording::fromJsonObject(const QString& measurementId, const QJsonObj
     result.startedUtc = recording.value("startedUtc").toString();
     result.observing = recording.value("observing").toBool();
     result.observerCount = recording.value("observerCount").toInt();
+    result.hasStatusAgeMs = recording.contains("statusAgeMs");
+    if (result.hasStatusAgeMs) {
+        const auto age = recording.value("statusAgeMs");
+        result.statusAgeMs = age.isDouble() ? static_cast<qint64>(age.toDouble()) : -1;
+    }
     const auto points = recording.value("points").toArray();
     result.points.reserve(points.size());
     for (const auto& point : points)
         result.points.append(RecordingPoint::fromJsonObject(point.toObject()));
     result.assessment = RecordingAssessment::fromJsonObject(recording.value("assessment").toObject());
+    result.request = recording.value("request").toObject();
     return result;
+}
+
+QJsonObject Recording::toJson() const
+{
+    QJsonObject object = rawJson;
+    object.insert("measurementId", measurementId);
+    object.insert("state", state);
+    object.insert("fresh", fresh);
+    object.insert("lastUpdateUtc", lastUpdateUtc);
+    object.insert("lastError", lastError);
+    if (!error.isEmpty())
+        object.insert("error", error);
+    object.insert("pendingCommand", pendingCommand);
+    if (!directory.isEmpty())
+        object.insert("directory", directory);
+    if (!startedUtc.isEmpty())
+        object.insert("startedUtc", startedUtc);
+    object.insert("observing", observing);
+    object.insert("observerCount", observerCount);
+    if (hasStatusAgeMs)
+        object.insert("statusAgeMs", statusAgeMs);
+    if (!points.isEmpty()) {
+        QJsonArray pointsArray;
+        for (const auto& point : points)
+            pointsArray.append(point.toJson());
+        object.insert("points", pointsArray);
+    }
+    if (!assessment.rawJson.isEmpty())
+        object.insert("assessment", assessment.rawJson);
+    else if (!assessment.rawMap.isEmpty())
+        object.insert("assessment", QJsonObject::fromVariantMap(assessment.rawMap));
+    if (!request.isEmpty())
+        object.insert("request", request);
+    return object;
 }
 
 RecordingState::State Recording::stateValue() const
@@ -644,6 +776,24 @@ Recordings Recordings::fromVariantMap(const QVariantMap& recordings)
     for (auto it = recordings.cbegin(); it != recordings.cend(); ++it)
         result.entries.append(Recording::fromVariantMap(it.key(), it.value().toMap()));
     return result;
+}
+
+Recordings Recordings::fromJsonObject(const QJsonObject& recordings)
+{
+    Recordings result;
+    result.count = static_cast<int>(recordings.size());
+    result.entries.reserve(recordings.size());
+    for (auto it = recordings.constBegin(); it != recordings.constEnd(); ++it)
+        result.entries.append(Recording::fromJsonObject(it.key(), it.value().toObject()));
+    return result;
+}
+
+QJsonObject Recordings::toJson() const
+{
+    QJsonObject object;
+    for (const auto& entry : entries)
+        object.insert(entry.measurementId, entry.toJson());
+    return object;
 }
 
 Recording Recordings::forMeasurement(const QString& measurementId) const

@@ -165,7 +165,7 @@ private:
     QByteArray workspaceSnapshotReply();
     QJsonArray reportLayoutsJson() const;
     QSet<QString> syncObservedRecordings();
-    QVariantMap recordingSnapshots(const QSet<QString>& knownMeasurements) const;
+    QJsonObject recordingSnapshots(const QSet<QString>& knownMeasurements) const;
     QJsonObject generatorSnapshot(const QJsonArray& outputDevices) const;
     QByteArray recordingTimelineReply(const QJsonObject& request);
     QByteArray helloReply();

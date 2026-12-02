@@ -83,11 +83,11 @@ void WorkspaceProxy::connectWorker()
     m_worker->connectToWorker(true);
 }
 
-QVariant WorkspaceProxy::recordingFor(const QString& measurementId) const
+workspace::Recording WorkspaceProxy::recordingFor(const QString& measurementId) const
 {
     if (m_remoteHost)
-        return recordings().value(measurementId).toMap();
-    return m_worker ? m_worker->recordingFor(measurementId) : QVariantMap();
+        return recordingSnapshots().forMeasurement(measurementId);
+    return m_worker ? m_worker->recordingFor(measurementId) : workspace::Recording();
 }
 
 qint64 WorkspaceProxy::recordingAgeMs(const QString& measurementId) const
@@ -105,14 +105,13 @@ bool WorkspaceProxy::acknowledgeUnknownRecordingCommand(const QString& measureme
 bool WorkspaceProxy::sourceMayBeRecording(const QString& sourceId) const
 {
     if (m_remoteHost) {
-        const auto snapshot = m_remoteHost->workspaceSnapshot();
-        const auto status = snapshot.value("workerStatus").toMap();
-        if (snapshot.value("workerState").toString() != QLatin1String("ready"))
+        const auto* snapshot = m_remoteHost->workspaceSnapshotView();
+        if (snapshot->workerState() != QLatin1String("ready"))
             return true;
-        if (status.value("activeMeasurements").toInt() <= 0)
+        const auto& status = snapshot->workerStatus();
+        if (status.activeMeasurements <= 0)
             return false;
-        const auto active = status.value("activeSourceIds").toList();
-        return active.isEmpty() || active.contains(sourceId);
+        return status.activeSourceIds.isEmpty() || status.activeSourceIds.contains(sourceId);
     }
     return m_worker && m_worker->sourceMayBeRecording(sourceId);
 }

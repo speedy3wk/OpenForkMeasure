@@ -188,7 +188,7 @@ public:
             pausedMeasurements.remove(id);
     }
 
-    int observerCount(const QString& id) const { return client.recordingFor(id).value("observerCount").toInt(); }
+    int observerCount(const QString& id) const { return client.recordingFor(id).observerCount; }
 
     worker::WorkerClient client;
     QVariantMap snapshots;
@@ -3278,27 +3278,27 @@ private slots:
         const auto remoteId = QUuid::createUuid().toString(QUuid::WithoutBraces);
 
         proxy.observeRecording(localId, "dialog");
-        QCOMPARE(first.recordingFor(localId).value("observerCount").toInt(), 1);
+        QCOMPARE(first.recordingFor(localId).observerCount, 1);
         proxy.setRemoteHost(&remote);
-        QCOMPARE(first.recordingFor(localId).value("observerCount").toInt(), 0);
+        QCOMPARE(first.recordingFor(localId).observerCount, 0);
         proxy.observeRecording(remoteId, "dialog");
-        QVERIFY(!first.recordings().contains(remoteId));
+        QVERIFY(!first.recordingFor(remoteId).isValid());
         proxy.setRemoteHost(nullptr);
         proxy.observeRecording(localId, "dialog");
-        QCOMPARE(first.recordingFor(localId).value("observerCount").toInt(), 1);
+        QCOMPARE(first.recordingFor(localId).observerCount, 1);
         proxy.setLocalWorker(&second);
-        QCOMPARE(first.recordingFor(localId).value("observerCount").toInt(), 0);
+        QCOMPARE(first.recordingFor(localId).observerCount, 0);
         proxy.observeRecording(localId, "dialog");
-        QCOMPARE(second.recordingFor(localId).value("observerCount").toInt(), 1);
+        QCOMPARE(second.recordingFor(localId).observerCount, 1);
         proxy.releaseRecording(localId, "dialog");
-        QCOMPARE(second.recordingFor(localId).value("observerCount").toInt(), 0);
+        QCOMPARE(second.recordingFor(localId).observerCount, 0);
         {
             workspace::WorkspaceProxy window;
             window.setLocalWorker(&second);
             window.observeRecording(localId, "window");
-            QCOMPARE(second.recordingFor(localId).value("observerCount").toInt(), 1);
+            QCOMPARE(second.recordingFor(localId).observerCount, 1);
         }
-        QCOMPARE(second.recordingFor(localId).value("observerCount").toInt(), 0);
+        QCOMPARE(second.recordingFor(localId).observerCount, 0);
 
         QVERIFY(!proxy.stopRecording("invalid"));
         QVERIFY(proxy.lastError().contains("valid recording ID"));
@@ -3398,16 +3398,16 @@ private slots:
                         {"profile", QVariantMap{{"name", "Custom"}, {"assessmentRules", QVariantList{}}}},
                         {"points", QVariantList{}}}));
         QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-        QTRY_COMPARE(first.recordingFor(measurementId).value("observerCount").toInt(), 1);
+        QTRY_COMPARE(first.recordingFor(measurementId).observerCount, 1);
         proxy.setRemoteHost(&remote);
-        QTRY_COMPARE(first.recordingFor(measurementId).value("observerCount").toInt(), 0);
+        QTRY_COMPARE(first.recordingFor(measurementId).observerCount, 0);
         proxy.setRemoteHost(nullptr);
-        QTRY_COMPARE(first.recordingFor(measurementId).value("observerCount").toInt(), 1);
+        QTRY_COMPARE(first.recordingFor(measurementId).observerCount, 1);
         proxy.setLocalWorker(&second);
-        QTRY_COMPARE(first.recordingFor(measurementId).value("observerCount").toInt(), 0);
-        QTRY_COMPARE(second.recordingFor(measurementId).value("observerCount").toInt(), 1);
+        QTRY_COMPARE(first.recordingFor(measurementId).observerCount, 0);
+        QTRY_COMPARE(second.recordingFor(measurementId).observerCount, 1);
         QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
-        QTRY_COMPARE(second.recordingFor(measurementId).value("observerCount").toInt(), 0);
+        QTRY_COMPARE(second.recordingFor(measurementId).observerCount, 0);
         QVERIFY(warnings.isEmpty());
     }
 
@@ -3418,7 +3418,7 @@ private slots:
         const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
         worker.update(id, {{"state", "stopped"}});
         QVERIFY(worker.client.observeRecording(id, "fixture"));
-        QTRY_COMPARE(worker.client.recordingFor(id).value("state").toString(), QString("stopped"));
+        QTRY_COMPARE(worker.client.recordingFor(id).state, QString("stopped"));
 
         remote::Client originalHost(nullptr);
         originalHost.setDiscoveryEnabled(false);
@@ -3431,7 +3431,7 @@ private slots:
         QObject* location = nullptr;
         connect(&proxy, &workspace::WorkspaceProxy::remoteHostChanged, &proxy, [&]() {
             emit proxy.recordingsChanged();
-            incomingStoppedSeen = proxy.recordings().value(id).toMap().value("state") == "stopped";
+            incomingStoppedSeen = proxy.recordingFor(id).state == "stopped";
             if (incomingStoppedSeen && calibration && location)
                 incomingAppearedInactive =
                     !calibration->property("captureActive").toBool() && !location->property("activeCapture").toBool();
@@ -4209,7 +4209,7 @@ private slots:
         rawPoint["lcpeakThresholdExceeded"] = true;
         worker.update(id, {{"state", "failed"}, {"points", QVariantList{rawPoint}}});
         worker.client.watchRecording(id);
-        QTRY_COMPARE_WITH_TIMEOUT(worker.client.recordingFor(id).value("points").toList().size(), 1, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(worker.client.recordingFor(id).points.size(), 1, 5000);
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
         QTRY_VERIFY(findVisual(window->contentItem(), "recordingPointLevels", true));
@@ -4642,11 +4642,13 @@ private slots:
         if (theme == "Light" && windowWidth == 760 && fontPixelSize == 0 && !audience) {
             QVERIFY(find("acousticDuration")->setProperty("value", 30));
             QVERIFY(QMetaObject::invokeMethod(find("startAcousticCheck"), "clicked"));
-            QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
+            QTRY_VERIFY(!find("capturedCheckDialog")->property("operationId").toString().isEmpty());
+            const auto checkId = find("capturedCheckDialog")->property("operationId").toString();
+            QTRY_COMPARE(worker.recordingFor(checkId).state, QString("recording"));
             QTRY_VERIFY(find("stopAcousticCheck")->property("enabled").toBool());
             QTest::qWait(100);
             QVERIFY(QMetaObject::invokeMethod(find("stopAcousticCheck"), "clicked"));
-            QTRY_COMPARE_WITH_TIMEOUT(worker.recording().value("state").toString(), QString("stopped"), 10000);
+            QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(checkId).state, QString("stopped"), 10000);
             QTRY_VERIFY_WITH_TIMEOUT(
                 find("capturedCheckDialog")->property("inspectionError").toString().contains("selected duration"),
                 10000);
@@ -4667,9 +4669,11 @@ private slots:
         QVERIFY(find("acousticDuration")->setProperty("value", 3));
         QVERIFY(find("startAcousticCheck")->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(find("startAcousticCheck"), "clicked"));
-        QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
+        QTRY_VERIFY(!find("capturedCheckDialog")->property("operationId").toString().isEmpty());
+        const auto checkId = find("capturedCheckDialog")->property("operationId").toString();
+        QTRY_COMPARE(worker.recordingFor(checkId).state, QString("recording"));
         QVERIFY(!find("startAcousticCheck")->property("enabled").toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(worker.recording().value("state").toString(), QString("stopped"), 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(checkId).state, QString("stopped"), 30000);
         QTRY_VERIFY2(find("capturedCheckDialog")->property("preview").toMap().contains("digest"),
                      qPrintable(workspace.lastError() + "\n" + find("capturedPreview")->property("text").toString()));
         const auto nativePreview = find("capturedCheckDialog")->property("preview").toMap();
@@ -4866,7 +4870,8 @@ private slots:
         QTest::mouseClick(
             window, Qt::LeftButton, Qt::NoModifier,
             startRecording->mapToScene(QPointF(startRecording->width() / 2, startRecording->height() / 2)).toPoint());
-        QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
+        const auto recordedId = workspace.measurements().first().toMap().value("id").toString();
+        QTRY_COMPARE(worker.recordingFor(recordedId).state, QString("recording"));
         QTRY_VERIFY(!find("recordingDialog")->property("visible").toBool());
         QTRY_COMPARE(root->property("page").toInt(), static_cast<int>(MeasurementPage::Live));
         QTRY_COMPARE(find("measurementRecordingStatus")->property("text").toString(), QString("Recording"));
@@ -4890,8 +4895,7 @@ private slots:
         QTRY_COMPARE(find("measurementRecordingStatus")->property("text").toString(), QString("Recording"));
         QVERIFY(!workspace.recordingRequest(workspace.measurements().first().toMap().value("id").toString())
                      .contains("shortLeqWindowMinutes"));
-        QVERIFY(!workspace.importRecordedMeasurement(workspace.measurements().first().toMap().value("id").toString(),
-                                                     worker.recording().value("directory").toString()));
+        QVERIFY(!workspace.importRecordedMeasurement(recordedId, worker.recordingFor(recordedId).directory));
         QVERIFY(worker.recordingMayBeActive());
         QCOMPARE(workspace.measurements().first().toMap().value("state").toString(), "recording-requested");
         QVERIFY(!find("capturedPreCheck")->property("visible").toBool());
@@ -4908,7 +4912,7 @@ private slots:
             QVERIFY(measurementsView->setProperty("remotePreparationContext", true));
             QTRY_VERIFY(measurementsView->property("remoteContext").toBool());
         }
-        QTRY_COMPARE(worker.recording().value("state").toString(), QString("stopped"));
+        QTRY_COMPARE(worker.recordingFor(recordedId).state, QString("stopped"));
         QTRY_VERIFY(!find("dashboardStopConfirmation")->property("visible").toBool());
         QTRY_COMPARE(workspace.measurements().first().toMap().value("state").toString(), QString("recorded"));
         if (verifyWhileRemote) {
@@ -4917,10 +4921,10 @@ private slots:
                                                   QVariant::fromValue(static_cast<QObject*>(nullptr))));
         }
         QTRY_VERIFY(!worker.recordingMayBeActive());
-        const auto levels = worker.recording().value("points").toList().first().toMap();
+        const auto levels = worker.recordingFor(recordedId).points.first().toJson().toVariantMap();
         QVERIFY(levels.value("levelsValid").toBool());
         // The recording freezes the prepared chain's factor; the synthetic input has an RMS of 0.5 FS.
-        const auto frozen = workspace.recordingRequest(workspace.measurements().first().toMap().value("id").toString());
+        const auto frozen = workspace.recordingRequest(recordedId);
         const auto frozenPoint = frozen.value("points").toList().first().toMap();
         const auto preparedChain = QJsonObject::fromVariantMap(frozen.value("preparation")
                                                                    .toMap()
@@ -4940,9 +4944,10 @@ private slots:
         QVariantMap finalProfileAssessment;
         if (audience) {
             QTRY_VERIFY(find("numericMeterGrid"));
-            finalProfileAssessment =
-                workspace.assessRecording(workspace.measurements().first().toMap().value("id").toString(),
-                                          worker.recording().value("points").toList(), false);
+            QVariantList pointMaps;
+            for (const auto& pt : worker.recordingFor(recordedId).points)
+                pointMaps.append(pt.toJson().toVariantMap());
+            finalProfileAssessment = workspace.assessRecording(recordedId, pointMaps, false);
             const auto rules = finalProfileAssessment.value("points").toList().first().toMap().value("rules").toList();
             QCOMPARE(rules.size(), 2);
             QCOMPARE(rules.first().toMap().value("correctionDb").toDouble(), 3.5);
@@ -4959,7 +4964,7 @@ private slots:
                     .filePath(
                         QString("recording-status-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         }
-        const auto recordingDirectory = worker.recording().value("directory").toString();
+        const auto recordingDirectory = worker.recordingFor(recordedId).directory;
         const auto measurementId = workspace.measurements().first().toMap().value("id").toString();
         {
             storage::TimeSeriesArchive recorded(QDir(recordingDirectory).filePath(point.value("id").toString()),
@@ -5219,8 +5224,10 @@ private slots:
                     .filePath(QString("post-check-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         }
         QVERIFY(QMetaObject::invokeMethod(find("startAcousticCheck"), "clicked"));
-        QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
-        QTRY_COMPARE_WITH_TIMEOUT(worker.recording().value("state").toString(), QString("stopped"), 12000);
+        QTRY_VERIFY(!find("capturedCheckDialog")->property("operationId").toString().isEmpty());
+        const auto postCheckId = find("capturedCheckDialog")->property("operationId").toString();
+        QTRY_COMPARE(worker.recordingFor(postCheckId).state, QString("recording"));
+        QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(postCheckId).state, QString("stopped"), 12000);
         QTRY_VERIFY(find("capturedCheckDialog")->property("preview").toMap().contains("digest"));
         const auto postPreview = find("capturedCheckDialog")->property("preview").toMap();
         const auto postArchivePath = find("capturedCheckDialog")->property("captureDirectory").toString();

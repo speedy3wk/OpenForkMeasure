@@ -176,7 +176,6 @@ public:
     QString workerState() const;
     ConnectionState::State workerStateValue() const;
     workspace::WorkerStatus workerStatus() const;
-    QVariantMap recordings() const;
     workspace::Recordings recordingSnapshots() const;
     workspace::RecordingCommands recordingCommands() const;
     bool recordingMayBeActive() const;
@@ -342,7 +341,7 @@ public:
     Q_INVOKABLE void observeRecording(const QString& measurementId, const QString& observerId);
     Q_INVOKABLE void releaseRecording(const QString& measurementId, const QString& observerId);
     Q_INVOKABLE void connectWorker();
-    Q_INVOKABLE QVariant recordingFor(const QString& measurementId) const;
+    Q_INVOKABLE workspace::Recording recordingFor(const QString& measurementId) const;
     Q_INVOKABLE qint64 recordingAgeMs(const QString& measurementId) const;
     Q_INVOKABLE bool sourceMayBeRecording(const QString& sourceId) const;
     // Clears an unconfirmed remote recording command after the operator reviewed
@@ -446,12 +445,8 @@ private:
     mutable bool m_reportLayoutsDirty = true;
     mutable QList<workspace::MetricCatalogEntry> m_cachedMetricCatalog;
     mutable bool m_metricCatalogDirty = true;
-    mutable QList<workspace::InputSourceEntry> m_cachedInputSources;
-    mutable bool m_inputSourcesDirty = true;
     mutable workspace::WorkerStatus m_cachedWorkerStatus;
     mutable bool m_workerStatusDirty = true;
-    mutable workspace::Recordings m_cachedRecordingSnapshots;
-    mutable bool m_recordingSnapshotsDirty = true;
     mutable workspace::RecordingCommands m_cachedRecordingCommands;
     mutable bool m_recordingCommandsDirty = true;
     SourceList* m_timelineSourceList = nullptr;

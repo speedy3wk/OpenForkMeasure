@@ -86,13 +86,9 @@ QString WorkerClient::lastError() const
 {
     return m_lastError;
 }
-QVariantMap WorkerClient::status() const
-{
-    return m_status;
-}
 workspace::WorkerStatus WorkerClient::statusSnapshot() const
 {
-    return workspace::WorkerStatus::fromVariantMap(m_status);
+    return m_status;
 }
 QString WorkerClient::lastUpdateUtc() const
 {
@@ -110,43 +106,28 @@ bool WorkerClient::launchSupported() const
     return QT_CONFIG(process);
 #endif
 }
-QVariantMap WorkerClient::recording() const
-{
-    return m_recording;
-}
-workspace::Recording WorkerClient::recordingSnapshot() const
-{
-    if (m_legacyMeasurement.isEmpty())
-        return {};
-    return recordingSnapshots().forMeasurement(m_legacyMeasurement);
-}
-QVariantMap WorkerClient::recordings() const
-{
-    return m_recordings;
-}
 workspace::Recordings WorkerClient::recordingSnapshots() const
 {
     if (m_recordingSnapshotsDirty) {
-        for (const auto& id : m_dirtyRecordingIds) {
-            const auto it = m_recordings.constFind(id);
-            if (it == m_recordings.cend())
-                m_cachedRecordingsById.remove(id);
-            else
-                m_cachedRecordingsById.insert(id, workspace::Recording::fromVariantMap(id, it.value().toMap()));
-        }
-        m_dirtyRecordingIds.clear();
         m_cachedRecordingSnapshots = {};
-        m_cachedRecordingSnapshots.count = static_cast<int>(m_cachedRecordingsById.size());
-        m_cachedRecordingSnapshots.entries.reserve(m_cachedRecordingsById.size());
-        for (auto it = m_cachedRecordingsById.cbegin(); it != m_cachedRecordingsById.cend(); ++it)
+        m_cachedRecordingSnapshots.count = static_cast<int>(m_recordings.size());
+        m_cachedRecordingSnapshots.entries.reserve(m_recordings.size());
+        for (auto it = m_recordings.cbegin(); it != m_recordings.cend(); ++it)
             m_cachedRecordingSnapshots.entries.append(it.value());
         m_recordingSnapshotsDirty = false;
     }
     return m_cachedRecordingSnapshots;
 }
-QVariantMap WorkerClient::recordingFor(QString measurementId) const
+QJsonObject WorkerClient::recordingsJson() const
 {
-    return m_recordings.value(measurementId).toMap();
+    QJsonObject object;
+    for (auto it = m_recordings.cbegin(); it != m_recordings.cend(); ++it)
+        object.insert(it.key(), it.value().toJson());
+    return object;
+}
+workspace::Recording WorkerClient::recordingFor(const QString& measurementId) const
+{
+    return m_recordings.value(measurementId);
 }
 qint64 WorkerClient::recordingAgeMs(const QString& measurementId) const
 {
@@ -160,23 +141,23 @@ bool WorkerClient::recordingMayBeActive() const
 
 int WorkerClient::activeCheckCount() const
 {
-    if (!statusFresh() || !m_status.contains("activeCheckIds"))
+    if (!statusFresh() || !m_status.hasActiveCheckIds)
         return -1;
-    return static_cast<int>(m_status.value("activeCheckIds").toList().size());
+    return static_cast<int>(m_status.activeCheckIds.size());
 }
 
 int WorkerClient::activeRecordingCount() const
 {
     const auto checks = activeCheckCount();
-    if (checks < 0 || !m_status.contains("activeMeasurements"))
+    if (checks < 0 || !m_status.hasActiveMeasurements)
         return -1;
-    return m_status.value("activeMeasurements").toInt() - checks;
+    return m_status.activeMeasurements - checks;
 }
 
 bool WorkerClient::guidedCheckMayBeActive() const
 {
     for (const auto& id : m_startingMeasurements) {
-        const auto request = recordingFor(id).value("request").toMap();
+        const auto request = recordingFor(id).request;
         if (request.isEmpty() || request.contains("fieldCheck") || request.contains("locationCheck"))
             return true;
     }
@@ -184,9 +165,9 @@ bool WorkerClient::guidedCheckMayBeActive() const
         return m_recordingMayBeActive || QFileInfo::exists(WorkerServer::keyPath(m_directory));
     if (!m_statusAge.isValid() || m_statusAge.elapsed() >= 5000)
         return true;
-    if (!m_status.contains("activeCheckIds"))
-        return m_status.value("activeMeasurements").toInt() > 0;
-    return !m_status.value("activeCheckIds").toList().isEmpty();
+    if (!m_status.hasActiveCheckIds)
+        return m_status.activeMeasurements > 0;
+    return !m_status.activeCheckIds.isEmpty();
 }
 
 void WorkerClient::setGuidedCheckStartGuard(const GuidedCheckStartGuard& guard)
@@ -225,31 +206,26 @@ bool WorkerClient::sourceMayBeRecording(const QString& sourceId) const
                QFileInfo::exists(WorkerServer::keyPath(m_directory));
     if (!m_recordingMayBeActive && m_startingMeasurements.isEmpty())
         return false;
-    if (m_state != "ready" || !m_statusAge.isValid() || m_statusAge.elapsed() >= 5000 ||
-        !m_status.contains("activeSourceIds"))
+    if (m_state != "ready" || !m_statusAge.isValid() || m_statusAge.elapsed() >= 5000 || !m_status.hasActiveSourceIds)
         return true;
-    if (m_status.value("activeSourceIds").toList().contains(sourceId))
+    if (m_status.activeSourceIds.contains(sourceId))
         return true;
-    for (const auto& value : m_recordings) {
-        const auto recording = value.toMap();
-        if (!QStringList{"recording", "persistence-error"}.contains(recording.value("state").toString()))
+    for (const auto& recording : m_recordings) {
+        if (recording.state != QLatin1String("recording") && recording.state != QLatin1String("persistence-error"))
             continue;
-        const auto points = recording.value("points").toList();
-        if (points.isEmpty())
+        if (recording.points.isEmpty())
             return true;
-        for (const auto& point : points) {
-            const auto capturedSource = point.toMap().value("sourceId").toString();
-            if (QUuid(capturedSource).isNull() || capturedSource == sourceId)
+        for (const auto& point : recording.points) {
+            if (QUuid(point.sourceId).isNull() || point.sourceId == sourceId)
                 return true;
         }
     }
     for (const auto& id : m_startingMeasurements) {
-        const auto snapshot = m_recordings.value(id).toMap();
-        const auto points = snapshot.value("request").toMap().value("points").toList();
+        const auto points = m_recordings.value(id).request.value("points").toArray();
         if (points.isEmpty())
             return true;
         for (const auto& point : points)
-            if (point.toMap().value("sourceId").toString() == sourceId)
+            if (point.toObject().value("sourceId").toString() == sourceId)
                 return true;
     }
     return false;
@@ -272,21 +248,11 @@ QString WorkerClient::pendingCommandFor(const QString& measurementId) const
     return {};
 }
 
-void WorkerClient::publishRecording(const QString& measurementId, QVariantMap snapshot,
-                                    std::optional<workspace::Recording> typedSnapshot)
+void WorkerClient::publishRecording(const QString& measurementId, workspace::Recording snapshot)
 {
-    m_recordings.insert(measurementId, snapshot);
-    if (typedSnapshot.has_value()) {
-        m_cachedRecordingsById.insert(measurementId, std::move(*typedSnapshot));
-        m_dirtyRecordingIds.remove(measurementId);
-    } else {
-        m_dirtyRecordingIds.insert(measurementId);
-    }
+    snapshot.measurementId = measurementId;
+    m_recordings.insert(measurementId, std::move(snapshot));
     m_recordingSnapshotsDirty = true;
-    if (measurementId == m_legacyMeasurement) {
-        m_recording = snapshot;
-        m_legacyRecordingDirty = true;
-    }
     // One reply publishes several snapshots; every notification re-evaluates the
     // QML bindings on the whole snapshot, so they are merged per event-loop turn.
     if (m_recordingsNotifyPending)
@@ -296,8 +262,6 @@ void WorkerClient::publishRecording(const QString& measurementId, QVariantMap sn
         this,
         [this]() {
             m_recordingsNotifyPending = false;
-            if (std::exchange(m_legacyRecordingDirty, false))
-                emit recordingChanged();
             emit recordingsChanged();
         },
         Qt::QueuedConnection);
@@ -308,20 +272,12 @@ void WorkerClient::updateObservation(const QString& measurementId)
     if (measurementId.isEmpty())
         return;
     auto snapshot = recordingFor(measurementId);
-    snapshot.insert("measurementId", measurementId);
-    if (!snapshot.contains("fresh"))
-        snapshot.insert("fresh", false);
-    if (!snapshot.contains("lastUpdateUtc"))
-        snapshot.insert("lastUpdateUtc", QString());
-    if (!snapshot.contains("lastError"))
-        snapshot.insert("lastError", QString());
-    if (!snapshot.contains("pendingCommand"))
-        snapshot.insert("pendingCommand", QString());
-    const int owners = static_cast<int>(m_observers.value(measurementId).size()) +
-                       int(m_legacyMeasurement == measurementId) + int(m_startedMeasurements.contains(measurementId));
-    snapshot.insert("observerCount", owners);
-    snapshot.insert("observing", owners > 0);
-    publishRecording(measurementId, snapshot);
+    snapshot.measurementId = measurementId;
+    const int owners =
+        static_cast<int>(m_observers.value(measurementId).size()) + int(m_startedMeasurements.contains(measurementId));
+    snapshot.observerCount = owners;
+    snapshot.observing = owners > 0;
+    publishRecording(measurementId, std::move(snapshot));
 }
 
 bool WorkerClient::rejectRecording(const QString& measurementId, const QString& message)
@@ -329,10 +285,14 @@ bool WorkerClient::rejectRecording(const QString& measurementId, const QString& 
     m_lastError = message;
     emit lastErrorChanged();
     if (!measurementId.isEmpty()) {
-        updateObservation(measurementId);
         auto snapshot = recordingFor(measurementId);
-        snapshot.insert("lastError", message);
-        publishRecording(measurementId, snapshot);
+        snapshot.measurementId = measurementId;
+        const int owners = static_cast<int>(m_observers.value(measurementId).size()) +
+                           int(m_startedMeasurements.contains(measurementId));
+        snapshot.observerCount = owners;
+        snapshot.observing = owners > 0;
+        snapshot.lastError = message;
+        publishRecording(measurementId, std::move(snapshot));
     }
     return false;
 }
@@ -356,14 +316,6 @@ void WorkerClient::releaseRecording(QString measurementId, QString observerId)
     updateObservation(measurementId);
 }
 
-void WorkerClient::focusRecording(const QString& measurementId)
-{
-    const auto previous = m_legacyMeasurement;
-    m_legacyMeasurement = measurementId;
-    updateObservation(previous);
-    updateObservation(measurementId);
-}
-
 bool WorkerClient::recordingCommand(const QString& method, const QJsonObject& arguments)
 {
     const auto measurementId = requestMeasurement(method, arguments);
@@ -374,9 +326,8 @@ bool WorkerClient::recordingCommand(const QString& method, const QJsonObject& ar
         return rejectRecording(measurementId,
                                tr("Connect to the worker and wait for the pending measurement commands."));
     if (method == "measurement-start") {
-        const auto state = recordingFor(measurementId).value("state").toString();
-        if (m_startingMeasurements.contains(measurementId) ||
-            m_status.value("measurementIds").toList().contains(measurementId) ||
+        const auto state = recordingFor(measurementId).state;
+        if (m_startingMeasurements.contains(measurementId) || m_status.measurementIds.contains(measurementId) ||
             QStringList{"starting", "recording", "persistence-error"}.contains(state))
             return rejectRecording(measurementId, tr("This recording already has a pending or active start."));
         const auto request = arguments.value("measurement").toObject();
@@ -392,13 +343,17 @@ bool WorkerClient::recordingCommand(const QString& method, const QJsonObject& ar
         emit statusChanged();
     }
     m_commands.enqueue({method, arguments});
-    focusRecording(measurementId);
     auto snapshot = recordingFor(measurementId);
+    snapshot.measurementId = measurementId;
     if (method == "measurement-start")
-        snapshot.insert("request", arguments.value("measurement").toObject().toVariantMap());
-    snapshot.insert("pendingCommand", pendingCommandFor(measurementId));
-    snapshot.insert("lastError", QString());
-    publishRecording(measurementId, snapshot);
+        snapshot.request = arguments.value("measurement").toObject();
+    snapshot.pendingCommand = pendingCommandFor(measurementId);
+    snapshot.lastError.clear();
+    const int owners =
+        static_cast<int>(m_observers.value(measurementId).size()) + int(m_startedMeasurements.contains(measurementId));
+    snapshot.observerCount = owners;
+    snapshot.observing = owners > 0;
+    publishRecording(measurementId, std::move(snapshot));
     dispatch();
     return true;
 }
@@ -426,9 +381,9 @@ void WorkerClient::dispatch()
     }
     for (auto it = m_recordingAges.cbegin(); it != m_recordingAges.cend(); ++it) {
         auto snapshot = recordingFor(it.key());
-        if (it.value().elapsed() >= 5000 && snapshot.value("fresh").toBool()) {
-            snapshot.insert("fresh", false);
-            publishRecording(it.key(), snapshot);
+        if (it.value().elapsed() >= 5000 && snapshot.fresh) {
+            snapshot.fresh = false;
+            publishRecording(it.key(), std::move(snapshot));
         }
     }
     if (!m_wanted || m_applicationSuspended || m_state != "ready" || !m_pendingId.isEmpty())
@@ -441,7 +396,7 @@ void WorkerClient::dispatch()
         (m_commands.isEmpty() || (!m_lastRequestWasPoll && m_commands.head().method != "measurement-start"))) {
         QStringList measurements;
         for (auto it = m_recordings.cbegin(); it != m_recordings.cend(); ++it) {
-            if (it.value().toMap().value("observing").toBool() && !m_startingMeasurements.contains(it.key()))
+            if (it.value().observing && !m_startingMeasurements.contains(it.key()))
                 measurements.append(it.key());
         }
         if (!measurements.isEmpty()) {
@@ -480,7 +435,7 @@ void WorkerClient::setState(const QString& state)
 
 void WorkerClient::clearStatus()
 {
-    m_status.clear();
+    m_status = {};
     m_instanceId.clear();
     m_lastUpdateUtc.clear();
     m_statusAge.invalidate();
@@ -488,10 +443,10 @@ void WorkerClient::clearStatus()
     const auto measurementIds = m_recordings.keys();
     for (const auto& measurementId : measurementIds) {
         auto snapshot = recordingFor(measurementId);
-        snapshot.insert("fresh", false);
-        snapshot.insert("pendingCommand", QString());
-        snapshot.insert("lastError", tr("The measurement worker is disconnected."));
-        publishRecording(measurementId, snapshot);
+        snapshot.fresh = false;
+        snapshot.pendingCommand.clear();
+        snapshot.lastError = tr("The measurement worker is disconnected.");
+        publishRecording(measurementId, std::move(snapshot));
     }
     emit statusChanged();
 }
@@ -511,8 +466,8 @@ void WorkerClient::fail(const QString& message)
     const auto measurementIds = m_recordings.keys();
     for (const auto& measurementId : measurementIds) {
         auto snapshot = recordingFor(measurementId);
-        snapshot.insert("lastError", message);
-        publishRecording(measurementId, snapshot);
+        snapshot.lastError = message;
+        publishRecording(measurementId, std::move(snapshot));
     }
     m_lastError = message;
     qWarning().noquote() << "Measurement worker client:" << message;
@@ -688,8 +643,8 @@ bool WorkerClient::send(const QString& method, const QJsonObject& arguments)
     }
     if (!m_pendingMeasurement.isEmpty() && !m_lastRequestWasPoll) {
         auto snapshot = recordingFor(m_pendingMeasurement);
-        snapshot.insert("pendingCommand", method);
-        publishRecording(m_pendingMeasurement, snapshot);
+        snapshot.pendingCommand = method;
+        publishRecording(m_pendingMeasurement, std::move(snapshot));
     }
     if (method == "authenticate")
         setState("authenticating");
@@ -792,9 +747,9 @@ void WorkerClient::handleErrorReply(const QString& method, const QString& reques
         if (method == "measurement-start")
             m_startingMeasurements.remove(requestedMeasurement);
         auto snapshot = recordingFor(requestedMeasurement);
-        snapshot.insert("fresh", false);
-        snapshot.insert("pendingCommand", pendingCommandFor(requestedMeasurement));
-        publishRecording(requestedMeasurement, snapshot);
+        snapshot.fresh = false;
+        snapshot.pendingCommand = pendingCommandFor(requestedMeasurement);
+        publishRecording(requestedMeasurement, std::move(snapshot));
         qWarning().noquote() << "Measurement worker rejected" << method << "for" << requestedMeasurement << "("
                              << error.value("code").toString() << ")";
         rejectRecording(requestedMeasurement, error.value("message").toString());
@@ -868,7 +823,7 @@ void WorkerClient::applyStatusResult(const QJsonObject& result)
 {
     const auto devices = result.value("activeDevices").toInt(-1);
     const auto measurements = result.value("activeMeasurements").toInt(-1);
-    m_status = result.toVariantMap();
+    m_status = workspace::WorkerStatus::fromJson(result);
     m_recordingMayBeActive = measurements > 0 || !m_startingMeasurements.isEmpty();
     m_lastUpdateUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     m_statusAge.start();
@@ -918,26 +873,18 @@ void WorkerClient::handleMeasurementResult(const QString& method, const QString&
         emit statusChanged();
     } else
         m_startedMeasurements.remove(measurementId);
-    auto snapshot = result.toVariantMap();
     m_recordingAges[measurementId].start();
-    const auto nowUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
-    const auto pendingCommand = pendingCommandFor(measurementId);
-    const int owners = static_cast<int>(m_observers.value(measurementId).size()) +
-                       int(m_legacyMeasurement == measurementId) + int(m_startedMeasurements.contains(measurementId));
-    snapshot.insert("fresh", true);
-    snapshot.insert("lastUpdateUtc", nowUtc);
-    snapshot.insert("lastError", QString());
-    snapshot.insert("pendingCommand", pendingCommand);
-    snapshot.insert("observerCount", owners);
-    snapshot.insert("observing", owners > 0);
     auto typed = workspace::Recording::fromJsonObject(measurementId, result);
     typed.fresh = true;
-    typed.lastUpdateUtc = nowUtc;
+    typed.lastUpdateUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     typed.lastError.clear();
-    typed.pendingCommand = pendingCommand;
+    typed.pendingCommand = pendingCommandFor(measurementId);
+    const int owners =
+        static_cast<int>(m_observers.value(measurementId).size()) + int(m_startedMeasurements.contains(measurementId));
     typed.observerCount = owners;
     typed.observing = owners > 0;
-    publishRecording(measurementId, std::move(snapshot), std::move(typed));
+    typed.request = recordingFor(measurementId).request;
+    publishRecording(measurementId, std::move(typed));
     m_lastError.clear();
     emit lastErrorChanged();
     if (method == "measurement-stop")
