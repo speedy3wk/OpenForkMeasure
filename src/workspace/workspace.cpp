@@ -64,6 +64,9 @@ Workspace::Workspace(const QString& databasePath, QObject* parent) : QObject(par
 {
     m_exportPool.setMaxThreadCount(1);
     m_exportPool.setThreadPriority(QThread::LowPriority);
+    connect(this, &Workspace::jobsChanged, this, [this]() { m_jobEntriesDirty = true; });
+    connect(this, &Workspace::profilesChanged, this, [this]() { m_profileEntriesDirty = true; });
+    connect(this, &Workspace::reportLayoutsChanged, this, [this]() { m_reportLayoutEntriesDirty = true; });
 }
 
 Workspace::~Workspace()
@@ -136,63 +139,78 @@ QVariantList Workspace::profiles() const
 
 QList<Job> Workspace::jobEntries() const
 {
-    QList<Job> result;
-    result.reserve(m_jobs.size());
-    for (const auto& entry : m_jobs)
-        result.append(Job::fromVariantMap(entry.toMap()));
-    return result;
+    if (m_jobEntriesDirty) {
+        QList<Job> result;
+        result.reserve(m_jobs.size());
+        for (const auto& entry : m_jobs)
+            result.append(Job::fromVariantMap(entry.toMap()));
+        m_cachedJobEntries = std::move(result);
+        m_jobEntriesDirty = false;
+    }
+    return m_cachedJobEntries;
 }
 
 QList<Profile> Workspace::profileEntries() const
 {
-    QList<Profile> result;
-    const auto entries = profiles();
-    result.reserve(entries.size());
-    for (const auto& entry : entries)
-        result.append(Profile::fromVariantMap(entry.toMap()));
-    return result;
+    if (m_profileEntriesDirty) {
+        QList<Profile> result;
+        const auto entries = profiles();
+        result.reserve(entries.size());
+        for (const auto& entry : entries)
+            result.append(Profile::fromVariantMap(entry.toMap()));
+        m_cachedProfileEntries = std::move(result);
+        m_profileEntriesDirty = false;
+    }
+    return m_cachedProfileEntries;
 }
 
 QList<ReportLayoutEntry> Workspace::reportLayoutEntries() const
 {
-    QList<ReportLayoutEntry> result;
-    const auto entries = reportLayouts();
-    result.reserve(entries.size());
-    for (const auto& entry : entries) {
-        const auto layout = entry.toMap();
-        result.append(
-            {layout.value("id").toString(), layout.value("name").toString(), layout.value("builtIn").toBool()});
+    if (m_reportLayoutEntriesDirty) {
+        QList<ReportLayoutEntry> result;
+        const auto entries = reportLayouts();
+        result.reserve(entries.size());
+        for (const auto& entry : entries) {
+            const auto layout = entry.toMap();
+            result.append(
+                {layout.value("id").toString(), layout.value("name").toString(), layout.value("builtIn").toBool()});
+        }
+        m_cachedReportLayoutEntries = std::move(result);
+        m_reportLayoutEntriesDirty = false;
     }
-    return result;
+    return m_cachedReportLayoutEntries;
 }
 
 QList<MetricCatalogEntry> Workspace::metricCatalogEntries() const
 {
-    QList<MetricCatalogEntry> result;
-    const auto entries = metricCatalog();
-    result.reserve(entries.size());
-    for (const auto& entry : entries) {
-        const auto map = entry.toMap();
-        MetricCatalogEntry metric;
-        metric.id = map.value("id").toString();
-        metric.label = map.value("label").toString();
-        metric.unit = map.value("unit").toString();
-        metric.correction = map.value("correction").toString();
-        metric.basis = map.value("basis").toString();
-        metric.customRule = map.value("customRule").toBool();
-        metric.audienceRule = map.value("audienceRule").toBool();
-        metric.recordingAvailable = map.value("recordingAvailable").toBool();
-        metric.observationAvailable = map.value("observationAvailable").toBool();
-        metric.eventTriggerAvailable = map.value("eventTriggerAvailable").toBool();
-        metric.eventTriggerBasis = map.value("eventTriggerBasis").toString();
-        metric.observationBasis = map.value("observationBasis").toString();
-        metric.windowConfiguration = map.value("windowConfiguration").toString();
-        metric.assessmentBasis = map.value("assessmentBasis").toString();
-        for (const auto& value : map.value("windowOptionsMinutes").toList())
-            metric.windowOptionsMinutes.append(value.toInt());
-        result.append(metric);
+    if (m_cachedMetricCatalogEntries.isEmpty()) {
+        QList<MetricCatalogEntry> result;
+        const auto entries = assessment::metricCatalog();
+        result.reserve(entries.size());
+        for (const auto& entry : entries) {
+            const auto obj = entry.toObject();
+            MetricCatalogEntry metric;
+            metric.id = obj.value("id").toString();
+            metric.label = obj.value("label").toString();
+            metric.unit = obj.value("unit").toString();
+            metric.correction = obj.value("correction").toString();
+            metric.basis = obj.value("basis").toString();
+            metric.customRule = obj.value("customRule").toBool();
+            metric.audienceRule = obj.value("audienceRule").toBool();
+            metric.recordingAvailable = obj.value("recordingAvailable").toBool();
+            metric.observationAvailable = obj.value("observationAvailable").toBool();
+            metric.eventTriggerAvailable = obj.value("eventTriggerAvailable").toBool();
+            metric.eventTriggerBasis = obj.value("eventTriggerBasis").toString();
+            metric.observationBasis = obj.value("observationBasis").toString();
+            metric.windowConfiguration = obj.value("windowConfiguration").toString();
+            metric.assessmentBasis = obj.value("assessmentBasis").toString();
+            for (const auto& value : obj.value("windowOptionsMinutes").toArray())
+                metric.windowOptionsMinutes.append(value.toInt());
+            result.append(metric);
+        }
+        m_cachedMetricCatalogEntries = std::move(result);
     }
-    return result;
+    return m_cachedMetricCatalogEntries;
 }
 
 QStringList Workspace::availableChartTypes(const QString& profileId) const

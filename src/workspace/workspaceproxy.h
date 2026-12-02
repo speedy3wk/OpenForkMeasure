@@ -405,7 +405,6 @@ private:
     void connectWorkerSignals();
     void connectRemoteHost();
     void emitAllChanged();
-    void syncMeasurements();
     void clearLocalObservations();
 
     // Which local object a command needs. QML evaluates the localWorkspace and
@@ -436,19 +435,6 @@ private:
 
     Workspace* m_workspace = nullptr;
     QPointer<worker::WorkerClient> m_worker;
-    QList<workspace::Measurement*> m_measurements;
-    mutable QList<workspace::Job> m_cachedJobs;
-    mutable bool m_jobsDirty = true;
-    mutable QList<workspace::Profile> m_cachedProfiles;
-    mutable bool m_profilesDirty = true;
-    mutable QList<workspace::ReportLayoutEntry> m_cachedReportLayouts;
-    mutable bool m_reportLayoutsDirty = true;
-    mutable QList<workspace::MetricCatalogEntry> m_cachedMetricCatalog;
-    mutable bool m_metricCatalogDirty = true;
-    mutable workspace::WorkerStatus m_cachedWorkerStatus;
-    mutable bool m_workerStatusDirty = true;
-    mutable workspace::RecordingCommands m_cachedRecordingCommands;
-    mutable bool m_recordingCommandsDirty = true;
     SourceList* m_timelineSourceList = nullptr;
     std::shared_ptr<source::MeasurementTimelineSource> m_timelineSource;
     remote::Client* m_remoteHost = nullptr;

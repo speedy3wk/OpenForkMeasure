@@ -71,19 +71,10 @@ void WorkspaceProxy::connectWorkspace()
             m_localError.clear();
         emit lastErrorChanged();
     });
-    connect(m_workspace, &Workspace::jobsChanged, this, [this]() {
-        m_jobsDirty = true;
-        emit jobsChanged();
-    });
-    connect(m_workspace, &Workspace::measurementsChanged, this, &WorkspaceProxy::syncMeasurements);
-    connect(m_workspace, &Workspace::profilesChanged, this, [this]() {
-        m_profilesDirty = true;
-        emit profilesChanged();
-    });
-    connect(m_workspace, &Workspace::reportLayoutsChanged, this, [this]() {
-        m_reportLayoutsDirty = true;
-        emit reportLayoutsChanged();
-    });
+    connect(m_workspace, &Workspace::jobsChanged, this, &WorkspaceProxy::jobsChanged);
+    connect(m_workspace, &Workspace::measurementsChanged, this, &WorkspaceProxy::measurementsChanged);
+    connect(m_workspace, &Workspace::profilesChanged, this, &WorkspaceProxy::profilesChanged);
+    connect(m_workspace, &Workspace::reportLayoutsChanged, this, &WorkspaceProxy::reportLayoutsChanged);
     connect(m_workspace, &Workspace::operatorAnnotationsChanged, this, &WorkspaceProxy::operatorAnnotationsChanged);
     connect(m_workspace, &Workspace::eventAudioInspectionFinished, this, &WorkspaceProxy::eventAudioInspectionFinished);
     connect(m_workspace, &Workspace::clippingEventsFinished, this, &WorkspaceProxy::clippingEventsFinished);
@@ -106,10 +97,7 @@ void WorkspaceProxy::connectWorkerSignals()
         emitAllChanged();
     });
     connect(m_worker, &worker::WorkerClient::connectionStateChanged, this, &WorkspaceProxy::workerStateChanged);
-    connect(m_worker, &worker::WorkerClient::statusChanged, this, [this]() {
-        m_workerStatusDirty = true;
-        emit workerStatusChanged();
-    });
+    connect(m_worker, &worker::WorkerClient::statusChanged, this, &WorkspaceProxy::workerStatusChanged);
     connect(m_worker, &worker::WorkerClient::statusChanged, this, &WorkspaceProxy::lastUpdateUtcChanged);
     connect(m_worker, &worker::WorkerClient::statusChanged, this, &WorkspaceProxy::recordingMayBeActiveChanged);
     connect(m_worker, &worker::WorkerClient::recordingsChanged, this, &WorkspaceProxy::recordingsChanged);
@@ -128,10 +116,7 @@ void WorkspaceProxy::connectRemoteHost()
         return;
     connect(m_remoteHost, &QObject::destroyed, this, [this]() { setRemoteHost(nullptr); });
     connect(m_remoteHost, &remote::Client::workspaceSnapshotChanged, this, &WorkspaceProxy::emitAllChanged);
-    connect(m_remoteHost, &remote::Client::recordingCommandsChanged, this, [this]() {
-        m_recordingCommandsDirty = true;
-        emit recordingCommandsChanged();
-    });
+    connect(m_remoteHost, &remote::Client::recordingCommandsChanged, this, &WorkspaceProxy::recordingCommandsChanged);
     connect(m_remoteHost, &remote::Client::connectionStateChanged, this, [this]() {
         emit readyChanged();
         emit workerStateChanged();
@@ -167,16 +152,10 @@ void WorkspaceProxy::connectRemoteHost()
 
 void WorkspaceProxy::emitAllChanged()
 {
-    m_jobsDirty = true;
-    m_profilesDirty = true;
-    m_reportLayoutsDirty = true;
-    m_metricCatalogDirty = true;
-    m_workerStatusDirty = true;
-    m_recordingCommandsDirty = true;
     emit readyChanged();
     emit lastErrorChanged();
     emit jobsChanged();
-    syncMeasurements();
+    emit measurementsChanged();
     emit profilesChanged();
     emit reportLayoutsChanged();
     emit metricCatalogChanged();
@@ -262,91 +241,31 @@ QList<workspace::Job> WorkspaceProxy::jobs() const
 {
     if (m_remoteHost)
         return m_remoteHost->workspaceSnapshotView()->jobs();
-    if (m_jobsDirty) {
-        QList<workspace::Job> result;
-        const auto raw = m_workspace ? m_workspace->jobs() : QVariantList();
-        result.reserve(raw.size());
-        for (const auto& entry : raw)
-            result.append(Job::fromVariantMap(entry.toMap()));
-        m_cachedJobs = std::move(result);
-        m_jobsDirty = false;
-    }
-    return m_cachedJobs;
+    return m_workspace ? m_workspace->jobEntries() : QList<workspace::Job>();
 }
 
 QQmlListProperty<workspace::Measurement> WorkspaceProxy::measurements()
 {
     if (m_remoteHost)
         return m_remoteHost->workspaceSnapshotView()->measurements();
-    return {this, &m_measurements,
-            [](QQmlListProperty<Measurement>* list) { return static_cast<QList<Measurement*>*>(list->data)->size(); },
-            [](QQmlListProperty<Measurement>* list, qsizetype index) {
-                return static_cast<QList<Measurement*>*>(list->data)->at(index);
-            }};
-}
-
-void WorkspaceProxy::syncMeasurements()
-{
-    if (m_remoteHost) {
-        emit measurementsChanged();
-        return;
-    }
-    const auto raw = m_workspace ? m_workspace->measurements() : QVariantList();
-    QHash<QString, Measurement*> existing;
-    existing.reserve(m_measurements.size());
-    for (auto* entry : m_measurements)
-        existing.insert(entry->id(), entry);
-
-    QList<Measurement*> next;
-    next.reserve(raw.size());
-    for (const auto& value : raw) {
-        const auto map = value.toMap();
-        const auto id = map.value("id").toString();
-        auto* measurement = existing.take(id);
-        if (!measurement)
-            measurement = new Measurement(this);
-        measurement->updateFromVariantMap(map);
-        next.append(measurement);
-    }
-    for (auto* obsolete : existing)
-        obsolete->deleteLater();
-    m_measurements = std::move(next);
-    emit measurementsChanged();
+    if (m_workspace)
+        return m_workspace->measurementEntries();
+    return {this, nullptr, [](QQmlListProperty<Measurement>*) -> qsizetype { return 0; },
+            [](QQmlListProperty<Measurement>*, qsizetype) -> Measurement* { return nullptr; }};
 }
 
 QList<workspace::Profile> WorkspaceProxy::profiles() const
 {
     if (m_remoteHost)
         return m_remoteHost->workspaceSnapshotView()->profiles();
-    if (m_profilesDirty) {
-        QList<workspace::Profile> result;
-        const auto raw = m_workspace ? m_workspace->profiles() : QVariantList();
-        result.reserve(raw.size());
-        for (const auto& entry : raw)
-            result.append(Profile::fromVariantMap(entry.toMap()));
-        m_cachedProfiles = std::move(result);
-        m_profilesDirty = false;
-    }
-    return m_cachedProfiles;
+    return m_workspace ? m_workspace->profileEntries() : QList<workspace::Profile>();
 }
 
 QList<workspace::ReportLayoutEntry> WorkspaceProxy::reportLayouts() const
 {
     if (m_remoteHost)
         return m_remoteHost->workspaceSnapshotView()->reportLayouts();
-    if (m_reportLayoutsDirty) {
-        QList<workspace::ReportLayoutEntry> layouts;
-        if (m_workspace) {
-            for (const auto& entry : m_workspace->reportLayouts()) {
-                const auto layout = entry.toMap();
-                layouts.append(
-                    {layout.value("id").toString(), layout.value("name").toString(), layout.value("builtIn").toBool()});
-            }
-        }
-        m_cachedReportLayouts = std::move(layouts);
-        m_reportLayoutsDirty = false;
-    }
-    return m_cachedReportLayouts;
+    return m_workspace ? m_workspace->reportLayoutEntries() : QList<workspace::ReportLayoutEntry>();
 }
 
 QStringList WorkspaceProxy::availableChartTypes(const QString& profileId) const
@@ -361,47 +280,11 @@ QVariant WorkspaceProxy::meterConfiguration(const QString& metric, int windowMin
     return assessment::meterConfiguration(metric, windowMinutes).toVariantMap();
 }
 
-namespace
-{
-
-workspace::MetricCatalogEntry metricEntryFrom(const QVariantMap& entry)
-{
-    workspace::MetricCatalogEntry metric;
-    metric.id = entry.value("id").toString();
-    metric.label = entry.value("label").toString();
-    metric.unit = entry.value("unit").toString();
-    metric.correction = entry.value("correction").toString();
-    metric.basis = entry.value("basis").toString();
-    metric.customRule = entry.value("customRule").toBool();
-    metric.audienceRule = entry.value("audienceRule").toBool();
-    metric.recordingAvailable = entry.value("recordingAvailable").toBool();
-    metric.observationAvailable = entry.value("observationAvailable").toBool();
-    metric.eventTriggerAvailable = entry.value("eventTriggerAvailable").toBool();
-    metric.eventTriggerBasis = entry.value("eventTriggerBasis").toString();
-    metric.observationBasis = entry.value("observationBasis").toString();
-    metric.windowConfiguration = entry.value("windowConfiguration").toString();
-    metric.assessmentBasis = entry.value("assessmentBasis").toString();
-    for (const auto& minutes : entry.value("windowOptionsMinutes").toList())
-        metric.windowOptionsMinutes.append(minutes.toInt());
-    return metric;
-}
-
-} // namespace
-
 QList<workspace::MetricCatalogEntry> WorkspaceProxy::metricCatalog() const
 {
     if (m_remoteHost)
         return m_remoteHost->workspaceSnapshotView()->metricCatalog();
-    if (m_metricCatalogDirty) {
-        QList<workspace::MetricCatalogEntry> metrics;
-        const auto source = m_workspace ? m_workspace->metricCatalog() : QVariantList();
-        metrics.reserve(source.size());
-        for (const auto& entry : source)
-            metrics.append(metricEntryFrom(entry.toMap()));
-        m_cachedMetricCatalog = std::move(metrics);
-        m_metricCatalogDirty = false;
-    }
-    return m_cachedMetricCatalog;
+    return m_workspace ? m_workspace->metricCatalogEntries() : QList<workspace::MetricCatalogEntry>();
 }
 
 QList<workspace::InputSourceEntry> WorkspaceProxy::inputSources() const
@@ -437,11 +320,7 @@ workspace::WorkerStatus WorkspaceProxy::workerStatus() const
 {
     if (m_remoteHost)
         return m_remoteHost->workspaceSnapshotView()->workerStatus();
-    if (m_workerStatusDirty) {
-        m_cachedWorkerStatus = m_worker ? m_worker->statusSnapshot() : workspace::WorkerStatus();
-        m_workerStatusDirty = false;
-    }
-    return m_cachedWorkerStatus;
+    return m_worker ? m_worker->statusSnapshot() : workspace::WorkerStatus();
 }
 
 workspace::Recordings WorkspaceProxy::recordingSnapshots() const
@@ -455,13 +334,7 @@ workspace::Recordings WorkspaceProxy::recordingSnapshots() const
 
 workspace::RecordingCommands WorkspaceProxy::recordingCommands() const
 {
-    if (!m_remoteHost)
-        return {};
-    if (m_recordingCommandsDirty) {
-        m_cachedRecordingCommands = m_remoteHost->recordingCommands();
-        m_recordingCommandsDirty = false;
-    }
-    return m_cachedRecordingCommands;
+    return m_remoteHost ? m_remoteHost->recordingCommands() : workspace::RecordingCommands();
 }
 
 bool WorkspaceProxy::recordingMayBeActive() const

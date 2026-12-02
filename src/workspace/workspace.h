@@ -376,10 +376,17 @@ private:
     bool m_ready = false;
     QString m_lastError;
     QVariantList m_jobs;
+    mutable QList<Job> m_cachedJobEntries;
+    mutable bool m_jobEntriesDirty = true;
     QVariantList m_measurements;
     QList<Measurement*> m_measurementEntries;
     QVariantList m_savedProfiles;
+    mutable QList<Profile> m_cachedProfileEntries;
+    mutable bool m_profileEntriesDirty = true;
     QVector<report::ReportLayout> m_savedReportLayouts;
+    mutable QList<ReportLayoutEntry> m_cachedReportLayoutEntries;
+    mutable bool m_reportLayoutEntriesDirty = true;
+    mutable QList<MetricCatalogEntry> m_cachedMetricCatalogEntries;
     RecordingSourceResolver m_recordingSourceResolver;
     SourceActivator m_sourceActivator;
     bool activatePreparedSources(const QString& measurementId);
