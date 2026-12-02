@@ -45,14 +45,20 @@ Design.AppWindow {
     property var measurementsWindows: []
     property var analysisWindows: []
     property bool measurementsMode: false
-    readonly property bool unconfirmedRecording: MeasurementWorkspace.measurements.some(function (measurement: var): bool {
-        const recording = MeasurementWorker.recordings.forMeasurement(measurement.id);
-        return measurement.state === Core.MeasurementState.RecordingRequested && (!recording.valid || recording.fresh !== true);
-    })
-    readonly property bool recordingNeedsAttention: MeasurementWorkspace.measurements.some(function (measurement: var): bool {
-        const recording = MeasurementWorker.recordings.forMeasurement(measurement.id);
-        return recording.valid && recording.state === Core.RecordingState.PersistenceError;
-    })
+    readonly property bool unconfirmedRecording: {
+        const recordings = MeasurementWorker.recordings;
+        return MeasurementWorkspace.measurements.some(function (measurement: var): bool {
+            const recording = recordings.forMeasurement(measurement.id);
+            return measurement.state === Core.MeasurementState.RecordingRequested && (!recording.valid || recording.fresh !== true);
+        });
+    }
+    readonly property bool recordingNeedsAttention: {
+        const recordings = MeasurementWorker.recordings;
+        return MeasurementWorkspace.measurements.some(function (measurement: var): bool {
+            const recording = recordings.forMeasurement(measurement.id);
+            return recording.valid && recording.state === Core.RecordingState.PersistenceError;
+        });
+    }
     readonly property int workerState: MeasurementWorker.connectionState
     readonly property int activeCheckCount: MeasurementWorker.activeCheckCount
     readonly property int activeRecordingCount: MeasurementWorker.activeRecordingCount

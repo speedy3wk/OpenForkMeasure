@@ -11,6 +11,7 @@
 #include <QSet>
 #include <QQueue>
 #include <functional>
+#include <optional>
 
 #include "workspace/workspacevalues.h"
 
@@ -96,7 +97,8 @@ private:
     void fail(const QString& message);
     bool recordingCommand(const QString& method, const QJsonObject& arguments);
     void dispatch();
-    void publishRecording(const QString& measurementId, QVariantMap snapshot);
+    void publishRecording(const QString& measurementId, QVariantMap snapshot,
+                          std::optional<workspace::Recording> typedSnapshot = std::nullopt);
     void updateObservation(const QString& measurementId);
     void focusRecording(const QString& measurementId);
     void clearRequests();
@@ -131,6 +133,10 @@ private:
     bool m_exitPrepared = false;
     QVariantMap m_recording;
     QVariantMap m_recordings;
+    mutable QHash<QString, workspace::Recording> m_cachedRecordingsById;
+    mutable workspace::Recordings m_cachedRecordingSnapshots;
+    mutable QSet<QString> m_dirtyRecordingIds;
+    mutable bool m_recordingSnapshotsDirty = true;
     bool m_recordingsNotifyPending = false;
     bool m_legacyRecordingDirty = false;
     QHash<QString, QSet<QString>> m_observers;

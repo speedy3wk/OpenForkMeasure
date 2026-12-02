@@ -413,14 +413,47 @@ RecordingPoint RecordingPoint::fromVariantMap(const QVariantMap& point)
     return result;
 }
 
+RecordingPoint RecordingPoint::fromJsonObject(const QJsonObject& point)
+{
+    RecordingPoint result;
+    result.rawJson = point;
+    result.id = point.value("id").toString();
+    result.committedFrames = point.value("committedFrames").toDouble();
+    result.droppedFrames = point.value("droppedFrames").toDouble();
+    result.missingSamples = point.value("missingSamples").toDouble();
+    result.uncertainIntervals = point.value("uncertainIntervals").toDouble();
+    result.durationSeconds = point.value("durationSeconds").toDouble();
+    result.inputComplete = point.value("inputComplete").toBool();
+    result.sampleRate = point.value("sampleRate").toDouble();
+    result.measurementTimeZone = point.value("measurementTimeZone").toString();
+    result.pascalsPerFullScale = point.value("pascalsPerFullScale").toDouble();
+    result.invalidSamples = point.value("invalidSamples").toDouble();
+    result.clippedSamples = point.value("clippedSamples").toDouble();
+    result.slowADb = point.value("slowADb").toDouble();
+    result.slowCDb = point.value("slowCDb").toDouble();
+    result.leqZDb = point.value("leqZDb").toDouble();
+    result.sampledPeakZDb = point.value("sampledPeakZDb").toDouble();
+    result.fastZDb = point.value("fastZDb").toDouble();
+    result.slowZDb = point.value("slowZDb").toDouble();
+    result.fastMaximumZDb = point.value("fastMaximumZDb").toDouble();
+    result.slowMaximumZDb = point.value("slowMaximumZDb").toDouble();
+    result.lcpeakSampledEstimateDb = point.value("lcpeakSampledEstimateDb").toDouble();
+    result.lcpeakInterpolatedEstimateDb = point.value("lcpeakInterpolatedEstimateDb").toDouble();
+    result.halfHourLeqA = point.value("halfHourLeqA").toArray();
+    result.fieldCheck = point.value("fieldCheck").toObject();
+    result.profileLevels = point.value("profileLevels").toObject();
+    result.timeline = point.value("timeline").toArray();
+    return result;
+}
+
 double RecordingPoint::level(const QString& key) const
 {
-    return rawMap.value(key).toDouble();
+    return !rawJson.isEmpty() ? rawJson.value(key).toDouble() : rawMap.value(key).toDouble();
 }
 
 bool RecordingPoint::operator==(const RecordingPoint& other) const
 {
-    return rawMap == other.rawMap && id == other.id;
+    return rawJson == other.rawJson && rawMap == other.rawMap && id == other.id;
 }
 
 RecordingAssessment RecordingAssessment::fromVariantMap(const QVariantMap& assessment)
@@ -433,9 +466,19 @@ RecordingAssessment RecordingAssessment::fromVariantMap(const QVariantMap& asses
     return result;
 }
 
+RecordingAssessment RecordingAssessment::fromJsonObject(const QJsonObject& assessment)
+{
+    RecordingAssessment result;
+    result.rawJson = assessment;
+    result.status = assessment.value("status").toString();
+    result.reason = assessment.value("reason").toString();
+    result.points = assessment.value("points").toArray();
+    return result;
+}
+
 bool RecordingAssessment::operator==(const RecordingAssessment& other) const
 {
-    return rawMap == other.rawMap;
+    return rawJson == other.rawJson && rawMap == other.rawMap;
 }
 
 RecordingEvidence RecordingEvidence::fromVariantMap(const QVariantMap& evidence)
@@ -475,6 +518,28 @@ Recording Recording::fromVariantMap(const QString& measurementId, const QVariant
     for (const auto& point : points)
         result.points.append(RecordingPoint::fromVariantMap(point.toMap()));
     result.assessment = RecordingAssessment::fromVariantMap(recording.value("assessment").toMap());
+    return result;
+}
+
+Recording Recording::fromJsonObject(const QString& measurementId, const QJsonObject& recording)
+{
+    Recording result;
+    result.measurementId = measurementId;
+    result.state = recording.value("state").toString();
+    result.fresh = recording.value("fresh").toBool();
+    result.lastUpdateUtc = recording.value("lastUpdateUtc").toString();
+    result.lastError = recording.value("lastError").toString();
+    result.error = recording.value("error").toString();
+    result.pendingCommand = recording.value("pendingCommand").toString();
+    result.directory = recording.value("directory").toString();
+    result.startedUtc = recording.value("startedUtc").toString();
+    result.observing = recording.value("observing").toBool();
+    result.observerCount = recording.value("observerCount").toInt();
+    const auto points = recording.value("points").toArray();
+    result.points.reserve(points.size());
+    for (const auto& point : points)
+        result.points.append(RecordingPoint::fromJsonObject(point.toObject()));
+    result.assessment = RecordingAssessment::fromJsonObject(recording.value("assessment").toObject());
     return result;
 }
 

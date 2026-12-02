@@ -414,6 +414,7 @@ struct RecordingPoint {
 
 public:
     static RecordingPoint fromVariantMap(const QVariantMap& point);
+    static RecordingPoint fromJsonObject(const QJsonObject& point);
     Q_INVOKABLE double level(const QString& key) const;
     bool operator==(const RecordingPoint& other) const;
     bool operator!=(const RecordingPoint& other) const { return !(*this == other); }
@@ -445,6 +446,7 @@ public:
     QJsonObject profileLevels;
     QJsonArray timeline;
     QVariantMap rawMap;
+    QJsonObject rawJson;
 };
 
 struct RecordingAssessment {
@@ -457,6 +459,7 @@ struct RecordingAssessment {
 
 public:
     static RecordingAssessment fromVariantMap(const QVariantMap& assessment);
+    static RecordingAssessment fromJsonObject(const QJsonObject& assessment);
     bool operator==(const RecordingAssessment& other) const;
     bool operator!=(const RecordingAssessment& other) const { return !(*this == other); }
 
@@ -464,6 +467,7 @@ public:
     QString reason;
     QJsonArray points;
     QVariantMap rawMap;
+    QJsonObject rawJson;
 };
 
 struct RecordingEvidence {
@@ -510,6 +514,7 @@ public:
 
 public:
     static Recording fromVariantMap(const QString& measurementId, const QVariantMap& recording);
+    static Recording fromJsonObject(const QString& measurementId, const QJsonObject& recording);
     RecordingState::State stateValue() const;
     Q_INVOKABLE static bool isEnded(const QVariant& state);
     Q_INVOKABLE static bool isReviewable(const QVariant& state);
