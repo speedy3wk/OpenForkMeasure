@@ -31,6 +31,7 @@ class Generator;
 class TargetTrace;
 class AutoSaver;
 
+namespace Shared { class Source; }
 namespace audio { class Client; }
 namespace workspace { class Workspace; }
 namespace worker { class WorkerClient; }
@@ -91,6 +92,8 @@ private:
     void wireSourceAccessors();
     void wireMeasurementDeletionGuard();
     void wireSourceConfiguration();
+    void configureSourceList(SourceList *list);
+    void configureSource(const Shared::Source &item);
     void wireGeneratorSignals();
 
     QGuiApplication *m_app;

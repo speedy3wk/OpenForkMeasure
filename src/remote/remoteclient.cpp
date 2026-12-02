@@ -29,14 +29,228 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QHash>
 #include <QPointer>
 #include <QSaveFile>
 #include <QSet>
 #include <QTimer>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace remote {
+
+GeneratorSnapshot GeneratorSnapshot::fromVariantMap(const QVariantMap &generator)
+{
+    GeneratorSnapshot result;
+    result.available = generator.contains("enabled");
+    result.controlEnabled = generator.value("controlEnabled").toBool();
+    result.enabled = generator.value("enabled").toBool();
+    result.gain = generator.value("gain").toDouble();
+    result.frequency = generator.value("frequency").toInt();
+    result.type = generator.value("type").toInt();
+    result.types = generator.value("types").toStringList();
+    result.duration = generator.value("duration").toDouble();
+    result.startFrequency = generator.value("startFrequency").toInt();
+    result.endFrequency = generator.value("endFrequency").toInt();
+    result.evenPolarity = generator.value("evenPolarity").toBool();
+    result.deviceId = generator.value("deviceId").toString();
+    for (const auto &entry : generator.value("devices").toList()) {
+        const auto map = entry.toMap();
+        GeneratorDevice device;
+        device.id = map.value("id").toString();
+        device.name = map.value("name").toString();
+        device.channels = map.value("channels").toStringList();
+        result.devices.append(device);
+    }
+    for (const auto &entry : generator.value("channels").toList())
+        result.channels.append(entry.toInt());
+    return result;
+}
+
+QVariantMap GeneratorSnapshot::toVariantMap() const
+{
+    QVariantList devices;
+    for (const auto &device : this->devices)
+        devices.append(QVariantMap{{"id", device.id}, {"name", device.name},
+                                   {"channels", device.channels}});
+    QVariantList channels;
+    for (const int channel : this->channels)
+        channels.append(channel);
+    return {{"enabled", enabled}, {"controlEnabled", controlEnabled},
+            {"gain", gain}, {"frequency", frequency}, {"type", type}, {"types", types},
+            {"duration", duration}, {"startFrequency", startFrequency},
+            {"endFrequency", endFrequency}, {"evenPolarity", evenPolarity},
+            {"deviceId", deviceId}, {"devices", devices}, {"channels", channels}};
+}
+
+SourceDescription SourceDescription::fromVariantMap(const QVariantMap &source)
+{
+    SourceDescription result;
+    result.rawMap = source;
+    result.uuid = source.value("uuid").toString();
+    result.name = source.value("name").toString();
+    result.color = source.value("color").toString();
+    result.kind = source.value("kind").toString();
+    result.active = source.value("active").toBool();
+    result.selectableInput = source.value("selectableInput", true).toBool();
+    result.deviceId = source.value("deviceId").toString();
+    result.controls = source.value("controls").toStringList();
+    result.types = source.value("types").toStringList();
+    result.modes = source.value("modes").toStringList();
+    result.transformModes = source.value("transformModes").toStringList();
+    result.windows = source.value("windows").toStringList();
+    result.inputFilters = source.value("inputFilters").toStringList();
+    for (const auto &entry : source.value("orders").toList())
+        result.orders.append(entry.toInt());
+    result.inputs = source.value("inputs").toStringList();
+    result.bands = QJsonArray::fromVariantList(source.value("bands").toList());
+    result.operation = source.value("operation").toInt();
+    result.count = source.value("count").toInt();
+    return result;
+}
+
+QJsonObject SourceDescription::data() const
+{
+    return QJsonObject::fromVariantMap(rawMap);
+}
+
+bool SourceDescription::operator==(const SourceDescription &other) const
+{
+    return rawMap == other.rawMap;
+}
+
+WorkspaceSnapshot::WorkspaceSnapshot(QObject *parent)
+    : QObject(parent)
+{
+}
+
+void WorkspaceSnapshot::updateFromVariantMap(const QVariantMap &snapshot)
+{
+    m_protocolVersion = snapshot.value("protocolVersion").toInt();
+
+    m_jobs.clear();
+    const auto jobs = snapshot.value("jobs").toList();
+    m_jobs.reserve(jobs.size());
+    for (const auto &entry : jobs)
+        m_jobs.append(workspace::Job::fromVariantMap(entry.toMap()));
+
+    QHash<QString, workspace::Measurement *> existing;
+    existing.reserve(m_measurements.size());
+    for (auto *measurement : std::as_const(m_measurements))
+        existing.insert(measurement->id(), measurement);
+    QList<workspace::Measurement *> nextMeasurements;
+    const auto measurements = snapshot.value("measurements").toList();
+    nextMeasurements.reserve(measurements.size());
+    for (const auto &entry : measurements) {
+        const auto map = entry.toMap();
+        auto *measurement = existing.take(map.value("id").toString());
+        if (!measurement)
+            measurement = new workspace::Measurement(this);
+        measurement->updateFromVariantMap(map);
+        nextMeasurements.append(measurement);
+    }
+    for (auto *obsolete : std::as_const(existing))
+        obsolete->deleteLater();
+    m_measurements = std::move(nextMeasurements);
+
+    m_profiles.clear();
+    const auto profiles = snapshot.value("profiles").toList();
+    m_profiles.reserve(profiles.size());
+    for (const auto &entry : profiles)
+        m_profiles.append(workspace::Profile::fromVariantMap(entry.toMap()));
+
+    m_reportLayouts.clear();
+    const auto layouts = snapshot.value("reportLayouts").toList();
+    m_reportLayouts.reserve(layouts.size());
+    for (const auto &entry : layouts) {
+        const auto map = entry.toMap();
+        m_reportLayouts.append({map.value("id").toString(), map.value("name").toString(),
+                                map.value("builtIn").toBool()});
+    }
+
+    m_metricCatalog.clear();
+    const auto metrics = snapshot.value("metricCatalog").toList();
+    m_metricCatalog.reserve(metrics.size());
+    for (const auto &entry : metrics) {
+        const auto map = entry.toMap();
+        workspace::MetricCatalogEntry metric;
+        metric.id = map.value("id").toString();
+        metric.label = map.value("label").toString();
+        metric.unit = map.value("unit").toString();
+        metric.correction = map.value("correction").toString();
+        metric.basis = map.value("basis").toString();
+        metric.customRule = map.value("customRule").toBool();
+        metric.audienceRule = map.value("audienceRule").toBool();
+        metric.recordingAvailable = map.value("recordingAvailable").toBool();
+        metric.observationAvailable = map.value("observationAvailable").toBool();
+        metric.eventTriggerAvailable = map.value("eventTriggerAvailable").toBool();
+        metric.eventTriggerBasis = map.value("eventTriggerBasis").toString();
+        metric.observationBasis = map.value("observationBasis").toString();
+        metric.windowConfiguration = map.value("windowConfiguration").toString();
+        metric.assessmentBasis = map.value("assessmentBasis").toString();
+        for (const auto &value : map.value("windowOptionsMinutes").toList())
+            metric.windowOptionsMinutes.append(value.toInt());
+        m_metricCatalog.append(metric);
+    }
+
+    m_inputSources.clear();
+    const auto inputSources = snapshot.value("inputSources").toList();
+    m_inputSources.reserve(inputSources.size());
+    for (const auto &entry : inputSources) {
+        const auto map = entry.toMap();
+        workspace::InputSourceEntry source;
+        source.uuid = map.value("uuid").toString();
+        source.name = map.value("name").toString();
+        source.selectableInput = !map.contains("selectableInput") ||
+            map.value("selectableInput").toBool();
+        m_inputSources.append(source);
+    }
+
+    m_analysisSources.clear();
+    const auto analysisSources = snapshot.value("analysisSources").toList();
+    m_analysisSources.reserve(analysisSources.size());
+    for (const auto &entry : analysisSources)
+        m_analysisSources.append(SourceDescription::fromVariantMap(entry.toMap()));
+    m_inputDevices.clear();
+    const auto inputDevices = snapshot.value("inputDevices").toList();
+    m_inputDevices.reserve(inputDevices.size());
+    for (const auto &entry : inputDevices) {
+        const auto map = entry.toMap();
+        GeneratorDevice device;
+        device.id = map.value("id").toString();
+        device.name = map.value("name").toString();
+        device.channels = map.value("channels").toStringList();
+        m_inputDevices.append(device);
+    }
+    m_sourceControls.clear();
+    for (const auto &entry : snapshot.value("sourceControls").toList())
+        m_sourceControls.append(entry.toString());
+    m_availableChartTypes.clear();
+    for (const auto &entry : snapshot.value("availableChartTypes").toList())
+        m_availableChartTypes.append(entry.toString());
+    m_recordings = workspace::Recordings::fromVariantMap(snapshot.value("recordings").toMap());
+    m_workerStatus = workspace::WorkerStatus::fromVariantMap(snapshot.value("workerStatus").toMap());
+    m_workerState = snapshot.value("workerState").toString();
+    m_lastUpdateUtc = snapshot.value("lastUpdateUtc").toString();
+    m_controlEnabled = snapshot.value("controlEnabled").toBool();
+    m_guidedCaptureWorkflows = snapshot.value("guidedCaptureWorkflows").toBool();
+    m_profileTemplatesAvailable = snapshot.value("profileTemplatesAvailable").toBool();
+    m_eventAudioRecordingAvailable = snapshot.value("eventAudioRecordingAvailable").toBool();
+    m_generator = GeneratorSnapshot::fromVariantMap(snapshot.value("generator").toMap());
+    emit changed();
+}
+
+QQmlListProperty<workspace::Measurement> WorkspaceSnapshot::measurements()
+{
+    return {this, &m_measurements,
+            [](QQmlListProperty<workspace::Measurement> *list) {
+                return static_cast<QList<workspace::Measurement *> *>(list->data)->size();
+            },
+            [](QQmlListProperty<workspace::Measurement> *list, qsizetype index) {
+                return static_cast<QList<workspace::Measurement *> *>(list->data)->at(index);
+            }};
+}
 
 struct Client::ReportDownload {
     QString id;
@@ -96,6 +310,9 @@ Client::Client(Settings *settings, QObject *parent) : QObject(parent),
     m_timer(),
     m_sourceList(nullptr), m_servers(), m_items(), m_onRequest(false), m_updateCounter(0), m_needUpdate()
 {
+    m_workspaceSnapshotView = new WorkspaceSnapshot(this);
+    connect(this, &Client::workspaceSnapshotChanged, this,
+            [this]() { m_workspaceSnapshotView->updateFromVariantMap(m_workspaceSnapshot); });
     connect(&m_network, &Network::datagramReceived, this, &Client::processData);
     m_timer.setInterval(TIMER_INTERVAL);
     connect(this, &Client::newRemoteItem, this, &Client::appendItem, Qt::QueuedConnection);
@@ -211,6 +428,17 @@ QVariantList Client::hosts() const
     for (auto *host : m_hosts)
         result.append(QVariant::fromValue(static_cast<QObject *>(host)));
     return result;
+}
+
+QQmlListProperty<Client> Client::hostEntries()
+{
+    return {this, &m_hosts,
+            [](QQmlListProperty<Client> *list) {
+                return static_cast<QList<Client *> *>(list->data)->size();
+            },
+            [](QQmlListProperty<Client> *list, qsizetype index) {
+                return static_cast<QList<Client *> *>(list->data)->at(index);
+            }};
 }
 
 bool Client::loadSavedHosts(const QString &directory)

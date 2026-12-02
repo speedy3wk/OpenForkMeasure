@@ -19,7 +19,6 @@
 #include <QQmlEngine>
 #include <QQmlError>
 #include <QQuickItem>
-#include <QQuickStyle>
 #include <QQuickWindow>
 #include <memory>
 
@@ -27,6 +26,8 @@
 #include "common/settings.h"
 #include "common/shortcutregistry.h"
 #include "common/workingfolder.h"
+#include "source/group.h"
+#include "source/stored.h"
 #include "testisolation.h"
 #include "testqmlhelpers.h"
 #include "testqmlservices.h"
@@ -90,6 +91,43 @@ private slots:
         QTRY_VERIFY(!sidebar->isVisible());
         QVERIFY(view->setProperty("showSidebar", true));
         QTRY_VERIFY(sidebar->isVisible());
+    }
+
+    void analysisGroupsSelectedTracesAndKeepsNavigationInTheSidebar()
+    {
+        SourceList sources(nullptr, false);
+        const auto first = Shared::Source(std::make_shared<Stored>());
+        const auto second = Shared::Source(std::make_shared<Stored>());
+        sources.appendItem(first);
+        sources.appendItem(second);
+        std::unique_ptr<QObject> root(createView());
+        QVERIFY(root);
+        auto *traceList = root->findChild<QQuickItem *>("analysisTraceList");
+        auto *stack = root->findChild<QQuickItem *>("analysisSourceStack");
+        auto *selectAll = root->findChild<QObject *>("selectAllAnalysisTraces");
+        auto *newGroup = root->findChild<QObject *>("newAnalysisGroup");
+        QVERIFY(traceList && stack && selectAll && newGroup);
+        QVERIFY(traceList->setProperty("sources", QVariant::fromValue(&sources)));
+        QVERIFY(QMetaObject::invokeMethod(selectAll, "triggered"));
+        QCOMPARE(traceList->property("selectedTraceIds").toStringList().size(), 2);
+        QVERIFY(newGroup->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(newGroup, "triggered"));
+        QCOMPARE(sources.count(), 1);
+        const auto item = sources.get(0);
+        const auto group = std::dynamic_pointer_cast<Source::Group>(item);
+        QVERIFY(group);
+        QCOMPARE(group->sourceList()->get(0).uuid(), first.uuid());
+        QCOMPARE(group->sourceList()->get(1).uuid(), second.uuid());
+        QVERIFY(traceList->property("selectedTraceIds").toStringList().isEmpty());
+
+        QVERIFY(QMetaObject::invokeMethod(stack, "openGroup", Q_ARG(QVariant, QVariant::fromValue(item))));
+        QCOMPARE(stack->property("depth").toInt(), 2);
+        QVERIFY(stack->clip());
+        QTRY_VERIFY(!stack->property("busy").toBool());
+        auto *groupPage = stack->property("currentItem").value<QQuickItem *>();
+        QVERIFY(groupPage);
+        QCOMPARE(groupPage->mapToItem(stack, QPointF()).x(), 0.0);
+        QVERIFY(groupPage->width() <= stack->width());
     }
 
     void collapsedPropertiesBarExpandsOnlyForSidebarOpens()
@@ -215,7 +253,6 @@ private:
                 property string viewSettingsPrefix: "analysis"
                 Drawer { id: menu }
                 Popup { id: about }
-                Dialog { id: confirm }
                 Analysis.AnalysisView {
                     id: analysisView
                     objectName: "analysisView"
@@ -223,7 +260,6 @@ private:
                     settingsPrefix: viewSettingsPrefix
                     navigationMenu: menu
                     aboutPopup: about
-                    confirmDialog: confirm
                     analysisActive: true
                 }
             }
@@ -246,7 +282,6 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
     // Each run starts with fresh, isolated settings instead of reusing earlier layouts.
     testisolation::isolateAppData(testisolation::uniqueName("AnalysisUiTests"));
-    QQuickStyle::setStyle("Material");
     AnalysisUiTest test;
     return QTest::qExec(&test, argc, argv);
 }

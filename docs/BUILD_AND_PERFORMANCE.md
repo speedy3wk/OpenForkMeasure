@@ -10,7 +10,7 @@
 | iOS/iPadOS | AudioSession | Metal | CI compile without signing |
 | Android | Oboe/AAudio | OpenGL | CI arm64 APK build; API 29+; emulator-tested, real devices not validated |
 
-CMake is the only supported build system. Qt 6.8 or newer is required,
+CMake is the only supported build system. Qt 6.12 or newer is required (the minimum is also the reference version),
 including the Qt Linguist tools (`Qt6LinguistTools`, `lupdate` and `lrelease`;
 Homebrew package `qttools`). Their `lrelease` compiles the report and profile catalogs in
 `translations/` into each executable's `/i18n` resources. They are host tools:
@@ -68,8 +68,8 @@ are never cancelled.
 
 | Job | Runner | Build | Checks |
 | --- | --- | --- | --- |
-| `desktop` | Linux, Windows (MSVC) | Release, OpenGL | tests, `all_qmllint` (Linux), application |
-| `macos` | macOS | Release, Metal | tests, application |
+| `desktop` | Linux x86_64/aarch64, Windows x64/arm64 (MSVC) | Release, OpenGL | tests, `all_qmllint` (Linux), application |
+| `macos` | macOS x86_64/arm64 | Release, Metal | tests, application |
 | `sanitizers` | Linux | Debug, ASan/UBSan | tests |
 | `android` | Linux | Release arm64 APK, API 29 | compile only, no emulator |
 | `ios` | macOS | Xcode Release, Metal, iOS 18 | compile only, unsigned |
@@ -82,14 +82,24 @@ OpenSSL builds are cached per platform, keyed on `cmake/BuildOpenSSL.cmake`.
 
 On Unix, `scripts/qml-report.sh` runs the QML lint gate, classifies compiler
 findings and reads Qt's active `all_aotstats` aggregate. It requires `python3`;
-compiler coverage is not a runtime-performance measurement.
+compiler coverage is not a runtime-performance measurement. CI runs the
+`--ratchet` mode against `scripts/qml-baseline.json`, rejecting regressions in
+AOT coverage or shadowable-member findings. QML source formatting and user-text
+gaps are checked by `scripts/qml-format-check.sh` and
+`scripts/check-qml-strings.sh`.
 
 Packaging runs for a `v*` tag (which must match the CMake project version) or
-for a manual run with *package* enabled: macOS zip, Windows zip
-(`windeployqt`, app-local MSVC runtime, OpenSSL), Linux x86_64 AppImage
-(`linuxdeploy`) and, if a keystore secret exists, a signed Android APK. Tags
-also create a draft GitHub release with `SHA256SUMS`. Signing is optional and
-driven by repository secrets; see [Signing and distribution](SIGNING.md).
+for a manual run with *package* enabled:
+
+- macOS x86_64 and arm64 ZIPs;
+- Windows x64 and arm64 ZIPs (`windeployqt`, app-local MSVC runtime, OpenSSL);
+- Linux x86_64 and aarch64 AppImages (`linuxdeploy`);
+- a signed Android arm64 APK if a keystore secret exists.
+
+iOS is compiled for arm64 without signing; an installable IPA needs an Apple
+certificate and provisioning profile. Tags also create a draft GitHub release
+with `SHA256SUMS`. Signing is optional and driven by repository secrets; see
+[Signing and distribution](SIGNING.md).
 
 Metal jobs download and verify the runner's Metal toolchain. The Android job
 uses the runner-provided SDK/NDK and Java 17. Android audio requires API 29 or

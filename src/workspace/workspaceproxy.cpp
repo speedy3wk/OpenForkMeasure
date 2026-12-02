@@ -83,7 +83,7 @@ void WorkspaceProxy::connectWorkspace()
         emit lastErrorChanged();
     });
     connect(m_workspace, &Workspace::jobsChanged, this, &WorkspaceProxy::jobsChanged);
-    connect(m_workspace, &Workspace::measurementsChanged, this, &WorkspaceProxy::measurementsChanged);
+    connect(m_workspace, &Workspace::measurementsChanged, this, &WorkspaceProxy::syncMeasurements);
     connect(m_workspace, &Workspace::profilesChanged, this, &WorkspaceProxy::profilesChanged);
     connect(m_workspace, &Workspace::reportLayoutsChanged, this, &WorkspaceProxy::reportLayoutsChanged);
     connect(m_workspace, &Workspace::operatorAnnotationsChanged, this,
@@ -170,11 +170,11 @@ void WorkspaceProxy::emitAllChanged()
     emit readyChanged();
     emit lastErrorChanged();
     emit jobsChanged();
-    emit measurementsChanged();
+    syncMeasurements();
     emit profilesChanged();
     emit reportLayoutsChanged();
     emit metricCatalogChanged();
-    emit measurementSourcesChanged();
+    emit inputSourcesChanged();
     emit workerStateChanged();
     emit workerStatusChanged();
     emit recordingsChanged();
@@ -251,39 +251,84 @@ QString WorkspaceProxy::lastError() const
     return m_workspace ? m_workspace->lastError() : QString();
 }
 
-QVariantList WorkspaceProxy::jobs() const
+QList<workspace::Job> WorkspaceProxy::jobs() const
 {
-    if (m_remoteHost)
-        return listFrom(m_remoteHost->workspaceSnapshot(), "jobs");
-    return m_workspace ? m_workspace->jobs() : QVariantList();
+    QList<workspace::Job> result;
+    const auto raw = m_remoteHost ? listFrom(m_remoteHost->workspaceSnapshot(), "jobs") :
+        m_workspace ? m_workspace->jobs() : QVariantList();
+    result.reserve(raw.size());
+    for (const auto &entry : raw)
+        result.append(Job::fromVariantMap(entry.toMap()));
+    return result;
 }
 
-QVariantList WorkspaceProxy::measurements() const
+QQmlListProperty<workspace::Measurement> WorkspaceProxy::measurements()
 {
-    if (m_remoteHost)
-        return listFrom(m_remoteHost->workspaceSnapshot(), "measurements");
-    return m_workspace ? m_workspace->measurements() : QVariantList();
+    return {this, &m_measurements,
+            [](QQmlListProperty<Measurement> *list) {
+                return static_cast<QList<Measurement *> *>(list->data)->size();
+            },
+            [](QQmlListProperty<Measurement> *list, qsizetype index) {
+                return static_cast<QList<Measurement *> *>(list->data)->at(index);
+            }};
 }
 
-QVariantList WorkspaceProxy::profiles() const
+void WorkspaceProxy::syncMeasurements()
 {
-    if (m_remoteHost)
-        return listFrom(m_remoteHost->workspaceSnapshot(), "profiles");
-    return m_workspace ? m_workspace->profiles() : QVariantList();
+    const auto raw = m_remoteHost ? listFrom(m_remoteHost->workspaceSnapshot(), "measurements") :
+        m_workspace ? m_workspace->measurements() : QVariantList();
+    QHash<QString, Measurement *> existing;
+    existing.reserve(m_measurements.size());
+    for (auto *entry : m_measurements)
+        existing.insert(entry->id(), entry);
+
+    QList<Measurement *> next;
+    next.reserve(raw.size());
+    for (const auto &value : raw) {
+        const auto map = value.toMap();
+        const auto id = map.value("id").toString();
+        auto *measurement = existing.take(id);
+        if (!measurement)
+            measurement = new Measurement(this);
+        measurement->updateFromVariantMap(map);
+        next.append(measurement);
+    }
+    for (auto *obsolete : existing)
+        obsolete->deleteLater();
+    m_measurements = std::move(next);
+    emit measurementsChanged();
 }
 
-QVariantList WorkspaceProxy::reportLayouts() const
+QList<workspace::Profile> WorkspaceProxy::profiles() const
 {
+    QList<workspace::Profile> result;
+    const auto raw = m_remoteHost ? listFrom(m_remoteHost->workspaceSnapshot(), "profiles") :
+        m_workspace ? m_workspace->profiles() : QVariantList();
+    result.reserve(raw.size());
+    for (const auto &entry : raw)
+        result.append(Profile::fromVariantMap(entry.toMap()));
+    return result;
+}
+
+QList<workspace::ReportLayoutEntry> WorkspaceProxy::reportLayouts() const
+{
+    QList<workspace::ReportLayoutEntry> layouts;
     if (m_remoteHost) {
-        QVariantList layouts;
         for (const auto &entry : listFrom(m_remoteHost->workspaceSnapshot(), "reportLayouts")) {
             const auto layout = entry.toMap();
-            layouts.append(QVariantMap{{"id", layout.value("id")}, {"name", layout.value("name")},
-                                       {"builtIn", layout.value("builtIn")}});
+            layouts.append({layout.value("id").toString(), layout.value("name").toString(),
+                            layout.value("builtIn").toBool()});
         }
         return layouts;
     }
-    return m_workspace ? m_workspace->reportLayouts() : QVariantList();
+    if (!m_workspace)
+        return layouts;
+    for (const auto &entry : m_workspace->reportLayouts()) {
+        const auto layout = entry.toMap();
+        layouts.append({layout.value("id").toString(), layout.value("name").toString(),
+                        layout.value("builtIn").toBool()});
+    }
+    return layouts;
 }
 
 QStringList WorkspaceProxy::availableChartTypes(const QString &profileId) const
@@ -297,24 +342,59 @@ QStringList WorkspaceProxy::availableChartTypes(const QString &profileId) const
     return m_workspace ? m_workspace->availableChartTypes(profileId) : QStringList();
 }
 
-QVariantMap WorkspaceProxy::meterConfiguration(const QString &metric, int windowMinutes) const
+QVariant WorkspaceProxy::meterConfiguration(const QString &metric, int windowMinutes) const
 {
     return assessment::meterConfiguration(metric, windowMinutes).toVariantMap();
 }
 
-QVariantList WorkspaceProxy::metricCatalog() const
+namespace {
+
+workspace::MetricCatalogEntry metricEntryFrom(const QVariantMap &entry)
 {
-    if (m_remoteHost)
-        return listFrom(m_remoteHost->workspaceSnapshot(), "metricCatalog");
-    return m_workspace ? m_workspace->metricCatalog() : QVariantList();
+    workspace::MetricCatalogEntry metric;
+    metric.id = entry.value("id").toString();
+    metric.label = entry.value("label").toString();
+    metric.unit = entry.value("unit").toString();
+    metric.correction = entry.value("correction").toString();
+    metric.basis = entry.value("basis").toString();
+    metric.customRule = entry.value("customRule").toBool();
+    metric.audienceRule = entry.value("audienceRule").toBool();
+    metric.recordingAvailable = entry.value("recordingAvailable").toBool();
+    metric.observationAvailable = entry.value("observationAvailable").toBool();
+    metric.eventTriggerAvailable = entry.value("eventTriggerAvailable").toBool();
+    metric.eventTriggerBasis = entry.value("eventTriggerBasis").toString();
+    metric.observationBasis = entry.value("observationBasis").toString();
+    metric.windowConfiguration = entry.value("windowConfiguration").toString();
+    metric.assessmentBasis = entry.value("assessmentBasis").toString();
+    for (const auto &minutes : entry.value("windowOptionsMinutes").toList())
+        metric.windowOptionsMinutes.append(minutes.toInt());
+    return metric;
 }
 
-QVariantList WorkspaceProxy::measurementSources() const
+} // namespace
+
+QList<workspace::MetricCatalogEntry> WorkspaceProxy::metricCatalog() const
 {
-    if (m_remoteHost)
-        return listFrom(m_remoteHost->workspaceSnapshot(), "measurementSources");
-    // The local source list is owned by the QML source model, not the workspace.
-    return {};
+    QList<workspace::MetricCatalogEntry> metrics;
+    const auto source = m_remoteHost ? listFrom(m_remoteHost->workspaceSnapshot(), "metricCatalog") :
+                        m_workspace ? m_workspace->metricCatalog() : QVariantList();
+    metrics.reserve(source.size());
+    for (const auto &entry : source)
+        metrics.append(metricEntryFrom(entry.toMap()));
+    return metrics;
+}
+
+QList<workspace::InputSourceEntry> WorkspaceProxy::inputSources() const
+{
+    QList<workspace::InputSourceEntry> sources;
+    if (!m_remoteHost)
+        return sources; // The local source list is owned by the QML source model.
+    for (const auto &entry : listFrom(m_remoteHost->workspaceSnapshot(), "inputSources")) {
+        const auto source = entry.toMap();
+        sources.append({source.value("uuid").toString(), source.value("name").toString(),
+                        source.value("selectableInput").toBool()});
+    }
+    return sources;
 }
 
 SourceList *WorkspaceProxy::timelineSourceList() const
@@ -334,11 +414,17 @@ QString WorkspaceProxy::workerState() const
     return m_worker ? m_worker->connectionState() : QString();
 }
 
-QVariantMap WorkspaceProxy::workerStatus() const
+ConnectionState::State WorkspaceProxy::workerStateValue() const
+{
+    return ConnectionState::fromString(workerState());
+}
+
+workspace::WorkerStatus WorkspaceProxy::workerStatus() const
 {
     if (m_remoteHost)
-        return m_remoteHost->workspaceSnapshot().value("workerStatus").toMap();
-    return m_worker ? m_worker->status() : QVariantMap();
+        return workspace::WorkerStatus::fromVariantMap(
+            m_remoteHost->workspaceSnapshot().value("workerStatus").toMap());
+    return m_worker ? workspace::WorkerStatus::fromVariantMap(m_worker->status()) : workspace::WorkerStatus();
 }
 
 QVariantMap WorkspaceProxy::recordings() const
@@ -348,16 +434,22 @@ QVariantMap WorkspaceProxy::recordings() const
     return m_worker ? m_worker->recordings() : QVariantMap();
 }
 
-QVariantMap WorkspaceProxy::recordingCommands() const
+workspace::Recordings WorkspaceProxy::recordingSnapshots() const
 {
-    return m_remoteHost ? m_remoteHost->recordingCommands() : QVariantMap();
+    return workspace::Recordings::fromVariantMap(recordings());
+}
+
+workspace::RecordingCommands WorkspaceProxy::recordingCommands() const
+{
+    if (!m_remoteHost)
+        return {};
+    return m_remoteHost->recordingCommands();
 }
 
 bool WorkspaceProxy::recordingMayBeActive() const
 {
     if (m_remoteHost)
-        return m_remoteHost->workspaceSnapshot().value("workerStatus").toMap()
-            .value("activeMeasurements").toInt() > 0;
+        return workerStatus().activeMeasurements > 0;
     return m_worker && m_worker->recordingMayBeActive();
 }
 
@@ -473,8 +565,8 @@ bool WorkspaceProxy::runCommand(const QString &operation, const QVariantMap &arg
 }
 
 QVariantMap WorkspaceProxy::runPayload(const QString &operation, const QVariantMap &arguments,
-                                       const std::function<QVariantMap()> &local, bool localOnly,
-                                       LocalBackend backend)
+                                      const std::function<QVariantMap()> &local, bool localOnly,
+                                      LocalBackend backend)
 {
     if (!m_remoteHost) {
         const auto requestId = nextRequestId();

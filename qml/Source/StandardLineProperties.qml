@@ -16,7 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 import OpenForkMeasure
@@ -25,12 +25,14 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: standardLineProperties
+
     property var dataObject
     readonly property StandardLine dataObjectData: dataObject.data
     readonly property int elementWidth: Math.max(140, Math.min(200, width / 6))
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
+
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
@@ -41,74 +43,83 @@ Item {
             width: propertiesScroll.availableWidth
 
             ResponsiveFlow {
-
                 DropDown {
                     id: modeSelect
+
                     model: standardLineProperties.dataObjectData.modes
                     currentIndex: standardLineProperties.dataObjectData.mode
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Standard")
-                    onActivated: function(index: int) { standardLineProperties.dataObjectData.mode = index; }
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Standard")
                     implicitWidth: 200
+
+                    onActivated: function (index: int) {
+                        standardLineProperties.dataObjectData.mode = index;
+                    }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: standardLineProperties.dataObjectData.loudness
-                    onValueModified: standardLineProperties.dataObjectData.loudness = value
                     from: 20
                     to: 100
                     editable: true
                     visible: standardLineProperties.dataObjectData.mode === StandardLine.ELC
+
+                    onValueModified: standardLineProperties.dataObjectData.loudness = value
                 }
 
                 Design.Label {
                     text: qsTr("phon")
                     visible: standardLineProperties.dataObjectData.mode === StandardLine.ELC
-
                     horizontalAlignment: Text.AlignLeft
                 }
 
                 Item {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
 
                 ColorPicker {
-                    Layout.margins: 0
                     color: standardLineProperties.dataObjectData.color
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("series color")
 
-                    onColorEdited: function(selectedColor: color) { standardLineProperties.dataObjectData.color = selectedColor; }
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("series color")
+                    onColorEdited: function (selectedColor: color) {
+                        standardLineProperties.dataObjectData.color = selectedColor;
+                    }
                 }
 
                 NameField {
                     target: standardLineProperties.dataObject
                     implicitWidth: 100
-                    Layout.alignment: Qt.AlignVCenter
                 }
             }
 
             ResponsiveFlow {
                 DropDown {
                     id: transformModeSelect
+
                     model: standardLineProperties.dataObjectData.transformModes
                     currentIndex: standardLineProperties.dataObjectData.transformMode
                     displayText: (standardLineProperties.dataObjectData.transformMode === InputOptions.LFT ? "LTW" : (transformModeSelect.width > 120 ? "Power:" : "") + currentText)
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Transfrom mode")
-                    onActivated: function(index: int) { standardLineProperties.dataObjectData.transformMode = index; }
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Transfrom mode")
                     implicitWidth: standardLineProperties.elementWidth
 
+                    onActivated: function (index: int) {
+                        standardLineProperties.dataObjectData.transformMode = index;
+                    }
                 }
 
                 DropDown {
                     model: [44100, 48000, 96000, 192000]
                     currentIndex: model.indexOf(standardLineProperties.dataObjectData.sampleRate)
-                    onActivated: function(index: int) { standardLineProperties.dataObjectData.sampleRate = valueAt(index); }
-
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Sample rate")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Sample rate")
                     implicitWidth: standardLineProperties.elementWidth
+
+                    onActivated: function (index: int) {
+                        standardLineProperties.dataObjectData.sampleRate = valueAt(index);
+                    }
                 }
             }
         }

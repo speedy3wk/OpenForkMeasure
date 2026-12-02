@@ -63,7 +63,7 @@ bool WorkspaceProxy::deleteProfile(const QString &profileId)
                       [this, profileId]() { return m_workspace->deleteProfile(profileId); });
 }
 
-QVariantMap WorkspaceProxy::reportLayout(const QString &layoutId)
+QVariant WorkspaceProxy::reportLayout(const QString &layoutId)
 {
     if (m_remoteHost) {
         const auto id = layoutId.isEmpty() ? QStringLiteral("default") : layoutId;
@@ -166,7 +166,7 @@ bool WorkspaceProxy::cancelPreparation(const QString &measurementId, const QStri
                       });
 }
 
-QVariantMap WorkspaceProxy::prepareRecording(const QString &measurementId, bool confirmedUnvalidated,
+QVariant WorkspaceProxy::prepareRecording(const QString &measurementId, bool confirmedUnvalidated,
                                              bool eventAudioEnabled, qint64 eventAudioBudgetBytes)
 {
     return runPayload(QStringLiteral("prepareRecording"),
@@ -191,18 +191,22 @@ bool WorkspaceProxy::importRecordedMeasurement(const QString &measurementId, con
                       });
 }
 
-QVariantMap WorkspaceProxy::recordingScaleSuggestion(const QString &measurementPointId)
+QVariant WorkspaceProxy::recordingScaleSuggestion(const QString &measurementPointId)
 {
-    return runPayload(QStringLiteral("recordingScaleSuggestion"), {{"measurementPointId", measurementPointId}},
+    return runPayload(
+                      QStringLiteral("recordingScaleSuggestion"), {{"measurementPointId", measurementPointId}},
                       [this, measurementPointId]() {
                           return m_workspace->recordingScaleSuggestion(measurementPointId);
                       }, true);
 }
 
-QVariantMap WorkspaceProxy::recordingRequest(const QString &measurementId)
+QVariant WorkspaceProxy::recordingRequest(const QString &measurementId)
 {
-    return runPayload(QStringLiteral("recordingRequest"), {{"measurementId", measurementId}},
-                      [this, measurementId]() { return m_workspace->recordingRequest(measurementId); }, true);
+    return runPayload(
+                      QStringLiteral("recordingRequest"), {{"measurementId", measurementId}},
+                      [this, measurementId]() {
+                          return m_workspace->recordingRequest(measurementId);
+                      }, true);
 }
 
 QString WorkspaceProxy::recordingTimeline(const QString &measurementId, const QString &measurementPointId,
@@ -246,9 +250,12 @@ QString WorkspaceProxy::recordingTimeline(const QString &measurementId, const QS
 }
 
 bool WorkspaceProxy::updateTimelineSource(const QVariantMap &point, const QVariantList &intervals,
-                                          bool historical, const QVariantMap &location)
+                                          bool historical, const QVariantMap &location,
+                                          const QVariantMap &assessment)
 {
-    return m_timelineSource && m_timelineSource->update(point, intervals, historical, location);
+    auto values = point;
+    values.insert("assessment", assessment);
+    return m_timelineSource && m_timelineSource->update(values, intervals, historical, location);
 }
 
 bool WorkspaceProxy::updateRecordingTimelineSource(const QString &measurementId, const QString &measurementPointId,

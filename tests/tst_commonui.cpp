@@ -26,7 +26,6 @@
 #include <QQmlContext>
 #include <QQmlError>
 #include <QQuickItem>
-#include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QStringListModel>
@@ -250,6 +249,7 @@ private slots:
         provideTestQmlServices();
         QQmlEngine engine;
         provideTestAppearance(dark);
+        provideTestTheme(engine, dark);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         QQmlComponent component(&engine);
@@ -297,6 +297,8 @@ private slots:
         auto *background = selected->findChild<QObject *>("comboBoxOptionBackground");
         QVERIFY(text && background);
         QCOMPARE(text->property("text").toString(), QString("30 min"));
+        QCOMPARE(text->property("font").value<QFont>().pointSizeF(),
+                 dropdown->property("font").value<QFont>().pointSizeF());
         const auto luminance = [](const QColor &color) {
             const auto channel = [](double value) {
                 return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
@@ -332,21 +334,21 @@ private slots:
         component.setData(R"(
             import QtQuick
             import QtQuick.Controls
-            import OpenForkMeasure.Design as Design
+            import OpenForkMeasure.Elements as Elements
             ApplicationWindow {
                 id: testWindow
                 width: 400; height: 300
                 property var options
-                Design.ComboBox {
+                Elements.DropDown {
                     objectName: "dropdown"
-                    anchors.centerIn: parent
-                    width: 180
+                    anchors.right: parent.right
+                    width: 140
                     model: testWindow.options
                     textRole: "display"
                 }
             }
         )", inlineUrl("DropdownRenameTest.qml"));
-        QStringListModel model(QStringList{"Input", "Other"});
+        QStringListModel model(QStringList{"Input", "Long named microphone input, channel 2"});
         std::unique_ptr<QObject> root(component.createWithInitialProperties(
             {{"options", QVariant::fromValue(static_cast<QObject *>(&model))}}));
         QVERIFY2(root, qPrintable(component.errorString()));
@@ -359,6 +361,14 @@ private slots:
         QTRY_VERIFY(findVisual(window->contentItem(), "comboBoxOption-0", true));
         auto *option = findVisual(window->contentItem(), "comboBoxOption-0", true);
         QCOMPARE(option->property("text").toString(), QString("Input"));
+        auto *longOption = qobject_cast<QQuickItem *>(findVisual(window->contentItem(), "comboBoxOption-1", true));
+        QVERIFY(longOption);
+        auto *longText = longOption->findChild<QQuickItem *>("comboBoxOptionText");
+        QVERIFY(longText);
+        QTRY_VERIFY(longText->property("contentWidth").toDouble() <= longText->width() + 1);
+        const auto longOptionLeft = longOption->mapToScene({0, 0}).x();
+        QVERIFY(longOptionLeft >= -1);
+        QVERIFY(longOptionLeft + longOption->width() <= window->width() + 1);
         QVERIFY(model.setData(model.index(0), "Renamed"));
         QTRY_COMPARE(option->property("text").toString(), QString("Renamed"));
     }
@@ -369,7 +379,7 @@ private slots:
         QTest::addColumn<QString>("state");
         QTest::addColumn<bool>("dark");
         QTest::addColumn<int>("tileWidth");
-        for (const auto &state : {"unknown", "green", "yellow", "red", "unavailable", "rolling"})
+        for (const auto &state : {"unknown", "green", "yellow", "red", "unavailable", "rolling", "silence"})
             for (const bool dark : {false, true})
                 for (const int width : {200, 320})
                     QTest::newRow(qPrintable(QString("%1-%2-%3").arg(state).arg(dark).arg(width)))
@@ -382,7 +392,7 @@ private slots:
         QFETCH(bool, dark);
         QFETCH(int, tileWidth);
         NumericMeterFixture model;
-        model.value = state == "unavailable" ? "unavailable" : "98.7";
+        model.value = state == "unavailable" ? "unavailable" : state == "silence" ? "-inf" : "98.7";
         model.indication = state == "unavailable" ? "unknown" : state;
         model.statusText = state == "unavailable" ? "Waiting for audio" : "Provisional: 42 s / 30 min";
         const auto advice = state == "red" ? "Energy budget exhausted" :
@@ -407,7 +417,7 @@ private slots:
         provideTestQmlServices();
         QQmlEngine engine;
         provideTestAppearance(dark);
-        engine.rootContext()->setContextProperty("testDark", dark);
+        provideTestTheme(engine, dark);
         engine.rootContext()->setContextProperty("testMeter", &model);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
@@ -416,10 +426,8 @@ private slots:
         component.setData(R"(
             import QtQuick
             import QtQuick.Window
-            import QtQuick.Controls.Material
             import OpenForkMeasure.Meters as SPL
             Window {
-                Material.theme: testDark ? Material.Dark : Material.Light
                 SPL.MeterTile {
                     objectName: "testTile"
                     anchors.fill: parent
@@ -445,6 +453,12 @@ private slots:
         window->resize(tileWidth, 130);
         window->show();
         QTest::qWait(100);
+        auto *readout = object->findChild<QQuickItem *>("numericMeterValue");
+        QVERIFY(readout);
+        if (state == "silence")
+            QCOMPARE(readout->property("text").toString(), QStringLiteral("\u2212\u221E"));
+        else if (state == "unavailable")
+            QCOMPARE(readout->property("text").toString(), QStringLiteral("unavailable"));
         for (const auto &name : {"numericMeterValue", "numericMeterStatus", "numericMeterPreview"}) {
             auto *label = object->findChild<QQuickItem *>(name);
             QVERIFY(label);
@@ -472,18 +486,20 @@ private slots:
         provideTestQmlServices();
         provideTestAppearance(false);
         QQmlEngine engine;
-        QQmlComponent component(&engine, "OpenForkMeasure.Elements", "FloatSpinBox");
+        QQmlComponent component(&engine, "OpenForkMeasure.Design", "DoubleSpinBox");
         std::unique_ptr<QObject> editor(component.createWithInitialProperties(
             {{"from", -90.0}, {"to", 90.0}, {"value", 6.5}, {"decimals", 1}}));
         QVERIFY2(editor, qPrintable(component.errorString()));
         QObject *spinBox = nullptr;
         for (auto *child : editor->findChildren<QObject *>()) {
-            if (child->inherits("QQuickSpinBox")) {
+            if (child->inherits("QQuickDoubleSpinBox")) {
                 spinBox = child;
                 break;
             }
         }
         QVERIFY(spinBox);
+        auto *input = spinBox->property("contentItem").value<QQuickItem *>();
+        QVERIFY(input);
         for (const QLocale &locale : {QLocale("de_DE"), QLocale("en_US")}) {
             QVERIFY(spinBox->setProperty("locale", QVariant::fromValue(locale)));
             QCOMPARE(spinBox->property("displayText").toString(), locale.toString(6.5, 'f', 1));
@@ -492,8 +508,23 @@ private slots:
             const auto result = parse.call({QJSValue(locale.toString(-12.5, 'f', 1)),
                                             engine.toScriptValue(locale)});
             QVERIFY2(!result.isError(), qPrintable(result.toString()));
-            QCOMPARE(result.toInt(), -125);
+            QCOMPARE(result.toNumber(), -12.5);
+            QSignalSpy modified(editor.get(), SIGNAL(valueModified(double)));
+            QVERIFY(editor->setProperty("units", QStringLiteral("dB")));
+            QCOMPARE(input->property("text").toString(), locale.toString(6.5, 'f', 1) + " dB");
+            QVERIFY(editor->setProperty("units", QString{}));
+            QCOMPARE(input->property("text").toString(), locale.toString(6.5, 'f', 1));
+            QCOMPARE(editor->property("value").toDouble(), 6.5);
+            QVERIFY(modified.isEmpty());
         }
+        QVERIFY(editor->setProperty("trimTrailingZeros", true));
+        QVERIFY(editor->setProperty("units", QStringLiteral("Hz")));
+        QVERIFY(editor->setProperty("decimals", 2));
+        QCOMPARE(input->property("text").toString(), QString("6.5 Hz"));
+        QVERIFY(editor->setProperty("value", 6.05));
+        QCOMPARE(input->property("text").toString(), QString("6.05 Hz"));
+        QVERIFY(editor->setProperty("value", 20.0));
+        QCOMPARE(input->property("text").toString(), QString("20 Hz"));
     }
 
 
@@ -504,9 +535,9 @@ private slots:
         QQmlApplicationEngine engine;
         provideTestAppearance(false);
         const auto qml = QString(
-            "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure.Elements as Elements\n"
+            "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure.Design as Design\n"
             "ApplicationWindow { id: root; visible: true; width: 400; height: 300; property real gain: 6.041199826\n"
-            " Elements.FloatSpinBox { objectName: \"gain\"; from: -90; to: 90; decimals: 1;"
+            " Design.DoubleSpinBox { objectName: \"gain\"; from: -90; to: 90; decimals: 1;"
             " anchors.centerIn: parent; width: 160; height: 44;"
             " value: root.gain; onValueModified: function(newValue: real) { root.gain = newValue; } }\n}");
         engine.loadData(qml.toUtf8(), QUrl::fromLocalFile(directory.filePath("gain.qml")));
@@ -567,6 +598,7 @@ private slots:
         provideTestQmlServices();
         QQmlEngine engine;
         provideTestAppearance(true);
+        provideTestTheme(engine, true);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
         QQmlComponent component(&engine);
@@ -629,6 +661,107 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void dialogsUseTheSharedHeaderAndActionBar()
+    {
+        provideTestQmlServices();
+        QQmlEngine engine;
+        provideTestAppearance(false);
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls.Basic
+            import OpenForkMeasure.Design as Design
+            ApplicationWindow {
+                id: testWindow
+                width: 600; height: 400
+                visible: true
+                property int acceptedCount: 0
+                property int rejectedCount: 0
+                Design.Dialog {
+                    id: dialog
+                    objectName: "probeDialog"
+                    title: "Delete this?"
+                    standardButtons: Dialog.Ok | Dialog.Cancel
+                    destructive: true
+                    Design.Label { text: "Body text" }
+                    onAccepted: testWindow.acceptedCount++
+                    onRejected: testWindow.rejectedCount++
+                }
+                Design.ConfirmationDialog {
+                    id: confirmation
+                    objectName: "probeConfirmation"
+                    title: "Delete that?"
+                    message: "Body text"
+                    confirmText: "Delete"
+                    destructive: true
+                    onAccepted: testWindow.acceptedCount++
+                }
+            }
+        )", inlineUrl("DialogTest.qml"));
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window);
+        window->show();
+        auto *dialog = root->findChild<QObject *>("probeDialog");
+        auto *confirmation = root->findChild<QObject *>("probeConfirmation");
+        QVERIFY(dialog && confirmation);
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        const auto buttons = dialog->findChildren<QQuickItem *>();
+        QList<QQuickItem *> visibleButtons;
+        for (auto *button : buttons)
+            if (button->objectName().startsWith("standardDialogButton") && button->isVisible())
+                visibleButtons.append(button);
+        QCOMPARE(visibleButtons.size(), 2);
+        const auto cancel = root->findChild<QQuickItem *>("standardDialogButtonCancel");
+        const auto confirm = root->findChild<QQuickItem *>("standardDialogButtonOk");
+        QVERIFY(cancel && confirm);
+        QVERIFY(cancel->isVisible());
+        QVERIFY(!cancel->property("highlighted").toBool());
+        QVERIFY(confirm->property("highlighted").toBool());
+        QVERIFY(confirm->property("destructive").toBool());
+        QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+        QTRY_COMPARE(root->property("rejectedCount").toInt(), 1);
+        QVERIFY(!dialog->property("visible").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(confirm, "clicked"));
+        QTRY_COMPARE(root->property("acceptedCount").toInt(), 1);
+        QVERIFY(!dialog->property("visible").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(confirmation, "open"));
+        QTRY_VERIFY(confirmation->property("visible").toBool());
+        auto *confirmationAction = confirmation->findChild<QObject *>("confirmAction");
+        QVERIFY(confirmationAction);
+        QCOMPARE(confirmationAction->property("text").toString(), QString("Delete"));
+        QVERIFY(confirmationAction->property("destructive").toBool());
+        QVERIFY(QMetaObject::invokeMethod(confirmationAction, "clicked"));
+        QTRY_COMPARE(root->property("acceptedCount").toInt(), 2);
+
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
+    void fontTokensAreDeviceIndependentPoints()
+    {
+        QQmlEngine engine;
+        auto *theme = engine.singletonInstance<QObject *>("OpenForkMeasure.Design", "Theme");
+        QVERIFY(theme);
+        const auto pixelsPerPoint = theme->property("pixelsPerPoint").toDouble();
+        QVERIFY(pixelsPerPoint > 0.5 && pixelsPerPoint < 4.0);
+        QCOMPARE(theme->property("fontSizeBody").toDouble(), 12.0);
+        double pixels = 0;
+        QVERIFY(QMetaObject::invokeMethod(theme, "pixelsForPoints", Q_RETURN_ARG(double, pixels), Q_ARG(double, 12.0)));
+        double points = 0;
+        QVERIFY(QMetaObject::invokeMethod(theme, "pointsForPixels", Q_RETURN_ARG(double, points),
+                                          Q_ARG(double, pixels)));
+        QVERIFY(qAbs(points - 12.0) < 1e-9);
+    }
 
     void inputErrorNotificationUsesBoolean()
     {
@@ -735,7 +868,6 @@ int main(int argc, char **argv)
     QGuiApplication app(argc, argv);
     // Each run starts with fresh, isolated settings instead of reusing earlier layouts.
     testisolation::isolateAppData(testisolation::uniqueName("CommonUiTests"));
-    QQuickStyle::setStyle("Material");
     CommonUiTest test;
     return QTest::qExec(&test, argc, argv);
 }

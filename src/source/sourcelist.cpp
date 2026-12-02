@@ -145,30 +145,56 @@ SourceList *SourceList::clone(QObject *parent, QUuid filter, bool unrollGroups) 
     return list;
 }
 
-void SourceList::appendItemsFrom(const SourceList *list, QUuid filter, bool unrollGroups)
+namespace {
+SourceList *groupSources(const Shared::Source &item)
 {
-    for (const auto &item : list->items()) {
-        if (filter.isNull() || filter != item->uuid()) {
-            auto group = std::dynamic_pointer_cast<Source::Group>(item);
-            auto remoteGroup = std::dynamic_pointer_cast<remote::GroupItem>(item);
-            if ( group && unrollGroups) {
-                appendItemsFrom(group->sourceList(), filter, unrollGroups);
-            } else if ( remoteGroup && unrollGroups) {
-                appendItemsFrom(remoteGroup->sourceList(), filter, unrollGroups);
-            } else {
-                appendItem(item);
-                setTraceFlags(item.uuid(), list->traceFlags(item.uuid()));
-            }
+    if (const auto group = std::dynamic_pointer_cast<Source::Group>(item))
+        return group->sourceList();
+    if (const auto group = std::dynamic_pointer_cast<remote::GroupItem>(item))
+        return group->sourceList();
+    return nullptr;
+}
+}
+
+void SourceList::appendClonedItem(const SourceList *list, const Shared::Source &item, QUuid filter, bool unrollGroups)
+{
+    if (!item || item.uuid() == filter)
+        return;
+    if (unrollGroups) {
+        if (const auto *children = groupSources(item)) {
+            appendItemsFrom(children, filter, true);
+            return;
         }
     }
+    appendItem(item, false);
+    setTraceFlags(item.uuid(), list->traceFlags(item.uuid()));
+}
 
-    connect(list, &SourceList::preItemRemoved, this, [ this ](auto uuid) {
-        removeItem(uuid, false);
+void SourceList::removeClonedItem(const Shared::Source &item, QUuid filter, bool unrollGroups)
+{
+    if (!item || item.uuid() == filter)
+        return;
+    if (unrollGroups) {
+        if (const auto *children = groupSources(item)) {
+            disconnect(children, nullptr, this, nullptr);
+            for (const auto &child : children->items())
+                removeClonedItem(child, filter, true);
+            return;
+        }
+    }
+    removeItem(item, false);
+}
+
+void SourceList::appendItemsFrom(const SourceList *list, QUuid filter, bool unrollGroups)
+{
+    for (const auto &item : list->items())
+        appendClonedItem(list, item, filter, unrollGroups);
+
+    connect(list, &SourceList::preItemRemoved, this, [this, list, filter, unrollGroups](QUuid uuid) {
+        removeClonedItem(list->getByUUid(uuid), filter, unrollGroups);
     });
-    connect(list, &SourceList::postItemAppended, this, [this, list](auto item) {
-        appendItem(item, false);
-        if (item)
-            setTraceFlags(item.uuid(), list->traceFlags(item.uuid()));
+    connect(list, &SourceList::postItemAppended, this, [this, list, filter, unrollGroups](const Shared::Source &item) {
+        appendClonedItem(list, item, filter, unrollGroups);
     });
     connect(list, &SourceList::traceMetadataChanged, this, [this, list](QUuid id) {
         if (getIndexByUUid(id) >= 0)

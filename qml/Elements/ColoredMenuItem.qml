@@ -17,12 +17,13 @@
  */
 
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import OpenForkMeasure.Design as Design
 
 MenuItem {
     id: control
-    property color checkedColor : Design.Theme.accent
+
+    property color checkedColor: Design.Theme.accent
 
     contentItem: Text {
         leftPadding: 26
@@ -51,9 +52,14 @@ MenuItem {
             anchors.centerIn: parent
             text: "\u2713"
             color: Design.Theme.onSwatch
-            font.pixelSize: Design.Theme.fontSizeLabel
+            font.pointSize: Design.Theme.fontSizeLabel
             scale: control.checked ? 1 : 0
-            Behavior on scale { NumberAnimation { duration: Design.Theme.durationFast } }
+
+            Behavior on scale {
+                NumberAnimation {
+                    duration: Design.Theme.durationFast
+                }
+            }
         }
     }
 }

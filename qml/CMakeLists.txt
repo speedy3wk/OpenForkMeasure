@@ -10,18 +10,19 @@ endfunction()
 add_subdirectory(Design)
 add_subdirectory(Elements)
 add_subdirectory(Menu)
-add_subdirectory(Measurements)
-add_subdirectory(Source)
+add_subdirectory(Checks)
 add_subdirectory(Plot)
 add_subdirectory(Meters)
 add_subdirectory(Charts)
 add_subdirectory(Generator)
 add_subdirectory(Remote)
+add_subdirectory(Source)
+add_subdirectory(Measurements)
 add_subdirectory(Analysis)
 
 openforkmeasure_add_qml_module(OpenForkMeasureApp OpenForkMeasure.App
-    DEPENDS OpenForkMeasureDesign OpenForkMeasureElements OpenForkMeasureMenu OpenForkMeasureMeasurements
-        OpenForkMeasureSource OpenForkMeasurePlot OpenForkMeasureMeters OpenForkMeasureCharts OpenForkMeasureAnalysis)
+    DEPENDS OpenForkMeasureDesign OpenForkMeasureElements OpenForkMeasureMenu OpenForkMeasureChecks
+        OpenForkMeasureMeasurements OpenForkMeasureSource OpenForkMeasurePlot OpenForkMeasureMeters OpenForkMeasureCharts OpenForkMeasureAnalysis)
 
 # Linking a static plugin target also links its generated Q_IMPORT_PLUGIN initializer.
 add_library(OpenForkMeasureQmlPlugins INTERFACE)
@@ -30,6 +31,7 @@ target_link_libraries(OpenForkMeasureQmlPlugins INTERFACE
     OpenForkMeasureDesignplugin
     OpenForkMeasureElementsplugin
     OpenForkMeasureMenuplugin
+    OpenForkMeasureChecksplugin
     OpenForkMeasureMeasurementsplugin
     OpenForkMeasureSourceplugin
     OpenForkMeasurePlotplugin

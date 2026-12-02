@@ -160,8 +160,10 @@ void Workspace::refreshCalibrationStates()
         return;
     if (!syncPreparedSources())
         qWarning().noquote() << "Cannot follow source changes in a preparation:" << m_lastError;
-    if (describeCalibrationStates(m_measurements))
+    if (describeCalibrationStates(m_measurements)) {
+        syncMeasurementEntries();
         emit measurementsChanged();
+    }
 }
 
 // A prepared point is calibrated while a current pre-check or the source's last calibration capture

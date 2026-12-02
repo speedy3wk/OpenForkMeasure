@@ -1,5 +1,9 @@
 # OpenForkMeasure documentation
 
+The shared interface is tablet-first and left-to-right across desktop, iOS/iPadOS,
+and Android. Mobile builds use the same QML and apply safe-area insets; a
+phone-specific layout remains a future option. documentation
+
 This directory contains technical documentation maintained for the fork.
 
 ## Current documents
@@ -44,7 +48,7 @@ recording and archive owners. The tests verify the software's processing, not a 
 | Built-in profiles and custom template save/edit/delete | [Assessment](../src/assessment/assessment.cpp), [catalog](../src/assessment/profiles/catalog.json), [Profile library](../qml/Measurements/ProfileLibrary.qml) | Template edits do not rewrite existing preparations or their profile snapshots. | [Assessment tests](../tests/tst_assessment.cpp), Workspace / UI tests |
 | Custom metric editing and availability | Assessment, [Profile form](../qml/Measurements/ProfileForm.qml) | The editor uses the shared metric catalog for available recording metrics and comparison operators. Unavailable saved metrics stay listed and are not shown as available measurements. | Assessment / UI tests |
 | Guided pre/post checks and the app-wide source calibration as pre-check | [Check persistence](../src/workspace/workspace_capturedchecks.cpp), [Captured check](../qml/Measurements/CapturedCheck.qml) | Checks are captured evidence only. `recordGuidedCheck` has local and Remote callers; `confirmSourceCalibration` is local only. | Workspace / UI / [Remote tests](../tests/tst_remote.cpp) |
-| Guided acoustic checks and gain adjustment with repeated pre-check | Check persistence, shared [Calibration](../src/math/calibration.h), Captured check | Guarded gain change, rollback and fresh preparation. No automatic equipment certification. | Workspace / [field-check tests](../tests/tst_fieldcheckaccumulator.cpp) / UI tests |
+| Guided acoustic checks and gain adjustment with repeated pre-check | Check persistence, shared [Calibration](../src/math/calibration.h), Captured check | Guarded gain change, rollback and fresh preparation. Calibration and location correction sheets fit their current step and scroll with the actions in view. | Workspace / [field-check tests](../tests/tst_fieldcheckaccumulator.cpp) / UI tests |
 | A/C location comparison, application and enable/disable | Check persistence, [Input source](../src/source/inputsource.cpp), [Location check](../qml/Measurements/LocationCheck.qml) | One source correction, applied once. Location checks are made through New measurement and its guided checks. | Workspace / [chart tests](../tests/tst_meterplot.cpp) / UI tests |
 | Source binding, capture and bounded concurrent recording | [Input registry](../src/audio/inputstreamregistry.cpp), [Recording](../src/worker/recording.cpp), [SourceArchiveConsumer](../src/audio/capture/sourcearchiveconsumer.cpp) | Uses the input registry and a single queue consumer. The worker-wide limit is four measurements / eight points. | [Input tests](../tests/tst_workerinput.cpp), [source tests](../tests/tst_sourcecapture.cpp), [registry tests](../tests/tst_inputstreamregistry.cpp) |
 | Recording setup, frozen start request, stop, reconnect, retry and archive review | [Recording persistence](../src/workspace/workspace_recording.cpp), [WorkerClient](../src/worker/workerclient.cpp), [Recording dialog](../qml/Measurements/Recording.qml) | Failure and recovery controls stay available: a rejected start can leave the dialog in monitoring state. Raw diagnostics show readings/coverage, not fixed 99/135 dB comparisons independent of the selected profile. | UI / [client tests](../tests/tst_workerclient.cpp) / [worker tests](../tests/tst_measurementworker.cpp) |
@@ -204,6 +208,10 @@ On first start Analysis opens the **Standard** layout: Spectrum above a
 Spectrogram, a Numeric panel (RMS A Slow, Peak C Fast with 135 dB threshold,
 LAeq Raster 30 min) beside them and a Timeline below. The window opens at 80 %
 of the available screen, at most 1600×1000, until its size has been saved.
+The Spectrogram's source picker selects one trace from that chart's sources,
+including traces inside groups.
+In a chart's multi-source picker, use the arrow keys to highlight a trace,
+Space or Enter to toggle it, and Escape to close the list.
 
 The Analysis sidebar opens wide enough to keep the generator switch and level
 on one row; when narrowed toward its 200 px minimum, the level moves below the
@@ -227,7 +235,9 @@ Chart trace selectors and generator channel selectors also follow changes
 made elsewhere, including while their menus are open.
 
 Use **Select** and the trace **⋯** menu for group-local selection, favorites,
-protection, storing and averaging. Favorites and protection are saved with the
+protection, grouping, storing and averaging. **Create group from selection**
+moves the selected traces into a new group within the current list. Group
+navigation stays inside the sidebar. Favorites and protection are saved with the
 project or its autosave, not in the source's measurement snapshot; remote
 trace flags cannot be saved locally. Protected traces, or groups containing
 them, cannot be deleted from the trace list. Bulk deletion also refuses live

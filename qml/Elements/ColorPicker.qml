@@ -22,14 +22,19 @@ import OpenForkMeasure
 
 Item {
     id: picker
-    implicitWidth: 44
-    implicitHeight: 44
+
     property color color
+    final property bool compact: false
     readonly property bool hovered: mouseArea.containsMouse
+
     signal colorEdited(color selectedColor)
+
+    implicitWidth: 44
+    implicitHeight: (picker.compact ? Design.Theme.controlHeight : Design.Theme.controlHeightLarge) + 2 * Design.Theme.touchInset
 
     Rectangle {
         id: preview
+
         anchors.centerIn: parent
         width: Math.min(picker.width, picker.height, 28)
         height: width
@@ -40,21 +45,24 @@ Item {
 
     MouseArea {
         id: mouseArea
+
         property int mouseButtonClicked: Qt.NoButton
-        anchors.fill: preview
+
+        anchors.fill: picker
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+
         onPressed: {
             if (pressedButtons & Qt.LeftButton) {
-                mouseButtonClicked = Qt.LeftButton
+                mouseButtonClicked = Qt.LeftButton;
             } else if (pressedButtons & Qt.RightButton) {
-                mouseButtonClicked = Qt.RightButton
+                mouseButtonClicked = Qt.RightButton;
             }
         }
-        onClicked: function(e) {
+        onClicked: function (e) {
             if (mouseButtonClicked === Qt.LeftButton) {
-                colorDialog.open()
+                colorDialog.open();
             } else if (mouseButtonClicked === Qt.RightButton) {
                 picker.colorEdited(Sources.nextColor());
             }
@@ -63,6 +71,7 @@ Item {
 
     ColorDialog {
         id: colorDialog
+
         title: qsTr("Please choose a color")
         selectedColor: picker.color
 

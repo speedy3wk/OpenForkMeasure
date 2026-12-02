@@ -22,11 +22,13 @@ import OpenForkMeasure.Design as Design
 
 MeterTile {
     id: control
+
     required property PropertiesBar propertiesBar
     property MeterPlot dataSource
     property var gridRef
     property int gridRow
     property int gridColumn
+
     title: dataSource ? dataSource.title : ""
     titleDetail: dataSource ? dataSource.titleDetail : ""
     value: dataSource ? dataSource.value : ""
@@ -41,16 +43,17 @@ MeterTile {
 
     DropArea {
         id: traceDrop
+
         objectName: "numericMeterTraceDrop"
         anchors.fill: parent
-        enabled: !!control.dataSource && control.dataSource.type !== "Time" &&
-                 !control.dataSource.measurementsMode
-        onEntered: function(event) {
+        enabled: !!control.dataSource && control.dataSource.type !== "Time" && !control.dataSource.measurementsMode
+
+        onEntered: function (event) {
             const drag = event.source as TraceDragProxy;
             if (!drag || drag.isGroup)
                 event.accepted = false;
         }
-        onDropped: function(event) {
+        onDropped: function (event) {
             const drag = event.source as TraceDragProxy;
             if (drag && !drag.isGroup && control.dataSource)
                 control.dataSource.source = drag.source.uuid;
@@ -69,12 +72,20 @@ MeterTile {
     }
 
     PropertiesOpener {
-       propertiesBar: control.propertiesBar
-       propertiesComponent: MeterProperties {}
-       cursorShape: Qt.PointingHandCursor
-       pushObject: {"meter": control.dataSource, "grid": control.gridRef, "row": control.gridRow, "column": control.gridColumn}
-       onClicked: {
-           open();
-       }
+        propertiesBar: control.propertiesBar
+        cursorShape: Qt.PointingHandCursor
+        pushObject: {
+            "meter": control.dataSource,
+            "grid": control.gridRef,
+            "row": control.gridRow,
+            "column": control.gridColumn
+        }
+
+        propertiesComponent: MeterProperties {
+        }
+
+        onClicked: {
+            open();
+        }
     }
 }

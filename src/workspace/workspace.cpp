@@ -84,11 +84,104 @@ QString Workspace::lastError() const { return m_lastError; }
 QVariantList Workspace::jobs() const { return m_jobs; }
 QVariantList Workspace::measurements() const { return m_measurements; }
 
+QQmlListProperty<Measurement> Workspace::measurementEntries()
+{
+    return {this, &m_measurementEntries,
+            [](QQmlListProperty<Measurement> *list) {
+                return static_cast<QList<Measurement *> *>(list->data)->size();
+            },
+            [](QQmlListProperty<Measurement> *list, qsizetype index) {
+                return static_cast<QList<Measurement *> *>(list->data)->at(index);
+            }};
+}
+
+void Workspace::syncMeasurementEntries()
+{
+    QHash<QString, Measurement *> existing;
+    existing.reserve(m_measurementEntries.size());
+    for (auto *measurement : std::as_const(m_measurementEntries))
+        existing.insert(measurement->id(), measurement);
+    QList<Measurement *> next;
+    next.reserve(m_measurements.size());
+    for (const auto &entry : m_measurements) {
+        const auto map = entry.toMap();
+        auto *measurement = existing.take(map.value("id").toString());
+        if (!measurement)
+            measurement = new Measurement(this);
+        measurement->updateFromVariantMap(map);
+        next.append(measurement);
+    }
+    for (auto *obsolete : std::as_const(existing))
+        obsolete->deleteLater();
+    m_measurementEntries = std::move(next);
+}
+
 QVariantList Workspace::profiles() const
 {
     auto catalog = assessment::profileCatalog().toVariantList();
     catalog.append(m_savedProfiles);
     return catalog;
+}
+
+QList<Job> Workspace::jobEntries() const
+{
+    QList<Job> result;
+    result.reserve(m_jobs.size());
+    for (const auto &entry : m_jobs)
+        result.append(Job::fromVariantMap(entry.toMap()));
+    return result;
+}
+
+QList<Profile> Workspace::profileEntries() const
+{
+    QList<Profile> result;
+    const auto entries = profiles();
+    result.reserve(entries.size());
+    for (const auto &entry : entries)
+        result.append(Profile::fromVariantMap(entry.toMap()));
+    return result;
+}
+
+QList<ReportLayoutEntry> Workspace::reportLayoutEntries() const
+{
+    QList<ReportLayoutEntry> result;
+    const auto entries = reportLayouts();
+    result.reserve(entries.size());
+    for (const auto &entry : entries) {
+        const auto layout = entry.toMap();
+        result.append({layout.value("id").toString(), layout.value("name").toString(),
+                       layout.value("builtIn").toBool()});
+    }
+    return result;
+}
+
+QList<MetricCatalogEntry> Workspace::metricCatalogEntries() const
+{
+    QList<MetricCatalogEntry> result;
+    const auto entries = metricCatalog();
+    result.reserve(entries.size());
+    for (const auto &entry : entries) {
+        const auto map = entry.toMap();
+        MetricCatalogEntry metric;
+        metric.id = map.value("id").toString();
+        metric.label = map.value("label").toString();
+        metric.unit = map.value("unit").toString();
+        metric.correction = map.value("correction").toString();
+        metric.basis = map.value("basis").toString();
+        metric.customRule = map.value("customRule").toBool();
+        metric.audienceRule = map.value("audienceRule").toBool();
+        metric.recordingAvailable = map.value("recordingAvailable").toBool();
+        metric.observationAvailable = map.value("observationAvailable").toBool();
+        metric.eventTriggerAvailable = map.value("eventTriggerAvailable").toBool();
+        metric.eventTriggerBasis = map.value("eventTriggerBasis").toString();
+        metric.observationBasis = map.value("observationBasis").toString();
+        metric.windowConfiguration = map.value("windowConfiguration").toString();
+        metric.assessmentBasis = map.value("assessmentBasis").toString();
+        for (const auto &value : map.value("windowOptionsMinutes").toList())
+            metric.windowOptionsMinutes.append(value.toInt());
+        result.append(metric);
+    }
+    return result;
 }
 
 QStringList Workspace::availableChartTypes(const QString &profileId) const
@@ -308,6 +401,7 @@ bool Workspace::reload()
         m_ready = true;
         emit readyChanged();
     }
+    syncMeasurementEntries();
     emit jobsChanged();
     emit measurementsChanged();
     emit profilesChanged();

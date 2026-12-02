@@ -21,18 +21,11 @@ import OpenForkMeasure.Design as Design
 
 Design.ComboBox {
     id: control
+
     implicitWidth: 140
-    implicitHeight: 44
+    compact: true
     leftPadding: 12
     rightPadding: 36
-
-    Component.onCompleted: {
-        if (!editable) {
-            const input = control.contentItem as TextInput;
-            input.leftPadding = 0;
-            input.rightPadding = 0;
-        }
-    }
 
     background: Rectangle {
         radius: Design.Theme.radiusMedium
@@ -41,33 +34,44 @@ Design.ComboBox {
         border.width: control.activeFocus ? 2 : 1
     }
 
+    // Padding and icon installation require the control's contentItem.
+    Component.onCompleted: {
+        if (!editable) {
+            const input = control.contentItem as TextInput;
+            input.leftPadding = 0;
+            input.rightPadding = 0;
+        }
+    }
+    popup.onOpened: {
+        let maxWidth = control.width;
+        for (let i = 0; i < control.count; ++i) {
+            textMetrics.text = control.textAt(i);
+            maxWidth = Math.max(maxWidth, textMetrics.advanceWidth + popup.padding * 2 + 32);
+        }
+        const window = control.Window.window;
+        if (window) {
+            const x = control.mapToItem(window.contentItem, 0, 0).x;
+            const windowWidth = window.width;
+            control.popup.width = Math.min(maxWidth, windowWidth);
+            control.popup.x = Math.max(0, Math.min(x, windowWidth - control.popup.width)) - x;
+        } else {
+            control.popup.width = maxWidth;
+        }
+    }
+
     Connections {
-        target: control.popup.exit
         function onRunningChanged() {
             if (!control.popup.exit.running) {
                 control.popup.scale = 1.0;
             }
         }
+
+        target: control.popup.exit
     }
 
-    popup.onOpened: {
-        let maxWidth = control.width;
-        for (let i = 0; i < control.count; ++i) {
-            text.text = control.textAt(i);
-            maxWidth = Math.max(maxWidth, text.paintedWidth + popup.padding * 2 + 32);
-        }
-        popup.width = maxWidth;
-        const window = control.Window.window;
-        if (window) {
-            const x = control.mapToItem(window.contentItem, 0, 0).x + 2;
-            popup.x = Math.min(0, window.width - x - popup.width);
-        }
-    }
+    TextMetrics {
+        id: textMetrics
 
-    Text {
-        id: text
-        text: ""
-        font.pixelSize: Design.Theme.fontSizeHeading
-        visible: false
+        font: control.font
     }
 }

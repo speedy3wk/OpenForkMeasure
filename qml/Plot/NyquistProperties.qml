@@ -16,10 +16,8 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtCore
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import QtQuick.Dialogs
 
 import OpenForkMeasure.Elements
 import OpenForkMeasure
@@ -27,142 +25,163 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: chartProperties
+
     required property NyquistPlot dataObject
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
+
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
+        contentHeight: propertiesColumn.implicitHeight
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: propertiesColumn
+
             spacing: 8
             width: propertiesScroll.availableWidth
 
-        ResponsiveFlow {
-            spacing: 8
+            ResponsiveFlow {
+                spacing: 8
 
-            FloatSpinBox {
-                id: xminFloatBox
-                min: chartProperties.dataObject.xLowLimit
-                max: chartProperties.dataObject.xHighLimit
-                value: chartProperties.dataObject.xmin
-                tooltiptext: qsTr("x from")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.xmin = newValue; }
-                implicitWidth: 170
-                Layout.fillWidth: true
-                units: ""
-            }
+                Design.DoubleSpinBox {
+                    id: xminFloatBox
 
-            FloatSpinBox {
-                id: xmaxFloatBox
-                min: chartProperties.dataObject.xLowLimit
-                max: chartProperties.dataObject.xHighLimit
-                value: chartProperties.dataObject.xmax
-                tooltiptext: qsTr("x to")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.xmax = newValue; }
-                implicitWidth: 170
-                Layout.fillWidth: true
-                units: ""
-            }
+                    min: chartProperties.dataObject.xLowLimit
+                    max: chartProperties.dataObject.xHighLimit
+                    value: chartProperties.dataObject.xmin
+                    tooltiptext: qsTr("x from")
+                    implicitWidth: 170
+                    units: ""
 
-            FloatSpinBox {
-                id: yminFloatBox
-                min: chartProperties.dataObject.yLowLimit
-                max: chartProperties.dataObject.yHighLimit
-                value: chartProperties.dataObject.ymin
-                tooltiptext: qsTr("y from")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
-                implicitWidth: 170
-                Layout.fillWidth: true
-            }
-
-            FloatSpinBox {
-                id: ymaxFloatBox
-                min: chartProperties.dataObject.yLowLimit
-                max: chartProperties.dataObject.yHighLimit
-                value: chartProperties.dataObject.ymax
-                tooltiptext: qsTr("y to")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
-                implicitWidth: 170
-                Layout.fillWidth: true
-            }
-
-
-            Design.Button {
-                implicitHeight: 44
-                font.family: Design.Theme.iconFontFamily
-                text: "\ue804"
-                implicitWidth: 60
-                onClicked: fileDialog.open();
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("save chart as an image")
-            }
-        }
-        ResponsiveFlow {
-            spacing: 8
-
-            TitledCombo {
-                title: qsTr("ppo")
-                tooltip: qsTr("points per octave")
-                Layout.fillWidth: true
-                model: [1, 3, 6, 12, 24, 48]
-                currentIndex: {
-                    var ppo = chartProperties.dataObject.pointsPerOctave;
-                    model.indexOf(ppo);
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.xmin = newValue;
+                    }
                 }
-                onActivated: function(index: int) { chartProperties.dataObject.pointsPerOctave = model[index]; }
+
+                Design.DoubleSpinBox {
+                    id: xmaxFloatBox
+
+                    min: chartProperties.dataObject.xLowLimit
+                    max: chartProperties.dataObject.xHighLimit
+                    value: chartProperties.dataObject.xmax
+                    tooltiptext: qsTr("x to")
+                    implicitWidth: 170
+                    units: ""
+
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.xmax = newValue;
+                    }
+                }
+
+                Design.DoubleSpinBox {
+                    id: yminFloatBox
+
+                    min: chartProperties.dataObject.yLowLimit
+                    max: chartProperties.dataObject.yHighLimit
+                    value: chartProperties.dataObject.ymin
+                    tooltiptext: qsTr("y from")
+                    implicitWidth: 170
+
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.ymin = newValue;
+                    }
+                }
+
+                Design.DoubleSpinBox {
+                    id: ymaxFloatBox
+
+                    min: chartProperties.dataObject.yLowLimit
+                    max: chartProperties.dataObject.yHighLimit
+                    value: chartProperties.dataObject.ymax
+                    tooltiptext: qsTr("y to")
+                    implicitWidth: 170
+
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.ymax = newValue;
+                    }
+                }
+
+                Design.Button {
+                    compact: true
+                    font.family: Design.Theme.iconFontFamily
+                    text: "\ue804"
+                    implicitWidth: 60
+                    Accessible.name: qsTr("Save chart as an image")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("save chart as an image")
+
+                    onClicked: fileDialog.open()
+                }
             }
 
-            Design.CheckBox {
-                id: coherence
-                text: qsTr("use coherence")
-                Layout.fillWidth: true
-                checked: chartProperties.dataObject.coherence
-                onCheckStateChanged: chartProperties.dataObject.coherence = checked
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("use coherence as alpha channel")
+            Design.Divider {
             }
 
-            FloatSpinBox {
-                width: 160
-                implicitWidth: 160
-                min: 0.0
-                max: 1.0
-                step: 0.05
-                value: chartProperties.dataObject.coherenceThreshold
-                tooltiptext: qsTr("coherence threshold")
-                onValueModified: function(newValue: real) { chartProperties.dataObject.coherenceThreshold = newValue; }
-                visible: coherence.checked
+            Design.SectionHeader {
+                text: qsTr("Display")
             }
 
             ResponsiveFlow {
-                Layout.fillWidth: true
-            }
+                spacing: 8
 
-            Select {
-                tooltip: qsTr("show only selected sources")
-                sources: Sources
-                dataObject: chartProperties.dataObject
-                implicitWidth: 200
-            }
+                TitledCombo {
+                    title: qsTr("ppo")
+                    tooltip: qsTr("points per octave")
+                    model: [1, 3, 6, 12, 24, 48]
+                    currentIndex: {
+                        var ppo = chartProperties.dataObject.pointsPerOctave;
+                        model.indexOf(ppo);
+                    }
 
-            FileDialog {
-                id: fileDialog
-                fileMode: FileDialog.SaveFile
-                title: "Please choose a file's name"
-                currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
-                defaultSuffix: "png"
-                onAccepted: {
-                    chartProperties.dataObject.parent.grabToImage(function(result: var): void {
-                        result.saveToFile((chartProperties.dataObject.parent as VariableChart).urlForGrab(fileDialog.selectedFile));
-                    });
+                    onActivated: function (index: int) {
+                        chartProperties.dataObject.pointsPerOctave = model[index];
+                    }
+                }
+
+                Design.CheckBox {
+                    id: coherence
+
+                    text: qsTr("use coherence")
+                    checked: chartProperties.dataObject.coherence
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("use coherence as alpha channel")
+
+                    onCheckStateChanged: chartProperties.dataObject.coherence = checked
+                }
+
+                Design.DoubleSpinBox {
+                    width: 160
+                    implicitWidth: 160
+                    min: 0.0
+                    max: 1.0
+                    step: 0.05
+                    value: chartProperties.dataObject.coherenceThreshold
+                    tooltiptext: qsTr("coherence threshold")
+                    visible: coherence.checked
+
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.coherenceThreshold = newValue;
+                    }
+                }
+
+                ResponsiveFlow {
+                    width: 1
+                    height: 1
+                }
+
+                Select {
+                    dataObject: chartProperties.dataObject
+                }
+
+                SourceExportDialog {
+                    id: fileDialog
+
+                    captureTarget: chartProperties.dataObject.parent as VariableChart
                 }
             }
-        }
-
         }
     }
 }

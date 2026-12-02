@@ -40,8 +40,8 @@ public:
 
     LevelObject();
 
-    QVariant getAvailableCurves() const;
-    virtual QVariant getAvailableTimes() const;
+    QStringList getAvailableCurves() const;
+    virtual QStringList getAvailableTimes() const;
 
     Weighting::Curve curve() const;
     QString curveName() const;

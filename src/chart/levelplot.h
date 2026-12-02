@@ -40,9 +40,9 @@ public:
     QML_UNCREATABLE("Plots are created by VariableChart")
     Q_ENUM(Type);
 
-    Q_PROPERTY(QVariant availableCurves READ getAvailableCurves CONSTANT)
-    Q_PROPERTY(QVariant availableTimes READ getAvailableTimes NOTIFY typeChanged)
-    Q_PROPERTY(QVariant availableTypes READ getAvailableTypes CONSTANT)
+    Q_PROPERTY(QStringList availableCurves READ getAvailableCurves CONSTANT)
+    Q_PROPERTY(QStringList availableTimes READ getAvailableTimes NOTIFY typeChanged)
+    Q_PROPERTY(QStringList availableTypes READ getAvailableTypes CONSTANT)
 
     Q_PROPERTY(QString type READ typeName WRITE setType NOTIFY typeChanged)
     Q_PROPERTY(QString curve READ curveName WRITE setCurve NOTIFY curveChanged)
@@ -55,8 +55,8 @@ public:
     void setSettings(Settings *settings) noexcept override;
     void storeSettings() noexcept override;
 
-    QVariant getAvailableTypes() const;
-    QVariant getAvailableTimes() const override;
+    QStringList getAvailableTypes() const;
+    QStringList getAvailableTimes() const override;
 
     QString timeName() const override;
     void setTime(const QString &time) override;

@@ -18,61 +18,17 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import OpenForkMeasure.Design as Design
 import OpenForkMeasure
 
 DropDown {
     id: control
-    required property SourceList sources
+
+    property SourceList sources: Sources
     required property Plot dataObject
-    property string checkedRole : "checked"
-    property string colorRole   : "color"
-    property string tooltip : ""
-
-    ToolTip.visible: tooltip ? hovered : false
-    ToolTip.text: tooltip
-
-    textRole: "title"
-    valueRole: "source"
-
-    model: SourceModel {
-        id: sourceModel
-        addNone: true
-        addAll: true
-        unrollGroups: true
-        list: control.sources
-        checked: control.dataObject.selected
-    }
-
-    delegate: ColoredMenuItem {
-        id: option
-        required property int index
-        required property var model
-
-        width: ListView.view.width
-        text: option.model[control.textRole]
-        hoverEnabled: control.hoverEnabled
-        checkable: option.model["source"] ? true : false
-        checked: option.model[control.checkedRole]
-        checkedColor: option.model[control.colorRole]
-
-        MouseArea {
-            anchors.fill: parent
-
-            hoverEnabled: true;
-
-            onClicked: {
-                if (option.model["source"]) {
-                    sourceModel.check(option.index, !option.checked);
-                } else {
-                    sourceModel.check(option.index, true);
-                }
-                control.dataObject.selected = sourceModel.checked;
-            }
-        }
-    }
-
-    displayText: control.updateDisplayText()
+    property string checkedRole: "checked"
+    property string colorRole: "color"
+    property string tooltip: qsTr("show only selected sources")
 
     function updateDisplayText(): string {
         const checked = sourceModel.checked;
@@ -87,6 +43,65 @@ DropDown {
             return qsTr("All");
         } else {
             return qsTr("Many");
+        }
+    }
+
+    function toggleSource(index: int): void {
+        sourceModel.check(index, !sourceModel.checked.includes(sourceModel.get(index)));
+        control.dataObject.selected = sourceModel.checked;
+    }
+
+    function handlesToggleKey(event: KeyEvent): bool {
+        return control.popup.visible && (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter);
+    }
+
+    implicitWidth: 200
+    Design.ToolTip.visible: tooltip ? hovered : false
+    Design.ToolTip.text: tooltip
+    textRole: "title"
+    valueRole: "source"
+    displayText: control.updateDisplayText()
+
+    model: SourceModel {
+        id: sourceModel
+
+        addNone: true
+        addAll: true
+        unrollGroups: true
+        list: control.sources
+        checked: control.dataObject.selected
+    }
+    delegate: ColoredMenuItem {
+        id: option
+
+        required property int index
+        required property var model
+
+        width: ListView.view.width
+        text: option.model[control.textRole]
+        hoverEnabled: control.hoverEnabled
+        checkable: option.model["source"] ? true : false
+        checked: option.model[control.checkedRole]
+        checkedColor: option.model[control.colorRole]
+        highlighted: control.highlightedIndex === option.index
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+
+            onClicked: control.toggleSource(option.index)
+        }
+    }
+
+    Keys.onPressed: function (event: KeyEvent): void {
+        if (control.handlesToggleKey(event))
+            event.accepted = true;
+    }
+    Keys.onReleased: function (event: KeyEvent): void {
+        if (control.handlesToggleKey(event)) {
+            event.accepted = true;
+            if (!event.isAutoRepeat && control.highlightedIndex >= 0)
+                control.toggleSource(control.highlightedIndex);
         }
     }
 }

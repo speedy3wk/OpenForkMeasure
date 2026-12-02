@@ -44,6 +44,7 @@
 #include "math/filter.h"
 #include "common/settings.h"
 #include "container/circular.h"
+#include "workspace/workspacevalues.h"
 
 class InputSource : public Abstract::Source, public Meta::Input
 {
@@ -54,8 +55,9 @@ class InputSource : public Abstract::Source, public Meta::Input
     //meta properties
     Q_PROPERTY(float gain READ gain WRITE setGain NOTIFY gainChanged)
     Q_PROPERTY(float offset READ offset WRITE setOffset NOTIFY offsetChanged)
-    Q_PROPERTY(QVariantMap locationCorrection READ locationCorrection WRITE setLocationCorrection NOTIFY locationCorrectionChanged)
-    Q_PROPERTY(QString configurationError READ configurationError NOTIFY configurationErrorChanged)
+    Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrectionValue
+               WRITE setLocationCorrectionValue NOTIFY locationCorrectionChanged)
+    Q_PROPERTY(QString configurationError READ configurationError NOTIFY configurationErrorChanged FINAL)
     Q_PROPERTY(QString inputGain READ inputGainText NOTIFY inputGainChanged FINAL)
     Q_PROPERTY(QString changesSinceCalibration READ changesSinceCalibration NOTIFY calibrationStateChanged FINAL)
     Q_PROPERTY(int dataChanel READ dataChanel WRITE setDataChanel NOTIFY dataChanelChanged)
@@ -72,12 +74,12 @@ class InputSource : public Abstract::Source, public Meta::Input
                windowFunctionTypeChanged)
 
     //constant meta properties
-    Q_PROPERTY(QVariant modes READ getAvailableModes CONSTANT)
-    Q_PROPERTY(QVariant inputFilters READ getAvailableInputFilters CONSTANT)
-    Q_PROPERTY(QVariant windows READ getAvailableWindowTypes CONSTANT)
+    Q_PROPERTY(QStringList modes READ getAvailableModes CONSTANT)
+    Q_PROPERTY(QStringList inputFilters READ getAvailableInputFilters CONSTANT)
+    Q_PROPERTY(QStringList windows READ getAvailableWindowTypes CONSTANT)
 
     //local properties
-    Q_PROPERTY(QString deviceId READ deviceId WRITE setDeviceId NOTIFY deviceIdChanged REVISION NO_API_REVISION)
+    Q_PROPERTY(QString deviceId READ deviceId WRITE setDeviceId NOTIFY deviceIdChanged REVISION NO_API_REVISION FINAL)
 
     //Current sound level
     Q_PROPERTY(float level READ level NOTIFY levelChanged REVISION NO_API_REVISION)
@@ -92,8 +94,8 @@ class InputSource : public Abstract::Source, public Meta::Input
     Q_PROPERTY(bool error MEMBER m_error NOTIFY errorChanged)
 
     //calibration
-    Q_PROPERTY(bool calibrationLoaded READ calibrationLoaded NOTIFY calibrationLoadedChanged)
-    Q_PROPERTY(bool calibration READ calibration WRITE setCalibration NOTIFY calibrationChanged)
+    Q_PROPERTY(bool calibrationLoaded READ calibrationLoaded NOTIFY calibrationLoadedChanged FINAL)
+    Q_PROPERTY(bool calibration READ calibration WRITE setCalibration NOTIFY calibrationChanged FINAL)
 
     Q_PROPERTY(Meta::Input::InputFilter inputFilter READ inputFilter WRITE setInputFilter NOTIFY inputFilterChanged)
 
@@ -123,9 +125,11 @@ public:
     bool canResetLevelStatistics() const override;
     std::shared_ptr<const math::EnergyTimeline> timelineSnapshot() const override;
     bool liveInputTimeline() const override { return true; }
-    Q_INVOKABLE QVariantMap liveObservation() const;
+    Q_INVOKABLE QJsonObject liveObservation() const;
     QVariantMap locationCorrection() const;
+    workspace::LocationCorrection locationCorrectionValue() const;
     void setLocationCorrection(const QVariantMap &location);
+    void setLocationCorrectionValue(const workspace::LocationCorrection &location);
     Q_INVOKABLE bool applyLocationCorrection(const QVariantMap &location);
     QString configurationError() const { return m_configurationError; }
     void setConfigurationGuard(const std::function<QString()> &guard);

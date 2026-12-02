@@ -12,6 +12,9 @@ cmake --build build --parallel                                  # app
 cmake --build build --target OpenForkMeasureTests --parallel    # all test executables
 ctest --test-dir build --output-on-failure                      # or -R '^name$'
 cmake --build build --target all_qmllint                        # must report 0 findings
+scripts/qml-format-check.sh
+scripts/check-qml-strings.sh
+scripts/qml-report.sh --ratchet
 ```
 
 Run the smallest relevant test first; build `OpenForkMeasureTests` before the
@@ -33,6 +36,11 @@ full CTest suite.
   `src/common/qmlservices.h`. Area-specific views use shared functional UI
   modules, not separate chart or generator implementations. No context
   properties, no `qmlRegisterType`.
+- **QML conventions.** Keep the Qt object-property order, `pragma
+  ComponentBehavior: Bound`, explicit `required property` delegate inputs and
+  typed lookups. Run both QML text/format gates. Add `FINAL` only where an
+  intentional extension boundary is not required; the compiler ratchet is the
+  accepted guard for unresolved Qt shadowing findings.
 - **Report text** goes only through the Linguist catalogs in `translations/`
   (English source strings, `translate("report", "…")`; built-in profile texts
   are English in `catalog.json` and translated in `profile_<language>.ts`); no

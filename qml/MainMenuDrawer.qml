@@ -18,40 +18,85 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import OpenForkMeasure.Design as Design
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-Drawer {
+Design.Drawer {
     id: drawer
+
     required property AppActions actions
+    readonly property var entries: [
+        {
+            action: drawer.actions.toggleMode,
+            separator: true
+        },
+        {
+            action: drawer.actions.newProject
+        },
+        {
+            action: drawer.actions.saveProject
+        },
+        {
+            action: drawer.actions.openProject
+        },
+        {
+            action: drawer.actions.importData,
+            separator: true
+        },
+        {
+            action: drawer.actions.addInput
+        },
+        {
+            action: drawer.actions.addMath
+        },
+        {
+            action: drawer.actions.addStandardLine
+        },
+        {
+            action: drawer.actions.addFilter
+        },
+        {
+            action: drawer.actions.addEqualizer
+        },
+        {
+            action: drawer.actions.addWindowing
+        },
+        {
+            action: drawer.actions.addGroup,
+            separator: true
+        },
+        {
+            action: drawer.actions.toggleTarget
+        },
+        {
+            action: drawer.actions.calculator,
+            separator: true
+        },
+        {
+            action: drawer.actions.recording
+        },
+        {
+            action: drawer.actions.toggleAppearance
+        },
+        {
+            action: drawer.actions.resetLayout,
+            separator: true
+        },
+        {
+            action: drawer.actions.shortcuts
+        },
+        {
+            action: drawer.actions.about
+        }
+    ]
 
     interactive: true
     edge: Qt.RightEdge
 
-    readonly property var entries: [
-        { action: drawer.actions.toggleMode, separator: true },
-        { action: drawer.actions.newProject },
-        { action: drawer.actions.saveProject },
-        { action: drawer.actions.openProject },
-        { action: drawer.actions.importData, separator: true },
-        { action: drawer.actions.addInput },
-        { action: drawer.actions.addMath },
-        { action: drawer.actions.addStandardLine },
-        { action: drawer.actions.addFilter },
-        { action: drawer.actions.addEqualizer },
-        { action: drawer.actions.addWindowing },
-        { action: drawer.actions.addGroup, separator: true },
-        { action: drawer.actions.toggleTarget },
-        { action: drawer.actions.calculator, separator: true },
-        { action: drawer.actions.recording },
-        { action: drawer.actions.toggleAppearance },
-        { action: drawer.actions.resetLayout, separator: true },
-        { action: drawer.actions.shortcuts },
-        { action: drawer.actions.about }
-    ]
-
     ColumnLayout {
         id: content
+
         anchors.fill: parent
 
         Image {
@@ -59,7 +104,7 @@ Drawer {
             Layout.preferredHeight: 50
             Layout.preferredWidth: 50
             Layout.alignment: Qt.AlignCenter
-            Layout.topMargin: 20;
+            Layout.topMargin: 20
         }
 
         ListView {
@@ -69,28 +114,34 @@ Drawer {
             Layout.margins: 0
             spacing: 0
             clip: true
-            ScrollIndicator.vertical: ScrollIndicator {}
+            model: drawer.entries
 
+            ScrollIndicator.vertical: ScrollIndicator {
+            }
             delegate: ColumnLayout {
                 id: entry
+
                 required property var modelData
+
                 anchors.left: parent.left
                 anchors.right: parent.right
                 visible: entry.modelData.action.enabled
                 height: visible ? implicitHeight : 0
-                Button {
+
+                Design.Button {
                     action: entry.modelData.action
-                    onClicked: drawer.close()
                     flat: true
                     Layout.fillWidth: true
+
+                    onClicked: drawer.close()
                 }
+
                 ToolSeparator {
-                    visible: !!entry.modelData.separator
+                    visible: entry.modelData.separator === true
                     orientation: Qt.Horizontal
                     Layout.fillWidth: true
                 }
             }
-            model: drawer.entries
         }
     }
 }

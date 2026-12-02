@@ -5,35 +5,50 @@ import QtQuick.Controls.Basic as Basic
 
 Basic.ComboBox {
     id: control
+
+    // Draws a divider above this entry, e.g. between quick picks and the full list.
+    property int separatorIndex: -1
+    final property bool compact: false
+
     implicitWidth: Math.max(140, implicitContentWidth + leftPadding + rightPadding)
-    implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding)
+    topInset: Theme.touchInset
+    bottomInset: Theme.touchInset
+    implicitHeight: Math.max(control.compact ? Theme.controlHeight : Theme.controlHeightMedium, implicitContentHeight + topPadding + bottomPadding) + 2 * Theme.touchInset
     palette.text: Theme.foreground
     palette.buttonText: Theme.foreground
     palette.window: Theme.background
     palette.base: Theme.background
     palette.highlight: Theme.accent
     palette.highlightedText: Theme.background
-    // Draws a divider above this entry, e.g. between quick picks and the full list.
-    property int separatorIndex: -1
+    // No popup padding: Qt sizes the popup to the raw content height, so any
+    // padding here leaves the list a few pixels short and shows a scrollbar.
+    popup.padding: 0
+    activeFocusOnTab: true
+    Accessible.role: Accessible.ComboBox
+    Accessible.name: displayText
+
     delegate: Basic.ItemDelegate {
         id: option
+
         required property int index
         required property var model
+
         objectName: "comboBoxOption-" + index
         width: control.popup.availableWidth
-        implicitHeight: Math.max(41, implicitContentHeight + topPadding + bottomPadding)
-        leftPadding: 12
-        rightPadding: 12
-        topPadding: 10
-        bottomPadding: 10
+        implicitHeight: Math.max(Theme.touchTargetHeight, Theme.controlHeightMedium, implicitContentHeight + topPadding + bottomPadding)
+        leftPadding: Theme.spacingLarge
+        rightPadding: Theme.spacingLarge
+        topPadding: Theme.spacingMedium
+        bottomPadding: Theme.spacingMedium
         // Read the role through the delegate's model so a renamed entry refreshes while the list is open.
         // Arrays and plain lists carry no roles and fall back to textAt().
         text: {
             const value = control.textRole && option.model ? option.model[control.textRole] : undefined;
             return value !== undefined ? String(value) : control.textAt(option.index);
         }
-        font.pixelSize: Theme.fontSizeHeading
+        font: control.font
         highlighted: control.highlightedIndex === index
+
         contentItem: Text {
             objectName: "comboBoxOptionText"
             text: option.text
@@ -56,9 +71,6 @@ Basic.ComboBox {
             }
         }
     }
-    // No popup padding: Qt sizes the popup to the raw content height, so any
-    // padding here leaves the list a few pixels short and shows a scrollbar.
-    popup.padding: 0
     popup.background: Rectangle {
         radius: Theme.radius
         color: Theme.raised

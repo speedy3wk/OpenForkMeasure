@@ -56,7 +56,7 @@ public:
     void setCurve(const Curve &curve);
 
     static constexpr Curve allCurves[] = {A, B, C, /*K,*/ Z};
-    static QVariant availableCurves();
+    static QStringList availableCurves();
     static QString curveName(Curve time);
     static Curve curveByName(QString name);
     //! Analytic weighting response in dB at a frequency, normalised to 0 dB at 1 kHz.

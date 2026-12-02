@@ -18,10 +18,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import QtQml
-import QtQuick.Controls.Material
 import QtQuick.Templates as Templates
 
 import OpenForkMeasure
@@ -41,17 +40,24 @@ import OpenForkMeasure.Charts as ChartsUI
  */
 Item {
     id: sidebar
+
     required property PropertiesBar propertiesBar
-    required property Charts analysisCharts
+    required property ChartsSetup analysisCharts
     required property Templates.Drawer navigationMenu
     required property Templates.Popup aboutPopup
-    required property Templates.Dialog confirmDialog
     required property bool analysisActive
     readonly property int springLoadInterval: 1500
     // Collapsing keeps the sidebar state; the host binds its SplitView width to collapsedWidth.
     property bool collapsed: false
     readonly property int collapsedWidth: 16
     property real expandedWidth: -1
+
+    // Default width keeps the generator controls on one row.
+    readonly property int defaultWidth: Math.ceil(generator.singleRowWidth + sidebarContent.anchors.leftMargin + sidebarContent.anchors.rightMargin)
+
+    function requestLayoutReset(): void {
+        layoutSelector.requestReset();
+    }
 
     onCollapsedChanged: {
         // Restores the width a SplitView drag may have clamped while collapsed.
@@ -61,26 +67,14 @@ Item {
             SplitView.preferredWidth = expandedWidth;
     }
 
-    function requestLayoutReset(): void {
-        layoutSelector.requestReset();
-    }
-
-    component SourcePage: ColumnLayout {
-        final property var group: null
-        final property SourceList sources
-    }
-
     Rectangle {
         anchors.fill: parent
         color: Design.Theme.surface
     }
 
-    // Default width keeps the generator controls on one row.
-    readonly property int defaultWidth: Math.ceil(generator.singleRowWidth + sidebarContent.anchors.leftMargin +
-                                                  sidebarContent.anchors.rightMargin)
-
     ColumnLayout {
         id: sidebarContent
+
         anchors.fill: parent
         anchors.margins: 8
         // Leaves room for the collapse tab on the inner edge.
@@ -90,33 +84,40 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
+
             ChartsUI.LayoutSelector {
                 id: layoutSelector
+
                 Layout.fillWidth: true
                 charts: sidebar.analysisCharts
                 namePrefix: "analysis"
                 description: qsTr("Only the analysis layout, chart settings and trace selections are saved.")
             }
+
             Design.Button {
                 font.family: Design.Theme.iconFontFamily
-                font.pixelSize: Design.Theme.fontSizeGlyphLarge
+                font.pointSize: Design.Theme.fontSizeGlyphLarge
                 text: "\uf0C9"
                 flat: true
-                onClicked: sidebar.navigationMenu.open();
                 visible: ApplicationAppearance.showMenuBar ? false : true
+
+                onClicked: sidebar.navigationMenu.open()
             }
         }
 
-        Design.Divider {}
+        Design.Divider {
+        }
 
-        Generator {
+        GeneratorSetup {
             id: generator
+
             objectName: "analysisGenerator"
             propertiesBar: sidebar.propertiesBar
             analysisActive: sidebar.analysisActive
         }
 
-        Design.Divider {}
+        Design.Divider {
+        }
 
         TargetTrace {
             propertiesBar: sidebar.propertiesBar
@@ -125,75 +126,73 @@ Item {
 
         StackView {
             id: sideList
+
+            function openGroup(group: var): void {
+                sideList.push(sourceLayoutComponent, {
+                    group: group
+                });
+            }
+
             objectName: "analysisSourceStack"
             Layout.fillHeight: true
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignHCenter
             Layout.margins: 0
-
+            clip: true
             initialItem: sourceLayoutComponent
-
-            function openGroup(group: var): void {
-                sideList.push(sourceLayoutComponent, { group: group });
-            }
         }
+
         Component {
             id: sourceLayoutComponent
 
             SourcePage {
                 id: sourcePage
-                sources: sourcesLayout.sources
-                spacing: 0
 
                 property QtObject dialogs: QtObject {
-                    property Dialog averageDialog: Dialog {
+                    property Design.Dialog averageDialog: Design.Dialog {
                         id: averageTracesDialog
+
                         objectName: "averageAnalysisTracesDialog"
-                        parent: Overlay.overlay
-                        anchors.centerIn: parent
-                        width: Math.min(440, parent.width - 32)
                         modal: true
                         title: qsTr("Average selected traces")
                         standardButtons: Dialog.Ok | Dialog.Cancel
+
                         onAccepted: {
                             if (!sourcePage.sources.averageAnalysisTraces(sourcesLayout.selectedTraceIds, averageMethod.currentIndex))
                                 Notifier.showError(sourcePage.sources.traceError);
                         }
-                        contentItem: ColumnLayout {
+
+                        ColumnLayout {
                             Design.Label {
                                 Layout.fillWidth: true
                                 text: qsTr("The sources remain unchanged. The new live average is added to this group.")
                                 wrapMode: Text.WordWrap
                             }
+
                             Design.ComboBox {
                                 id: averageMethod
+
                                 objectName: "analysisAverageMethod"
                                 Layout.fillWidth: true
-                                model: [qsTr("Vector (coherent)"),
-                                        qsTr("Linear magnitude and circular phase"),
-                                        qsTr("dB (geometric magnitude)"),
-                                        qsTr("Power (RMS magnitude)")]
+                                model: [qsTr("Vector (coherent)"), qsTr("Linear magnitude and circular phase"), qsTr("dB (geometric magnitude)"), qsTr("Power (RMS magnitude)")]
                             }
+
                             Design.Label {
                                 Layout.fillWidth: true
-                                text: averageMethod.currentIndex === 0
-                                      ? qsTr("Vector averaging requires matching frequency and impulse time axes.")
-                                      : qsTr("These methods average phase circularly; the impulse response is not available. Frequency axes and sample rates must match.")
+                                text: averageMethod.currentIndex === 0 ? qsTr("Vector averaging requires matching frequency and impulse time axes.") : qsTr("These methods average phase circularly; the impulse response is not available. Frequency axes and sample rates must match.")
                                 wrapMode: Text.WordWrap
                                 color: Design.Theme.secondary
                             }
                         }
                     }
-
-                    property Dialog deleteDialog: Dialog {
+                    property Design.Dialog deleteDialog: Design.Dialog {
                         id: deleteTracesDialog
+
                         objectName: "deleteAnalysisTracesDialog"
-                        parent: Overlay.overlay
-                        anchors.centerIn: parent
-                        width: Math.min(420, parent.width - 32)
                         modal: true
                         title: qsTr("Delete selected traces?")
                         standardButtons: Dialog.Ok | Dialog.Cancel
+
                         onAccepted: {
                             const current = sidebar.propertiesBar.currentObject;
                             const currentId = current && current.uuid ? String(current.uuid) : "";
@@ -206,7 +205,8 @@ Item {
                                 sourcesLayout.selectedTraceIds = [];
                             }
                         }
-                        contentItem: ColumnLayout {
+
+                        ColumnLayout {
                             Design.Label {
                                 Layout.preferredWidth: 340
                                 text: qsTr("This deletes the selected analysis sources. Protected traces and live inputs cannot be deleted in a bulk action.")
@@ -215,6 +215,9 @@ Item {
                         }
                     }
                 }
+
+                sources: sourcesLayout.sources
+                spacing: 0
 
                 Rectangle {
                     objectName: "analysisGroupHeader"
@@ -229,7 +232,7 @@ Item {
                         width: parent.width
 
                         Design.Label {
-                            Layout.preferredWidth: 28+16
+                            Layout.preferredWidth: 28 + 16
                             font.family: Design.Theme.iconFontFamily
                             text: "\ue80A"
                             horizontalAlignment: Qt.AlignHCenter
@@ -241,19 +244,20 @@ Item {
                             text: sourcePage.group && sourcePage.group.data ? sourcePage.group.data.name : ""
                             font.weight: Font.DemiBold
                         }
-
                     }
+
                     TapHandler {
                         objectName: "analysisGroupNavigation"
-                        onDoubleTapped: sideList.pop();
+
+                        onDoubleTapped: sideList.pop()
                         onTapped: {
                             if (sourcePage.group && sourcePage.group.data) {
                                 switch (sourcePage.group.data.objectName) {
-                                    case "Group":
-                                        sidebar.propertiesBar.openExpanded(sourcePage.group, groupProperties);
-                                        break;
-                                    case "Equalizer":
-                                        sidebar.propertiesBar.openExpanded(sourcePage.group, equalizerProperties);
+                                case "Group":
+                                    sidebar.propertiesBar.openExpanded(sourcePage.group, groupProperties);
+                                    break;
+                                case "Equalizer":
+                                    sidebar.propertiesBar.openExpanded(sourcePage.group, equalizerProperties);
                                     break;
                                 }
                             }
@@ -267,15 +271,21 @@ Item {
                         width: headerSpring.running ? parent.width : 0
                         visible: headerDrop.containsDrag
                         color: Design.Theme.accent
+
                         Behavior on width {
                             enabled: headerSpring.running
-                            NumberAnimation { duration: headerSpring.interval }
+
+                            NumberAnimation {
+                                duration: headerSpring.interval
+                            }
                         }
                     }
 
                     Timer {
                         id: headerSpring
+
                         interval: sidebar.springLoadInterval
+
                         onTriggered: {
                             if (headerDrop.containsDrag && sourcePage.StackView.status === StackView.Active)
                                 sideList.pop();
@@ -284,9 +294,10 @@ Item {
 
                     DropArea {
                         id: headerDrop
+
                         objectName: "analysisGroupHeaderDrop"
-                        anchors { fill: parent; margins: 0 }
-                        onEntered: function(event) {
+
+                        onEntered: function (event) {
                             if (!(event.source as TraceDragProxy)) {
                                 event.accepted = false;
                                 return;
@@ -294,7 +305,7 @@ Item {
                             headerSpring.restart();
                         }
                         onExited: headerSpring.stop()
-                        onDropped: function(event) {
+                        onDropped: function (event) {
                             headerSpring.stop();
                             const parentPage = sideList.get(sourcePage.StackView.index - 1, StackView.DontLoad) as SourcePage;
                             const drag = event.source as TraceDragProxy;
@@ -307,135 +318,170 @@ Item {
                             if (origin !== destination && !origin.moveItemTo(drag.source.uuid, destination))
                                 Notifier.showError(origin.traceError);
                         }
+
+                        anchors {
+                            fill: parent
+                            margins: 0
+                        }
                     }
                 }
 
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 2
+
                     Design.Label {
                         Layout.fillWidth: true
-                        text: sourcesLayout.selectionMode
-                              ? qsTr("%1 selected").arg(sourcesLayout.selectedTraceIds.length)
-                              : qsTr("Traces")
+                        text: sourcesLayout.selectionMode ? qsTr("%1 selected").arg(sourcesLayout.selectedTraceIds.length) : qsTr("Traces")
                         elide: Text.ElideRight
                         color: Design.Theme.secondary
                     }
+
                     Design.ToolButton {
                         objectName: "analysisTraceSelectionToggle"
                         text: sourcesLayout.selectionMode ? qsTr("Done") : qsTr("Select")
                         Accessible.name: qsTr("Select multiple traces")
+
                         onClicked: {
                             sourcesLayout.selectionMode = !sourcesLayout.selectionMode;
                             if (!sourcesLayout.selectionMode)
                                 sourcesLayout.selectedTraceIds = [];
                         }
                     }
+
                     Design.ToolButton {
                         id: traceActions
+
                         objectName: "analysisTraceActions"
                         text: "⋯"
-                        font.pixelSize: Design.Theme.fontSizeTitle
+                        font.pointSize: Design.Theme.fontSizeTitle
                         Accessible.name: qsTr("Trace actions")
+
                         onPressed: traceMenu.openerPressed()
                         onClicked: traceMenu.toggleFromOpener()
+
                         Design.Menu {
                             id: traceMenu
+
                             objectName: "analysisTraceMenu"
                             y: traceActions.height
-                                        Design.MenuItem {
+
+                            Design.MenuItem {
                                 objectName: "selectAllAnalysisTraces"
                                 text: qsTr("Select all")
                                 enabled: sourcePage.sources && sourcePage.sources.count > 0
+
                                 onTriggered: {
                                     sourcesLayout.selectionMode = true;
                                     sourcesLayout.selectAllTraces(false);
                                 }
                             }
+
                             Design.MenuItem {
                                 text: qsTr("Select favorites")
                                 enabled: sourcePage.sources && sourcePage.sources.count > 0
+
                                 onTriggered: {
                                     sourcesLayout.selectionMode = true;
                                     sourcesLayout.selectAllTraces(true);
                                 }
                             }
+
                             Design.MenuItem {
                                 text: qsTr("Clear selection")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
+
                                 onTriggered: sourcesLayout.selectedTraceIds = []
                             }
-                            Design.MenuSeparator {}
+
+                            Design.MenuSeparator {
+                            }
+
                             Design.MenuItem {
                                 objectName: "protectAnalysisTraces"
                                 text: qsTr("Protect selected")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
+
                                 onTriggered: {
                                     if (!sourcePage.sources.setTraceProtected(sourcesLayout.selectedTraceIds, true))
                                         Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
+
                             Design.MenuItem {
                                 text: qsTr("Remove protection")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
+
                                 onTriggered: {
                                     if (!sourcePage.sources.setTraceProtected(sourcesLayout.selectedTraceIds, false))
                                         Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
+
                             Design.MenuItem {
                                 objectName: "favoriteAnalysisTraces"
                                 text: qsTr("Add to favorites")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
+
                                 onTriggered: {
                                     if (!sourcePage.sources.setTraceFavorite(sourcesLayout.selectedTraceIds, true))
                                         Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
+
                             Design.MenuItem {
                                 text: qsTr("Remove from favorites")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
+
                                 onTriggered: {
                                     if (!sourcePage.sources.setTraceFavorite(sourcesLayout.selectedTraceIds, false))
                                         Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
-                            Design.MenuSeparator {}
+
+                            Design.MenuSeparator {
+                            }
+
                             Design.MenuItem {
                                 objectName: "newAnalysisGroup"
-                                text: sourcesLayout.selectionMode ? qsTr("Create group from selection")
-                                                                  : qsTr("New group")
-                                enabled: !!sourcePage.sources && sourcePage.sources.acceptsTraces &&
-                                         (!sourcesLayout.selectionMode || sourcesLayout.selectedTraceIds.length > 0)
+                                text: sourcesLayout.selectionMode ? qsTr("Create group from selection") : qsTr("New group")
+                                enabled: !!sourcePage.sources && sourcePage.sources.acceptsTraces && (!sourcesLayout.selectionMode || sourcesLayout.selectedTraceIds.length > 0)
+
                                 onTriggered: {
-                                    if (sourcesLayout.selectionMode
-                                            ? sourcePage.sources.groupAnalysisTraces(sourcesLayout.selectedTraceIds)
-                                            : sourcePage.sources.groupAnalysisTraces([]))
+                                    if (sourcesLayout.selectionMode ? sourcePage.sources.groupAnalysisTraces(sourcesLayout.selectedTraceIds) : sourcePage.sources.groupAnalysisTraces([]))
                                         sourcesLayout.selectedTraceIds = [];
                                     else
                                         Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
-                            Design.MenuSeparator {}
+
+                            Design.MenuSeparator {
+                            }
+
                             Design.MenuItem {
                                 objectName: "averageAnalysisTraces"
                                 text: qsTr("Average selected…")
                                 enabled: sourcesLayout.selectedTraceIds.length >= 2
+
                                 onTriggered: averageTracesDialog.open()
                             }
+
                             Design.MenuItem {
                                 objectName: "storeAnalysisTraces"
                                 text: qsTr("Store selected")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
+
                                 onTriggered: {
                                     if (!sourcePage.sources.storeAnalysisTraces(sourcesLayout.selectedTraceIds))
                                         Notifier.showError(sourcePage.sources.traceError);
                                 }
                             }
+
                             Design.MenuItem {
                                 objectName: "deleteAnalysisTraces"
                                 text: qsTr("Delete selected…")
                                 enabled: sourcesLayout.selectedTraceIds.length > 0
+
                                 onTriggered: deleteTracesDialog.open()
                             }
                         }
@@ -444,15 +490,18 @@ Item {
 
                 SourceLayout {
                     id: sourcesLayout
+
                     propertiesBar: sidebar.propertiesBar
-                    confirmDialog: sidebar.confirmDialog
                     dragProxy: traceDragProxy
                     springLoadInterval: sidebar.springLoadInterval
                     analysisActive: sidebar.analysisActive
-                    onGroupOpenRequested: function(group) { sideList.openGroup(group); }
                     Layout.fillHeight: true
                     Layout.fillWidth: true
                     sources: sourcePage.group ? sourcePage.group.data.sourceList : Sources
+
+                    onGroupOpenRequested: function (group) {
+                        sideList.openGroup(group);
+                    }
                 }
             }
         }
@@ -466,6 +515,7 @@ Item {
                 Layout.preferredHeight: aboutButton.height + aboutButton.topPadding + aboutButton.bottomPadding
                 Layout.fillWidth: true
                 cursorShape: Qt.PointingHandCursor
+
                 onClicked: {
                     sidebar.aboutPopup.open();
                 }
@@ -474,11 +524,14 @@ Item {
                     spacing: 0
                     anchors.fill: parent
                     Layout.alignment: Qt.AlignCenter
+
                     Item {
                         Layout.fillWidth: true
                     }
 
                     Image {
+                        id: logo
+
                         source: "qrc:/images/icons/openforkmeasure-80.png"
                         Layout.preferredHeight: 30
                         Layout.preferredWidth: 30
@@ -486,6 +539,7 @@ Item {
 
                         RotationAnimation on rotation {
                             id: rotateImage
+
                             from: 0
                             to: 360
                             duration: Design.Theme.durationSlow
@@ -493,22 +547,24 @@ Item {
 
                         Timer {
                             interval: 614657
-                            running: true
+                            running: logo.visible
                             repeat: true
+
                             onTriggered: rotateImage.start()
                         }
                     }
 
                     Design.Label {
-                        id:aboutButton
-                        text: "ABOUT"
+                        id: aboutButton
+
+                        text: qsTr("ABOUT")
                         verticalAlignment: Text.AlignVCenter
                         rightPadding: 8
                         leftPadding: 8
                         bottomPadding: 8
                         topPadding: 8
-                        font.pointSize: 11
-                        Material.foreground: Material.Indigo
+                        font.pointSize: Design.Theme.fontSizeCaption
+                        color: Design.Theme.accent
                         Layout.preferredHeight: 48
                     }
 
@@ -524,12 +580,15 @@ Item {
                 flat: true
 
                 PropertiesOpener {
-                   propertiesBar: sidebar.propertiesBar
-                   expandBar: true
-                   propertiesComponent: RemoteUI.RemoteProperties {}
-                   onClicked: {
-                       open();
-                   }
+                    propertiesBar: sidebar.propertiesBar
+                    expandBar: true
+
+                    propertiesComponent: RemoteUI.RemoteProperties {
+                    }
+
+                    onClicked: {
+                        open();
+                    }
                 }
             }
 
@@ -539,11 +598,23 @@ Item {
         }
     }
 
-    Component { id: groupProperties; GroupProperties {} }
-    Component { id: equalizerProperties; EqualizerProperties {} }
+    Component {
+        id: groupProperties
+
+        GroupProperties {
+        }
+    }
+
+    Component {
+        id: equalizerProperties
+
+        EqualizerProperties {
+        }
+    }
 
     TraceDragProxy {
         id: traceDragProxy
+
         anchors.fill: parent
         z: 100
     }
@@ -554,6 +625,12 @@ Item {
         collapsed: sidebar.collapsed
         collapsedText: qsTr("Show sidebar")
         expandedText: qsTr("Hide sidebar")
+
         onClicked: sidebar.collapsed = !sidebar.collapsed
+    }
+
+    component SourcePage: ColumnLayout {
+        final property var group: null
+        final property SourceList sources
     }
 }

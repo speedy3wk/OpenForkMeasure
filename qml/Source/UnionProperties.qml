@@ -18,7 +18,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 import OpenForkMeasure
@@ -27,130 +27,139 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: unionProperties
+
     property var dataObject
     readonly property UnionSource dataObjectData: dataObject.data
 
-    ScrollView {
+    Design.ScrollView {
         id: unionScroll
+
         spacing: 0
         anchors.fill: parent
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
-        width: unionScroll.availableWidth
-        spacing: 8
+            width: unionScroll.availableWidth
+            spacing: 8
 
-        ResponsiveFlow {
+            ResponsiveFlow {
+                DropDown {
+                    model: ["Summation", "Subtract", "Average", "Min", "Max", "Diff", "Apply"]
+                    currentIndex: unionProperties.dataObjectData.operation
+                    implicitWidth: 150
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Math operation")
 
-            DropDown {
-                model: ["Summation", "Subtract", "Average", "Min", "Max", "Diff", "Apply"]
-                currentIndex: unionProperties.dataObjectData.operation
-                onActivated: function(index: int) {
-                    unionProperties.dataObjectData.operation = index;
-                    if (index === UnionSource.Apply) {
-                        unionProperties.dataObjectData.type = UnionSource.Vector;
+                    onActivated: function (index: int) {
+                        unionProperties.dataObjectData.operation = index;
+                        if (index === UnionSource.Apply) {
+                            unionProperties.dataObjectData.type = UnionSource.Vector;
+                        }
                     }
                 }
-                implicitWidth: 150
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Math operation")
-            }
-
-            DropDown {
-                model: ["Vector", "Polar", "dB", "Power"]
-                currentIndex: unionProperties.dataObjectData.type
-                onActivated: function(index: int) { unionProperties.dataObjectData.type = index; }
-                enabled: unionProperties.dataObjectData.operation !== UnionSource.Apply
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Complex numbers behaviour")
-            }
-
-            DropDown {
-                id: countSelect
-                model: {
-                    const counts = [];
-                    for (let i = 2; i <= Math.max(10, unionProperties.dataObjectData.count); ++i)
-                        counts.push(i);
-                    return counts;
-                }
-                currentIndex: unionProperties.dataObjectData.count - 2
-                onActivated: unionProperties.dataObjectData.count = currentValue
-                displayText: unionProperties.dataObjectData.count
-
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("count")
-            }
-
-            Design.Label {
-                text: qsTr("Sources must have the same transform mode")
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-            }
-
-            ColorPicker {
-                Layout.margins: 0
-                color: unionProperties.dataObjectData.color
-
-                onColorEdited: function(selectedColor: color) { unionProperties.dataObjectData.color = selectedColor; }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("series color")
-            }
-
-            NameField {
-                target: unionProperties.dataObject
-                implicitWidth: 120
-                Layout.alignment: Qt.AlignVCenter
-                onTextEdited: unionProperties.dataObjectData.autoName = false;
-            }
-
-            Design.Button {
-                implicitHeight: 44
-                text: qsTr("Store");
-                onClicked: {
-                    if (!Sources.storeInOrigin(unionProperties.dataObject))
-                        Notifier.showError(Sources.traceError);
-                }
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("store the current result")
-            }
-        }
-
-        ResponsiveFlow {
-
-            Repeater {
-                model: countSelect.currentValue
 
                 DropDown {
-                    id: sourceSelect
-                    required property int index
+                    model: ["Vector", "Polar", "dB", "Power"]
+                    currentIndex: unionProperties.dataObjectData.type
+                    enabled: unionProperties.dataObjectData.operation !== UnionSource.Apply
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Complex numbers behaviour")
 
-                    model: SourceModel {
-                        id: sourceModel
-                        addNone: sourceSelect.index > 1
-                        filter: unionProperties.dataObjectData.uuid
-                        unrollGroups: true
-                        noneTitle: "None"
-                        list: Sources
+                    onActivated: function (index: int) {
+                        unionProperties.dataObjectData.type = index;
                     }
-                    currentIndex: sourceModel.indexOf(unionProperties.dataObjectData.getSourceId(index))
-                    textRole: "title"
-                    valueRole: "source"
-                    Layout.fillWidth: true
-                    onActivated: function(index: int) {
-                        if (!unionProperties.dataObjectData.setSource(sourceSelect.index, sourceModel.getShared(index))) {
-                            sourceSelect.currentIndex = Qt.binding(function(): int {
-                                return sourceModel.indexOf(unionProperties.dataObjectData.getSourceId(sourceSelect.index));
-                            });
-                            return;
+                }
+
+                DropDown {
+                    id: countSelect
+
+                    model: {
+                        const counts = [];
+                        for (let i = 2; i <= Math.max(10, unionProperties.dataObjectData.count); ++i)
+                            counts.push(i);
+                        return counts;
+                    }
+                    currentIndex: unionProperties.dataObjectData.count - 2
+                    displayText: unionProperties.dataObjectData.count
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("count")
+
+                    onActivated: unionProperties.dataObjectData.count = currentValue
+                }
+
+                Design.Label {
+                    text: qsTr("Sources must have the same transform mode")
+                    width: 240
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                }
+
+                ColorPicker {
+                    color: unionProperties.dataObjectData.color
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("series color")
+
+                    onColorEdited: function (selectedColor: color) {
+                        unionProperties.dataObjectData.color = selectedColor;
+                    }
+                }
+
+                NameField {
+                    target: unionProperties.dataObject
+                    implicitWidth: 120
+
+                    onTextEdited: unionProperties.dataObjectData.autoName = false
+                }
+
+                Design.Button {
+                    compact: true
+                    text: qsTr("Store")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("store the current result")
+
+                    onClicked: {
+                        if (!Sources.storeInOrigin(unionProperties.dataObject))
+                            Notifier.showError(Sources.traceError);
+                    }
+                }
+            }
+
+            ResponsiveFlow {
+                Repeater {
+                    model: countSelect.currentValue
+
+                    DropDown {
+                        id: sourceSelect
+
+                        required property int index
+
+                        currentIndex: sourceModel.indexOf(unionProperties.dataObjectData.getSourceId(index))
+                        textRole: "title"
+                        valueRole: "source"
+                        implicitWidth: 160
+
+                        model: SourceModel {
+                            id: sourceModel
+
+                            addNone: sourceSelect.index > 1
+                            filter: unionProperties.dataObjectData.uuid
+                            unrollGroups: true
+                            noneTitle: "None"
+                            list: Sources
+                        }
+
+                        onActivated: function (index: int) {
+                            if (!unionProperties.dataObjectData.setSource(sourceSelect.index, sourceModel.getShared(index))) {
+                                sourceSelect.currentIndex = Qt.binding(function (): int {
+                                    return sourceModel.indexOf(unionProperties.dataObjectData.getSourceId(sourceSelect.index));
+                                });
+                                return;
+                            }
                         }
                     }
                 }
             }
         }
-    }
     }
 }

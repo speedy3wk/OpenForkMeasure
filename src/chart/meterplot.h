@@ -23,6 +23,7 @@
 #include "levelobject.h"
 #include "abstract/source.h"
 #include "math/leq.h"
+#include "workspace/workspacevalues.h"
 #include "common/settings.h"
 #include "shared/source_shared.h"
 #include "source/sourcelist.h"
@@ -49,12 +50,12 @@ public:
     QML_ELEMENT
     Q_ENUM(Type);
 
-    Q_PROPERTY(QVariant availableCurves READ getAvailableCurves CONSTANT)
-    Q_PROPERTY(QVariant availableTimes READ getAvailableTimes NOTIFY typeChanged)
-    Q_PROPERTY(QVariant availableTypes READ getAvailableTypes NOTIFY measurementsModeChanged)
+    Q_PROPERTY(QStringList availableCurves READ getAvailableCurves CONSTANT)
+    Q_PROPERTY(QStringList availableTimes READ getAvailableTimes NOTIFY typeChanged)
+    Q_PROPERTY(QStringList availableTypes READ getAvailableTypes NOTIFY measurementsModeChanged)
 
     Q_PROPERTY(QUuid source READ source WRITE setSource NOTIFY sourceChanged FINAL)
-    Q_PROPERTY(SourceList *list READ sourceList WRITE setSourceList NOTIFY sourceListChanged)
+    Q_PROPERTY(SourceList *list READ sourceList WRITE setSourceList NOTIFY sourceListChanged FINAL)
 
     Q_PROPERTY(QString curve READ curveName WRITE setCurve NOTIFY curveChanged)
     Q_PROPERTY(QString time READ timeName WRITE setTime NOTIFY timeChanged)
@@ -83,11 +84,12 @@ public:
     //! A verified recording: no clock or crest meters, and level meters need the History cursor.
     Q_PROPERTY(bool historyMode READ historyMode WRITE setHistoryMode NOTIFY historyModeChanged FINAL)
     Q_PROPERTY(bool measurementsMode READ measurementsMode WRITE setMeasurementsMode NOTIFY measurementsModeChanged FINAL)
-    //! Profile rules of the view; profileName is read from the rules.
-    Q_PROPERTY(QVariantList rules READ rules WRITE setRules NOTIFY rulesChanged FINAL)
+    //! Profile rules and display name of the view.
+    Q_PROPERTY(QList<workspace::ProfileRule> rules READ ruleEntries WRITE setRuleEntries
+               NOTIFY rulesChanged FINAL)
     Q_PROPERTY(bool profileMatched READ profileMatched NOTIFY profileChanged FINAL)
     Q_PROPERTY(QString profileLabel READ profileLabel NOTIFY profileChanged FINAL)
-    Q_PROPERTY(QString profileName READ profileName NOTIFY rulesChanged FINAL)
+    Q_PROPERTY(QString profileName READ profileName WRITE setProfileName NOTIFY profileNameChanged FINAL)
     Q_PROPERTY(QStringList profileChoices READ profileChoices NOTIFY rulesChanged FINAL)
     //! Type selector entries: "● " profile choices first, then availableTypes.
     Q_PROPERTY(QStringList choices READ choices NOTIFY choicesChanged FINAL)
@@ -118,8 +120,8 @@ public:
     float threshold() const;
     void setThreshold(float threshold);
 
-    QVariant getAvailableTypes() const;
-    QVariant getAvailableTimes() const override;
+    QStringList getAvailableTypes() const;
+    QStringList getAvailableTimes() const override;
     QString timeName() const override;
     void setTime(const QString &time) override;
 
@@ -148,9 +150,12 @@ public:
     void setMeasurementsMode(bool measurementsMode);
     QVariantList rules() const;
     void setRules(const QVariantList &rules);
+    QList<workspace::ProfileRule> ruleEntries() const;
+    void setRuleEntries(const QList<workspace::ProfileRule> &rules);
     bool profileMatched() const;
     QString profileLabel() const;
     QString profileName() const;
+    void setProfileName(const QString &profileName);
     QStringList profileChoices() const;
     QStringList choices() const;
     int choiceIndex() const;
@@ -179,6 +184,7 @@ signals:
     void interpolatedChanged(bool);
     void measurementsModeChanged();
     void historyModeChanged();
+    void profileNameChanged();
     void rulesChanged();
     void profileChanged();
     void choicesChanged();
@@ -239,6 +245,7 @@ private:
     bool m_measurementsMode = false;
     bool m_historyMode = false;
     QVariantList m_rules;
+    QString m_profileName;
     std::vector<ProfileRule> m_profileRules;
 
     static const std::map<Type, QString> m_typesMap;

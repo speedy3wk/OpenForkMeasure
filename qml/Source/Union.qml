@@ -25,25 +25,28 @@ import OpenForkMeasure
 
 Source {
     id: unionItem
+
     property UnionSource dataModelData: dataModel.data as UnionSource
-    propertiesComponent: UnionProperties {}
+
     height: 50
     width: parent.width
+
+    propertiesComponent: UnionProperties {
+    }
 
     RowLayout {
         width: parent.width
 
         MulticolorCheckBox {
             id: checkbox
+
             Layout.alignment: Qt.AlignVCenter
+            checked: unionItem.dataModelData ? unionItem.dataModelData.active : false
+            checkedColor: unionItem.dataModel && unionItem.dataModelData ? unionItem.dataModelData.color : ""
 
-            checkedColor: (unionItem.dataModel && unionItem.dataModelData ? unionItem.dataModelData.color : "")
-
-            onCheckStateChanged: {
-                unionItem.dataModelData.active = checked
-            }
-            Component.onCompleted: {
-                checked = unionItem.dataModelData.active
+            onToggled: {
+                if (unionItem.dataModelData)
+                    unionItem.dataModelData.active = checked;
             }
         }
 
@@ -53,7 +56,7 @@ Source {
             Design.Label {
                 Layout.fillWidth: true
                 font.weight: unionItem.highlight ? Font.DemiBold : Font.Normal
-                text:  (unionItem.dataModel && unionItem.dataModelData ? unionItem.dataModelData.name : "")
+                text: (unionItem.dataModel && unionItem.dataModelData ? unionItem.dataModelData.name : "")
             }
 
             RowLayout {
@@ -64,33 +67,29 @@ Source {
 
                     Rectangle {
                         id: sourceMarker
+
                         required property int index
                         property var source: unionItem.dataModelData ? unionItem.dataModelData.getSource(index) : null
+
                         color: (source && source.data ? source.data.color : "transparent")
                         width: 7
                         height: 7
                         visible: (source ? true : false)
 
                         Connections {
-                            target: unionItem.dataModelData
                             function onModelChanged() {
                                 sourceMarker.source = unionItem.dataModelData.getSource(sourceMarker.index);
                             }
+
+                            target: unionItem.dataModelData
                         }
                     }
                 }
             }
-
         }
 
         Connections {
             target: unionItem.dataModelData
-            function onColorChanged() {
-                checkbox.checkedColor = unionItem.dataModelData.color;
-            }
-            function onActiveChanged() {
-                checkbox.checked = unionItem.dataModelData ? unionItem.dataModelData.active : false;
-            }
         }
     }
 }

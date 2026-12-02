@@ -43,7 +43,7 @@ public:
     Type type() const;
 
     void setType(Type t);
-    static QVariant getTypes();
+    static QStringList getTypes();
 
     //! return gain of point k (corrcted with global wf gain data)
     const float &get(unsigned int k) const;

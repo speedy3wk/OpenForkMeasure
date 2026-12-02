@@ -18,29 +18,39 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import OpenForkMeasure.Design as Design
 import OpenForkMeasure
 
 DropDown {
     id: control
 
     property alias dataObject: channelModel.generator
-    property string tooltip : ""
-    property string checkedRole : "checked"
+    property string tooltip: ""
+    property string checkedRole: "checked"
     property alias list: channelModel.list
 
     textRole: "name"
     valueRole: "name"
-
-    ToolTip.visible: tooltip ? hovered : false
-    ToolTip.text: tooltip
+    Design.ToolTip.visible: tooltip ? hovered : false
+    Design.ToolTip.text: tooltip
+    displayText: {
+        const checked = channelModel.checked;
+        const count = checked.length;
+        if (count === 0) {
+            return qsTr("None");
+        } else if (count === channelModel.list.length) {
+            return qsTr("All");
+        } else {
+            return checked.join(', ');
+        }
+    }
 
     model: GeneratorChannelModel {
         id: channelModel
     }
-
     delegate: ColoredMenuItem {
         id: option
+
         required property int index
         required property var model
 
@@ -52,7 +62,7 @@ DropDown {
 
         MouseArea {
             anchors.fill: parent
-            hoverEnabled: true;
+            hoverEnabled: true
 
             onClicked: {
                 if (option.model["checkable"]) {
@@ -62,18 +72,6 @@ DropDown {
                 }
                 channelModel.generator.channels = channelModel.checkedIndexes;
             }
-        }
-    }
-
-    displayText: {
-        const checked = channelModel.checked;
-        const count = checked.length;
-        if (count === 0) {
-            return qsTr("None");
-        } else if (count === channelModel.list.length) {
-            return qsTr("All");
-        } else {
-            return checked.join(', ');
         }
     }
 }

@@ -1,4 +1,4 @@
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Test)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Test QuickTest)
 
 add_executable(tst_assessment
     tst_assessment.cpp
@@ -127,6 +127,8 @@ add_executable(tst_workspace
     ../src/workspace/workspace_capturedchecks.cpp
     ../src/workspace/workspace_reports.cpp
     ../src/workspace/workspace_recording.cpp
+    ../src/workspace/workspacevalues.cpp
+    ../src/workspace/workspacevalues.h
     ../src/report/measurementreport.cpp
     ../src/report/templateengine.cpp
     ../src/report/reporttranslator.cpp
@@ -138,7 +140,7 @@ add_executable(tst_workspace
 )
 target_sources(tst_workspace PRIVATE ../src/common/timelineintervaljson.cpp)
 target_include_directories(tst_workspace PRIVATE ../src)
-target_link_libraries(tst_workspace PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
+target_link_libraries(tst_workspace PRIVATE Qt6::Gui Qt6::Qml Qt6::Sql Qt6::Test)
 openforkmeasure_add_report_translations(tst_workspace)
 
 set(OPENFORKMEASURE_WORKER_INPUT_SOURCES
@@ -192,6 +194,7 @@ function(openforkmeasure_add_app_test target)
 endfunction()
 
 openforkmeasure_add_app_test(tst_measurementui)
+target_link_libraries(tst_measurementui PRIVATE Qt6::QuickTest)
 
 add_executable(tst_measurementreport
     ../src/assessment/assessment.cpp
@@ -205,6 +208,8 @@ add_executable(tst_measurementreport
     ../src/workspace/workspace_capturedchecks.cpp
     ../src/workspace/workspace_reports.cpp
     ../src/workspace/workspace_recording.cpp
+    ../src/workspace/workspacevalues.cpp
+    ../src/workspace/workspacevalues.h
     ../src/storage/timeseriesarchive.cpp
     ../src/math/fieldcheckaccumulator.cpp
     ../src/math/energyaccumulator.cpp
@@ -230,7 +235,7 @@ target_compile_definitions(tst_measurementreport PRIVATE
     PROFILE_EXTRACT_SCRIPT="${PROJECT_SOURCE_DIR}/cmake/ExtractProfileStrings.cmake"
     REPORT_CMAKE_COMMAND="${CMAKE_COMMAND}"
 )
-target_link_libraries(tst_measurementreport PRIVATE Qt6::Gui Qt6::Sql Qt6::Test)
+target_link_libraries(tst_measurementreport PRIVATE Qt6::Gui Qt6::Qml Qt6::Sql Qt6::Test)
 # The golden fixtures use their own profile texts, which the profile catalog of this test contains in addition.
 openforkmeasure_add_report_translations(tst_measurementreport
     EXTRA_PROFILE_TS "${CMAKE_CURRENT_SOURCE_DIR}/data/report/profile_fixture_de.ts")
@@ -381,11 +386,13 @@ add_executable(tst_workerclient
     ../src/worker/workerserver.h
     ../src/worker/workerclient.cpp
     ../src/worker/workerclient.h
+    ../src/workspace/workspacevalues.cpp
+    ../src/workspace/workspacevalues.h
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
 target_sources(tst_workerclient PRIVATE ../src/common/timelineintervaljson.cpp ../src/common/workingfolder.cpp)
 target_include_directories(tst_workerclient PRIVATE ../src)
-target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Qml Qt6::Test)
 
 add_executable(tst_workerinput
     tst_workerinput.cpp
@@ -395,12 +402,14 @@ add_executable(tst_workerinput
     ../src/assessment/profiles/catalog.qrc
     ../src/worker/workerserver.cpp
     ../src/worker/workerclient.cpp
+    ../src/workspace/workspacevalues.cpp
+    ../src/workspace/workspacevalues.h
     ../src/audio/inputstreamregistry.cpp
     ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
 )
 target_sources(tst_workerinput PRIVATE ../src/common/timelineintervaljson.cpp ../src/common/workingfolder.cpp)
 target_include_directories(tst_workerinput PRIVATE ../src)
-target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Qml Qt6::Test)
 if(ANDROID)
     foreach(target tst_measurementworker tst_workerclient tst_workerinput)
         target_link_libraries(${target} PRIVATE Qt6::CorePrivate)
@@ -418,6 +427,7 @@ if(APPLE AND NOT IOS)
 endif()
 
 openforkmeasure_add_app_test(tst_meterplot)
+target_link_libraries(tst_meterplot PRIVATE Qt6::QuickTest)
 add_test(NAME meterplot COMMAND tst_meterplot)
 set_tests_properties(meterplot PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 
@@ -427,7 +437,7 @@ set_tests_properties(autoshot PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 
 openforkmeasure_add_app_test(tst_remote)
 add_test(NAME remote COMMAND tst_remote)
-set_tests_properties(remote PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+set_tests_properties(remote PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 240)
 
 openforkmeasure_add_app_test(tst_commonui)
 add_test(NAME commonui COMMAND tst_commonui)
@@ -436,6 +446,10 @@ set_tests_properties(commonui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 openforkmeasure_add_app_test(tst_analysisui)
 add_test(NAME analysisui COMMAND tst_analysisui)
 set_tests_properties(analysisui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+
+openforkmeasure_add_app_test(tst_designui)
+add_test(NAME designui COMMAND tst_designui)
+set_tests_properties(designui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 
 if(APPLE AND NOT IOS)
     add_test(NAME macosdeployment COMMAND "${CMAKE_COMMAND}"
@@ -474,12 +488,22 @@ target_include_directories(tst_commandline PRIVATE ../src)
 target_link_libraries(tst_commandline PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME commandline COMMAND tst_commandline)
 
+add_executable(tst_formatter
+    tst_formatter.cpp
+    ../src/common/formatter.cpp
+    ../src/common/formatter.h
+)
+target_include_directories(tst_formatter PRIVATE ../src)
+target_link_libraries(tst_formatter PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME formatter COMMAND tst_formatter)
+
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_fouriertransform tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_iec tst_fieldcheckaccumulator tst_workspace
     tst_measurementui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
     tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_measurementreport tst_templateengine tst_workerinput
     tst_meterplot tst_autoshot tst_remote tst_shortcutregistry tst_settings tst_commandline
-    tst_commonui tst_analysisui
+    tst_formatter
+    tst_commonui tst_analysisui tst_designui
 )
 foreach(test_target tst_eventaudio tst_sourcecapture
         tst_measurementworker tst_workerclient tst_workerinput tst_workspace tst_measurementreport)

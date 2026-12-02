@@ -16,12 +16,13 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import OpenForkMeasure.Design as Design
 
 Item {
     id: propertiesBar
-    property var currentObject : null
+
+    property var currentObject: null
     property Component currentComponent: null
     property string errorMessage: ""
     property string placeholderText: qsTr("Click a chart or a trace to change its properties")
@@ -29,69 +30,6 @@ Item {
     property bool collapsed: false
     readonly property int collapsedHeight: 16
     property real expandedHeight: -1
-
-    onCollapsedChanged: {
-        // Restores the height a SplitView drag may have clamped while collapsed.
-        if (!(parent && parent.parent instanceof SplitView))
-            return;
-        if (collapsed)
-            expandedHeight = SplitView.preferredHeight;
-        else if (expandedHeight > 0 && SplitView.preferredHeight !== expandedHeight)
-            SplitView.preferredHeight = expandedHeight;
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        color: Design.Theme.surface
-    }
-
-    // Kept outside the StackView so it can never linger behind an opened panel.
-    Design.Label {
-        objectName: "propertiesPlaceholder"
-        anchors.fill: parent
-        anchors.margins: 12
-        visible: !propertiesBar.collapsed && propertiesStack.depth === 0
-        horizontalAlignment: Label.AlignHCenter
-        verticalAlignment: Label.AlignVCenter
-        wrapMode: Text.Wrap
-        font.pixelSize: Design.Theme.fontSizeLabel
-        font.weight: Font.Light
-        text: propertiesBar.errorMessage || propertiesBar.placeholderText
-        color: propertiesBar.errorMessage ? Design.Theme.danger : Design.Theme.secondary
-    }
-
-    StackView {
-        id: propertiesStack
-        anchors.fill: parent
-        anchors.margins: 12
-        visible: !propertiesBar.collapsed
-
-        replaceEnter: Transition {
-            PropertyAnimation {
-                property:   "opacity"
-                from:       0
-                to:         1
-                duration:   100
-            }
-        }
-        replaceExit: Transition {
-            PropertyAnimation {
-                property:   "opacity"
-                from:       1
-                to:         0
-                duration:   100
-            }
-        }
-    }
-
-    CollapseToggle {
-        objectName: "propertiesCollapseToggle"
-        edge: Qt.TopEdge
-        collapsed: propertiesBar.collapsed
-        collapsedText: qsTr("Show properties")
-        expandedText: qsTr("Hide properties")
-        onClicked: propertiesBar.collapsed = !propertiesBar.collapsed
-    }
 
     function open(pushObject: var, propertiesComponent: var): void {
         if (currentObject === pushObject && currentComponent === propertiesComponent)
@@ -106,7 +44,9 @@ Item {
             return;
         }
 
-        const item = propertiesStack.replace(propertiesComponent, {dataObject: pushObject});
+        const item = propertiesStack.replace(propertiesComponent, {
+            dataObject: pushObject
+        });
         if (!item) {
             failToOpen(propertiesComponent.errorString() || qsTr("Could not create the properties panel."));
             return;
@@ -138,5 +78,70 @@ Item {
 
     function clear(): void {
         reset();
+    }
+
+    onCollapsedChanged: {
+        // Restores the height a SplitView drag may have clamped while collapsed.
+        if (!(parent && parent.parent instanceof SplitView))
+            return;
+        if (collapsed)
+            expandedHeight = SplitView.preferredHeight;
+        else if (expandedHeight > 0 && SplitView.preferredHeight !== expandedHeight)
+            SplitView.preferredHeight = expandedHeight;
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Design.Theme.surface
+    }
+
+    // Kept outside the StackView so it can never linger behind an opened panel.
+    Design.Label {
+        objectName: "propertiesPlaceholder"
+        anchors.fill: parent
+        anchors.margins: 12
+        visible: !propertiesBar.collapsed && propertiesStack.depth === 0
+        horizontalAlignment: Label.AlignHCenter
+        verticalAlignment: Label.AlignVCenter
+        wrapMode: Text.Wrap
+        font.pointSize: Design.Theme.fontSizeLabel
+        font.weight: Font.Light
+        text: propertiesBar.errorMessage || propertiesBar.placeholderText
+        color: propertiesBar.errorMessage ? Design.Theme.danger : Design.Theme.secondary
+    }
+
+    StackView {
+        id: propertiesStack
+
+        anchors.fill: parent
+        anchors.margins: 12
+        visible: !propertiesBar.collapsed
+
+        replaceEnter: Transition {
+            PropertyAnimation {
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: 100
+            }
+        }
+        replaceExit: Transition {
+            PropertyAnimation {
+                property: "opacity"
+                from: 1
+                to: 0
+                duration: 100
+            }
+        }
+    }
+
+    CollapseToggle {
+        objectName: "propertiesCollapseToggle"
+        edge: Qt.TopEdge
+        collapsed: propertiesBar.collapsed
+        collapsedText: qsTr("Show properties")
+        expandedText: qsTr("Hide properties")
+
+        onClicked: propertiesBar.collapsed = !propertiesBar.collapsed
     }
 }

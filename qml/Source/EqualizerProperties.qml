@@ -17,9 +17,8 @@
  */
 
 import QtQuick
-import QtCore
-import QtQuick.Controls
-import QtQuick.Dialogs
+import OpenForkMeasure.Design as Design
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 import OpenForkMeasure
@@ -27,13 +26,15 @@ import OpenForkMeasure.Elements
 
 Item {
     id: equalizerProperties
+
     property var dataObject
     readonly property Equalizer dataObjectData: dataObject.data
     readonly property int elementWidth: 200
     property string saveas: "ofm"
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
+
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
@@ -48,54 +49,60 @@ Item {
 
                 DropDown {
                     id: modeSelect
+
                     model: equalizerProperties.dataObjectData.modes
                     currentIndex: equalizerProperties.dataObjectData.mode
                     displayText: (equalizerProperties.dataObjectData.mode === InputOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Transfrom mode")
-                    onActivated: function(index: int) { equalizerProperties.dataObjectData.mode = index; }
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Transfrom mode")
                     implicitWidth: equalizerProperties.elementWidth
+
+                    onActivated: function (index: int) {
+                        equalizerProperties.dataObjectData.mode = index;
+                    }
                 }
 
                 DropDown {
                     model: [44100, 48000, 96000, 192000]
                     currentIndex: model.indexOf(equalizerProperties.dataObjectData.sampleRate)
-                    onActivated: function(index: int) { equalizerProperties.dataObjectData.sampleRate = valueAt(index); }
-
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Sample rate")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Sample rate")
                     implicitWidth: equalizerProperties.elementWidth
+
+                    onActivated: function (index: int) {
+                        equalizerProperties.dataObjectData.sampleRate = valueAt(index);
+                    }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: equalizerProperties.dataObjectData.size
-                    onValueModified: equalizerProperties.dataObjectData.size = value
                     from: 1
                     to: 32
                     editable: true
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("filter count")
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("filter count")
+                    onValueModified: equalizerProperties.dataObjectData.size = value
                 }
 
                 ColorPicker {
-                    Layout.margins: 0
                     color: equalizerProperties.dataObjectData.color
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("series color")
 
-                    onColorEdited: function(selectedColor: color) { equalizerProperties.dataObjectData.color = selectedColor; }
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("series color")
+                    onColorEdited: function (selectedColor: color) {
+                        equalizerProperties.dataObjectData.color = selectedColor;
+                    }
                 }
 
                 NameField {
                     target: equalizerProperties.dataObject
-                    implicitWidth: equalizerProperties.elementWidth - 30
-                    Layout.minimumWidth: 100
-                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: Math.max(100, equalizerProperties.elementWidth - 30)
                 }
 
                 ResponsiveFlow {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
             }
 
@@ -104,36 +111,35 @@ Item {
 
                 DropDown {
                     model: ["OpenForkMeasure"]
-                    displayText: qsTr("Export to");
+                    displayText: qsTr("Export to")
                     implicitWidth: equalizerProperties.elementWidth
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("export data")
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("export data")
-
-                    onActivated: function() {
+                    onActivated: function () {
                         equalizerProperties.saveas = "ofm";
                         fileDialog.open();
                     }
                 }
 
                 Item {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
             }
         }
     }
 
-    FileDialog {
+    SourceExportDialog {
         id: fileDialog
-        fileMode: FileDialog.SaveFile
-        title: "Please choose a file's name"
-        currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
+
         defaultSuffix: equalizerProperties.saveas
+
         onAccepted: {
             switch (equalizerProperties.saveas) {
-                case "ofm":
-                    equalizerProperties.dataObjectData.save(fileDialog.selectedFile);
-                    break;
+            case "ofm":
+                equalizerProperties.dataObjectData.save(fileDialog.selectedFile);
+                break;
             }
         }
     }

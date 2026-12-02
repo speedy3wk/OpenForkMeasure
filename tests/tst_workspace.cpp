@@ -91,6 +91,55 @@ class WorkspaceTest : public QObject
     Q_OBJECT
 
 private slots:
+    void recordingStateQuestions()
+    {
+        using State = RecordingState::State;
+        for (const auto state : {State::Stopped, State::Incomplete, State::Failed, State::Interrupted})
+            QVERIFY(workspace::Recording::isEnded(state));
+        for (const auto state : {State::Unknown, State::Starting, State::Recording,
+                                 State::Stopping, State::PersistenceError})
+            QVERIFY(!workspace::Recording::isEnded(state));
+
+        for (const auto state : {State::Stopped, State::Incomplete, State::Interrupted})
+            QVERIFY(workspace::Recording::isReviewable(state));
+        for (const auto state : {State::Unknown, State::Starting, State::Recording,
+                                 State::Stopping, State::Failed, State::PersistenceError})
+            QVERIFY(!workspace::Recording::isReviewable(state));
+
+        for (const auto state : {State::Recording, State::Stopped, State::Incomplete})
+            QVERIFY(workspace::Recording::isConfirmed(state));
+        for (const auto state : {State::Unknown, State::Starting, State::Stopping, State::Failed,
+                                 State::Interrupted, State::PersistenceError})
+            QVERIFY(!workspace::Recording::isConfirmed(state));
+    }
+
+    void locationCorrectionAvailabilityFollowsMeasuredEvidence()
+    {
+        const auto direct = workspace::LocationCorrection::fromVariantMap(
+            {{"enabled", false}, {"method", "direct"},
+             {"measurementLocation", "FOH"}, {"referenceLocation", "FOH"},
+             {"bands", QVariantList{}}});
+        QVERIFY(!direct.available());
+        QVERIFY(!direct.enabled);
+
+        const auto measured = workspace::LocationCorrection::fromVariantMap(
+            {{"enabled", true}, {"method", "transfer"},
+             {"measurementLocation", "FOH"}, {"referenceLocation", "Audience"},
+             {"bands", QVariantList{QVariantMap{{"frequency", 1000.0}}}}});
+        QVERIFY(measured.available());
+        QVERIFY(measured.enabled);
+    }
+
+    void emptyRecordingCommandIsNotARealRemoteRequest()
+    {
+        QVERIFY(workspace::RecordingCommand{}.id.isEmpty());
+        const auto command = workspace::RecordingCommand::fromVariantMap(
+            QStringLiteral("measurement"),
+            {{"id", "request"}, {"state", "unknown"}});
+        QVERIFY(!command.id.isEmpty());
+        QCOMPARE(command.stateValue(), RecordingCommandState::Unknown);
+    }
+
     void sourceCalibrationWithoutPreparation_data()
     {
         QTest::addColumn<QString>("scenario");

@@ -59,7 +59,7 @@ public slots:
     audio::DeviceInfo::Id deviceId() const;
     void setDeviceId(audio::DeviceInfo::Id deviceId);
 
-    QVariant getAvailableTypes() const;
+    QStringList getAvailableTypes() const;
 
     int frequency() const
     {

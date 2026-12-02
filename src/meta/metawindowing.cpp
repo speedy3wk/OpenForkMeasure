@@ -56,7 +56,7 @@ Windowing::Windowing() : m_wide(1), m_offset(0),
 {
 }
 
-QVariant Windowing::getAvailableModes()
+QStringList Windowing::getAvailableModes()
 {
     QStringList typeList;
     for (const auto &type : m_modeMap) {
@@ -65,7 +65,7 @@ QVariant Windowing::getAvailableModes()
     return typeList;
 }
 
-QVariant Windowing::getAvailableWindowTypes()
+QStringList Windowing::getAvailableWindowTypes()
 {
     return WindowFunction::getTypes();
 }

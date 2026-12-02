@@ -4,6 +4,7 @@ import QtQuick.Layouts
 // Dialog footer: right-aligned actions in one row that stack vertically when the row does not fit.
 GridLayout {
     id: bar
+
     property real availableWidth: width
     readonly property real requiredWidth: {
         let total = 0;
@@ -17,6 +18,7 @@ GridLayout {
         return total + Math.max(0, count - 1) * columnSpacing;
     }
     readonly property bool stacked: requiredWidth > availableWidth
+
     columns: stacked ? 1 : children.length
     columnSpacing: Theme.spacingMedium
     rowSpacing: Theme.spacingMedium

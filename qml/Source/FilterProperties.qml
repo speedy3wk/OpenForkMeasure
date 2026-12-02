@@ -17,7 +17,7 @@
  */
 
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
 import OpenForkMeasure
@@ -26,18 +26,23 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: filterProperties
+
     property var dataObject
     readonly property FilterSource dataObjectData: dataObject.data
     readonly property int elementWidth: Math.max(140, Math.min(200, width / 6))
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
+
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
+        contentHeight: filterColumn.implicitHeight
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: filterColumn
+
             spacing: 8
             width: propertiesScroll.availableWidth
 
@@ -46,85 +51,101 @@ Item {
 
                 DropDown {
                     id: modeSelect
+
                     model: filterProperties.dataObjectData.modes
                     currentIndex: filterProperties.dataObjectData.mode
                     displayText: (filterProperties.dataObjectData.mode === InputOptions.LFT ? "LTW" : (modeSelect.width > 120 ? "Power:" : "") + currentText)
                     enabled: !filterProperties.dataObjectData.limited
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Transfrom mode")
-                    onActivated: function(index: int) { filterProperties.dataObjectData.mode = index; }
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Transfrom mode")
                     implicitWidth: filterProperties.elementWidth
 
+                    onActivated: function (index: int) {
+                        filterProperties.dataObjectData.mode = index;
+                    }
                 }
 
                 DropDown {
                     model: [44100, 48000, 96000, 192000]
                     currentIndex: model.indexOf(filterProperties.dataObjectData.sampleRate)
-                    onActivated: function(index: int) { filterProperties.dataObjectData.sampleRate = valueAt(index); }
                     enabled: !filterProperties.dataObjectData.limited
-
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Sample rate")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Sample rate")
                     implicitWidth: filterProperties.elementWidth
+
+                    onActivated: function (index: int) {
+                        filterProperties.dataObjectData.sampleRate = valueAt(index);
+                    }
                 }
 
                 Design.Button {
-                    implicitHeight: 44
-                    text: "On"
+                    compact: true
+                    text: qsTr("On")
                     checkable: true
                     checked: filterProperties.dataObjectData.active
-                    onCheckedChanged: filterProperties.dataObjectData.active = checked
                     visible: filterProperties.dataObjectData.limited
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("active")
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("active")
+                    onCheckedChanged: filterProperties.dataObjectData.active = checked
                 }
 
                 Design.Button {
-                    implicitHeight: 44
+                    compact: true
                     text: "+/–"
                     checkable: true
                     checked: filterProperties.dataObjectData.polarity
-                    onCheckedChanged: filterProperties.dataObjectData.polarity = checked
                     visible: !filterProperties.dataObjectData.limited
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("inverse polarity")
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("inverse polarity")
+                    onCheckedChanged: filterProperties.dataObjectData.polarity = checked
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: delaySpinBox
+
                     implicitWidth: 170
                     value: filterProperties.dataObjectData.delay
                     from: -100
                     to: 100
                     units: "ms"
                     visible: !filterProperties.dataObjectData.limited
-                    onValueModified: function(newValue: real) { filterProperties.dataObjectData.delay = newValue; }
                     tooltiptext: qsTr("adjust delay")
-                    Layout.alignment: Qt.AlignVCenter
+
+                    onValueModified: function (newValue: real) {
+                        filterProperties.dataObjectData.delay = newValue;
+                    }
                 }
 
                 ColorPicker {
-                    Layout.margins: 0
                     color: filterProperties.dataObjectData.color
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("series color")
 
-                    onColorEdited: function(selectedColor: color) { filterProperties.dataObjectData.color = selectedColor; }
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("series color")
+                    onColorEdited: function (selectedColor: color) {
+                        filterProperties.dataObjectData.color = selectedColor;
+                    }
                 }
 
                 NameField {
                     target: filterProperties.dataObject
-                    onTextEdited: filterProperties.dataObjectData.autoName = false;
-                    implicitWidth: filterProperties.elementWidth - 30
-                    Layout.minimumWidth: 100
-                    Layout.alignment: Qt.AlignVCenter
+                    implicitWidth: Math.max(100, filterProperties.elementWidth - 30)
+
+                    onTextEdited: filterProperties.dataObjectData.autoName = false
                 }
 
                 ResponsiveFlow {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
+            }
+
+            Design.Divider {
+            }
+
+            Design.SectionHeader {
+                text: qsTr("Filter")
             }
 
             ResponsiveFlow {
@@ -133,25 +154,32 @@ Item {
                 DropDown {
                     model: filterProperties.dataObjectData.types
                     currentIndex: filterProperties.dataObjectData.type
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Filter type")
-                    onActivated: function(index: int) { filterProperties.dataObjectData.type = index; }
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("Filter type")
                     implicitWidth: filterProperties.elementWidth
+
+                    onActivated: function (index: int) {
+                        filterProperties.dataObjectData.type = index;
+                    }
                 }
 
                 DropDown {
                     id: selectOrder
+
                     model: filterProperties.dataObjectData.orders
                     currentIndex: model.indexOf(filterProperties.dataObjectData.order)
-                    onActivated: function(index: int) { filterProperties.dataObjectData.order = selectOrder.valueAt(index); }
-
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("order")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("order")
                     implicitWidth: filterProperties.elementWidth
+
+                    onActivated: function (index: int) {
+                        filterProperties.dataObjectData.order = selectOrder.valueAt(index);
+                    }
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: cornerFrequency
+
                     width: 240
                     implicitWidth: 240
                     value: filterProperties.dataObjectData.cornerFrequency
@@ -160,13 +188,16 @@ Item {
                     decimals: 1
                     step: 1
                     units: "Hz"
-                    onValueModified: function(newValue: real) { filterProperties.dataObjectData.cornerFrequency = newValue; }
-
                     tooltiptext: qsTr("frequency")
+
+                    onValueModified: function (newValue: real) {
+                        filterProperties.dataObjectData.cornerFrequency = newValue;
+                    }
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: gain
+
                     width: 180
                     implicitWidth: 180
                     value: filterProperties.dataObjectData.gain
@@ -175,15 +206,17 @@ Item {
                     decimals: 1
                     step: 0.1
                     units: "dB"
-                    onValueModified: function(newValue: real) { filterProperties.dataObjectData.gain = newValue; }
-
                     visible: filterProperties.dataObjectData.gainAvailable
-
                     tooltiptext: qsTr("gain")
+
+                    onValueModified: function (newValue: real) {
+                        filterProperties.dataObjectData.gain = newValue;
+                    }
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: q
+
                     width: 150
                     implicitWidth: 150
                     value: filterProperties.dataObjectData.q
@@ -192,35 +225,40 @@ Item {
                     decimals: 2
                     step: 0.1
                     units: ""
-                    onValueModified: function(newValue: real) { filterProperties.dataObjectData.q = newValue; }
-
                     visible: filterProperties.dataObjectData.qAvailable
-
                     tooltiptext: qsTr("Q")
+
+                    onValueModified: function (newValue: real) {
+                        filterProperties.dataObjectData.q = newValue;
+                    }
                 }
 
                 Connections {
-                    target: filterProperties.dataObjectData
                     function onCornerFrequencyChanged() {
-                        cornerFrequency.value = filterProperties.dataObjectData.cornerFrequency
+                        cornerFrequency.value = filterProperties.dataObjectData.cornerFrequency;
                     }
+
                     function onGainChanged() {
-                        gain.value = filterProperties.dataObjectData.gain
+                        gain.value = filterProperties.dataObjectData.gain;
                     }
+
                     function onQChanged() {
-                        q.value = filterProperties.dataObjectData.q
+                        q.value = filterProperties.dataObjectData.q;
                     }
+
+                    target: filterProperties.dataObjectData
                 }
 
                 Item {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
 
                 Design.Button {
-                    implicitHeight: 44
-                    text: qsTr("Store");
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("store the current result")
+                    compact: true
+                    text: qsTr("Store")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("store the current result")
                     implicitWidth: 75
                     visible: !filterProperties.dataObjectData.limited
 

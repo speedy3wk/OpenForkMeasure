@@ -1,0 +1,2 @@
+openforkmeasure_add_qml_module(OpenForkMeasureChecks OpenForkMeasure.Checks
+    DEPENDS OpenForkMeasureDesign OpenForkMeasureElements)

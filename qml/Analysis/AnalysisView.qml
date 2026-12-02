@@ -1,7 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
+import OpenForkMeasure.Design as Design
+import QtQuick.Controls.Basic
 import QtQuick.Templates as Templates
 import OpenForkMeasure.Elements as Elements
 
@@ -28,7 +29,6 @@ Item {
     // in because the sidebar and dialog live at different levels of the tree.
     required property Templates.Drawer navigationMenu
     required property Templates.Popup aboutPopup
-    required property Templates.Dialog confirmDialog
     required property bool analysisActive
 
     // Persistence: the host reads the sizes from settings and passes them in as
@@ -43,20 +43,27 @@ Item {
     property int sidebarWidth: sidebarPreferredWidth
     property int propertiesHeight: propertiesPreferredHeight
 
-    SplitView {
+    Design.SplitView {
         anchors.fill: parent
         orientation: Qt.Horizontal
-        handle: Elements.ResizeHandle { vertical: true }
 
-        SplitView {
+        handle: Elements.ResizeHandle {
+            vertical: true
+        }
+
+        Design.SplitView {
             id: workspaceSplit
+
             orientation: Qt.Vertical
             SplitView.fillWidth: true
-            SplitView.minimumWidth: 480
-            handle: Elements.ResizeHandle {}
+            SplitView.minimumWidth: Design.Breakpoints.analysisWorkspace
 
-            Charts {
+            handle: Elements.ResizeHandle {
+            }
+
+            ChartsSetup {
                 id: innerCharts
+
                 settingsPrefix: analysisView.settingsPrefix
                 propertiesBar: innerPropertiesBar
                 SplitView.fillHeight: true
@@ -65,37 +72,37 @@ Item {
 
             Elements.PropertiesBar {
                 id: innerPropertiesBar
+
                 visible: analysisView.showPropertiesBar
-                SplitView.minimumHeight: collapsed ? collapsedHeight : 140
+                SplitView.minimumHeight: collapsed ? collapsedHeight : Design.Breakpoints.propertiesMinimum
                 SplitView.preferredHeight: analysisView.propertiesPreferredHeight
                 SplitView.maximumHeight: collapsed ? collapsedHeight : Math.max(180, workspaceSplit.height * 0.55)
-                onHeightChanged: if (!collapsed && height > 0) analysisView.propertiesHeight = Math.round(height)
+                collapsed: analysisView.propertiesCollapsed
+
+                onHeightChanged: if (!collapsed && height > 0)
+                    analysisView.propertiesHeight = Math.round(height)
                 onCollapsedChanged: analysisView.propertiesCollapsed = collapsed
-                Component.onCompleted: collapsed = analysisView.propertiesCollapsed
             }
         }
 
         SideBar {
             id: innerSidebar
+
             objectName: "analysisSidebar"
             visible: analysisView.showSidebar
             propertiesBar: innerPropertiesBar
             analysisCharts: innerCharts
             navigationMenu: analysisView.navigationMenu
             aboutPopup: analysisView.aboutPopup
-            confirmDialog: analysisView.confirmDialog
             analysisActive: analysisView.analysisActive
-            SplitView.minimumWidth: collapsed ? collapsedWidth : 200
+            SplitView.minimumWidth: collapsed ? collapsedWidth : Design.Breakpoints.sidebarMinimum
             SplitView.preferredWidth: analysisView.sidebarPreferredWidth
             SplitView.maximumWidth: collapsed ? collapsedWidth : Math.min(440, analysisView.width * 0.45)
-            onWidthChanged: if (visible && width > 0 && !collapsed) analysisView.sidebarWidth = Math.round(width)
+            collapsed: analysisView.sidebarCollapsed
+
+            onWidthChanged: if (visible && width > 0 && !collapsed)
+                analysisView.sidebarWidth = Math.round(width)
             onCollapsedChanged: analysisView.sidebarCollapsed = collapsed
-            Component.onCompleted: collapsed = analysisView.sidebarCollapsed
         }
     }
-
-    // The collapse toggles live inside the panels and write their own state, so
-    // the view mirrors it in both directions instead of binding it.
-    onSidebarCollapsedChanged: if (innerSidebar.collapsed !== sidebarCollapsed) innerSidebar.collapsed = sidebarCollapsed
-    onPropertiesCollapsedChanged: if (innerPropertiesBar.collapsed !== propertiesCollapsed) innerPropertiesBar.collapsed = propertiesCollapsed
 }

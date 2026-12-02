@@ -26,38 +26,28 @@ import OpenForkMeasure.Elements
 Source {
     id: group
 
-    dataModel: []
     property SourceGroup sharedGroup: dataModel.data as SourceGroup
-    propertiesComponent: GroupProperties {}
 
+    dataModel: []
     width: parent.width
     height: 50
+
+    propertiesComponent: GroupProperties {
+    }
 
     RowLayout {
         width: parent.width
 
         MulticolorCheckBox {
             id: checkbox
+
             Layout.alignment: Qt.AlignVCenter
+            checked: group.sharedGroup ? group.sharedGroup.active : false
+            checkedColor: group.sharedGroup ? group.sharedGroup.color : ""
 
-            checkedColor: (group.sharedGroup ? group.sharedGroup.color : "")
-
-            onCheckStateChanged: {
+            onToggled: {
                 if (group.sharedGroup) {
-                    group.sharedGroup.active = checked
-                }
-            }
-            Component.onCompleted: {
-                checked = group.sharedGroup ? group.sharedGroup.active : false
-            }
-
-            Connections {
-                target: group.sharedGroup
-                function onColorChanged() {
-                    checkbox.checkedColor = group.sharedGroup.color;
-                }
-                function onActiveChanged() {
-                    checkbox.checked = group.sharedGroup ? group.sharedGroup.active : false;
+                    group.sharedGroup.active = checked;
                 }
             }
         }
@@ -74,7 +64,7 @@ Source {
                 Design.Label {
                     Layout.fillWidth: true
                     font.weight: group.highlight ? Font.DemiBold : Font.Normal
-                    text:  (group.sharedGroup ? group.sharedGroup.name : "")
+                    text: (group.sharedGroup ? group.sharedGroup.name : "")
                 }
             }
 
@@ -88,7 +78,9 @@ Source {
 
                     Rectangle {
                         id: indicator
+
                         required property sourceShared source
+
                         color: indicator.source.data ? indicator.source.data.color : "transparent"
                         width: 7
                         height: 7
@@ -96,7 +88,6 @@ Source {
                     }
                 }
             }
-
         }
     }
 }

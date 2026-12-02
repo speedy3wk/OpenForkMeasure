@@ -30,10 +30,10 @@ class Equalizer : public Abstract::Source, public Meta::Equalizer
     Q_OBJECT
     QML_ELEMENT
 
-    Q_PROPERTY(QVariant modes READ getAvailableModes CONSTANT)
+    Q_PROPERTY(QStringList modes READ getAvailableModes CONSTANT)
     Q_PROPERTY(unsigned size READ size WRITE setSize NOTIFY sizeChanged)
     Q_PROPERTY(Meta::Input::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
-    Q_PROPERTY(SourceList *sourceList READ sourceList CONSTANT)
+    Q_PROPERTY(SourceList *sourceList READ sourceList CONSTANT FINAL)
 
 public:
     explicit Equalizer(QObject *parent = nullptr);

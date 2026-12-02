@@ -45,9 +45,9 @@ class InputItem : public remote::Item, public Meta::Input
                windowFunctionTypeChanged)
 
     //constant meta properties
-    Q_PROPERTY(QVariant modes READ getAvailableModes CONSTANT)
-    Q_PROPERTY(QVariant inputFilters READ getAvailableInputFilters CONSTANT)
-    Q_PROPERTY(QVariant windows READ getAvailableWindowTypes CONSTANT)
+    Q_PROPERTY(QStringList modes READ getAvailableModes CONSTANT)
+    Q_PROPERTY(QStringList inputFilters READ getAvailableInputFilters CONSTANT)
+    Q_PROPERTY(QStringList windows READ getAvailableWindowTypes CONSTANT)
 
     Q_PROPERTY(long estimated READ estimated WRITE setEstimated NOTIFY estimatedChanged)
     Q_PROPERTY(long estimatedDelta READ estimatedDelta WRITE setEstimatedDelta NOTIFY estimatedChanged)
@@ -67,7 +67,10 @@ public:
     Q_INVOKABLE void resetAverage() noexcept override;
     Q_INVOKABLE Shared::Source store() override;
     Q_INVOKABLE void applyAutoGain(const float reference) override;
-    Q_INVOKABLE QVariantMap liveObservation() const { return m_liveObservation; }
+    Q_INVOKABLE QJsonObject liveObservation() const
+    {
+        return QJsonObject::fromVariantMap(m_liveObservation);
+    }
     void setLiveObservation(const QVariantMap &snapshot) { m_liveObservation = snapshot; }
     math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const override;

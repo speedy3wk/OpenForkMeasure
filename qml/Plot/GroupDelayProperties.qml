@@ -16,10 +16,8 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtCore
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import QtQuick.Dialogs
 
 import OpenForkMeasure.Elements
 import OpenForkMeasure
@@ -27,134 +25,151 @@ import OpenForkMeasure.Design as Design
 
 Item {
     id: chartProperties
+
     required property GroupDelayPlot dataObject
 
-    ScrollView {
+    Design.ScrollView {
         id: propertiesScroll
+
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
+        contentHeight: propertiesColumn.implicitHeight
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: propertiesColumn
+
             width: propertiesScroll.availableWidth
             spacing: 8
 
             ResponsiveFlow {
                 spacing: 8
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: chartProperties.dataObject.xmin
+                    from: chartProperties.dataObject.xLowLimit
+                    to: chartProperties.dataObject.xHighLimit
+                    editable: true
+                    implicitWidth: 170
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("x from")
+                    textFromValue: function (value: int, locale: var): string {
+                        return Number(value) + " Hz";
+                    }
+                    valueFromText: function (text: string, locale: var): int {
+                        return parseInt(text);
+                    }
+
                     onValueModified: chartProperties.dataObject.xmin = value
-                    from: chartProperties.dataObject.xLowLimit
-                    to: chartProperties.dataObject.xHighLimit
-                    editable: true
-                    implicitWidth: 170
-                    Layout.fillWidth: true
-
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("x from")
-
-                    textFromValue: function(value: int, locale: var): string {
-                        return Number(value) + "Hz"
-                    }
-
-                    valueFromText: function(text: string, locale: var): int {
-                        return parseInt(text)
-                    }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: chartProperties.dataObject.xmax
-                    onValueModified: chartProperties.dataObject.xmax = value
                     from: chartProperties.dataObject.xLowLimit
                     to: chartProperties.dataObject.xHighLimit
                     editable: true
                     implicitWidth: 170
-                    Layout.fillWidth: true
-
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("x to")
-
-                    textFromValue: function(value: int, locale: var): string {
-                        return Number(value) + "Hz"
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("x to")
+                    textFromValue: function (value: int, locale: var): string {
+                        return Number(value) + " Hz";
+                    }
+                    valueFromText: function (text: string, locale: var): int {
+                        return parseInt(text);
                     }
 
-                    valueFromText: function(text: string, locale: var): int {
-                        return parseInt(text)
-                    }
+                    onValueModified: chartProperties.dataObject.xmax = value
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: yminFloatBox
+
                     objectName: "delayYMin"
                     step: 1.0
                     decimals: 0
                     valueScale: chartProperties.dataObject.yScale
                     value: chartProperties.dataObject.ymin
-                    onValueModified: function(newValue: real) { chartProperties.dataObject.ymin = newValue; }
                     from: chartProperties.dataObject.yLowLimit
                     to: chartProperties.dataObject.yHighLimit
                     editable: true
                     implicitWidth: 170
-                    Layout.fillWidth: true
                     tooltiptext: qsTr("y from")
                     units: chartProperties.dataObject.yLabel
+
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.ymin = newValue;
+                    }
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     id: ymaxFloatBox
+
                     objectName: "delayYMax"
                     step: 1.0
                     decimals: 0
                     valueScale: chartProperties.dataObject.yScale
                     value: chartProperties.dataObject.ymax
-                    onValueModified: function(newValue: real) { chartProperties.dataObject.ymax = newValue; }
                     min: chartProperties.dataObject.yLowLimit
                     max: chartProperties.dataObject.yHighLimit
                     implicitWidth: 170
-                    Layout.fillWidth: true
                     tooltiptext: qsTr("y to")
                     units: chartProperties.dataObject.yLabel
+
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.ymax = newValue;
+                    }
                 }
 
                 Design.Button {
-                    implicitHeight: 44
+                    compact: true
                     font.family: Design.Theme.iconFontFamily
                     text: "\ue804"
                     implicitWidth: 60
-                    onClicked: fileDialog.open();
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("save chart as an image")
+                    Accessible.name: qsTr("Save chart as an image")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("save chart as an image")
+
+                    onClicked: fileDialog.open()
                 }
             }
+
+            Design.Divider {
+            }
+
+            Design.SectionHeader {
+                text: qsTr("Display")
+            }
+
             ResponsiveFlow {
                 spacing: 8
 
                 TitledCombo {
                     title: qsTr("ppo")
                     tooltip: qsTr("points per octave")
-                    Layout.fillWidth: true
                     model: [1, 3, 6, 12, 24, 48]
                     currentIndex: {
                         var ppo = chartProperties.dataObject.pointsPerOctave;
                         model.indexOf(ppo);
                     }
-                    onActivated: function(index: int) { chartProperties.dataObject.pointsPerOctave = model[index]; }
+
+                    onActivated: function (index: int) {
+                        chartProperties.dataObject.pointsPerOctave = model[index];
+                    }
                 }
 
                 Design.CheckBox {
                     id: coherence
-                    text: qsTr("use coherence")
-                    Layout.fillWidth: true
-                    checked: chartProperties.dataObject.coherence
-                    onCheckStateChanged: chartProperties.dataObject.coherence = checked
 
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("use coherence as alpha channel")
+                    text: qsTr("use coherence")
+                    checked: chartProperties.dataObject.coherence
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("use coherence as alpha channel")
+
+                    onCheckStateChanged: chartProperties.dataObject.coherence = checked
                 }
 
-                FloatSpinBox {
+                Design.DoubleSpinBox {
                     width: 160
                     implicitWidth: 160
                     min: 0.0
@@ -162,32 +177,26 @@ Item {
                     step: 0.05
                     value: chartProperties.dataObject.coherenceThreshold
                     tooltiptext: qsTr("coherence threshold")
-                    onValueModified: function(newValue: real) { chartProperties.dataObject.coherenceThreshold = newValue; }
                     visible: coherence.checked
+
+                    onValueModified: function (newValue: real) {
+                        chartProperties.dataObject.coherenceThreshold = newValue;
+                    }
                 }
 
                 ResponsiveFlow {
-                    Layout.fillWidth: true
+                    width: 1
+                    height: 1
                 }
 
                 Select {
-                    tooltip: qsTr("show only selected sources")
-                    sources: Sources
                     dataObject: chartProperties.dataObject
-                    implicitWidth: 200
                 }
 
-                FileDialog {
+                SourceExportDialog {
                     id: fileDialog
-                    fileMode: FileDialog.SaveFile
-                    title: "Please choose a file's name"
-                    currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
-                    defaultSuffix: "png"
-                    onAccepted: {
-                        chartProperties.dataObject.parent.grabToImage(function(result: var): void {
-                            result.saveToFile((chartProperties.dataObject.parent as VariableChart).urlForGrab(fileDialog.selectedFile));
-                        });
-                    }
+
+                    captureTarget: chartProperties.dataObject.parent as VariableChart
                 }
             }
         }

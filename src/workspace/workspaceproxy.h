@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
 #include <QHash>
+#include <QQmlListProperty>
 #include <QPointer>
 #include <QSet>
 #include <QStringList>
@@ -17,7 +18,10 @@
 #include <QFuture>
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrent>
+#include <QJsonArray>
+#include <QJsonObject>
 
+#include "workspace/workspacevalues.h"
 #include "source/measurementtimelinesource.h"
 #include "source/sourcelist.h"
 
@@ -32,6 +36,28 @@ class WorkerClient;
 namespace workspace {
 
 class Workspace;
+
+struct LocationCheckCapture
+{
+    Q_GADGET
+    QML_VALUE_TYPE(locationCheckCapture)
+    QML_UNCREATABLE("Location captures are provided by WorkspaceProxy")
+    Q_PROPERTY(QString captureId MEMBER captureId FINAL)
+    Q_PROPERTY(bool monitoring MEMBER monitoring FINAL)
+    Q_PROPERTY(QString locationName MEMBER locationName FINAL)
+    Q_PROPERTY(double leqADb MEMBER leqADb FINAL)
+    Q_PROPERTY(double leqCDb MEMBER leqCDb FINAL)
+
+public:
+    static LocationCheckCapture fromVariantMap(const QVariantMap &capture);
+
+    QString captureId;
+    bool monitoring = false;
+    QString locationName;
+    double leqADb = 0;
+    double leqCDb = 0;
+    QJsonArray spectrum;
+};
 
 //! What a measured location transfer would correct, shown before it is applied. Corrections are
 //! in dB; the random error is the largest per-band error of the transfer.
@@ -88,25 +114,29 @@ class WorkspaceProxy : public QObject
 
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged FINAL)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
-    Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged FINAL)
-    Q_PROPERTY(QVariantList measurements READ measurements NOTIFY measurementsChanged FINAL)
-    Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged FINAL)
+    Q_PROPERTY(QList<workspace::Job> jobs READ jobs NOTIFY jobsChanged FINAL)
+    Q_PROPERTY(QQmlListProperty<workspace::Measurement> measurements READ measurements NOTIFY measurementsChanged FINAL)
+    Q_PROPERTY(QList<workspace::Profile> profiles READ profiles NOTIFY profilesChanged FINAL)
     // [{id, name, builtIn}] of the report layouts: the built-in "default" first, then the custom ones.
     // A remote host lists its own layouts.
-    Q_PROPERTY(QVariantList reportLayouts READ reportLayouts NOTIFY reportLayoutsChanged FINAL)
-    Q_PROPERTY(QVariantList metricCatalog READ metricCatalog NOTIFY metricCatalogChanged FINAL)
+    Q_PROPERTY(QList<workspace::ReportLayoutEntry> reportLayouts READ reportLayouts
+               NOTIFY reportLayoutsChanged FINAL)
+    Q_PROPERTY(QList<workspace::MetricCatalogEntry> metricCatalog READ metricCatalog
+               NOTIFY metricCatalogChanged FINAL)
     // [{code, name}] of the languages a report can be exported in. Always the languages of this
     // application, also for a remote host, which rejects a language it lacks.
-    Q_PROPERTY(QVariantList reportLanguages READ reportLanguages CONSTANT FINAL)
-    Q_PROPERTY(QVariantList measurementSources READ measurementSources NOTIFY measurementSourcesChanged FINAL)
+    Q_PROPERTY(QList<workspace::ReportLanguage> reportLanguages READ reportLanguages CONSTANT FINAL)
+    Q_PROPERTY(QList<workspace::InputSourceEntry> inputSources READ inputSources
+               NOTIFY inputSourcesChanged FINAL)
     Q_PROPERTY(SourceList *timelineSourceList READ timelineSourceList CONSTANT FINAL)
     Q_PROPERTY(QUuid timelineSourceId READ timelineSourceId CONSTANT FINAL)
 
     // Worker state. A remote host reports its worker through the snapshot.
-    Q_PROPERTY(QString workerState READ workerState NOTIFY workerStateChanged FINAL)
-    Q_PROPERTY(QVariantMap workerStatus READ workerStatus NOTIFY workerStatusChanged FINAL)
-    Q_PROPERTY(QVariantMap recordings READ recordings NOTIFY recordingsChanged FINAL)
-    Q_PROPERTY(QVariantMap recordingCommands READ recordingCommands NOTIFY recordingCommandsChanged FINAL)
+    Q_PROPERTY(ConnectionState::State workerState READ workerStateValue NOTIFY workerStateChanged FINAL)
+    Q_PROPERTY(workspace::WorkerStatus workerStatus READ workerStatus NOTIFY workerStatusChanged FINAL)
+    Q_PROPERTY(workspace::Recordings recordings READ recordingSnapshots NOTIFY recordingsChanged FINAL)
+    Q_PROPERTY(workspace::RecordingCommands recordingCommands READ recordingCommands
+               NOTIFY recordingCommandsChanged FINAL)
     Q_PROPERTY(bool recordingMayBeActive READ recordingMayBeActive NOTIFY recordingMayBeActiveChanged FINAL)
     Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY lastUpdateUtcChanged FINAL)
 
@@ -135,20 +165,22 @@ public:
 
     bool ready() const;
     QString lastError() const;
-    QVariantList jobs() const;
-    QVariantList measurements() const;
-    QVariantList profiles() const;
-    QVariantList reportLayouts() const;
-    QVariantList metricCatalog() const;
-    QVariantList reportLanguages() const;
-    QVariantList measurementSources() const;
+    QList<workspace::Job> jobs() const;
+    QQmlListProperty<workspace::Measurement> measurements();
+    QList<workspace::Profile> profiles() const;
+    QList<workspace::ReportLayoutEntry> reportLayouts() const;
+    QList<workspace::MetricCatalogEntry> metricCatalog() const;
+    QList<workspace::ReportLanguage> reportLanguages() const;
+    QList<workspace::InputSourceEntry> inputSources() const;
     SourceList *timelineSourceList() const;
     QUuid timelineSourceId() const;
 
     QString workerState() const;
-    QVariantMap workerStatus() const;
+    ConnectionState::State workerStateValue() const;
+    workspace::WorkerStatus workerStatus() const;
     QVariantMap recordings() const;
-    QVariantMap recordingCommands() const;
+    workspace::Recordings recordingSnapshots() const;
+    workspace::RecordingCommands recordingCommands() const;
     bool recordingMayBeActive() const;
     QString lastUpdateUtc() const;
 
@@ -171,7 +203,7 @@ public:
     Q_INVOKABLE bool ensureDefaultJob();
     Q_INVOKABLE QStringList availableChartTypes(const QString &profileId) const;
     //! Numeric tile settings showing a profile rule's value; empty when no tile can.
-    Q_INVOKABLE QVariantMap meterConfiguration(const QString &metric, int windowMinutes) const;
+    Q_INVOKABLE QVariant meterConfiguration(const QString &metric, int windowMinutes) const;
     Q_INVOKABLE bool createJob(const QString &name, const QString &profileId,
                                const QVariantList &assessmentRules = {}, const QString &rationale = {});
     Q_INVOKABLE bool renameJob(const QString &jobId, const QString &name);
@@ -182,7 +214,7 @@ public:
                                  const QString &rationale, const QString &profileId = {});
     Q_INVOKABLE bool deleteProfile(const QString &profileId);
     // {id, name, builtIn, sha256, layout}; empty for an unknown id. A remote host answers from its snapshot.
-    Q_INVOKABLE QVariantMap reportLayout(const QString &layoutId);
+    Q_INVOKABLE QVariant reportLayout(const QString &layoutId);
     // Saving and deleting custom layouts stays on the measurement host: a remote host is refused.
     // saveReportLayout returns the layout id, or an empty string on failure.
     Q_INVOKABLE QString saveReportLayout(const QVariantMap &layout);
@@ -200,16 +232,17 @@ public:
     Q_INVOKABLE bool prepareMeasurement(const QString &jobId, const QString &name, const QString &operatorName);
     Q_INVOKABLE bool renameMeasurement(const QString &measurementId, const QString &displayName);
     Q_INVOKABLE bool cancelPreparation(const QString &measurementId, const QString &reason);
-    Q_INVOKABLE QVariantMap prepareRecording(const QString &measurementId, bool confirmedUnvalidated,
+    Q_INVOKABLE QVariant prepareRecording(const QString &measurementId, bool confirmedUnvalidated,
                                       bool eventAudioEnabled = false,
                                       qint64 eventAudioBudgetBytes = 1073741824LL);
     Q_INVOKABLE bool importRecordedMeasurement(const QString &measurementId, const QString &directory);
-    Q_INVOKABLE QVariantMap recordingScaleSuggestion(const QString &measurementPointId);
-    Q_INVOKABLE QVariantMap recordingRequest(const QString &measurementId);
+    Q_INVOKABLE QVariant recordingScaleSuggestion(const QString &measurementPointId);
+    Q_INVOKABLE QVariant recordingRequest(const QString &measurementId);
     Q_INVOKABLE QString recordingTimeline(const QString &measurementId, const QString &measurementPointId,
                                        double fromSeconds, double toSeconds, int maxBuckets);
     Q_INVOKABLE bool updateTimelineSource(const QVariantMap &point, const QVariantList &intervals,
-                                          bool historical = false, const QVariantMap &location = {});
+                                          bool historical, const QVariantMap &location,
+                                          const QVariantMap &assessment);
     //! The live local recording's point and timeline come straight from the worker
     //! snapshot; the timeline never passes through QML.
     Q_INVOKABLE bool updateRecordingTimelineSource(const QString &measurementId, const QString &measurementPointId,
@@ -229,45 +262,48 @@ public:
     // A local backend reads the guided capture from `directory`; a remote host owns the
     // capture and resolves it from `captureId`, so both are passed and each
     // backend uses the one it has.
-    Q_INVOKABLE QVariantMap inspectCapturedCheck(const QString &measurementPointId, const QString &captureId,
+    Q_INVOKABLE QVariant inspectCapturedCheck(const QString &measurementPointId, const QString &captureId,
                                                  const QString &directory, bool post);
     Q_INVOKABLE bool recordCapturedCheck(const QString &measurementPointId, const QString &captureId,
                                          const QString &directory, const QString &expectedDigest, bool post);
-    Q_INVOKABLE QVariantMap inspectGuidedCheck(const QString &measurementPointId, const QString &directory, bool post);
+    Q_INVOKABLE QVariant inspectGuidedCheck(const QString &measurementPointId, const QString &directory, bool post);
     Q_INVOKABLE bool recordGuidedCheck(const QString &measurementPointId, const QString &directory,
                                        const QString &expectedDigest, bool post);
 
     // Acoustic and location checks.
-    Q_INVOKABLE QVariantMap prepareAcousticCheck(const QString &measurementPointId, const QString &phase,
+    Q_INVOKABLE QVariant prepareAcousticCheck(const QString &measurementPointId, const QString &phase,
                                           double referenceDb, double frequencyHz, int durationSeconds);
     // Prepares and starts an acoustic check in one step. A remote host runs both
     // on its own worker and reports the check id with the pending reply.
     Q_INVOKABLE QString captureCheck(const QString &measurementPointId, const QString &phase,
                                      double referenceDb, double frequencyHz, int durationSeconds);
-    Q_INVOKABLE QVariantMap prepareSourceAcousticCheck(const QString &sourceId, double referenceDb,
+    Q_INVOKABLE QVariant prepareSourceAcousticCheck(const QString &sourceId, double referenceDb,
                                                 double frequencyHz, int durationSeconds);
-    Q_INVOKABLE QVariantMap inspectSourceAcousticCheck(const QString &sourceId, const QString &captureId);
+    Q_INVOKABLE QVariant inspectSourceAcousticCheck(const QString &sourceId, const QString &captureId);
     Q_INVOKABLE bool applySourceAcousticGain(const QString &sourceId, const QString &captureId,
                                              const QString &expectedDigest, bool confirmed);
     Q_INVOKABLE bool confirmSourceCalibration(const QString &sourceId, const QString &captureId,
                                               const QString &expectedDigest);
-    Q_INVOKABLE QVariantMap applyCapturedGain(const QString &measurementPointId, const QString &checkId, bool confirmed);
+    Q_INVOKABLE QVariant applyCapturedGain(const QString &measurementPointId, const QString &checkId, bool confirmed);
     // Prepares and starts a location capture in one step, like captureCheck.
     Q_INVOKABLE QString captureLocation(const QString &measurementPointId, const QString &position,
                                         const QString &locationName, int durationSeconds,
                                         const QVariantMap &signalSettings, const QString &baselineId);
-    Q_INVOKABLE QVariantMap prepareLocationCheck(const QString &measurementPointId, const QString &position,
+    Q_INVOKABLE QVariant prepareLocationCheck(const QString &measurementPointId, const QString &position,
                                           const QString &locationName, int durationSeconds,
                                           const QVariantMap &signalSettings, const QString &baselineId = {});
-    Q_INVOKABLE QVariantMap inspectLocationCheck(const QString &measurementPointId, const QString &captureId);
+    Q_INVOKABLE workspace::LocationCheckCapture inspectLocationCheck(const QString &measurementPointId,
+                                                                   const QString &captureId);
+    Q_INVOKABLE workspace::LocationCheckCapture locationCaptureFromReply(const QVariant &reply) const;
     Q_INVOKABLE bool applyCapturedLocation(const QString &measurementPointId, const QString &baselineId,
                                            const QString &targetId, bool confirmed);
     //! Correction each weighting curve would receive from two inspected captures, without applying it.
-    Q_INVOKABLE workspace::LocationTransferPreview locationTransferPreview(const QVariantMap &baseline, const QVariantMap &target) const;
+    Q_INVOKABLE workspace::LocationTransferPreview locationTransferPreview(const workspace::LocationCheckCapture &baseline,
+                                                                          const workspace::LocationCheckCapture &target) const;
     Q_INVOKABLE bool setLocationEnabled(const QString &measurementPointId, bool enabled);
 
     // Events and reports.
-    Q_INVOKABLE QVariantMap clippingEvents(const QString &measurementId, const QString &measurementPointId);
+    Q_INVOKABLE QVariant clippingEvents(const QString &measurementId, const QString &measurementPointId);
     // Local only; replies through clippingEventsFinished without blocking the UI.
     Q_INVOKABLE QString clippingEventsAsync(const QString &measurementId, const QString &measurementPointId);
     Q_INVOKABLE QString inspectEventAudioAsync(const QString &measurementId, const QString &measurementPointId,
@@ -275,11 +311,13 @@ public:
     Q_INVOKABLE bool recordOperatorAnnotation(const QString &measurementId, const QString &measurementPointId,
                                               const QString &sampleFrame, const QString &author,
                                               const QString &category, const QString &text);
-    Q_INVOKABLE QVariantMap operatorAnnotations(const QString &measurementId, int offset = 0, int limit = 50);
-    Q_INVOKABLE QVariantMap assessRecording(const QString &measurementId, const QVariantList &points, bool live);
+    Q_INVOKABLE QVariant operatorAnnotations(const QString &measurementId, int offset = 0, int limit = 50);
+    Q_INVOKABLE QVariant assessRecording(const QString &measurementId, const QVariantList &points, bool live);
     //! Assesses a local measurement's worker snapshot without handing its timelines through QML.
-    Q_INVOKABLE QVariantMap assessLiveRecording(const QString &measurementId, bool live);
-    Q_INVOKABLE QVariantMap previewProfile(const QVariantMap &profile, const QVariantMap &point, bool current);
+    Q_INVOKABLE QVariant assessLiveRecording(const QString &measurementId, bool live);
+    Q_INVOKABLE QVariant previewProfile(const QVariant &profile, const QVariantMap &point, bool current);
+    Q_INVOKABLE QVariant previewProfileAtLocation(const QVariant &profile, const QVariantMap &point,
+                                                    const QVariantMap &location, bool current);
     // One report entry point for both backends; the reply arrives through reportExportFinished so the
     // caller does not branch on the backend. Always returns a request ID. `clips` add verified event
     // audio on a local workspace; a remote host rejects them. `layoutId` selects a report layout of the
@@ -295,8 +333,8 @@ public:
     Q_INVOKABLE QString exportEventAudio(const QString &measurementId, const QUrl &directory,
                                          const QVariantList &clips);
     // The clips an event-audio export can select ({clips, count, error}); always empty on a remote host.
-    Q_INVOKABLE QVariantMap exportableEventClips(const QString &measurementId);
-    Q_INVOKABLE QString inputChannelName(const QVariantMap &sourceSnapshot) const;
+    Q_INVOKABLE QVariant exportableEventClips(const QString &measurementId);
+    Q_INVOKABLE QString inputChannelName(const QVariant &sourceSnapshot) const;
 
     // Worker commands. A remote host runs them on its own worker.
     Q_INVOKABLE bool startRecording(const QString &measurementId);
@@ -307,7 +345,7 @@ public:
     Q_INVOKABLE void observeRecording(const QString &measurementId, const QString &observerId);
     Q_INVOKABLE void releaseRecording(const QString &measurementId, const QString &observerId);
     Q_INVOKABLE void connectWorker();
-    Q_INVOKABLE QVariantMap recordingFor(const QString &measurementId) const;
+    Q_INVOKABLE QVariant recordingFor(const QString &measurementId) const;
     Q_INVOKABLE qint64 recordingAgeMs(const QString &measurementId) const;
     Q_INVOKABLE bool sourceMayBeRecording(const QString &sourceId) const;
     // Clears an unconfirmed remote recording command after the operator reviewed
@@ -330,7 +368,7 @@ signals:
     void profilesChanged();
     void reportLayoutsChanged();
     void metricCatalogChanged();
-    void measurementSourcesChanged();
+    void inputSourcesChanged();
     void workerStateChanged();
     void workerStatusChanged();
     void recordingsChanged();
@@ -371,6 +409,7 @@ private:
     void connectWorkerSignals();
     void connectRemoteHost();
     void emitAllChanged();
+    void syncMeasurements();
     void clearLocalObservations();
 
     // Which local object a command needs. QML evaluates the localWorkspace and
@@ -402,6 +441,7 @@ private:
 
     Workspace *m_workspace = nullptr;
     QPointer<worker::WorkerClient> m_worker;
+    QList<workspace::Measurement *> m_measurements;
     SourceList *m_timelineSourceList = nullptr;
     std::shared_ptr<source::MeasurementTimelineSource> m_timelineSource;
     remote::Client *m_remoteHost = nullptr;

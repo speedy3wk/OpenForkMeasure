@@ -468,7 +468,7 @@ float Leq::sampleValue(const QString &time) const
     return 10.0 * std::log10(m_integration.lastValue(it->first) / it->first);
 }
 
-QVariant Leq::availableTimes()
+QStringList Leq::availableTimes()
 {
     QStringList typeList;
     for (const auto &type : m_timeMap) {

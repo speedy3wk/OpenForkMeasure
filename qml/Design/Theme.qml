@@ -1,6 +1,5 @@
 pragma Singleton
 import QtQuick
-import OpenForkMeasure
 
 // Central design tokens for the whole application.
 //
@@ -12,8 +11,9 @@ QtObject {
     // Appearance
     // ------------------------------------------------------------------
 
-    // True when the dark palette is active. Follows the application setting.
-    readonly property bool dark: ApplicationAppearance.darkMode
+    // True when the dark palette is active. The application window binds it to
+    // the appearance setting; Design stays independent of the core module.
+    property bool dark: false
 
     // ------------------------------------------------------------------
     // Color palettes
@@ -24,17 +24,33 @@ QtObject {
     // layer above it, and every step between background, surface, hover and
     // border stays visibly separated instead of collapsing into near-white.
     readonly property var lightPalette: ({
-        background: "#F6F7F9", surface: "#E9EDF2", raised: "#FFFFFF",
-        foreground: "#1E2228", secondary: "#59626F", border: "#CBD3DE",
-        accent: "#1F5AE0", selection: "#D6E4FA", warning: "#8A560A", danger: "#BE3A31", positive: "#256B52"
-    })
+            background: "#F6F7F9",
+            surface: "#E9EDF2",
+            raised: "#FFFFFF",
+            foreground: "#1E2228",
+            secondary: "#59626F",
+            border: "#CBD3DE",
+            accent: "#1F5AE0",
+            selection: "#D6E4FA",
+            warning: "#8A560A",
+            danger: "#BE3A31",
+            positive: "#256B52"
+        })
 
     // Dark palette: the same roles, tuned for dark surfaces.
     readonly property var darkPalette: ({
-        background: "#202328", surface: "#1C1F24", raised: "#272B31",
-        foreground: "#ECEEF2", secondary: "#ADB5C2", border: "#363C45",
-        accent: "#91B5FF", selection: "#293951", warning: "#E6B35F", danger: "#FF9B91", positive: "#90CBAA"
-    })
+            background: "#202328",
+            surface: "#1C1F24",
+            raised: "#272B31",
+            foreground: "#ECEEF2",
+            secondary: "#ADB5C2",
+            border: "#363C45",
+            accent: "#91B5FF",
+            selection: "#293951",
+            warning: "#E6B35F",
+            danger: "#FF9B91",
+            positive: "#90CBAA"
+        })
 
     // Active palette, selected by `dark`.
     readonly property var palette: dark ? darkPalette : lightPalette
@@ -117,8 +133,8 @@ QtObject {
     // Axis tick labels. Deliberately quieter than `foreground`: the labels
     // frame the traces and must not compete with them.
     readonly property color chartText: dark ? "#8E97A4" : "#6B7480"
-    // Axis tick label size. One step below `fontSizeBody` so the labels stay
-    // subordinate to the chart content.
+    // Axis tick label size in pixels, drawn by the C++ plot. One step below
+    // `fontSizeBody` so the labels stay subordinate to the chart content.
     readonly property int chartAxisFontSize: 11
     // Crosshair under the pointer. Uses the accent so the cursor reads as an
     // interactive element in both themes.
@@ -129,8 +145,13 @@ QtObject {
     readonly property color pianoKeyBorder: dark ? "#5A626D" : "#8D949E"
     // Note labels drawn on the white keys; the keys stay light in both themes.
     readonly property color pianoKeyLabel: "#30343A"
-    // Note label size. The keys are narrow, so the labels stay small.
+    // Note label size in pixels, drawn by the C++ piano keyboard. The keys are
+    // narrow, so the labels stay small.
     readonly property int pianoKeyLabelFontSize: 9
+    // Series colors of the spectrogram level markers and similar three-series plots.
+    readonly property color chartSeries1: "#2196F3"
+    readonly property color chartSeries2: "#8BC34A"
+    readonly property color chartSeries3: "#F44336"
     // Chart overlay controls that sit on top of a plot: the per-chart action
     // button and the draggable EQ point handle.
     readonly property int chartActionButtonSize: 34
@@ -143,29 +164,40 @@ QtObject {
     // Icon font used for glyph buttons and symbols.
     readonly property string iconFontFamily: "Osm"
 
-    // Font size scale, in pixels.
-    readonly property int fontSizeTiny: 10      // dense annotations
-    readonly property int fontSizeCaption: 11   // section headers, row details
-    readonly property int fontSizeBody: 12      // default body text
-    readonly property int fontSizeLabel: 13     // compact labels and menu items
-    readonly property int fontSizeLarge: 16     // emphasized labels, glyph buttons
-    readonly property int fontSizeTitle: 17     // toolbar glyph buttons, titles
-    readonly property int fontSizeHeading: 18   // dialog and section titles
-    readonly property int fontSizeGlyph: 20     // small icon glyphs
-    readonly property int fontSizePageTitle: 22 // page-level titles
-    readonly property int fontSizeGlyphLarge: 30 // large icon glyphs
-    readonly property int fontSizeDisplay: 34   // large numeric readouts
+    // Font size scale, in points. Points follow the platform's text scaling:
+    // 1 pt is 1 px at 72 dpi (macOS) and 4/3 px at 96 dpi (Windows, Linux).
+    readonly property real fontSizeTiny: 10      // dense annotations
+    readonly property real fontSizeCaption: 11   // section headers, row details
+    readonly property real fontSizeBody: 12      // default body text
+    readonly property real fontSizeLabel: 13     // compact labels and menu items
+    readonly property real fontSizeBodyLarge: 14 // sheet bodies, spin boxes
+    readonly property real fontSizeLarge: 16     // emphasized labels, glyph buttons
+    readonly property real fontSizeTitle: 17     // toolbar glyph buttons, titles
+    readonly property real fontSizeHeading: 18   // dialog and section titles
+    readonly property real fontSizeGlyph: 20     // small icon glyphs
+    readonly property real fontSizePageTitle: 22 // page-level titles
+    readonly property real fontSizeReadoutSmall: 24 // compact value readouts
+    readonly property real fontSizeReadout: 28   // value readouts
+    readonly property real fontSizeGlyphLarge: 30 // large icon glyphs
+    readonly property real fontSizeDisplay: 34   // large numeric readouts
+    readonly property real fontSizeReadoutLarge: 44 // calibration readouts
 
     // Responsive meter readout sizes.
-    readonly property int fontSizeMeterCompact: 36
-    readonly property int fontSizeMeter: 52
-    readonly property int fontSizeMeterFocus: 80
+    readonly property real fontSizeMeterCompact: 36
+    readonly property real fontSizeMeter: 52
+    readonly property real fontSizeMeterFocus: 80
 
     // Font size used by popup menus.
-    readonly property int fontSizeMenu: 12
+    readonly property real fontSizeMenu: 12
+
+    // Pixels per point on the primary screen. Only geometry-driven text
+    // (sized from an item's height) converts through this.
+    readonly property real pixelsPerPoint: Application.screens.length > 0 ? Application.screens[0].logicalPixelDensity * 25.4 / 72 : 96 / 72
 
     // Tabular figures so digits keep a constant width in numeric readouts.
-    readonly property var tabularFigures: ({ "tnum": 1 })
+    readonly property var tabularFigures: ({
+            "tnum": 1
+        })
 
     // ------------------------------------------------------------------
     // Shape
@@ -214,14 +246,31 @@ QtObject {
     // Sizing
     // ------------------------------------------------------------------
 
-    // Height of standard input controls (buttons, fields, combo boxes).
+    // Visible minimum for compact inputs and toolbar controls.
     readonly property int controlHeight: 34
     // Height of compact controls (disclosure rows).
     readonly property int controlHeightSmall: 28
     // Height of list rows.
     readonly property int controlHeightRow: 30
+    // Visible minimum for standard form controls and chart type selectors.
+    readonly property int controlHeightMedium: 40
     // Height of large touch-friendly controls.
     readonly property int controlHeightLarge: 44
+    readonly property int controlWidth: 140
+    readonly property int detailPageMaxWidth: 860
+    readonly property int menuWidth: 180
+    readonly property int menuSeparatorWidth: 200
+
+    // True on devices whose primary input is touch.
+    readonly property bool touchPrimary: Qt.platform.os === "ios" || Qt.platform.os === "android"
+    // Inset above and below a control's body on touch devices: the visible
+    // body keeps `controlHeight` while the hit area grows by the inset (34 + 14 = 48).
+    readonly property int touchInset: touchPrimary ? 7 : 0
+    readonly property int touchTargetHeight: touchPrimary ? 48 : 0
+    // Width of scroll bars; wider on touch devices.
+    readonly property int scrollBarWidth: touchPrimary ? 10 : 8
+    // Width of the draggable handle between split panes.
+    readonly property int splitHandleWidth: touchPrimary ? 12 : 6
 
     // ------------------------------------------------------------------
     // Motion
@@ -235,4 +284,12 @@ QtObject {
     readonly property int durationSlow: 1200
     // One revolution of an indeterminate progress ring.
     readonly property int durationSpinner: 900
+
+    function pixelsForPoints(points: real): real {
+        return points * pixelsPerPoint;
+    }
+
+    function pointsForPixels(pixels: real): real {
+        return pixels / pixelsPerPoint;
+    }
 }

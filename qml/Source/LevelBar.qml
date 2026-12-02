@@ -16,52 +16,57 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls
 import OpenForkMeasure.Design as Design
 
-ProgressBar {
+Design.ProgressBar {
     id: levelBar
-    implicitWidth: 120
+
     property real dBV
     property real peak
-    property real yellowLevel : 0.75    //-22dB
-    property real redLevel : 0.86       //-12dB
-    value: (dBV + 90) / 90              //-90dB ... 0dB
+    property real yellowLevel: 0.75    //-22dB
+    property real redLevel: 0.86       //-12dB
     property real peakValue: (peak + 90) / 90
 
+    implicitWidth: 120
+    value: (dBV + 90) / 90              //-90dB ... 0dB
+
     contentItem: Item {
+        Rectangle {
+            id: green
 
-              Rectangle {
-                  id: green
-                  width: Math.min(levelBar.value, levelBar.yellowLevel) * parent.width
-                  height: parent.height
-                  radius: Design.Theme.radiusTiny
-                  color: Design.Theme.meterOk
-              }
-              Rectangle {
-                  id: yellow
-                  anchors.left: green.right
-                  width: (levelBar.value > levelBar.yellowLevel ? Math.min(levelBar.value, levelBar.redLevel) - levelBar.yellowLevel : 0) * parent.width
-                  height: parent.height
-                  radius: Design.Theme.radiusTiny
-                  color: Design.Theme.meterWarn
-              }
-              Rectangle {
-                  id: red
-                  anchors.left: yellow.right
-                  width: (levelBar.value > levelBar.redLevel ? levelBar.value - levelBar.redLevel : 0) * parent.width
-                  height: parent.height
-                  radius: Design.Theme.radiusTiny
-                  color: Design.Theme.meterOver
-              }
+            width: Math.min(levelBar.value, levelBar.yellowLevel) * parent.width
+            height: parent.height
+            radius: Design.Theme.radiusTiny
+            color: Design.Theme.meterOk
+        }
 
-              Rectangle {
-                  anchors.left: green.left
-                  anchors.leftMargin: levelBar.peakValue * parent.width
-                  width: 2
-                  height: parent.height
-                  radius: Design.Theme.radiusTiny
-                  color: (levelBar.peakValue > levelBar.redLevel ? Design.Theme.meterOver : (levelBar.peakValue > levelBar.yellowLevel ? Design.Theme.meterWarn : Design.Theme.meterOk))
-              }
-          }
+        Rectangle {
+            id: yellow
+
+            anchors.left: green.right
+            width: (levelBar.value > levelBar.yellowLevel ? Math.min(levelBar.value, levelBar.redLevel) - levelBar.yellowLevel : 0) * parent.width
+            height: parent.height
+            radius: Design.Theme.radiusTiny
+            color: Design.Theme.meterWarn
+        }
+
+        Rectangle {
+            id: red
+
+            anchors.left: yellow.right
+            width: (levelBar.value > levelBar.redLevel ? levelBar.value - levelBar.redLevel : 0) * parent.width
+            height: parent.height
+            radius: Design.Theme.radiusTiny
+            color: Design.Theme.meterOver
+        }
+
+        Rectangle {
+            anchors.left: green.left
+            anchors.leftMargin: levelBar.peakValue * parent.width
+            width: 2
+            height: parent.height
+            radius: Design.Theme.radiusTiny
+            color: (levelBar.peakValue > levelBar.redLevel ? Design.Theme.meterOver : (levelBar.peakValue > levelBar.yellowLevel ? Design.Theme.meterWarn : Design.Theme.meterOk))
+        }
+    }
 }

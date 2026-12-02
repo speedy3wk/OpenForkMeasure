@@ -6,8 +6,9 @@ Basic.MenuSeparator {
     padding: 0
     topPadding: Theme.spacingSmall
     bottomPadding: Theme.spacingSmall
+
     contentItem: Rectangle {
-        implicitWidth: 200
+        implicitWidth: Theme.menuSeparatorWidth
         implicitHeight: 1
         color: Theme.border
     }

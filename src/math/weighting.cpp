@@ -326,7 +326,7 @@ void Weighting::setCurve(const Curve &curve)
     updateCoefficients();
 }
 
-QVariant Weighting::availableCurves()
+QStringList Weighting::availableCurves()
 {
     QStringList typeList;
     for (const auto &type : m_curveMap) {

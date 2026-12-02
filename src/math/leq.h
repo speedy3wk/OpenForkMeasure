@@ -158,7 +158,7 @@ public:
         }
     }
 
-    static QVariant availableTimes();
+    static QStringList availableTimes();
     //! Meter time naming the Leq since the start or last reset instead of a rolling window.
     static QString totalTimeName() { return QStringLiteral("since start"); }
     static QString windowTimeName(unsigned int minutes) { return QStringLiteral("%1 min").arg(int(minutes), 3); }

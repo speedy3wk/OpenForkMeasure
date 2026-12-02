@@ -8,6 +8,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QVariantList>
+#include <QtQml/qqmlregistration.h>
 #include <atomic>
 #include <functional>
 #include <memory>
@@ -20,6 +21,14 @@ namespace workspace {
 class Workspace;
 }
 
+namespace EventAudioPlayerState
+{
+    Q_NAMESPACE
+    QML_NAMED_ELEMENT(EventAudioPlayerState)
+    enum State { Unknown, Idle, Preparing, Playing, Stopping, Error };
+    Q_ENUM_NS(State)
+}
+
 namespace audio {
 
 class Stream;
@@ -28,7 +37,7 @@ class BufferedEventClip;
 class EventAudioPlayer : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(QString state READ state NOTIFY stateChanged)
+    Q_PROPERTY(EventAudioPlayerState::State state READ stateValue NOTIFY stateChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
     Q_PROPERTY(QString measurementId READ measurementId NOTIFY stateChanged)
     Q_PROPERTY(QString clipId READ clipId NOTIFY stateChanged)
@@ -48,13 +57,14 @@ public:
     ~EventAudioPlayer() override;
 
     QString state() const;
+    EventAudioPlayerState::State stateValue() const;
     QString lastError() const;
     QString measurementId() const;
     QString clipId() const;
     bool busy() const;
     bool usesMeasurement(const QStringList &measurementIds) const;
 
-    Q_INVOKABLE QVariantList outputDevices() const;
+    Q_INVOKABLE QJsonArray outputDevices() const;
     Q_INVOKABLE bool play(const QString &measurementId, const QString &measurementPointId, const QString &clipId,
                           const QString &deviceId, const QVariantList &channels,
                           double volumeDb, bool headphonesConfirmed);

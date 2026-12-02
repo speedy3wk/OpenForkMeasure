@@ -33,13 +33,13 @@ class Generator : public QObject
     Q_OBJECT
 
     //On-off property
-    Q_PROPERTY(bool enabled READ getEnabled WRITE setEnabled NOTIFY enabledChanged)
+    Q_PROPERTY(bool enabled READ getEnabled WRITE setEnabled NOTIFY enabledChanged FINAL)
 
     //current type
-    Q_PROPERTY(int type READ getType WRITE setType NOTIFY typeChanged)
+    Q_PROPERTY(int type READ getType WRITE setType NOTIFY typeChanged FINAL)
 
     //Available generator types. Constant list.
-    Q_PROPERTY(QVariant types READ getAvailableTypes CONSTANT)
+    Q_PROPERTY(QStringList types READ getAvailableTypes CONSTANT)
     Q_PROPERTY(QString deviceId READ deviceId WRITE setDeviceId NOTIFY deviceIdChanged)
 
     //Frequency
@@ -49,7 +49,7 @@ class Generator : public QObject
     Q_PROPERTY(int endFrequency READ endFrequency WRITE setEndFrequency NOTIFY endFrequencyChanged)
 
     //Gain
-    Q_PROPERTY(float gain READ gain WRITE setGain NOTIFY gainChanged)
+    Q_PROPERTY(float gain READ gain WRITE setGain NOTIFY gainChanged FINAL)
     Q_PROPERTY(float duration READ duration WRITE setDuration NOTIFY durationChanged)
 
     Q_PROPERTY(QSet<int> channels READ channels WRITE setChannels NOTIFY channelsChanged)
@@ -84,7 +84,7 @@ public:
     }
     void setType(int t);
 
-    QVariant getAvailableTypes(void) const
+    QStringList getAvailableTypes(void) const
     {
         return m_thread.getAvailableTypes();
     }

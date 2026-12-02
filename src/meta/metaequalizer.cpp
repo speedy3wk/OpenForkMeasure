@@ -38,7 +38,7 @@ void Equalizer::setMode(const Input::Mode &newMode)
     emit modeChanged(m_mode);
 }
 
-QVariant Equalizer::getAvailableModes()
+QStringList Equalizer::getAvailableModes()
 {
     return Input::getAvailableModes();
 }

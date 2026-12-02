@@ -69,7 +69,7 @@ echo   test            Build and run Windows tests
 echo   clean           Remove local CMake build directories only
 echo   help            Show this help
 echo.
-echo Requires CMake 3.24+, Visual Studio 2022 C++ tools, Qt 6.8+ and OpenSSL 3.5+.
+echo Requires CMake 3.24+, Visual Studio 2022 C++ tools, Qt 6.12+ and OpenSSL 3.5+.
 echo Set OFM_QT_PREFIX and OPENSSL_ROOT_DIR if CMake cannot find those installations.
 exit /b 0
 

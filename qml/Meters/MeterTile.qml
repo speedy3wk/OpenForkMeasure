@@ -17,7 +17,6 @@
  */
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Controls
 import OpenForkMeasure.Design as Design
 
 // One numeric readout. The value is the hero of the tile; the supporting
@@ -25,6 +24,7 @@ import OpenForkMeasure.Design as Design
 // are deliberately readable rather than decorative.
 Rectangle {
     id: control
+
     property string title
     property string titleDetail
     property string value
@@ -37,41 +37,22 @@ Rectangle {
     property real threshold
     // The tile shows a value the active profile assesses.
     property bool profileMatched: false
-    border.width: 1
-    border.color: Design.Theme.meterBorder
-    color: Design.Theme.meterSurface
-    clip: true
-
-    readonly property color valueColor:
-        control.indication === "red" ? Design.Theme.meterOver :
-        control.indication === "yellow" ? Design.Theme.meterWarn :
-        control.indication === "unknown" ? Design.Theme.meterUnknown :
-        control.indication === "green" ? Design.Theme.meterOk :
-        Number(control.value) > control.threshold ?
-            Design.Theme.meterOver :
-            Design.Theme.meterOk
+    readonly property color valueColor: control.indication === "red" ? Design.Theme.meterOver : control.indication === "yellow" ? Design.Theme.meterWarn : control.indication === "unknown" ? Design.Theme.meterUnknown : control.indication === "green" ? Design.Theme.meterOk : Number(control.value) > control.threshold ? Design.Theme.meterOver : Design.Theme.meterOk
 
     // Verdict colour for the forecast line: the same scale as the value, so a
     // "reduce level" warning reads as a warning and not as a caption.
-    readonly property color verdictColor:
-        control.budget === "exhausted" ? Design.Theme.meterOver :
-        control.budget === "reduce" ? Design.Theme.meterWarn :
-        control.budget === "safe" ? Design.Theme.meterOk :
-        Design.Theme.secondary
+    readonly property color verdictColor: control.budget === "exhausted" ? Design.Theme.meterOver : control.budget === "reduce" ? Design.Theme.meterWarn : control.budget === "safe" ? Design.Theme.meterOk : Design.Theme.secondary
 
     // Caption scale follows the tile so a small tile does not drown in
     // full-size captions and a large tile does not leave them tiny.
-    readonly property int captionSize: Math.max(Design.Theme.fontSizeTiny,
-        Math.min(Design.Theme.fontSizeLarge, Math.round(control.height * 0.11)))
+    readonly property int captionSize: Math.max(Math.round(Design.Theme.pixelsForPoints(Design.Theme.fontSizeTiny)), Math.min(Math.round(Design.Theme.pixelsForPoints(Design.Theme.fontSizeLarge)), Math.round(control.height * 0.11)))
 
     // Padding shrinks with the tile so a small tile keeps room for its content.
-    readonly property int padding: Math.max(Design.Theme.spacingTiny,
-        Math.min(Design.Theme.spacingMedium, Math.round(control.height * 0.05)))
+    readonly property int padding: Math.max(Design.Theme.spacingTiny, Math.min(Design.Theme.spacingMedium, Math.round(control.height * 0.05)))
 
     // Header and footer are supporting text, so they sit one step below the
     // context captions.
-    readonly property int headerSize: Math.max(Design.Theme.fontSizeTiny,
-        control.captionSize - 1)
+    readonly property int headerSize: Math.max(Math.round(Design.Theme.pixelsForPoints(Design.Theme.fontSizeTiny)), control.captionSize - 1)
 
     // One caption line including its leading.
     readonly property int lineHeight: Math.ceil(control.captionSize * 1.4)
@@ -83,21 +64,23 @@ Rectangle {
 
     // Drop order on short tiles: source, then verdict, then forecast, then
     // elapsed. The value itself is never dropped.
-    readonly property bool showStatus: control.statusText.length > 0
-        && control.height >= control.padding * 2 + control.lineHeight * 3 + control.contextLine
-    readonly property bool showPreview: control.previewText.length > 0
-        && control.height >= control.padding * 2 + control.lineHeight * 3 + control.contextLine * 3
-    readonly property bool showVerdict: control.previewVerdict.length > 0
-        && control.height >= control.padding * 2 + control.lineHeight * 3 + control.contextLine * 4
+    readonly property bool showStatus: control.statusText.length > 0 && control.height >= control.padding * 2 + control.lineHeight * 3 + control.contextLine
+    readonly property bool showPreview: control.previewText.length > 0 && control.height >= control.padding * 2 + control.lineHeight * 3 + control.contextLine * 3
+    readonly property bool showVerdict: control.previewVerdict.length > 0 && control.height >= control.padding * 2 + control.lineHeight * 3 + control.contextLine * 4
     // The footer is the cheapest line to keep: it only needs the header, the
     // value and itself, so it stays visible whenever that much room exists.
-    readonly property bool showSource: control.sourceName.length > 0
-        && control.height >= control.padding * 2 + control.lineHeight * 3
+    readonly property bool showSource: control.sourceName.length > 0 && control.height >= control.padding * 2 + control.lineHeight * 3
+
+    border.width: 1
+    border.color: Design.Theme.meterBorder
+    color: Design.Theme.meterSurface
+    clip: true
 
     // Header (title) and footer (source) are pinned to the tile edges with
     // padding; the readout itself is the content in between and is centred.
     ColumnLayout {
         id: meter
+
         anchors.fill: parent
         anchors.margins: control.padding
         spacing: Design.Theme.spacingTiny
@@ -107,7 +90,7 @@ Rectangle {
             Layout.preferredHeight: implicitHeight
             spacing: 0
 
-            Label {
+            Design.Label {
                 objectName: "numericMeterTitle"
                 Layout.fillWidth: true
                 Layout.preferredHeight: implicitHeight
@@ -115,12 +98,12 @@ Rectangle {
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
-                font.pixelSize: control.headerSize
+                font.pointSize: Design.Theme.pointsForPixels(control.headerSize)
                 color: Design.Theme.secondary
             }
 
             // Detector and window qualifiers, one step down from the title.
-            Label {
+            Design.Label {
                 objectName: "numericMeterTitleDetail"
                 Layout.fillWidth: true
                 Layout.preferredHeight: implicitHeight
@@ -128,7 +111,7 @@ Rectangle {
                 text: control.titleDetail
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                font.pixelSize: control.headerSize
+                font.pointSize: Design.Theme.pointsForPixels(control.headerSize)
                 color: Design.Theme.secondary
                 opacity: 0.75
             }
@@ -143,31 +126,31 @@ Rectangle {
             Layout.minimumHeight: 0
             spacing: Design.Theme.spacingTiny
 
-            Item { Layout.fillHeight: true }
+            Item {
+                Layout.fillHeight: true
+            }
 
-            Label {
+            Design.Label {
                 objectName: "numericMeterValue"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 0
                 Layout.minimumWidth: 0
-
                 color: control.valueColor
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
-                text: control.value
-
-                font.pixelSize: Math.max(Design.Theme.fontSizeMeter,
-                                         Math.round(control.height * 0.5))
+                text: control.value === "-inf" ? "\u2212\u221E" : control.value
+                font.pointSize: Math.max(Design.Theme.fontSizeMeter, Design.Theme.pointsForPixels(control.height * 0.5))
                 font.features: Design.Theme.tabularFigures
                 fontSizeMode: Text.Fit
-                minimumPixelSize: Design.Theme.fontSizeCaption
+                minimumPointSize: Design.Theme.fontSizeCaption
                 clip: true
             }
 
             // Elapsed / provisional progress: the running context of the value.
-            Label {
+            Design.Label {
                 id: status
+
                 objectName: "numericMeterStatus"
                 Layout.fillWidth: true
                 Layout.preferredHeight: implicitHeight
@@ -175,13 +158,14 @@ Rectangle {
                 text: control.statusText
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                font.pixelSize: control.captionSize
+                font.pointSize: Design.Theme.pointsForPixels(control.captionSize)
                 color: Design.Theme.foreground
             }
 
             // Forecast figures: the projected end level and the limit.
-            Label {
+            Design.Label {
                 id: preview
+
                 objectName: "numericMeterPreview"
                 Layout.fillWidth: true
                 Layout.preferredHeight: implicitHeight
@@ -189,7 +173,7 @@ Rectangle {
                 visible: control.showPreview
                 text: control.previewText
                 horizontalAlignment: Text.AlignHCenter
-                font.pixelSize: control.captionSize
+                font.pointSize: Design.Theme.pointsForPixels(control.captionSize)
                 color: Design.Theme.foreground
                 wrapMode: Text.WordWrap
                 maximumLineCount: 2
@@ -197,7 +181,7 @@ Rectangle {
             }
 
             // Verdict: the actionable part, coloured by the remaining budget.
-            Label {
+            Design.Label {
                 objectName: "numericMeterVerdict"
                 Layout.fillWidth: true
                 Layout.preferredHeight: implicitHeight
@@ -205,15 +189,17 @@ Rectangle {
                 text: control.previewVerdict
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
-                font.pixelSize: control.captionSize
+                font.pointSize: Design.Theme.pointsForPixels(control.captionSize)
                 font.weight: Font.DemiBold
                 color: control.verdictColor
             }
 
-            Item { Layout.fillHeight: true }
+            Item {
+                Layout.fillHeight: true
+            }
         }
 
-        Label {
+        Design.Label {
             objectName: "numericMeterSource"
             Layout.fillWidth: true
             Layout.preferredHeight: implicitHeight
@@ -222,7 +208,7 @@ Rectangle {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
-            font.pixelSize: control.headerSize
+            font.pointSize: Design.Theme.pointsForPixels(control.headerSize)
             color: Design.Theme.secondary
         }
     }

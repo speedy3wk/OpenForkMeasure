@@ -9,7 +9,7 @@ follow [AGENTS.md](../AGENTS.md).
 ## Requirements
 
 - CMake 3.24+, Ninja and a C++17 compiler
-- Qt 6.8 or newer with Qt Quick, Quick Controls and Qt Quick Effects
+- Qt 6.12 or newer (the minimum is also the reference version) with Qt Quick, Quick Controls and Qt Quick Effects
   (Qt 5 and Qt5Compat are not supported) and the Qt Linguist tools
   (`Qt6LinguistTools`: `lupdate`, `lrelease`)
 - A maintained OpenSSL release, 3.5 or newer, for remote TLS identities
@@ -45,6 +45,8 @@ configurations. The wrappers are the simplest way to build:
 ./build.sh macos opengl    # optional macOS OpenGL build
 ./build.sh ios             # unsigned iOS build; macOS and Xcode required
 ./build.sh android         # arm64 APK; macOS or Linux host
+./build.sh windows         # llvm-mingw x64 cross-build; macOS host
+./build.sh linux-vm        # Linux build in the ofm-linux Lima VM; macOS host
 ./build.sh test            # native tests
 ./build.sh deploy          # self-contained macOS ZIP
 ./build.sh --help
@@ -55,16 +57,43 @@ the Visual Studio 2022 x64 generator. Set `OFM_QT_PREFIX` if CMake cannot find
 the native Qt kit; set `OPENSSL_ROOT_DIR` for a non-system OpenSSL install.
 
 The cross-build wrappers use existing installations; they do not install Qt,
-the Android SDK/NDK, Xcode or Visual Studio. By default, cross-build kits and
+the Android SDK/NDK, or Xcode. By default, cross-build kits and
 outputs are located under `~/ofm-cross`:
+
+For a reproducible local bootstrap, run:
+
+```sh
+scripts/setup-cross.sh --dry-run
+scripts/setup-cross.sh
+```
+
+The script only installs and verifies the supported Qt 6.12 kits, Android
+SDK/NDK, llvm-mingw, Lima Linux environment and platform-specific OpenSSL builds
+under `~/ofm-cross`. Compilation remains in the existing wrappers:
+
+```sh
+./build.sh deploy
+./build.sh ios
+./build.sh android
+./build.sh windows
+./build.sh linux-vm
+scripts/collect-packages.sh
+```
+
+Use `--platforms` for a subset and `--dry-run` to inspect the bootstrap without
+changing the machine. See `--help` for version and path overrides. Xcode, its
+Metal toolchain and signing credentials remain external prerequisites.
+`build.bat windows` and `build.bat test` remain the native Windows/MSVC paths.
 
 | Variable | Default or purpose |
 | --- | --- |
 | `OFM_CROSS_ROOT` | `~/ofm-cross`, root for cross-build kits and outputs |
 | `OFM_QT_VERSION_ROOT` | Newest version directory under `$OFM_CROSS_ROOT/Qt` |
-| `OFM_QT_IOS_ROOT`, `OFM_QT_ANDROID_ROOT` | iOS or Android Qt kit; inferred from the Qt version root |
+| `OFM_QT_IOS_ROOT`, `OFM_QT_ANDROID_ROOT`, `OFM_QT_WINDOWS_ROOT` | Platform Qt kit; inferred from the Qt version root |
 | `OFM_QT_HOST_ROOT` | Desktop Qt host tools for a cross-build; inferred from the host OS |
 | `OFM_IOS_BUILD`, `OFM_ANDROID_BUILD` | Cross-build output directories, `build-ios` and `build-android` in the workspace |
+| `OFM_WINDOWS_BUILD`, `OFM_WINDOWS_TOOLCHAIN` | llvm-mingw output and CMake toolchain under `OFM_CROSS_ROOT` |
+| `OFM_LIMA_INSTANCE`, `OFM_LIMA_BUILD` | Lima Linux VM and its guest build directory |
 | `ANDROID_SDK_ROOT`, `ANDROID_NDK_ROOT` | Android SDK/NDK; inferred from `ANDROID_HOME` and the SDK's newest NDK |
 | `OFM_OPENSSL_IOS_ROOT`, `OFM_OPENSSL_ANDROID_ROOT` | Platform-specific OpenSSL installs under `OFM_CROSS_ROOT` |
 
@@ -125,7 +154,9 @@ A native build prints the Qt kit it selected. On macOS the script prefers the
 newest kit under `$OFM_CROSS_ROOT/Qt` over a system installation; set
 `OFM_QT_PREFIX` to use a different one.
 
-The CI workflow builds the same packages for `v*` tags and drafts a release.
+The CI workflow builds x64 and ARM64 packages for supported desktop platforms
+(`v*` tags or a manual package run) and drafts a release for tags. iOS is compiled
+for ARM64 but is not distributed without Apple signing.
 Signing for every platform (local and via repository secrets) is described in
 [Signing and distribution](SIGNING.md).
 
@@ -152,9 +183,14 @@ findings. Keep it that way:
   created by `openforkmeasure_add_qml_module` in
   [`qml/CMakeLists.txt`](../qml/CMakeLists.txt). New `.qml` files are picked
   up automatically; new module dependencies go into `DEPENDS`. Analysis and
-  Measurements contain area-specific views, while Charts, Generator, Remote,
-  Design and Elements provide shared UI functionality. Area modules depend
+  Measurements contain area-specific views, while Charts, Checks, Generator,
+  Remote, Design and Elements provide shared UI functionality. Area modules depend
   on shared modules, not on the application shell.
+- `Design` holds tokens, re-skins of Qt controls and domain-free compositions
+  and imports no C++ core type; `Theme.dark` is set by one `Binding` in
+  [`Main.qml`](../qml/Main.qml). `Elements` holds shared domain components and
+  may use the core and `Design`. Tests that load components without `Main.qml`
+  set `Theme.dark` with `provideTestTheme()`.
 - C++ types are registered declaratively in the `OpenForkMeasure` module
   (`QML_ELEMENT`, `QML_NAMED_ELEMENT`, `QML_UNCREATABLE`); add their headers
   to the `qt_add_qml_module(OpenForkMeasureCore …)` source list in the root
@@ -179,12 +215,15 @@ findings. Keep it that way:
   item whose implicit height follows its content, or a `Flow` that sets its
   `RowLayout` width, can feed back into a relayout loop; give them a fixed
   implicit/preferred size. Popups and dialogs are not children of layouts.
+- Let `ApplicationWindow` compute its default content padding: Qt includes
+  the header, menu bar, footer and safe area in that geometry. Sheet bodies
+  report their full content height; the host caps the sheet to the window
+  and only the body scrolls.
 
 ### Typed QML when touching a file
 
-The QML compiler can only check and compile bindings whose types it knows.
-Roughly half of the existing bindings are evaluated dynamically; typos there
-only surface at runtime. Reduce this incrementally:
+Concrete types let the QML compiler check member access and compile more
+bindings to C++. Keep these types visible at the boundaries you edit:
 **whenever you edit a QML file, type the parts you touch.**
 
 - Declare properties with their real type: `required property SpectrogramPlot
@@ -207,17 +246,23 @@ only surface at runtime. Reduce this incrementally:
   that can outlive it need `?.`/`??` guards.
 - Expose C++ enums to QML with `Q_ENUM(Name)` (unqualified, or moc drops it)
   and, for gadgets, a `QML_FOREIGN_NAMESPACE` such as `InputOptions` or
-  `LevelOptions`. Enum keys must start with an uppercase letter to be
-  reachable from QML; write enum values, not combo-box indexes.
+  `LevelOptions`. Use standalone `Q_NAMESPACE` enum groups when an enum value
+  type also needs to stay lowercase. Enum keys must start with an uppercase
+  letter to be reachable from QML; write enum values, not combo-box indexes.
 
-The workspace is the exception. Its jobs, measurements, points and checks stay
-`QVariantMap` because the same data crosses SQLite, the worker IPC and the
-remote JSON snapshot, and a typed hierarchy would make every new field more
-expensive to add. QVariant-based compiler findings are fallbacks, not runtime
-defects, and dynamic model boundaries need not be typed. Some findings reveal a
-stable value that can be typed cleanly; inspect them individually. Do not add
-adapters just to raise the compiler-coverage percentage. `scripts/qml-report.sh`
-lists these findings separately.
+The workspace QML boundary uses value types for copied records and QObject
+object lists for growing, stable-identity collections such as measurements.
+JSON and `QVariantMap` remain storage and transport formats inside C++; JSON is
+not the QML interface. Raw maps are converted at the boundary into the typed
+records in `workspacevalues.h`, while worker IPC, SQLite columns and remote
+protocol handling keep their existing raw representations. Adding a workspace
+field therefore updates its JSON key, typed value member and QML property.
+Guided check editors accept a `measurementPoint`; the remote source editor
+reads source metadata from `WorkspaceSnapshot`. Command payloads and
+per-source editable fields keep their protocol representation at that boundary.
+Command result transport may use `QVariant` only where its payload is selected
+from several schema-specific result shapes; do not expose `QVariantMap` or
+`QVariantList` directly from a QML invokable.
 
 [`SpectrogramProperties.qml`](../qml/Plot/SpectrogramProperties.qml) is the
 reference example. To see what the compiler cannot handle in a file, run
@@ -238,6 +283,103 @@ Qt shows no errors by itself; every red text is one of our own labels bound to
 - A notice that can be acted on offers **Dismiss**, which clears its source.
 - Prefer a status in the affected item (for example "Input unavailable" with a
   button that fixes it) over a transient error.
+
+## QML coding conventions
+
+QML follows the Qt coding order: `id`, property declarations, signal
+declarations, functions, object properties and child objects, separated by
+blank lines. `.qmlformat.ini` enforces grouping and spacing through
+`scripts/qml-format-check.sh`.
+
+Design QML uses concrete types, `required property` for delegate inputs,
+`pragma ComponentBehavior: Bound`, and id-qualified parent lookups. Use the
+shared `Design/` controls and tokens instead of restyling Qt controls locally.
+User text goes through `qsTr()`, formatted values through `Formatter`, and own
+QML properties use `final` unless a deliberate override or extension point is
+required.
+
+Controls inherit the body font from `Design.AppWindow`; use the caption token
+for secondary text and the title token for dialog and sheet headers. Use
+compact controls in property strips and toolbars, standard controls in forms.
+In Properties panels, keep quick controls at the top. Separate substantial
+groups with a thin divider and section heading, without a card or extra inset.
+Leave short panels unsectioned. Let controls wrap within the available width
+and size the scrollable content to the resulting layout. Use the shared compact
+controls' implicit height rather than setting a fixed row height; this preserves
+room for larger text and the shared touch inset.
+These are minimum visual heights, not fixed sizes: content may grow with the
+font and touch targets are sized separately. Chart annotations and meter
+readouts retain their own scale.
+Measurements Overview and Setup use the same centered detail width, with
+page gutters on narrow windows.
+
+## QML decision log
+
+Decisions for the QML modernization. Every later rejection and every
+measurement adds a row. Qt column: version the decision was made against.
+
+| Topic | Decision | Reason | Qt |
+|---|---|---|---|
+| Style base | **Basic**, selected at compile time with `import QtQuick.Controls.Basic`; no `QQuickStyle::setStyle`. All `Design.*` build on Basic. No Material, `Material.impl`, Native or StyleKit. | Compile-time style choice lets the QML compiler translate bindings on Controls types to C++. | 6.12 |
+| Touch | `Theme.touchInset` (desktop 0, touch 7 px): small visible body, large hit area. | Material principle, kept stable in `Theme`. | 6.12 |
+| Mobile | Tablet first. A phone layout needs no token or structure change: `compact` step in `Breakpoints`, no fixed minimum widths in `Design/`, `SafeArea` in `AppWindow`. | | 6.12 |
+| Qt minimum | 6.12 = reference. Technology-preview modules (`FlexboxLayout`, `SortFilterProxyModel`, `Synchronizer`, Qt Labs StyleKit) are not used. | Excluded from Qt's compatibility promise. | 6.12 |
+| Storage format | JSON in SQLite stays; typed C++ objects at the QML boundary, parsed strictly. Schema is not normalized. | | 6.12 |
+| Data types | `Measurement` and `WorkspaceSnapshot` are `QObject` types. Point records and worker snapshots are value types (`Q_GADGET` + `QML_VALUE_TYPE`); values QML constructs from object literals use `QML_STRUCTURED_VALUE`. | Use objects for shared identity and values for snapshots. | 6.12 |
+| `FINAL` | Add `FINAL` where shadowing is intentionally forbidden, but do not mass-mark extensible C++ properties after the chart measurement showed no compiler gain. Own QML properties use `final` where supported unless an extension point requires otherwise. | The ratchet guards regressions without overstating Qt's method-shadowing fix. | 6.12 |
+| Modules | New `OpenForkMeasure.Checks` (`CapturedCheck`, `LocationCheck`, `CalibrationState`, `GeneratorOutput`); `RangeWarning` moves to `Elements/`. | Removes the `Source` to `Measurements` dependency. | 6.12 |
+| `Design/` vs `Elements/` | `Design/`: tokens, re-skins of Qt controls, domain-free compositions; no C++ core types. `Elements/`: shared domain components; may use core and `Design`. | | 6.12 |
+| `Theme` | `Theme.dark` is set by a single `Binding` in `Main.qml`, not read from `ApplicationAppearance`. | Keeps `Design/` free of the core module. | 6.12 |
+| Windows | Base `Design/AppWindow.qml` for `Main`, `AnalysisWindow`, `MeasurementsWindow`. | | 6.12 |
+| Number format | C++ singleton `Formatter` (`QLocale`), registered in `src/common/qmlservices.h`, tested. | | 6.12 |
+| Numeric editors | Separate unit symbols from values with a space, except for degrees. Hide redundant trailing zeros where the editor accepts fractional values but usually shows integers. | Keep editing precision independent of display precision. | 6.12 |
+| Font | `pointSize` tokens in `Theme`. | Device-independent sizing. | 6.12 |
+| GUI language | GUI stays English and is built translatable (`qsTr`, no composed sentences). No GUI catalog or `QTranslator`; only the report is translated. | | 6.12 |
+| Reading direction | Left to right only; `Row`/`RowLayout` instead of absolute `x`. | | 6.12 |
+| States | One enum per domain; state sets are named C++ functions with tests. | | 6.12 |
+| Keyboard/accessibility | `Design` components get `activeFocusOnTab`, a focus ring (`Theme.borderWidthFocus`) and `Accessible.*`; lists support arrow keys. | | 6.12 |
+| Lists | `Repeater` only for small fixed sets; otherwise `ListView`. | | 6.12 |
+| Script logic | No `.js` QML support files; reusable logic lives in C++ or typed QML components. | Keeps the static QML module as the complete UI source. | 6.12 |
+| Imports | QML imports are versionless. | Qt resolves the version from the module dependency. | 6.12 |
+| Series colors | `Theme.chartSeries1` to `chartSeries3`. | | 6.12 |
+| `ResponsiveFlow` | `Layout.*` removed from children; `width`/`implicitWidth`; wrapping stays. | | 6.12 |
+| `Layout.useDefaultSizePolicy` | Not global; only per layout where needed. | | 6.12 |
+| Qt 6.12 features | Adopted: `Color` singleton, `DoubleSpinBox` (with parity test), `positionViewAtChild`, multiple `arg()`, `SearchField`, `SafeArea`, `final`/`override`, `qmlformat` gate, `pragma ValueTypeBehavior: Assertable`. | | 6.12 |
+| Rendering | OpenGL and Metal stay; dead Apple7 branch and `qDebug()` noise in `chooseRhi()` are removed. | | 6.12 |
+| AOT ratchet | Baseline measured after the typed-boundary and `FINAL` work and then frozen. | | 6.12 |
+| `EQPoints.plot` | Kept as `plot`, typed `Plot`: it holds the C++ `Plot` renderer (`x2v`, `v2x`), not a chart, so the vocabulary already fits. | The planned rename to `chart` would contradict the vocabulary table. | 6.12 |
+| Factory layout spec | The factory preset key `layout` is `node` (a split-tree node); saved snapshots keep `layout`. | "Layout" is a saved arrangement. | 6.12 |
+| Radii | One token per surface: `radiusTiny` thin bars and handles, `radiusSmall` list rows, menu items and swatches, `radiusMedium` input fields, `radius` buttons and other controls, `radiusLarge` cards, `radiusXLarge` sheets and dialogs. No literal radii in QML. | | 6.12 |
+| Font units | `Theme.fontSize*` are points. Text sized from an item's geometry converts with `Theme.pointsForPixels()`. The C++ plot axis and piano key label sizes stay pixel tokens. macOS is pixel-identical (72 dpi); Windows and Linux render 4/3 larger and must be checked for clipped text. | Qt: `pixelSize` makes the font device dependent. | 6.12 |
+| Touch | `Theme.touchInset` (7 px on iOS and Android) adds hit area around the 34 px control body; `scrollBarWidth` and `splitHandleWidth` are wider on touch. | 34 + 14 = 48 px target. | 6.12 |
+| Dialogs | Use `Design.Dialog` for themed titles, content and supported standard buttons; use `Design.ConfirmationDialog` for simple confirmations. | Keeps dialog styling and focus behavior shared. | 6.12 |
+| Typed panels measured | 5,283/6,581 bindings and functions compiled to C++ (80.3%); 405 dynamic fallbacks and 905 shadowable findings. | Measured after typing the guided-check inputs, worker snapshots and Remote source properties. The CI baseline is unchanged. | 6.12 |
+| Equalizer and profile editor measured | 5,298/6,584 bindings and functions compiled to C++ (80.5%); 365 dynamic fallbacks and 893 shadowable findings. | Typed Equalizer and FilterSource bindings and metric catalog lookups. The CI baseline is unchanged. | 6.12 |
+| Location Correction measured | 5,301/6,584 bindings and functions compiled to C++ (80.5%); 353 dynamic fallbacks and 896 shadowable findings. | Typed inspected captures; command replies still use the shared transport envelope. The CI baseline is unchanged. | 6.12 |
+| Style switch measured | After selecting Basic at compile time in every QML file: `all_qmllint` 0 findings, AOT 4955/6443 (76.9 %, from 65.5 %), 32/32 tests. | | 6.12 |
+| Baseline 2026-11-29 | `scripts/qml-report.sh`: 1670 findings (7 to review, 726 dynamic, 937 known), 4210 of 6428 bindings compiled to C++ (65.5 %); 134 files, 25100 lines; `ctest` 32/32. | Starting point for the ratchet. | 6.12 |
+
+## Known compiler residue
+
+Qt 6.12 still reports shadowable-member fallbacks for exposed C++ methods and
+Qt-owned item types; no `Q_PROPERTY` or QML keyword eliminates those method and
+framework lookups. The chart-subsystem `FINAL` sample made no measurable
+difference (884 shadowable findings before and after adding `FINAL` to every
+chart property), so a project-wide annotation-only migration was rejected.
+
+The [CI ratchet](../scripts/qml-baseline.json) guards AOT coverage and the
+shadowable count. Review the [compiler report](../scripts/qml-report.sh) across
+all modules. Give data with a fixed schema a concrete type at the QML boundary
+and document remaining dynamic boundaries by cause. Keep Qt runtime fallbacks
+separate from app-owned dynamic data in this review. AOT coverage measures
+compiler output, not runtime performance. See the [native acceptance
+checklist](../tests/README.md#native-qml-acceptance) for UI coverage.
+
+Remote command replies share an operation-dependent payload; convert a reply
+to a typed value once its operation is known. Captured-check evidence and
+live observations still use dynamic payloads; type verified fields at the UI
+boundary when changing those workflows. Editable Profile rule drafts use
+`ListModel` roles until validation creates the Profile snapshot.
 
 ## Report templates
 
@@ -561,28 +703,28 @@ Add new defaults to the collision test in
 
 One word has one meaning. Use these terms in the UI, code, tests and docs.
 
-| Term | Meaning | Code |
-| --- | --- | --- |
-| Mode | The app area, **Analysis** or **Measurements**; both share one acquisition and DSP pipeline | `measurementsMode`, shortcut scopes, `qml/Analysis`, `qml/Measurements` |
-| Source | An entry of the source list: Input, Stored, Filter, Union, Windowing, Group, Equalizer, Meter, Remote item | `Abstract::Source`, `Source::*` |
-| Input | The source type that captures a live audio input; its channels are the measurement channel and the reference channel | `InputSource`, `Meta::Input`, `InputOptions`, `remote::InputItem` |
-| Profile | A catalog or custom assessment profile with limits, rules and instructions (the UI never says "procedure") | `profile`, `assessment::profileCatalog()` |
-| Job | A measurement task: a profile plus its measurement points | `jobId`, `Workspace::createJob()` |
-| Point | A named measurement point of a job (`jobPointId`); a measurement freezes its own copy (`measurementPointId`) | `jobPointId`, `measurementPointId` |
-| Measurement | One individually prepared, calibrated and recorded run under a job, with a frozen profile and point snapshot | `measurementId`, `MeasurementWorkspace` |
-| Preparation | The phase of a measurement before recording is requested | `prepareMeasurement()`, `SetupPane` |
-| Recording | The running or finished capture of a measurement in the worker | `Recording` |
-| Check, Capture | A guided calibration or location check; its captured audio (`captureId`) | `CapturedCheck`, `LocationCheck` |
-| Workspace | The persistent store of jobs, measurements and profiles, plus its local/remote proxy | `workspace::Workspace`, `WorkspaceProxy` |
-| Worker | The process that owns capture and recording | `worker::*` |
-| Window | A GUI window: the main window, `MeasurementsWindow` and `AnalysisWindow`; the content of the Measurements mode is `MeasurementsView` | `qml/Measurements`, `qml/Analysis` |
-| Windowing | The FFT window function, never a GUI window | `SourceWindowing`, `windowfunction.h` |
-| Plot | The C++ data and rendering object of a chart type | `Chart::*Plot` |
-| Chart | The QML container and layout of plots | `qml/Charts` |
-| Layout | A saved arrangement of charts | `ViewLayout`, `LayoutSelector` |
-| Report layout | The sections of a report, their order and the parts of a point, as data; the export sheet calls it Layout | `report::ReportLayout`, `layoutId` |
-| History navigator | The bar above a History timeline that shows the whole recording and the range the timeline shows | `HistoryNavigator` |
-| Sheet / Dialog | A sheet edits or inspects; a dialog confirms or reports | `Design.Sheet`, `ModalDialog` |
+| Term | Meaning | Code | Do not use for |
+| --- | --- | --- | --- |
+| Mode | The app area, **Analysis** or **Measurements**; both share one acquisition and DSP pipeline | `measurementsMode`, shortcut scopes, `qml/Analysis`, `qml/Measurements` | units, display modes, filter types |
+| Source | An entry of the source list: Input, Stored, Filter, Union, Windowing, Group, Equalizer, Meter, Remote item | `Abstract::Source`, `Source::*` | Qt properties (`Image.source`, `MouseEvent.source`) |
+| Input | The source type that captures a live audio input; its channels are the measurement channel and the reference channel | `InputSource`, `Meta::Input`, `InputOptions`, `remote::InputItem` | — |
+| Profile | A catalog or custom assessment profile with limits, rules and instructions (the UI never says "procedure") | `profile`, `assessment::profileCatalog()` | — |
+| Job | A measurement task: a profile plus its measurement points | `jobId`, `Workspace::createJob()` | — |
+| Point | A named measurement point of a job (`jobPointId`); a measurement freezes its own copy (`measurementPointId`) | `jobPointId`, `measurementPointId` | — |
+| Measurement | One individually prepared, calibrated and recorded run under a job, with a frozen profile and point snapshot | `measurementId`, `MeasurementWorkspace` | — |
+| Preparation | The phase of a measurement before recording is requested | `prepareMeasurement()`, `SetupPane` | — |
+| Recording | The running or finished capture of a measurement in the worker | `Recording` | — |
+| Check, Capture | A guided calibration or location check; its captured audio (`captureId`) | `CapturedCheck`, `LocationCheck` | — |
+| Workspace | The persistent store of jobs, measurements and profiles, plus its local/remote proxy | `workspace::Workspace`, `WorkspaceProxy` | — |
+| Worker | The process that owns capture and recording | `worker::*` | — |
+| Window | A GUI window: the main window, `MeasurementsWindow` and `AnalysisWindow`; the content of the Measurements mode is `MeasurementsView` | `qml/Measurements`, `qml/Analysis` | — |
+| Windowing | The FFT window function, never a GUI window | `SourceWindowing`, `windowfunction.h` | — |
+| Plot | The C++ data and rendering object of a chart type | `Chart::*Plot` | QML chart containers |
+| Chart | The QML container and layout of plots | `qml/Charts` | — |
+| Layout | A saved arrangement of charts | `ViewLayout`, `LayoutSelector` | split-tree nodes (use `node`), `QtQuick.Layouts` attached properties |
+| Report layout | The sections of a report, their order and the parts of a point, as data; the export sheet calls it Layout | `report::ReportLayout`, `layoutId` | — |
+| History navigator | The bar above a History timeline that shows the whole recording and the range the timeline shows | `HistoryNavigator` | — |
+| Sheet / Dialog | A sheet edits or inspects; a dialog confirms or reports | `Design.Sheet`, `Design.Dialog`, `Design.ConfirmationDialog` | — |
 
 Namespaces follow the responsibility directories below (`workspace`, `worker`,
 `assessment`, `storage`, `report`, `math`, `audio`, `source`, `remote`, `app`,

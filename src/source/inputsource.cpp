@@ -377,9 +377,19 @@ QVariantMap InputSource::locationCorrection() const
     return m_locationCorrection;
 }
 
+workspace::LocationCorrection InputSource::locationCorrectionValue() const
+{
+    return workspace::LocationCorrection::fromVariantMap(locationCorrection());
+}
+
 void InputSource::setLocationCorrection(const QVariantMap &location)
 {
     applyLocationCorrection(location);
+}
+
+void InputSource::setLocationCorrectionValue(const workspace::LocationCorrection &location)
+{
+    setLocationCorrection(location.toVariantMap());
 }
 
 bool InputSource::applyLocationCorrection(const QVariantMap &location)
@@ -618,14 +628,15 @@ std::deque<math::TimelineCurveValues> InputSource::runningCurvesLocked() const
     return result;
 }
 
-QVariantMap InputSource::liveObservation() const
+QJsonObject InputSource::liveObservation() const
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     const auto a = m_levelMeters.m_leq.find(Weighting::A);
     const auto c = m_levelMeters.m_leq.find(Weighting::C);
     if (!active() || m_error || levelResponse() != Meter::Exponential ||
         a == m_levelMeters.m_leq.end() || c == m_levelMeters.m_leq.end())
-        return {{"available", false}, {"reason", tr("Observe an active input with exponential Fast/Slow.")}};
+        return QJsonObject::fromVariantMap(
+            {{"available", false}, {"reason", tr("Observe an active input with exponential Fast/Slow.")}});
     const auto db = [](double value) -> QVariant {
         if (value == -std::numeric_limits<double>::infinity())
             return QString("-inf");
@@ -678,7 +689,7 @@ QVariantMap InputSource::liveObservation() const
         bucket.c.sumSquaredFullScale = sumC;
         bucket.invalidSampleCount = invalidSamples;
         bucket.utcStartMs = first.utcStartMs;
-        bucket.quality = gapBefore ? math::EnergyInterval::GapBefore : 0;
+        bucket.quality = gapBefore ? static_cast<quint32>(math::EnergyInterval::GapBefore) : 0;
         // Running values hold after the bucket's last interval; LCpeak is the bucket's maximum.
         auto curves = running[end - 1];
         curves.values[math::TimelineCurveValues::PeakC] = peakC;
@@ -687,14 +698,15 @@ QVariantMap InputSource::liveObservation() const
             timeline.removeFirst();
         begin = end;
     }
-    return {{"available", true}, {"observation", true}, {"sourceId", uuid().toString(QUuid::WithoutBraces)},
+    return QJsonObject::fromVariantMap({
+        {"available", true}, {"observation", true}, {"sourceId", uuid().toString(QUuid::WithoutBraces)},
         {"audienceLocation", locationCorrection()},
         {"sourceName", name()}, {"updatedUtc", live.sampleUtcMs > 0 ?
             QDateTime::fromMSecsSinceEpoch(live.sampleUtcMs, QTimeZone::UTC).toString(Qt::ISODateWithMs) : QString()},
         {"leqADb", db(a->second.sampleValue("  1 min"))},
         {"fastADb", db(level(Weighting::A, Meter::Fast))}, {"slowADb", db(level(Weighting::A, Meter::Slow))},
         {"fastCDb", db(level(Weighting::C, Meter::Fast))}, {"slowCDb", db(level(Weighting::C, Meter::Slow))},
-        {"sampleRate", sampleRate()}, {"timeline", timeline}};
+        {"sampleRate", sampleRate()}, {"timeline", timeline}});
 }
 float InputSource::measurementPeak() const
 {

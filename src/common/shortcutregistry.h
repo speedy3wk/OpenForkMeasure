@@ -18,6 +18,7 @@
 #define SHORTCUTREGISTRY_H
 
 #include <QKeySequence>
+#include <QHash>
 #include <QObject>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
@@ -26,6 +27,42 @@ class QJSEngine;
 class QQmlEngine;
 class Settings;
 
+struct ShortcutAction
+{
+    Q_GADGET
+    QML_VALUE_TYPE(shortcutAction)
+    QML_UNCREATABLE("Shortcut actions are provided by ShortcutRegistry")
+    Q_PROPERTY(QString id MEMBER id FINAL)
+    Q_PROPERTY(QString title MEMBER title FINAL)
+    Q_PROPERTY(QString group MEMBER group FINAL)
+    Q_PROPERTY(int scope MEMBER scope FINAL)
+    Q_PROPERTY(QStringList sequences MEMBER sequences FINAL)
+    Q_PROPERTY(QString text MEMBER text FINAL)
+    Q_PROPERTY(QString defaultText MEMBER defaultText FINAL)
+    Q_PROPERTY(bool overridden MEMBER overridden FINAL)
+
+public:
+    QString id;
+    QString title;
+    QString group;
+    int scope = 0;
+    QStringList sequences;
+    QString text;
+    QString defaultText;
+    bool overridden = false;
+};
+
+struct ShortcutSequences
+{
+    Q_GADGET
+    QML_VALUE_TYPE(shortcutSequences)
+    QML_UNCREATABLE("Shortcut sequences are provided by ShortcutRegistry")
+
+public:
+    Q_INVOKABLE QString primary(const QString &actionId) const;
+    QHash<QString, QStringList> entries;
+};
+
 // Single source of truth for all keyboard shortcuts: menus, in-place Shortcut items and the
 // shortcut editor read their bindings from here. User overrides are persisted in Settings.
 class ShortcutRegistry : public QObject
@@ -33,8 +70,8 @@ class ShortcutRegistry : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    Q_PROPERTY(QVariantMap sequences READ sequences NOTIFY changed)
-    Q_PROPERTY(QVariantList actions READ actions NOTIFY changed)
+    Q_PROPERTY(ShortcutSequences sequences READ sequenceEntries NOTIFY changed)
+    Q_PROPERTY(QList<ShortcutAction> actions READ actionEntries NOTIFY changed)
 
 public:
     enum Scope {
@@ -51,6 +88,8 @@ public:
 
     QVariantMap sequences() const;
     QVariantList actions() const;
+    ShortcutSequences sequenceEntries() const;
+    QList<ShortcutAction> actionEntries() const;
 
     Q_INVOKABLE QString sequenceFromKey(int key, int modifiers) const;
     Q_INVOKABLE QString displayText(const QString &sequence) const;

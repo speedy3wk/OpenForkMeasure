@@ -103,7 +103,7 @@ void WindowFunction::setType(Type t)
     m_type = t;
     calculate();
 }
-QVariant WindowFunction::getTypes()
+QStringList WindowFunction::getTypes()
 {
     QStringList typeList;
     for (const auto &type : TypeMap) {

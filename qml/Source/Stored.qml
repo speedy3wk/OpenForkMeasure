@@ -24,11 +24,14 @@ import OpenForkMeasure as Core
 Source {
     id: store
 
-    dataModel: []
     property Core.Stored dataModelData: dataModel.data as Core.Stored
-    propertiesComponent: StoredProperties {}
+
+    dataModel: []
     height: 50
     width: parent.width
+
+    propertiesComponent: StoredProperties {
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -36,15 +39,14 @@ Source {
 
         MulticolorCheckBox {
             id: checkbox
+
             Layout.alignment: Qt.AlignVCenter
+            checked: store.dataModelData ? store.dataModelData.active : false
+            checkedColor: store.dataModelData ? store.dataModelData.color : ""
 
-            checkedColor: (store.dataModelData ? store.dataModelData.color : "")
-
-            onCheckStateChanged: {
-                store.dataModelData.active = checked
-            }
-            Component.onCompleted: {
-                checked = store.dataModelData ? store.dataModelData.active : false
+            onToggled: {
+                if (store.dataModelData)
+                    store.dataModelData.active = checked;
             }
         }
 
@@ -55,14 +57,7 @@ Source {
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
             font.weight: store.highlight ? Font.DemiBold : Font.Normal
-            text:  (store.dataModelData ? store.dataModelData.name : "")
-        }
-
-        Connections {
-            target: store.dataModelData
-            function onColorChanged() {
-                checkbox.checkedColor = store.dataModelData.color;
-            }
+            text: (store.dataModelData ? store.dataModelData.name : "")
         }
     }
 }

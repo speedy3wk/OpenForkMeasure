@@ -2,6 +2,7 @@
 #define WORKSPACE_WORKSPACE_H
 
 #include <QObject>
+#include <QQmlListProperty>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QHash>
@@ -18,6 +19,7 @@
 
 #include "report/reportlayout.h"
 #include "storage/timeseriesarchive.h"
+#include "workspace/workspacevalues.h"
 
 namespace audio { class EventAudioPlayer; }
 namespace storage { struct EventAudioInventory; struct EventAudioEvidence; }
@@ -37,11 +39,13 @@ class Workspace : public QObject
     Q_OBJECT
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
-    Q_PROPERTY(QVariantList jobs READ jobs NOTIFY jobsChanged)
-    Q_PROPERTY(QVariantList profiles READ profiles NOTIFY profilesChanged)
-    Q_PROPERTY(QVariantList reportLayouts READ reportLayouts NOTIFY reportLayoutsChanged)
-    Q_PROPERTY(QVariantList metricCatalog READ metricCatalog CONSTANT)
-    Q_PROPERTY(QVariantList measurements READ measurements NOTIFY measurementsChanged)
+    Q_PROPERTY(QList<workspace::Job> jobs READ jobEntries NOTIFY jobsChanged)
+    Q_PROPERTY(QList<workspace::Profile> profiles READ profileEntries NOTIFY profilesChanged)
+    Q_PROPERTY(QList<workspace::ReportLayoutEntry> reportLayouts READ reportLayoutEntries
+               NOTIFY reportLayoutsChanged)
+    Q_PROPERTY(QList<workspace::MetricCatalogEntry> metricCatalog READ metricCatalogEntries CONSTANT)
+    Q_PROPERTY(QQmlListProperty<workspace::Measurement> measurements READ measurementEntries
+               NOTIFY measurementsChanged)
 
 public:
     explicit Workspace(const QString &databasePath, QObject *parent = nullptr);
@@ -57,6 +61,11 @@ public:
     QVariantList reportLayoutDetails() const;
     QVariantList metricCatalog() const;
     QVariantList measurements() const;
+    QQmlListProperty<Measurement> measurementEntries();
+    QList<Job> jobEntries() const;
+    QList<Profile> profileEntries() const;
+    QList<ReportLayoutEntry> reportLayoutEntries() const;
+    QList<MetricCatalogEntry> metricCatalogEntries() const;
 
     Q_INVOKABLE bool initialize();
     Q_INVOKABLE bool reload();
@@ -76,7 +85,7 @@ public:
     Q_INVOKABLE bool deleteProfile(const QString &profileId);
     // One report layout: {id, name, builtIn, sha256, layout} with the canonical layout JSON as a map; an
     // empty map and lastError for an unknown id. An empty id selects the built-in layout.
-    Q_INVOKABLE QVariantMap reportLayout(const QString &layoutId);
+    QVariantMap reportLayout(const QString &layoutId);
     // Creates a custom layout (no id) or updates one (its id); the layout is validated by report::ReportLayout.
     // Returns the id, or an empty string after setting lastError. The built-in layout cannot be saved over.
     Q_INVOKABLE QString saveReportLayout(const QVariantMap &layout);
@@ -97,19 +106,19 @@ public:
     void setMeasurementDeletionGuard(const MeasurementDeletionGuard &guard);
     Q_INVOKABLE bool deleteMeasurement(const QString &measurementId);
     Q_INVOKABLE bool deleteJob(const QString &jobId);
-    Q_INVOKABLE QVariantMap recordingScaleSuggestion(const QString &measurementPointId);
+    QVariantMap recordingScaleSuggestion(const QString &measurementPointId);
     Q_INVOKABLE bool cancelPreparation(const QString &measurementId, const QString &reason);
-    Q_INVOKABLE QVariantMap inspectCapturedPreCheck(const QString &measurementPointId, const QString &directory);
-    Q_INVOKABLE QVariantMap inspectCapturedPostCheck(const QString &measurementPointId, const QString &directory);
+    QVariantMap inspectCapturedPreCheck(const QString &measurementPointId, const QString &directory);
+    QVariantMap inspectCapturedPostCheck(const QString &measurementPointId, const QString &directory);
     Q_INVOKABLE bool recordCapturedPreCheck(const QString &measurementPointId, const QString &directory,
                                            const QString &expectedDigest, const QVariantMap &documentation);
     Q_INVOKABLE bool recordCapturedPostCheck(const QString &measurementPointId, const QString &directory,
                                             const QString &expectedDigest, const QVariantMap &documentation);
-    Q_INVOKABLE QVariantMap prepareAcousticCheck(const QString &measurementPointId, const QString &phase,
+    QVariantMap prepareAcousticCheck(const QString &measurementPointId, const QString &phase,
                                                 double referenceDb, double frequencyHz, int durationSeconds);
-    Q_INVOKABLE QVariantMap prepareSourceAcousticCheck(const QString &sourceId, double referenceDb,
+    QVariantMap prepareSourceAcousticCheck(const QString &sourceId, double referenceDb,
                                                       double frequencyHz, int durationSeconds);
-    Q_INVOKABLE QVariantMap inspectSourceAcousticCheck(const QString &sourceId, const QString &captureId);
+    QVariantMap inspectSourceAcousticCheck(const QString &sourceId, const QString &captureId);
     Q_INVOKABLE bool applySourceAcousticGain(const QString &sourceId, const QString &captureId,
                                              const QString &expectedDigest, bool confirmed);
     // Sets the source gain. Without `restoreCalibration` the new gain is recorded as an alignment
@@ -118,19 +127,19 @@ public:
                                                     const std::optional<QJsonObject> &restoreCalibration,
                                                     QJsonObject &, QString &)>;
     void setAcousticGainAdjuster(const AcousticGainAdjuster &adjuster);
-    Q_INVOKABLE QVariantMap applyCapturedGain(const QString &measurementPointId, const QString &checkId,
+    QVariantMap applyCapturedGain(const QString &measurementPointId, const QString &checkId,
                                              bool confirmed);
     using LocationAdjuster = std::function<bool(const QString &, const QJsonObject &, const QJsonObject &,
                                                 QJsonObject &, QString &)>;
     void setLocationAdjuster(const LocationAdjuster &adjuster);
-    Q_INVOKABLE QVariantMap prepareLocationCheck(const QString &measurementPointId, const QString &position,
+    QVariantMap prepareLocationCheck(const QString &measurementPointId, const QString &position,
                                                  const QString &locationName, int durationSeconds,
                                                  const QVariantMap &signalSettings, const QString &baselineId = {});
-    Q_INVOKABLE QVariantMap inspectLocationCheck(const QString &measurementPointId, const QString &captureId);
-    Q_INVOKABLE QVariantMap applyCapturedLocation(const QString &measurementPointId, const QString &baselineId,
+    QVariantMap inspectLocationCheck(const QString &measurementPointId, const QString &captureId);
+    QVariantMap applyCapturedLocation(const QString &measurementPointId, const QString &baselineId,
                                                  const QString &targetId, bool confirmed);
-    Q_INVOKABLE QVariantMap setLocationEnabled(const QString &measurementPointId, bool enabled);
-    Q_INVOKABLE QVariantMap inspectGuidedCheck(const QString &measurementPointId, const QString &directory, bool post);
+    QVariantMap setLocationEnabled(const QString &measurementPointId, bool enabled);
+    QVariantMap inspectGuidedCheck(const QString &measurementPointId, const QString &directory, bool post);
     Q_INVOKABLE bool recordGuidedCheck(const QString &measurementPointId, const QString &directory,
                                       const QString &expectedDigest, bool post);
     // Records a source calibration that needed no gain change as the source's last calibration.
@@ -150,7 +159,7 @@ public:
                                               const QVariantList &clips);
     // The clips of a recorded measurement that an export can select: {clips: [{measurementPointId, clipId}],
     // count, error}. More than 4096 clips yield an empty list and an error.
-    Q_INVOKABLE QVariantMap exportableEventClips(const QString &measurementId);
+    QVariantMap exportableEventClips(const QString &measurementId);
     // True while an export started by exportReportAsync or exportEventAudioAsync has not answered yet; a
     // second export is refused meanwhile.
     bool reportExportRunning() const;
@@ -195,9 +204,9 @@ public:
     // Human channel label of a source snapshot, e.g. "Mic 1 · USB Interface".
     Q_INVOKABLE QString inputChannelName(const QVariantMap &sourceSnapshot) const;
     // Freezes each point's pressure factor from its prepared source gain or captured calibration.
-    Q_INVOKABLE QVariantMap prepareRecording(const QString &measurementId, bool confirmedUnvalidated,
+    QVariantMap prepareRecording(const QString &measurementId, bool confirmedUnvalidated,
                                              bool eventAudioEnabled = false, qint64 eventAudioBudgetBytes = 1073741824LL);
-    Q_INVOKABLE QVariantMap recordingRequest(const QString &measurementId);
+    QVariantMap recordingRequest(const QString &measurementId);
     bool validateRecordingRequest(const QString &measurementId, QVariantMap &request);
     Q_INVOKABLE bool importRecordedMeasurement(const QString &measurementId, const QString &directory);
     //! Verifies the archive of a stopped recording off the workspace thread; the result arrives through
@@ -222,7 +231,7 @@ public:
     //! Touches no workspace state; safe on any thread.
     static bool collectRecordingEvidence(const RecordingImport &input, QJsonObject &evidence, QString &failure);
     bool commitRecordingImport(const RecordingImport &input, const QJsonObject &evidence);
-    Q_INVOKABLE QVariantMap recordingTimeline(const QString &measurementId, const QString &measurementPointId,
+    QVariantMap recordingTimeline(const QString &measurementId, const QString &measurementPointId,
                                                double fromSeconds, double toSeconds, int maxBuckets);
     //! Everything an archive read needs, resolved from workspace state so the read itself can run on a worker thread.
     struct TimelineRead
@@ -243,7 +252,7 @@ public:
     //! Back on the workspace thread: turns a read failure into the workspace error.
     QVariantMap completeRecordingTimeline(const QVariantMap &result);
     Q_INVOKABLE void clearError();
-    Q_INVOKABLE QVariantMap clippingEvents(const QString &measurementId, const QString &measurementPointId);
+    QVariantMap clippingEvents(const QString &measurementId, const QString &measurementPointId);
     // Off-thread clipping scan for live polling; replies through
     // clippingEventsFinished. Live measurements reuse an incremental cursor, so a
     // repeated poll reads only chunks committed since the previous reply.
@@ -253,9 +262,9 @@ public:
     Q_INVOKABLE bool recordOperatorAnnotation(const QString &measurementId, const QString &measurementPointId,
                                                const QString &sampleFrame, const QString &author,
                                                const QString &category, const QString &text);
-    Q_INVOKABLE QVariantMap operatorAnnotations(const QString &measurementId, int offset = 0, int limit = 50);
-    Q_INVOKABLE QVariantMap assessRecording(const QString &measurementId, const QVariantList &points, bool live);
-    Q_INVOKABLE QVariantMap previewProfile(const QVariantMap &profile, const QVariantMap &point, bool current);
+    QVariantMap operatorAnnotations(const QString &measurementId, int offset = 0, int limit = 50);
+    QVariantMap assessRecording(const QString &measurementId, const QVariantList &points, bool live);
+    QVariantMap previewProfile(const QVariantMap &profile, const QVariantMap &point, bool current);
 
 signals:
     void readyChanged();
@@ -364,6 +373,7 @@ private:
     bool verifyLocationStationarity(const storage::TimeSeriesArchive &archive);
     bool verifyLocationStability(const QString &measurementPointId, const storage::TimeSeriesArchive &archive,
                                  const LocationCapture &capture, double &variationA, double &variationC);
+    void syncMeasurementEntries();
 
     QString m_databasePath;
     QSqlDatabase m_database;
@@ -372,6 +382,7 @@ private:
     QString m_lastError;
     QVariantList m_jobs;
     QVariantList m_measurements;
+    QList<Measurement *> m_measurementEntries;
     QVariantList m_savedProfiles;
     QVector<report::ReportLayout> m_savedReportLayouts;
     RecordingSourceResolver m_recordingSourceResolver;

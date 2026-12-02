@@ -218,7 +218,7 @@ const std::map<Meter::Time, QString>Meter::m_timeMap = {
     {Meter::Slow,   "Slow"}
 };
 
-QVariant Meter::availableTimes()
+QStringList Meter::availableTimes()
 {
     QStringList typeList;
     for (const auto &type : m_timeMap) {

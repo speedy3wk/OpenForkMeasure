@@ -16,15 +16,17 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
+import OpenForkMeasure.Design as Design
 import QtQuick.Window
-import QtQuick.Controls
 import QtQuick.Layouts
 import OpenForkMeasure.Elements
 import OpenForkMeasure
 
 Item {
     id: targetTrace
+
     required property PropertiesBar propertiesBar
+
     height: 50
     width: parent.width
 
@@ -33,36 +35,36 @@ Item {
 
         MulticolorCheckBox {
             id: checkbox
+
             objectName: "targetTraceCheckbox"
             Layout.alignment: Qt.AlignVCenter
-
+            checked: TargetTraceModel.active
             checkedColor: TargetTraceModel.color
 
-            onCheckStateChanged: {
-                TargetTraceModel.active = checked
-            }
-            Component.onCompleted: {
-                checked = TargetTraceModel.active
+            onToggled: {
+                TargetTraceModel.active = checked;
             }
         }
 
         ColumnLayout {
             Layout.fillWidth: true
 
-            Label {
+            Design.Label {
                 Layout.fillWidth: true
                 text: qsTr("Target Trace")
 
                 PropertiesOpener {
-                   propertiesBar: targetTrace.propertiesBar
-                   expandBar: true
-                   propertiesComponent: TargetTraceProperties {}
-                   onClicked: {
-                       open();
-                   }
+                    propertiesBar: targetTrace.propertiesBar
+                    expandBar: true
+
+                    propertiesComponent: TargetTraceProperties {
+                    }
+
+                    onClicked: {
+                        open();
+                    }
                 }
             }
         }
-
     }
 }

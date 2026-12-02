@@ -9,7 +9,7 @@
 Real-time analysis for tuning PA systems, plus a documented workflow for
 sound-level measurements — from calibration to PDF report.
 
-[![Build](https://github.com/speedy3wk/OpenForkMeasure/actions/workflows/build.yml/badge.svg)](https://github.com/speedy3wk/OpenForkMeasure/actions/workflows/build.yml) [![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE) [![Qt 6.8+](https://img.shields.io/badge/Qt-6.8%2B-41CD52?logo=qt&logoColor=white)](https://www.qt.io/) [![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)](https://en.cppreference.com/w/cpp/17) [![CMake](https://img.shields.io/badge/build-CMake-064F8C?logo=cmake&logoColor=white)](https://cmake.org/)
+[![Build](https://github.com/speedy3wk/OpenForkMeasure/actions/workflows/build.yml/badge.svg)](https://github.com/speedy3wk/OpenForkMeasure/actions/workflows/build.yml) [![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE) [![Qt 6.12+](https://img.shields.io/badge/Qt-6.12%2B-41CD52?logo=qt&logoColor=white)](https://www.qt.io/) [![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)](https://en.cppreference.com/w/cpp/17) [![CMake](https://img.shields.io/badge/build-CMake-064F8C?logo=cmake&logoColor=white)](https://cmake.org/)
 <br>
 ![macOS](https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white) ![Windows](https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white) ![Linux](https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black) ![iOS](https://img.shields.io/badge/iOS%2FiPadOS-18%2B-000000?logo=apple&logoColor=white) ![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white) ![Status](https://img.shields.io/badge/status-pre--release-orange)
 
@@ -135,10 +135,13 @@ opens Open Fork Measure `.ofm` and Open Sound Meter `.osm` projects · imports t
 macOS on Apple Silicon is validated regularly. The other platforms are
 supported by the build system; real Android devices and most audio interfaces
 are untested.
+The shared QML interface is tablet-first and honors mobile safe-area insets.
+Phone-specific layouts can be added later without changing design tokens or
+application structure.
 
 ## Build from source
 
-**Requirements:** CMake 3.24+, Ninja, a C++17 compiler, Qt 6.8+ (Quick,
+**Requirements:** CMake 3.24+, Ninja, a C++17 compiler, Qt 6.12+ (Quick,
 Quick Controls, Quick Effects, Linguist tools) and OpenSSL 3.5+.
 
 ```sh

@@ -12,19 +12,22 @@
 #include <QQueue>
 #include <functional>
 
+#include "workspace/workspacevalues.h"
+
 namespace worker {
 
 class WorkerClient : public QObject
 {
     Q_OBJECT
-    Q_PROPERTY(QString connectionState READ connectionState NOTIFY connectionStateChanged)
+    Q_PROPERTY(ConnectionState::State connectionState READ connectionStateValue
+               NOTIFY connectionStateChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
-    Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
+    Q_PROPERTY(workspace::WorkerStatus status READ statusSnapshot NOTIFY statusChanged FINAL)
     Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY statusChanged)
     Q_PROPERTY(bool statusFresh READ statusFresh NOTIFY statusChanged FINAL)
     Q_PROPERTY(bool launchSupported READ launchSupported CONSTANT)
-    Q_PROPERTY(QVariantMap recording READ recording NOTIFY recordingChanged)
-    Q_PROPERTY(QVariantMap recordings READ recordings NOTIFY recordingsChanged)
+    Q_PROPERTY(workspace::Recording recording READ recordingSnapshot NOTIFY recordingChanged)
+    Q_PROPERTY(workspace::Recordings recordings READ recordingSnapshots NOTIFY recordingsChanged FINAL)
     Q_PROPERTY(bool recordingMayBeActive READ recordingMayBeActive NOTIFY statusChanged)
     Q_PROPERTY(int activeCheckCount READ activeCheckCount NOTIFY statusChanged FINAL)
     Q_PROPERTY(int activeRecordingCount READ activeRecordingCount NOTIFY statusChanged FINAL)
@@ -35,14 +38,18 @@ public:
     ~WorkerClient() override;
 
     QString connectionState() const;
+    ConnectionState::State connectionStateValue() const;
     QString lastError() const;
     QVariantMap status() const;
+    workspace::WorkerStatus statusSnapshot() const;
     QString lastUpdateUtc() const;
     bool statusFresh() const;
     bool launchSupported() const;
     QVariantMap recording() const;
+    workspace::Recording recordingSnapshot() const;
     QVariantMap recordings() const;
-    Q_INVOKABLE QVariantMap recordingFor(QString measurementId) const;
+    workspace::Recordings recordingSnapshots() const;
+    QVariantMap recordingFor(QString measurementId) const;
     qint64 recordingAgeMs(const QString &measurementId) const;
     Q_INVOKABLE bool observeRecording(QString measurementId, QString observerId);
     Q_INVOKABLE void releaseRecording(QString measurementId, QString observerId);

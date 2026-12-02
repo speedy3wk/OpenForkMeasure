@@ -56,7 +56,7 @@ endif()
 if(ANDROID)
     list(APPEND OPENFORKMEASURE_QT_COMPONENTS CorePrivate)
 endif()
-find_package(Qt6 6.8 REQUIRED COMPONENTS ${OPENFORKMEASURE_QT_COMPONENTS})
+find_package(Qt6 6.12 REQUIRED COMPONENTS ${OPENFORKMEASURE_QT_COMPONENTS})
 set(OPENFORKMEASURE_OPENSSL_COMPONENTS Crypto)
 if(ANDROID)
     list(APPEND OPENFORKMEASURE_OPENSSL_COMPONENTS SSL)
@@ -74,7 +74,7 @@ find_file(OPENFORKMEASURE_OPENSSL_LICENSE
     CMAKE_FIND_ROOT_PATH_BOTH
     REQUIRED
 )
-qt_standard_project_setup(REQUIRES 6.8)
+qt_standard_project_setup(REQUIRES 6.12)
 set(QT_QML_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/qml")
 
 file(GLOB_RECURSE OPENFORKMEASURE_SOURCES CONFIGURE_DEPENDS
@@ -168,15 +168,18 @@ qt_add_qml_module(OpenForkMeasureCore
         src/chart/stepplot.h
         src/chart/timelineplot.h
         src/common/clockformat.h
+        src/common/formatter.h
         src/common/qmlservices.h
         src/common/recentfilesmodel.h
         src/common/shortcutregistry.h
         src/generator/autoshotstatemachine.h
         src/generator/channelmodel.h
         src/workspace/workspaceproxy.h
+        src/workspace/workspacevalues.h
         src/meta/metainput.h
         src/model/metertablemodel.h
         src/abstract/source.h
+        src/remote/item.h
         src/source/equalizer.h
         src/source/filtersource.h
         src/source/group.h
@@ -369,6 +372,12 @@ if(APPLE AND NOT IOS)
         OUTPUT_STRIP_TRAILING_WHITESPACE
         COMMAND_ERROR_IS_FATAL ANY
     )
+    execute_process(
+        COMMAND "${OPENFORKMEASURE_QMAKE_EXECUTABLE}" -query QT_INSTALL_PLUGINS
+        OUTPUT_VARIABLE OPENFORKMEASURE_QT_PLUGIN_DIR
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        COMMAND_ERROR_IS_FATAL ANY
+    )
     set(OPENFORKMEASURE_DEPLOY_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/deploy")
     set(OPENFORKMEASURE_DEPLOY_BUNDLE "${OPENFORKMEASURE_DEPLOY_DIRECTORY}/OpenForkMeasure.app")
     set(OPENFORKMEASURE_DEPLOY_ARCHIVE "${OPENFORKMEASURE_DEPLOY_DIRECTORY}/OpenForkMeasure-macOS.zip")
@@ -386,6 +395,7 @@ if(APPLE AND NOT IOS)
             "-DQML_DIRECTORY=${CMAKE_CURRENT_SOURCE_DIR}/qml"
             "-DQML_IMPORT_DIRECTORY=${QT_QML_OUTPUT_DIRECTORY}"
             "-DQT_LIBRARY_DIRECTORY=${OPENFORKMEASURE_QT_LIB_DIR}"
+            "-DQT_PLUGIN_DIRECTORY=${OPENFORKMEASURE_QT_PLUGIN_DIR}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/DeployMacOSBundle.cmake"
         COMMAND "${CMAKE_COMMAND}"
             "-DBUNDLE_EXECUTABLE=${OPENFORKMEASURE_DEPLOY_BUNDLE}/Contents/MacOS/OpenForkMeasure"

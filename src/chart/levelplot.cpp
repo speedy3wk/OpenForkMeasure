@@ -66,7 +66,7 @@ void LevelPlot::setSettings(Settings *settings) noexcept
 {
     if (settings && (settings->value("type") == "Level")) {
         const auto savedTime = settings->value("time", timeName()).toString();
-        const auto defaultType = math::Leq::availableTimes().toStringList().contains(savedTime) ? "Leq" : typeName();
+        const auto defaultType = math::Leq::availableTimes().contains(savedTime) ? "Leq" : typeName();
         const auto savedType = settings->value("levelType", defaultType).toString();
         const auto savedMode = settings->value("mode", mode()).toInt();
         const auto savedCurve = settings->value("curve", curveName()).toString();
@@ -97,7 +97,7 @@ void LevelPlot::storeSettings() noexcept
     m_settings->setValue("time", timeName());
 }
 
-QVariant LevelPlot::getAvailableTypes() const
+QStringList LevelPlot::getAvailableTypes() const
 {
     QStringList typeList;
     for (const auto &type : m_typesMap) {
@@ -106,7 +106,7 @@ QVariant LevelPlot::getAvailableTypes() const
     return typeList;
 }
 
-QVariant LevelPlot::getAvailableTimes() const
+QStringList LevelPlot::getAvailableTimes() const
 {
     switch (m_type) {
     case Type::Leq:

@@ -333,10 +333,13 @@ components: the properties bar (collapse, placeholder, panel switching), the
 dropdown, the numeric meter tiles, the floating point editors and their locale
 handling, the color picker, the input error notification, the source group
 color indicators and the busy indicator (hidden while stopped, spinning with
-the theme accent while running). `tst_analysisui` covers `AnalysisView`: the panels it shows,
+the theme accent while running). `tst_designui` instantiates each interactive
+Design control and checks tab focus plus its accessible role. It also checks
+that compact controls align and grow with larger text. `tst_analysisui` covers `AnalysisView`: the panels it shows,
 the sidebar and properties bar visibility switches, the layout it reports and
 restores, and the settings scope a secondary analysis window passes to its
-charts. `tst_measurementui` covers the measurement side. The measurement UI
+charts. It also checks grouping selected traces through the sidebar menu and
+the viewport used when entering the new group. `tst_measurementui` covers the measurement side. The measurement UI
 tests exercise localized SpinBox formatting and input, measured
 location corrections, worker errors, offline setup/history and observation
 subscription cleanup using synthetic recordings and temporary workspaces.
@@ -390,6 +393,13 @@ linear-power aggregation, recoloring, pause/resume and frequency-grid changes.
 Chart settings and the real QML controls cover history/floor persistence,
 editing and the optional view range. These checks do not replace native GPU
 rendering tests.
+The Spectrogram properties test checks source selection by keyboard, including
+traces added inside groups, and verifies that the picker follows the chart's
+source list, selection and trace names.
+The Numeric meter picker is tested with a separate source list. The chart
+multi-source picker is exercised by mouse and keyboard, and floating-point
+editors are checked for unit updates without changing the model value.
+
 The opt-in `spectrogramNativeRendering` case checks actual chart pixels with
 synthetic spectra, a continuously filled history edge, pause, a 60-second view
 and recoloring after floor changes:
@@ -402,6 +412,36 @@ The app test targets copy `lib.metallib` next to the executable at build time.
 Without it the Metal renderer reports a renderer error for every chart, and the
 modal error popup swallows the synthetic mouse events of the UI tests.
 
+## Native QML acceptance
+
+Run the app and UI tests from the same revision, using synthetic traces and
+an isolated data directory. Record platform, Qt version, display scale and
+theme with any issue. Cross-builds verify compilation and packaging; count a
+UI check only once the build runs on the target platform.
+
+| Area | Verify in the running app |
+|---|---|
+| Main and secondary windows | Navigation, resize and restore, menus, shortcuts, modal focus and focus restoration. |
+| Analysis | Chart properties across chart types, meter and trace selections, equalizer handles, Generator controls, presets, groups, scrolling and sidebar transitions. |
+| Measurements | Setup and profile editing, recording controls, live views, Summary, History, Events, and report export. Open the guided checks at narrow and normal widths; confirm the actions stay reachable as sections expand. |
+| Remote | Pairing, host selection, connection state and permissions, source and Generator controls, and recovery after disconnect. |
+| Shared controls | Light and dark themes, keyboard-only navigation, readable focus, dropdowns, labels, numeric inputs, sheets and dialogs. On mobile also test rotation, safe areas, touch targets and the on-screen keyboard. |
+
+Use Cocoa and Metal on macOS, the native Windows and Linux builds on desktop
+sessions at normal and increased display scales, and installed builds on iPad
+and Android. An emulator or simulator can check layout and touch interaction;
+check rendering and system behavior on devices before signing off a release.
+
+The Measurements recording workflow runs once with a custom Profile and once
+with the DIN audience Profile. The custom run also resizes the live UI and
+changes its font at the steps where controls must stay reachable. Set
+`OPENFORKMEASURE_TEST_SCREENSHOTS` to an existing output directory to include
+the additional fixed dark, narrow and large-font runs for screenshot review.
+The narrow Spectrogram properties test opens the source picker without
+scrolling, then drags the scrollbar and edits the last color threshold.
+Use the Input calibration, Auto Shot and Spectrogram properties screenshots
+at both widths to compare the unframed sections.
+
 ## Remote integration
 
 The `remote` suite uses temporary identities/workspaces and loopback endpoints.
@@ -412,9 +452,9 @@ across network loss, and rejection of corrupt or oversized report chunks.
 It does not open physical audio inputs or modify normal application settings.
 Additional coverage checks persistent pairing/revocation, compressed-frame
 rejection without expansion, the shared remote preparation/check workflow,
-and actual main-window permissions/navigation. Multi-host tests reuse IDs and
-check independent host/measurement windows, pending-command handling on host
-switches, and nonempty recorded history.
+main-window permissions/navigation, and ungrouped port display. Multi-host tests
+reuse IDs and check independent host/measurement windows, pending-command
+handling on host switches, and nonempty recorded history.
 
 ```sh
 cmake --build build --target tst_remote

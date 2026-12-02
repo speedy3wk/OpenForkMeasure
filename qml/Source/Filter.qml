@@ -23,26 +23,31 @@ import OpenForkMeasure
 
 Source {
     id: filterItem
-    dataModel: ({ data: null })
+
     property FilterSource dataModelData: dataModel.data as FilterSource
-    propertiesComponent: FilterProperties {}
+
+    dataModel: ({
+            data: null
+        })
     height: 50
     width: parent.width
+
+    propertiesComponent: FilterProperties {
+    }
 
     RowLayout {
         width: parent.width
 
         MulticolorCheckBox {
             id: checkbox
+
             Layout.alignment: Qt.AlignVCenter
+            checked: filterItem.dataModelData ? filterItem.dataModelData.active : false
+            checkedColor: filterItem.dataModelData ? filterItem.dataModelData.color : ""
 
-            checkedColor: (filterItem.dataModelData ? filterItem.dataModelData.color : "")
-
-            onCheckStateChanged: {
-                filterItem.dataModelData.active = checked
-            }
-            Component.onCompleted: {
-                checked = filterItem.dataModelData ? filterItem.dataModelData.active : false
+            onToggled: {
+                if (filterItem.dataModelData)
+                    filterItem.dataModelData.active = checked;
             }
         }
 
@@ -52,15 +57,7 @@ Source {
             Design.Label {
                 Layout.fillWidth: true
                 font.weight: filterItem.highlight ? Font.DemiBold : Font.Normal
-                text:  (filterItem.dataModelData ? filterItem.dataModelData.name : "")
-            }
-
-        }
-
-        Connections {
-            target: filterItem.dataModelData
-            function onColorChanged() {
-                checkbox.checkedColor = filterItem.dataModelData.color;
+                text: (filterItem.dataModelData ? filterItem.dataModelData.name : "")
             }
         }
     }

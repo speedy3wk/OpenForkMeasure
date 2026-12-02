@@ -26,16 +26,14 @@ import OpenForkMeasure
 
 Item {
     id: generator
+
     required property PropertiesBar propertiesBar
     required property bool analysisActive
-    property bool remoteControlled : RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data
+    property bool remoteControlled: RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data
     // Holds either GeneratorModel or a remote GeneratorRemote. The two share no
     // QML base type and disagree on signal signatures, so this stays untyped.
-    property var currentGenerator : (RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data ? RemoteClient.controlledGenerator.data : GeneratorModel)
-
-
-    readonly property real singleRowWidth: generatorSwitch.implicitWidth + label.implicitWidth +
-                                           gainSpinBox.Layout.preferredWidth + 2 * generatorRow.columnSpacing
+    property var currentGenerator: (RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data ? RemoteClient.controlledGenerator.data : GeneratorModel)
+    readonly property real singleRowWidth: generatorSwitch.implicitWidth + label.implicitWidth + gainSpinBox.Layout.preferredWidth + 2 * generatorRow.columnSpacing
     readonly property bool compact: width < singleRowWidth
 
     Layout.fillWidth: true
@@ -44,6 +42,7 @@ Item {
     Menu.ActionShortcut {
         actionId: "analysis.toggleGenerator"
         enabled: generator.analysisActive
+
         onActivated: {
             if (!generator.remoteControlled && GeneratorModel.autoShot.busy)
                 GeneratorModel.autoShot.stop();
@@ -54,12 +53,14 @@ Item {
 
     ColumnLayout {
         id: content
+
         anchors.fill: parent
         spacing: 0
 
         // The level field wraps below the switch when the sidebar is too narrow for one row.
         GridLayout {
             id: generatorRow
+
             objectName: "generatorRow"
             columns: generator.compact ? 2 : 3
             columnSpacing: 6
@@ -68,39 +69,44 @@ Item {
 
             Design.Switch {
                 id: generatorSwitch
+
                 Layout.alignment: Qt.AlignVCenter
                 Layout.preferredHeight: 44
-
                 checked: generator.currentGenerator.enabled || (!generator.remoteControlled && GeneratorModel.autoShot.busy)
+                Accessible.name: !generator.remoteControlled && GeneratorModel.autoShot.busy ? qsTr("Stop automation") : qsTr("Generator")
+
                 onClicked: {
                     if (!generator.remoteControlled && GeneratorModel.autoShot.busy)
                         GeneratorModel.autoShot.stop();
                     else
                         generator.currentGenerator.enabled = checked;
                 }
-                Accessible.name: !generator.remoteControlled && GeneratorModel.autoShot.busy ?
-                    qsTr("Stop automation") : qsTr("Generator")
             }
 
             Design.Label {
                 id: label
+
                 Layout.alignment: Qt.AlignVCenter
                 Layout.fillWidth: true
                 elide: Text.ElideRight
-                text:  qsTr("Generator")
+                text: qsTr("Generator")
 
                 PropertiesOpener {
-                   propertiesBar: generator.propertiesBar
-                   expandBar: true
-                   propertiesComponent: GeneratorUI.GeneratorProperties {}
-                   onClicked: {
-                       open();
-                   }
+                    propertiesBar: generator.propertiesBar
+                    expandBar: true
+
+                    propertiesComponent: GeneratorUI.GeneratorProperties {
+                    }
+
+                    onClicked: {
+                        open();
+                    }
                 }
             }
 
-            SelectableSpinBox {
+            Design.SpinBox {
                 id: gainSpinBox
+
                 objectName: "sidebarGeneratorGain"
                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
                 Layout.columnSpan: generator.compact ? 2 : 1
@@ -111,14 +117,15 @@ Item {
                 from: -140
                 to: 0
                 editable: true
-                onValueModified: generator.currentGenerator.gain = gainSpinBox.value
-                textFromValue: function(value: int, locale: var): string {
+                textFromValue: function (value: int, locale: var): string {
                     return Number(value) + "dB";
                 }
-                valueFromText: function(text: string, locale: var): int {
+                valueFromText: function (text: string, locale: var): int {
                     return parseInt(text);
                 }
                 Accessible.name: qsTr("Generator level")
+
+                onValueModified: generator.currentGenerator.gain = gainSpinBox.value
             }
         }
 
@@ -132,36 +139,39 @@ Item {
 
             Rectangle {
                 id: indicator
-                Layout.preferredWidth: 7
-                Layout.preferredHeight: 7
-                radius: width /2
-                color: updateColor()
+
                 function updateColor(): color {
                     if (generator.remoteControlled && generator.currentGenerator) {
-                        switch(generator.currentGenerator.state) {
-                            case 1:
-                                return Design.Theme.meterOver;
-                            case 2:
-                                return Design.Theme.meterOk;
+                        switch (generator.currentGenerator.state) {
+                        case 1:
+                            return Design.Theme.meterOver;
+                        case 2:
+                            return Design.Theme.meterOk;
                         }
                     }
                     //error or unknown state
                     return Design.Theme.meterOver;
                 }
+
+                Layout.preferredWidth: 7
+                Layout.preferredHeight: 7
+                radius: width / 2
+                color: updateColor()
+
                 Connections {
-                    target: generator.remoteControlled ? generator.currentGenerator : null
                     function onStateChanged() {
                         indicator.color = indicator.updateColor();
                     }
+
+                    target: generator.remoteControlled ? generator.currentGenerator : null
                 }
             }
 
             Design.Label {
                 Layout.fillWidth: true
-                font.pixelSize: Design.Theme.fontSizeTiny
-                text:  (generator.remoteControlled && generator.currentGenerator ? "@" + generator.currentGenerator.host : "")
+                font.pointSize: Design.Theme.fontSizeTiny
+                text: (generator.remoteControlled && generator.currentGenerator ? "@" + generator.currentGenerator.host : "")
             }
         }
-
     }
 }

@@ -11,7 +11,7 @@
 # diagnostics collection is incomplete; compiler fallback findings alone do
 # not fail it.
 #
-# Usage: scripts/qml-report.sh [output-file]
+# Usage: scripts/qml-report.sh [--ratchet] [output-file]
 #
 # Environment:
 #   OFM_BUILD_DIR   build directory to inspect (default: build)
@@ -19,6 +19,11 @@ set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 build="${OFM_BUILD_DIR:-$repo/build}"
+ratchet=0
+if [ "${1:-}" = "--ratchet" ]; then
+    ratchet=1
+    shift
+fi
 out="${1:-$build/qml-report.md}"
 
 if [ ! -d "$build" ]; then
@@ -150,6 +155,7 @@ n_other="$(count_bucket other)"
 n_review=$((n_types + n_other))
 n_unlocated="$(awk -F'\t' '$4 == "-" { n++ } END { print n + 0 }' "$buckets")"
 n_compiler_errors="$(wc -l <"$compiler_errors" | tr -d ' ')"
+n_shadow="$(awk -F'\t' '$5 ~ /can be shadowed|shadowable base type/ { n++ } END { print n + 0 }' "$buckets")"
 
 # ---------------------------------------------------------------------------
 # AOT compilation statistics
@@ -349,6 +355,36 @@ if [ -n "$aot_summary" ]; then
     echo "  compiled to C++: $aot_ok/$aot_total ($aot_pct%)"
 fi
 
-if [ "$gate_status" -ne 0 ] || [ "$n_compiler_errors" -gt 0 ] || [ "$aot_error" -ne 0 ]; then
+ratchet_error=0
+if [ "$ratchet" -eq 1 ]; then
+    baseline="$repo/scripts/qml-baseline.json"
+    IFS=$'\t' read -r shadow_limit aot_limit < <(
+        python3 -c 'import json, sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    data = json.load(stream)
+print("{}\t{:.1f}".format(data["shadowableFindings"], data["aotCoveragePercent"]))' "$baseline"
+    )
+    if [ -z "$aot_summary" ] ||
+            awk -v actual="$n_shadow" -v limit="$shadow_limit" \
+                'BEGIN { exit !(actual <= limit) }' 2>/dev/null; then
+        :
+    else
+        echo "  QML ratchet: shadowable findings $n_shadow exceed baseline $shadow_limit" >&2
+        ratchet_error=1
+    fi
+    if [ -z "$aot_summary" ]; then
+        ratchet_error=1
+    elif ! awk -v actual="$aot_pct" -v limit="$aot_limit" \
+            'BEGIN { exit !(actual >= limit) }'; then
+        echo "  QML ratchet: AOT coverage $aot_pct% is below baseline $aot_limit%" >&2
+        ratchet_error=1
+    fi
+    if [ "$ratchet_error" -eq 0 ]; then
+        echo "  QML ratchet: pass ($n_shadow shadowable, $aot_pct% AOT)"
+    fi
+fi
+
+if [ "$gate_status" -ne 0 ] || [ "$n_compiler_errors" -gt 0 ] || \
+        [ "$aot_error" -ne 0 ] || [ "$ratchet_error" -ne 0 ]; then
     exit 1
 fi

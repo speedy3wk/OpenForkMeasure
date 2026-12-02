@@ -233,7 +233,7 @@ void TargetTrace::setOffset(qreal newOffset)
     emit offsetChanged();
 }
 
-QVariant TargetTrace::getAvailablePresets() const
+QStringList TargetTrace::getAvailablePresets() const
 {
     QStringList typeList;
     for (const auto &preset : m_presets) {

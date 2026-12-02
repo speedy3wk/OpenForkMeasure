@@ -148,7 +148,7 @@ QJsonObject liveLevels(const InputSource &inputSource)
     QJsonObject curves;
     for (const auto curve : Weighting::allCurves) {
         QJsonObject windows;
-        for (const auto &time : math::Leq::availableTimes().toStringList()) {
+        for (const auto &time : math::Leq::availableTimes()) {
             const auto value = inputSource.liveLeq(curve, time);
             windows.insert(time, QJsonObject{
                 {"db", encodeLevel(value.db)}, {"seconds", value.seconds}, {"complete", value.complete},
@@ -805,12 +805,12 @@ std::optional<bool> applyFilterSetting(const Shared::Source &target, const QStri
     const auto filter = std::dynamic_pointer_cast<FilterSource>(target);
     if (!filter)
         return std::nullopt;
-    if (field == "type" && integerIn(value, 0, filter->getAvailableTypes().toStringList().size() - 1))
+    if (field == "type" && integerIn(value, 0, filter->getAvailableTypes().size() - 1))
         filter->setType(static_cast<Meta::Filter::Type>(value.toInt()));
     else if (field == "mode" && !filter->limited() &&
-             integerIn(value, 0, filter->getAvailableModes().toStringList().size() - 1))
+             integerIn(value, 0, filter->getAvailableModes().size() - 1))
         filter->setMode(static_cast<Meta::Input::Mode>(value.toInt()));
-    else if (field == "order" && integerIn(value, 1, 10) && filter->getAvailableOrders().toList().contains(value.toInt()))
+    else if (field == "order" && integerIn(value, 1, 10) && filter->getAvailableOrders().contains(value.toInt()))
         filter->setOrder(value.toInt());
     else if (field == "cornerFrequency" && realIn(value, 1, 96000))
         filter->setCornerFrequency(float(value.toDouble()));
@@ -855,7 +855,7 @@ std::optional<bool> applyWindowingParameter(const std::shared_ptr<Windowing> &wi
         window->setDomain(static_cast<Meta::Windowing::SourceDomain>(value.toInt()));
     else if (field == "mode" && integerIn(value, 0, window->domain() == Meta::Windowing::Frequency ? 8 : 11))
         window->setMode(static_cast<Meta::Windowing::Mode>(value.toInt()));
-    else if (field == "window" && integerIn(value, 0, window->getAvailableWindowTypes().toStringList().size() - 1))
+    else if (field == "window" && integerIn(value, 0, window->getAvailableWindowTypes().size() - 1))
         window->setWindowFunctionType(static_cast<WindowFunction::Type>(value.toInt()));
     else if (field == "wide" && realIn(value, 0.1, 10000))
         window->setWide(float(value.toDouble()));
@@ -875,10 +875,10 @@ std::optional<bool> applyStandardSetting(const Shared::Source &target, const QSt
     const auto standard = std::dynamic_pointer_cast<StandardLine>(target);
     if (!standard)
         return std::nullopt;
-    if (field == "mode" && integerIn(value, 0, standard->getAvailableModes().toStringList().size() - 1))
+    if (field == "mode" && integerIn(value, 0, standard->getAvailableModes().size() - 1))
         standard->setMode(value.toInt());
     else if (field == "transformMode" &&
-             integerIn(value, 0, standard->getAvailableTransformModes().toStringList().size() - 1))
+             integerIn(value, 0, standard->getAvailableTransformModes().size() - 1))
         standard->setTransformMode(static_cast<Meta::Input::Mode>(value.toInt()));
     else if (field == "loudness" && realIn(value, 20, 100))
         standard->setLoudness(float(value.toDouble()));
@@ -892,7 +892,7 @@ std::optional<bool> applyEqualizerSetting(const Shared::Source &target, const QS
     const auto equalizer = std::dynamic_pointer_cast<Source::Equalizer>(target);
     if (!equalizer)
         return std::nullopt;
-    if (field == "mode" && integerIn(value, 0, equalizer->getAvailableModes().toStringList().size() - 1))
+    if (field == "mode" && integerIn(value, 0, equalizer->getAvailableModes().size() - 1))
         equalizer->setMode(static_cast<Meta::Input::Mode>(value.toInt()));
     else if (field == "size" && integerIn(value, 1, 32))
         equalizer->setSize(value.toInt());
@@ -928,7 +928,7 @@ bool applyInputParameter(InputSource &source, const QString &field, const QJsonV
         source.setDelay(value.toInt());
     } else if (field == "average" && integerIn(value, 1, 100)) {
         source.setAverage(value.toInt());
-    } else if (field == "mode" && integerIn(value, 0, source.getAvailableModes().toStringList().size() - 1)) {
+    } else if (field == "mode" && integerIn(value, 0, source.getAvailableModes().size() - 1)) {
         source.setMode(QVariant(value.toInt()));
     } else if (field == "averageType" && integerIn(value, 0, 2)) {
         source.setAverageType(QVariant(value.toInt()));
@@ -936,10 +936,10 @@ bool applyInputParameter(InputSource &source, const QString &field, const QJsonV
         source.setLevelResponse(QVariant(value.toInt()));
     } else if (field == "filtersFrequency" && integerIn(value, 0, 2)) {
         source.setFiltersFrequency(QVariant(value.toInt()));
-    } else if (field == "window" && integerIn(value, 0, source.getAvailableWindowTypes().toStringList().size() - 1)) {
+    } else if (field == "window" && integerIn(value, 0, source.getAvailableWindowTypes().size() - 1)) {
         source.setWindowFunctionType(QVariant(value.toInt()));
     } else if (field == "inputFilter" &&
-               integerIn(value, 0, source.getAvailableInputFilters().toStringList().size() - 1)) {
+               integerIn(value, 0, source.getAvailableInputFilters().size() - 1)) {
         source.setInputFilter(QVariant(value.toInt()));
     } else if (field == "calibration" && value.isBool() && (!value.toBool() || source.calibrationLoaded())) {
         source.setCalibration(value.toBool());
@@ -980,9 +980,9 @@ QJsonObject describeInputSource(const std::shared_ptr<InputSource> &inputSource)
         {"mode", int(inputSource->mode())}, {"levelResponse", int(inputSource->levelResponse())},
         {"filtersFrequency", int(inputSource->filtersFrequency())},
         {"window", int(inputSource->windowFunctionType())}, {"inputFilter", int(inputSource->inputFilter())},
-        {"modes", QJsonArray::fromStringList(inputSource->getAvailableModes().toStringList())},
-        {"windows", QJsonArray::fromStringList(inputSource->getAvailableWindowTypes().toStringList())},
-        {"inputFilters", QJsonArray::fromStringList(inputSource->getAvailableInputFilters().toStringList())},
+        {"modes", QJsonArray::fromStringList(inputSource->getAvailableModes())},
+        {"windows", QJsonArray::fromStringList(inputSource->getAvailableWindowTypes())},
+        {"inputFilters", QJsonArray::fromStringList(inputSource->getAvailableInputFilters())},
         {"deviceId", inputSource->deviceId()}, {"dataChanel", int(inputSource->dataChanel())},
         {"referenceChanel", int(inputSource->referenceChanel())},
         {"calibration", inputSource->calibration()}, {"calibrationLoaded", inputSource->calibrationLoaded()},
@@ -1009,11 +1009,15 @@ void describeFilterSource(QJsonObject &description, const std::shared_ptr<Filter
 {
     description["kind"] = "filter";
     description["type"] = int(filter->type());
-    description["types"] = QJsonArray::fromStringList(filter->getAvailableTypes().toStringList());
+    description["types"] = QJsonArray::fromStringList(filter->getAvailableTypes());
     description["mode"] = int(filter->mode());
-    description["modes"] = QJsonArray::fromStringList(filter->getAvailableModes().toStringList());
+    description["modes"] = QJsonArray::fromStringList(filter->getAvailableModes());
     description["order"] = int(filter->order());
-    description["orders"] = QJsonArray::fromVariantList(filter->getAvailableOrders().toList());
+    const auto orders = filter->getAvailableOrders();
+    QJsonArray orderArray;
+    for (const int order : orders)
+        orderArray.append(order);
+    description["orders"] = orderArray;
     description["cornerFrequency"] = filter->cornerFrequency();
     description["gain"] = filter->gain();
     description["q"] = filter->q();
@@ -1048,9 +1052,9 @@ void describeWindowingSource(QJsonObject &description, const std::shared_ptr<Win
     description["kind"] = "windowing";
     description["domain"] = int(window->domain());
     description["mode"] = int(window->mode());
-    description["modes"] = QJsonArray::fromStringList(window->getAvailableModes().toStringList());
+    description["modes"] = QJsonArray::fromStringList(window->getAvailableModes());
     description["window"] = int(window->windowFunctionType());
-    description["windows"] = QJsonArray::fromStringList(window->getAvailableWindowTypes().toStringList());
+    description["windows"] = QJsonArray::fromStringList(window->getAvailableWindowTypes());
     description["wide"] = window->wide();
     description["offset"] = window->offset();
     description["minFrequency"] = window->minFrequency();
@@ -1064,9 +1068,9 @@ void describeStandardSource(QJsonObject &description, const std::shared_ptr<Stan
 {
     description["kind"] = "standard";
     description["mode"] = int(standard->mode());
-    description["modes"] = QJsonArray::fromStringList(standard->getAvailableModes().toStringList());
+    description["modes"] = QJsonArray::fromStringList(standard->getAvailableModes());
     description["transformMode"] = int(standard->transformMode());
-    description["transformModes"] = QJsonArray::fromStringList(standard->getAvailableTransformModes().toStringList());
+    description["transformModes"] = QJsonArray::fromStringList(standard->getAvailableTransformModes());
     description["loudness"] = standard->loudness();
     description["sampleRate"] = int(standard->sampleRate());
     description["controls"] = QJsonArray{"name", "color", "active", "mode", "transformMode",
@@ -1077,17 +1081,20 @@ void describeEqualizerSource(QJsonObject &description, const std::shared_ptr<Sou
 {
     description["kind"] = "equalizer";
     description["mode"] = int(equalizer->mode());
-    description["modes"] = QJsonArray::fromStringList(equalizer->getAvailableModes().toStringList());
+    description["modes"] = QJsonArray::fromStringList(equalizer->getAvailableModes());
     description["size"] = int(equalizer->size());
     description["sampleRate"] = int(equalizer->sampleRate());
     QJsonArray bands;
     for (unsigned i = 0; i < equalizer->size(); ++i) {
         const auto band = std::dynamic_pointer_cast<FilterSource>(equalizer->sourceList()->get_ref(i));
         if (!band) continue;
+        QJsonArray bandOrders;
+        for (const int order : band->getAvailableOrders())
+            bandOrders.append(order);
         bands.append(QJsonObject{{"name", band->name()}, {"color", band->color().name(QColor::HexArgb)},
             {"active", band->active()}, {"type", int(band->type())},
-            {"types", QJsonArray::fromStringList(band->getAvailableTypes().toStringList())},
-            {"order", int(band->order())}, {"orders", QJsonArray::fromVariantList(band->getAvailableOrders().toList())},
+            {"types", QJsonArray::fromStringList(band->getAvailableTypes())},
+            {"order", int(band->order())}, {"orders", bandOrders},
             {"cornerFrequency", band->cornerFrequency()}, {"gain", band->gain()}, {"q", band->q()},
             {"gainAvailable", band->isGainAvailable()}, {"qAvailable", band->isQAvailable()},
             {"autoName", band->autoName()}});
@@ -1119,18 +1126,18 @@ QJsonObject describeSource(const Shared::Source &source)
     return description;
 }
 
-void collectSourceDescriptions(SourceList *list, QJsonArray &measurementSources, QJsonArray &analysisSources)
+void collectSourceDescriptions(SourceList *list, QJsonArray &inputSources, QJsonArray &analysisSources)
 {
     for (const auto &source : *list) {
         if (!source || std::dynamic_pointer_cast<remote::Item>(source))
             continue;
         auto description = describeSource(source);
         if (std::dynamic_pointer_cast<InputSource>(source))
-            measurementSources.append(description);
+            inputSources.append(description);
         description["selectableInput"] = !std::dynamic_pointer_cast<Source::Group>(source);
         analysisSources.append(description);
         if (auto group = std::dynamic_pointer_cast<Source::Group>(source))
-            collectSourceDescriptions(group->sourceList(), measurementSources, analysisSources);
+            collectSourceDescriptions(group->sourceList(), inputSources, analysisSources);
     }
 }
 
@@ -1221,7 +1228,7 @@ QByteArray sourceDataReply(const Shared::Source &source)
     object["uuid"]    = source->uuid().toString();
     object["levels"] = source->levels();
     if (const auto inputSource = std::dynamic_pointer_cast<InputSource>(source)) {
-        object["liveObservation"] = QJsonObject::fromVariantMap(inputSource->liveObservation());
+        object["liveObservation"] = inputSource->liveObservation();
         object["liveLeq"] = liveLevels(*inputSource);
         object["liveLeqWindows"] = liveLeqWindows(*inputSource);
         object["timeline"] = liveTimeline(*inputSource);
@@ -1356,7 +1363,7 @@ bool Server::applyGeneratorValue(const QString &field, const QJsonValue &value)
         m_generator->setGain(float(value.toDouble()));
     else if (field == "frequency" && integerIn(value, 0, 192000))
         m_generator->setFrequency(value.toInt());
-    else if (field == "type" && integerIn(value, 0, m_generator->getAvailableTypes().toStringList().size() - 1))
+    else if (field == "type" && integerIn(value, 0, m_generator->getAvailableTypes().size() - 1))
         m_generator->setType(value.toInt());
     else if (field == "duration" && value.isDouble() && value.toDouble() >= 0.5 && value.toDouble() <= 60)
         m_generator->setDuration(float(value.toDouble()));
@@ -2037,7 +2044,7 @@ QJsonObject Server::generatorSnapshot(const QJsonArray &outputDevices) const
         {"controlEnabled", m_controlEnabled && m_generatorEnable},
         {"enabled", m_generator->getEnabled()},
         {"gain", m_generator->gain()}, {"frequency", m_generator->frequency()},
-        {"type", m_generator->getType()}, {"types", QJsonArray::fromStringList(m_generator->getAvailableTypes().toStringList())},
+        {"type", m_generator->getType()}, {"types", QJsonArray::fromStringList(m_generator->getAvailableTypes())},
         {"duration", m_generator->duration()}, {"startFrequency", m_generator->startFrequency()},
         {"endFrequency", m_generator->endFrequency()}, {"evenPolarity", m_generator->evenPolarity()},
         {"deviceId", m_generator->deviceId()}, {"devices", outputDevices},
@@ -2059,8 +2066,8 @@ QByteArray Server::workspaceSnapshotReply()
     const auto deviceList = devices();
     const auto inputDevices = deviceChannelsJson(deviceList, true);
     const auto outputDevices = deviceChannelsJson(deviceList, false);
-    QJsonArray measurementSources, analysisSources;
-    collectSourceDescriptions(m_sourceList.get(), measurementSources, analysisSources);
+    QJsonArray inputSources, analysisSources;
+    collectSourceDescriptions(m_sourceList.get(), inputSources, analysisSources);
     QVariantMap checks;
     for (auto it = m_acousticChecks.cbegin(); it != m_acousticChecks.cend(); ++it)
         checks.insert(it.key(), it.value());
@@ -2073,7 +2080,7 @@ QByteArray Server::workspaceSnapshotReply()
         {"metricCatalog", QJsonArray::fromVariantList(m_workspace->metricCatalog())},
         {"profileTemplatesAvailable", true},
         {"guidedCaptureWorkflows", true}, {"eventAudioRecordingAvailable", true},
-        {"measurementSources", measurementSources},
+        {"inputSources", inputSources},
         {"analysisSources", analysisSources},
         {"inputDevices", inputDevices},
         {"sourceControls", QJsonArray{"name", "color", "active", "polarity", "gain", "offset", "delay",

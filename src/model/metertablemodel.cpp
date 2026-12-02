@@ -39,6 +39,7 @@ void MeterTableModel::resize()
                 cell->setMeasurementsMode(m_measurementsMode);
                 cell->setHistoryMode(m_historyMode);
                 cell->setRules(m_rules);
+                cell->setProfileName(m_profileName);
                 if (m_settings)
                     cell->setSettings(m_settings->getSubGroup(QStringLiteral("/%1/%2").arg(r).arg(c)));
                 if (sourceList()) {
@@ -164,6 +165,40 @@ void MeterTableModel::setRules(const QVariantList &newRules)
         for (auto &cell : row)
             cell->setRules(m_rules);
     emit rulesChanged();
+}
+
+QList<workspace::ProfileRule> MeterTableModel::ruleEntries() const
+{
+    QList<workspace::ProfileRule> result;
+    result.reserve(m_rules.size());
+    for (const auto &entry : m_rules)
+        result.append(workspace::ProfileRule::fromVariantMap(entry.toMap()));
+    return result;
+}
+
+void MeterTableModel::setRuleEntries(const QList<workspace::ProfileRule> &rules)
+{
+    QVariantList result;
+    result.reserve(rules.size());
+    for (const auto &rule : rules)
+        result.append(rule.toVariantMap());
+    setRules(result);
+}
+
+QString MeterTableModel::profileName() const
+{
+    return m_profileName;
+}
+
+void MeterTableModel::setProfileName(const QString &profileName)
+{
+    if (m_profileName == profileName)
+        return;
+    m_profileName = profileName;
+    for (auto &row : m_data)
+        for (auto &cell : row)
+            cell->setProfileName(m_profileName);
+    emit profileNameChanged();
 }
 
 bool MeterTableModel::measurementsMode() const

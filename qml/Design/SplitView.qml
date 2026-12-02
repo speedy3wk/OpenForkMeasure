@@ -1,6 +1,6 @@
 /**
- *  OSM
- *  Copyright (C) 2021  Pavel Smokotnin
+ *  OFM
+ *  Copyright (C) 2026  OpenForkMeasure
 
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU General Public License as published by
@@ -16,25 +16,23 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 
-Dialog {
-    id: dialog
-    title: ""
-    modal: true
-    focus: true
-    x: (parent ? (parent.width  - width) / 2 : 100)
-    y: (parent ? (parent.height - height) / 2 : 100)
-    standardButtons: Dialog.Ok | Dialog.Cancel
-    onAccepted: {}
-    onRejected: {}
+// Split panes with a thin themed handle; SplitView sizes the handle along its
+// own orientation, so both implicit sizes are the same.
+Basic.SplitView {
+    id: splitView
 
-    Item {
-        focus: true
-        anchors.fill: parent
-        visible: dialog.visible
-        Keys.onReturnPressed: {
-            dialog.accept();
+    handle: Rectangle {
+        implicitWidth: Theme.splitHandleWidth
+        implicitHeight: Theme.splitHandleWidth
+        color: Theme.background
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: parent.width
+            height: parent.height
+            color: Theme.border
         }
     }
 }

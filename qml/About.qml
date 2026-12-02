@@ -16,12 +16,13 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 
-Popup {
+Design.Popup {
     id: popup
+
     modal: true
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -59,7 +60,7 @@ Popup {
                     Layout.fillHeight: false
                     Layout.fillWidth: false
 
-                    Label {
+                    Design.Label {
                         horizontalAlignment: Text.AlignHCenter
                         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                         Layout.fillWidth: true
@@ -67,24 +68,27 @@ Popup {
                         text: qsTr("OpenForkMeasure %1").arg(Qt.application.version)
                     }
 
-                    Label {
+                    Design.Label {
                         horizontalAlignment: Text.AlignHCenter
                         Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                         Layout.fillWidth: true
                         text: qsTr("Fork maintained by speedy3wk")
-                     }
+                    }
                 }
             }
 
-            Label {
+            Design.Label {
                 text: qsTr("Based on Open Sound Meter by Pavel Smokotnin")
                 Layout.fillHeight: false
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                onLinkActivated: function(link) { Qt.openUrlExternally(link); }
+
+                onLinkActivated: function (link) {
+                    Qt.openUrlExternally(link);
+                }
             }
 
-            Label {
+            Design.Label {
                 text: qsTr("Licensed under GPL-3.0-or-later")
                 horizontalAlignment: Text.AlignHCenter
                 Layout.fillWidth: true
@@ -101,14 +105,16 @@ Popup {
         implicitWidth: closeLabel.implicitWidth
         implicitHeight: closeLabel.implicitHeight
 
-        Label {
-            id: closeLabel
-            font.family: Design.Theme.iconFontFamily
-            font.pixelSize: Design.Theme.fontSizeGlyph
-            text: "\ue803"
-        }
         onClicked: {
             popup.close();
+        }
+
+        Design.Label {
+            id: closeLabel
+
+            font.family: Design.Theme.iconFontFamily
+            font.pointSize: Design.Theme.fontSizeGlyph
+            text: "\ue803"
         }
     }
 }

@@ -27,20 +27,20 @@ class FilterSource : public Abstract::Source, public Meta::Filter
 {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(QVariant modes READ getAvailableModes CONSTANT)
-    Q_PROPERTY(QVariant types READ getAvailableTypes CONSTANT)
+    Q_PROPERTY(QStringList modes READ getAvailableModes CONSTANT)
+    Q_PROPERTY(QStringList types READ getAvailableTypes CONSTANT)
 
     Q_PROPERTY(bool autoName READ autoName WRITE setAutoName NOTIFY autoNameChanged)
 
     Q_PROPERTY(Meta::Input::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
 
-    Q_PROPERTY(QVariant orders READ getAvailableOrders NOTIFY typeChanged)
+    Q_PROPERTY(QList<int> orders READ getAvailableOrders NOTIFY typeChanged)
     Q_PROPERTY(Meta::Filter::Type type READ type WRITE setType NOTIFY typeChanged)
     Q_PROPERTY(unsigned int order READ order WRITE setOrder NOTIFY orderChanged)
 
-    Q_PROPERTY(float cornerFrequency READ cornerFrequency WRITE setCornerFrequency NOTIFY cornerFrequencyChanged)
-    Q_PROPERTY(float gain READ gain WRITE setGain NOTIFY gainChanged)
-    Q_PROPERTY(float q READ q WRITE setQ NOTIFY qChanged)
+    Q_PROPERTY(float cornerFrequency READ cornerFrequency WRITE setCornerFrequency NOTIFY cornerFrequencyChanged FINAL)
+    Q_PROPERTY(float gain READ gain WRITE setGain NOTIFY gainChanged FINAL)
+    Q_PROPERTY(float q READ q WRITE setQ NOTIFY qChanged FINAL)
     Q_PROPERTY(bool polarity READ polarity WRITE setPolarity NOTIFY polarityChanged)
     Q_PROPERTY(float delay READ delay WRITE setDelay NOTIFY delayChanged)
 

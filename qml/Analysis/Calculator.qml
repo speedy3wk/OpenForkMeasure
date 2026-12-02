@@ -16,17 +16,24 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 import QtQuick
-import QtQuick.Controls
+import OpenForkMeasure.Design as Design
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import OpenForkMeasure.Elements
 
 Item {
     id: calculator
+
+    enum Unit {
+        Metric,
+        Imperial
+    }
+
     property var temp: 20
     property double speed: speedOfSound()
     property var frequency: 1000
     property double wave
-    property var mode: 0 //0 - meter | 1 - foot
+    property int unit: Calculator.Unit.Metric
     property var dataObject
 
     function speedOfSound(): real {
@@ -34,17 +41,26 @@ Item {
     }
 
     function waveLength(): real {
-        return wave = (mode ? 3.281 : 1) * speed / frequency;
+        return wave = (unit === Calculator.Unit.Imperial ? 3.281 : 1) * speed / frequency;
     }
 
     onTempChanged: speed = speedOfSound()
-    onWaveChanged: frequency = (mode ? 3.281 : 1) * speed / wave
+    onWaveChanged: frequency = (unit === Calculator.Unit.Imperial ? 3.281 : 1) * speed / wave
     onFrequencyChanged: waveLength()
     onSpeedChanged: waveLength()
-    onModeChanged: waveLength()
+    onUnitChanged: waveLength()
+    // Import caller-provided analysis state once; subsequent edits belong to this calculator.
+    Component.onCompleted: {
+        if (dataObject && dataObject.frequency) {
+            frequency = dataObject.frequency;
+        } else if (dataObject && dataObject.time) {
+            frequency = 1000 / dataObject.time;
+        }
+    }
 
-    ScrollView {
+    Design.ScrollView {
         id: calculatorScroll
+
         anchors.fill: parent
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -56,74 +72,72 @@ Item {
             ResponsiveFlow {
                 spacing: 0
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     id: frequencySB
+
                     editable: true
                     from: 1
                     to: 200000
                     value: calculator.frequency
-                    onValueModified: calculator.frequency = value
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("frequency")
-
-                    textFromValue: function(value: int, locale: var): string {
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("frequency")
+                    textFromValue: function (value: int, locale: var): string {
                         return Number(value) + " Hz";
                     }
-
-                    valueFromText: function(text: string, locale: var): int {
+                    valueFromText: function (text: string, locale: var): int {
                         return parseInt(text);
                     }
+
+                    onValueModified: calculator.frequency = value
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     id: time
+
                     property int decimals: 1000
+
                     editable: true
                     stepSize: 10
                     from: 1000 * decimals / frequencySB.to
                     to: 1000 * decimals / frequencySB.from
                     value: 1000 * decimals / calculator.frequency
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("period")
+                    textFromValue: function (value: int, locale: var): string {
+                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + " ms";
+                    }
+                    valueFromText: function (text: string, locale: var): int {
+                        return parseFloat(text.replace(',', '.')) * decimals;
+                    }
+
                     onValueModified: {
                         calculator.frequency = Math.round(10000 * decimals / value) / 10;
                     }
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("period")
-
-                    textFromValue: function(value: int, locale: var): string {
-                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + " ms";
-                    }
-
-                    valueFromText: function(text: string, locale: var): int {
-                        return parseFloat(text.replace(',', '.')) * decimals;
-                    }
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     value: calculator.temp
+                    from: -30
+                    to: 50
+                    editable: true
+                    implicitWidth: 170
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: Number(value * 9 / 5 + 32).toLocaleString(locale, 'f', 0) + "ºF"
+                    textFromValue: function (value: int, locale: var): string {
+                        return Number(value) + "ºC";
+                    }
+                    valueFromText: function (text: string, locale: var): int {
+                        return parseInt(text);
+                    }
+
                     onValueChanged: {
                         if (value != calculator.temp) {
                             calculator.temp = value;
                         }
                     }
-                    from: -30
-                    to: 50
-                    editable: true
-                    implicitWidth: 170
-
-                    ToolTip.visible: hovered
-                    ToolTip.text: Number(value * 9 / 5 + 32).toLocaleString(locale, 'f', 0) + "ºF"
-
-                    textFromValue: function(value: int, locale: var): string {
-                        return Number(value) + "ºC";
-                    }
-
-                    valueFromText: function(text: string, locale: var): int {
-                        return parseInt(text);
-                    }
                 }
 
-                SelectableSpinBox {
-                    Layout.alignment: Qt.AlignVCenter
+                Design.SpinBox {
                     implicitWidth: 170
                     value: calculator.speed * 10
                     from: 0
@@ -133,78 +147,65 @@ Item {
                     up.indicator.visible: false
                     down.indicator.enabled: false
                     up.indicator.enabled: false
-
-                    textFromValue: function(value: int, locale: var): string {
+                    textFromValue: function (value: int, locale: var): string {
                         return Number(calculator.speed).toLocaleString(locale, 'f', 1) + " m/s";
                     }
-
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("speed of sound")
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("speed of sound")
                 }
             }
+
             ResponsiveFlow {
                 spacing: 0
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     property int decimals: 1000
+
                     editable: true
                     stepSize: 10
                     from: 1
                     to: 100000 * decimals
                     value: calculator.wave * decimals
-                    onValueModified: calculator.wave = value / decimals
-
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("wave length")
-
-                    textFromValue: function(value: int, locale: var): string {
-                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + (calculator.mode ? " ft" : " m");
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("wave length")
+                    textFromValue: function (value: int, locale: var): string {
+                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + (calculator.unit === Calculator.Unit.Imperial ? " ft" : " m");
                     }
-
-                    valueFromText: function(text: string, locale: var): int {
+                    valueFromText: function (text: string, locale: var): int {
                         return parseFloat(text.replace(',', '.')) * decimals;
                     }
+
+                    onValueModified: calculator.wave = value / decimals
                 }
 
-                SelectableSpinBox {
+                Design.SpinBox {
                     property int decimals: 1000
+
                     editable: true
                     stepSize: 1
                     from: 1
                     to: 100000 * decimals
                     value: calculator.wave * decimals / 2
-                    onValueModified: calculator.wave = value * 2 / decimals
-
-                    ToolTip.visible: hovered
-                    ToolTip.text: qsTr("wave length / 2")
-
-                    textFromValue: function(value: int, locale: var): string {
-                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + (calculator.mode ? " ft" : " m");
+                    Design.ToolTip.visible: hovered
+                    Design.ToolTip.text: qsTr("wave length / 2")
+                    textFromValue: function (value: int, locale: var): string {
+                        return Number(value / decimals).toLocaleString(locale, 'f', 3) + (calculator.unit === Calculator.Unit.Imperial ? " ft" : " m");
                     }
-
-                    valueFromText: function(text: string, locale: var): int {
+                    valueFromText: function (text: string, locale: var): int {
                         return parseFloat(text.replace(',', '.')) * decimals;
                     }
+
+                    onValueModified: calculator.wave = value * 2 / decimals
                 }
 
                 DropDown {
                     implicitWidth: 170
                     model: ["meter", "foot"]
-                    currentIndex: calculator.mode
-                    onCurrentIndexChanged: {
-                        if (calculator.mode != currentIndex) {
-                            calculator.mode = currentIndex;
-                        }
-                    }
+                    currentIndex: calculator.unit
+
+                    onActivated: calculator.unit = currentIndex
                 }
             }
-        }
-    }
-    Component.onCompleted: {
-        if (dataObject && dataObject.frequency) {
-            frequency = dataObject.frequency;
-        } else if (dataObject && dataObject.time) {
-            frequency = 1000 / dataObject.time;
         }
     }
 }
