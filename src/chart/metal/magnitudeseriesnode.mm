@@ -18,13 +18,14 @@
 #include "magnitudeseriesnode.h"
 #include <Metal/Metal.h>
 
-namespace Chart {
+namespace Chart
+{
 
 #define id_cast(T, t) static_cast<id<T>>(t)
 
-MagnitudeSeriesNode::MagnitudeSeriesNode(QQuickItem *item) : XYSeriesNode(item),
-    m_pointsPerOctave(0), m_coherenceThreshold(0), m_coherence(false),
-    m_pipeline(nullptr), m_mode(MagnitudePlot::Mode::dB)
+MagnitudeSeriesNode::MagnitudeSeriesNode(QQuickItem* item)
+    : XYSeriesNode(item), m_pointsPerOctave(0), m_coherenceThreshold(0), m_coherence(false), m_pipeline(nullptr),
+      m_mode(MagnitudePlot::Mode::dB)
 {
 }
 
@@ -41,12 +42,12 @@ void MagnitudeSeriesNode::initRender()
 void MagnitudeSeriesNode::synchronizeSeries()
 {
     synchronizeMatrix();
-    if (auto *magnitudePlot = dynamic_cast<MagnitudePlot *>(plot())) {
-        m_pointsPerOctave    = magnitudePlot->pointsPerOctave();
-        m_coherence          = magnitudePlot->coherence();
-        m_invert             = magnitudePlot->invert();
-        m_mode               = magnitudePlot->mode();
-        m_sensor             = magnitudePlot->sensor();
+    if (auto* magnitudePlot = dynamic_cast<MagnitudePlot*>(plot())) {
+        m_pointsPerOctave = magnitudePlot->pointsPerOctave();
+        m_coherence = magnitudePlot->coherence();
+        m_invert = magnitudePlot->invert();
+        m_mode = magnitudePlot->mode();
+        m_sensor = magnitudePlot->sensor();
         m_coherenceThreshold = magnitudePlot->coherenceThreshold();
     }
 }
@@ -58,13 +59,13 @@ void MagnitudeSeriesNode::renderSeries()
         return;
     }
     unsigned int maxBufferSize = m_pointsPerOctave * PPO_BUFFER_MUL, j = 0, verticiesCount = 0;
-    float *vertex_ptr = vertexBuffer(maxBufferSize);
+    float* vertex_ptr = vertexBuffer(maxBufferSize);
     float value = 0.f, coherence = 0.f;
     float xadd, xmul;
     xadd = -1.0f * logf(m_xMin);
     xmul = width() / logf(m_xMax / m_xMin);
 
-    auto accumulate = [this, &coherence, &value] (const unsigned int &i) {
+    auto accumulate = [this, &coherence, &value](const unsigned int& i) {
         coherence += m_source->coherence(i);
         switch (m_mode) {
         case MagnitudePlot::Mode::Linear:
@@ -80,8 +81,7 @@ void MagnitudeSeriesNode::renderSeries()
             break;
         }
     };
-    auto collected = [ &] (const float & f1, const float & f2, const float * ac, const float * c) {
-
+    auto collected = [&](const float& f1, const float& f2, const float* ac, const float* c) {
         float fx1 = (logf(f1) + xadd) * xmul;
         float fx2 = (logf(f2) + xadd) * xmul;
         auto points = std::min(MAX_LINE_SPLITF, std::abs(std::round(fx2 - fx1)));
@@ -100,10 +100,7 @@ void MagnitudeSeriesNode::renderSeries()
             auto v2 = ac[0] + ac[1] * t + ac[2] * t * t + ac[3] * t * t * t;
             auto c2 = coherenceSpline(m_coherence, m_coherenceThreshold, c, t);
 
-            addLineSegment(vertex_ptr, j, verticiesCount,
-                           x1, v1,
-                           x2, v2,
-                           c1, c2);
+            addLineSegment(vertex_ptr, j, verticiesCount, x1, v1, x2, v2, c1, c2);
         }
 
         value = 0.f;
@@ -118,11 +115,11 @@ void MagnitudeSeriesNode::updateMatrix()
 {
     m_matrix = {};
     m_matrix.ortho(0, 1, m_yMin, m_yMax, -1, 1);
-    m_matrix.scale(1  / logf(m_xMax / m_xMin), 1.0f, 1.0f);
+    m_matrix.scale(1 / logf(m_xMax / m_xMin), 1.0f, 1.0f);
     m_matrix.translate(-1 * logf(m_xMin), 0);
 }
 
-const Shared::Source &MagnitudeSeriesNode::source() const
+const Shared::Source& MagnitudeSeriesNode::source() const
 {
     return m_source;
 }

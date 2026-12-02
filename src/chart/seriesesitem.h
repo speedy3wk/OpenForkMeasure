@@ -26,7 +26,8 @@
 #include "chart/plotpadding.h"
 #include "chart/seriesitem.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class Plot;
 
@@ -35,27 +36,27 @@ class SeriesesItem : public QQuickItem
     Q_OBJECT
 
 public:
-    SeriesesItem(QQuickItem *parent = nullptr, Plot *plot = nullptr);
+    SeriesesItem(QQuickItem* parent = nullptr, Plot* plot = nullptr);
     ~SeriesesItem();
-    void connectSources(SourceList *sourceList, bool selectExisting = true);
+    void connectSources(SourceList* sourceList, bool selectExisting = true);
 
-    template<typename GroupType>
-    SeriesesItem *constructFromGroup(const std::shared_ptr<GroupType> &group, bool selectExisting);
-    QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override;
+    template <typename GroupType>
+    SeriesesItem* constructFromGroup(const std::shared_ptr<GroupType>& group, bool selectExisting);
+    QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) override;
 
     void disconnectFromParent();
     void clear();
 
-    bool appendDataSource(const Shared::Source &source, bool select = true);
-    void removeDataSource(const Shared::Source &source);
-    void setSourceZIndex(const QUuid &source, int index);
-    void setHighlighted(const QUuid &source);
-    Plot *plot() const;
+    bool appendDataSource(const Shared::Source& source, bool select = true);
+    void removeDataSource(const Shared::Source& source);
+    void setSourceZIndex(const QUuid& source, int index);
+    void setHighlighted(const QUuid& source);
+    Plot* plot() const;
     //! The sources this item draws, in insertion order.
     QList<Shared::Source> sources() const;
 
     QUuid groupUuid() const;
-    void setGroupUuid(const QUuid &newUuid);
+    void setGroupUuid(const QUuid& newUuid);
 
 public slots:
     void parentWidthChanged();
@@ -66,16 +67,16 @@ public slots:
 signals:
 
 private:
-    SeriesesItem *rootSeriesesItem();
-    void applyWidthForSeries(QQuickItem *s);
-    void applyHeightForSeries(QQuickItem *s);
+    SeriesesItem* rootSeriesesItem();
+    void applyWidthForSeries(QQuickItem* s);
+    void applyHeightForSeries(QQuickItem* s);
 
-    QList<SeriesItem *> m_serieses;
+    QList<SeriesItem*> m_serieses;
     QSet<QUuid> m_pendingRemovals;
-    Plot *m_plot = nullptr;
+    Plot* m_plot = nullptr;
     bool m_selectAppended = false;
-    SourceList *m_sources = nullptr;
-    QUuid   m_groupUuid;
+    SourceList* m_sources = nullptr;
+    QUuid m_groupUuid;
 };
 
 } // namespace chart

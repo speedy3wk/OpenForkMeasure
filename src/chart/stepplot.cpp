@@ -18,7 +18,7 @@
 #include "stepplot.h"
 using namespace Chart;
 
-StepPlot::StepPlot(Settings *settings, QQuickItem *parent) : XYPlot(settings, parent), m_zero(0)
+StepPlot::StepPlot(Settings* settings, QQuickItem* parent) : XYPlot(settings, parent), m_zero(0)
 {
     m_x.configure(AxisType::Linear, -500.0, 500.0, 1001);
     m_x.setReset(-5.f, 5.f);
@@ -47,7 +47,7 @@ void StepPlot::setZero(float zero)
     }
 }
 
-void StepPlot::setSettings(Settings *settings) noexcept
+void StepPlot::setSettings(Settings* settings) noexcept
 {
     if (settings && (settings->value("type") == "Step")) {
         XYPlot::setSettings(settings);

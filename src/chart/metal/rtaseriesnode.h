@@ -23,14 +23,15 @@
 #include "../frequencybasedserieshelper.h"
 #include "../rtaplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class RTASeriesNode : public XYSeriesNode, public FrequencyBasedSeriesHelper
 {
     Q_OBJECT
 
 public:
-    RTASeriesNode(QQuickItem *item);
+    RTASeriesNode(QQuickItem* item);
     ~RTASeriesNode();
 
 protected:
@@ -38,7 +39,7 @@ protected:
     void synchronizeSeries() override;
     void renderSeries() override;
     void updateMatrix() override;
-    const Shared::Source &source() const override;
+    const Shared::Source& source() const override;
 
 private:
     void renderLine();

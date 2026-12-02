@@ -28,33 +28,25 @@ class Settings : public QObject
     QML_ELEMENT
 
 public:
-    explicit Settings(const QString &group = "", QObject *parent = nullptr);
-    QSettings *parent()
-    {
-        return dynamic_cast<QSettings *>(QObject::parent());
-    }
-    Q_INVOKABLE void setValue(const QString &key, const QVariant &value);
-    Q_INVOKABLE QVariant value(const QString &key, const QVariant &defaultValue = QVariant());
-    Q_INVOKABLE Settings *getGroup(const QString &groupName);
-    Q_INVOKABLE Settings *getSubGroup(const QString &groupName);
-    Q_INVOKABLE Settings *getScopedGroup(const QString &groupName, QObject *owner);
+    explicit Settings(const QString& group = "", QObject* parent = nullptr);
+    QSettings* parent() { return dynamic_cast<QSettings*>(QObject::parent()); }
+    Q_INVOKABLE void setValue(const QString& key, const QVariant& value);
+    Q_INVOKABLE QVariant value(const QString& key, const QVariant& defaultValue = QVariant());
+    Q_INVOKABLE Settings* getGroup(const QString& groupName);
+    Q_INVOKABLE Settings* getSubGroup(const QString& groupName);
+    Q_INVOKABLE Settings* getScopedGroup(const QString& groupName, QObject* owner);
 
-    QVariantMap groupValues(const QString &groupName) const;
-    bool replaceGroups(const QMap<QString, QVariantMap> &groups);
-    bool setPersistentValue(const QString &key, const QVariant &value);
+    QVariantMap groupValues(const QString& groupName) const;
+    bool replaceGroups(const QMap<QString, QVariantMap>& groups);
+    bool setPersistentValue(const QString& key, const QVariant& value);
     //! Removes every key below the group, e.g. the settings of a closed secondary window.
-    Q_INVOKABLE bool removeTree(const QString &groupName);
+    Q_INVOKABLE bool removeTree(const QString& groupName);
 
     template <typename C, typename T>
-    QVariant reactValue(
-        const QString &key,
-        const C *sender,
-        void (C::* signal)(T),
-        const QVariant &defaultValue = QVariant())
+    QVariant reactValue(const QString& key, const C* sender, void (C::*signal)(T),
+                        const QVariant& defaultValue = QVariant())
     {
-        connect(sender, signal, this, [this, key](const T &newvalue) {
-            setValue(key, newvalue);
-        });
+        connect(sender, signal, this, [this, key](const T& newvalue) { setValue(key, newvalue); });
         return value(key, defaultValue);
     }
 
@@ -66,7 +58,7 @@ protected:
         QString m_guarded;
 
     public:
-        explicit group_guard(const QString &name): m_guarded(name)
+        explicit group_guard(const QString& name) : m_guarded(name)
         {
             if (!m_guarded.isEmpty())
                 m_settings->beginGroup(m_guarded);
@@ -79,8 +71,8 @@ protected:
     };
 
 private:
-    QString scopedGroup(const QString &groupName) const;
-    static QSettings *m_settings;
+    QString scopedGroup(const QString& groupName) const;
+    static QSettings* m_settings;
     QString m_group;
 };
 

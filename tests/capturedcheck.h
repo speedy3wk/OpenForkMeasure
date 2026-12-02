@@ -13,17 +13,17 @@
 #include "storage/timeseriesarchive.h"
 #include "workspace/workspace.h"
 
-namespace testsupport {
+namespace testsupport
+{
 
 // Writes a short synthetic calibrator capture for the prepared point and documents it as its pre-check.
-inline bool recordCapturedPreCheck(workspace::Workspace &workspace, const QString &measurementPointId,
-                                   const QString &directory, QVariantMap documentation, float level = 0.0025f)
+inline bool recordCapturedPreCheck(workspace::Workspace& workspace, const QString& measurementPointId,
+                                   const QString& directory, QVariantMap documentation, float level = 0.0025f)
 {
-    
     QVariantMap point;
     QString measurementId;
-    for (const auto &measurement : workspace.measurements()) {
-        for (const auto &entry : measurement.toMap().value("points").toList()) {
+    for (const auto& measurement : workspace.measurements()) {
+        for (const auto& entry : measurement.toMap().value("points").toList()) {
             if (entry.toMap().value("id").toString() == measurementPointId) {
                 point = entry.toMap();
                 measurementId = measurement.toMap().value("id").toString();
@@ -40,9 +40,10 @@ inline bool recordCapturedPreCheck(workspace::Workspace &workspace, const QStrin
         storage::TimeSeriesArchive archive(path, {QUuid(measurementId), QUuid(measurementPointId), rate, scale});
         if (!archive.open())
             return false;
-        storage::SourceArchiveStart start{QUuid(snapshot.value("sourceId").toString()),
-            snapshot.value("chain").toObject().value("sourceSnapshot").toObject(),
-            2, 1, math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Pre, 94.0, 1.0}};
+        storage::SourceArchiveStart start{
+            QUuid(snapshot.value("sourceId").toString()),
+            snapshot.value("chain").toObject().value("sourceSnapshot").toObject(), 2, 1,
+            math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Pre, 94.0, 1.0}};
         if (!archive.recordSourceStart(start))
             return false;
         math::FieldCheckAccumulator accumulator(rate, scale, *start.fieldCheck);
@@ -74,7 +75,8 @@ inline bool recordCapturedPreCheck(workspace::Workspace &workspace, const QStrin
                                             .addMSecs(-static_cast<qint64>(duration * 1000) - 2)
                                             .toString(Qt::ISODateWithMs));
     documentation.insert("confirmedForThisMeasurement", true);
-    return workspace.recordCapturedPreCheck(measurementPointId, path, inspected.value("digest").toString(), documentation);
+    return workspace.recordCapturedPreCheck(measurementPointId, path, inspected.value("digest").toString(),
+                                            documentation);
 }
 
 } // namespace testsupport

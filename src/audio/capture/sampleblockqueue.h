@@ -7,12 +7,12 @@
 #include <vector>
 #include "audio/inputtiming.h"
 
-namespace audio {
+namespace audio
+{
 
 using SampleTiming = audio::InputTiming;
 
-struct SampleBlock
-{
+struct SampleBlock {
     std::uint64_t firstFrame = 0;
     std::size_t frameCount = 0;
     unsigned int channelCount = 0;
@@ -20,8 +20,7 @@ struct SampleBlock
     std::vector<float> interleaved;
 };
 
-struct SampleQueueStatistics
-{
+struct SampleQueueStatistics {
     std::uint64_t nextFrame = 0;
     std::uint64_t droppedFrames = 0;
     std::uint64_t rejectedBlocks = 0;
@@ -35,27 +34,25 @@ public:
     enum class PushResult { Accepted, Full, InvalidBlock, CounterOverflow };
 
     SampleBlockQueue(unsigned int channels, std::size_t maximumFramesPerBlock, std::size_t capacity);
-    SampleBlockQueue(const SampleBlockQueue &) = delete;
-    SampleBlockQueue &operator=(const SampleBlockQueue &) = delete;
+    SampleBlockQueue(const SampleBlockQueue&) = delete;
+    SampleBlockQueue& operator=(const SampleBlockQueue&) = delete;
 
-    PushResult push(const float *interleaved, std::size_t frameCount, const SampleTiming &timing) noexcept;
+    PushResult push(const float* interleaved, std::size_t frameCount, const SampleTiming& timing) noexcept;
     // Copies complete Float32 frames from a possibly unaligned native byte buffer.
-    PushResult pushBytes(const char *interleaved, std::size_t frameCount, const SampleTiming &timing) noexcept;
-    PushResult pushSilence(std::size_t frameCount, const SampleTiming &timing) noexcept;
-    bool tryPop(SampleBlock &block);
+    PushResult pushBytes(const char* interleaved, std::size_t frameCount, const SampleTiming& timing) noexcept;
+    PushResult pushSilence(std::size_t frameCount, const SampleTiming& timing) noexcept;
+    bool tryPop(SampleBlock& block);
     SampleQueueStatistics statistics() const noexcept;
 
 private:
-    struct Slot
-    {
+    struct Slot {
         std::uint64_t firstFrame = 0;
         std::size_t frameCount = 0;
         SampleTiming timing;
         std::vector<float> samples;
     };
 
-    PushResult enqueue(const void *samples, std::size_t frames, const SampleTiming &timing,
-                       bool silence) noexcept;
+    PushResult enqueue(const void* samples, std::size_t frames, const SampleTiming& timing, bool silence) noexcept;
     void reject(std::uint64_t frames) noexcept;
 
     unsigned int m_channels;

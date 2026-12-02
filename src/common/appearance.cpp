@@ -20,20 +20,17 @@
 #include <QGuiApplication>
 #include <QPalette>
 
-Appearance::Appearance(Settings *settings) : QObject(settings)
+Appearance::Appearance(Settings* settings) : QObject(settings)
 {
-    if (auto app = qobject_cast<QGuiApplication *>(QGuiApplication::instance()))
+    if (auto app = qobject_cast<QGuiApplication*>(QGuiApplication::instance()))
         app->installEventFilter(this);
 
-    if (
-        (!settings->value("darkMode").isValid()) ||
-        (darkModeFromSystem() && !darkMode())
-    ) {
+    if ((!settings->value("darkMode").isValid()) || (darkModeFromSystem() && !darkMode())) {
         setDarkModeFromSystem();
     }
 }
 
-bool Appearance::eventFilter(QObject *watched, QEvent *event)
+bool Appearance::eventFilter(QObject* watched, QEvent* event)
 {
     if (event->type() == QEvent::ApplicationPaletteChange) {
         setDarkModeFromSystem();
@@ -50,7 +47,7 @@ bool Appearance::darkMode() const
     return value.toBool();
 }
 
-void Appearance::setDarkMode(const bool &setDark)
+void Appearance::setDarkMode(const bool& setDark)
 {
     if (setDark == darkMode()) {
         return;
@@ -123,15 +120,15 @@ bool Appearance::setDarkModeFromSystem()
     return darkMode;
 }
 
-Settings *Appearance::settings() const
+Settings* Appearance::settings() const
 {
-    return qobject_cast<Settings *>(parent());
+    return qobject_cast<Settings*>(parent());
 }
 
 bool Appearance::darkModeFromSystem() const
 {
     QColor middleGrey(127, 127, 127);
-    auto app = qobject_cast<QGuiApplication *>(QGuiApplication::instance());
+    auto app = qobject_cast<QGuiApplication*>(QGuiApplication::instance());
     if (!app)
         return false;
     return middleGrey.lightnessF() > app->palette().color(QPalette::Window).lightnessF();

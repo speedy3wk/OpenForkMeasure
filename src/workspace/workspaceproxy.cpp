@@ -7,21 +7,22 @@
 
 #include <utility>
 
-namespace workspace {
+namespace workspace
+{
 
-namespace {
+namespace
+{
 
 // The remote snapshot carries the same keys the local Workspace exposes, so the
 // read-only properties can share one accessor.
-QVariantList listFrom(const QVariantMap &snapshot, const char *key)
+QVariantList listFrom(const QVariantMap& snapshot, const char* key)
 {
     return snapshot.value(QLatin1String(key)).toList();
 }
 
 } // namespace
 
-WorkspaceProxy::WorkspaceProxy(QObject *parent) :
-    QObject(parent)
+WorkspaceProxy::WorkspaceProxy(QObject* parent) : QObject(parent)
 {
     m_timelineSourceList = new SourceList(this, false);
     m_timelineSource = std::make_shared<source::MeasurementTimelineSource>();
@@ -31,17 +32,17 @@ WorkspaceProxy::WorkspaceProxy(QObject *parent) :
 WorkspaceProxy::~WorkspaceProxy()
 {
     // Running timeline reads must not outlive the proxy.
-    for (auto *watcher : findChildren<QFutureWatcherBase *>())
+    for (auto* watcher : findChildren<QFutureWatcherBase*>())
         watcher->waitForFinished();
     clearLocalObservations();
 }
 
-Workspace *WorkspaceProxy::localWorkspace() const
+Workspace* WorkspaceProxy::localWorkspace() const
 {
     return m_workspace;
 }
 
-void WorkspaceProxy::setLocalWorkspace(Workspace *workspace)
+void WorkspaceProxy::setLocalWorkspace(Workspace* workspace)
 {
     if (m_workspace == workspace)
         return;
@@ -53,12 +54,12 @@ void WorkspaceProxy::setLocalWorkspace(Workspace *workspace)
     emitAllChanged();
 }
 
-worker::WorkerClient *WorkspaceProxy::localWorker() const
+worker::WorkerClient* WorkspaceProxy::localWorker() const
 {
     return m_worker;
 }
 
-void WorkspaceProxy::setLocalWorker(worker::WorkerClient *worker)
+void WorkspaceProxy::setLocalWorker(worker::WorkerClient* worker)
 {
     if (m_worker == worker)
         return;
@@ -86,14 +87,11 @@ void WorkspaceProxy::connectWorkspace()
     connect(m_workspace, &Workspace::measurementsChanged, this, &WorkspaceProxy::syncMeasurements);
     connect(m_workspace, &Workspace::profilesChanged, this, &WorkspaceProxy::profilesChanged);
     connect(m_workspace, &Workspace::reportLayoutsChanged, this, &WorkspaceProxy::reportLayoutsChanged);
-    connect(m_workspace, &Workspace::operatorAnnotationsChanged, this,
-            &WorkspaceProxy::operatorAnnotationsChanged);
-    connect(m_workspace, &Workspace::eventAudioInspectionFinished, this,
-            &WorkspaceProxy::eventAudioInspectionFinished);
-    connect(m_workspace, &Workspace::clippingEventsFinished, this,
-            &WorkspaceProxy::clippingEventsFinished);
+    connect(m_workspace, &Workspace::operatorAnnotationsChanged, this, &WorkspaceProxy::operatorAnnotationsChanged);
+    connect(m_workspace, &Workspace::eventAudioInspectionFinished, this, &WorkspaceProxy::eventAudioInspectionFinished);
+    connect(m_workspace, &Workspace::clippingEventsFinished, this, &WorkspaceProxy::clippingEventsFinished);
     connect(m_workspace, &Workspace::reportExportFinished, this,
-            [this](const QString &workspaceRequestId, const QVariantMap &result) {
+            [this](const QString& workspaceRequestId, const QVariantMap& result) {
                 const auto requestId = m_pendingReports.take(workspaceRequestId);
                 if (!requestId.isEmpty())
                     emit reportExportFinished(requestId, result);
@@ -130,27 +128,27 @@ void WorkspaceProxy::connectRemoteHost()
         return;
     connect(m_remoteHost, &QObject::destroyed, this, [this]() { setRemoteHost(nullptr); });
     connect(m_remoteHost, &remote::Client::workspaceSnapshotChanged, this, &WorkspaceProxy::emitAllChanged);
-    connect(m_remoteHost, &remote::Client::recordingCommandsChanged, this,
-            &WorkspaceProxy::recordingCommandsChanged);
+    connect(m_remoteHost, &remote::Client::recordingCommandsChanged, this, &WorkspaceProxy::recordingCommandsChanged);
     connect(m_remoteHost, &remote::Client::connectionStateChanged, this, [this]() {
         emit readyChanged();
         emit workerStateChanged();
     });
     connect(m_remoteHost, &remote::Client::reportExportFinished, this,
-            [this](const QString &remoteRequestId, const QVariantMap &result) {
+            [this](const QString& remoteRequestId, const QVariantMap& result) {
                 const auto requestId = m_pendingReports.take(remoteRequestId);
                 if (!requestId.isEmpty())
                     emit reportExportFinished(requestId, result);
             });
     connect(m_remoteHost, &remote::Client::recordingTimelineFinished, this,
-            [this](const QString &remoteRequestId, const QVariantMap &result) {
+            [this](const QString& remoteRequestId, const QVariantMap& result) {
                 const auto pending = m_pendingTimelines.take(remoteRequestId);
                 if (pending.requestId.isEmpty())
                     return;
-                emit recordingTimelineFinished(pending.requestId, pending.measurementId, pending.measurementPointId, result);
+                emit recordingTimelineFinished(pending.requestId, pending.measurementId, pending.measurementPointId,
+                                               result);
             });
     connect(m_remoteHost, &remote::Client::workspaceCommandFinished, this,
-            [this](const QString &commandId, const QVariantMap &response) {
+            [this](const QString& commandId, const QVariantMap& response) {
                 const auto pending = m_pendingOperations.take(commandId);
                 if (pending.isEmpty())
                     return;
@@ -159,8 +157,7 @@ void WorkspaceProxy::connectRemoteHost()
                 const auto error = response.value("error").toString();
                 if (state != QLatin1String("completed") && !error.isEmpty())
                     setError(error);
-                emitFinished(parts.value(0), parts.value(1),
-                             state.isEmpty() ? QStringLiteral("rejected") : state,
+                emitFinished(parts.value(0), parts.value(1), state.isEmpty() ? QStringLiteral("rejected") : state,
                              error, response.value("result").toMap());
             });
 }
@@ -187,12 +184,12 @@ void WorkspaceProxy::emitAllChanged()
     emit eventAudioRecordingAvailableChanged();
 }
 
-remote::Client *WorkspaceProxy::remoteHost() const
+remote::Client* WorkspaceProxy::remoteHost() const
 {
     return m_remoteHost;
 }
 
-void WorkspaceProxy::setRemoteHost(remote::Client *host)
+void WorkspaceProxy::setRemoteHost(remote::Client* host)
 {
     if (m_remoteHost == host)
         return;
@@ -213,13 +210,14 @@ void WorkspaceProxy::setRemoteHost(remote::Client *host)
     emit remoteHostChanged();
     emitAllChanged();
     const auto message = tr("The host changed before confirmation. Check the original host before retrying.");
-    for (const auto &pending : pendingOperations) {
+    for (const auto& pending : pendingOperations) {
         const auto parts = pending.split(QLatin1Char('\n'));
         emitFinished(parts.value(0), parts.value(1), QStringLiteral("unknown"), message, {});
     }
-    for (const auto &pending : pendingTimelines)
-        emit recordingTimelineFinished(pending.requestId, pending.measurementId, pending.measurementPointId, {{"error", message}});
-    for (const auto &requestId : pendingReports)
+    for (const auto& pending : pendingTimelines)
+        emit recordingTimelineFinished(pending.requestId, pending.measurementId, pending.measurementPointId,
+                                       {{"error", message}});
+    for (const auto& requestId : pendingReports)
         emit reportExportFinished(requestId, {{"error", message}});
 }
 
@@ -237,7 +235,7 @@ bool WorkspaceProxy::ready() const
 {
     if (m_remoteHost) {
         return m_remoteHost->connectionState() == QLatin1String("connected") &&
-            m_remoteHost->workspaceSnapshot().value("controlEnabled").toBool();
+               m_remoteHost->workspaceSnapshot().value("controlEnabled").toBool();
     }
     return m_workspace && m_workspace->ready();
 }
@@ -254,10 +252,11 @@ QString WorkspaceProxy::lastError() const
 QList<workspace::Job> WorkspaceProxy::jobs() const
 {
     QList<workspace::Job> result;
-    const auto raw = m_remoteHost ? listFrom(m_remoteHost->workspaceSnapshot(), "jobs") :
-        m_workspace ? m_workspace->jobs() : QVariantList();
+    const auto raw = m_remoteHost  ? listFrom(m_remoteHost->workspaceSnapshot(), "jobs")
+                     : m_workspace ? m_workspace->jobs()
+                                   : QVariantList();
     result.reserve(raw.size());
-    for (const auto &entry : raw)
+    for (const auto& entry : raw)
         result.append(Job::fromVariantMap(entry.toMap()));
     return result;
 }
@@ -265,35 +264,34 @@ QList<workspace::Job> WorkspaceProxy::jobs() const
 QQmlListProperty<workspace::Measurement> WorkspaceProxy::measurements()
 {
     return {this, &m_measurements,
-            [](QQmlListProperty<Measurement> *list) {
-                return static_cast<QList<Measurement *> *>(list->data)->size();
-            },
-            [](QQmlListProperty<Measurement> *list, qsizetype index) {
-                return static_cast<QList<Measurement *> *>(list->data)->at(index);
+            [](QQmlListProperty<Measurement>* list) { return static_cast<QList<Measurement*>*>(list->data)->size(); },
+            [](QQmlListProperty<Measurement>* list, qsizetype index) {
+                return static_cast<QList<Measurement*>*>(list->data)->at(index);
             }};
 }
 
 void WorkspaceProxy::syncMeasurements()
 {
-    const auto raw = m_remoteHost ? listFrom(m_remoteHost->workspaceSnapshot(), "measurements") :
-        m_workspace ? m_workspace->measurements() : QVariantList();
-    QHash<QString, Measurement *> existing;
+    const auto raw = m_remoteHost  ? listFrom(m_remoteHost->workspaceSnapshot(), "measurements")
+                     : m_workspace ? m_workspace->measurements()
+                                   : QVariantList();
+    QHash<QString, Measurement*> existing;
     existing.reserve(m_measurements.size());
-    for (auto *entry : m_measurements)
+    for (auto* entry : m_measurements)
         existing.insert(entry->id(), entry);
 
-    QList<Measurement *> next;
+    QList<Measurement*> next;
     next.reserve(raw.size());
-    for (const auto &value : raw) {
+    for (const auto& value : raw) {
         const auto map = value.toMap();
         const auto id = map.value("id").toString();
-        auto *measurement = existing.take(id);
+        auto* measurement = existing.take(id);
         if (!measurement)
             measurement = new Measurement(this);
         measurement->updateFromVariantMap(map);
         next.append(measurement);
     }
-    for (auto *obsolete : existing)
+    for (auto* obsolete : existing)
         obsolete->deleteLater();
     m_measurements = std::move(next);
     emit measurementsChanged();
@@ -302,10 +300,11 @@ void WorkspaceProxy::syncMeasurements()
 QList<workspace::Profile> WorkspaceProxy::profiles() const
 {
     QList<workspace::Profile> result;
-    const auto raw = m_remoteHost ? listFrom(m_remoteHost->workspaceSnapshot(), "profiles") :
-        m_workspace ? m_workspace->profiles() : QVariantList();
+    const auto raw = m_remoteHost  ? listFrom(m_remoteHost->workspaceSnapshot(), "profiles")
+                     : m_workspace ? m_workspace->profiles()
+                                   : QVariantList();
     result.reserve(raw.size());
-    for (const auto &entry : raw)
+    for (const auto& entry : raw)
         result.append(Profile::fromVariantMap(entry.toMap()));
     return result;
 }
@@ -314,42 +313,43 @@ QList<workspace::ReportLayoutEntry> WorkspaceProxy::reportLayouts() const
 {
     QList<workspace::ReportLayoutEntry> layouts;
     if (m_remoteHost) {
-        for (const auto &entry : listFrom(m_remoteHost->workspaceSnapshot(), "reportLayouts")) {
+        for (const auto& entry : listFrom(m_remoteHost->workspaceSnapshot(), "reportLayouts")) {
             const auto layout = entry.toMap();
-            layouts.append({layout.value("id").toString(), layout.value("name").toString(),
-                            layout.value("builtIn").toBool()});
+            layouts.append(
+                {layout.value("id").toString(), layout.value("name").toString(), layout.value("builtIn").toBool()});
         }
         return layouts;
     }
     if (!m_workspace)
         return layouts;
-    for (const auto &entry : m_workspace->reportLayouts()) {
+    for (const auto& entry : m_workspace->reportLayouts()) {
         const auto layout = entry.toMap();
-        layouts.append({layout.value("id").toString(), layout.value("name").toString(),
-                        layout.value("builtIn").toBool()});
+        layouts.append(
+            {layout.value("id").toString(), layout.value("name").toString(), layout.value("builtIn").toBool()});
     }
     return layouts;
 }
 
-QStringList WorkspaceProxy::availableChartTypes(const QString &profileId) const
+QStringList WorkspaceProxy::availableChartTypes(const QString& profileId) const
 {
     if (m_remoteHost) {
         QStringList types;
-        for (const auto &entry : listFrom(m_remoteHost->workspaceSnapshot(), "availableChartTypes"))
+        for (const auto& entry : listFrom(m_remoteHost->workspaceSnapshot(), "availableChartTypes"))
             types.append(entry.toString());
         return types;
     }
     return m_workspace ? m_workspace->availableChartTypes(profileId) : QStringList();
 }
 
-QVariant WorkspaceProxy::meterConfiguration(const QString &metric, int windowMinutes) const
+QVariant WorkspaceProxy::meterConfiguration(const QString& metric, int windowMinutes) const
 {
     return assessment::meterConfiguration(metric, windowMinutes).toVariantMap();
 }
 
-namespace {
+namespace
+{
 
-workspace::MetricCatalogEntry metricEntryFrom(const QVariantMap &entry)
+workspace::MetricCatalogEntry metricEntryFrom(const QVariantMap& entry)
 {
     workspace::MetricCatalogEntry metric;
     metric.id = entry.value("id").toString();
@@ -366,7 +366,7 @@ workspace::MetricCatalogEntry metricEntryFrom(const QVariantMap &entry)
     metric.observationBasis = entry.value("observationBasis").toString();
     metric.windowConfiguration = entry.value("windowConfiguration").toString();
     metric.assessmentBasis = entry.value("assessmentBasis").toString();
-    for (const auto &minutes : entry.value("windowOptionsMinutes").toList())
+    for (const auto& minutes : entry.value("windowOptionsMinutes").toList())
         metric.windowOptionsMinutes.append(minutes.toInt());
     return metric;
 }
@@ -376,10 +376,11 @@ workspace::MetricCatalogEntry metricEntryFrom(const QVariantMap &entry)
 QList<workspace::MetricCatalogEntry> WorkspaceProxy::metricCatalog() const
 {
     QList<workspace::MetricCatalogEntry> metrics;
-    const auto source = m_remoteHost ? listFrom(m_remoteHost->workspaceSnapshot(), "metricCatalog") :
-                        m_workspace ? m_workspace->metricCatalog() : QVariantList();
+    const auto source = m_remoteHost  ? listFrom(m_remoteHost->workspaceSnapshot(), "metricCatalog")
+                        : m_workspace ? m_workspace->metricCatalog()
+                                      : QVariantList();
     metrics.reserve(source.size());
-    for (const auto &entry : source)
+    for (const auto& entry : source)
         metrics.append(metricEntryFrom(entry.toMap()));
     return metrics;
 }
@@ -389,7 +390,7 @@ QList<workspace::InputSourceEntry> WorkspaceProxy::inputSources() const
     QList<workspace::InputSourceEntry> sources;
     if (!m_remoteHost)
         return sources; // The local source list is owned by the QML source model.
-    for (const auto &entry : listFrom(m_remoteHost->workspaceSnapshot(), "inputSources")) {
+    for (const auto& entry : listFrom(m_remoteHost->workspaceSnapshot(), "inputSources")) {
         const auto source = entry.toMap();
         sources.append({source.value("uuid").toString(), source.value("name").toString(),
                         source.value("selectableInput").toBool()});
@@ -397,7 +398,7 @@ QList<workspace::InputSourceEntry> WorkspaceProxy::inputSources() const
     return sources;
 }
 
-SourceList *WorkspaceProxy::timelineSourceList() const
+SourceList* WorkspaceProxy::timelineSourceList() const
 {
     return m_timelineSourceList;
 }
@@ -422,8 +423,7 @@ ConnectionState::State WorkspaceProxy::workerStateValue() const
 workspace::WorkerStatus WorkspaceProxy::workerStatus() const
 {
     if (m_remoteHost)
-        return workspace::WorkerStatus::fromVariantMap(
-            m_remoteHost->workspaceSnapshot().value("workerStatus").toMap());
+        return workspace::WorkerStatus::fromVariantMap(m_remoteHost->workspaceSnapshot().value("workerStatus").toMap());
     return m_worker ? workspace::WorkerStatus::fromVariantMap(m_worker->status()) : workspace::WorkerStatus();
 }
 
@@ -488,27 +488,30 @@ bool WorkspaceProxy::eventAudioRecordingAvailable() const
     return true;
 }
 
-void WorkspaceProxy::setError(const QString &message)
+void WorkspaceProxy::setError(const QString& message)
 {
-    auto &error = m_remoteHost ? m_remoteError : m_localError;
+    auto& error = m_remoteHost ? m_remoteError : m_localError;
     if (error == message)
         return;
     error = message;
     emit lastErrorChanged();
 }
 
-void WorkspaceProxy::emitFinished(const QString &requestId, const QString &operation, const QString &state,
-                                  const QString &error, const QVariantMap &result)
+void WorkspaceProxy::emitFinished(const QString& requestId, const QString& operation, const QString& state,
+                                  const QString& error, const QVariantMap& result)
 {
     emit commandFinished(requestId, operation, state, error, result);
 }
 
-void WorkspaceProxy::queueFinished(const QString &requestId, const QString &operation, const QString &state,
-                                   const QString &error, const QVariantMap &result)
+void WorkspaceProxy::queueFinished(const QString& requestId, const QString& operation, const QString& state,
+                                   const QString& error, const QVariantMap& result)
 {
-    QMetaObject::invokeMethod(this, [this, requestId, operation, state, error, result]() {
-        emitFinished(requestId, operation, state, error, result);
-    }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(
+        this,
+        [this, requestId, operation, state, error, result]() {
+            emitFinished(requestId, operation, state, error, result);
+        },
+        Qt::QueuedConnection);
 }
 
 bool WorkspaceProxy::hasLocalBackend(LocalBackend backend) const
@@ -524,9 +527,8 @@ QString WorkspaceProxy::nextRequestId()
     return QStringLiteral("request-%1").arg(++m_requestCounter);
 }
 
-bool WorkspaceProxy::runCommand(const QString &operation, const QVariantMap &arguments,
-                                const std::function<bool()> &local, bool localOnly,
-                                LocalBackend backend)
+bool WorkspaceProxy::runCommand(const QString& operation, const QVariantMap& arguments,
+                                const std::function<bool()>& local, bool localOnly, LocalBackend backend)
 {
     const auto requestId = nextRequestId();
     m_lastRequestId = requestId;
@@ -536,13 +538,12 @@ bool WorkspaceProxy::runCommand(const QString &operation, const QVariantMap &arg
         const bool available = hasLocalBackend(backend);
         if (!available)
             setError(backend == LocalBackend::Worker ? tr("The measurement worker is unavailable.")
-                                                      : tr("The measurement workspace is unavailable."));
+                                                     : tr("The measurement workspace is unavailable."));
         const auto ok = available && local();
         if (!ok && lastError().isEmpty())
             setError(tr("The measurement action could not be completed."));
         const auto error = ok ? QString() : lastError();
-        queueFinished(requestId, operation, ok ? QStringLiteral("completed") : QStringLiteral("failed"),
-                      error, {});
+        queueFinished(requestId, operation, ok ? QStringLiteral("completed") : QStringLiteral("failed"), error, {});
         return ok;
     }
     if (localOnly) {
@@ -564,9 +565,8 @@ bool WorkspaceProxy::runCommand(const QString &operation, const QVariantMap &arg
     return true;
 }
 
-QVariantMap WorkspaceProxy::runPayload(const QString &operation, const QVariantMap &arguments,
-                                      const std::function<QVariantMap()> &local, bool localOnly,
-                                      LocalBackend backend)
+QVariantMap WorkspaceProxy::runPayload(const QString& operation, const QVariantMap& arguments,
+                                       const std::function<QVariantMap()>& local, bool localOnly, LocalBackend backend)
 {
     if (!m_remoteHost) {
         const auto requestId = nextRequestId();
@@ -574,12 +574,13 @@ QVariantMap WorkspaceProxy::runPayload(const QString &operation, const QVariantM
         emit lastRequestIdChanged();
         const bool available = hasLocalBackend(backend);
         const auto result = available ? local() : QVariantMap();
-        auto error = available ? result.value("error").toString() :
-            backend == LocalBackend::Worker ? tr("The measurement worker is unavailable.") :
-                                              tr("The measurement workspace is unavailable.");
+        auto error = available                         ? result.value("error").toString()
+                     : backend == LocalBackend::Worker ? tr("The measurement worker is unavailable.")
+                                                       : tr("The measurement workspace is unavailable.");
         if (available && result.isEmpty() && error.isEmpty())
-            error = m_workspace && !m_workspace->lastError().isEmpty() ? m_workspace->lastError() :
-                tr("The measurement action could not be completed.");
+            error = m_workspace && !m_workspace->lastError().isEmpty()
+                        ? m_workspace->lastError()
+                        : tr("The measurement action could not be completed.");
         if (!error.isEmpty() && lastError() != error)
             setError(error);
         queueFinished(requestId, operation, error.isEmpty() ? QStringLiteral("completed") : QStringLiteral("failed"),
@@ -592,14 +593,14 @@ QVariantMap WorkspaceProxy::runPayload(const QString &operation, const QVariantM
     return {};
 }
 
-QString WorkspaceProxy::call(const QString &operation, const QVariantMap &arguments)
+QString WorkspaceProxy::call(const QString& operation, const QVariantMap& arguments)
 {
-    const auto str = [&arguments](const char *key) { return arguments.value(QLatin1String(key)).toString(); };
-    const auto map = [&arguments](const char *key) { return arguments.value(QLatin1String(key)).toMap(); };
-    const auto list = [&arguments](const char *key) { return arguments.value(QLatin1String(key)).toList(); };
-    const auto num = [&arguments](const char *key) { return arguments.value(QLatin1String(key)).toDouble(); };
-    const auto integer = [&arguments](const char *key) { return arguments.value(QLatin1String(key)).toInt(); };
-    const auto flag = [&arguments](const char *key) { return arguments.value(QLatin1String(key)).toBool(); };
+    const auto str = [&arguments](const char* key) { return arguments.value(QLatin1String(key)).toString(); };
+    const auto map = [&arguments](const char* key) { return arguments.value(QLatin1String(key)).toMap(); };
+    const auto list = [&arguments](const char* key) { return arguments.value(QLatin1String(key)).toList(); };
+    const auto num = [&arguments](const char* key) { return arguments.value(QLatin1String(key)).toDouble(); };
+    const auto integer = [&arguments](const char* key) { return arguments.value(QLatin1String(key)).toInt(); };
+    const auto flag = [&arguments](const char* key) { return arguments.value(QLatin1String(key)).toBool(); };
 
     if (operation == QLatin1String("createJob")) {
         createJob(str("name"), str("profileId"), list("assessmentRules"), str("rationale"));
@@ -658,8 +659,7 @@ QString WorkspaceProxy::call(const QString &operation, const QVariantMap &argume
         return m_lastRequestId;
     }
     if (operation == QLatin1String("prepareRecording")) {
-        prepareRecording(str("measurementId"), flag("confirmedUnvalidated"),
-                         flag("eventAudioEnabled"),
+        prepareRecording(str("measurementId"), flag("confirmedUnvalidated"), flag("eventAudioEnabled"),
                          qint64(num("eventAudioBudgetBytes")));
         return m_lastRequestId;
     }
@@ -680,13 +680,13 @@ QString WorkspaceProxy::call(const QString &operation, const QVariantMap &argume
         return m_lastRequestId;
     }
     if (operation == QLatin1String("recordCapturedCheck")) {
-        recordCapturedCheck(str("measurementPointId"), str("captureId"), str("directory"),
-                            str("expectedDigest"), flag("post"));
+        recordCapturedCheck(str("measurementPointId"), str("captureId"), str("directory"), str("expectedDigest"),
+                            flag("post"));
         return m_lastRequestId;
     }
     if (operation == QLatin1String("captureCheck")) {
-        return captureCheck(str("measurementPointId"), str("phase"), num("referenceDb"),
-                            num("frequencyHz"), integer("durationSeconds"));
+        return captureCheck(str("measurementPointId"), str("phase"), num("referenceDb"), num("frequencyHz"),
+                            integer("durationSeconds"));
     }
     if (operation == QLatin1String("captureLocation")) {
         return captureLocation(str("measurementPointId"), str("position"), str("locationName"),
@@ -732,8 +732,7 @@ bool WorkspaceProxy::initialize()
     const auto ok = m_remoteHost || (m_workspace && m_workspace->initialize());
     if (!ok && lastError().isEmpty())
         setError(tr("The measurement workspace is unavailable."));
-    queueFinished(requestId, QStringLiteral("initialize"),
-                  ok ? QStringLiteral("completed") : QStringLiteral("failed"),
+    queueFinished(requestId, QStringLiteral("initialize"), ok ? QStringLiteral("completed") : QStringLiteral("failed"),
                   ok ? QString() : lastError(), {});
     return ok;
 }
@@ -748,8 +747,7 @@ bool WorkspaceProxy::reload()
     const auto ok = m_remoteHost || (m_workspace && m_workspace->reload());
     if (!ok && lastError().isEmpty())
         setError(tr("The measurement workspace is unavailable."));
-    queueFinished(requestId, QStringLiteral("reload"),
-                  ok ? QStringLiteral("completed") : QStringLiteral("failed"),
+    queueFinished(requestId, QStringLiteral("reload"), ok ? QStringLiteral("completed") : QStringLiteral("failed"),
                   ok ? QString() : lastError(), {});
     return ok;
 }

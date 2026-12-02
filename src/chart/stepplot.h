@@ -20,7 +20,8 @@
 
 #include "xyplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class StepPlot : public XYPlot
 {
@@ -30,8 +31,8 @@ class StepPlot : public XYPlot
     Q_PROPERTY(float zero READ zero() WRITE setZero() NOTIFY zeroChanged)
 
 public:
-    StepPlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
-    virtual void setSettings(Settings *settings) noexcept override;
+    StepPlot(Settings* settings, QQuickItem* parent = Q_NULLPTR);
+    virtual void setSettings(Settings* settings) noexcept override;
     virtual void storeSettings() noexcept override;
 
     float zero() const;
@@ -41,11 +42,10 @@ signals:
     void zeroChanged(float);
 
 protected:
-    virtual SeriesItem *createSeriesFromSource(const Shared::Source &source) override;
+    virtual SeriesItem* createSeriesFromSource(const Shared::Source& source) override;
 
 private:
     float m_zero;
-
 };
 
 } // namespace chart

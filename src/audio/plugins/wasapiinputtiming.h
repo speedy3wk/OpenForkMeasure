@@ -4,10 +4,11 @@
 
 #include <limits>
 
-namespace audio {
+namespace audio
+{
 
-inline InputTiming wasapiInputTiming(std::uint64_t devicePosition, std::uint64_t qpc100ns,
-                                    bool discontinuity, bool timestampError)
+inline InputTiming wasapiInputTiming(std::uint64_t devicePosition, std::uint64_t qpc100ns, bool discontinuity,
+                                     bool timestampError)
 {
     InputTiming timing;
     if (discontinuity)

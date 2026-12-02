@@ -27,36 +27,37 @@
 #include "abstract/source.h"
 #include "source/sourcelist.h"
 
-namespace Source {
+namespace Source
+{
 
 class Group : public Abstract::Source, public Meta::Group
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(SourceGroup)
-    Q_PROPERTY(unsigned size READ size  NOTIFY sizeChanged)
-    Q_PROPERTY(SourceList *sourceList READ sourceList CONSTANT)
+    Q_PROPERTY(unsigned size READ size NOTIFY sizeChanged)
+    Q_PROPERTY(SourceList* sourceList READ sourceList CONSTANT)
 
 public:
-    explicit                    Group(QObject *parent = nullptr);
+    explicit Group(QObject* parent = nullptr);
 
-    Q_INVOKABLE void            destroy() override;
-    Shared::Source              clone() const override;
+    Q_INVOKABLE void destroy() override;
+    Shared::Source clone() const override;
 
-    void                        add(const Shared::Source &source);
-    Q_INVOKABLE Shared::Source  pop(const QUuid &uuid) override;
-    void                        remove(const QUuid &uuid, bool deleteItem = true);
-    unsigned                    size() const override;
-    SourceList                 *sourceList() override;
+    void add(const Shared::Source& source);
+    Q_INVOKABLE Shared::Source pop(const QUuid& uuid) override;
+    void remove(const QUuid& uuid, bool deleteItem = true);
+    unsigned size() const override;
+    SourceList* sourceList() override;
 
 
     QJsonObject toJSON() const noexcept override;
-    void        fromJSON(QJsonObject data, const SourceList *list = nullptr) noexcept override;
+    void fromJSON(QJsonObject data, const SourceList* list = nullptr) noexcept override;
 
 signals:
     void sizeChanged() override;
 
 private:
-    SourceList  m_sourceList;
+    SourceList m_sourceList;
 };
 
 } // namespace Source

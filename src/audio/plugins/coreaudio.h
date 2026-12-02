@@ -24,7 +24,8 @@
 #include <set>
 #include <tuple>
 
-namespace audio {
+namespace audio
+{
 
 class CoreaudioPlugin : public Plugin
 {
@@ -36,24 +37,24 @@ public:
 
     QString name() const override;
     DeviceInfo::List getDeviceInfoList() const override;
-    DeviceInfo::Id defaultDeviceId(const Direction &mode) const override;
-    QString deviceKey(const DeviceInfo::Id &id) const override;
+    DeviceInfo::Id defaultDeviceId(const Direction& mode) const override;
+    QString deviceKey(const DeviceInfo::Id& id) const override;
 
-    Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const override;
-    Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &format, QIODevice *endpoint) override;
-    QJsonObject inputGain(const DeviceInfo::Id &id, int channel) const override;
+    Format deviceFormat(const DeviceInfo::Id& id, const Direction& mode) const override;
+    Stream* open(const DeviceInfo::Id& id, const Direction& mode, const Format& format, QIODevice* endpoint) override;
+    QJsonObject inputGain(const DeviceInfo::Id& id, int channel) const override;
 
 signals:
     void stopStreams(QPrivateSignal);
 
 private:
-    unsigned int getDeviceDefaultSampleRate(const int &deviceID) const;
-    unsigned int getDeviceChannelCount(const int &deviceID, const Direction &direction) const;
-    QStringList getDeviceChannelNames(const int &deviceID, const Direction &direction) const;
-    void watchDeviceProperty(AudioObjectID device, const AudioObjectPropertyAddress &address) const;
+    unsigned int getDeviceDefaultSampleRate(const int& deviceID) const;
+    unsigned int getDeviceChannelCount(const int& deviceID, const Direction& direction) const;
+    QStringList getDeviceChannelNames(const int& deviceID, const Direction& direction) const;
+    void watchDeviceProperty(AudioObjectID device, const AudioObjectPropertyAddress& address) const;
 
-    using ListenerKey = std::tuple<AudioObjectID, AudioObjectPropertySelector, AudioObjectPropertyScope,
-                                   AudioObjectPropertyElement>;
+    using ListenerKey =
+        std::tuple<AudioObjectID, AudioObjectPropertySelector, AudioObjectPropertyScope, AudioObjectPropertyElement>;
     // Per-device change listeners, registered once and removed with the plugin.
     mutable std::mutex m_listenerMutex;
     mutable std::set<ListenerKey> m_listeners;

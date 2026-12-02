@@ -17,8 +17,7 @@
  */
 #include "brownnoise.h"
 
-BrownNoise::BrownNoise(QObject *parent)
-    : OutputDevice{parent}, m_lastSample{0}
+BrownNoise::BrownNoise(QObject* parent) : OutputDevice{parent}, m_lastSample{0}
 {
     m_name = "Brown";
 }
@@ -29,7 +28,7 @@ Sample BrownNoise::sample()
     static const float r2 = sqrt(1 - r1 * r1);
 
     auto w = static_cast<float>(m_generator.bounded(2.0) - 1.0);
-    Sample s = { m_lastSample.f *r1 + r2 * w };
+    Sample s = {m_lastSample.f * r1 + r2 * w};
     m_lastSample = s;
     s.f *= m_gain / 8; // -18dB
     return s;

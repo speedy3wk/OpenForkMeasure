@@ -22,20 +22,20 @@
 #include <QJsonArray>
 #include <cmath>
 
-namespace {
+namespace
+{
 
 bool closeAxisValue(float first, float second, float absoluteTolerance)
 {
     return std::isfinite(first) && std::isfinite(second) &&
-           std::abs(first - second) <=
-               std::max(absoluteTolerance, std::max(std::abs(first), std::abs(second)) * 1e-7f);
+           std::abs(first - second) <= std::max(absoluteTolerance, std::max(std::abs(first), std::abs(second)) * 1e-7f);
 }
 
-QString averageAxesError(const QVector<Shared::Source> &sources, Union::Type type)
+QString averageAxesError(const QVector<Shared::Source>& sources, Union::Type type)
 {
     if (sources.size() < 2 || !sources.first())
         return Union::tr("Choose at least two traces to average.");
-    const auto &primary = sources.first();
+    const auto& primary = sources.first();
     const auto frequencyCount = primary->frequencyDomainSize();
     if (frequencyCount < 2 || !primary->sampleRate())
         return Union::tr("The selected traces do not yet contain a usable frequency axis.");
@@ -54,8 +54,7 @@ QString averageAxesError(const QVector<Shared::Source> &sources, Union::Type typ
         if (!std::isfinite(primary->impulseTime(0)))
             return Union::tr("The selected traces have an invalid impulse time axis.");
         if (timeCount > 1) {
-            timeStep = (primary->impulseTime(timeCount - 1) - primary->impulseTime(0)) /
-                       float(timeCount - 1);
+            timeStep = (primary->impulseTime(timeCount - 1) - primary->impulseTime(0)) / float(timeCount - 1);
             if (!std::isfinite(timeStep) || timeStep <= 0)
                 return Union::tr("The selected traces have an invalid impulse time axis.");
             for (unsigned i = 1; i < timeCount; ++i) {
@@ -67,9 +66,8 @@ QString averageAxesError(const QVector<Shared::Source> &sources, Union::Type typ
         }
     }
 
-    for (const auto &source : sources) {
-        if (!source || source->sampleRate() != primary->sampleRate() ||
-            source->frequencyDomainSize() != frequencyCount)
+    for (const auto& source : sources) {
+        if (!source || source->sampleRate() != primary->sampleRate() || source->frequencyDomainSize() != frequencyCount)
             return Union::tr("The selected traces must have the same sample rate and frequency axis.");
         for (unsigned i = 0; i < frequencyCount; ++i)
             if (!closeAxisValue(source->frequency(i), primary->frequency(i), 1e-5f))
@@ -78,8 +76,7 @@ QString averageAxesError(const QVector<Shared::Source> &sources, Union::Type typ
             if (source->timeDomainSize() != timeCount)
                 return Union::tr("Vector averaging requires matching impulse time axes.");
             for (unsigned i = 0; i < timeCount; ++i)
-                if (!closeAxisValue(source->impulseTime(i), primary->impulseTime(i),
-                                    std::max(1e-5f, timeStep * 1e-3f)))
+                if (!closeAxisValue(source->impulseTime(i), primary->impulseTime(i), std::max(1e-5f, timeStep * 1e-3f)))
                     return Union::tr("Vector averaging requires matching impulse time axes.");
         }
     }
@@ -90,17 +87,14 @@ QString averageAxesError(const QVector<Shared::Source> &sources, Union::Type typ
 
 std::mutex Union::s_calcmutex = std::mutex();
 
-Union::Union(QObject *parent): Abstract::Source(parent),
-    m_sources(2),
-    m_timer(nullptr), m_timerThread(nullptr),
-    m_operation(Summation),
-    m_type(Vector),
-    m_autoName(true)
+Union::Union(QObject* parent)
+    : Abstract::Source(parent), m_sources(2), m_timer(nullptr), m_timerThread(nullptr), m_operation(Summation),
+      m_type(Vector), m_autoName(true)
 {
     setName("Union");
     setObjectName(name());
 
-    m_timer.setInterval(80);//12.5 per sec
+    m_timer.setInterval(80); //12.5 per sec
     m_timer.setSingleShot(true);
     m_timer.moveToThread(&m_timerThread);
     connect(this, &Union::operationChanged, &Union::applyAutoName);
@@ -189,7 +183,7 @@ void Union::resize()
 {
     auto primary = m_sources.first();
     setFrequencyDomainSize(static_cast<unsigned int>(primary ? primary->frequencyDomainSize() : 1));
-    setTimeDomainSize(     static_cast<unsigned int>(primary ? primary->timeDomainSize()      : 1));
+    setTimeDomainSize(static_cast<unsigned int>(primary ? primary->timeDomainSize() : 1));
 }
 Shared::Source Union::getSource(int index) const noexcept
 {
@@ -207,7 +201,7 @@ QUuid Union::getSourceId(int index) const noexcept
     }
     return {};
 }
-bool Union::setSource(int index, const Shared::Source &s) noexcept
+bool Union::setSource(int index, const Shared::Source& s) noexcept
 {
     if (s == getSource(index))
         return true;
@@ -248,10 +242,10 @@ void Union::update() noexcept
     }
 }
 
-bool Union::validateAverageSources(const QVector<Shared::Source> &sources, Type type, QString *error)
+bool Union::validateAverageSources(const QVector<Shared::Source>& sources, Type type, QString* error)
 {
     std::set<Shared::Source> unique;
-    for (const auto &source : sources) {
+    for (const auto& source : sources) {
         if (!source || !unique.insert(source).second) {
             if (error)
                 *error = tr("Choose distinct, available traces to average.");
@@ -259,10 +253,10 @@ bool Union::validateAverageSources(const QVector<Shared::Source> &sources, Type 
         }
     }
     std::lock_guard callGuard(s_calcmutex);
-    for (const auto &source : unique)
+    for (const auto& source : unique)
         source->lock();
     const auto message = averageAxesError(sources, type);
-    for (const auto &source : unique)
+    for (const auto& source : unique)
         source->unlock();
     if (error)
         *error = message;
@@ -288,10 +282,10 @@ void Union::calc() noexcept
             return;
         }
 
-        for (auto &s : m_sources) {
+        for (auto& s : m_sources) {
             if (s) {
                 sources.insert(s);
-                count ++;
+                count++;
             }
         }
         if (count < 2) {
@@ -300,19 +294,20 @@ void Union::calc() noexcept
         }
 
         //lock each unique source, prevent deadlock
-        for (auto &s : sources) {
-            if (s && s.get() != this) s->lock();
+        for (auto& s : sources) {
+            if (s && s.get() != this)
+                s->lock();
         }
 
         QString error;
         if (m_operation == Avg) {
             QVector<Shared::Source> selected;
-            for (const auto &source : m_sources)
+            for (const auto& source : m_sources)
                 if (source)
                     selected.append(source);
             error = averageAxesError(selected, m_type);
         } else {
-            for (const auto &source : sources) {
+            for (const auto& source : sources) {
                 if (source->frequencyDomainSize() != primary->frequencyDomainSize()) {
                     error = tr("Sources must have the same window size and sample rate: %1").arg(source->name());
                     break;
@@ -320,15 +315,14 @@ void Union::calc() noexcept
             }
         }
         if (!error.isEmpty()) {
-            for (auto &source : sources)
+            for (auto& source : sources)
                 if (source.get() != this)
                     source->unlock();
             setActive(false);
-            emit Notifier::getInstance()->newMessage(name(), error);
+            emit Notifier::getInstance() -> newMessage(name(), error);
             return;
         }
-        if (primary->frequencyDomainSize() != frequencyDomainSize() ||
-            primary->timeDomainSize() != timeDomainSize())
+        if (primary->frequencyDomainSize() != frequencyDomainSize() || primary->timeDomainSize() != timeDomainSize())
             resize();
         primarySampleRate = primary->sampleRate();
 
@@ -351,20 +345,21 @@ void Union::calc() noexcept
             }
         }
         if (m_operation == Avg) {
-            for (auto &data : m_ftdata) {
+            for (auto& data : m_ftdata) {
                 data.peakSquared = NAN;
                 data.meanSquared = NAN;
             }
         }
 
-        for (auto &s : sources) {
-            if (s && s.get() != this) s->unlock();
+        for (auto& s : sources) {
+            if (s && s.get() != this)
+                s->unlock();
         }
     }
     setSampleRate(primarySampleRate);
     emit readyRead();
 }
-void Union::calcPolar(unsigned int count, const Shared::Source &primary) noexcept
+void Union::calcPolar(unsigned int count, const Shared::Source& primary) noexcept
 {
     float magnitude, module, coherence, coherenceWeight;
     Complex phase;
@@ -393,8 +388,7 @@ void Union::calcPolar(unsigned int count, const Shared::Source &primary) noexcep
                     phase.real = p / (phase.abs() * (*it)->phase(i).abs());
                     phase.imag = sign * std::sqrt(1 - phase.real * phase.real);
                     module -= (*it)->module(i);
-                }
-                break;
+                } break;
                 case Min:
                     magnitude = std::min(magnitude, (*it)->magnitudeRaw(i));
                     module = std::min(module, (*it)->module(i));
@@ -429,11 +423,11 @@ void Union::calcPolar(unsigned int count, const Shared::Source &primary) noexcep
             phase = {1, 0};
         }
 
-        m_ftdata[i].frequency  = primary->frequency(i);
-        m_ftdata[i].module     = module;
-        m_ftdata[i].phase      = phase.normalize();
-        m_ftdata[i].magnitude  = magnitude;
-        m_ftdata[i].coherence  = coherence;
+        m_ftdata[i].frequency = primary->frequency(i);
+        m_ftdata[i].module = module;
+        m_ftdata[i].phase = phase.normalize();
+        m_ftdata[i].magnitude = magnitude;
+        m_ftdata[i].coherence = coherence;
     }
 
     for (unsigned int i = 0; i < primary->timeDomainSize(); i++) {
@@ -441,7 +435,7 @@ void Union::calcPolar(unsigned int count, const Shared::Source &primary) noexcep
         m_impulseData[i].value = NAN;
     }
 }
-void Union::calcVector(unsigned int count, const Shared::Source &primary) noexcept
+void Union::calcVector(unsigned int count, const Shared::Source& primary) noexcept
 {
     float coherence, coherenceWeight;
     Complex a, m, p;
@@ -484,7 +478,7 @@ void Union::calcVector(unsigned int count, const Shared::Source &primary) noexce
                     break;
                 }
 
-                coherence       += std::abs((*it)->module(i) * (*it)->coherence(i));
+                coherence += std::abs((*it)->module(i) * (*it)->coherence(i));
                 coherenceWeight += std::abs((*it)->module(i));
             }
         }
@@ -495,11 +489,11 @@ void Union::calcVector(unsigned int count, const Shared::Source &primary) noexce
         }
         coherence /= coherenceWeight;
 
-        m_ftdata[i].frequency  = primary->frequency(i);
-        m_ftdata[i].module     = a.abs();
-        m_ftdata[i].phase      = m.normalize();
-        m_ftdata[i].magnitude  = m.abs();
-        m_ftdata[i].coherence  = coherence;
+        m_ftdata[i].frequency = primary->frequency(i);
+        m_ftdata[i].module = a.abs();
+        m_ftdata[i].phase = m.normalize();
+        m_ftdata[i].magnitude = m.abs();
+        m_ftdata[i].coherence = coherence;
         m_ftdata[i].peakSquared = p.abs();
     }
 
@@ -519,8 +513,8 @@ void Union::calcVector(unsigned int count, const Shared::Source &primary) noexce
                 continue;
             }
             float st = (*it)->impulseTime(i);
-            long offseted = m_operation == Avg ? static_cast<long>(i) :
-                            static_cast<long>(i + (st - m_impulseData[i].time) / dt);
+            long offseted =
+                m_operation == Avg ? static_cast<long>(i) : static_cast<long>(i + (st - m_impulseData[i].time) / dt);
 
             if (*it && it != m_sources.begin() && offseted >= 0 && offseted < static_cast<long>(timeDomainSize())) {
                 switch (m_operation) {
@@ -533,10 +527,12 @@ void Union::calcVector(unsigned int count, const Shared::Source &primary) noexce
                     m_impulseData[offseted].value -= (*it)->impulseValue(i);
                     break;
                 case Min:
-                    m_impulseData[offseted].value = std::min(m_impulseData[offseted].value, Complex{(*it)->impulseValue(i)});
+                    m_impulseData[offseted].value =
+                        std::min(m_impulseData[offseted].value, Complex{(*it)->impulseValue(i)});
                     break;
                 case Max:
-                    m_impulseData[offseted].value = std::max(m_impulseData[offseted].value, Complex{(*it)->impulseValue(i)});
+                    m_impulseData[offseted].value =
+                        std::max(m_impulseData[offseted].value, Complex{(*it)->impulseValue(i)});
                     break;
                 case Apply:
                     //calculated in calcApply
@@ -545,7 +541,6 @@ void Union::calcVector(unsigned int count, const Shared::Source &primary) noexce
                 }
             }
         }
-
     }
 
     if (m_operation == Avg) {
@@ -555,7 +550,7 @@ void Union::calcVector(unsigned int count, const Shared::Source &primary) noexce
     }
 }
 
-void Union::calcdB(unsigned int count, const Shared::Source &primary) noexcept
+void Union::calcdB(unsigned int count, const Shared::Source& primary) noexcept
 {
     float magnitude, module, coherence, coherenceWeight;
     Complex phase;
@@ -584,8 +579,7 @@ void Union::calcdB(unsigned int count, const Shared::Source &primary) noexcept
                     phase.real = p / (phase.abs() * (*it)->phase(i).abs());
                     phase.imag = sign * std::sqrt(1 - phase.real * phase.real);
                     module -= 20.f * std::log10((*it)->module(i));
-                }
-                break;
+                } break;
                 case Min:
                     magnitude = std::min(magnitude, (*it)->magnitude(i));
                     module = std::min(module, 20.f * std::log10((*it)->module(i)));
@@ -601,7 +595,7 @@ void Union::calcdB(unsigned int count, const Shared::Source &primary) noexcept
                     break;
                 }
 
-                coherence       += std::abs((*it)->module(i) * (*it)->coherence(i));
+                coherence += std::abs((*it)->module(i) * (*it)->coherence(i));
                 coherenceWeight += std::abs((*it)->module(i));
             }
         }
@@ -621,13 +615,13 @@ void Union::calcdB(unsigned int count, const Shared::Source &primary) noexcept
         }
 
         magnitude = std::pow(10, magnitude / 20.f);
-        module    = std::pow(10, module / 20.f);
+        module = std::pow(10, module / 20.f);
 
-        m_ftdata[i].frequency  = primary->frequency(i);
-        m_ftdata[i].module     = module;
-        m_ftdata[i].phase      = phase.normalize();
-        m_ftdata[i].magnitude  = magnitude;
-        m_ftdata[i].coherence  = coherence;
+        m_ftdata[i].frequency = primary->frequency(i);
+        m_ftdata[i].module = module;
+        m_ftdata[i].phase = phase.normalize();
+        m_ftdata[i].magnitude = magnitude;
+        m_ftdata[i].coherence = coherence;
     }
 
     for (unsigned int i = 0; i < primary->timeDomainSize(); i++) {
@@ -636,7 +630,7 @@ void Union::calcdB(unsigned int count, const Shared::Source &primary) noexcept
     }
 }
 
-void Union::calcPower(unsigned int count, const Shared::Source &primary) noexcept
+void Union::calcPower(unsigned int count, const Shared::Source& primary) noexcept
 {
     float magnitude, module, coherence, coherenceWeight;
     Complex phase;
@@ -665,8 +659,7 @@ void Union::calcPower(unsigned int count, const Shared::Source &primary) noexcep
                     phase.real = p / (phase.abs() * (*it)->phase(i).abs());
                     phase.imag = sign * std::sqrt(1 - phase.real * phase.real);
                     module -= std::pow((*it)->module(i), 2);
-                }
-                break;
+                } break;
                 case Min:
                     magnitude = std::min(magnitude, powf((*it)->magnitudeRaw(i), 2));
                     module = std::min(module, powf((*it)->module(i), 2));
@@ -682,7 +675,7 @@ void Union::calcPower(unsigned int count, const Shared::Source &primary) noexcep
                     break;
                 }
 
-                coherence       += std::abs((*it)->module(i) * (*it)->coherence(i));
+                coherence += std::abs((*it)->module(i) * (*it)->coherence(i));
                 coherenceWeight += std::abs((*it)->module(i));
             }
         }
@@ -692,7 +685,7 @@ void Union::calcPower(unsigned int count, const Shared::Source &primary) noexcep
             module /= count;
         } else if (m_operation == Subtract) {
             magnitude = std::abs(magnitude);
-            module    = std::abs(module);
+            module = std::abs(module);
         } else if (m_operation == Diff) {
             magnitude = std::abs(magnitude);
             phase.polar(std::abs(phase.arg()));
@@ -704,13 +697,13 @@ void Union::calcPower(unsigned int count, const Shared::Source &primary) noexcep
         }
 
         magnitude = std::sqrt(magnitude);
-        module    = std::sqrt(module);
+        module = std::sqrt(module);
 
-        m_ftdata[i].frequency  = primary->frequency(i);
-        m_ftdata[i].module     = module;
-        m_ftdata[i].phase      = phase.normalize();
-        m_ftdata[i].magnitude  = magnitude;
-        m_ftdata[i].coherence  = coherence;
+        m_ftdata[i].frequency = primary->frequency(i);
+        m_ftdata[i].module = module;
+        m_ftdata[i].phase = phase.normalize();
+        m_ftdata[i].magnitude = magnitude;
+        m_ftdata[i].coherence = coherence;
     }
 
     for (unsigned int i = 0; i < primary->timeDomainSize(); i++) {
@@ -719,23 +712,22 @@ void Union::calcPower(unsigned int count, const Shared::Source &primary) noexcep
     }
 }
 
-void Union::calcApply(const Shared::Source &primary) noexcept
+void Union::calcApply(const Shared::Source& primary) noexcept
 {
     float magnitude, module, coherence;
     Complex phase;
 
     for (unsigned int i = 0; i < primary->frequencyDomainSize(); i++) {
-        magnitude   = primary->magnitudeRaw(i);
-        phase       = primary->phase(i);
-        module      = (primary)->module(i);
-        coherence   = primary->coherence(i);
+        magnitude = primary->magnitudeRaw(i);
+        phase = primary->phase(i);
+        module = (primary)->module(i);
+        coherence = primary->coherence(i);
 
         for (auto it = m_sources.begin(); it != m_sources.end(); ++it) {
             if (*it && it != m_sources.begin()) {
-
                 magnitude *= (*it)->magnitudeRaw(i);
-                module    *= (*it)->magnitudeRaw(i);
-                coherence  = std::min(coherence, (*it)->coherence(i));
+                module *= (*it)->magnitudeRaw(i);
+                coherence = std::min(coherence, (*it)->coherence(i));
                 phase.polar(phase.arg() + (*it)->phase(i).arg());
             }
         }
@@ -743,11 +735,11 @@ void Union::calcApply(const Shared::Source &primary) noexcept
             phase = {1, 0};
         }
 
-        m_ftdata[i].frequency  = primary->frequency(i);
-        m_ftdata[i].module     = module;
-        m_ftdata[i].phase      = phase.normalize();
-        m_ftdata[i].magnitude  = magnitude;
-        m_ftdata[i].coherence  = coherence;
+        m_ftdata[i].frequency = primary->frequency(i);
+        m_ftdata[i].module = module;
+        m_ftdata[i].phase = phase.normalize();
+        m_ftdata[i].magnitude = magnitude;
+        m_ftdata[i].coherence = coherence;
     }
 
     for (unsigned int i = 0; i < primary->timeDomainSize(); i++) {
@@ -767,10 +759,10 @@ void Union::setAutoName(bool autoName)
     emit autoNameChanged();
 }
 
-bool Union::checkLoop(Union *target) const
+bool Union::checkLoop(Union* target) const
 {
     if (target) {
-        for (auto &source : sources()) {
+        for (auto& source : sources()) {
             if (!source) {
                 continue;
             }
@@ -780,7 +772,7 @@ bool Union::checkLoop(Union *target) const
                 continue;
             }
             if ((unionSource.get() == target) || unionSource->checkLoop(target)) {
-                emit Notifier::getInstance()->newMessage("Source loop detected:", target->name());
+                emit Notifier::getInstance() -> newMessage("Source loop detected:", target->name());
                 return true;
             }
         }
@@ -788,7 +780,7 @@ bool Union::checkLoop(Union *target) const
     return false;
 }
 
-const Union::SourceVector &Union::sources() const
+const Union::SourceVector& Union::sources() const
 {
     return m_sources;
 }
@@ -800,18 +792,17 @@ void Union::applyAutoName() noexcept
     }
     try {
         setName(typeMap.at(m_type) + " " + operationMap.at(m_operation));
-    } catch (std::exception &e) {
-        qDebug() << __FILE__ << ":" << __LINE__  << e.what();
+    } catch (std::exception& e) {
+        qDebug() << __FILE__ << ":" << __LINE__ << e.what();
     }
 }
 
-void Union::sourceDestroyed(::Abstract::Source *source)
+void Union::sourceDestroyed(::Abstract::Source* source)
 {
     std::lock_guard l(s_calcmutex);
 
-    auto position = std::find_if(m_sources.begin(), m_sources.end(), [source](const auto & p) {
-        return p.get() == source;
-    });
+    auto position =
+        std::find_if(m_sources.begin(), m_sources.end(), [source](const auto& p) { return p.get() == source; });
     if (position != m_sources.end()) {
         const auto index = static_cast<int>(std::distance(m_sources.begin(), position));
         setSource(index, Shared::Source{nullptr});
@@ -822,10 +813,10 @@ QJsonObject Union::toJSON() const noexcept
 {
     auto object = Abstract::Source::toJSON();
 
-    object["count"]     = count();
-    object["type"]      = type();
+    object["count"] = count();
+    object["type"] = type();
     object["operation"] = operation();
-    object["autoName"]  = autoName();
+    object["autoName"] = autoName();
 
     QJsonArray sources;
     for (int i = 0; i < count(); ++i) {
@@ -838,7 +829,7 @@ QJsonObject Union::toJSON() const noexcept
 
     return object;
 }
-void Union::fromJSON(QJsonObject data, const SourceList *list) noexcept
+void Union::fromJSON(QJsonObject data, const SourceList* list) noexcept
 {
     auto uuid = QUuid::fromString(data["uuid"].toString());
     if (!uuid.isNull()) {
@@ -848,11 +839,8 @@ void Union::fromJSON(QJsonObject data, const SourceList *list) noexcept
     setOperation(static_cast<Operation>(data["operation"].toInt()));
 
     auto jsonColor = data["color"].toObject();
-    QColor c(
-        jsonColor["red"  ].toInt(0),
-        jsonColor["green"].toInt(0),
-        jsonColor["blue" ].toInt(0),
-        jsonColor["alpha"].toInt(1));
+    QColor c(jsonColor["red"].toInt(0), jsonColor["green"].toInt(0), jsonColor["blue"].toInt(0),
+             jsonColor["alpha"].toInt(1));
     setColor(c);
 
     setName(data["name"].toString(name()));
@@ -860,12 +848,12 @@ void Union::fromJSON(QJsonObject data, const SourceList *list) noexcept
 
     auto connection = std::make_shared<QMetaObject::Connection>();
     auto connection_ptr = connection.get();
-    auto fillSources = [ = ]() {
+    auto fillSources = [=]() {
         setCount(data["count"].toInt(count()));
 
         auto sources = data["sources"].toArray();
         for (int i = 0; i < sources.count(); i++) {
-            auto uuid = QUuid::fromString( sources[i].toString() );
+            auto uuid = QUuid::fromString(sources[i].toString());
             auto source = list->getByUUid(uuid);
             if (source) {
                 setSource(i, source);
@@ -887,19 +875,19 @@ Union::Operation Union::operation() const noexcept
 Shared::Source Union::store()
 {
     auto store = std::make_shared<Stored>();
-    store->build( *this );
+    store->build(*this);
     store->autoName(name());
 
     try {
         QString notes = operationMap.at(m_operation) + " " + typeMap.at(m_type) + ":\n";
-        for (auto &s : m_sources) {
+        for (auto& s : m_sources) {
             if (s) {
                 notes += s->name() + "\t";
             }
         }
         store->setNotes(notes);
-    } catch (std::exception &e) {
-        qDebug() << __FILE__ << ":" << __LINE__  << e.what();
+    } catch (std::exception& e) {
+        qDebug() << __FILE__ << ":" << __LINE__ << e.what();
     }
-    return { store };
+    return {store};
 }

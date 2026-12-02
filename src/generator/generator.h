@@ -44,8 +44,7 @@ class Generator : public QObject
 
     //Frequency
     Q_PROPERTY(int frequency READ frequency WRITE setFrequency NOTIFY frequencyChanged)
-    Q_PROPERTY(int startFrequency READ startFrequency WRITE setStartFrequency NOTIFY
-               startFrequencyChanged)
+    Q_PROPERTY(int startFrequency READ startFrequency WRITE setStartFrequency NOTIFY startFrequencyChanged)
     Q_PROPERTY(int endFrequency READ endFrequency WRITE setEndFrequency NOTIFY endFrequencyChanged)
 
     //Gain
@@ -56,77 +55,56 @@ class Generator : public QObject
 
     Q_PROPERTY(bool evenPolarity READ evenPolarity WRITE setEvenPolarity NOTIFY evenPolarityChanged)
 
-    Q_PROPERTY(AutoShotStateMachine *autoShot READ autoShot CONSTANT FINAL)
+    Q_PROPERTY(AutoShotStateMachine* autoShot READ autoShot CONSTANT FINAL)
 
 private:
     friend class MeterPlotTest;
     friend class AutoShotTest;
     friend class AutoShotTestSupport;
     GeneratorThread m_thread;
-    Settings *m_settings;
-    AutoShotStateMachine *m_autoShot;
+    Settings* m_settings;
+    AutoShotStateMachine* m_autoShot;
 
     void loadSettings();
 
 public:
-    explicit Generator(Settings *settings, QObject *parent = nullptr);
+    explicit Generator(Settings* settings, QObject* parent = nullptr);
     ~Generator();
 
-    bool getEnabled() const
-    {
-        return m_thread.enabled();
-    }
+    bool getEnabled() const { return m_thread.enabled(); }
     void setEnabled(bool enable);
 
-    int getType() const
-    {
-        return m_thread.type();
-    }
+    int getType() const { return m_thread.type(); }
     void setType(int t);
 
-    QStringList getAvailableTypes(void) const
-    {
-        return m_thread.getAvailableTypes();
-    }
+    QStringList getAvailableTypes(void) const { return m_thread.getAvailableTypes(); }
 
-    int frequency() const
-    {
-        return m_thread.frequency();
-    }
+    int frequency() const { return m_thread.frequency(); }
     void setFrequency(int f);
 
-    int startFrequency() const
-    {
-        return m_thread.startFrequency();
-    }
+    int startFrequency() const { return m_thread.startFrequency(); }
     void setStartFrequency(int f);
 
-    int endFrequency() const
-    {
-        return m_thread.endFrequency();
-    }
+    int endFrequency() const { return m_thread.endFrequency(); }
     void setEndFrequency(int f);
 
-    float gain() const
-    {
-        return m_thread.gain();
-    }
+    float gain() const { return m_thread.gain(); }
     void setGain(float gain);
 
     float duration() const;
     void setDuration(float duration);
 
     audio::DeviceInfo::Id deviceId() const;
-    void setDeviceId(const audio::DeviceInfo::Id &deviceId);
+    void setDeviceId(const audio::DeviceInfo::Id& deviceId);
 
     QSet<int> channels() const;
-    void setChannels(const QSet<int> &channels);
+    void setChannels(const QSet<int>& channels);
     void setChannels(const QList<QVariant> channels);
 
     bool evenPolarity() const;
     void setEvenPolarity(bool newevenPolarity);
 
-    AutoShotStateMachine *autoShot() const { return m_autoShot; }
+    AutoShotStateMachine* autoShot() const { return m_autoShot; }
 
     QUuid uuid() const;
 

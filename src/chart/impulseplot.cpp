@@ -21,7 +21,8 @@
 
 using namespace Chart;
 
-ImpulsePlot::ImpulsePlot(Settings *settings, QQuickItem *parent): XYPlot(settings, parent), m_mode(Log), m_normalized(false)
+ImpulsePlot::ImpulsePlot(Settings* settings, QQuickItem* parent)
+    : XYPlot(settings, parent), m_mode(Log), m_normalized(false)
 {
     setMode(Linear);
     setFlag(QQuickItem::ItemHasContents);
@@ -35,15 +36,16 @@ float ImpulsePlot::displayValue(float sample, float dcOffset, float normalizatio
     return value == 0 ? logFloor : std::max(logFloor, 20 * std::log10(std::abs(value)));
 }
 
-void ImpulsePlot::setSettings(Settings *settings) noexcept
+void ImpulsePlot::setSettings(Settings* settings) noexcept
 {
     if (settings && (settings->value("type") == "Impulse")) {
         XYPlot::setSettings(settings);
 
-        setMode(m_settings->reactValue<ImpulsePlot, ImpulsePlot::Mode>("mode", this, &ImpulsePlot::modeChanged,
-                                                                       m_mode).toInt());
+        setMode(m_settings->reactValue<ImpulsePlot, ImpulsePlot::Mode>("mode", this, &ImpulsePlot::modeChanged, m_mode)
+                    .toInt());
         setNormalized(
-            m_settings->reactValue<ImpulsePlot, bool>("normalized", this, &ImpulsePlot::normalizedChanged, m_normalized).toBool());
+            m_settings->reactValue<ImpulsePlot, bool>("normalized", this, &ImpulsePlot::normalizedChanged, m_normalized)
+                .toBool());
     }
 }
 void ImpulsePlot::storeSettings() noexcept
@@ -61,7 +63,7 @@ ImpulsePlot::Mode ImpulsePlot::mode() const
     return m_mode;
 }
 
-void ImpulsePlot::setMode(const Mode &mode)
+void ImpulsePlot::setMode(const Mode& mode)
 {
     if (m_mode != mode) {
         m_mode = mode;
@@ -85,7 +87,7 @@ void ImpulsePlot::setMode(const Mode &mode)
             m_x.setUnit("ms");
             m_x.reset();
 
-            m_y.configure(AxisType::Linear, -140.f, 40.f,  15);
+            m_y.configure(AxisType::Linear, -140.f, 40.f, 15);
             m_y.setReset(-100.f, 0.f);
             m_y.setUnit("dB");
             m_y.reset();
@@ -96,7 +98,7 @@ void ImpulsePlot::setMode(const Mode &mode)
     }
 }
 
-void ImpulsePlot::setMode(const int &mode)
+void ImpulsePlot::setMode(const int& mode)
 {
     setMode(static_cast<Mode>(mode));
 }

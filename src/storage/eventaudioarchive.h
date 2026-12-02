@@ -9,10 +9,10 @@
 #include <QVector>
 #include <optional>
 
-namespace storage {
-
-struct EventAudioIdentity
+namespace storage
 {
+
+struct EventAudioIdentity {
     QUuid measurementId;
     QUuid measurementPointId;
     std::optional<QUuid> sourceId;
@@ -22,8 +22,7 @@ struct EventAudioIdentity
     QByteArray profileDigest;
 };
 
-struct EventAudioEvidence
-{
+struct EventAudioEvidence {
     QJsonObject metadata;
     QString metadataPath;
     QString audioPath;
@@ -32,8 +31,7 @@ struct EventAudioEvidence
     QString linkProblem;
 };
 
-struct EventAudioInventory
-{
+struct EventAudioInventory {
     QString directory;
     EventAudioIdentity identity;
     QHash<QString, QByteArray> frozenDigests;
@@ -49,18 +47,18 @@ public:
     static constexpr quint64 MaximumClipSeconds = 60;
     static constexpr qint64 MaximumMetadataBytes = 1024 * 1024;
 
-    static QByteArray profileDigest(const QJsonObject &profile);
+    static QByteArray profileDigest(const QJsonObject& profile);
     // Full verification includes finalized WAV headers and sample digests;
     // metadata-only inspection never claims the audio is verified.
-    static bool inspect(const QString &directory, const EventAudioIdentity &identity,
-                        QVector<EventAudioEvidence> &events, QString &error,
+    static bool inspect(const QString& directory, const EventAudioIdentity& identity,
+                        QVector<EventAudioEvidence>& events, QString& error,
                         Verification verification = Verification::Full);
-    static bool inspectInventory(const EventAudioInventory &inventory,
-                                 QVector<EventAudioEvidence> &events, QString &error);
-    static bool verifyClip(EventAudioEvidence &event, QString &error);
-    static bool copyVerifiedClip(const EventAudioEvidence &event, const QString &directory,
-                                 QJsonArray &files, QString &error);
-    static QJsonArray describe(const QVector<EventAudioEvidence> &events);
+    static bool inspectInventory(const EventAudioInventory& inventory, QVector<EventAudioEvidence>& events,
+                                 QString& error);
+    static bool verifyClip(EventAudioEvidence& event, QString& error);
+    static bool copyVerifiedClip(const EventAudioEvidence& event, const QString& directory, QJsonArray& files,
+                                 QString& error);
+    static QJsonArray describe(const QVector<EventAudioEvidence>& events);
 };
 
 } // namespace storage

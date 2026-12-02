@@ -20,13 +20,14 @@
 
 #include "frequencybasedplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class CoherenceThresholdLine : public PaintedItem
 {
 public:
-    CoherenceThresholdLine(QQuickItem *parent);
-    virtual void paint(QPainter *painter) override;
+    CoherenceThresholdLine(QQuickItem* parent);
+    virtual void paint(QPainter* painter) override;
     void parentWidthChanged();
     void parentHeightChanged();
 };
@@ -36,40 +37,39 @@ class CoherencePlot : public FrequencyBasedPlot
     Q_OBJECT
     QML_NAMED_ELEMENT(CoherencePlot)
     QML_UNCREATABLE("Plots are created by VariableChart")
-    Q_PROPERTY(unsigned int pointsPerOctave READ pointsPerOctave WRITE setPointsPerOctave NOTIFY
-               pointsPerOctaveChanged)
+    Q_PROPERTY(unsigned int pointsPerOctave READ pointsPerOctave WRITE setPointsPerOctave NOTIFY pointsPerOctaveChanged)
     Q_PROPERTY(Type type READ type WRITE setType NOTIFY typeChanged)
     Q_PROPERTY(QColor thresholdColor READ thresholdColor WRITE setThresholdColor NOTIFY thresholdColorChanged)
     Q_PROPERTY(float threshold READ threshold WRITE setThreshold NOTIFY thresholdChanged)
     Q_PROPERTY(bool showThreshold READ showThreshold WRITE setShowThreshold NOTIFY showThresholdChanged)
 
 public:
-    enum Type {Normal, Squared, SNR};
+    enum Type { Normal, Squared, SNR };
     Q_ENUM(Type)
-    static constexpr float THRESHOLD_NORMAL     = 0.95;
-    static constexpr float THRESHOLD_SQUARED    = 0.91;
-    static constexpr float THRESHOLD_SNR        = 10;
+    static constexpr float THRESHOLD_NORMAL = 0.95;
+    static constexpr float THRESHOLD_SQUARED = 0.91;
+    static constexpr float THRESHOLD_SNR = 10;
 
-    CoherencePlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
+    CoherencePlot(Settings* settings, QQuickItem* parent = Q_NULLPTR);
 
     unsigned int pointsPerOctave() const;
     void setPointsPerOctave(unsigned int p);
 
     Type type() const;
-    void setType(const Type &);
-    void setType(const QVariant &type);
+    void setType(const Type&);
+    void setType(const QVariant& type);
 
-    virtual void setSettings(Settings *settings) noexcept override;
+    virtual void setSettings(Settings* settings) noexcept override;
     virtual void storeSettings() noexcept override;
 
     float threshold() const;
-    void setThreshold(const float &coherenceThreshold);
+    void setThreshold(const float& coherenceThreshold);
 
     QColor thresholdColor() const;
-    void setThresholdColor(const QColor &thresholdColor);
+    void setThresholdColor(const QColor& thresholdColor);
 
     bool showThreshold() const;
-    void setShowThreshold(const bool &showThreshold);
+    void setShowThreshold(const bool& showThreshold);
 
 signals:
     void pointsPerOctaveChanged(unsigned int);
@@ -84,7 +84,7 @@ protected:
     QColor m_thresholdColor;
     CoherenceThresholdLine m_thresholdLine;
     Type m_type;
-    virtual SeriesItem *createSeriesFromSource(const Shared::Source &source) override;
+    virtual SeriesItem* createSeriesFromSource(const Shared::Source& source) override;
 };
 }
 #endif // COHERENCEPLOT_H

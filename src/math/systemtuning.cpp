@@ -4,9 +4,11 @@
 #include <cmath>
 
 
-namespace math::tuning {
+namespace math::tuning
+{
 
-namespace {
+namespace
+{
 
 constexpr double PI = 3.14159265358979323846;
 constexpr double SMOOTHING_OCTAVES = 1.0 / 6.0;
@@ -29,7 +31,7 @@ double qForOctaves(double octaves) noexcept
     return std::sqrt(r) / (r - 1.0);
 }
 
-double rms(const std::vector<Band> &bands, const std::vector<double> &residual)
+double rms(const std::vector<Band>& bands, const std::vector<double>& residual)
 {
     double sum = 0;
     unsigned count = 0;
@@ -44,7 +46,7 @@ double rms(const std::vector<Band> &bands, const std::vector<double> &residual)
 
 } // namespace
 
-Complex peakingResponse(const Complex &s, float gainDb, float q) noexcept
+Complex peakingResponse(const Complex& s, float gainDb, float q) noexcept
 {
     float a = std::pow(10.f, gainDb / 40.f);
     Complex numerator = s * s + (s * a) / q + 1;
@@ -58,7 +60,7 @@ float peakingGainDb(float frequency, float centre, float gainDb, float q) noexce
     return 20.f * std::log10(response.abs());
 }
 
-float targetDb(const std::vector<QPointF> &points, float frequency) noexcept
+float targetDb(const std::vector<QPointF>& points, float frequency) noexcept
 {
     if (points.empty()) {
         return 0.f;
@@ -69,9 +71,8 @@ float targetDb(const std::vector<QPointF> &points, float frequency) noexcept
     if (frequency >= points.back().x()) {
         return points.back().y();
     }
-    auto next = std::upper_bound(points.begin(), points.end(), frequency, [](float f, const QPointF &p) {
-        return f < p.x();
-    });
+    auto next =
+        std::upper_bound(points.begin(), points.end(), frequency, [](float f, const QPointF& p) { return f < p.x(); });
     auto previous = next - 1;
     if (next->x() <= previous->x()) {
         return next->y();
@@ -80,8 +81,7 @@ float targetDb(const std::vector<QPointF> &points, float frequency) noexcept
     return previous->y() + t * (next->y() - previous->y());
 }
 
-EqProposal proposeEq(const std::vector<EqPoint> &points, const std::vector<QPointF> &target,
-                     const EqLimits &limits)
+EqProposal proposeEq(const std::vector<EqPoint>& points, const std::vector<QPointF>& target, const EqLimits& limits)
 {
     EqProposal result;
     if (points.empty() || limits.lowHz <= 0 || limits.highHz <= limits.lowHz) {
@@ -89,16 +89,13 @@ EqProposal proposeEq(const std::vector<EqPoint> &points, const std::vector<QPoin
     }
 
     std::vector<EqPoint> sorted = points;
-    std::sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b) {
-        return a.frequency < b.frequency;
-    });
+    std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.frequency < b.frequency; });
 
     std::vector<Band> bands;
     auto halfWindow = std::pow(2.0, SMOOTHING_OCTAVES / 2);
     for (double f = limits.lowHz; f <= limits.highHz * (1 + 1e-9); f *= std::pow(2.0, GRID_OCTAVES)) {
-        auto begin = std::lower_bound(sorted.begin(), sorted.end(), f / halfWindow, [](const auto &p, double v) {
-            return p.frequency < v;
-        });
+        auto begin = std::lower_bound(sorted.begin(), sorted.end(), f / halfWindow,
+                                      [](const auto& p, double v) { return p.frequency < v; });
         double power = 0, coherence = 0;
         unsigned count = 0, finiteCount = 0;
         for (auto it = begin; it != sorted.end() && it->frequency <= f * halfWindow; ++it) {
@@ -113,7 +110,7 @@ EqProposal proposeEq(const std::vector<EqPoint> &points, const std::vector<QPoin
             coherence += std::min(it->coherence, 1.0f);
             ++count;
         }
-        Band band {f, 0, 0, false};
+        Band band{f, 0, 0, false};
         if (count && double(count) / finiteCount >= limits.minimumCoherentCoverage) {
             band.coherence = coherence / count;
             band.deviation = 10 * std::log10(power / count) - targetDb(target, f);
@@ -123,9 +120,9 @@ EqProposal proposeEq(const std::vector<EqPoint> &points, const std::vector<QPoin
     }
 
     result.bands = static_cast<unsigned>(bands.size());
-    std::vector<const Band *> valid;
+    std::vector<const Band*> valid;
     double weightSum = 0;
-    for (const auto &band : bands) {
+    for (const auto& band : bands) {
         if (band.valid) {
             valid.push_back(&band);
             weightSum += band.coherence;
@@ -136,11 +133,9 @@ EqProposal proposeEq(const std::vector<EqPoint> &points, const std::vector<QPoin
         return result;
     }
     // Weighted median: the level reference must not be pulled by the resonances being corrected.
-    std::sort(valid.begin(), valid.end(), [](const Band *a, const Band *b) {
-        return a->deviation < b->deviation;
-    });
+    std::sort(valid.begin(), valid.end(), [](const Band* a, const Band* b) { return a->deviation < b->deviation; });
     double offset = valid.back()->deviation, accumulated = 0;
-    for (const auto *band : valid) {
+    for (const auto* band : valid) {
         accumulated += band->coherence;
         if (accumulated >= weightSum / 2) {
             offset = band->deviation;
@@ -247,13 +242,13 @@ EqProposal proposeEq(const std::vector<EqPoint> &points, const std::vector<QPoin
     return result;
 }
 
-Alignment alignTopSub(const std::vector<AlignmentBin> &bins, float lowHz, float highHz,
-                      float maxDelayMs, float minimumCoherence)
+Alignment alignTopSub(const std::vector<AlignmentBin>& bins, float lowHz, float highHz, float maxDelayMs,
+                      float minimumCoherence)
 {
     Alignment result;
     if (!std::isfinite(lowHz) || !std::isfinite(highHz) || lowHz <= 0 || highHz <= lowHz ||
-            !std::isfinite(maxDelayMs) || maxDelayMs < 0 ||
-            !std::isfinite(minimumCoherence) || minimumCoherence < 0 || minimumCoherence > 1) {
+        !std::isfinite(maxDelayMs) || maxDelayMs < 0 || !std::isfinite(minimumCoherence) || minimumCoherence < 0 ||
+        minimumCoherence > 1) {
         return result;
     }
 
@@ -265,11 +260,11 @@ Alignment alignTopSub(const std::vector<AlignmentBin> &bins, float lowHz, float 
     };
     std::vector<Weighted> band;
     double norm = 0;
-    for (const auto &bin : bins) {
+    for (const auto& bin : bins) {
         if (!std::isfinite(bin.frequency) || bin.frequency < lowHz || bin.frequency > highHz ||
-                !std::isfinite(bin.coherence) || bin.coherence < minimumCoherence || bin.coherence > 1 ||
-                !std::isfinite(bin.top.real) || !std::isfinite(bin.top.imag) ||
-                !std::isfinite(bin.sub.real) || !std::isfinite(bin.sub.imag)) {
+            !std::isfinite(bin.coherence) || bin.coherence < minimumCoherence || bin.coherence > 1 ||
+            !std::isfinite(bin.top.real) || !std::isfinite(bin.top.imag) || !std::isfinite(bin.sub.real) ||
+            !std::isfinite(bin.sub.imag)) {
             continue;
         }
         double weight = bin.coherence / bin.frequency;
@@ -287,7 +282,7 @@ Alignment alignTopSub(const std::vector<AlignmentBin> &bins, float lowHz, float 
 
     auto efficiency = [&](double delayMs, double polarity) {
         double energy = 0;
-        for (const auto &b : band) {
+        for (const auto& b : band) {
             auto rotation = -2 * PI * b.frequency * delayMs / 1000.0;
             Complex shifted = b.sub.rotate(static_cast<float>(rotation)) * static_cast<float>(polarity);
             energy += b.weight * (b.top + shifted).absSquared();
@@ -318,7 +313,7 @@ Alignment alignTopSub(const std::vector<AlignmentBin> &bins, float lowHz, float 
         return result;
 
     double phaseReal = 0, phaseImag = 0;
-    for (const auto &b : band) {
+    for (const auto& b : band) {
         auto rotation = -2 * PI * b.frequency * bestDelay / 1000.0;
         Complex shifted = b.sub.rotate(static_cast<float>(rotation)) * static_cast<float>(bestPolarity);
         auto difference = b.top * shifted.conjugate();

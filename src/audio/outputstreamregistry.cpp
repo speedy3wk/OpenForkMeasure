@@ -6,18 +6,18 @@
 #include <QIODevice>
 #include <mutex>
 
-namespace audio {
-
-struct OutputStreamRegistry::State
+namespace audio
 {
+
+struct OutputStreamRegistry::State {
     std::mutex mutex;
     QHash<QString, std::shared_ptr<char>> owners;
 };
 
 OutputStreamRegistry::OutputStreamRegistry() : m_state(std::make_shared<State>()) {}
 
-Stream *OutputStreamRegistry::open(const QString &deviceId, QIODevice *endpoint, const Format &format,
-                                   const OpenOutput &openNative)
+Stream* OutputStreamRegistry::open(const QString& deviceId, QIODevice* endpoint, const Format& format,
+                                   const OpenOutput& openNative)
 {
     if (deviceId.isEmpty() || !endpoint || !format.isValid() || !openNative) {
         qWarning("An output device, endpoint, valid format and native opener are required.");
@@ -37,7 +37,7 @@ Stream *OutputStreamRegistry::open(const QString &deviceId, QIODevice *endpoint,
         if (state->owners.value(deviceId) == token)
             state->owners.remove(deviceId);
     };
-    auto *stream = openNative(endpoint, format);
+    auto* stream = openNative(endpoint, format);
     if (!stream) {
         release();
         return nullptr;

@@ -3,14 +3,16 @@
 #include <QCoreApplication>
 #include <QJniObject>
 
-namespace worker {
-namespace {
+namespace worker
+{
+namespace
+{
 
 constexpr auto ServiceClass = "io/github/speedy3wk/openforkmeasure/MeasurementService";
 
 } // namespace
 
-bool startAndroidMeasurementService(QString &error)
+bool startAndroidMeasurementService(QString& error)
 {
     const auto context = QNativeInterface::QAndroidApplication::context();
     if (!context.isValid()) {

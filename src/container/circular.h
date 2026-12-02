@@ -22,28 +22,23 @@
 #include <atomic>
 #include <vector>
 
-namespace Container {
-template<typename T> class Circular
+namespace Container
+{
+template <typename T> class Circular
 {
 public:
-    Circular(size_t size) : m_size(size), m_read(0), m_write(0), m_collected(0), m_data()
-    {
-        m_data.resize(m_size, 0);
-    }
+    Circular(size_t size) : m_size(size), m_read(0), m_write(0), m_collected(0), m_data() { m_data.resize(m_size, 0); }
 
-    void operator=(Circular &other)
-    {
-        resize(other.m_size.load());
-    }
+    void operator=(Circular& other) { resize(other.m_size.load()); }
 
-    const T &read()
+    const T& read()
     {
         if (m_collected == 0) {
-            static const T t {0};
+            static const T t{0};
             return t;
         }
 
-        T *v = m_data.data() + m_read;
+        T* v = m_data.data() + m_read;
         ++m_read;
         --m_collected;
         if (m_read >= m_size) {
@@ -52,9 +47,9 @@ public:
         return *v;
     }
 
-    void write(const T &value)
+    void write(const T& value)
     {
-        T *v = m_data.data() + m_write;
+        T* v = m_data.data() + m_write;
         *v = value;
         ++m_write;
         ++m_collected;
@@ -63,9 +58,9 @@ public:
         }
     }
 
-    const T replace(const T &value)
+    const T replace(const T& value)
     {
-        T *v_ptr = m_data.data() + m_write;
+        T* v_ptr = m_data.data() + m_write;
         T v = *v_ptr;
         *v_ptr = value;
         ++m_write;
@@ -88,21 +83,15 @@ public:
         reset();
     }
 
-    void scale(const T &factor)
+    void scale(const T& factor)
     {
-        for (auto &value : m_data)
+        for (auto& value : m_data)
             value *= factor;
     }
 
-    size_t collected() const
-    {
-        return m_collected;
-    }
+    size_t collected() const { return m_collected; }
 
-    size_t size() const
-    {
-        return m_size;
-    }
+    size_t size() const { return m_size; }
 
     void resize(size_t size)
     {
@@ -110,6 +99,7 @@ public:
         m_data.resize(m_size, 0);
         clear();
     }
+
 private:
     std::atomic<size_t> m_size;
     std::atomic<size_t> m_read, m_write, m_collected;

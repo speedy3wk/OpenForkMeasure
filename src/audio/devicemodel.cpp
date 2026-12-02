@@ -18,11 +18,11 @@
 #include "devicemodel.h"
 #include "client.h"
 
-namespace audio {
+namespace audio
+{
 
-DeviceModel::DeviceModel(QObject *parent) : QAbstractListModel(parent), m_client(Client::getInstance()),
-    m_scope(InputOnly),
-    m_list()
+DeviceModel::DeviceModel(QObject* parent)
+    : QAbstractListModel(parent), m_client(Client::getInstance()), m_scope(InputOnly), m_list()
 {
     updateLists();
     qRegisterMetaType<audio::DeviceInfo::Id>("audio::DeviceInfo::Id");
@@ -30,7 +30,7 @@ DeviceModel::DeviceModel(QObject *parent) : QAbstractListModel(parent), m_client
     connect(m_client.get(), &Client::deviceListChanged, this, &DeviceModel::updateLists);
 }
 
-Qt::ItemFlags DeviceModel::flags(const QModelIndex &index) const
+Qt::ItemFlags DeviceModel::flags(const QModelIndex& index) const
 {
     if (!index.isValid())
         return Qt::NoItemFlags;
@@ -38,14 +38,14 @@ Qt::ItemFlags DeviceModel::flags(const QModelIndex &index) const
     return Qt::ItemIsSelectable;
 }
 
-int DeviceModel::rowCount(const QModelIndex &parent) const
+int DeviceModel::rowCount(const QModelIndex& parent) const
 {
     if (parent.isValid() || m_list.empty())
         return 0;
     return static_cast<int>(m_list.size());
 }
 
-QVariant DeviceModel::data(const QModelIndex &index, int role) const
+QVariant DeviceModel::data(const QModelIndex& index, int role) const
 {
     if (!index.isValid() || m_list.empty())
         return QVariant();
@@ -67,7 +67,7 @@ QVariant DeviceModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> DeviceModel::roleNames() const
 {
     QHash<int, QByteArray> names;
-    names[IdRole]   = "deviceID";
+    names[IdRole] = "deviceID";
     names[NameRole] = "name";
     return names;
 }
@@ -76,7 +76,7 @@ void DeviceModel::updateLists()
 {
     beginResetModel();
     m_list = {};
-    for (auto &deviceInfo : m_client->getDeviceList()) {
+    for (auto& deviceInfo : m_client->getDeviceList()) {
         switch (m_scope) {
         case DeviceScope::InputOnly:
             if (deviceInfo.inputChannels().size() > 0) {
@@ -98,7 +98,7 @@ DeviceModel::DeviceScope DeviceModel::scope() const
     return m_scope;
 }
 
-void DeviceModel::setScope(const DeviceScope &scope)
+void DeviceModel::setScope(const DeviceScope& scope)
 {
     if (m_scope != scope) {
         m_scope = scope;
@@ -106,21 +106,19 @@ void DeviceModel::setScope(const DeviceScope &scope)
     }
 }
 
-DeviceInfo::Id DeviceModel::deviceId(const int &index)
+DeviceInfo::Id DeviceModel::deviceId(const int& index)
 {
     if (index < 0 || index >= m_list.size() || m_list.empty())
         return {};
 
-    auto &deviceInfo = m_list[index];
+    auto& deviceInfo = m_list[index];
     return deviceInfo.id();
 }
 
-int DeviceModel::indexOf(const DeviceInfo::Id &deviceId)
+int DeviceModel::indexOf(const DeviceInfo::Id& deviceId)
 {
-
-    auto find = std::find_if(m_list.begin(), m_list.end(), [&deviceId](auto element) {
-        return element.id() == deviceId;
-    });
+    auto find =
+        std::find_if(m_list.begin(), m_list.end(), [&deviceId](auto element) { return element.id() == deviceId; });
 
     if (find != m_list.end()) {
         return static_cast<int>(std::distance(m_list.begin(), find));
@@ -128,12 +126,12 @@ int DeviceModel::indexOf(const DeviceInfo::Id &deviceId)
     return -1;
 }
 
-QStringList DeviceModel::channelNames(const int &index)
+QStringList DeviceModel::channelNames(const int& index)
 {
     if (index < 0 || index >= m_list.size() || m_list.empty())
         return {};
 
-    auto &deviceInfo = m_list[index];
+    auto& deviceInfo = m_list[index];
     switch (m_scope) {
     case DeviceScope::InputOnly:
         return deviceInfo.inputChannels();

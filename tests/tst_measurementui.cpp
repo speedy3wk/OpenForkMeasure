@@ -73,8 +73,8 @@
 using namespace TestQmlHelpers;
 
 // A measured third-octave transfer with explicit per-curve values.
-static QVariantMap fixtureTransferLocation(const QString &measurement, const QString &reference,
-                                           double correctionA, double correctionC, const QString &evidence)
+static QVariantMap fixtureTransferLocation(const QString& measurement, const QString& reference, double correctionA,
+                                           double correctionC, const QString& evidence)
 {
     math::LocationCorrection correction;
     correction.enabled = true;
@@ -89,7 +89,7 @@ static QVariantMap fixtureTransferLocation(const QString &measurement, const QSt
     return correction.toJson().toVariantMap();
 }
 
-static QVariantMap fixtureDirectLocation(const QString &location)
+static QVariantMap fixtureDirectLocation(const QString& location)
 {
     math::LocationCorrection correction;
     correction.enabled = true;
@@ -99,11 +99,13 @@ static QVariantMap fixtureDirectLocation(const QString &location)
     return correction.toJson().toVariantMap();
 }
 
-namespace {
+namespace
+{
 
 QVariantMap shortReportLayout()
 {
-    return {{"schema", 1}, {"name", "Short"},
+    return {{"schema", 1},
+            {"name", "Short"},
             {"sections", QVariantList{QVariantMap{{"id", "metadata"}}, QVariantMap{{"id", "summary"}},
                                       QVariantMap{{"id", "integrity"}}}}};
 }
@@ -114,7 +116,7 @@ QVariantMap shortReportLayout()
 class ObservationSources
 {
 public:
-    ObservationSources(const QString &name = QStringLiteral("Observation fixture"))
+    ObservationSources(const QString& name = QStringLiteral("Observation fixture"))
         : list(nullptr, false), item(std::make_shared<remote::InputItem>())
     {
         item->setName(name);
@@ -123,9 +125,13 @@ public:
     }
     void refresh()
     {
-        item->setLiveObservation({{"available", true}, {"observation", true}, {"sourceName", item->name()},
-            {"updatedUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
-            {"leqADb", 80.0}, {"fastADb", 81.0}, {"slowADb", 79.0}});
+        item->setLiveObservation({{"available", true},
+                                  {"observation", true},
+                                  {"sourceName", item->name()},
+                                  {"updatedUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+                                  {"leqADb", 80.0},
+                                  {"fastADb", 81.0},
+                                  {"slowADb", 79.0}});
     }
     SourceList list;
     std::shared_ptr<remote::InputItem> item;
@@ -139,9 +145,7 @@ private:
     const QString instanceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
 
 public:
-    TestWorkerServer() : client(directory.path(), {}, {})
-    {
-    }
+    TestWorkerServer() : client(directory.path(), {}, {}) {}
 
     bool start()
     {
@@ -150,19 +154,18 @@ public:
             return false;
         key.close();
         QObject::connect(&server, &QLocalServer::newConnection, &server, [this] {
-            auto *socket = server.nextPendingConnection();
-            QObject::connect(socket, &QLocalSocket::readyRead, socket,
-                [this, socket, buffer = QByteArray()]() mutable {
-                    buffer.append(socket->readAll());
-                    while (buffer.contains('\n')) {
-                        const auto newline = buffer.indexOf('\n');
-                        const auto document = QJsonDocument::fromJson(buffer.first(newline));
-                        buffer.remove(0, newline + 1);
-                        if (!document.isObject())
-                            continue;
-                        respond(socket, document.object());
-                    }
-                });
+            auto* socket = server.nextPendingConnection();
+            QObject::connect(socket, &QLocalSocket::readyRead, socket, [this, socket, buffer = QByteArray()]() mutable {
+                buffer.append(socket->readAll());
+                while (buffer.contains('\n')) {
+                    const auto newline = buffer.indexOf('\n');
+                    const auto document = QJsonDocument::fromJson(buffer.first(newline));
+                    buffer.remove(0, newline + 1);
+                    if (!document.isObject())
+                        continue;
+                    respond(socket, document.object());
+                }
+            });
         });
         if (!server.listen(worker::WorkerServer::endpointName(directory.path())))
             return false;
@@ -170,14 +173,14 @@ public:
         return true;
     }
 
-    void update(const QString &id, const QVariantMap &snapshot)
+    void update(const QString& id, const QVariantMap& snapshot)
     {
         auto value = snapshot;
         value.insert("measurementId", id);
         snapshots.insert(id, value);
     }
 
-    void pauseMeasurementStatus(const QString &id, bool pause)
+    void pauseMeasurementStatus(const QString& id, bool pause)
     {
         if (pause)
             pausedMeasurements.insert(id);
@@ -185,10 +188,7 @@ public:
             pausedMeasurements.remove(id);
     }
 
-    int observerCount(const QString &id) const
-    {
-        return client.recordingFor(id).value("observerCount").toInt();
-    }
+    int observerCount(const QString& id) const { return client.recordingFor(id).value("observerCount").toInt(); }
 
     worker::WorkerClient client;
     QVariantMap snapshots;
@@ -199,7 +199,7 @@ public:
     QString startError = "Start rejected by fixture";
 
 private:
-    void respond(QLocalSocket *socket, const QJsonObject &request)
+    void respond(QLocalSocket* socket, const QJsonObject& request)
     {
         const auto method = request.value("method").toString();
         const auto id = request.value("id");
@@ -214,27 +214,33 @@ private:
                     measurementIds.append(it.key());
             }
             const auto count = measurementIds.size();
-            result = {{"instanceId", instanceId}, {"state", count ? "recording" : "idle"},
-                      {"captureAvailable", false}, {"activeMeasurements", count},
-                      {"activeDevices", count ? 1 : 0}, {"measurementIds", measurementIds},
+            result = {{"instanceId", instanceId},
+                      {"state", count ? "recording" : "idle"},
+                      {"captureAvailable", false},
+                      {"activeMeasurements", count},
+                      {"activeDevices", count ? 1 : 0},
+                      {"measurementIds", measurementIds},
                       {"measurementRecordingAvailable", true}};
         } else if (method == "measurement-status") {
             const auto measurementId = request.value("measurementId").toString();
             if (pausedMeasurements.contains(measurementId))
                 return;
-            const auto snapshot = snapshots.value(
-                measurementId, QVariantMap{{"measurementId", measurementId}, {"state", "stopped"}}).toMap();
+            const auto snapshot =
+                snapshots.value(measurementId, QVariantMap{{"measurementId", measurementId}, {"state", "stopped"}})
+                    .toMap();
             result = QJsonObject::fromVariantMap(snapshot);
         } else if (method == "measurement-start") {
             ++startRequests;
             rejectedRequest = request.value("measurement").toObject().toVariantMap();
             const auto measurementId = rejectedRequest.value("measurementId").toString();
-            snapshots.insert(measurementId, QVariantMap{{"measurementId", measurementId}, {"state", "failed"},
-                                                     {"error", startError}});
-            socket->write(QJsonDocument(QJsonObject{
-                {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", id},
-                {"error", QJsonObject{{"code", "fixture-rejected"}, {"message", startError}}}
-            }).toJson(QJsonDocument::Compact) + '\n');
+            snapshots.insert(measurementId,
+                             QVariantMap{{"measurementId", measurementId}, {"state", "failed"}, {"error", startError}});
+            socket->write(QJsonDocument(QJsonObject{{"protocol", worker::WorkerServer::ProtocolVersion},
+                                                    {"id", id},
+                                                    {"error", QJsonObject{{"code", "fixture-rejected"},
+                                                                          {"message", startError}}}})
+                              .toJson(QJsonDocument::Compact) +
+                          '\n');
             return;
         } else if (method == "measurement-stop") {
             stoppedId = request.value("measurementId").toString();
@@ -246,11 +252,12 @@ private:
         } else {
             return;
         }
-        socket->write(QJsonDocument(QJsonObject{
-            {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", id}, {"result", result}
-        }).toJson(QJsonDocument::Compact) + '\n');
+        socket->write(
+            QJsonDocument(
+                QJsonObject{{"protocol", worker::WorkerServer::ProtocolVersion}, {"id", id}, {"result", result}})
+                .toJson(QJsonDocument::Compact) +
+            '\n');
     }
-
 };
 
 class EventReviewWorkspace : public QObject
@@ -273,58 +280,65 @@ public:
     QVariantMap recordings;
     bool remote = false;
     QList<Inspection> inspections;
-    Q_INVOKABLE QVariantMap recordingRequest(const QString &measurement) const {
+    Q_INVOKABLE QVariantMap recordingRequest(const QString& measurement) const
+    {
         return {{"measurementId", measurement}, {"eventAudio", QVariantMap{{"enabled", true}}}};
     }
-    Q_INVOKABLE QVariantMap operatorAnnotations(const QString &, int, int) const {
+    Q_INVOKABLE QVariantMap operatorAnnotations(const QString&, int, int) const
+    {
         return {{"annotations", QVariantList{}}, {"hasMore", false}};
     }
-    Q_INVOKABLE QVariantMap clippingEvents(const QString &, const QString &) const {
+    Q_INVOKABLE QVariantMap clippingEvents(const QString&, const QString&) const
+    {
         return {{"events", QVariantList{}}};
     }
     QList<QStringList> clippingRequests;
-    Q_INVOKABLE QString clippingEventsAsync(const QString &measurement, const QString &point) {
+    Q_INVOKABLE QString clippingEventsAsync(const QString& measurement, const QString& point)
+    {
         clippingRequests.append({measurement, point});
         return QString::number(clippingRequests.size());
     }
-    Q_INVOKABLE QString inspectEventAudioAsync(const QString &measurement, const QString &point,
-                                               const QString &clip, int, int) {
+    Q_INVOKABLE QString inspectEventAudioAsync(const QString& measurement, const QString& point, const QString& clip,
+                                               int, int)
+    {
         const auto id = QString::number(inspections.size() + 1);
         inspections.append({id, measurement, point, clip});
         return id;
     }
-    void finish(const QString &id, const QVariantMap &result) { emit eventAudioInspectionFinished(id, result); }
+    void finish(const QString& id, const QVariantMap& result) { emit eventAudioInspectionFinished(id, result); }
 signals:
     void recordingsChanged();
-    void eventAudioInspectionFinished(const QString &id, const QVariantMap &result);
-    void clippingEventsFinished(const QString &id, const QVariantMap &result);
-    void operatorAnnotationsChanged(const QString &measurementId);
+    void eventAudioInspectionFinished(const QString& id, const QVariantMap& result);
+    void clippingEventsFinished(const QString& id, const QVariantMap& result);
+    void operatorAnnotationsChanged(const QString& measurementId);
 };
 
-namespace {
-
-struct RecordedEventFixture
+namespace
 {
+
+struct RecordedEventFixture {
     QString measurementId;
     QString measurementPointId;
     QString clipId;
 };
 
 // Records a short loud tone with event audio enabled and leaves the stopped recording in `recordingDirectory`.
-void recordEventFixtureFiles(workspace::Workspace &workspace, const QString &directory, RecordedEventFixture &fixture,
-                             QString &recordingDirectory)
+void recordEventFixtureFiles(workspace::Workspace& workspace, const QString& directory, RecordedEventFixture& fixture,
+                             QString& recordingDirectory)
 {
     QVERIFY(workspace.initialize());
-    const QVariantList rules{QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"},
-                                        {"comparison", "less-or-equal"}, {"limitDb", 90.0}}};
+    const QVariantList rules{
+        QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"}, {"comparison", "less-or-equal"}, {"limitDb", 90.0}}};
     QVERIFY(workspace.createJob("Stage", "custom", rules, "Event threshold"));
     const auto job = workspace.jobs().first().toMap().value("id").toString();
     const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     QVERIFY(workspace.addPoint(job, "FOH", sourceId,
-        {{"microphone", "Mic"}, {"interface", "Interface"}, {"calibrator", "Calibrator"},
-         {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChanel", 0}}}}));
+                               {{"microphone", "Mic"},
+                                {"interface", "Interface"},
+                                {"calibrator", "Calibrator"},
+                                {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChanel", 0}}}}));
     QVERIFY(workspace.prepareMeasurement(job, "Show", "Operator"));
-    workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+    workspace.setRecordingSourceResolver([](const QString&, const QJsonObject&, QJsonObject& binding, QString&) {
         binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 2}, {"sampleRate", 8000}};
         return true;
     });
@@ -334,16 +348,19 @@ void recordEventFixtureFiles(workspace::Workspace &workspace, const QString &dir
     const auto request = workspace.prepareRecording(fixture.measurementId, true, true, 1024 * 1024);
     QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
     worker::Recording recording(QDir(directory).filePath("worker/recordings"));
-    InputDevice *endpoint = nullptr;
-    QVERIFY2(recording.start(QJsonObject::fromVariantMap(request),
-        [&](const QString &, InputDevice *input, const audio::Format &format) -> audio::Stream * {
-            if (!input->open(QIODevice::WriteOnly))
-                return nullptr;
-            endpoint = input;
-            auto *stream = new audio::Stream(format);
-            QObject::connect(stream, &audio::Stream::closeMe, stream, &QObject::deleteLater);
-            return stream;
-        }, [](const QString &, int) { return QJsonObject{{"device", 3.0}}; }), qPrintable(recording.lastError()));
+    InputDevice* endpoint = nullptr;
+    QVERIFY2(recording.start(
+                 QJsonObject::fromVariantMap(request),
+                 [&](const QString&, InputDevice* input, const audio::Format& format) -> audio::Stream* {
+                     if (!input->open(QIODevice::WriteOnly))
+                         return nullptr;
+                     endpoint = input;
+                     auto* stream = new audio::Stream(format);
+                     QObject::connect(stream, &audio::Stream::closeMe, stream, &QObject::deleteLater);
+                     return stream;
+                 },
+                 [](const QString&, int) { return QJsonObject{{"device", 3.0}}; }),
+             qPrintable(recording.lastError()));
     QVERIFY(endpoint);
     const auto began = QDateTime::currentMSecsSinceEpoch();
     std::vector<float> samples(2000);
@@ -356,8 +373,9 @@ void recordEventFixtureFiles(workspace::Workspace &workspace, const QString &dir
         timing.devicePosition = block * 1000;
         timing.monotonicStartNs = 1000000000 + qint64(block * 1000 * 1000000000ULL / 8000);
         timing.utcStartMs = began + qint64(block * 1000 * 1000ULL / 8000);
-        QCOMPARE(endpoint->writePacket(reinterpret_cast<const char *>(samples.data()),
-                 qint64(samples.size() * sizeof(float)), timing), qint64(samples.size() * sizeof(float)));
+        QCOMPARE(endpoint->writePacket(reinterpret_cast<const char*>(samples.data()),
+                                       qint64(samples.size() * sizeof(float)), timing),
+                 qint64(samples.size() * sizeof(float)));
     }
     QTest::qWait(30);
     QVERIFY2(recording.stop(), qPrintable(recording.lastError()));
@@ -365,7 +383,7 @@ void recordEventFixtureFiles(workspace::Workspace &workspace, const QString &dir
 }
 
 // Records the fixture and imports it, which leaves one frozen event clip.
-void recordEventFixture(workspace::Workspace &workspace, const QString &directory, RecordedEventFixture &fixture)
+void recordEventFixture(workspace::Workspace& workspace, const QString& directory, RecordedEventFixture& fixture)
 {
     QString recordingDirectory;
     recordEventFixtureFiles(workspace, directory, fixture, recordingDirectory);
@@ -379,7 +397,7 @@ void recordEventFixture(workspace::Workspace &workspace, const QString &director
 }
 
 // Runs `action` on a second connection to the workspace database.
-void withWorkspaceDatabase(const QString &path, const std::function<void(QSqlDatabase &)> &action)
+void withWorkspaceDatabase(const QString& path, const std::function<void(QSqlDatabase&)>& action)
 {
     const auto name = "export-fixture-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
     {
@@ -392,20 +410,20 @@ void withWorkspaceDatabase(const QString &path, const std::function<void(QSqlDat
     QSqlDatabase::removeDatabase(name);
 }
 
-QJsonObject readJsonFile(const QString &path)
+QJsonObject readJsonFile(const QString& path)
 {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
 }
 
-QStringList eventAudioFolders(const QString &parent)
+QStringList eventAudioFolders(const QString& parent)
 {
     return QDir(parent).entryList({"*_events", "*_events-*"}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
 }
 
-void verifyManifestFiles(const QString &folder, const QJsonArray &files)
+void verifyManifestFiles(const QString& folder, const QJsonArray& files)
 {
-    for (const auto &entry : files) {
+    for (const auto& entry : files) {
         const auto file = entry.toObject();
         QFile content(QDir(folder).filePath(file.value("path").toString()));
         QVERIFY(content.open(QIODevice::ReadOnly));
@@ -422,12 +440,11 @@ class MeasurementUiTest : public QObject
 {
     Q_OBJECT
 
-    SourceList m_noSources {nullptr, false};
+    SourceList m_noSources{nullptr, false};
 
     // Two recording measurements of one job whose point carries a measured +3.5 dB(A) correction.
     // The fixture worker reports 90 s of levels, 93 dB(A) for the first and 94 dB(A) for the second.
-    struct LiveMeasurements
-    {
+    struct LiveMeasurements {
         QTemporaryDir directory;
         workspace::Workspace workspace{directory.filePath("workspace.sqlite")};
         TestWorkerServer worker;
@@ -435,34 +452,37 @@ class MeasurementUiTest : public QObject
     };
 
     // The two measurements shown in two windows, each on its own measurement.
-    struct LiveWindows
-    {
+    struct LiveWindows {
         std::unique_ptr<QQmlEngine> engine;
         std::unique_ptr<QQmlComponent> component;
         QList<QQmlError> warnings;
         std::unique_ptr<QObject> first;
         std::unique_ptr<QObject> second;
-        QQuickWindow *firstWindow = nullptr;
-        QQuickWindow *secondWindow = nullptr;
+        QQuickWindow* firstWindow = nullptr;
+        QQuickWindow* secondWindow = nullptr;
         QString firstWarning() const { return warnings.isEmpty() ? QString() : warnings.first().toString(); }
     };
 
-    static void prepareLiveMeasurements(LiveMeasurements &fixture)
+    static void prepareLiveMeasurements(LiveMeasurements& fixture)
     {
-        auto &workspace = fixture.workspace;
+        auto& workspace = fixture.workspace;
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("User-defined job", "custom"));
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
-        QVERIFY(workspace.addPoint(jobId, "User-defined point", QUuid::createUuid().toString(),
-            {{"microphone", "Test microphone"}, {"interface", "Test interface"}, {"calibrator", "Test calibrator"},
+        QVERIFY(workspace.addPoint(
+            jobId, "User-defined point", QUuid::createUuid().toString(),
+            {{"microphone", "Test microphone"},
+             {"interface", "Test interface"},
+             {"calibrator", "Test calibrator"},
              {"audienceLocation", fixtureTransferLocation("FOH", "Front row", 3.5, -2.0, "Fixture correction")},
              {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
-        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+        workspace.setRecordingSourceResolver([](const QString&, const QJsonObject&, QJsonObject& binding, QString&) {
             binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
             return true;
         });
         for (int i = 0; i < 2; ++i) {
-            QVERIFY(workspace.prepareMeasurement(jobId, QString("User-defined measurement %1").arg(i), "Test operator"));
+            QVERIFY(
+                workspace.prepareMeasurement(jobId, QString("User-defined measurement %1").arg(i), "Test operator"));
             const auto measurement = workspace.measurements().last().toMap();
             const auto id = measurement.value("id").toString();
             fixture.ids.append(id);
@@ -470,25 +490,36 @@ class MeasurementUiTest : public QObject
             QVERIFY(!workspace.prepareRecording(id, true).isEmpty());
             QVariantList timeline;
             for (int second = 0; second < 90; second += 5)
-                timeline.append(QVariantMap{{"startSeconds", second}, {"endSeconds", second + 5},
-                    {"firstSample", QString::number(quint64(second) * 48000)},
-                    {"sampleCount", QStringLiteral("240000")},
-                    {"aEnergy", 240000 * std::pow(10.0, (93.0 + i - 140.0) / 10.0)},
-                    {"cEnergy", 240000 * std::pow(10.0, (97.0 + i - 140.0) / 10.0)},
-                    {"aAvailable", true}, {"cAvailable", true},
-                    {"leqADb", 93.0 + i}, {"leqCDb", 97.0 + i}, {"valid", true}});
-            fixture.worker.update(id, {{"measurementId", id}, {"state", "recording"}, {"fresh", true},
-                {"lastUpdateUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
-                {"points", QVariantList{QVariantMap{{"id", measurementPointId}, {"sampleRate", 48000},
-                    {"committedFrames", 48000 * 90}, {"leqADb", 93.0 + i},
-                    {"lcpeakInterpolatedEstimateDb", 121.0 + i}, {"timeline", timeline},
-                    {"droppedFrames", "0"}, {"clippedSamples", "0"}, {"invalidSamples", "0"}}}}});
+                timeline.append(QVariantMap{{"startSeconds", second},
+                                            {"endSeconds", second + 5},
+                                            {"firstSample", QString::number(quint64(second) * 48000)},
+                                            {"sampleCount", QStringLiteral("240000")},
+                                            {"aEnergy", 240000 * std::pow(10.0, (93.0 + i - 140.0) / 10.0)},
+                                            {"cEnergy", 240000 * std::pow(10.0, (97.0 + i - 140.0) / 10.0)},
+                                            {"aAvailable", true},
+                                            {"cAvailable", true},
+                                            {"leqADb", 93.0 + i},
+                                            {"leqCDb", 97.0 + i},
+                                            {"valid", true}});
+            fixture.worker.update(id, {{"measurementId", id},
+                                       {"state", "recording"},
+                                       {"fresh", true},
+                                       {"lastUpdateUtc", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+                                       {"points", QVariantList{QVariantMap{{"id", measurementPointId},
+                                                                           {"sampleRate", 48000},
+                                                                           {"committedFrames", 48000 * 90},
+                                                                           {"leqADb", 93.0 + i},
+                                                                           {"lcpeakInterpolatedEstimateDb", 121.0 + i},
+                                                                           {"timeline", timeline},
+                                                                           {"droppedFrames", "0"},
+                                                                           {"clippedSamples", "0"},
+                                                                           {"invalidSamples", "0"}}}}});
         }
         QVERIFY(fixture.worker.start());
         QTRY_COMPARE_WITH_TIMEOUT(fixture.worker.client.connectionState(), QString("ready"), 10000);
     }
 
-    void openLiveWindows(LiveMeasurements &fixture, LiveWindows &windows, bool dark = false)
+    void openLiveWindows(LiveMeasurements& fixture, LiveWindows& windows, bool dark = false)
     {
         provideTestQmlServices();
         windows.engine = std::make_unique<QQmlEngine>();
@@ -499,15 +530,17 @@ class MeasurementUiTest : public QObject
             provideTestTheme(*windows.engine, dark);
         qmlservices::provide(&m_noSources);
         connect(windows.engine.get(), &QQmlEngine::warnings, this,
-                [&windows](const QList<QQmlError> &errors) { windows.warnings.append(errors); });
-        windows.component = std::make_unique<QQmlComponent>(windows.engine.get(), "OpenForkMeasure.Measurements",
-                                                            "MeasurementsWindow");
+                [&windows](const QList<QQmlError>& errors) { windows.warnings.append(errors); });
+        windows.component =
+            std::make_unique<QQmlComponent>(windows.engine.get(), "OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY2(windows.component->isReady(), qPrintable(windows.component->errorString()));
-        windows.first.reset(windows.component->createWithInitialProperties({{"selectedMeasurementId", fixture.ids[0]}}));
-        windows.second.reset(windows.component->createWithInitialProperties({{"selectedMeasurementId", fixture.ids[1]}}));
+        windows.first.reset(
+            windows.component->createWithInitialProperties({{"selectedMeasurementId", fixture.ids[0]}}));
+        windows.second.reset(
+            windows.component->createWithInitialProperties({{"selectedMeasurementId", fixture.ids[1]}}));
         QVERIFY2(windows.first && windows.second, qPrintable(windows.component->errorString()));
-        windows.firstWindow = qobject_cast<QQuickWindow *>(windows.first.get());
-        windows.secondWindow = qobject_cast<QQuickWindow *>(windows.second.get());
+        windows.firstWindow = qobject_cast<QQuickWindow*>(windows.first.get());
+        windows.secondWindow = qobject_cast<QQuickWindow*>(windows.second.get());
         QVERIFY(windows.firstWindow && windows.secondWindow);
         windows.firstWindow->resize(1100, 708);
         windows.secondWindow->resize(1100, 708);
@@ -518,29 +551,29 @@ class MeasurementUiTest : public QObject
     }
 
     // The first numeric tile of a window shows the Leq(A) of the whole recording.
-    static void showTotalLeqA(QObject *window, MeterTableModel *&model, Chart::MeterPlot *&meter)
+    static void showTotalLeqA(QObject* window, MeterTableModel*& model, Chart::MeterPlot*& meter)
     {
-        auto *grid = window->findChild<QObject *>("numericMeterGrid");
-        model = grid ? qobject_cast<MeterTableModel *>(grid->property("model").value<QObject *>()) : nullptr;
+        auto* grid = window->findChild<QObject*>("numericMeterGrid");
+        model = grid ? qobject_cast<MeterTableModel*>(grid->property("model").value<QObject*>()) : nullptr;
         QVERIFY(model);
-        meter = model->data(model->index(0, 0), MeterTableModel::MeterRole).value<Chart::MeterPlot *>();
+        meter = model->data(model->index(0, 0), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         QVERIFY(meter);
         meter->setType(QStringLiteral("Leq"));
         meter->setCurve(QStringLiteral("A"));
         meter->setTime(math::Leq::totalTimeName());
     }
 
-    static QString meterText(QQuickWindow *window)
+    static QString meterText(QQuickWindow* window)
     {
-        auto *value = findVisual(window->contentItem(), "numericMeterValue", true);
+        auto* value = findVisual(window->contentItem(), "numericMeterValue", true);
         return value ? value->property("text").toString() : QString();
     }
 
     // Both windows show their Leq(A) with the +3.5 dB(A) correction: 96.5 and 97.5 dB.
-    void showLeqInBothWindows(LiveWindows &windows)
+    void showLeqInBothWindows(LiveWindows& windows)
     {
-        MeterTableModel *model = nullptr;
-        Chart::MeterPlot *meter = nullptr;
+        MeterTableModel* model = nullptr;
+        Chart::MeterPlot* meter = nullptr;
         showTotalLeqA(windows.first.get(), model, meter);
         if (QTest::currentTestFailed())
             return;
@@ -565,46 +598,50 @@ private slots:
 
     void eventAudioSurvivesWorkerImportAndIdentityCheckedDeletion()
     {
-        
         QFETCH(bool, damaged);
         QFETCH(int, requestedRate);
         QFETCH(int, sampleFrames);
         QTemporaryDir directory;
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
-        const QVariantList rules{QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"},
-                                            {"comparison", "less-or-equal"}, {"limitDb", 90.0}}};
+        const QVariantList rules{QVariantMap{
+            {"id", "peak"}, {"metric", "sampledPeakCDb"}, {"comparison", "less-or-equal"}, {"limitDb", 90.0}}};
         QVERIFY(workspace.createJob("Stage", "custom", rules, "Event threshold"));
         const auto job = workspace.jobs().first().toMap().value("id").toString();
         const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const QVariantMap source{{"gain", 0}, {"dataChanel", 0}};
         QVERIFY(workspace.addPoint(job, "FOH", sourceId,
-            {{"microphone", "Mic"}, {"interface", "Interface"}, {"calibrator", "Calibrator"},
-             {"sourceSnapshot", source}}));
+                                   {{"microphone", "Mic"},
+                                    {"interface", "Interface"},
+                                    {"calibrator", "Calibrator"},
+                                    {"sourceSnapshot", source}}));
         QVERIFY(workspace.prepareMeasurement(job, "Show", "Operator"));
-        workspace.setRecordingSourceResolver([requestedRate](const QString &, const QJsonObject &,
-                                                             QJsonObject &binding, QString &) {
-            binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 2}, {"sampleRate", requestedRate}};
-            return true;
-        });
+        workspace.setRecordingSourceResolver(
+            [requestedRate](const QString&, const QJsonObject&, QJsonObject& binding, QString&) {
+                binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 2}, {"sampleRate", requestedRate}};
+                return true;
+            });
         const auto preparation = workspace.measurements().first().toMap();
         const auto measurementId = preparation.value("id").toString();
         const auto measurementPointId = preparation.value("points").toList().first().toMap().value("id").toString();
         const auto request = workspace.prepareRecording(measurementId, true, true, 1024 * 1024);
         QVERIFY2(!request.isEmpty(), qPrintable(workspace.lastError()));
         worker::Recording recording(directory.filePath("worker/recordings"));
-        InputDevice *endpoint = nullptr;
-        QVERIFY2(recording.start(QJsonObject::fromVariantMap(request),
-            [&](const QString &, InputDevice *input, const audio::Format &format) -> audio::Stream * {
-                if (!input->open(QIODevice::WriteOnly))
-                    return nullptr;
-                endpoint = input;
-                auto actual = format;
-                actual.sampleRate = 8000;
-                auto *stream = new audio::Stream(actual);
-                connect(stream, &audio::Stream::closeMe, stream, &QObject::deleteLater);
-                return stream;
-            }, [](const QString &, int) { return QJsonObject{{"device", 3.0}}; }), qPrintable(recording.lastError()));
+        InputDevice* endpoint = nullptr;
+        QVERIFY2(recording.start(
+                     QJsonObject::fromVariantMap(request),
+                     [&](const QString&, InputDevice* input, const audio::Format& format) -> audio::Stream* {
+                         if (!input->open(QIODevice::WriteOnly))
+                             return nullptr;
+                         endpoint = input;
+                         auto actual = format;
+                         actual.sampleRate = 8000;
+                         auto* stream = new audio::Stream(actual);
+                         connect(stream, &audio::Stream::closeMe, stream, &QObject::deleteLater);
+                         return stream;
+                     },
+                     [](const QString&, int) { return QJsonObject{{"device", 3.0}}; }),
+                 qPrintable(recording.lastError()));
         QVERIFY(endpoint);
         const auto began = QDateTime::currentMSecsSinceEpoch();
         std::vector<float> samples(2000);
@@ -617,8 +654,9 @@ private slots:
             timing.devicePosition = block * 1000;
             timing.monotonicStartNs = 1000000000 + qint64(block * 1000 * 1000000000ULL / 8000);
             timing.utcStartMs = began + qint64(block * 1000 * 1000ULL / 8000);
-            QCOMPARE(endpoint->writePacket(reinterpret_cast<const char *>(samples.data()),
-                     qint64(samples.size() * sizeof(float)), timing), qint64(samples.size() * sizeof(float)));
+            QCOMPARE(endpoint->writePacket(reinterpret_cast<const char*>(samples.data()),
+                                           qint64(samples.size() * sizeof(float)), timing),
+                     qint64(samples.size() * sizeof(float)));
             if (block % 16 == 15)
                 QTest::qWait(20);
         }
@@ -628,16 +666,16 @@ private slots:
         QVERIFY(workspace.lastError().contains("position"));
         QSignalSpy annotationChanges(&workspace, &workspace::Workspace::operatorAnnotationsChanged);
         QVERIFY(!workspace.recordOperatorAnnotation(measurementId, measurementPointId, "4000", "Operator", "Audience",
-                                                     "Applause was audible."));
+                                                    "Applause was audible."));
         QVERIFY(workspace.lastError().contains("position"));
-        workspace.setRecordingPositionReader([&](const QString &measurement, const QString &point,
-                                                   quint64 &lastFrame, quint32 &sampleRate, QString &) {
-            if (measurement != measurementId || point != measurementPointId)
-                return false;
-            lastFrame = quint64(sampleFrames);
-            sampleRate = 8000;
-            return true;
-        });
+        workspace.setRecordingPositionReader(
+            [&](const QString& measurement, const QString& point, quint64& lastFrame, quint32& sampleRate, QString&) {
+                if (measurement != measurementId || point != measurementPointId)
+                    return false;
+                lastFrame = quint64(sampleFrames);
+                sampleRate = 8000;
+                return true;
+            });
         const auto activeList = workspace.inspectEventAudioAsync(measurementId, measurementPointId);
         QVERIFY2(!activeList.isEmpty(), qPrintable(workspace.lastError()));
         QCOMPARE(inspections.size(), 0);
@@ -650,18 +688,20 @@ private slots:
         const auto activeClip = active.value("clips").toList().first().toMap();
         QCOMPARE(activeClip.value("state").toString(), "writing");
         QCOMPARE(activeClip.value("sampleRate").toInt(), 8000);
-        const auto activeVerification = workspace.inspectEventAudioAsync(measurementId, measurementPointId,
-                                                                          activeClip.value("id").toString());
+        const auto activeVerification =
+            workspace.inspectEventAudioAsync(measurementId, measurementPointId, activeClip.value("id").toString());
         QVERIFY(!activeVerification.isEmpty());
         QTRY_COMPARE_WITH_TIMEOUT(inspections.size(), 1, 10000);
         result = inspections.takeFirst();
         QCOMPARE(result.at(0).toString(), activeVerification);
         QVERIFY(!result.at(1).toMap().value("error").toString().isEmpty());
-        QVERIFY(!workspace.recordOperatorAnnotation(measurementId, measurementPointId, "04000", "Operator", "", "Invalid frame"));
+        QVERIFY(!workspace.recordOperatorAnnotation(measurementId, measurementPointId, "04000", "Operator", "",
+                                                    "Invalid frame"));
         QVERIFY(!workspace.recordOperatorAnnotation(measurementId, measurementPointId, "4000", "Operator", "", ""));
-        QVERIFY(!workspace.recordOperatorAnnotation(measurementId, measurementPointId, "4000", "Operator", "", QString(4097, 'x')));
-        QVERIFY(workspace.recordOperatorAnnotation(measurementId, measurementPointId, "4000", " Operator ", " Audience ",
-                                                    " Applause was audible. "));
+        QVERIFY(!workspace.recordOperatorAnnotation(measurementId, measurementPointId, "4000", "Operator", "",
+                                                    QString(4097, 'x')));
+        QVERIFY(workspace.recordOperatorAnnotation(measurementId, measurementPointId, "4000", " Operator ",
+                                                   " Audience ", " Applause was audible. "));
         QCOMPARE(annotationChanges.size(), 1);
         auto notes = workspace.operatorAnnotations(measurementId);
         QVERIFY(notes.value("error").toString().isEmpty());
@@ -692,12 +732,19 @@ private slots:
             metadata.close();
         }
         QVERIFY2(workspace.importRecordedMeasurement(measurementId, root), qPrintable(workspace.lastError()));
-        const auto frozen = workspace.measurements().first().toMap().value("recordingEvidence").toMap()
-                                .value("points").toList().first().toMap();
+        const auto frozen = workspace.measurements()
+                                .first()
+                                .toMap()
+                                .value("recordingEvidence")
+                                .toMap()
+                                .value("points")
+                                .toList()
+                                .first()
+                                .toMap();
         QVERIFY(frozen.value("inputComplete").toBool());
         QCOMPARE(frozen.value("inputGain").toMap().value("end").toMap().value("device").toDouble(), 3.0);
         const auto eventStatus = frozen.value("eventAudio").toMap();
-        workspace.setMeasurementDeletionGuard([](const QStringList &, QString &) { return true; });
+        workspace.setMeasurementDeletionGuard([](const QStringList&, QString&) { return true; });
         if (damaged) {
             QCOMPARE(eventStatus.value("state").toString(), "inspection-error");
             QVERIFY(!eventStatus.value("error").toString().isEmpty());
@@ -737,7 +784,7 @@ private slots:
             QVERIFY(workspace.operatorAnnotations(measurementId).value("error").toString().isEmpty());
             QVERIFY(workspace.prepareMeasurement(job, "Another show", "Operator"));
             QString otherMeasurementId;
-            for (const auto &entry : workspace.measurements()) {
+            for (const auto& entry : workspace.measurements()) {
                 const auto candidate = entry.toMap().value("id").toString();
                 if (candidate != measurementId)
                     otherMeasurementId = candidate;
@@ -768,38 +815,41 @@ private slots:
         headphones.setOutputChannels({"Left", "Right", "Unused"});
         audio::OutputStreamRegistry outputs;
         QPointer<audio::Stream> output;
-        QIODevice *endpointOutput = nullptr;
+        QIODevice* endpointOutput = nullptr;
         QByteArray primed;
         int opens = 0, closes = 0;
         bool mismatch = false;
         QString deviceKey = "stable-uid";
         audio::EventAudioPlayer::OutputServices services;
         services.devices = [&]() { return audio::DeviceInfo::List{headphones}; };
-        services.deviceKey = [&](const QString &id) { return id == "headphones" ? deviceKey : QString(); };
-        services.format = [](const QString &) { return audio::Format{8000, 3}; };
-        services.playbackGuard = [](QString &) { return true; };
-        services.open = [&](const QString &id, QIODevice *endpoint, const audio::Format &format) {
-            return outputs.open(id, endpoint, format, [&](QIODevice *source, const audio::Format &requested) {
+        services.deviceKey = [&](const QString& id) { return id == "headphones" ? deviceKey : QString(); };
+        services.format = [](const QString&) { return audio::Format{8000, 3}; };
+        services.playbackGuard = [](QString&) { return true; };
+        services.open = [&](const QString& id, QIODevice* endpoint, const audio::Format& format) {
+            return outputs.open(id, endpoint, format, [&](QIODevice* source, const audio::Format& requested) {
                 ++opens;
                 primed = source->read(16 * 3 * sizeof(float));
                 auto actual = requested;
                 if (mismatch)
                     actual.sampleRate = 16000;
-                auto *stream = new audio::Stream(actual);
+                auto* stream = new audio::Stream(actual);
                 endpointOutput = source;
                 output = stream;
-                connect(stream, &audio::Stream::closeMe, stream, [&, source, stream]() {
-                    ++closes;
-                    source->close();
-                    endpointOutput = nullptr;
-                    stream->deleteLater();
-                }, Qt::DirectConnection);
+                connect(
+                    stream, &audio::Stream::closeMe, stream,
+                    [&, source, stream]() {
+                        ++closes;
+                        source->close();
+                        endpointOutput = nullptr;
+                        stream->deleteLater();
+                    },
+                    Qt::DirectConnection);
                 return stream;
             });
         };
         audio::EventAudioPlayer player(&workspace, directory.filePath("worker"), services);
         QCOMPARE(player.outputDevices().size(), 1);
-        workspace.setMeasurementDeletionGuard([&player](const QStringList &ids, QString &error) {
+        workspace.setMeasurementDeletionGuard([&player](const QStringList& ids, QString& error) {
             if (player.usesMeasurement(ids)) {
                 player.stop();
                 if (player.busy()) {
@@ -816,7 +866,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("idle"), 10000);
         QCOMPARE(opens, 0);
         QVERIFY(QFile::exists(pointDirectory.filePath(audioNames.first())));
-        workspace.setMeasurementDeletionGuard([](const QStringList &, QString &) { return true; });
+        workspace.setMeasurementDeletionGuard([](const QStringList&, QString&) { return true; });
         QVERIFY(!player.play(measurementId, measurementPointId, clipId, "headphones", {1}, -24.0, false));
         QCOMPARE(opens, 0);
         QVERIFY(!player.play(measurementId, measurementPointId, clipId, "headphones", {1, 1}, -24.0, true));
@@ -831,9 +881,9 @@ private slots:
         deviceKey = "stable-uid";
         QBuffer generatorOutput;
         QVERIFY(generatorOutput.open(QIODevice::ReadOnly));
-        auto *generatorStream = outputs.open("headphones", &generatorOutput, {8000, 3},
-            [](QIODevice *, const audio::Format &format) {
-                auto *stream = new audio::Stream(format);
+        auto* generatorStream =
+            outputs.open("headphones", &generatorOutput, {8000, 3}, [](QIODevice*, const audio::Format& format) {
+                auto* stream = new audio::Stream(format);
                 QObject::connect(stream, &audio::Stream::closeMe, stream, &QObject::deleteLater);
                 return stream;
             });
@@ -950,13 +1000,13 @@ private slots:
             QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("error"), 10000);
             QVERIFY(player.lastError().contains("buffered reader"));
         }
-        QVERIFY(!workspace.recordOperatorAnnotation(measurementId, measurementPointId, QString::number(sampleFrames + 1),
-                                                     "Operator", "", "Too late"));
+        QVERIFY(!workspace.recordOperatorAnnotation(measurementId, measurementPointId,
+                                                    QString::number(sampleFrames + 1), "Operator", "", "Too late"));
         QVERIFY(workspace.lastError().contains("outside"));
         QVERIFY(!workspace.recordOperatorAnnotation(measurementId, measurementPointId, QString::number(sampleFrames),
-                                                     "", "", "No author"));
+                                                    "", "", "No author"));
         QVERIFY(workspace.recordOperatorAnnotation(measurementId, measurementPointId, QString::number(sampleFrames),
-                                                    "Operator", "", "End note"));
+                                                   "Operator", "", "End note"));
         QCOMPARE(annotationChanges.size(), 2);
         QVERIFY(workspace.reload());
         notes = workspace.operatorAnnotations(measurementId, 0, 1);
@@ -969,9 +1019,9 @@ private slots:
         if (sampleFrames == 8000 && requestedRate == 8000) {
             player.stop();
             const auto priorOpens = opens;
-             TestWorkerServer viewWorker;
-             QVERIFY(viewWorker.start());
-             QTRY_COMPARE_WITH_TIMEOUT(viewWorker.client.connectionState(), QString("ready"), 10000);
+            TestWorkerServer viewWorker;
+            QVERIFY(viewWorker.start());
+            QTRY_COMPARE_WITH_TIMEOUT(viewWorker.client.connectionState(), QString("ready"), 10000);
             provideTestQmlServices();
             QQmlEngine engine;
             qmlservices::provide(&workspace);
@@ -981,29 +1031,32 @@ private slots:
             qmlservices::provide(&m_noSources);
             QList<QQmlError> warnings;
             connect(&engine, &QQmlEngine::warnings, this,
-                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+                    [&](const QList<QQmlError>& errors) { warnings.append(errors); });
             QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
-            std::unique_ptr<QObject> root(component.createWithInitialProperties({{"selectedMeasurementId", measurementId}}));
+            std::unique_ptr<QObject> root(
+                component.createWithInitialProperties({{"selectedMeasurementId", measurementId}}));
             QVERIFY2(root, qPrintable(component.errorString()));
-            auto *window = qobject_cast<QQuickWindow *>(root.get());
+            auto* window = qobject_cast<QQuickWindow*>(root.get());
             QVERIFY(window);
             window->resize(720, 760);
             window->show();
-            auto *review = root->findChild<QObject *>("eventReview");
-            auto *dashboard = root->findChild<QObject *>("measurementDashboard");
+            auto* review = root->findChild<QObject*>("eventReview");
+            auto* dashboard = root->findChild<QObject*>("measurementDashboard");
             QVERIFY(review && dashboard);
             QTRY_COMPARE_WITH_TIMEOUT(review->property("clips").toList().size(), 1, 10000);
             QTRY_COMPARE(review->property("markers").toList().size(), 3);
             QTRY_COMPARE(dashboard->property("eventMarkers").toList().size(), 3);
             QCOMPARE(opens, priorOpens);
             QVERIFY(root->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
-            auto *openHistory = findVisual(window->contentItem(), "measurementRecording", true);
+            auto* openHistory = findVisual(window->contentItem(), "measurementRecording", true);
             QVERIFY(openHistory);
             QCOMPARE(openHistory->property("text").toString(), QString("Open History"));
             QVERIFY(QMetaObject::invokeMethod(openHistory, "clicked"));
             QTRY_COMPARE(root->property("page").toInt(), static_cast<int>(MeasurementPage::History));
-            auto *eventsTab = qobject_cast<QQuickItem *>(findVisual(window->contentItem(), "measurementPage_events", true));
-            auto *historyTab = qobject_cast<QQuickItem *>(findVisual(window->contentItem(), "measurementPage_history", true));
+            auto* eventsTab =
+                qobject_cast<QQuickItem*>(findVisual(window->contentItem(), "measurementPage_events", true));
+            auto* historyTab =
+                qobject_cast<QQuickItem*>(findVisual(window->contentItem(), "measurementPage_history", true));
             QVERIFY(eventsTab && historyTab);
             eventsTab->forceActiveFocus();
             QTRY_VERIFY(eventsTab->hasActiveFocus());
@@ -1015,37 +1068,43 @@ private slots:
             QTRY_COMPARE(root->property("page").toInt(), static_cast<int>(MeasurementPage::History));
             QVariant unsafePosition;
             QVERIFY(QMetaObject::invokeMethod(review, "positionSeconds", Q_RETURN_ARG(QVariant, unsafePosition),
-                Q_ARG(QVariant, QString("9007199254740993")), Q_ARG(QVariant, 8000)));
+                                              Q_ARG(QVariant, QString("9007199254740993")), Q_ARG(QVariant, 8000)));
             QVERIFY(!unsafePosition.isValid() || unsafePosition.isNull());
 
-            auto *timeline = qobject_cast<QQuickItem *>(findVisual(window->contentItem(), "measurementTimeline", true));
+            auto* timeline = qobject_cast<QQuickItem*>(findVisual(window->contentItem(), "measurementTimeline", true));
             QVERIFY(timeline);
-            auto *timelineAccessible = QAccessible::queryAccessibleInterface(timeline);
+            auto* timelineAccessible = QAccessible::queryAccessibleInterface(timeline);
             QVERIFY(timelineAccessible);
             QCOMPARE(timelineAccessible->role(), QAccessible::Graphic);
             QVERIFY(timelineAccessible->text(QAccessible::Name).contains("interval levels"));
-            QQuickItem *markerItem = nullptr;
-            QTRY_VERIFY((markerItem = qobject_cast<QQuickItem *>(
-                findVisual(window->contentItem(), "measurementEventMarker", true))) && markerItem->isVisible());
-            auto *dashboardScroll = root->findChild<QObject *>("dashboardScroll");
+            QQuickItem* markerItem = nullptr;
+            QTRY_VERIFY((markerItem = qobject_cast<QQuickItem*>(
+                             findVisual(window->contentItem(), "measurementEventMarker", true))) &&
+                        markerItem->isVisible());
+            auto* dashboardScroll = root->findChild<QObject*>("dashboardScroll");
             QVERIFY(dashboardScroll);
-            auto *dashboardContent = dashboardScroll->property("contentItem").value<QQuickItem *>();
+            auto* dashboardContent = dashboardScroll->property("contentItem").value<QQuickItem*>();
             QVERIFY(dashboardContent);
-            dashboardContent->setProperty("contentY", std::max(0.0,
-                markerItem->mapToItem(dashboardContent->property("contentItem").value<QQuickItem *>(),
-                                      QPointF(0, markerItem->height() / 2)).y() - 150));
-            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+            dashboardContent->setProperty(
+                "contentY",
+                std::max(0.0, markerItem
+                                      ->mapToItem(dashboardContent->property("contentItem").value<QQuickItem*>(),
+                                                  QPointF(0, markerItem->height() / 2))
+                                      .y() -
+                                  150));
+            QTest::mouseClick(
+                window, Qt::LeftButton, Qt::NoModifier,
                 markerItem->mapToScene(QPointF(markerItem->width() / 2, markerItem->height() / 2)).toPoint());
             QTRY_COMPARE(root->property("page").toInt(), static_cast<int>(MeasurementPage::Events));
             QTRY_COMPARE(review->property("selectedClipId").toString(), clipId);
             QTRY_COMPARE_WITH_TIMEOUT(review->property("verifiedClip").toMap().value("integrity").toString(),
                                       QString("verified"), 10000);
-            auto *integrity = findVisual(window->contentItem(), "eventClipIntegrity_" + clipId, true);
+            auto* integrity = findVisual(window->contentItem(), "eventClipIntegrity_" + clipId, true);
             QVERIFY(integrity);
             QVERIFY(integrity->property("text").toString().contains("Audio verified"));
-            auto *inspect = findVisual(window->contentItem(), "inspectEvent_" + clipId, true);
+            auto* inspect = findVisual(window->contentItem(), "inspectEvent_" + clipId, true);
             QVERIFY(inspect);
-            auto *inspectAccessible = QAccessible::queryAccessibleInterface(inspect);
+            auto* inspectAccessible = QAccessible::queryAccessibleInterface(inspect);
             QVERIFY(inspectAccessible);
             QVERIFY(inspectAccessible->text(QAccessible::Name).contains("Inspect event at"));
             QCOMPARE(opens, priorOpens);
@@ -1055,17 +1114,17 @@ private slots:
                     provideTestAppearance(dark);
                     provideTestTheme(engine, dark);
                     QTest::qWait(200);
-                    QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(
-                        QString("measurement-events-%1.png").arg(dark ? "dark" : "light"))));
+                    QVERIFY(window->grabWindow().save(
+                        QDir(screenshots).filePath(QString("measurement-events-%1.png").arg(dark ? "dark" : "light"))));
                 }
             }
 
-            const auto find = [&](const char *name) { return findVisual(window->contentItem(), name, true); };
-            auto *outputChoice = find("eventAudioOutput");
-            auto *firstChannel = find("eventAudioFirstChannel");
-            auto *secondChannel = find("eventAudioSecondChannel");
-            auto *headphoneConfirmation = find("confirmEventHeadphones");
-            auto *play = find("playEventAudio");
+            const auto find = [&](const char* name) { return findVisual(window->contentItem(), name, true); };
+            auto* outputChoice = find("eventAudioOutput");
+            auto* firstChannel = find("eventAudioFirstChannel");
+            auto* secondChannel = find("eventAudioSecondChannel");
+            auto* headphoneConfirmation = find("confirmEventHeadphones");
+            auto* play = find("playEventAudio");
             QVERIFY(outputChoice && firstChannel && secondChannel && headphoneConfirmation && play);
             QVERIFY(!play->property("enabled").toBool());
             QVERIFY(outputChoice->setProperty("currentIndex", 0));
@@ -1088,17 +1147,17 @@ private slots:
             QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("playing"), 10000);
             QCOMPARE(opens, priorOpens + 1);
             QVERIFY(root->setProperty("page", static_cast<int>(MeasurementPage::Overview)));
-            auto *globalStop = find("stopEventAudioGlobal");
+            auto* globalStop = find("stopEventAudioGlobal");
             QVERIFY(globalStop);
             QVERIFY(QMetaObject::invokeMethod(globalStop, "clicked"));
             QCOMPARE(player.state(), QString("idle"));
             QVERIFY(viewWorker.stoppedId.isEmpty());
 
             QVERIFY(root->setProperty("page", static_cast<int>(MeasurementPage::Events)));
-            auto *frameInput = find("eventNoteFrame");
-            auto *authorInput = find("eventNoteAuthor");
-            auto *noteInput = find("eventNoteText");
-            auto *saveNote = find("saveEventNote");
+            auto* frameInput = find("eventNoteFrame");
+            auto* authorInput = find("eventNoteAuthor");
+            auto* noteInput = find("eventNoteText");
+            auto* saveNote = find("saveEventNote");
             QVERIFY(frameInput && authorInput && noteInput && saveNote);
             QVERIFY(frameInput->setProperty("text", "4000"));
             QVERIFY(!saveNote->property("enabled").toBool());
@@ -1107,11 +1166,11 @@ private slots:
             QVERIFY(noteInput->setProperty("text", "Human observation"));
             QTRY_VERIFY(saveNote->property("enabled").toBool());
             if (!screenshots.isEmpty()) {
-                auto *frameItem = qobject_cast<QQuickItem *>(frameInput);
-                for (auto *ancestor = frameItem->parentItem(); ancestor; ancestor = ancestor->parentItem()) {
+                auto* frameItem = qobject_cast<QQuickItem*>(frameInput);
+                for (auto* ancestor = frameItem->parentItem(); ancestor; ancestor = ancestor->parentItem()) {
                     if (ancestor->inherits("QQuickFlickable")) {
-                        const auto y = frameItem->mapToItem(ancestor->property("contentItem").value<QQuickItem *>(),
-                                                            QPointF()).y();
+                        const auto y =
+                            frameItem->mapToItem(ancestor->property("contentItem").value<QQuickItem*>(), QPointF()).y();
                         ancestor->setProperty("contentY", qMax(0.0, y - 120));
                         break;
                     }
@@ -1122,34 +1181,35 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(saveNote, "clicked"));
             QTRY_COMPARE(workspace.operatorAnnotations(measurementId).value("annotations").toList().size(), 3);
             QTRY_COMPARE(review->property("markers").toList().size(), 4);
-            const auto savedNote = workspace.operatorAnnotations(measurementId).value("annotations").toList().last().toMap();
+            const auto savedNote =
+                workspace.operatorAnnotations(measurementId).value("annotations").toList().last().toMap();
             QCOMPARE(savedNote.value("kind").toString(), QString("operator-assessment"));
             QCOMPARE(savedNote.value("text").toString(), QString("Human observation"));
             QCOMPARE(savedNote.value("sampleFrame").toString(),
                      QString::number(review->property("noteSampleRate").toInt()));
 
-            auto *selection = findVisual(window->contentItem(), "exportEvent_" + clipId, true);
+            auto* selection = findVisual(window->contentItem(), "exportEvent_" + clipId, true);
             QVERIFY(selection && selection->property("enabled").toBool());
             QVERIFY(selection->setProperty("checked", true));
             QVERIFY(QMetaObject::invokeMethod(selection, "clicked"));
             QCOMPARE(review->property("selectedClips").toList().size(), 1);
-            auto *exportSelected = find("exportSelectedEventAudio");
+            auto* exportSelected = find("exportSelectedEventAudio");
             QVERIFY(exportSelected);
             QVERIFY(QMetaObject::invokeMethod(exportSelected, "clicked"));
-            auto *reportDialog = root->findChild<QObject *>("eventExportSheet");
+            auto* reportDialog = root->findChild<QObject*>("eventExportSheet");
             QVERIFY(reportDialog);
             QTRY_VERIFY(reportDialog->property("visible").toBool());
             QCOMPARE(reportDialog->property("mode").toString(), QString("events"));
             QCOMPARE(reportDialog->property("title").toString(), QString("Export Event Audio"));
-            QVERIFY(!reportDialog->findChild<QObject *>("measurementReportLanguage")->property("visible").toBool());
-            QVERIFY(!reportDialog->findChild<QObject *>("includeAllEventAudio")->property("visible").toBool());
+            QVERIFY(!reportDialog->findChild<QObject*>("measurementReportLanguage")->property("visible").toBool());
+            QVERIFY(!reportDialog->findChild<QObject*>("includeAllEventAudio")->property("visible").toBool());
             // The layout choice belongs to reports: events mode never shows it, even with several layouts.
-            QVERIFY(!reportDialog->findChild<QObject *>("measurementReportLayout")->property("visible").toBool());
+            QVERIFY(!reportDialog->findChild<QObject*>("measurementReportLayout")->property("visible").toBool());
             const auto shortLayoutId = workspace.saveReportLayout(shortReportLayout());
             QVERIFY2(!shortLayoutId.isEmpty(), qPrintable(workspace.lastError()));
             QCOMPARE(workspace.reportLayouts().size(), 2);
-            QVERIFY(!reportDialog->findChild<QObject *>("measurementReportLayout")->property("visible").toBool());
-            auto *exportButton = reportDialog->findChild<QObject *>("exportStart");
+            QVERIFY(!reportDialog->findChild<QObject*>("measurementReportLayout")->property("visible").toBool());
+            auto* exportButton = reportDialog->findChild<QObject*>("exportStart");
             QVERIFY(exportButton);
             QCOMPARE(exportButton->property("text").toString(), QString("Export Event Audio"));
             QVERIFY(!exportButton->property("enabled").toBool());
@@ -1164,23 +1224,23 @@ private slots:
             QCOMPARE(eventsResult.value("kind").toString(), QString("event-audio"));
             QCOMPARE(eventsResult.value("clipCount").toInt(), 1);
             QVERIFY(!eventsResult.contains("pdf"));
-            QCOMPARE(reportDialog->findChild<QObject *>("measurementReportResult")->property("text").toString(),
+            QCOMPARE(reportDialog->findChild<QObject*>("measurementReportResult")->property("text").toString(),
                      QString("Event audio exported"));
-            QCOMPARE(reportDialog->findChild<QObject *>("measurementReportFileName")->property("text").toString(),
+            QCOMPARE(reportDialog->findChild<QObject*>("measurementReportFileName")->property("text").toString(),
                      QFileInfo(eventsResult.value("directory").toUrl().toLocalFile()).fileName());
-            QVERIFY(QFileInfo::exists(QDir(eventsResult.value("directory").toUrl().toLocalFile())
-                                          .filePath("manifest.json")));
+            QVERIFY(QFileInfo::exists(
+                QDir(eventsResult.value("directory").toUrl().toLocalFile()).filePath("manifest.json")));
             QVERIFY(QMetaObject::invokeMethod(reportDialog, "close"));
             QTRY_VERIFY(!reportDialog->property("visible").toBool());
 
             // The Summary entry exports the report and can add every event clip of the recording.
             QVERIFY(root->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
-            auto *prepareReport = find("prepareReport");
+            auto* prepareReport = find("prepareReport");
             QVERIFY(prepareReport);
             QVERIFY(QMetaObject::invokeMethod(prepareReport, "clicked"));
-            QObject *summaryDialog = nullptr;
+            QObject* summaryDialog = nullptr;
             QTRY_VERIFY([&]() {
-                for (auto *candidate : root->findChildren<QObject *>("exportSheet")) {
+                for (auto* candidate : root->findChildren<QObject*>("exportSheet")) {
                     if (candidate->property("visible").toBool())
                         summaryDialog = candidate;
                 }
@@ -1189,13 +1249,13 @@ private slots:
             QCOMPARE(summaryDialog->property("mode").toString(), QString("report"));
             QCOMPARE(summaryDialog->property("eventClipCount").toInt(), 1);
             QVERIFY(summaryDialog->property("eventClipError").toString().isEmpty());
-            auto *includeAll = summaryDialog->findChild<QObject *>("includeAllEventAudio");
-            auto *summaryExport = summaryDialog->findChild<QObject *>("exportStart");
+            auto* includeAll = summaryDialog->findChild<QObject*>("includeAllEventAudio");
+            auto* summaryExport = summaryDialog->findChild<QObject*>("exportStart");
             QVERIFY(includeAll && summaryExport);
             QVERIFY(includeAll->property("visible").toBool());
             QVERIFY(!includeAll->property("checked").toBool());
-            QVERIFY(summaryDialog->findChild<QObject *>("measurementReportLanguage")->property("visible").toBool());
-            auto *layoutChoice = summaryDialog->findChild<QObject *>("measurementReportLayout");
+            QVERIFY(summaryDialog->findChild<QObject*>("measurementReportLanguage")->property("visible").toBool());
+            auto* layoutChoice = summaryDialog->findChild<QObject*>("measurementReportLayout");
             QVERIFY(layoutChoice && layoutChoice->property("visible").toBool());
             QCOMPARE(layoutChoice->property("count").toInt(), 2);
             QCOMPARE(summaryDialog->property("reportLayoutId").toString(), QString("default"));
@@ -1223,8 +1283,9 @@ private slots:
         QVERIFY(standardManifest.open(QIODevice::ReadOnly));
         QCOMPARE(QJsonDocument::fromJson(standardManifest.readAll()).object().value("files").toArray().size(), 2);
         const QVariantList selection{QVariantMap{{"measurementPointId", measurementPointId}, {"clipId", clipId}}};
-        QVERIFY(workspace.exportReportAsync(
-            measurementId, destination, "en", true, {selection.first(), selection.first()}).isEmpty());
+        QVERIFY(
+            workspace.exportReportAsync(measurementId, destination, "en", true, {selection.first(), selection.first()})
+                .isEmpty());
         QVERIFY(workspace.exportReportAsync(measurementId, destination, "en", false, selection).isEmpty());
         QSignalSpy exports(&workspace, &workspace::Workspace::reportExportFinished);
         const auto exportId = workspace.exportReportAsync(measurementId, destination, "en", true, selection);
@@ -1242,7 +1303,7 @@ private slots:
         QVERIFY(audioManifest.open(QIODevice::ReadOnly));
         const auto exportedFiles = QJsonDocument::fromJson(audioManifest.readAll()).object().value("files").toArray();
         QCOMPARE(exportedFiles.size(), 4);
-        for (const auto &entry : exportedFiles) {
+        for (const auto& entry : exportedFiles) {
             const auto file = entry.toObject();
             QFile content(QDir(audioDirectory).filePath(file.value("path").toString()));
             QVERIFY(content.open(QIODevice::ReadOnly));
@@ -1262,7 +1323,7 @@ private slots:
         QCOMPARE(reportSnapshot.value("exportedEventClips").toArray().first().toObject().value("integrity").toString(),
                  "verified-copy");
         bool noteInJournal = false;
-        for (const auto &entry : reportSnapshot.value("journal").toArray()) {
+        for (const auto& entry : reportSnapshot.value("journal").toArray()) {
             const auto event = entry.toObject();
             if (event.value("kind") == "operator-annotation-recorded" &&
                 event.value("payload").toObject().value("text") == "Applause was audible.")
@@ -1287,10 +1348,14 @@ private slots:
         QCOMPARE(pages.value(secondPage).value("clips").toList().size(), 0);
         QCOMPARE(pages.value(secondPage).value("total").toInt(), 1);
         const auto profile = QJsonObject::fromVariantMap(preparation.value("profile").toMap());
-        const storage::EventAudioIdentity identity{QUuid(measurementId), QUuid(measurementPointId), QUuid(sourceId),
-                                          quint32(0), quint32(8000),
-                                          request.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble(),
-                                          storage::EventAudioArchive::profileDigest(profile)};
+        const storage::EventAudioIdentity identity{
+            QUuid(measurementId),
+            QUuid(measurementPointId),
+            QUuid(sourceId),
+            quint32(0),
+            quint32(8000),
+            request.value("points").toList().first().toMap().value("pascalsPerFullScale").toDouble(),
+            storage::EventAudioArchive::profileDigest(profile)};
         QVector<storage::EventAudioEvidence> clips;
         QString error;
         const auto pointPath = QFileInfo(QDir(root).filePath(measurementPointId)).canonicalFilePath();
@@ -1299,7 +1364,8 @@ private slots:
         QCOMPARE(clips.first().integrity, "verified");
         QVector<storage::EventAudioEvidence> exportedEvents;
         QVERIFY2(storage::EventAudioArchive::inspect(QDir(audioDirectory).filePath("event-audio/" + measurementPointId),
-                                            identity, exportedEvents, error), qPrintable(error));
+                                                     identity, exportedEvents, error),
+                 qPrintable(error));
         QCOMPARE(exportedEvents.size(), 1);
         QCOMPARE(exportedEvents.first().integrity, "verified");
         const auto completedReports = exportedreport::folders(directory.path()).size();
@@ -1312,16 +1378,15 @@ private slots:
             QVERIFY(query.exec("CREATE TRIGGER prevent_report_export BEFORE INSERT ON events "
                                "WHEN NEW.kind='measurement-report-exported' "
                                "BEGIN SELECT RAISE(ABORT,'test report rollback'); END"));
-            const auto rollbackId = workspace.exportReportAsync(
-                measurementId, destination, "en", true, selection);
+            const auto rollbackId = workspace.exportReportAsync(measurementId, destination, "en", true, selection);
             QVERIFY(!rollbackId.isEmpty());
             QTRY_COMPARE_WITH_TIMEOUT(exports.size(), 1, 10000);
             const auto rolledBack = exports.takeFirst();
             QCOMPARE(rolledBack.at(0).toString(), rollbackId);
             QVERIFY(rolledBack.at(1).toMap().value("error").toString().contains("rolled back"));
             QCOMPARE(exportedreport::folders(directory.path()).size(), completedReports);
-            QTRY_VERIFY_WITH_TIMEOUT(QDir(directory.path()).entryList(
-                {".ofm-report-*"}, QDir::Dirs | QDir::Hidden).isEmpty(), 10000);
+            QTRY_VERIFY_WITH_TIMEOUT(
+                QDir(directory.path()).entryList({".ofm-report-*"}, QDir::Dirs | QDir::Hidden).isEmpty(), 10000);
             QVERIFY(query.exec("DROP TRIGGER prevent_report_export"));
             connection.close();
         }
@@ -1344,18 +1409,18 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(inspections.size(), 1, 10000);
         result = inspections.takeFirst();
         QVERIFY(result.at(1).toMap().value("error").toString().contains("SHA-256"));
-        const auto failedExportId = workspace.exportReportAsync(
-            measurementId, destination, "en", true, selection);
+        const auto failedExportId = workspace.exportReportAsync(measurementId, destination, "en", true, selection);
         QVERIFY(!failedExportId.isEmpty());
         QTRY_COMPARE_WITH_TIMEOUT(exports.size(), 1, 10000);
         const auto failedExport = exports.takeFirst();
         QCOMPARE(failedExport.at(0).toString(), failedExportId);
         QVERIFY(failedExport.at(1).toMap().value("error").toString().contains("SHA-256"));
         QCOMPARE(exportedreport::folders(directory.path()).size(), completedReports);
-        QTRY_VERIFY_WITH_TIMEOUT(QDir(directory.path()).entryList(
-            {".ofm-report-*"}, QDir::Dirs | QDir::Hidden).isEmpty(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            QDir(directory.path()).entryList({".ofm-report-*"}, QDir::Dirs | QDir::Hidden).isEmpty(), 10000);
         QVERIFY2(storage::EventAudioArchive::inspect(QDir(audioDirectory).filePath("event-audio/" + measurementPointId),
-                                            identity, exportedEvents, error), qPrintable(error));
+                                                     identity, exportedEvents, error),
+                 qPrintable(error));
         QCOMPARE(exportedEvents.first().integrity, "verified");
         QVERIFY(audio.open(QIODevice::ReadWrite));
         QVERIFY(audio.seek(44));
@@ -1408,7 +1473,8 @@ private slots:
         QVERIFY(manifestFile.write(QJsonDocument(manifest).toJson()) > 0);
         manifestFile.close();
         if (!closureWritten)
-            QVERIFY(QFile::remove(QDir(recordingDirectory).filePath(fixture.measurementPointId + "/source-closure.ofmsc")));
+            QVERIFY(
+                QFile::remove(QDir(recordingDirectory).filePath(fixture.measurementPointId + "/source-closure.ofmsc")));
         QVERIFY2(workspace.importRecordedMeasurement(fixture.measurementId, recordingDirectory),
                  qPrintable(workspace.lastError()));
         const auto evidence = workspace.measurements().first().toMap().value("recordingEvidence").toMap();
@@ -1441,10 +1507,13 @@ private slots:
         for (int index = 0; index < 4097; ++index)
             tooMany.append(clip);
         const QList<QVariantList> invalid{
-            {}, {clip, clip}, {QVariantMap{{"measurementPointId", fixture.measurementPointId}, {"clipId", otherId}}},
+            {},
+            {clip, clip},
+            {QVariantMap{{"measurementPointId", fixture.measurementPointId}, {"clipId", otherId}}},
             {QVariantMap{{"measurementPointId", otherId}, {"clipId", fixture.clipId}}},
-            {QVariantMap{{"measurementPointId", fixture.measurementPointId}, {"clipId", "not-an-id"}}}, tooMany};
-        for (const auto &selection : invalid) {
+            {QVariantMap{{"measurementPointId", fixture.measurementPointId}, {"clipId", "not-an-id"}}},
+            tooMany};
+        for (const auto& selection : invalid) {
             QVERIFY(workspace.exportEventAudioAsync(fixture.measurementId, targetUrl, selection).isEmpty());
             QVERIFY(!workspace.lastError().isEmpty());
         }
@@ -1467,7 +1536,7 @@ private slots:
         QVERIFY2(result.value("error").toString().isEmpty(), qPrintable(result.value("error").toString()));
         QCOMPARE(result.value("kind").toString(), QString("event-audio"));
         QCOMPARE(result.value("clipCount").toInt(), 1);
-        for (const auto *key : {"reportId", "pdf", "snapshot", "snapshotSha256", "pages"})
+        for (const auto* key : {"reportId", "pdf", "snapshot", "snapshotSha256", "pages"})
             QVERIFY(!result.contains(key));
         const auto folder = result.value("directory").toUrl().toLocalFile();
         QVERIFY(QFileInfo(folder).fileName().endsWith("Z_events"));
@@ -1479,11 +1548,11 @@ private slots:
         QCOMPARE(manifest.value("measurementId").toString(), fixture.measurementId);
         QVERIFY(!manifest.value("createdUtc").toString().isEmpty());
         QVERIFY(!manifest.value("signed").toBool());
-        for (const auto *key : {"reportId", "snapshotSha256", "pdfPages"})
+        for (const auto* key : {"reportId", "snapshotSha256", "pdfPages"})
             QVERIFY(!manifest.contains(key));
         const auto prefix = "event-audio/" + fixture.measurementPointId + "/event-" + fixture.clipId;
         QStringList listed;
-        for (const auto &file : manifest.value("files").toArray())
+        for (const auto& file : manifest.value("files").toArray())
             listed.append(file.toObject().value("path").toString());
         QCOMPARE(listed, QStringList({prefix + ".ofmea", prefix + ".wav"}));
         verifyManifestFiles(folder, manifest.value("files").toArray());
@@ -1494,7 +1563,7 @@ private slots:
 #ifndef Q_OS_WIN
         QCOMPARE(exportedreport::firstUnexpectedMode(folder), QString());
 #endif
-        withWorkspaceDatabase(databasePath, [&](QSqlDatabase &database) {
+        withWorkspaceDatabase(databasePath, [&](QSqlDatabase& database) {
             QSqlQuery query(database);
             QVERIFY(query.exec("SELECT payload FROM events WHERE kind='measurement-event-audio-exported'"));
             QVERIFY(query.next());
@@ -1524,7 +1593,7 @@ private slots:
         QCOMPARE(reportManifest.value("files").toArray().size(), 4);
         verifyManifestFiles(reportFolder, reportManifest.value("files").toArray());
         bool journaled = false;
-        for (const auto &entry : readJsonFile(exportedreport::snapshotPath(reportFolder)).value("journal").toArray())
+        for (const auto& entry : readJsonFile(exportedreport::snapshotPath(reportFolder)).value("journal").toArray())
             journaled = journaled || entry.toObject().value("kind").toString() == "measurement-event-audio-exported";
         QVERIFY(journaled);
     }
@@ -1540,14 +1609,16 @@ private slots:
             return;
         const auto target = QDir(directory.path()).filePath("out");
         QVERIFY(QDir().mkpath(target));
-        const QVariantList selection{QVariantMap{{"measurementPointId", fixture.measurementPointId},
-                                                 {"clipId", fixture.clipId}}};
+        const QVariantList selection{
+            QVariantMap{{"measurementPointId", fixture.measurementPointId}, {"clipId", fixture.clipId}}};
         QSignalSpy finished(&workspace, &workspace::Workspace::reportExportFinished);
-        QVERIFY(!workspace.exportEventAudioAsync(fixture.measurementId, QUrl::fromLocalFile(target), selection).isEmpty());
+        QVERIFY(
+            !workspace.exportEventAudioAsync(fixture.measurementId, QUrl::fromLocalFile(target), selection).isEmpty());
         QVERIFY(workspace.renameMeasurement(fixture.measurementId, "Renamed during export"));
         QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
-        QVERIFY(finished.takeFirst().at(1).toMap().value("error").toString().contains("changed during the event-audio export"));
-        withWorkspaceDatabase(databasePath, [&](QSqlDatabase &database) {
+        QVERIFY(finished.takeFirst().at(1).toMap().value("error").toString().contains(
+            "changed during the event-audio export"));
+        withWorkspaceDatabase(databasePath, [&](QSqlDatabase& database) {
             QSqlQuery query(database);
             QVERIFY(query.exec("CREATE TRIGGER prevent_event_audio_export BEFORE INSERT ON events "
                                "WHEN NEW.kind='measurement-event-audio-exported' "
@@ -1580,7 +1651,7 @@ private slots:
         QVERIFY(unknown.value("error").toString().isEmpty());
         // Pad the frozen inventory to the limit, then one clip beyond it.
         for (const int extra : {4095, 1}) {
-            withWorkspaceDatabase(databasePath, [&](QSqlDatabase &database) {
+            withWorkspaceDatabase(databasePath, [&](QSqlDatabase& database) {
                 QSqlQuery query(database);
                 QVERIFY(query.exec("SELECT sequence,payload FROM events WHERE kind='measurement-recording-imported'"));
                 QVERIFY(query.next());
@@ -1627,19 +1698,19 @@ private slots:
         QQmlEngine engine;
         provideTestAppearance(false);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this,
-            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        const QVariantList points{
-            QVariantMap{{"id", "point-a"}, {"snapshot", QVariantMap{{"name", "A"}}}},
-            QVariantMap{{"id", "point-b"}, {"snapshot", QVariantMap{{"name", "B"}}}}};
-        const QVariantMap measurement{{"id", "measurement"}, {"state", "recorded"},
-                                  {"operatorName", "Operator"}, {"points", points}};
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
+        const QVariantList points{QVariantMap{{"id", "point-a"}, {"snapshot", QVariantMap{{"name", "A"}}}},
+                                  QVariantMap{{"id", "point-b"}, {"snapshot", QVariantMap{{"name", "B"}}}}};
+        const QVariantMap measurement{
+            {"id", "measurement"}, {"state", "recorded"}, {"operatorName", "Operator"}, {"points", points}};
         QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "EventReview");
-        std::unique_ptr<QObject> root(component.createWithInitialProperties(
-            {{"measurement", measurement}, {"measurementPointId", "point-a"}, {"active", true},
-             {"backend", QVariant::fromValue(static_cast<QObject *>(&backend))}}));
+        std::unique_ptr<QObject> root(
+            component.createWithInitialProperties({{"measurement", measurement},
+                                                   {"measurementPointId", "point-a"},
+                                                   {"active", true},
+                                                   {"backend", QVariant::fromValue(static_cast<QObject*>(&backend))}}));
         QVERIFY2(root, qPrintable(component.errorString()));
-        auto *item = qobject_cast<QQuickItem *>(root.get());
+        auto* item = qobject_cast<QQuickItem*>(root.get());
         QVERIFY(item);
         QQuickWindow window;
         window.resize(720, 700);
@@ -1653,13 +1724,20 @@ private slots:
         QTRY_COMPARE(backend.inspections.size(), 2);
         const auto newList = backend.inspections.at(1);
         QCOMPARE(newList.point, QString("point-b"));
-        const auto clip = [](const QString &id, const QString &sample) {
-            return QVariantMap{{"id", id}, {"triggerSample", sample}, {"sampleRate", 8000},
-                {"state", "complete"}, {"audioCreated", true}, {"integrity", "unverified"},
-                {"metadataSha256", id}, {"triggerReferences", QVariantList{}},
-                {"actualPreRollFrames", 0}, {"clippedSamples", 0}, {"invalidSamples", 0}};
+        const auto clip = [](const QString& id, const QString& sample) {
+            return QVariantMap{{"id", id},
+                               {"triggerSample", sample},
+                               {"sampleRate", 8000},
+                               {"state", "complete"},
+                               {"audioCreated", true},
+                               {"integrity", "unverified"},
+                               {"metadataSha256", id},
+                               {"triggerReferences", QVariantList{}},
+                               {"actualPreRollFrames", 0},
+                               {"clippedSamples", 0},
+                               {"invalidSamples", 0}};
         };
-        const auto list = [](const QVariantMap &value) {
+        const auto list = [](const QVariantMap& value) {
             return QVariantMap{{"clips", QVariantList{value}}, {"offset", 0}, {"total", 1}};
         };
         backend.finish(oldList.id, list(clip("old-clip", "8000")));
@@ -1690,13 +1768,17 @@ private slots:
         provideTestQmlServices();
         QQmlEngine engine;
         provideTestAppearance(false);
-        const QVariantMap measurement{{"id", "measurement"}, {"state", "recording-requested"},
+        const QVariantMap measurement{
+            {"id", "measurement"},
+            {"state", "recording-requested"},
             {"operatorName", "Operator"},
             {"points", QVariantList{QVariantMap{{"id", "point"}, {"snapshot", QVariantMap{{"name", "A"}}}}}}};
         QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "EventReview");
-        std::unique_ptr<QObject> root(component.createWithInitialProperties(
-            {{"measurement", measurement}, {"measurementPointId", "point"}, {"active", true},
-             {"backend", QVariant::fromValue(static_cast<QObject *>(&backend))}}));
+        std::unique_ptr<QObject> root(
+            component.createWithInitialProperties({{"measurement", measurement},
+                                                   {"measurementPointId", "point"},
+                                                   {"active", true},
+                                                   {"backend", QVariant::fromValue(static_cast<QObject*>(&backend))}}));
         QVERIFY2(root, qPrintable(component.errorString()));
         QTRY_COMPARE(backend.clippingRequests.size(), 1);
         QVERIFY(!root->property("recordingConfirmed").toBool());
@@ -1723,8 +1805,10 @@ private slots:
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         QVERIFY(workspace.initialize());
-        QVERIFY(workspace.saveProfile("Display reference", {QVariantMap{{"id", "leq"},
-            {"metric", "leqADb"}, {"comparison", "less-or-equal"}, {"limitDb", 75.0}}}, "Display test"));
+        QVERIFY(workspace.saveProfile(
+            "Display reference",
+            {QVariantMap{{"id", "leq"}, {"metric", "leqADb"}, {"comparison", "less-or-equal"}, {"limitDb", 75.0}}},
+            "Display test"));
         const auto saved = workspace.profiles().last().toMap();
         QVERIFY(workspace.ensureDefaultJob());
         QVERIFY(workspace.updateJobProfile(workspace.jobs().first().toMap().value("id").toString(),
@@ -1741,42 +1825,44 @@ private slots:
         provideTestAppearance(false);
         qmlservices::provide(&sources.list);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
         window->resize(1100, 760);
         window->show();
         // The sidebar reaches observation regardless of existing measurements and shows it without measurement tabs.
-        auto *observationEntry = findVisual(window->contentItem(), "measurementLiveObservation", true);
+        auto* observationEntry = findVisual(window->contentItem(), "measurementLiveObservation", true);
         QVERIFY(observationEntry);
         QVERIFY(QMetaObject::invokeMethod(observationEntry, "clicked"));
         QCOMPARE(window->property("page").toInt(), static_cast<int>(MeasurementPage::Live));
         QTRY_VERIFY(observationEntry->property("selected").toBool());
         QVERIFY(!findVisual(window->contentItem(), "measurementPages", true));
-        auto *dashboard = window->findChild<QObject *>("measurementDashboard");
+        auto* dashboard = window->findChild<QObject*>("measurementDashboard");
         QVERIFY(dashboard);
         // The live view shows the selected input source without a start
         // button, so it is current as soon as the page opens.
         QVERIFY(!findVisual(window->contentItem(), "toggleLiveObservation", true));
-        auto *sourceSelector = findVisual(window->contentItem(), "liveObservationSource", true);
+        auto* sourceSelector = findVisual(window->contentItem(), "liveObservationSource", true);
         QVERIFY(sourceSelector);
         QTRY_COMPARE(sourceSelector->property("currentIndex").toInt(), storedFirst ? 1 : 0);
         QTRY_VERIFY(dashboard->property("observing").toBool());
         QTRY_VERIFY(dashboard->property("current").toBool());
         // Charts are rearranged by dragging their handle, inside the scrolling dashboard as in Analysis.
-        auto *viewState = window->findChild<QObject *>("measurementTimeline")->findChild<QObject *>("analysisViewState");
+        auto* viewState = window->findChild<QObject*>("measurementTimeline")->findChild<QObject*>("analysisViewState");
         QVERIFY(viewState);
         QTRY_VERIFY(viewState->property("count").toInt() >= 2);
         QStringList chartIds;
         QVERIFY(QMetaObject::invokeMethod(viewState, "chartIds", Q_RETURN_ARG(QStringList, chartIds)));
-        QQuickItem *dragHandle = nullptr;
-        QQuickItem *dropPanel = nullptr;
-        QTRY_VERIFY((dragHandle = qobject_cast<QQuickItem *>(findVisual(window->contentItem(),
-                         "analysisChartDrag-" + chartIds.first(), true))) && dragHandle->isVisible());
-        QTRY_VERIFY((dropPanel = qobject_cast<QQuickItem *>(findVisual(window->contentItem(),
-                         "analysisChart-" + chartIds.last(), true))) && dropPanel->height() > 0);
+        QQuickItem* dragHandle = nullptr;
+        QQuickItem* dropPanel = nullptr;
+        QTRY_VERIFY((dragHandle = qobject_cast<QQuickItem*>(
+                         findVisual(window->contentItem(), "analysisChartDrag-" + chartIds.first(), true))) &&
+                    dragHandle->isVisible());
+        QTRY_VERIFY((dropPanel = qobject_cast<QQuickItem*>(
+                         findVisual(window->contentItem(), "analysisChart-" + chartIds.last(), true))) &&
+                    dropPanel->height() > 0);
         const auto layoutBeforeDrag = viewState->property("layout");
         const QPointF dragStart = dragHandle->mapToScene(QPointF(dragHandle->width() / 2, dragHandle->height() / 2));
         const QPointF dragEnd = dropPanel->mapToScene(QPointF(dropPanel->width() / 2, dropPanel->height() * 0.9));
@@ -1811,8 +1897,10 @@ private slots:
         QVERIFY(!findVisual(window->contentItem(), "liveObservationSource", true));
         QVERIFY(!findVisual(window->contentItem(), "liveDisplayProfile", true));
         QVERIFY(!dashboard->property("showMeasurements").toBool());
-        QVERIFY(findVisual(window->contentItem(), "measurementViewPurpose", true)->property("text")
-            .toString().contains("completed measurement"));
+        QVERIFY(findVisual(window->contentItem(), "measurementViewPurpose", true)
+                    ->property("text")
+                    .toString()
+                    .contains("completed measurement"));
         QVERIFY(window->setProperty("page", static_cast<int>(MeasurementPage::Live)));
         QVERIFY(!dashboard->property("observing").toBool());
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
@@ -1839,8 +1927,10 @@ private slots:
         QVERIFY(workspace.createJob("Festival / Stage A", "custom"));
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
-            {{"microphone", "Mic"}, {"interface", "Interface"}, {"calibrator", "Calibrator"},
-             {"sourceSnapshot", QVariantMap{{"name", "FOH microphone"}, {"gain", 0}}}}));
+                                   {{"microphone", "Mic"},
+                                    {"interface", "Interface"},
+                                    {"calibrator", "Calibrator"},
+                                    {"sourceSnapshot", QVariantMap{{"name", "FOH microphone"}, {"gain", 0}}}}));
         QVERIFY(workspace.prepareMeasurement(jobId, "Soundcheck", "Operator"));
         const auto first = workspace.measurements().first().toMap();
         const auto original = first.value("profile").toMap();
@@ -1853,10 +1943,10 @@ private slots:
         provideTestTheme(engine, dark);
         qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
         window->setMinimumWidth(300);
         window->resize(width, 700);
@@ -1867,28 +1957,29 @@ private slots:
         }
         QVERIFY(window->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
         window->show();
-        const auto screenshot = [&](const QString &stage) {
+        const auto screenshot = [&](const QString& stage) {
             const auto directory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
             if (directory.isEmpty())
                 return;
             QTest::qWait(150);
-            QVERIFY(window->grabWindow().save(QDir(directory).filePath(
-                QString("preparation-%1-%2.png").arg(stage, dark ? "dark-narrow" : "light"))));
+            QVERIFY(window->grabWindow().save(
+                QDir(directory).filePath(QString("preparation-%1-%2.png").arg(stage, dark ? "dark-narrow" : "light"))));
         };
-        const auto find = [&](const QString &name) {
-            if (auto *object = window->findChild<QObject *>(name))
+        const auto find = [&](const QString& name) {
+            if (auto* object = window->findChild<QObject*>(name))
                 return object;
             return findVisual(window->contentItem(), name);
         };
         QVERIFY(!findVisual(window->contentItem(), "preparedMeasurementProfile", true));
-        const auto verifyOpaqueDialog = [&](QObject *dialog) {
+        const auto verifyOpaqueDialog = [&](QObject* dialog) {
             QTRY_VERIFY(dialog->property("opened").toBool());
             QTest::qWait(50);
-            auto *background = qobject_cast<QQuickItem *>(qvariant_cast<QObject *>(dialog->property("background")));
+            auto* background = qobject_cast<QQuickItem*>(qvariant_cast<QObject*>(dialog->property("background")));
             QVERIFY(background);
             const auto backgroundPixel = [&]() {
                 const auto image = window->grabWindow();
-                const auto position = background->mapToScene(QPointF(background->width() - 8, background->height() / 2));
+                const auto position =
+                    background->mapToScene(QPointF(background->width() - 8, background->height() / 2));
                 return image.pixelColor(qRound(position.x() * image.width() / window->width()),
                                         qRound(position.y() * image.height() / window->height()));
             };
@@ -1897,37 +1988,36 @@ private slots:
             const auto matchesBackground = [&]() {
                 const auto actual = backgroundPixel();
                 // Allow two color levels for software-renderer composition rounding.
-                return qAbs(actual.red() - expected.red()) <= 2 &&
-                       qAbs(actual.green() - expected.green()) <= 2 &&
+                return qAbs(actual.red() - expected.red()) <= 2 && qAbs(actual.green() - expected.green()) <= 2 &&
                        qAbs(actual.blue() - expected.blue()) <= 2;
             };
             QTRY_VERIFY2(matchesBackground(), qPrintable(dialog->objectName()));
         };
         screenshot("job");
         QVERIFY(QMetaObject::invokeMethod(find("manageMeasurementProfiles"), "triggered"));
-        auto *library = find("measurementProfileLibrary");
+        auto* library = find("measurementProfileLibrary");
         QVERIFY(library);
         QTRY_VERIFY(library->property("visible").toBool());
         verifyOpaqueDialog(library);
         screenshot("library");
         QVERIFY(QMetaObject::invokeMethod(find("newSavedMeasurementProfile"), "clicked"));
-        auto *editor = find("savedMeasurementProfileEditor");
+        auto* editor = find("savedMeasurementProfileEditor");
         QVERIFY(editor);
         QTRY_VERIFY(editor->property("visible").toBool());
         QVERIFY(find("savedMeasurementProfileName")->setProperty("text", "Festival limits"));
         QVERIFY(find("templateProfile/customLeqAThreshold")->setProperty("text", "95"));
         QVERIFY(find("templateProfile/customThresholdRationale")->setProperty("text", "Operator policy"));
-        auto scrollToEnd = [&](QObject *scroll) {
+        auto scrollToEnd = [&](QObject* scroll) {
             QVERIFY(scroll);
-            auto *flickable = scroll->inherits("QQuickFlickable") ? scroll :
-                qvariant_cast<QObject *>(scroll->property("contentItem"));
+            auto* flickable =
+                scroll->inherits("QQuickFlickable") ? scroll : qvariant_cast<QObject*>(scroll->property("contentItem"));
             QVERIFY(flickable);
             QVERIFY(flickable->setProperty("contentY", qMax(0.0, flickable->property("contentHeight").toDouble() -
-                                                              flickable->property("height").toDouble())));
+                                                                     flickable->property("height").toDouble())));
             QTest::qWait(100);
         };
         scrollToEnd(find("savedMeasurementProfileScroll"));
-        auto *save = qobject_cast<QQuickItem *>(find("saveMeasurementProfileTemplate"));
+        auto* save = qobject_cast<QQuickItem*>(find("saveMeasurementProfileTemplate"));
         QVERIFY(save);
         verifyOpaqueDialog(editor);
         const auto savePosition = save->mapToScene(QPointF());
@@ -1939,10 +2029,11 @@ private slots:
         const auto templateId = workspace.profiles().last().toMap().value("id").toString();
         QTRY_VERIFY(find("useMeasurementProfile_" + templateId));
         QVERIFY(QMetaObject::invokeMethod(find("useMeasurementProfile_" + templateId), "clicked"));
-        auto *profile = find("measurementProfileDialog");
+        auto* profile = find("measurementProfileDialog");
         QTRY_VERIFY(profile->property("visible").toBool());
         QVERIFY(workspace.saveProfile("Another template", {}, {}));
-        QTRY_COMPARE(find("jobProfile/measurementJobProfile")->property("currentText").toString(), QString("Festival limits"));
+        QTRY_COMPARE(find("jobProfile/measurementJobProfile")->property("currentText").toString(),
+                     QString("Festival limits"));
         QVERIFY(QMetaObject::invokeMethod(find("applyMeasurementProfile"), "clicked"));
         QTRY_VERIFY(!profile->property("visible").toBool());
         QCOMPARE(workspace.jobs().first().toMap().value("profile").toMap().value("name").toString(),
@@ -1950,20 +2041,22 @@ private slots:
         QCOMPARE(workspace.measurements().first().toMap().value("profile").toMap(), original);
         QVERIFY(window->setProperty("selectedMeasurementId", first.value("id")));
         QTRY_VERIFY(findVisual(window->contentItem(), "preparedMeasurementProfile", true));
-        QVERIFY(findVisual(window->contentItem(), "preparedMeasurementProfile", true)->property("text").toString()
+        QVERIFY(findVisual(window->contentItem(), "preparedMeasurementProfile", true)
+                    ->property("text")
+                    .toString()
                     .contains(original.value("name").toString()));
         screenshot("measurement");
-        workspace.setMeasurementDeletionGuard([](const QStringList &, QString &error) {
+        workspace.setMeasurementDeletionGuard([](const QStringList&, QString& error) {
             error = "Capture is active";
             return false;
         });
         QVERIFY(QMetaObject::invokeMethod(find("deleteMeasurementJob"), "triggered"));
-        auto *deletion = find("deleteMeasurementJobDialog");
+        auto* deletion = find("deleteMeasurementJobDialog");
         QTRY_VERIFY(deletion->property("visible").toBool());
         verifyOpaqueDialog(deletion);
         QCOMPARE(deletion->property("measurementCount").toInt(), 2);
         scrollToEnd(find("deleteMeasurementJobScroll"));
-        auto *confirm = qobject_cast<QQuickItem *>(find("confirmDeleteMeasurementJob"));
+        auto* confirm = qobject_cast<QQuickItem*>(find("confirmDeleteMeasurementJob"));
         QVERIFY(confirm);
         const auto confirmPosition = confirm->mapToScene(QPointF());
         QVERIFY(confirmPosition.y() >= 0 && confirmPosition.y() + confirm->height() <= window->height());
@@ -1980,9 +2073,6 @@ private slots:
     }
 
 
-
-
-
     void switchingMeasurementsKeepsTheChosenTab()
     {
         QTemporaryDir directory;
@@ -1994,13 +2084,15 @@ private slots:
         QVERIFY(workspace.createJob("Job", "custom"));
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(),
-            {{"microphone", "Microphone"}, {"interface", "Interface"}, {"calibrator", "Calibrator"},
-             {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+                                   {{"microphone", "Microphone"},
+                                    {"interface", "Interface"},
+                                    {"calibrator", "Calibrator"},
+                                    {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
         QVERIFY(workspace.prepareMeasurement(jobId, "First measurement", "Operator"));
         const auto firstId = workspace.measurements().first().toMap().value("id").toString();
         QVERIFY(workspace.prepareMeasurement(jobId, "Second measurement", "Operator"));
         const auto secondId = workspace.measurements().last().toMap().value("id").toString();
-        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+        workspace.setRecordingSourceResolver([](const QString&, const QJsonObject&, QJsonObject& binding, QString&) {
             binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
             return true;
         });
@@ -2013,11 +2105,11 @@ private slots:
         provideTestAppearance(false);
         qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
         std::unique_ptr<QObject> root(component.createWithInitialProperties({{"selectedMeasurementId", firstId}}));
         QVERIFY2(root, qPrintable(component.errorString()));
-        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        auto* window = qobject_cast<QQuickWindow*>(root.get());
         QVERIFY(window);
         window->resize(1100, 760);
         window->show();
@@ -2048,15 +2140,17 @@ private slots:
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Job", "custom"));
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
-        for (const auto &name : {QString("Front"), QString("Stage")})
+        for (const auto& name : {QString("Front"), QString("Stage")})
             QVERIFY(workspace.addPoint(jobId, name, QUuid::createUuid().toString(),
-                {{"microphone", "Microphone"}, {"interface", "Interface"}, {"calibrator", "Calibrator"},
-                 {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+                                       {{"microphone", "Microphone"},
+                                        {"interface", "Interface"},
+                                        {"calibrator", "Calibrator"},
+                                        {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
         QVERIFY(workspace.prepareMeasurement(jobId, "Measurement", "Operator"));
         const auto measurementId = workspace.measurements().first().toMap().value("id").toString();
         const auto points = workspace.measurements().first().toMap().value("points").toList();
         QCOMPARE(points.size(), 2);
-        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+        workspace.setRecordingSourceResolver([](const QString&, const QJsonObject&, QJsonObject& binding, QString&) {
             binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
             return true;
         });
@@ -2068,19 +2162,20 @@ private slots:
         provideTestAppearance(false);
         qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
-        std::unique_ptr<QObject> root(component.createWithInitialProperties({{"selectedMeasurementId", measurementId}}));
+        std::unique_ptr<QObject> root(
+            component.createWithInitialProperties({{"selectedMeasurementId", measurementId}}));
         QVERIFY2(root, qPrintable(component.errorString()));
-        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        auto* window = qobject_cast<QQuickWindow*>(root.get());
         QVERIFY(window);
         window->resize(1100, 760);
         window->show();
         QTRY_COMPARE(root->property("page").toInt(), static_cast<int>(MeasurementPage::Live));
         // The choice sits in the tab bar for Live, Events and History alike and names every point.
         QTRY_VERIFY(findVisual(window->contentItem(), "measurementPointChoice", true));
-        auto *choice = findVisual(window->contentItem(), "measurementPointChoice", true);
-        auto *view = findVisual(window->contentItem(), "measurementsView", true);
+        auto* choice = findVisual(window->contentItem(), "measurementPointChoice", true);
+        auto* view = findVisual(window->contentItem(), "measurementsView", true);
         QVERIFY(view);
         QCOMPARE(choice->property("points").toList().size(), 2);
         QCOMPARE(choice->property("points").toList().first().toMap().value("name").toString(),
@@ -2111,8 +2206,10 @@ private slots:
         QVERIFY(workspace.createJob("First job", "custom"));
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(),
-            {{"microphone", "Microphone"}, {"interface", "Interface"}, {"calibrator", "Calibrator"},
-             {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+                                   {{"microphone", "Microphone"},
+                                    {"interface", "Interface"},
+                                    {"calibrator", "Calibrator"},
+                                    {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
         QVERIFY(workspace.prepareMeasurement(jobId, "First measurement", "Operator"));
         const auto firstId = workspace.measurements().first().toMap().value("id").toString();
         QVERIFY(workspace.prepareMeasurement(jobId, "Second measurement", "Operator"));
@@ -2125,21 +2222,21 @@ private slots:
         provideTestAppearance(false);
         qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
         std::unique_ptr<QObject> first(component.createWithInitialProperties({{"selectedMeasurementId", firstId}}));
         std::unique_ptr<QObject> second(component.createWithInitialProperties({{"selectedMeasurementId", secondId}}));
         std::unique_ptr<QObject> linked(component.createWithInitialProperties({{"selectedMeasurementId", firstId}}));
         std::unique_ptr<QObject> fresh(component.createWithInitialProperties({{"selectedJobId", jobId}}));
         QVERIFY2(first && second && linked && fresh, qPrintable(component.errorString()));
-        QVERIFY(!first->findChild<QObject *>("newLocalMeasurement")->property("enabled").toBool());
-        QVERIFY(fresh->findChild<QObject *>("newLocalMeasurement")->property("enabled").toBool());
+        QVERIFY(!first->findChild<QObject*>("newLocalMeasurement")->property("enabled").toBool());
+        QVERIFY(fresh->findChild<QObject*>("newLocalMeasurement")->property("enabled").toBool());
         fresh.reset();
-        auto *window = qobject_cast<QQuickWindow *>(first.get());
+        auto* window = qobject_cast<QQuickWindow*>(first.get());
         QVERIFY(window);
         window->show();
         QTest::qWait(150);
-        auto *sidebar = qobject_cast<QQuickItem *>(findVisual(window->contentItem(), "measurementSidebar", true));
+        auto* sidebar = qobject_cast<QQuickItem*>(findVisual(window->contentItem(), "measurementSidebar", true));
         QVERIFY(sidebar);
         const auto oldWidth = sidebar->width();
         const auto divider = sidebar->mapToScene(QPointF(sidebar->width() + 3, sidebar->height() / 2)).toPoint();
@@ -2148,13 +2245,13 @@ private slots:
         QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, divider + QPoint(90, 0));
         QTRY_VERIFY(sidebar->width() > oldWidth + 50);
         const auto draggedWidth = sidebar->width();
-        auto *sidebarToggle = qobject_cast<QQuickItem *>(
-            findVisual(window->contentItem(), "measurementSidebarCollapseToggle", true));
+        auto* sidebarToggle =
+            qobject_cast<QQuickItem*>(findVisual(window->contentItem(), "measurementSidebarCollapseToggle", true));
         QVERIFY(sidebarToggle);
         const auto clickSidebarToggle = [&] {
-            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                              sidebarToggle->mapToScene(QPointF(sidebarToggle->width() / 2,
-                                                                sidebarToggle->height() / 2)).toPoint());
+            QTest::mouseClick(
+                window, Qt::LeftButton, Qt::NoModifier,
+                sidebarToggle->mapToScene(QPointF(sidebarToggle->width() / 2, sidebarToggle->height() / 2)).toPoint());
         };
         clickSidebarToggle();
         QTRY_VERIFY(first->property("sidebarCollapsed").toBool());
@@ -2165,7 +2262,7 @@ private slots:
         QTRY_COMPARE(sidebar->width(), std::round(draggedWidth));
         QCOMPARE(first->property("selectedMeasurementId").toString(), firstId);
         QCOMPARE(second->property("sidebarWidth").toInt(), 230);
-        auto *jobSelector = findVisual(window->contentItem(), "measurementJobSelector", true);
+        auto* jobSelector = findVisual(window->contentItem(), "measurementJobSelector", true);
         QVERIFY(jobSelector);
         QVERIFY(first->setProperty("selectedMeasurementId", ""));
         QVERIFY(first->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
@@ -2173,26 +2270,25 @@ private slots:
         jobSelector = findVisual(window->contentItem(), "measurementJobSelector", true);
         QVERIFY(jobSelector->setProperty("currentIndex", 1));
         QVERIFY(QMetaObject::invokeMethod(jobSelector, "activated", Q_ARG(int, 1)));
-        QCOMPARE(first->property("selectedJobId").toString(),
-                 workspace.jobs().last().toMap().value("id").toString());
+        QCOMPARE(first->property("selectedJobId").toString(), workspace.jobs().last().toMap().value("id").toString());
         QVERIFY(first->setProperty("selectedJobId", jobId));
         QTRY_COMPARE(jobSelector->property("currentIndex").toInt(), 0);
         QVERIFY(first->setProperty("selectedMeasurementId", firstId));
         QVERIFY(first->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
         QTRY_VERIFY(findVisual(window->contentItem(), "measurementActions", true));
         // Picking a measurement inside the pane must not detach it from the sidebar selection.
-        auto *preparedMeasurements = first->findChild<QObject *>("measurementList");
+        auto* preparedMeasurements = first->findChild<QObject*>("measurementList");
         QVERIFY(preparedMeasurements);
         QVERIFY(QMetaObject::invokeMethod(preparedMeasurements, "measurementSelected", Q_ARG(QString, secondId)));
         QTRY_COMPARE(first->property("selectedMeasurementId").toString(), secondId);
         QVERIFY(first->setProperty("selectedMeasurementId", firstId));
         QTRY_COMPARE(preparedMeasurements->property("selectedMeasurementId").toString(), firstId);
-        auto *button = first->findChild<QObject *>("deleteMeasurement");
+        auto* button = first->findChild<QObject*>("deleteMeasurement");
         QVERIFY(button && button->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(button, "triggered"));
-        auto *confirmation = first->findChild<QObject *>("deleteMeasurementConfirmation");
+        auto* confirmation = first->findChild<QObject*>("deleteMeasurementConfirmation");
         QVERIFY(confirmation);
-        auto *cancelButton = confirmation->findChild<QObject *>("cancelMeasurementDeletion");
+        auto* cancelButton = confirmation->findChild<QObject*>("cancelMeasurementDeletion");
         QVERIFY(cancelButton);
         QVERIFY(QMetaObject::invokeMethod(cancelButton, "clicked"));
         QCOMPARE(workspace.measurements().size(), 2);
@@ -2202,7 +2298,7 @@ private slots:
             QTest::qWait(200);
             QVERIFY(window->grabWindow().save(QDir(screenshots).filePath("measurement-delete-light.png")));
         }
-        auto *confirmButton = confirmation->findChild<QObject *>("confirmMeasurementDeletion");
+        auto* confirmButton = confirmation->findChild<QObject*>("confirmMeasurementDeletion");
         QVERIFY(confirmButton);
         QVERIFY(QMetaObject::invokeMethod(confirmButton, "clicked"));
         QTRY_COMPARE(workspace.measurements().size(), 1);
@@ -2211,17 +2307,18 @@ private slots:
         QTRY_COMPARE(linked->property("page").toInt(), static_cast<int>(MeasurementPage::Overview));
         QCOMPARE(second->property("selectedMeasurementId").toString(), secondId);
         QVERIFY(workspace.lastError().isEmpty());
-        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+        workspace.setRecordingSourceResolver([](const QString&, const QJsonObject&, QJsonObject& binding, QString&) {
             binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
             return true;
         });
-        const auto measurementPointId = workspace.measurements().first().toMap().value("points").toList().first().toMap().value("id").toString();
+        const auto measurementPointId =
+            workspace.measurements().first().toMap().value("points").toList().first().toMap().value("id").toString();
         QVERIFY(!workspace.prepareRecording(secondId, true).isEmpty());
-        auto *secondWindow = qobject_cast<QQuickWindow *>(second.get());
+        auto* secondWindow = qobject_cast<QQuickWindow*>(second.get());
         QVERIFY(secondWindow);
         secondWindow->show();
         QTRY_VERIFY(findVisual(secondWindow->contentItem(), "measurementActions", true));
-        auto *secondButton = second->findChild<QObject *>("deleteMeasurement");
+        auto* secondButton = second->findChild<QObject*>("deleteMeasurement");
         QVERIFY(secondButton);
         QTRY_VERIFY(!secondButton->property("enabled").toBool());
         worker.update(secondId, {{"state", "recording"}, {"fresh", true}});
@@ -2243,19 +2340,19 @@ private slots:
         openLiveWindows(fixture, windows);
         if (QTest::currentTestFailed())
             return;
-        MeterTableModel *firstModel = nullptr;
-        MeterTableModel *secondModel = nullptr;
-        Chart::MeterPlot *firstMeter = nullptr;
-        Chart::MeterPlot *secondMeter = nullptr;
+        MeterTableModel* firstModel = nullptr;
+        MeterTableModel* secondModel = nullptr;
+        Chart::MeterPlot* firstMeter = nullptr;
+        Chart::MeterPlot* secondMeter = nullptr;
         showTotalLeqA(windows.first.get(), firstModel, firstMeter);
         showTotalLeqA(windows.second.get(), secondModel, secondMeter);
         if (QTest::currentTestFailed())
             return;
-        auto *firstDashboard = windows.first->findChild<QObject *>("measurementDashboard");
-        auto *secondDashboard = windows.second->findChild<QObject *>("measurementDashboard");
+        auto* firstDashboard = windows.first->findChild<QObject*>("measurementDashboard");
+        auto* secondDashboard = windows.second->findChild<QObject*>("measurementDashboard");
         QVERIFY(firstDashboard && secondDashboard);
-        auto *firstBackend = firstDashboard->property("backend").value<workspace::WorkspaceProxy *>();
-        auto *secondBackend = secondDashboard->property("backend").value<workspace::WorkspaceProxy *>();
+        auto* firstBackend = firstDashboard->property("backend").value<workspace::WorkspaceProxy*>();
+        auto* secondBackend = secondDashboard->property("backend").value<workspace::WorkspaceProxy*>();
         QVERIFY(firstBackend && secondBackend);
         QTRY_VERIFY_WITH_TIMEOUT(firstDashboard->property("recording").value<workspace::Recording>().fresh, 5000);
         // Every window feeds its own meters from its own timeline source.
@@ -2275,9 +2372,11 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(meterText(windows.firstWindow), "96.5", 5000);
         QTRY_COMPARE_WITH_TIMEOUT(meterText(windows.secondWindow), "97.5", 5000);
         QCOMPARE(firstSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).value +
-                     math::Calibration::splOffsetDb, 93.0);
+                     math::Calibration::splOffsetDb,
+                 93.0);
         QCOMPARE(secondSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).value +
-                     math::Calibration::splOffsetDb, 94.0);
+                     math::Calibration::splOffsetDb,
+                 94.0);
         QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
     }
 
@@ -2294,20 +2393,22 @@ private slots:
         showLeqInBothWindows(windows);
         if (QTest::currentTestFailed())
             return;
-        auto *dashboard = windows.first->findChild<QObject *>("measurementDashboard");
+        auto* dashboard = windows.first->findChild<QObject*>("measurementDashboard");
         QVERIFY(dashboard);
         QTRY_VERIFY_WITH_TIMEOUT(dashboard->property("recording").value<workspace::Recording>().fresh, 5000);
         QVERIFY(!findVisual(windows.firstWindow->contentItem(), "reviewUnconfirmedRemoteCommand", true));
         const auto frozenMeasurements = fixture.workspace.measurements();
         // Display references belong to Live Observation; a measurement keeps its own profile.
         QVERIFY(!findVisual(windows.firstWindow->contentItem(), "liveDisplayProfile", true));
-        QVERIFY(fixture.workspace.saveProfile("Live display", {QVariantMap{{"id", "leq"},
-            {"metric", "leqADb"}, {"limitDb", 90.0}, {"comparison", "less-or-equal"}}}, "Display reference"));
+        QVERIFY(fixture.workspace.saveProfile(
+            "Live display",
+            {QVariantMap{{"id", "leq"}, {"metric", "leqADb"}, {"limitDb", 90.0}, {"comparison", "less-or-equal"}}},
+            "Display reference"));
         const auto measurementProfileId = dashboard->property("activeProfile").toMap().value("id");
         QVERIFY(dashboard->setProperty("displayProfileId", fixture.workspace.profiles().last().toMap().value("id")));
         QVERIFY(!dashboard->property("usesReference").toBool());
         QCOMPARE(dashboard->property("activeProfile").toMap().value("id"), measurementProfileId);
-        auto *timeline = findVisual(windows.firstWindow->contentItem(), "measurementTimeline", true);
+        auto* timeline = findVisual(windows.firstWindow->contentItem(), "measurementTimeline", true);
         QVERIFY(timeline);
         QCOMPARE(timeline->property("locationCorrection").value<workspace::LocationCorrection>().enabled, true);
         QCOMPARE(fixture.workspace.measurements(), frozenMeasurements);
@@ -2326,25 +2427,32 @@ private slots:
         openLiveWindows(fixture, windows);
         if (QTest::currentTestFailed())
             return;
-        auto *timeline = qobject_cast<QQuickItem *>(findVisual(windows.firstWindow->contentItem(), "measurementTimeline", true));
-        auto *stop = qobject_cast<QQuickItem *>(findVisual(windows.firstWindow->contentItem(), "stopMeasurementRecording", true));
+        auto* timeline =
+            qobject_cast<QQuickItem*>(findVisual(windows.firstWindow->contentItem(), "measurementTimeline", true));
+        auto* stop =
+            qobject_cast<QQuickItem*>(findVisual(windows.firstWindow->contentItem(), "stopMeasurementRecording", true));
         QVERIFY(timeline && stop);
-        for (auto *item : {timeline, stop}) {
+        for (auto* item : {timeline, stop}) {
             const auto origin = item->mapToScene(QPointF());
             QVERIFY(origin.x() >= 0 && origin.y() >= 0);
             QVERIFY2(origin.x() + item->width() <= windows.firstWindow->width() + 1 &&
-                     origin.y() + item->height() <= windows.firstWindow->height() + 1,
+                         origin.y() + item->height() <= windows.firstWindow->height() + 1,
                      qPrintable(QString("%1 outside default viewport: bottom %2 / %3")
-                        .arg(item->objectName()).arg(origin.y() + item->height()).arg(windows.firstWindow->height())));
+                                    .arg(item->objectName())
+                                    .arg(origin.y() + item->height())
+                                    .arg(windows.firstWindow->height())));
         }
         QVERIFY(windows.second->setProperty("minimumWidth", 300));
         windows.secondWindow->resize(400, 540);
-        auto *narrowStop = qobject_cast<QQuickItem *>(findVisual(windows.secondWindow->contentItem(), "stopMeasurementRecording", true));
+        auto* narrowStop = qobject_cast<QQuickItem*>(
+            findVisual(windows.secondWindow->contentItem(), "stopMeasurementRecording", true));
         QVERIFY(narrowStop);
-        QTRY_VERIFY_WITH_TIMEOUT([&] {
-            const auto origin = narrowStop->mapToScene(QPointF());
-            return origin.x() >= 0 && origin.x() + narrowStop->width() <= windows.secondWindow->width() + 1;
-        }(), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            [&] {
+                const auto origin = narrowStop->mapToScene(QPointF());
+                return origin.x() >= 0 && origin.x() + narrowStop->width() <= windows.secondWindow->width() + 1;
+            }(),
+            3000);
         QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
     }
 
@@ -2377,11 +2485,11 @@ private slots:
         openLiveWindows(fixture, windows);
         if (QTest::currentTestFailed())
             return;
-        auto *stop = findVisual(windows.firstWindow->contentItem(), "stopMeasurementRecording", true);
+        auto* stop = findVisual(windows.firstWindow->contentItem(), "stopMeasurementRecording", true);
         QVERIFY(stop);
         QTRY_VERIFY_WITH_TIMEOUT(stop->property("enabled").toBool(), 5000);
         QVERIFY(QMetaObject::invokeMethod(stop, "clicked"));
-        auto *confirmation = windows.first->findChild<QObject *>("dashboardStopConfirmation");
+        auto* confirmation = windows.first->findChild<QObject*>("dashboardStopConfirmation");
         QVERIFY(confirmation);
         QVERIFY(fixture.worker.stoppedId.isEmpty());
         QVERIFY(QMetaObject::invokeMethod(confirmation, "accept"));
@@ -2401,8 +2509,8 @@ private slots:
         openLiveWindows(fixture, windows);
         if (QTest::currentTestFailed())
             return;
-        MeterTableModel *model = nullptr;
-        Chart::MeterPlot *meter = nullptr;
+        MeterTableModel* model = nullptr;
+        Chart::MeterPlot* meter = nullptr;
         showTotalLeqA(windows.first.get(), model, meter);
         if (QTest::currentTestFailed())
             return;
@@ -2421,14 +2529,15 @@ private slots:
                 property Component view: Measurement.MeasurementsWindow {}
                 function open(id) { return view.createObject(null, {selectedMeasurementId: id}); }
             }
-        )", inlineUrl("ViewFactory.qml"));
+        )",
+                        inlineUrl("ViewFactory.qml"));
         QVERIFY2(factory.isReady(), qPrintable(factory.errorString()));
         std::unique_ptr<QObject> windowFactory(factory.create());
         QVERIFY(windowFactory);
         QVariant createdWindow;
         QVERIFY(QMetaObject::invokeMethod(windowFactory.get(), "open", Q_RETURN_ARG(QVariant, createdWindow),
                                           Q_ARG(QVariant, fixture.ids[1])));
-        QPointer<QQuickWindow> extra(qobject_cast<QQuickWindow *>(createdWindow.value<QObject *>()));
+        QPointer<QQuickWindow> extra(qobject_cast<QQuickWindow*>(createdWindow.value<QObject*>()));
         QVERIFY(extra);
         extra->show();
         QTRY_COMPARE(fixture.worker.observerCount(fixture.ids[1]), 2);
@@ -2448,12 +2557,12 @@ private slots:
         openLiveWindows(fixture, windows);
         if (QTest::currentTestFailed())
             return;
-        MeterTableModel *model = nullptr;
-        Chart::MeterPlot *meter = nullptr;
+        MeterTableModel* model = nullptr;
+        Chart::MeterPlot* meter = nullptr;
         showTotalLeqA(windows.second.get(), model, meter);
         if (QTest::currentTestFailed())
             return;
-        auto *liveRange = findVisual(windows.secondWindow->contentItem(), "historyTimeRange", true);
+        auto* liveRange = findVisual(windows.secondWindow->contentItem(), "historyTimeRange", true);
         QVERIFY(liveRange);
         QVERIFY(liveRange->setProperty("currentIndex", 1));
         auto snapshot = fixture.worker.snapshots.value(fixture.ids[1]).toMap();
@@ -2461,7 +2570,7 @@ private slots:
         auto point = points.first().toMap();
         point["leqADb"] = 96.5;
         auto timeline = point.value("timeline").toList();
-        for (auto &entry : timeline) {
+        for (auto& entry : timeline) {
             auto interval = entry.toMap();
             interval["leqADb"] = 96.5;
             entry = interval;
@@ -2481,7 +2590,10 @@ private slots:
         fixture.worker.update(fixture.ids[1], snapshot);
         // The recorded 96.5 dB(A) plus the measured 3.5 dB A correction.
         QTRY_COMPARE_WITH_TIMEOUT(meterText(windows.secondWindow), "100.0", 5000);
-        QTRY_COMPARE(findVisual(windows.secondWindow->contentItem(), "measurementTimeline", true)->property("rangeEnd").toDouble(), 150.0);
+        QTRY_COMPARE(findVisual(windows.secondWindow->contentItem(), "measurementTimeline", true)
+                         ->property("rangeEnd")
+                         .toDouble(),
+                     150.0);
         QCOMPARE(liveRange->property("currentIndex").toInt(), 1);
         QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
     }
@@ -2501,10 +2613,10 @@ private slots:
         snapshot["error"] = "Recording input lost";
         snapshot["lastError"] = "";
         fixture.worker.update(fixture.ids[1], snapshot);
-        auto *status = findVisual(windows.secondWindow->contentItem(), "measurementRecordingStatus", true);
+        auto* status = findVisual(windows.secondWindow->contentItem(), "measurementRecordingStatus", true);
         QVERIFY(status);
         QTRY_COMPARE(status->property("text").toString(), QString("Recording failed"));
-        auto *recordingError = findVisual(windows.secondWindow->contentItem(), "recordingError", true);
+        auto* recordingError = findVisual(windows.secondWindow->contentItem(), "recordingError", true);
         QVERIFY(recordingError);
         QCOMPARE(recordingError->property("text").toString(), QString("Recording input lost"));
         QVERIFY(!findVisual(windows.secondWindow->contentItem(), "stopMeasurementRecording", true));
@@ -2526,7 +2638,7 @@ private slots:
         openLiveWindows(fixture, windows);
         if (QTest::currentTestFailed())
             return;
-        auto *status = findVisual(windows.secondWindow->contentItem(), "measurementRecordingStatus", true);
+        auto* status = findVisual(windows.secondWindow->contentItem(), "measurementRecordingStatus", true);
         QVERIFY(status);
         QTRY_COMPARE(status->property("text").toString(), QString("Recording"));
         auto snapshot = fixture.worker.snapshots.value(fixture.ids[1]).toMap();
@@ -2551,19 +2663,18 @@ private slots:
         openLiveWindows(fixture, windows);
         if (QTest::currentTestFailed())
             return;
-        auto *pane = windows.second->findChild<QObject *>("measurementsView");
+        auto* pane = windows.second->findChild<QObject*>("measurementsView");
         QVERIFY(pane);
         // A stopped recording is verified from its archive; a missing archive is an error of that measurement.
         auto snapshot = fixture.worker.snapshots.value(fixture.ids[1]).toMap();
         snapshot["state"] = "stopped";
         snapshot["directory"] = fixture.directory.filePath("missing-archive-1");
         fixture.worker.update(fixture.ids[1], snapshot);
-        auto *verification = pane->findChild<QObject *>("verificationTracker");
+        auto* verification = pane->findChild<QObject*>("verificationTracker");
         QVERIFY(verification);
-        const auto verificationError = [&](const QString &id) {
+        const auto verificationError = [&](const QString& id) {
             QString error;
-            QMetaObject::invokeMethod(verification, "errorFor", Q_RETURN_ARG(QString, error),
-                                      Q_ARG(QString, id));
+            QMetaObject::invokeMethod(verification, "errorFor", Q_RETURN_ARG(QString, error), Q_ARG(QString, id));
             return error;
         };
         QTRY_VERIFY(!verificationError(fixture.ids[1]).isEmpty());
@@ -2630,7 +2741,6 @@ private slots:
     }
 
 
-
     void creatingCustomProfileThroughWorkspace_data()
     {
         QTest::addColumn<QString>("theme");
@@ -2663,11 +2773,11 @@ private slots:
         qmlservices::provide(&locationSources.list);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlApplicationEngine::warnings, this,
-                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+                [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *root = engine.rootObjects().first();
-        auto *window = qobject_cast<QQuickWindow *>(root);
+        auto* root = engine.rootObjects().first();
+        auto* window = qobject_cast<QQuickWindow*>(root);
         QVERIFY(window);
         QVERIFY(root->setProperty("minimumWidth", 300));
         QVERIFY(root->setProperty("width", windowWidth));
@@ -2680,27 +2790,27 @@ private slots:
         }
         window->show();
         QCOMPARE(workspace.jobs().first().toMap().value("name").toString(), QString("General"));
-        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject *>("renameMeasurementJob"), "triggered"));
-        auto *renameEditor = root->findChild<QObject *>("renameMeasurementJobEditor");
+        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject*>("renameMeasurementJob"), "triggered"));
+        auto* renameEditor = root->findChild<QObject*>("renameMeasurementJobEditor");
         QTRY_VERIFY(renameEditor->property("visible").toBool());
-        QVERIFY(root->findChild<QObject *>("renamedMeasurementJobName")->setProperty("text", "Festival"));
-        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject *>("saveMeasurementJobName"), "clicked"));
+        QVERIFY(root->findChild<QObject*>("renamedMeasurementJobName")->setProperty("text", "Festival"));
+        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject*>("saveMeasurementJobName"), "clicked"));
         QTRY_COMPARE(workspace.jobs().first().toMap().value("name").toString(), QString("Festival"));
         QTRY_VERIFY(!renameEditor->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject *>("measurementJobDetails"), "triggered"));
-        auto *detailsEditor = root->findChild<QObject *>("measurementJobDetailsEditor");
+        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject*>("measurementJobDetails"), "triggered"));
+        auto* detailsEditor = root->findChild<QObject*>("measurementJobDetailsEditor");
         QTRY_VERIFY(detailsEditor->property("visible").toBool());
-        QVERIFY(root->findChild<QObject *>("measurementJobVenue")->setProperty("text", "Town hall"));
-        QVERIFY(root->findChild<QObject *>("measurementJobClient")->setProperty("text", "Culture office"));
-        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject *>("saveMeasurementJobDetails"), "clicked"));
+        QVERIFY(root->findChild<QObject*>("measurementJobVenue")->setProperty("text", "Town hall"));
+        QVERIFY(root->findChild<QObject*>("measurementJobClient")->setProperty("text", "Culture office"));
+        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject*>("saveMeasurementJobDetails"), "clicked"));
         QTRY_COMPARE(workspace.jobs().first().toMap().value("venue").toString(), QString("Town hall"));
         QCOMPARE(workspace.jobs().first().toMap().value("client").toString(), QString("Culture office"));
         QTRY_VERIFY(!detailsEditor->property("visible").toBool());
-        auto *dialog = root->findChild<QObject *>("newMeasurementJobDialog");
+        auto* dialog = root->findChild<QObject*>("newMeasurementJobDialog");
         QVERIFY(dialog);
-        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject *>("newMeasurementJob"), "clicked"));
+        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject*>("newMeasurementJob"), "clicked"));
         QTRY_VERIFY(dialog->property("visible").toBool());
-        const auto find = [&](const char *name) { return root->findChild<QObject *>(name); };
+        const auto find = [&](const char* name) { return root->findChild<QObject*>(name); };
         QVERIFY(find("measurementJobName")->setProperty("text", "UI custom thresholds"));
         int customIndex = -1;
         const auto profiles = workspace.profiles();
@@ -2716,38 +2826,43 @@ private slots:
         QTRY_VERIFY(find("createMeasurementJob")->property("enabled").toBool());
         if (fontPixelSize == 48)
             QTRY_VERIFY(!find("measurementSidebar")->property("visible").toBool());
-        auto *comparison = find("customLeqAComparison");
-        auto *comparisonText = qobject_cast<QQuickItem *>(comparison->property("contentItem").value<QObject *>());
+        auto* comparison = find("customLeqAComparison");
+        auto* comparisonText = qobject_cast<QQuickItem*>(comparison->property("contentItem").value<QObject*>());
         QVERIFY(comparisonText);
         const QFontMetricsF comparisonFont(comparison->property("font").value<QFont>());
         QTRY_VERIFY(comparisonText->width() + 1 >=
                     comparisonFont.horizontalAdvance(comparison->property("currentText").toString()));
         QTest::qWait(350);
-        auto *scroll = find("newMeasurementJobScroll");
-        QVERIFY(scroll->property("contentItem").value<QObject *>()->setProperty("contentY",
-            qMax(0.0, scroll->property("contentHeight").toDouble() - scroll->property("availableHeight").toDouble())));
+        auto* scroll = find("newMeasurementJobScroll");
+        QVERIFY(scroll->property("contentItem")
+                    .value<QObject*>()
+                    ->setProperty("contentY", qMax(0.0, scroll->property("contentHeight").toDouble() -
+                                                            scroll->property("availableHeight").toDouble())));
         QTest::qWait(300);
-        auto *create = qobject_cast<QQuickItem *>(find("createMeasurementJob"));
+        auto* create = qobject_cast<QQuickItem*>(find("createMeasurementJob"));
         const auto origin = create->mapToScene(QPointF());
         QVERIFY(origin.x() >= 0);
         QVERIFY(origin.y() >= 0);
         QVERIFY(origin.x() + create->width() <= window->width());
         QVERIFY2(origin.y() + create->height() <= window->height(),
-            qPrintable(QString("Button bottom %1 exceeds window %2; content %3, scroll %4, height %5")
-                .arg(origin.y() + create->height()).arg(window->height())
-                .arg(scroll->property("contentHeight").toDouble()).arg(scroll->property("contentY").toDouble())
-                .arg(scroll->property("height").toDouble())));
+                 qPrintable(QString("Button bottom %1 exceeds window %2; content %3, scroll %4, height %5")
+                                .arg(origin.y() + create->height())
+                                .arg(window->height())
+                                .arg(scroll->property("contentHeight").toDouble())
+                                .arg(scroll->property("contentY").toDouble())
+                                .arg(scroll->property("height").toDouble())));
         const auto screenshotDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshotDirectory.isEmpty())
-            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
-                QString("custom-profile-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshotDirectory)
+                    .filePath(QString("custom-profile-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         QVERIFY(QMetaObject::invokeMethod(create, "clicked"));
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QCOMPARE(workspace.jobs().size(), 2);
         const auto profile = workspace.jobs().last().toMap().value("profile").toMap();
         QCOMPARE(profile.value("source").toString(), "User threshold policy");
         QCOMPARE(profile.value("assessmentRules").toList().size(), 2);
-        auto *locationEditor = find("audiencePointDialog");
+        auto* locationEditor = find("audiencePointDialog");
         QVERIFY(locationEditor);
         QTRY_VERIFY(locationEditor->property("visible").toBool());
         QVERIFY(locationEditor->property("modal").toBool());
@@ -2755,26 +2870,29 @@ private slots:
         QVERIFY(find("remotePointMicrophone")->setProperty("text", "Test mic"));
         QVERIFY(find("remotePointInterface")->setProperty("text", "Test interface"));
         QVERIFY(find("remotePointCalibrator")->setProperty("text", "Test calibrator"));
-        auto *saveLocation = qobject_cast<QQuickItem *>(find("saveAudienceLocations"));
+        auto* saveLocation = qobject_cast<QQuickItem*>(find("saveAudienceLocations"));
         QVERIFY(saveLocation);
         QTRY_VERIFY(saveLocation->isEnabled());
         QTest::qWait(150);
-        auto *locationScroll = find("audiencePointScroll");
-        auto *locationContent = locationScroll->property("contentItem").value<QObject *>();
+        auto* locationScroll = find("audiencePointScroll");
+        auto* locationContent = locationScroll->property("contentItem").value<QObject*>();
         QVERIFY(locationContent);
         QVERIFY(locationContent->setProperty("contentY",
-            qMax(0.0, locationScroll->property("contentHeight").toDouble() -
-                       locationScroll->property("availableHeight").toDouble())));
+                                             qMax(0.0, locationScroll->property("contentHeight").toDouble() -
+                                                           locationScroll->property("availableHeight").toDouble())));
         QTest::qWait(150);
         const auto saveOrigin = saveLocation->mapToScene(QPointF());
         if (!screenshotDirectory.isEmpty())
-            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
-                QString("measurement-point-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshotDirectory)
+                    .filePath(
+                        QString("measurement-point-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         QVERIFY(saveOrigin.x() >= 0);
         QVERIFY(saveOrigin.y() >= 0);
         QVERIFY(saveOrigin.x() + saveLocation->width() <= window->width());
         QVERIFY(saveOrigin.y() + saveLocation->height() <= window->height());
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+        QTest::mouseClick(
+            window, Qt::LeftButton, Qt::NoModifier,
             saveLocation->mapToScene(QPointF(saveLocation->width() / 2, saveLocation->height() / 2)).toPoint());
         QTRY_COMPARE(workspace.jobs().last().toMap().value("points").toList().size(), 1);
         QCOMPARE(workspace.jobs().last().toMap().value("points").toList().first().toMap().value("name").toString(),
@@ -2799,14 +2917,16 @@ private slots:
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         QVERIFY(workspace.initialize());
-        const QVariantMap extraRule{{"id", "extra-slow"}, {"metric", "slowMaximumADb"},
-            {"limitDb", 1000}, {"comparison", "less-or-equal"}};
+        const QVariantMap extraRule{
+            {"id", "extra-slow"}, {"metric", "slowMaximumADb"}, {"limitDb", 1000}, {"comparison", "less-or-equal"}};
         QVERIFY(workspace.createJob("Profile editing", "custom", {extraRule}, "Operator policy"));
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
-            {{"microphone", "Test mic"}, {"interface", "Test interface"},
-             {"calibrator", "Test calibrator"}, {"sourceSnapshot", QVariantMap{{"gain", 0}}},
-             {"audienceLocation", fixtureDirectLocation("FOH")}}));
+                                   {{"microphone", "Test mic"},
+                                    {"interface", "Test interface"},
+                                    {"calibrator", "Test calibrator"},
+                                    {"sourceSnapshot", QVariantMap{{"gain", 0}}},
+                                    {"audienceLocation", fixtureDirectLocation("FOH")}}));
         provideTestQmlServices();
         QQmlApplicationEngine engine;
         qmlservices::provide(&workspace);
@@ -2814,24 +2934,23 @@ private slots:
         provideTestAppearance(false);
         qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this,
-            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
         window->show();
-        const auto find = [&](const char *name) { return window->findChild<QObject *>(name); };
+        const auto find = [&](const char* name) { return window->findChild<QObject*>(name); };
         QVERIFY(window->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
-        auto *edit = find("editMeasurementProfile");
+        auto* edit = find("editMeasurementProfile");
         QVERIFY(edit);
         QVERIFY(QMetaObject::invokeMethod(edit, "clicked"));
-        auto *profileDialog = find("measurementProfileDialog");
+        auto* profileDialog = find("measurementProfileDialog");
         QVERIFY(profileDialog);
         QTRY_VERIFY(profileDialog->property("visible").toBool());
-        const auto profileControl = [&](const char *name) {
-            return profileDialog->findChild<QObject *>(QString(name) == "applyMeasurementProfile" ?
-                QString(name) : QString("jobProfile/") + name);
+        const auto profileControl = [&](const char* name) {
+            return profileDialog->findChild<QObject*>(
+                QString(name) == "applyMeasurementProfile" ? QString(name) : QString("jobProfile/") + name);
         };
         QVERIFY(profileControl("customLeqAThreshold")->setProperty("text", "400"));
         QVERIFY(QMetaObject::invokeMethod(profileControl("applyMeasurementProfile"), "clicked"));
@@ -2843,17 +2962,17 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(edit, "clicked"));
         QVERIFY(profileControl("customLeqAComparison")->setProperty("currentIndex", 1));
         const auto extraInputName = QString("jobProfile/customExtraThreshold_extra-slow");
-        auto *extraInput = findVisual(window->contentItem(), extraInputName, true);
+        auto* extraInput = findVisual(window->contentItem(), extraInputName, true);
         QVERIFY(extraInput);
         QVERIFY(extraInput->setProperty("text", "112"));
-        auto *comparison = findVisual(window->contentItem(), "jobProfile/customComparison_extra-slow", true);
+        auto* comparison = findVisual(window->contentItem(), "jobProfile/customComparison_extra-slow", true);
         QVERIFY(comparison);
         QVERIFY(QMetaObject::invokeMethod(comparison, "activated", Q_ARG(int, 1)));
-        auto *metricChoice = profileControl("additionalThresholdMetric");
+        auto* metricChoice = profileControl("additionalThresholdMetric");
         QVERIFY(metricChoice);
         int shortIndex = -1;
         int availableIndex = 0;
-        for (const auto &value : workspace.metricCatalog()) {
+        for (const auto& value : workspace.metricCatalog()) {
             const auto metric = value.toMap();
             if (!metric.value("customRule").toBool() || !metric.value("recordingAvailable").toBool())
                 continue;
@@ -2864,9 +2983,9 @@ private slots:
         QVERIFY(shortIndex >= 0);
         QVERIFY(metricChoice->setProperty("currentIndex", shortIndex));
         QVERIFY(QMetaObject::invokeMethod(profileControl("addMeasurementThreshold"), "clicked"));
-        QObject *shortLimit = nullptr;
+        QObject* shortLimit = nullptr;
         QTRY_VERIFY((shortLimit = findVisual(window->contentItem(),
-            "jobProfile/customExtraThreshold_custom-rollingLeqADb", true)));
+                                             "jobProfile/customExtraThreshold_custom-rollingLeqADb", true)));
         QVERIFY(!profileControl("applyMeasurementProfile")->property("enabled").toBool());
         QVERIFY(shortLimit->setProperty("text", "92"));
         QTRY_VERIFY(profileControl("applyMeasurementProfile")->property("enabled").toBool());
@@ -2890,10 +3009,9 @@ private slots:
         QVERIFY(profileControl("measurementJobProfile")->setProperty("currentIndex", dinIndex));
         QVERIFY(QMetaObject::invokeMethod(profileControl("applyMeasurementProfile"), "clicked"));
         QTRY_VERIFY(!profileDialog->property("visible").toBool());
-        QCOMPARE(workspace.jobs().first().toMap().value("profile").toMap().value("id").toString(),
-                 "din15905-5-2022");
+        QCOMPARE(workspace.jobs().first().toMap().value("profile").toMap().value("id").toString(), "din15905-5-2022");
         QVERIFY(!findVisual(window->contentItem(), "editAudienceLocations"));
-        auto *prepare = findVisual(window->contentItem(), "newLocalMeasurement", true);
+        auto* prepare = findVisual(window->contentItem(), "newLocalMeasurement", true);
         QVERIFY(prepare);
         QVERIFY(prepare->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(prepare, "clicked"));
@@ -2905,14 +3023,15 @@ private slots:
         QVERIFY(!find("audienceCorrectionA"));
         QVERIFY(!find("audienceMicrophoneLocation"));
         const auto point = workspace.measurements().first().toMap().value("points").toList().first().toMap();
-        auto *assistant = find("guidedLocationCorrection");
+        auto* assistant = find("guidedLocationCorrection");
         QVERIFY(assistant);
-        QVERIFY(QMetaObject::invokeMethod(assistant, "openFor",
+        QVERIFY(QMetaObject::invokeMethod(
+            assistant, "openFor",
             Q_ARG(workspace::MeasurementPoint, workspace::MeasurementPoint::fromVariantMap(point))));
         QTRY_VERIFY(assistant->property("visible").toBool());
-        auto *sheet = find("locationCorrectionSheet");
-        auto *details = find("locationGeneratorDetails");
-        auto *scroll = qobject_cast<QQuickItem *>(find("locationCheckScroll"));
+        auto* sheet = find("locationCorrectionSheet");
+        auto* details = find("locationGeneratorDetails");
+        auto* scroll = qobject_cast<QQuickItem*>(find("locationCheckScroll"));
         QVERIFY(sheet && details && scroll);
         QVERIFY(sheet->property("modal").toBool());
         window->resize(1100, 1000);
@@ -2927,7 +3046,7 @@ private slots:
         window->resize(1100, 540);
         QTRY_VERIFY(sheetHeight() <= window->height() - 32);
         QTRY_VERIFY(contentHeight() > scroll->height());
-        auto *footerButton = qobject_cast<QQuickItem *>(find("startLocationCheck"));
+        auto* footerButton = qobject_cast<QQuickItem*>(find("startLocationCheck"));
         QVERIFY(footerButton);
         QVERIFY(footerButton->mapToScene({0, footerButton->height()}).y() <= window->height());
         window->resize(1100, 1000);
@@ -2940,12 +3059,8 @@ private slots:
     }
 
 
-
-
-
     void locationCheckUsesLiveLevelsAndAppliesCorrection()
     {
-        
         QTemporaryDir directory;
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
@@ -2956,8 +3071,10 @@ private slots:
         QVERIFY(workspace.createJob("Location", "custom"));
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "FOH", sourceId,
-            {{"microphone", "Mic"}, {"interface", "Input"}, {"calibrator", "Calibrator"},
-             {"sourceSnapshot", sourceSnapshot}}));
+                                   {{"microphone", "Mic"},
+                                    {"interface", "Input"},
+                                    {"calibrator", "Calibrator"},
+                                    {"sourceSnapshot", sourceSnapshot}}));
         QVERIFY(workspace.prepareMeasurement(jobId, "Comparison", "Operator"));
         const auto measurementId = workspace.measurements().first().toMap().value("id").toString();
         const auto connectionName = "location-ui-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -2979,17 +3096,17 @@ private slots:
         const auto measurementPointId = point.value("id").toString();
         auto source = QJsonObject::fromVariantMap(sourceSnapshot);
         const auto originalSource = source;
-        workspace.setRecordingSourceResolver([&](const QString &, const QJsonObject &expected,
-                                                  QJsonObject &binding, QString &error) {
-            if (expected != source) {
-                error = "source changed";
-                return false;
-            }
-            binding = {{"device", "fixture"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 8000}};
-            return true;
-        });
-        workspace.setLocationAdjuster([&](const QString &, const QJsonObject &expected,
-                                           const QJsonObject &location, QJsonObject &updated, QString &error) {
+        workspace.setRecordingSourceResolver(
+            [&](const QString&, const QJsonObject& expected, QJsonObject& binding, QString& error) {
+                if (expected != source) {
+                    error = "source changed";
+                    return false;
+                }
+                binding = {{"device", "fixture"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 8000}};
+                return true;
+            });
+        workspace.setLocationAdjuster([&](const QString&, const QJsonObject& expected, const QJsonObject& location,
+                                          QJsonObject& updated, QString& error) {
             if (expected != source) {
                 error = "source changed";
                 return false;
@@ -2999,16 +3116,18 @@ private slots:
             return true;
         });
         const QVariantMap signal{{"kind", "external-pink-noise"}, {"unchangedConfirmed", true}};
-        const auto writeCapture = [&](const QVariantMap &request, bool isTarget) {
+        const auto writeCapture = [&](const QVariantMap& request, bool isTarget) {
             const auto captureId = request.value("measurementId").toString();
             const auto root = directory.filePath("worker/recordings/" + captureId);
             const auto specification = QJsonObject::fromVariantMap(request.value("points").toList().first().toMap());
             constexpr int rate = 8000;
             storage::TimeSeriesArchive archive(QDir(root).filePath(measurementPointId),
-                {QUuid(measurementId), QUuid(measurementPointId), rate, specification.value("pascalsPerFullScale").toDouble()});
+                                               {QUuid(measurementId), QUuid(measurementPointId), rate,
+                                                specification.value("pascalsPerFullScale").toDouble()});
             QVERIFY(archive.open());
             const storage::SourceArchiveStart start{QUuid(specification.value("sourceId").toString()),
-                specification.value("sourceSnapshot").toObject(), 2, 1, std::nullopt};
+                                                    specification.value("sourceSnapshot").toObject(), 2, 1,
+                                                    std::nullopt};
             QVERIFY(archive.recordSourceStart(start));
             const auto began = QDateTime::currentDateTimeUtc().addSecs(isTarget ? -30 : -60);
             QVector<math::EnergyInterval> intervals;
@@ -3027,8 +3146,15 @@ private slots:
                 intervals.append(interval);
             }
             QVERIFY(archive.append(intervals));
-            const storage::SourceArchiveClosure closure{start.sourceId, start.sourceSnapshot, 2, 1,
-                storage::SourceArchiveClosure::Reason::Stopped, quint64(15 * rate), 0, 0, false};
+            const storage::SourceArchiveClosure closure{start.sourceId,
+                                                        start.sourceSnapshot,
+                                                        2,
+                                                        1,
+                                                        storage::SourceArchiveClosure::Reason::Stopped,
+                                                        quint64(15 * rate),
+                                                        0,
+                                                        0,
+                                                        false};
             QVERIFY(archive.finalize(closure));
             QVector<math::LocationBand> bands;
             for (const auto frequency : math::LocationCorrection::BandFrequencies) {
@@ -3042,22 +3168,27 @@ private slots:
             QVERIFY(archive.recordLocationSpectrum(bands));
             QFile file(QDir(root).filePath("measurement.json"));
             QVERIFY(file.open(QIODevice::WriteOnly));
-            const QJsonObject manifest{{"schema", 1}, {"kind", "unvalidated-recording"},
-                {"measurementId", captureId}, {"request", QJsonObject::fromVariantMap(request)},
-                {"state", "stopped"}, {"startedUtc", began.toString(Qt::ISODateWithMs)},
-                {"updatedUtc", began.addSecs(15).toString(Qt::ISODateWithMs)}};
+            const QJsonObject manifest{{"schema", 1},
+                                       {"kind", "unvalidated-recording"},
+                                       {"measurementId", captureId},
+                                       {"request", QJsonObject::fromVariantMap(request)},
+                                       {"state", "stopped"},
+                                       {"startedUtc", began.toString(Qt::ISODateWithMs)},
+                                       {"updatedUtc", began.addSecs(15).toString(Qt::ISODateWithMs)}};
             QVERIFY(file.write(QJsonDocument(manifest).toJson()) > 0);
         };
         const auto baseline = workspace.prepareLocationCheck(measurementPointId, "measurement", "FOH", 15, signal);
         QVERIFY2(!baseline.isEmpty(), qPrintable(workspace.lastError()));
         writeCapture(baseline, false);
         const auto target = workspace.prepareLocationCheck(measurementPointId, "target", "Audience", 15, signal,
-                                                            baseline.value("measurementId").toString());
+                                                           baseline.value("measurementId").toString());
         QVERIFY2(!target.isEmpty(), qPrintable(workspace.lastError()));
         writeCapture(target, true);
-        const auto baselineResult = workspace.inspectLocationCheck(measurementPointId, baseline.value("measurementId").toString());
+        const auto baselineResult =
+            workspace.inspectLocationCheck(measurementPointId, baseline.value("measurementId").toString());
         QVERIFY2(!baselineResult.isEmpty(), qPrintable(workspace.lastError()));
-        const auto targetResult = workspace.inspectLocationCheck(measurementPointId, target.value("measurementId").toString());
+        const auto targetResult =
+            workspace.inspectLocationCheck(measurementPointId, target.value("measurementId").toString());
         QVERIFY2(!targetResult.isEmpty(), qPrintable(workspace.lastError()));
 
         provideTestQmlServices();
@@ -3090,16 +3221,18 @@ private slots:
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
         QQmlComponent component(&engine, "OpenForkMeasure.Checks", "LocationCheck");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> editor(component.createWithInitialProperties({{"backend", QVariant::fromValue(&proxy)}}));
+        std::unique_ptr<QObject> editor(
+            component.createWithInitialProperties({{"backend", QVariant::fromValue(&proxy)}}));
         QVERIFY2(editor, qPrintable(component.errorString()));
-        QVERIFY(QMetaObject::invokeMethod(editor.get(), "openFor",
+        QVERIFY(QMetaObject::invokeMethod(
+            editor.get(), "openFor",
             Q_ARG(workspace::MeasurementPoint, workspace::MeasurementPoint::fromVariantMap(point))));
         QVERIFY(editor->property("expanded").toBool());
         QVERIFY(QMetaObject::invokeMethod(editor.get(), "refreshLevel"));
         const auto live = editor->property("liveLevel").toMap();
         QCOMPARE(live.value("aDb").toDouble(), 70.0);
         QCOMPARE(live.value("cDb").toDouble(), 72.0);
-        auto *background = editor->findChild<QObject *>("locationMeasureBackground");
+        auto* background = editor->findChild<QObject*>("locationMeasureBackground");
         QVERIFY(background);
         QVERIFY(QMetaObject::invokeMethod(background, "clicked"));
         sources.item->setLiveObservation({{"available", true}, {"slowADb", 82.0}, {"slowCDb", 85.0}});
@@ -3110,8 +3243,8 @@ private slots:
         auto invalidTarget = targetCapture;
         invalidTarget.captureId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         QVERIFY(editor->setProperty("target", QVariant::fromValue(invalidTarget)));
-        QVERIFY(editor->findChild<QObject *>("microphoneReturnedToMonitoringLocation")->setProperty("checked", true));
-        auto *apply = editor->findChild<QObject *>("applyMeasuredLocation");
+        QVERIFY(editor->findChild<QObject*>("microphoneReturnedToMonitoringLocation")->setProperty("checked", true));
+        auto* apply = editor->findChild<QObject*>("applyMeasuredLocation");
         QVERIFY(apply);
         QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
         QVERIFY(editor->property("expanded").toBool());
@@ -3121,8 +3254,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
         QVERIFY(!editor->property("expanded").toBool());
         // The synthetic transfer is flat, so every curve receives the same correction.
-        const auto correction = math::LocationCorrection::fromJson(
-            source.value("locationCorrection").toObject());
+        const auto correction = math::LocationCorrection::fromJson(source.value("locationCorrection").toObject());
         QVERIFY(std::abs(correction.correctionDb(Weighting::A) - 3.5) < 1e-10);
         QVERIFY(std::abs(correction.correctionDb(Weighting::C) - 3.5) < 1e-10);
         QVERIFY(std::abs(correction.correctionDb(Weighting::Z) - 3.5) < 1e-10);
@@ -3189,7 +3321,8 @@ private slots:
         QVERIFY(finished.first().at(3).toString().contains("worker"));
 
         finished.clear();
-        const auto payloadId = proxy.call("inspectLocation", {{"measurementPointId", "missing"}, {"captureId", "invalid"}});
+        const auto payloadId =
+            proxy.call("inspectLocation", {{"measurementPointId", "missing"}, {"captureId", "invalid"}});
         QCOMPARE(finished.size(), 0);
         QTRY_COMPARE(finished.size(), 1);
         QCOMPARE(finished.first().at(0).toString(), payloadId);
@@ -3201,8 +3334,7 @@ private slots:
         QVERIFY(!clipping.toMap().value("error").toString().isEmpty());
         QTRY_COMPARE(finished.size(), 1);
         QCOMPARE(finished.first().at(2).toString(), QString("failed"));
-        QCOMPARE(finished.first().at(3).toString(),
-                 clipping.toMap().value("error").toString());
+        QCOMPARE(finished.first().at(3).toString(), clipping.toMap().value("error").toString());
 
         QVERIFY(proxy.clippingEventsAsync("missing", "missing").isEmpty());
         QVERIFY(!proxy.lastError().isEmpty());
@@ -3249,17 +3381,22 @@ private slots:
                 height: 600
                 Measurement.Recording { objectName: "recording"; backend: testBackend }
             }
-        )", inlineUrl("RecordingObservation.qml"));
+        )",
+                          inlineUrl("RecordingObservation.qml"));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> window(component.createWithInitialProperties(
-            {{"testBackend", QVariant::fromValue(&proxy)}}));
+        std::unique_ptr<QObject> window(
+            component.createWithInitialProperties({{"testBackend", QVariant::fromValue(&proxy)}}));
         QVERIFY2(window, qPrintable(component.errorString()));
-        auto *dialog = window->findChild<QObject *>("recording");
+        auto* dialog = window->findChild<QObject*>("recording");
         QVERIFY(dialog);
         const auto measurementId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        QVERIFY(dialog->setProperty("measurement", QVariantMap{{"id", measurementId}, {"state", "recording-requested"},
-            {"name", "Synthetic"}, {"profile", QVariantMap{{"name", "Custom"}, {"assessmentRules", QVariantList{}}}},
-            {"points", QVariantList{}}}));
+        QVERIFY(dialog->setProperty(
+            "measurement",
+            QVariantMap{{"id", measurementId},
+                        {"state", "recording-requested"},
+                        {"name", "Synthetic"},
+                        {"profile", QVariantMap{{"name", "Custom"}, {"assessmentRules", QVariantList{}}}},
+                        {"points", QVariantList{}}}));
         QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
         QTRY_COMPARE(first.recordingFor(measurementId).value("observerCount").toInt(), 1);
         proxy.setRemoteHost(&remote);
@@ -3290,14 +3427,14 @@ private slots:
         proxy.setRemoteHost(&originalHost);
         bool incomingStoppedSeen = false;
         bool incomingAppearedInactive = false;
-        QObject *calibration = nullptr;
-        QObject *location = nullptr;
+        QObject* calibration = nullptr;
+        QObject* location = nullptr;
         connect(&proxy, &workspace::WorkspaceProxy::remoteHostChanged, &proxy, [&]() {
             emit proxy.recordingsChanged();
             incomingStoppedSeen = proxy.recordings().value(id).toMap().value("state") == "stopped";
             if (incomingStoppedSeen && calibration && location)
-                incomingAppearedInactive = !calibration->property("captureActive").toBool() &&
-                    !location->property("activeCapture").toBool();
+                incomingAppearedInactive =
+                    !calibration->property("captureActive").toBool() && !location->property("activeCapture").toBool();
         });
 
         provideTestQmlServices();
@@ -3316,13 +3453,14 @@ private slots:
                 Checks.CapturedCheck { objectName: "calibration"; backend: window.testBackend }
                 Checks.LocationCheck { objectName: "location"; backend: window.testBackend }
             }
-        )", inlineUrl("GuidedCheckHostSwitch.qml"));
+        )",
+                          inlineUrl("GuidedCheckHostSwitch.qml"));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> window(component.createWithInitialProperties(
-            {{"testBackend", QVariant::fromValue(&proxy)}}));
+        std::unique_ptr<QObject> window(
+            component.createWithInitialProperties({{"testBackend", QVariant::fromValue(&proxy)}}));
         QVERIFY2(window, qPrintable(component.errorString()));
-        calibration = window->findChild<QObject *>("calibration");
-        location = window->findChild<QObject *>("location");
+        calibration = window->findChild<QObject*>("calibration");
+        location = window->findChild<QObject*>("location");
         QVERIFY(calibration);
         QVERIFY(location);
         QSignalSpy calibrationWarnings(calibration, SIGNAL(contextWarning(QString)));
@@ -3372,28 +3510,29 @@ private slots:
                 visible: true
                 Measurement.MeasurementsView { anchors.fill: parent }
             }
-        )", inlineUrl("ContextWarnings.qml"));
+        )",
+                          inlineUrl("ContextWarnings.qml"));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> root(component.create());
         QVERIFY2(root, qPrintable(component.errorString()));
-        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        auto* window = qobject_cast<QQuickWindow*>(root.get());
         QVERIFY(window);
-        auto *pane = root->findChild<QObject *>("measurementsView");
-        auto *calibration = root->findChild<QObject *>("capturedCheckDialog");
-        auto *location = root->findChild<QObject *>("guidedLocationCorrection");
-        auto *preparation = root->findChild<QObject *>("setupPane");
+        auto* pane = root->findChild<QObject*>("measurementsView");
+        auto* calibration = root->findChild<QObject*>("capturedCheckDialog");
+        auto* location = root->findChild<QObject*>("guidedLocationCorrection");
+        auto* preparation = root->findChild<QObject*>("setupPane");
         QVERIFY(pane);
         QVERIFY(calibration);
         QVERIFY(location);
         QVERIFY(preparation);
-        auto *proxy = qvariant_cast<workspace::WorkspaceProxy *>(preparation->property("backend"));
+        auto* proxy = qvariant_cast<workspace::WorkspaceProxy*>(preparation->property("backend"));
         QVERIFY(proxy);
-        auto *label = qobject_cast<QQuickItem *>(findVisual(window->contentItem(), "measurementContextWarning"));
-        auto *dismiss = findVisual(window->contentItem(), "dismissMeasurementContextWarning");
+        auto* label = qobject_cast<QQuickItem*>(findVisual(window->contentItem(), "measurementContextWarning"));
+        auto* dismiss = findVisual(window->contentItem(), "dismissMeasurementContextWarning");
         QVERIFY(label);
         QVERIFY(dismiss);
 
-        for (auto *editor : {calibration, location}) {
+        for (auto* editor : {calibration, location}) {
             const QString message = "Synthetic guided check warning";
             QVERIFY(QMetaObject::invokeMethod(editor, "contextWarning", Q_ARG(QString, message)));
             QCOMPARE(pane->property("contextWarning").toString(), message);
@@ -3419,12 +3558,17 @@ private slots:
         worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("History", "custom",
-            {QVariantMap{{"id", "sampled-c"}, {"metric", "sampledPeakCDb"},
-                {"limitDb", 200.0}, {"comparison", "less-or-equal"}}}, "GUI test"));
+                                    {QVariantMap{{"id", "sampled-c"},
+                                                 {"metric", "sampledPeakCDb"},
+                                                 {"limitDb", 200.0},
+                                                 {"comparison", "less-or-equal"}}},
+                                    "GUI test"));
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "BlackHole", QUuid::createUuid().toString(),
-            {{"microphone", "Loopback"}, {"interface", "BlackHole"}, {"calibrator", "Not used"},
-             {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChannel", 1}}}}));
+                                   {{"microphone", "Loopback"},
+                                    {"interface", "BlackHole"},
+                                    {"calibrator", "Not used"},
+                                    {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChannel", 1}}}}));
         for (int i = 0; i < 4; ++i)
             QVERIFY(workspace.prepareMeasurement(jobId, QString("Measurement %1").arg(i), "GUI test"));
         provideTestQmlServices();
@@ -3436,27 +3580,28 @@ private slots:
         qmlservices::provide(&m_noSources);
         engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
         window->resize(1200, 1000);
         QVERIFY(window->setProperty("selectedMeasurementId", workspace.measurements().first().toMap().value("id")));
         QVERIFY(window->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
         window->show();
         QTest::qWait(250);
-        auto *scroll = window->findChild<QObject *>("measurementJobScroll");
+        auto* scroll = window->findChild<QObject*>("measurementJobScroll");
         QVERIFY(scroll);
-        auto *flickable = qvariant_cast<QObject *>(scroll->property("contentItem"));
+        auto* flickable = qvariant_cast<QObject*>(scroll->property("contentItem"));
         QVERIFY(flickable);
-        auto *action = qobject_cast<QQuickItem *>(findVisual(window->contentItem(), "measurementRecording"));
+        auto* action = qobject_cast<QQuickItem*>(findVisual(window->contentItem(), "measurementRecording"));
         QVERIFY(action);
-        const auto bottom = action->mapToItem(qobject_cast<QQuickItem *>(flickable), QPointF(0, action->height())).y();
+        const auto bottom = action->mapToItem(qobject_cast<QQuickItem*>(flickable), QPointF(0, action->height())).y();
         QVERIFY2(bottom <= flickable->property("contentHeight").toDouble(),
-            qPrintable(QString("First recording action bottom %1 exceeds scrollable height %2")
-                .arg(bottom).arg(flickable->property("contentHeight").toDouble())));
+                 qPrintable(QString("First recording action bottom %1 exceeds scrollable height %2")
+                                .arg(bottom)
+                                .arg(flickable->property("contentHeight").toDouble())));
         QCOMPARE(worker.connectionState(), QString("disconnected"));
         QVERIFY(action->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(action, "clicked"));
-        auto *setup = window->findChild<QObject *>("recordingDialog");
+        auto* setup = window->findChild<QObject*>("recordingDialog");
         QVERIFY(setup);
         QTRY_VERIFY(setup->property("visible").toBool());
     }
@@ -3468,15 +3613,22 @@ private slots:
         worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Folding", "custom",
-            {QVariantMap{{"id", "sampled-c"}, {"metric", "sampledPeakCDb"},
-                {"limitDb", 200.0}, {"comparison", "less-or-equal"}}}, "GUI test"));
+                                    {QVariantMap{{"id", "sampled-c"},
+                                                 {"metric", "sampledPeakCDb"},
+                                                 {"limitDb", 200.0},
+                                                 {"comparison", "less-or-equal"}}},
+                                    "GUI test"));
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
-            {{"microphone", "Mic / 123"}, {"interface", "Interface / 456"}, {"calibrator", "Calibrator / 789"},
-             {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChannel", 1}}},
-             {"audienceLocation", QVariantMap{{"enabled", false}, {"method", "direct"},
-                 {"measurementLocation", "FOH"}, {"referenceLocation", "FOH"},
-                 {"bands", QVariantList{}}}}}));
+                                   {{"microphone", "Mic / 123"},
+                                    {"interface", "Interface / 456"},
+                                    {"calibrator", "Calibrator / 789"},
+                                    {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChannel", 1}}},
+                                    {"audienceLocation", QVariantMap{{"enabled", false},
+                                                                     {"method", "direct"},
+                                                                     {"measurementLocation", "FOH"},
+                                                                     {"referenceLocation", "FOH"},
+                                                                     {"bands", QVariantList{}}}}}));
         QVERIFY(workspace.prepareMeasurement(jobId, "Folding measurement", "GUI test"));
         provideTestQmlServices();
         QQmlApplicationEngine engine;
@@ -3487,7 +3639,7 @@ private slots:
         qmlservices::provide(&m_noSources);
         engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
         window->resize(1200, 1000);
         QVERIFY(window->setProperty("selectedMeasurementId", workspace.measurements().first().toMap().value("id")));
@@ -3495,16 +3647,16 @@ private slots:
         window->show();
         QTest::qWait(250);
 
-        const auto find = [&](const char *name) { return findVisual(window->contentItem(), name, true); };
-        auto *disclosure = find("measurementPointDisclosure");
+        const auto find = [&](const char* name) { return findVisual(window->contentItem(), name, true); };
+        auto* disclosure = find("measurementPointDisclosure");
         QVERIFY(disclosure);
         // A point being prepared shows its details, so the calibration action is reachable.
         QVERIFY(disclosure->property("checked").toBool());
         QVERIFY(find("capturedPreCheck"));
-        auto *locationSwitch = findVisual(window->contentItem(), "useLocationCorrection", false);
+        auto* locationSwitch = findVisual(window->contentItem(), "useLocationCorrection", false);
         QVERIFY(locationSwitch);
         QVERIFY(!locationSwitch->property("visible").toBool());
-        auto *locationStatus = find("measurementPointLocationStatus");
+        auto* locationStatus = find("measurementPointLocationStatus");
         QVERIFY(locationStatus);
         QCOMPARE(locationStatus->property("text").toString(), QString("No location correction"));
 
@@ -3539,32 +3691,39 @@ private slots:
         worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Recorded", "custom",
-            {QVariantMap{{"id", "sampled-c"}, {"metric", "sampledPeakCDb"},
-                {"limitDb", 200.0}, {"comparison", "less-or-equal"}}}, "GUI test"));
+                                    {QVariantMap{{"id", "sampled-c"},
+                                                 {"metric", "sampledPeakCDb"},
+                                                 {"limitDb", 200.0},
+                                                 {"comparison", "less-or-equal"}}},
+                                    "GUI test"));
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
-            {{"microphone", "Mic / 123"}, {"interface", "Interface / 456"}, {"calibrator", "Calibrator / 789"},
-             {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChannel", 1}}}}));
+                                   {{"microphone", "Mic / 123"},
+                                    {"interface", "Interface / 456"},
+                                    {"calibrator", "Calibrator / 789"},
+                                    {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChannel", 1}}}}));
         QVERIFY(workspace.prepareMeasurement(jobId, "Recorded measurement", "GUI test"));
         const auto measurement = workspace.measurements().first().toMap();
         const auto measurementId = measurement.value("id").toString();
         const auto measurementPointId = measurement.value("points").toList().first().toMap().value("id").toString();
         const auto started = QDateTime::currentDateTimeUtc().addSecs(-1800);
         const auto ended = started.addSecs(1800);
-        withWorkspaceDatabase(databasePath, [&](QSqlDatabase &database) {
-            const QJsonObject inputClock{{"available", true}, {"driftPpm", 12.5},
-                                         {"effectiveSampleRate", 48000.6}};
-            const QJsonObject recordedPoint{
-                {"id", measurementPointId}, {"sampleRate", 48000}, {"inputComplete", true},
-                {"missingSamples", "0"}, {"invalidSamples", "0"}, {"clippedSamples", "0"},
-                {"uncertainIntervals", "0"}, {"droppedFrames", "0"},
-                {"halfHourLeqA", QJsonArray{QJsonObject{{"complete", true}}}},
-                {"profileLevels", QJsonObject{{"inputClock", inputClock}}}};
-            const QJsonObject evidence{
-                {"measurementId", measurementId},
-                {"startedUtc", started.toString(Qt::ISODateWithMs)},
-                {"endedUtc", ended.toString(Qt::ISODateWithMs)},
-                {"points", QJsonArray{recordedPoint}}};
+        withWorkspaceDatabase(databasePath, [&](QSqlDatabase& database) {
+            const QJsonObject inputClock{{"available", true}, {"driftPpm", 12.5}, {"effectiveSampleRate", 48000.6}};
+            const QJsonObject recordedPoint{{"id", measurementPointId},
+                                            {"sampleRate", 48000},
+                                            {"inputComplete", true},
+                                            {"missingSamples", "0"},
+                                            {"invalidSamples", "0"},
+                                            {"clippedSamples", "0"},
+                                            {"uncertainIntervals", "0"},
+                                            {"droppedFrames", "0"},
+                                            {"halfHourLeqA", QJsonArray{QJsonObject{{"complete", true}}}},
+                                            {"profileLevels", QJsonObject{{"inputClock", inputClock}}}};
+            const QJsonObject evidence{{"measurementId", measurementId},
+                                       {"startedUtc", started.toString(Qt::ISODateWithMs)},
+                                       {"endedUtc", ended.toString(Qt::ISODateWithMs)},
+                                       {"points", QJsonArray{recordedPoint}}};
             QSqlQuery query(database);
             query.prepare("INSERT INTO events(job_id,kind,utc,payload) VALUES(?,'measurement-recording-imported',?,?)");
             query.addBindValue(jobId);
@@ -3583,7 +3742,7 @@ private slots:
         qmlservices::provide(&m_noSources);
         engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
         window->resize(1200, 1000);
         QVERIFY(window->setProperty("selectedMeasurementId", measurementId));
@@ -3591,9 +3750,9 @@ private slots:
         window->show();
         QTest::qWait(250);
 
-        const auto find = [&](const char *name) { return findVisual(window->contentItem(), name, true); };
-        const auto insidePointCard = [](QObject *object) {
-            auto *item = qobject_cast<QQuickItem *>(object);
+        const auto find = [&](const char* name) { return findVisual(window->contentItem(), name, true); };
+        const auto insidePointCard = [](QObject* object) {
+            auto* item = qobject_cast<QQuickItem*>(object);
             while (item) {
                 if (item->objectName() == "measurementPointCard")
                     return true;
@@ -3602,21 +3761,21 @@ private slots:
             return false;
         };
         // The timespan is stated once, on the measurement card, and no separate Recording list remains.
-        auto *span = find("measurementRecordedSpan");
+        auto* span = find("measurementRecordedSpan");
         QVERIFY(span);
         QVERIFY(span->property("text").toString().contains("30 min"));
         QVERIFY(!insidePointCard(span));
         QVERIFY(!find("recordingDetails"));
 
         // A recorded point folds its details away, so its recorded facts are hidden until asked.
-        auto *disclosure = find("measurementPointDisclosure");
+        auto* disclosure = find("measurementPointDisclosure");
         QVERIFY(disclosure);
         QVERIFY(!disclosure->property("checked").toBool());
         QVERIFY(!find("recordingDataQuality"));
         QVERIFY(QMetaObject::invokeMethod(disclosure, "clicked"));
         QTRY_VERIFY(disclosure->property("checked").toBool());
-        for (const auto *name : {"recordingInput", "recordingDataQuality", "recordingWindows", "recordingInputClock"}) {
-            auto *row = find(name);
+        for (const auto* name : {"recordingInput", "recordingDataQuality", "recordingWindows", "recordingInputClock"}) {
+            auto* row = find(name);
             QVERIFY2(row, name);
             QVERIFY2(insidePointCard(row), name);
         }
@@ -3624,7 +3783,9 @@ private slots:
         QCOMPARE(find("recordingDataQuality")->property("text").toString(),
                  QString("Complete input · no gaps, invalid or clipped samples"));
         QCOMPARE(find("recordingWindows")->property("text").toString(), QString("1 complete · 0 partial"));
-        QVERIFY(find("recordingInputClock")->property("text").toString()
+        QVERIFY(find("recordingInputClock")
+                    ->property("text")
+                    .toString()
                     .contains(QLocale().toString(12.5, 'f', 1) + " ppm"));
 
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
@@ -3635,18 +3796,18 @@ private slots:
 
         QVERIFY(window->setProperty("page", static_cast<int>(MeasurementPage::Overview)));
         QTRY_VERIFY(find("measurementCardDisclosure"));
-        auto *overviewScroll = find("measurementOverviewScroll");
-        auto *details = qobject_cast<QQuickItem *>(find("measurementOverviewDetails"));
-        auto *card = qobject_cast<QQuickItem *>(find("localMeasurementCard"));
-        auto *toggle = qobject_cast<QQuickItem *>(find("measurementCardDisclosure"));
-        auto *title = qobject_cast<QQuickItem *>(find("measurementCardTitle"));
-        auto *time = qobject_cast<QQuickItem *>(find("measurementCardTimes"));
+        auto* overviewScroll = find("measurementOverviewScroll");
+        auto* details = qobject_cast<QQuickItem*>(find("measurementOverviewDetails"));
+        auto* card = qobject_cast<QQuickItem*>(find("localMeasurementCard"));
+        auto* toggle = qobject_cast<QQuickItem*>(find("measurementCardDisclosure"));
+        auto* title = qobject_cast<QQuickItem*>(find("measurementCardTitle"));
+        auto* time = qobject_cast<QQuickItem*>(find("measurementCardTimes"));
         QVERIFY(overviewScroll && details && card && toggle && title && time);
         QVERIFY(!find("overviewPointStatus"));
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                           toggle->mapToScene(toggle->boundingRect().center()).toPoint());
         QTRY_VERIFY(find("overviewPointStatus"));
-        auto *pointStatus = qobject_cast<QQuickItem *>(find("overviewPointStatus"));
+        auto* pointStatus = qobject_cast<QQuickItem*>(find("overviewPointStatus"));
         QVERIFY(pointStatus);
         for (const int width : {1500, 620}) {
             window->resize(width, 720);
@@ -3674,23 +3835,24 @@ private slots:
             import QtQuick
             import OpenForkMeasure.Measurements as Measurement
             Measurement.MeasurementLayouts {}
-        )", inlineUrl("MeasurementLayoutsTest.qml"));
+        )",
+                          inlineUrl("MeasurementLayoutsTest.qml"));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> layouts(component.create());
         QVERIFY(layouts);
         // The meter table has no empty tiles; a partly filled grid used to repeat its default meter.
-        for (const auto &[profile, history, rows, columns] : {
-                 std::tuple{QVariantMap{{"id", "custom"}, {"kind", "custom"}}, false, 2, 3},
-                 std::tuple{QVariantMap{}, false, 2, 3}}) {
+        for (const auto& [profile, history, rows, columns] :
+             {std::tuple{QVariantMap{{"id", "custom"}, {"kind", "custom"}}, false, 2, 3},
+              std::tuple{QVariantMap{}, false, 2, 3}}) {
             QVariantList presets;
             QVERIFY(QMetaObject::invokeMethod(layouts.get(), "presets", Q_RETURN_ARG(QVariantList, presets),
-                Q_ARG(QVariant, profile), Q_ARG(bool, history),
-                Q_ARG(workspace::WorkspaceProxy *, nullptr)));
+                                              Q_ARG(QVariant, profile), Q_ARG(bool, history),
+                                              Q_ARG(workspace::WorkspaceProxy*, nullptr)));
             QVERIFY(!presets.isEmpty());
-            for (const auto &preset : presets) {
+            for (const auto& preset : presets) {
                 const auto chart = preset.toMap().value("charts").toList().first().toMap();
                 const auto cells = std::count_if(chart.keyBegin(), chart.keyEnd(),
-                    [](const QString &key) { return key.endsWith("/type"); });
+                                                 [](const QString& key) { return key.endsWith("/type"); });
                 QCOMPARE(chart.value("rows").toInt() * chart.value("columns").toInt(), int(cells));
             }
             const auto standard = presets.first().toMap().value("charts").toList().first().toMap();
@@ -3708,12 +3870,13 @@ private slots:
             import QtQuick
             import OpenForkMeasure.Measurements as Measurement
             Measurement.MeasurementLayouts {}
-        )", inlineUrl("MeasurementLayoutsCatalogTest.qml"));
+        )",
+                          inlineUrl("MeasurementLayoutsCatalogTest.qml"));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> layouts(component.create());
         QVERIFY(layouts);
         workspace::WorkspaceProxy proxy;
-        const auto leaves = [](const auto &self, const QVariantMap &node, QList<int> &charts) -> void {
+        const auto leaves = [](const auto& self, const QVariantMap& node, QList<int>& charts) -> void {
             if (node.contains("chart"))
                 charts.append(node.value("chart").toInt());
             else {
@@ -3721,19 +3884,20 @@ private slots:
                 self(self, node.value("second").toMap(), charts);
             }
         };
-        const auto cells = [](const QVariantMap &chart) {
+        const auto cells = [](const QVariantMap& chart) {
             return int(std::count_if(chart.keyBegin(), chart.keyEnd(),
-                [](const QString &key) { return key.endsWith("/type"); }));
+                                     [](const QString& key) { return key.endsWith("/type"); }));
         };
         const auto profiles = assessment::profileCatalog();
         QVERIFY(!profiles.isEmpty());
-        for (const auto &entry : profiles) {
+        for (const auto& entry : profiles) {
             const auto profile = entry.toObject().toVariantMap();
             for (const bool history : {false, true}) {
                 const auto name = QString("%1 %2").arg(profile.value("id").toString(), history ? "history" : "live");
                 QVariantList presets;
                 QVERIFY(QMetaObject::invokeMethod(layouts.get(), "presets", Q_RETURN_ARG(QVariantList, presets),
-                    Q_ARG(QVariant, profile), Q_ARG(bool, history), Q_ARG(workspace::WorkspaceProxy *, &proxy)));
+                                                  Q_ARG(QVariant, profile), Q_ARG(bool, history),
+                                                  Q_ARG(workspace::WorkspaceProxy*, &proxy)));
                 // The first start offers one standard layout per profile.
                 QVERIFY2(presets.size() == 1, qPrintable(name));
                 const auto preset = presets.first().toMap();
@@ -3747,7 +3911,8 @@ private slots:
                     QCOMPARE(used.at(index), index);
                     const auto chart = charts.at(index).toMap();
                     if (chart.value("type").toString() == "Numeric")
-                        QVERIFY2(chart.value("rows").toInt() * chart.value("columns").toInt() == cells(chart), qPrintable(name));
+                        QVERIFY2(chart.value("rows").toInt() * chart.value("columns").toInt() == cells(chart),
+                                 qPrintable(name));
                 }
                 const auto grid = charts.first().toMap();
                 if (history) {
@@ -3767,12 +3932,14 @@ private slots:
             }
         }
         // A profile with a clock window leads with that window: DIN 15905-5 in live and history.
-        const auto din = std::find_if(profiles.begin(), profiles.end(),
-            [](const QJsonValue &entry) { return entry.toObject().value("id").toString() == "din15905-5-2022"; });
+        const auto din = std::find_if(profiles.begin(), profiles.end(), [](const QJsonValue& entry) {
+            return entry.toObject().value("id").toString() == "din15905-5-2022";
+        });
         QVERIFY(din != profiles.end());
         QVariantList live;
         QVERIFY(QMetaObject::invokeMethod(layouts.get(), "presets", Q_RETURN_ARG(QVariantList, live),
-            Q_ARG(QVariant, din->toObject().toVariantMap()), Q_ARG(bool, false), Q_ARG(workspace::WorkspaceProxy *, &proxy)));
+                                          Q_ARG(QVariant, din->toObject().toVariantMap()), Q_ARG(bool, false),
+                                          Q_ARG(workspace::WorkspaceProxy*, &proxy)));
         const auto lead = live.first().toMap().value("charts").toList().at(2).toMap();
         QCOMPARE(lead.value("0/0/type").toString(), QString("Leq Raster"));
         QCOMPARE(lead.value("0/0/maximum").toBool(), false);
@@ -3807,18 +3974,18 @@ private slots:
                     {metric: "lcpeakInterpolatedEstimateDb", label: "LCpeak", limitDb: 135}
                 ]
             }
-        )", inlineUrl("RecordedLevelsTest.qml"));
+        )",
+                          inlineUrl("RecordedLevelsTest.qml"));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> panel(component.create());
         QVERIFY2(panel, qPrintable(component.errorString()));
-        auto *item = qobject_cast<QQuickItem *>(panel.get());
+        auto* item = qobject_cast<QQuickItem*>(panel.get());
         QVERIFY(item);
-        auto *model = item->findChild<MeterTableModel *>();
+        auto* model = item->findChild<MeterTableModel*>();
         QVERIFY(model);
         QCOMPARE(model->columns(), MeterTableModel::DefaultColumns);
         QCOMPARE(model->rows(), MeterTableModel::DefaultRows);
-        auto *leq = model->data(model->index(0, 0), MeterTableModel::MeterRole)
-                        .value<Chart::MeterPlot *>();
+        auto* leq = model->data(model->index(0, 0), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         QVERIFY(leq);
         QVERIFY(leq->measurementsMode());
         QVERIFY(!leq->getAvailableTypes().contains("Gain"));
@@ -3832,8 +3999,7 @@ private slots:
         QCOMPARE(leq->profileName(), QString("DIN"));
         leq->setType(QStringLiteral("RMS"));
         QCOMPARE(leq->threshold(), 70.0f);
-        auto *peak = model->data(model->index(0, 1), MeterTableModel::MeterRole)
-                         .value<Chart::MeterPlot *>();
+        auto* peak = model->data(model->index(0, 1), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         QVERIFY(peak);
         peak->setChoiceIndex(1);
         QVERIFY(peak->maximum());
@@ -3860,8 +4026,7 @@ private slots:
         provideTestAppearance(dark);
         provideTestTheme(engine, dark);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this,
-            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         QQmlComponent component(&engine);
         // Tiles showing an audience profile's clock window and peak are marked.
         component.setData(R"(
@@ -3880,45 +4045,44 @@ private slots:
                     ]
                 }
             }
-        )", inlineUrl("ProfileLevelsTest.qml"));
+        )",
+                          inlineUrl("ProfileLevelsTest.qml"));
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.create());
         QVERIFY2(object, qPrintable(component.errorString()));
-        auto *window = qobject_cast<QQuickWindow *>(object.get());
+        auto* window = qobject_cast<QQuickWindow*>(object.get());
         QVERIFY(window);
         window->resize(width, 400);
         window->show();
         QTest::qWait(100);
-        auto *panel = object->findChild<QQuickItem *>("profilePanel");
+        auto* panel = object->findChild<QQuickItem*>("profilePanel");
         QVERIFY(panel);
-        auto *model = panel->findChild<MeterTableModel *>();
+        auto* model = panel->findChild<MeterTableModel*>();
         QVERIFY(model);
         model->setColumns(2);
-        auto *windowTile = model->data(model->index(0, 0), MeterTableModel::MeterRole)
-                               .value<Chart::MeterPlot *>();
+        auto* windowTile = model->data(model->index(0, 0), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         QVERIFY(windowTile);
         windowTile->setChoiceIndex(0);
         QCOMPARE(windowTile->typeName(), QString("Leq Raster"));
         QCOMPARE(windowTile->curveName(), QString("A"));
         QCOMPARE(windowTile->threshold(), 99.0f);
-        auto *peakTile = model->data(model->index(0, 1), MeterTableModel::MeterRole)
-                             .value<Chart::MeterPlot *>();
+        auto* peakTile = model->data(model->index(0, 1), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         QVERIFY(peakTile);
         peakTile->setChoiceIndex(1);
         QCOMPARE(peakTile->curveName(), QString("C"));
         QCOMPARE(peakTile->threshold(), 135.0f);
-        const std::function<int(QQuickItem *)> markedTitles = [&](QQuickItem *item) {
+        const std::function<int(QQuickItem*)> markedTitles = [&](QQuickItem* item) {
             int count = item->objectName() == QLatin1String("numericMeterTitle") && item->isVisible() &&
-                item->property("text").toString().startsWith(QStringLiteral("● "));
-            for (auto *child : item->childItems())
+                        item->property("text").toString().startsWith(QStringLiteral("● "));
+            for (auto* child : item->childItems())
                 count += markedTitles(child);
             return count;
         };
         QTRY_COMPARE(markedTitles(panel), 2);
         const auto screenshotDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshotDirectory.isEmpty())
-            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
-                QString("profile-levels-%1-%2.png").arg(width).arg(dark))));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshotDirectory).filePath(QString("profile-levels-%1-%2.png").arg(width).arg(dark))));
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
@@ -3934,19 +4098,23 @@ private slots:
         QFETCH(bool, eventAudio);
         QTemporaryDir directory;
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
-        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &binding, QString &) {
+        workspace.setRecordingSourceResolver([](const QString&, const QJsonObject&, QJsonObject& binding, QString&) {
             binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
             return true;
         });
         QVERIFY(workspace.initialize());
-        const QVariantList rules = eventAudio ? QVariantList{QVariantMap{
-            {"id", "peak"}, {"metric", "sampledPeakCDb"},
-            {"limitDb", 140.0}, {"comparison", "less-or-equal"}}} : QVariantList{};
+        const QVariantList rules = eventAudio ? QVariantList{QVariantMap{{"id", "peak"},
+                                                                         {"metric", "sampledPeakCDb"},
+                                                                         {"limitDb", 140.0},
+                                                                         {"comparison", "less-or-equal"}}}
+                                              : QVariantList{};
         QVERIFY(workspace.createJob("Recovery", "custom", rules, eventAudio ? "Test policy" : ""));
         const auto jobId = workspace.jobs().first().toMap().value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
-            {{"microphone", "Test mic"}, {"interface", "Test interface"},
-             {"calibrator", "Test calibrator"}, {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+                                   {{"microphone", "Test mic"},
+                                    {"interface", "Test interface"},
+                                    {"calibrator", "Test calibrator"},
+                                    {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
         QVERIFY(workspace.prepareMeasurement(jobId, "Rejected start", "Operator"));
         const auto measurement = workspace.measurements().first().toMap();
         const auto id = measurement.value("id").toString();
@@ -3960,37 +4128,38 @@ private slots:
         qmlservices::provide(&worker.client);
         provideTestAppearance(false);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this,
-            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
-        engine.loadData(QString(
-            "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure\nimport OpenForkMeasure.Measurements as Measurement\n"
-            "ApplicationWindow { id: harness; width: 900; height: 700; visible: true;"
-            " property var backend: MeasurementWorkspace\n"
-            " Measurement.Recording { objectName: \"recordingSetup\";"
-            " backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker } }\n}\n").toUtf8(),
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
+        engine.loadData(
+            QString(
+                "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure\nimport OpenForkMeasure.Measurements as Measurement\n"
+                "ApplicationWindow { id: harness; width: 900; height: 700; visible: true;"
+                " property var backend: MeasurementWorkspace\n"
+                " Measurement.Recording { objectName: \"recordingSetup\";"
+                " backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker } }\n}\n")
+                .toUtf8(),
             QUrl::fromLocalFile(directory.filePath("recording-recovery.qml")));
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *dialog = engine.rootObjects().first()->findChild<QObject *>("recordingSetup");
+        auto* dialog = engine.rootObjects().first()->findChild<QObject*>("recordingSetup");
         QVERIFY(dialog);
         QSignalSpy started(dialog, SIGNAL(recordingStarted(QString)));
         QVERIFY(QMetaObject::invokeMethod(dialog, "openFor", Q_ARG(QVariant, measurement)));
         QTRY_VERIFY(dialog->property("visible").toBool());
         QVERIFY(dialog->setProperty("scales", QVariantMap{{measurementPointId, 2.0}}));
-        auto *confirmation = dialog->findChild<QObject *>("confirmRecording");
+        auto* confirmation = dialog->findChild<QObject*>("confirmRecording");
         QVERIFY(confirmation);
         QVERIFY(confirmation->setProperty("checked", true));
-        auto *audio = dialog->findChild<QObject *>("enableEventAudio");
-        auto *budget = dialog->findChild<QObject *>("eventAudioBudgetMiB");
+        auto* audio = dialog->findChild<QObject*>("enableEventAudio");
+        auto* budget = dialog->findChild<QObject*>("eventAudioBudgetMiB");
         QVERIFY(audio && budget);
         QVERIFY(!audio->property("checked").toBool());
         QCOMPARE(audio->property("enabled").toBool(), eventAudio);
         if (eventAudio) {
             QVERIFY(audio->setProperty("checked", true));
             QVERIFY(budget->setProperty("currentIndex", -1));
-            QVERIFY(!dialog->findChild<QObject *>("startMeasurementRecording")->property("enabled").toBool());
+            QVERIFY(!dialog->findChild<QObject*>("startMeasurementRecording")->property("enabled").toBool());
             QVERIFY(budget->setProperty("currentIndex", 0));
         }
-        auto *start = dialog->findChild<QObject *>("startMeasurementRecording");
+        auto* start = dialog->findChild<QObject*>("startMeasurementRecording");
         QVERIFY(start);
         QTRY_VERIFY(start->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
@@ -4005,17 +4174,17 @@ private slots:
         QVERIFY(dialog->property("monitoring").toBool());
         QTRY_VERIFY(worker.observerCount(id) > 0);
         const auto errorVisible = [&] {
-            for (const auto *child : dialog->findChildren<QObject *>())
+            for (const auto* child : dialog->findChildren<QObject*>())
                 if (child->property("visible").toBool() &&
                     child->property("text").toString().contains(worker.startError))
                     return true;
             return false;
         };
         QTRY_VERIFY(errorVisible());
-        auto *diagnostics = dialog->findChild<QObject *>("recordingDiagnostics");
+        auto* diagnostics = dialog->findChild<QObject*>("recordingDiagnostics");
         QVERIFY(diagnostics);
         QVERIFY(diagnostics->setProperty("checked", true));
-        auto *retry = dialog->findChild<QObject *>("retryMeasurementRecording");
+        auto* retry = dialog->findChild<QObject*>("retryMeasurementRecording");
         QVERIFY(retry);
         QTRY_VERIFY(retry->property("visible").toBool());
         QVERIFY(retry->property("enabled").toBool());
@@ -4024,11 +4193,13 @@ private slots:
         QTRY_COMPARE(worker.startRequests, 2);
         QCOMPARE(worker.rejectedRequest, workspace.recordingRequest(id));
         QVariant summary;
-        const QVariantMap rawLevels{{"halfHourLeqA", QVariantList{QVariantMap{
-            {"startLocal", "10:00"}, {"endLocal", "10:30"}, {"leqADb", 100},
-            {"complete", true}, {"status", "at-or-above-threshold"}}}}};
+        const QVariantMap rawLevels{{"halfHourLeqA", QVariantList{QVariantMap{{"startLocal", "10:00"},
+                                                                              {"endLocal", "10:30"},
+                                                                              {"leqADb", 100},
+                                                                              {"complete", true},
+                                                                              {"status", "at-or-above-threshold"}}}}};
         QVERIFY(QMetaObject::invokeMethod(dialog, "halfHourSummary", Q_RETURN_ARG(QVariant, summary),
-            Q_ARG(QVariant, rawLevels)));
+                                          Q_ARG(QVariant, rawLevels)));
         QVERIFY(summary.toString().contains("complete interval"));
         QVERIFY(!summary.toString().contains("99 dB"));
         QVERIFY(!summary.toString().contains("threshold"));
@@ -4039,11 +4210,11 @@ private slots:
         worker.update(id, {{"state", "failed"}, {"points", QVariantList{rawPoint}}});
         worker.client.watchRecording(id);
         QTRY_COMPARE_WITH_TIMEOUT(worker.client.recordingFor(id).value("points").toList().size(), 1, 5000);
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
         QTRY_VERIFY(findVisual(window->contentItem(), "recordingPointLevels", true));
-        const auto technicalText = findVisual(window->contentItem(), "recordingPointLevels", true)
-            ->property("text").toString();
+        const auto technicalText =
+            findVisual(window->contentItem(), "recordingPointLevels", true)->property("text").toString();
         QVERIFY(technicalText.contains(QLocale().toString(140.0, 'f', 2) + " dB(C)"));
         QVERIFY(!technicalText.contains("135 dB"));
         QVERIFY(!technicalText.contains("99 dB"));
@@ -4067,19 +4238,19 @@ private slots:
         QJsonObject source{{"gain", 0}, {"offset", -3}, {"levelResponse", 0}};
         int adjustments = 0;
         QJsonObject calibration;
-        workspace.setSourceSnapshotReader([&](const QString &, QJsonObject &snapshot, QString &) {
+        workspace.setSourceSnapshotReader([&](const QString&, QJsonObject& snapshot, QString&) {
             snapshot = source;
             return true;
         });
-        workspace.setCalibrationStateReader([&](const QString &) {
+        workspace.setCalibrationStateReader([&](const QString&) {
             return QJsonObject{{"chain", calibrationchain::of(source, 8000, {})}, {"lastCalibration", calibration}};
         });
-        workspace.setCalibrationRecorder([&](const QString &, const QString &captureId, QString &) {
+        workspace.setCalibrationRecorder([&](const QString&, const QString& captureId, QString&) {
             calibration = {{"chain", calibrationchain::of(source, 8000, {})}, {"captureId", captureId}};
             return true;
         });
-        const workspace::Workspace::RecordingSourceResolver resolve =
-            [&](const QString &, const QJsonObject &expected, QJsonObject &binding, QString &error) {
+        const workspace::Workspace::RecordingSourceResolver resolve = [&](const QString&, const QJsonObject& expected,
+                                                                          QJsonObject& binding, QString& error) {
             if (source != expected) {
                 error = "Source changed";
                 return false;
@@ -4089,9 +4260,9 @@ private slots:
         };
         workspace.setCalibrationSourceResolver(resolve);
         workspace.setRecordingSourceResolver(resolve);
-        workspace.setAcousticGainAdjuster([&](const QString &, const QJsonObject &expected, double gain,
-                                              const std::optional<QJsonObject> &restore, QJsonObject &updated,
-                                              QString &) {
+        workspace.setAcousticGainAdjuster([&](const QString&, const QJsonObject& expected, double gain,
+                                              const std::optional<QJsonObject>& restore, QJsonObject& updated,
+                                              QString&) {
             if (source != expected)
                 return false;
             source["gain"] = gain;
@@ -4105,20 +4276,25 @@ private slots:
         });
         QVariantMap preparedPoint;
         if (prepared) {
-            QVERIFY(workspace.createJob("Calibration", "custom", {QVariantMap{
-                {"id", "sampled-c"}, {"metric", "sampledPeakCDb"},
-                {"limitDb", 200.0}, {"comparison", "less-or-equal"}}}, "Calibration workflow test"));
+            QVERIFY(workspace.createJob("Calibration", "custom",
+                                        {QVariantMap{{"id", "sampled-c"},
+                                                     {"metric", "sampledPeakCDb"},
+                                                     {"limitDb", 200.0},
+                                                     {"comparison", "less-or-equal"}}},
+                                        "Calibration workflow test"));
             const auto jobId = workspace.jobs().first().toMap().value("id").toString();
-            QVERIFY(workspace.addPoint(jobId, "Microphone", sourceId, {
-                {"microphone", "Test microphone"}, {"interface", "Test interface"},
-                {"calibrator", "Test calibrator"}, {"sourceSnapshot", source.toVariantMap()}}));
+            QVERIFY(workspace.addPoint(jobId, "Microphone", sourceId,
+                                       {{"microphone", "Test microphone"},
+                                        {"interface", "Test interface"},
+                                        {"calibrator", "Test calibrator"},
+                                        {"sourceSnapshot", source.toVariantMap()}}));
             QVERIFY(workspace.prepareMeasurement(jobId, "Prepared measurement", "Operator"));
             preparedPoint = workspace.measurements().first().toMap().value("points").toList().first().toMap();
         }
         worker::WorkerServer server(directory.filePath("worker"));
-        server.setInputOpener([](const QString &, InputDevice *endpoint, const audio::Format &format) {
-            auto *stream = new audio::Stream(format);
-            auto *timer = new QTimer(stream);
+        server.setInputOpener([](const QString&, InputDevice* endpoint, const audio::Format& format) {
+            auto* stream = new audio::Stream(format);
+            auto* timer = new QTimer(stream);
             timer->setInterval(5);
             endpoint->open(QIODevice::WriteOnly);
             auto frame = std::make_shared<quint64>(0);
@@ -4129,14 +4305,14 @@ private slots:
             QObject::connect(timer, &QTimer::timeout, stream, [endpoint, frame, monotonicStart, utcStart] {
                 float samples[40];
                 for (int i = 0; i < 40; ++i)
-                    samples[i] = float(0.0025 * std::sqrt(2.0) *
-                        std::sin(2 * std::acos(-1.0) * 1000 * (*frame + i) / 8000));
-                const audio::InputTiming timing{*frame,
-                    monotonicStart + qint64(*frame * 1000000000 / 8000),
-                    utcStart + qint64(*frame * 1000 / 8000),
-                    audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |
-                        audio::InputTiming::UtcTimeValid};
-                endpoint->writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
+                    samples[i] =
+                        float(0.0025 * std::sqrt(2.0) * std::sin(2 * std::acos(-1.0) * 1000 * (*frame + i) / 8000));
+                const audio::InputTiming timing{*frame, monotonicStart + qint64(*frame * 1000000000 / 8000),
+                                                utcStart + qint64(*frame * 1000 / 8000),
+                                                audio::InputTiming::DevicePositionValid |
+                                                    audio::InputTiming::MonotonicTimeValid |
+                                                    audio::InputTiming::UtcTimeValid};
+                endpoint->writePacket(reinterpret_cast<const char*>(samples), sizeof(samples), timing);
                 *frame += 40;
             });
             QObject::connect(stream, &audio::Stream::closeMe, stream, [stream, timer, endpoint] {
@@ -4151,7 +4327,7 @@ private slots:
         worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
-        workspace.setSourceActivityGuard([&](const QString &id, QString &error) {
+        workspace.setSourceActivityGuard([&](const QString& id, QString& error) {
             error = "Input in use";
             return !worker.sourceMayBeRecording(id);
         });
@@ -4161,8 +4337,7 @@ private slots:
         qmlservices::provide(&worker);
         provideTestAppearance(false);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this,
-            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         QQmlComponent component(&engine);
         component.setData(R"(
             import QtQuick
@@ -4178,37 +4353,41 @@ private slots:
                     backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker }
                 }
             }
-        )", inlineUrl("SourceCalibrationTest.qml"));
+        )",
+                          inlineUrl("SourceCalibrationTest.qml"));
         std::unique_ptr<QObject> root(component.create());
         QVERIFY2(root, qPrintable(component.errorString()));
-        auto *assistant = root->findChild<QObject *>("capturedCheckDialog");
+        auto* assistant = root->findChild<QObject*>("capturedCheckDialog");
         QVERIFY(assistant);
         if (prepared) {
-            QVERIFY(QMetaObject::invokeMethod(assistant, "openFor",
+            QVERIFY(QMetaObject::invokeMethod(
+                assistant, "openFor",
                 Q_ARG(workspace::MeasurementPoint, workspace::MeasurementPoint::fromVariantMap(preparedPoint)),
                 Q_ARG(QString, QString("pre"))));
         } else {
-            QVERIFY(QMetaObject::invokeMethod(assistant, "openForSource",
-                Q_ARG(QString, sourceId), Q_ARG(QString, QString("Analysis microphone"))));
+            QVERIFY(QMetaObject::invokeMethod(assistant, "openForSource", Q_ARG(QString, sourceId),
+                                              Q_ARG(QString, QString("Analysis microphone"))));
         }
-        QCOMPARE(root->findChild<QObject *>("acousticReferenceDb")->property("value").toDouble(), 94.0);
-        QCOMPARE(root->findChild<QObject *>("acousticFrequencyHz")->property("value").toInt(), 1000);
-        auto *start = root->findChild<QObject *>("startAcousticCheck");
+        QCOMPARE(root->findChild<QObject*>("acousticReferenceDb")->property("value").toDouble(), 94.0);
+        QCOMPARE(root->findChild<QObject*>("acousticFrequencyHz")->property("value").toInt(), 1000);
+        auto* start = root->findChild<QObject*>("startAcousticCheck");
         QVERIFY(start);
         QVERIFY(start->property("enabled").toBool());
-        QVERIFY(root->findChild<QObject *>("acousticDuration")->setProperty("value", 3));
+        QVERIFY(root->findChild<QObject*>("acousticDuration")->setProperty("value", 3));
         QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
         QTRY_VERIFY(!assistant->property("operationId").toString().isEmpty());
         const auto firstCapture = assistant->property("operationId").toString();
         QTRY_VERIFY_WITH_TIMEOUT(assistant->property("preview").toMap().contains("digest"), 30000);
         QCOMPARE(assistant->property("sourceOnly").toBool(), !prepared);
         QVERIFY(assistant->property("offersCorrection").toBool());
-        auto *apply = root->findChild<QObject *>("applyGuidedCalibration");
+        auto* apply = root->findChild<QObject*>("applyGuidedCalibration");
         QVERIFY(apply);
         QTRY_VERIFY2(apply->property("enabled").toBool(),
-            qPrintable(QString("blocked=%1 busy=%2 preview=%3").arg(assistant->property("sourceBlocked").toBool())
-                .arg(assistant->property("busy").toBool())
-                .arg(QString::fromUtf8(QJsonDocument::fromVariant(assistant->property("preview")).toJson()))));
+                     qPrintable(QString("blocked=%1 busy=%2 preview=%3")
+                                    .arg(assistant->property("sourceBlocked").toBool())
+                                    .arg(assistant->property("busy").toBool())
+                                    .arg(QString::fromUtf8(
+                                        QJsonDocument::fromVariant(assistant->property("preview")).toJson()))));
         QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
         QTRY_COMPARE(adjustments, 1);
         QTRY_VERIFY(assistant->property("operationId").toString() != firstCapture);
@@ -4219,8 +4398,9 @@ private slots:
         QCOMPARE(source.value("levelResponse"), QJsonValue(0));
         QVERIFY(std::abs(source.value("gain").toDouble() - 6.0412) < 0.001);
         const auto finalCapture = assistant->property("operationId").toString();
-        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject *>("saveCapturedCheck"), "clicked"));
-        QTRY_VERIFY2(!assistant->property("visible").toBool(), qPrintable(assistant->property("inspectionError").toString()));
+        QVERIFY(QMetaObject::invokeMethod(root->findChild<QObject*>("saveCapturedCheck"), "clicked"));
+        QTRY_VERIFY2(!assistant->property("visible").toBool(),
+                     qPrintable(assistant->property("inspectionError").toString()));
         // In Analysis the matching capture becomes the source calibration.
         QCOMPARE(calibration.value("captureId").toString(), prepared ? QString() : finalCapture);
         QCOMPARE(workspace.measurements().size(), prepared ? 1 : 0);
@@ -4232,7 +4412,8 @@ private slots:
             QCOMPARE(checks.size(), 2);
             QVERIFY(checks.first().toMap().value("outdated").toBool());
             QVERIFY(!checks.last().toMap().value("outdated").toBool());
-            const auto snapshot = point.value("snapshot").toMap().value("chain").toMap().value("sourceSnapshot").toMap();
+            const auto snapshot =
+                point.value("snapshot").toMap().value("chain").toMap().value("sourceSnapshot").toMap();
             QVERIFY(std::abs(snapshot.value("gain").toDouble() - source.value("gain").toDouble()) < 0.001);
         }
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
@@ -4262,9 +4443,9 @@ private slots:
         QTemporaryDir directory;
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         worker::WorkerServer server(directory.filePath("worker"));
-        server.setInputOpener([](const QString &, InputDevice *endpoint, const audio::Format &format) {
-            auto *stream = new audio::Stream(format);
-            auto *timer = new QTimer(stream);
+        server.setInputOpener([](const QString&, InputDevice* endpoint, const audio::Format& format) {
+            auto* stream = new audio::Stream(format);
+            auto* timer = new QTimer(stream);
             timer->setInterval(5);
             endpoint->open(QIODevice::WriteOnly);
             auto nextFrame = std::make_shared<quint64>(0);
@@ -4278,13 +4459,12 @@ private slots:
                     samples[i] = 0.25f;
                     samples[i + 1] = 0.5f;
                 }
-                const audio::InputTiming timing{
-                    *nextFrame,
-                    monotonicStartNs + qint64(*nextFrame * 1000000000 / 48000),
-                    utcStartMs + qint64(*nextFrame * 1000 / 48000),
-                    audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |
-                        audio::InputTiming::UtcTimeValid};
-                endpoint->writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), timing);
+                const audio::InputTiming timing{*nextFrame, monotonicStartNs + qint64(*nextFrame * 1000000000 / 48000),
+                                                utcStartMs + qint64(*nextFrame * 1000 / 48000),
+                                                audio::InputTiming::DevicePositionValid |
+                                                    audio::InputTiming::MonotonicTimeValid |
+                                                    audio::InputTiming::UtcTimeValid};
+                endpoint->writePacket(reinterpret_cast<const char*>(samples), sizeof(samples), timing);
                 *nextFrame += 240;
             });
             QObject::connect(stream, &audio::Stream::closeMe, stream, [stream, timer, endpoint]() {
@@ -4299,31 +4479,33 @@ private slots:
         worker::WorkerClient worker(directory.filePath("worker"), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
-        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &,
-                                                 QJsonObject &binding, QString &) {
+        workspace.setRecordingSourceResolver([](const QString&, const QJsonObject&, QJsonObject& binding, QString&) {
             binding = {{"device", "existing"}, {"channel", 1}, {"channels", 2}, {"sampleRate", 48000}};
             return true;
         });
-        workspace.setInputChannelNamer([](const QString &, int channel) {
-            return QString("Measurement Mic %1").arg(channel + 1);
-        });
+        workspace.setInputChannelNamer(
+            [](const QString&, int channel) { return QString("Measurement Mic %1").arg(channel + 1); });
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Test job", "custom",
-            {QVariantMap{{"id", "sampled-c"}, {"metric", "sampledPeakCDb"},
-                {"limitDb", 200.0}, {"comparison", "less-or-equal"}}}, "Synthetic capture test policy"));
+                                    {QVariantMap{{"id", "sampled-c"},
+                                                 {"metric", "sampledPeakCDb"},
+                                                 {"limitDb", 200.0},
+                                                 {"comparison", "less-or-equal"}}},
+                                    "Synthetic capture test policy"));
         const auto job = workspace.jobs().first().toMap();
         const auto jobId = job.value("id").toString();
-        QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
-                                   {{"microphone", "Mic / 123"}, {"interface", "Interface / 456"},
-                                    {"calibrator", "Calibrator / 789"},
-                                    {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChanel", 1},
-                                                                   {"deviceName", "USB Audio"}}}}));
+        QVERIFY(workspace.addPoint(
+            jobId, "FOH", QUuid::createUuid().toString(),
+            {{"microphone", "Mic / 123"},
+             {"interface", "Interface / 456"},
+             {"calibrator", "Calibrator / 789"},
+             {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChanel", 1}, {"deviceName", "USB Audio"}}}}));
         if (audience) {
             QVERIFY(workspace.updateJobProfile(jobId, "din15905-5-2022"));
-            const auto jobPointId = workspace.jobs().first().toMap().value("points").toList().first().toMap()
-                .value("id").toString();
-            QVERIFY(workspace.updateAudienceLocation(jobId, jobPointId,
-                fixtureTransferLocation("FOH", "Front row", 3.5, -2.0, "Comparison measurement")));
+            const auto jobPointId =
+                workspace.jobs().first().toMap().value("points").toList().first().toMap().value("id").toString();
+            QVERIFY(workspace.updateAudienceLocation(
+                jobId, jobPointId, fixtureTransferLocation("FOH", "Front row", 3.5, -2.0, "Comparison measurement")));
         }
 
         provideTestQmlServices();
@@ -4332,14 +4514,14 @@ private slots:
         qmlservices::provide(&worker);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlApplicationEngine::warnings, this,
-                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+                [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         provideTestAppearance(theme == "Dark");
         provideTestTheme(engine, theme == "Dark");
         qmlservices::provide(&m_noSources);
         engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *root = engine.rootObjects().first();
-        auto *window = qobject_cast<QQuickWindow *>(root);
+        auto* root = engine.rootObjects().first();
+        auto* window = qobject_cast<QQuickWindow*>(root);
         QVERIFY(window);
         QVERIFY(root->setProperty("minimumWidth", 300));
         QVERIFY(root->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
@@ -4351,11 +4533,11 @@ private slots:
             font.setPixelSize(fontPixelSize);
             QVERIFY(root->setProperty("font", font));
         }
-        const auto find = [&](const char *name) {
+        const auto find = [&](const char* name) {
             const auto objectName = QString::fromLatin1(name);
-            if (auto *object = findVisual(window->contentItem(), objectName, true))
+            if (auto* object = findVisual(window->contentItem(), objectName, true))
                 return object;
-            if (auto *object = root->findChild<QObject *>(objectName))
+            if (auto* object = root->findChild<QObject*>(objectName))
                 return object;
             return findVisual(window->contentItem(), objectName);
         };
@@ -4369,23 +4551,23 @@ private slots:
             window->setWidth(windowWidth);
             auto largeFont = font;
             largeFont.setPixelSize(28);
-            const bool largeFontFits = !checkLargeFont ||
+            const bool largeFontFits =
+                !checkLargeFont ||
                 (root->setProperty("font", largeFont) && QQuickTest::qWaitForPolish(window) && QTest::qWaitFor(check));
             const bool fontRestored = !checkLargeFont || root->setProperty("font", font);
-            return narrowFits && largeFontFits && fontRestored &&
-                QQuickTest::qWaitForPolish(window) && QTest::qWaitFor(check);
+            return narrowFits && largeFontFits && fontRestored && QQuickTest::qWaitForPolish(window) &&
+                   QTest::qWaitFor(check);
         };
-        const auto actionFits = [window](QQuickItem *action) {
+        const auto actionFits = [window](QQuickItem* action) {
             const auto origin = action->mapToScene(QPointF());
             return action->isVisible() && origin.x() >= 0 && origin.y() >= 0 &&
-                origin.x() + action->width() <= window->width() &&
-                origin.y() + action->height() <= window->height();
+                   origin.x() + action->width() <= window->width() && origin.y() + action->height() <= window->height();
         };
-        const auto scrollToEnd = [](QObject *flickable) {
+        const auto scrollToEnd = [](QObject* flickable) {
             return flickable->setProperty("contentY", qMax(0., flickable->property("contentHeight").toDouble() -
-                                                          flickable->property("height").toDouble()));
+                                                                   flickable->property("height").toDouble()));
         };
-        auto *prepare = find("newLocalMeasurement");
+        auto* prepare = find("newLocalMeasurement");
         QVERIFY(prepare);
         QVERIFY(prepare->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(prepare, "clicked"));
@@ -4397,34 +4579,37 @@ private slots:
         QTRY_VERIFY(!find("prepareDialog")->property("visible").toBool());
         QTRY_VERIFY(find("capturedPreCheck"));
         if (windowWidth >= 760 && fontPixelSize == 0) {
-            auto *calibrate = qobject_cast<QQuickItem *>(find("capturedPreCheck"));
-            auto *determine = qobject_cast<QQuickItem *>(find("determineLocationCorrection"));
+            auto* calibrate = qobject_cast<QQuickItem*>(find("capturedPreCheck"));
+            auto* determine = qobject_cast<QQuickItem*>(find("determineLocationCorrection"));
             QVERIFY(calibrate && determine);
             QTRY_VERIFY(qAbs(calibrate->mapToScene({calibrate->width(), 0}).x() -
-                            determine->mapToScene({determine->width(), 0}).x()) <= 1);
+                             determine->mapToScene({determine->width(), 0}).x()) <= 1);
         }
         if (fontPixelSize == 0) {
-            auto *jobScroll = find("measurementJobScroll");
+            auto* jobScroll = find("measurementJobScroll");
             QVERIFY(jobScroll);
-            auto *jobFlickable = qvariant_cast<QObject *>(jobScroll->property("contentItem"));
+            auto* jobFlickable = qvariant_cast<QObject*>(jobScroll->property("contentItem"));
             QVERIFY(jobFlickable);
             QVERIFY(jobFlickable->setProperty("contentY", 0));
             QTest::qWait(100);
-            auto *recordingAction = qobject_cast<QQuickItem *>(find("measurementRecording"));
+            auto* recordingAction = qobject_cast<QQuickItem*>(find("measurementRecording"));
             QVERIFY(recordingAction);
             QVERIFY(verifyLayout([&] { return actionFits(recordingAction); }, false));
             const auto recordingActionOrigin = recordingAction->mapToScene(QPointF());
-            QVERIFY2(recordingActionOrigin.y() >= 0 && recordingActionOrigin.y() + recordingAction->height() <= window->height(),
-                qPrintable(QString("Recording action bottom %1, window %2, content %3, scroll %4")
-                    .arg(recordingActionOrigin.y() + recordingAction->height()).arg(window->height())
-                    .arg(jobFlickable->property("contentHeight").toDouble())
-                    .arg(jobFlickable->property("contentY").toDouble())));
+            QVERIFY2(recordingActionOrigin.y() >= 0 &&
+                         recordingActionOrigin.y() + recordingAction->height() <= window->height(),
+                     qPrintable(QString("Recording action bottom %1, window %2, content %3, scroll %4")
+                                    .arg(recordingActionOrigin.y() + recordingAction->height())
+                                    .arg(window->height())
+                                    .arg(jobFlickable->property("contentHeight").toDouble())
+                                    .arg(jobFlickable->property("contentY").toDouble())));
         }
-        const auto measurementPointId = workspace.measurements().first().toMap().value("points").toList()
-                                        .first().toMap().value("id").toString();
+        const auto measurementPointId =
+            workspace.measurements().first().toMap().value("points").toList().first().toMap().value("id").toString();
         QVERIFY2(testsupport::recordCapturedPreCheck(workspace, measurementPointId, directory.path(),
-                     {{"operatorName", "Operator"}, {"calibrator", "Calibrator / 789"},
-                      {"evidenceReference", "Protocol 123"}}),
+                                                     {{"operatorName", "Operator"},
+                                                      {"calibrator", "Calibrator / 789"},
+                                                      {"evidenceReference", "Protocol 123"}}),
                  qPrintable(workspace.lastError()));
         const auto point = workspace.measurements().first().toMap().value("points").toList().first().toMap();
         QCOMPARE(point.value("checks").toList().size(), 1);
@@ -4438,19 +4623,20 @@ private slots:
                  point.value("snapshot").toMap().value("sourceId").toString());
         QVERIFY(QMetaObject::invokeMethod(find("capturedCheckDialog"), "close"));
         QTRY_VERIFY(!find("capturedCheckDialog")->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(find("capturedCheckDialog"), "openFor",
+        QVERIFY(QMetaObject::invokeMethod(
+            find("capturedCheckDialog"), "openFor",
             Q_ARG(workspace::MeasurementPoint, workspace::MeasurementPoint::fromVariantMap(point)),
             Q_ARG(QString, QString("pre"))));
         QTRY_VERIFY(find("capturedCheckDialog")->property("visible").toBool());
         QVERIFY(find("calibrationSheet")->property("modal").toBool());
-        auto *calibrationSheet = find("calibrationSheet");
-        auto *calibrationContent = qobject_cast<QQuickItem *>(find("capturedCheckDialog"));
+        auto* calibrationSheet = find("calibrationSheet");
+        auto* calibrationContent = qobject_cast<QQuickItem*>(find("capturedCheckDialog"));
         QVERIFY(calibrationContent);
         QTRY_COMPARE(calibrationSheet->property("height").toDouble(), calibrationContent->height());
         QVERIFY(calibrationContent->height() <= window->height() - 32);
         QVERIFY(verifyLayout([&] {
             return calibrationSheet->property("height").toDouble() == calibrationContent->height() &&
-                calibrationContent->height() <= window->height() - 32;
+                   calibrationContent->height() <= window->height() - 32;
         }));
         QVERIFY(!find("saveCapturedCheck")->property("visible").toBool());
         if (theme == "Light" && windowWidth == 760 && fontPixelSize == 0 && !audience) {
@@ -4461,11 +4647,21 @@ private slots:
             QTest::qWait(100);
             QVERIFY(QMetaObject::invokeMethod(find("stopAcousticCheck"), "clicked"));
             QTRY_COMPARE_WITH_TIMEOUT(worker.recording().value("state").toString(), QString("stopped"), 10000);
-            QTRY_VERIFY_WITH_TIMEOUT(find("capturedCheckDialog")->property("inspectionError").toString()
-                                         .contains("selected duration"), 10000);
+            QTRY_VERIFY_WITH_TIMEOUT(
+                find("capturedCheckDialog")->property("inspectionError").toString().contains("selected duration"),
+                10000);
             QVERIFY(!find("capturedCheckDialog")->property("preview").toMap().contains("digest"));
-            QCOMPARE(workspace.measurements().first().toMap().value("points").toList().first().toMap()
-                         .value("checks").toList().size(), 1);
+            QCOMPARE(workspace.measurements()
+                         .first()
+                         .toMap()
+                         .value("points")
+                         .toList()
+                         .first()
+                         .toMap()
+                         .value("checks")
+                         .toList()
+                         .size(),
+                     1);
             QTRY_VERIFY_WITH_TIMEOUT(find("startAcousticCheck")->property("enabled").toBool(), 10000);
         }
         QVERIFY(find("acousticDuration")->setProperty("value", 3));
@@ -4481,7 +4677,7 @@ private slots:
         QVERIFY(nativePreview.value("stabilityAvailable").toBool());
         QVERIFY(nativePreview.value("inputComplete").toBool());
         if (theme == "Light" && windowWidth == 760 && fontPixelSize == 0 && !audience) {
-            auto *checkDialog = find("capturedCheckDialog");
+            auto* checkDialog = find("capturedCheckDialog");
             QTRY_VERIFY(findVisual(window->contentItem(), "applyGuidedCalibration", true));
             auto tiny = nativePreview;
             auto evidence = tiny.value("evidence").toMap();
@@ -4493,16 +4689,22 @@ private slots:
             QVERIFY(checkDialog->setProperty("preview", nativePreview));
             QTRY_VERIFY(findVisual(window->contentItem(), "applyGuidedCalibration", true));
             const auto gainCheckFor = [&](double deviation, bool outdated) {
-                const QVariantMap check{{"id", "check"}, {"outdated", outdated}, {"observation", QVariantMap{
-                    {"kind", "captured-observation"}, {"phase", "pre"}, {"inputComplete", true},
-                    {"levelsAvailable", true}, {"stabilityAvailable", true}, {"suggestedGainDb", deviation},
-                    {"evidence", QVariantMap{{"deviationDb", deviation}}}}}};
+                const QVariantMap check{
+                    {"id", "check"},
+                    {"outdated", outdated},
+                    {"observation", QVariantMap{{"kind", "captured-observation"},
+                                                {"phase", "pre"},
+                                                {"inputComplete", true},
+                                                {"levelsAvailable", true},
+                                                {"stabilityAvailable", true},
+                                                {"suggestedGainDb", deviation},
+                                                {"evidence", QVariantMap{{"deviationDb", deviation}}}}}};
                 workspace::FieldCheck result;
-                const auto point = workspace::MeasurementPoint::fromVariantMap(
-                    QVariantMap{{"checks", QVariantList{check}}});
+                const auto point =
+                    workspace::MeasurementPoint::fromVariantMap(QVariantMap{{"checks", QVariantList{check}}});
                 if (!QMetaObject::invokeMethod(find("measurementList"), "gainCorrectionCheck",
-                        Q_RETURN_ARG(workspace::FieldCheck, result),
-                        Q_ARG(workspace::MeasurementPoint, point)))
+                                               Q_RETURN_ARG(workspace::FieldCheck, result),
+                                               Q_ARG(workspace::MeasurementPoint, point)))
                     return QString("invoke failed");
                 return result.id;
             };
@@ -4517,12 +4719,12 @@ private slots:
         QVERIFY(find("saveCapturedCheck")->property("enabled").toBool());
         QTRY_COMPARE(find("capturedCheckDialog")->property("opacity").toDouble(), 1.0);
         QTest::qWait(150);
-        auto *flickable = qvariant_cast<QObject *>(find("capturedCheckScroll")->property("contentItem"));
+        auto* flickable = qvariant_cast<QObject*>(find("capturedCheckScroll")->property("contentItem"));
         QVERIFY(flickable);
         QVERIFY(flickable->setProperty("contentY", flickable->property("contentHeight").toDouble() -
-                                                  flickable->property("height").toDouble()));
+                                                       flickable->property("height").toDouble()));
         QTest::qWait(100);
-        auto *saveButton = qobject_cast<QQuickItem *>(find("saveCapturedCheck"));
+        auto* saveButton = qobject_cast<QQuickItem*>(find("saveCapturedCheck"));
         QVERIFY(saveButton);
         QVERIFY(verifyLayout([&] { return scrollToEnd(flickable) && actionFits(saveButton); }));
         const auto topLeft = saveButton->mapToScene(QPointF(0, 0));
@@ -4530,26 +4732,41 @@ private slots:
         QVERIFY(topLeft.y() >= 0);
         QVERIFY2(topLeft.x() + saveButton->width() <= window->width(),
                  qPrintable(QString("x=%1 width=%2 window=%3 grid=%4 column=%5 scroll=%6")
-                     .arg(topLeft.x()).arg(saveButton->width()).arg(window->width())
-                     .arg(saveButton->parentItem()->width())
-                     .arg(saveButton->parentItem()->parentItem()->width())
-                     .arg(find("capturedCheckScroll")->property("availableWidth").toDouble())));
+                                .arg(topLeft.x())
+                                .arg(saveButton->width())
+                                .arg(window->width())
+                                .arg(saveButton->parentItem()->width())
+                                .arg(saveButton->parentItem()->parentItem()->width())
+                                .arg(find("capturedCheckScroll")->property("availableWidth").toDouble())));
         QVERIFY2(topLeft.y() + saveButton->height() <= window->height(),
-            qPrintable(QString("Button bottom %1; window %2; editor %3; editor top %4; inner %5; position %6")
-                .arg(topLeft.y() + saveButton->height()).arg(window->height())
-                .arg(find("capturedCheckDialog")->property("height").toDouble())
-                .arg(qobject_cast<QQuickItem *>(find("capturedCheckDialog"))->mapToScene(QPointF()).y())
-                .arg(flickable->property("height").toDouble()).arg(flickable->property("contentY").toDouble())));
+                 qPrintable(QString("Button bottom %1; window %2; editor %3; editor top %4; inner %5; position %6")
+                                .arg(topLeft.y() + saveButton->height())
+                                .arg(window->height())
+                                .arg(find("capturedCheckDialog")->property("height").toDouble())
+                                .arg(qobject_cast<QQuickItem*>(find("capturedCheckDialog"))->mapToScene(QPointF()).y())
+                                .arg(flickable->property("height").toDouble())
+                                .arg(flickable->property("contentY").toDouble())));
         const auto screenshotDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshotDirectory.isEmpty()) {
-            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
-                QString("guided-check-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshotDirectory)
+                    .filePath(QString("guided-check-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         }
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                           saveButton->mapToScene(QPointF(saveButton->width() / 2, saveButton->height() / 2)).toPoint());
         QTRY_VERIFY(!find("capturedCheckDialog")->property("visible").toBool());
-        QCOMPARE(workspace.measurements().first().toMap().value("points").toList().first().toMap().value("checks").toList().size(), 2);
-        auto *gainAction = findVisual(window->contentItem(), "applyAcousticGain", true);
+        QCOMPARE(workspace.measurements()
+                     .first()
+                     .toMap()
+                     .value("points")
+                     .toList()
+                     .first()
+                     .toMap()
+                     .value("checks")
+                     .toList()
+                     .size(),
+                 2);
+        auto* gainAction = findVisual(window->contentItem(), "applyAcousticGain", true);
         QVERIFY(gainAction);
         QVERIFY(QMetaObject::invokeMethod(gainAction, "clicked"));
         QTRY_VERIFY(find("acousticGainConfirmation")->property("visible").toBool());
@@ -4559,8 +4776,9 @@ private slots:
                          (94 - (20 * std::log10(0.5) + 140))) < 1e-10);
         if (!screenshotDirectory.isEmpty()) {
             QTest::qWait(250);
-            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
-                QString("guided-gain-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshotDirectory)
+                    .filePath(QString("guided-gain-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         }
         QVERIFY(find("acousticGainConfirmation")->property("modal").toBool());
         QVERIFY(QMetaObject::invokeMethod(find("acousticGainConfirmation"), "close"));
@@ -4583,12 +4801,12 @@ private slots:
         QVERIFY(!find("confirmExport"));
         QTRY_VERIFY(find("exportStart")->property("enabled").toBool());
         QTRY_COMPARE(find("exportSheet")->property("opacity").toDouble(), 1.0);
-        auto *reportFlickable = qvariant_cast<QObject *>(find("measurementReportScroll")->property("contentItem"));
+        auto* reportFlickable = qvariant_cast<QObject*>(find("measurementReportScroll")->property("contentItem"));
         QVERIFY(reportFlickable);
         QVERIFY(reportFlickable->setProperty("contentY", reportFlickable->property("contentHeight").toDouble() -
-                                                       reportFlickable->property("height").toDouble()));
+                                                             reportFlickable->property("height").toDouble()));
         QTest::qWait(100);
-        auto *exportButton = qobject_cast<QQuickItem *>(find("exportStart"));
+        auto* exportButton = qobject_cast<QQuickItem*>(find("exportStart"));
         QVERIFY(exportButton);
         QVERIFY(verifyLayout([&] { return scrollToEnd(reportFlickable) && actionFits(exportButton); }));
         const auto reportButtonOrigin = exportButton->mapToScene(QPointF(0, 0));
@@ -4596,16 +4814,22 @@ private slots:
         QVERIFY(reportButtonOrigin.y() >= 0);
         QVERIFY(reportButtonOrigin.x() + exportButton->width() <= window->width());
         QVERIFY(reportButtonOrigin.y() + exportButton->height() <= window->height());
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                          exportButton->mapToScene(QPointF(exportButton->width() / 2, exportButton->height() / 2)).toPoint());
+        QTest::mouseClick(
+            window, Qt::LeftButton, Qt::NoModifier,
+            exportButton->mapToScene(QPointF(exportButton->width() / 2, exportButton->height() / 2)).toPoint());
         QTRY_VERIFY(find("measurementReportResult")->property("visible").toBool());
         const auto exportResult = find("exportSheet")->property("exportResult").toMap();
         QVERIFY(!exportResult.value("reportId").toString().isEmpty());
         QVERIFY(QFileInfo::exists(exportResult.value("pdf").toUrl().toLocalFile()));
         QFile layoutManifest(QDir(exportResult.value("directory").toUrl().toLocalFile()).filePath("manifest.json"));
         QVERIFY(layoutManifest.open(QIODevice::ReadOnly));
-        QCOMPARE(QJsonDocument::fromJson(layoutManifest.readAll()).object().value("rendering").toObject()
-                     .value("layoutId").toString(), shortLayoutId);
+        QCOMPARE(QJsonDocument::fromJson(layoutManifest.readAll())
+                     .object()
+                     .value("rendering")
+                     .toObject()
+                     .value("layoutId")
+                     .toString(),
+                 shortLayoutId);
         QVERIFY(!find("exportStart")->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(find("exportSheet"), "close"));
         QTRY_VERIFY(!find("exportSheet")->property("visible").toBool());
@@ -4613,7 +4837,7 @@ private slots:
         QTRY_VERIFY(find("recordingDialog")->property("visible").toBool());
         QCOMPARE(find("recordingCalibrationStatus")->property("text").toString(), QString("Documented"));
         QVERIFY(!find("recordingCalibrate")->property("visible").toBool());
-        auto *inputDescription = find("recordingInputDescription");
+        auto* inputDescription = find("recordingInputDescription");
         QVERIFY(inputDescription);
         QVERIFY(inputDescription->property("text").toString().contains("Measurement Mic 2"));
         QVERIFY(inputDescription->property("text").toString().contains("USB Audio"));
@@ -4623,15 +4847,15 @@ private slots:
         QTRY_COMPARE(find("recordingDialog")->property("opacity").toDouble(), 1.0);
         QVERIFY(!find("recordingWarning"));
         if (!screenshotDirectory.isEmpty())
-            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
-                QString("recording-start-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
-        auto *recordingFlickable = qvariant_cast<QObject *>(find("recordingScroll")->property("contentItem"));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshotDirectory)
+                    .filePath(QString("recording-start-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+        auto* recordingFlickable = qvariant_cast<QObject*>(find("recordingScroll")->property("contentItem"));
         QVERIFY(recordingFlickable);
-        auto *startRecording = qobject_cast<QQuickItem *>(find("startMeasurementRecording"));
+        auto* startRecording = qobject_cast<QQuickItem*>(find("startMeasurementRecording"));
         QVERIFY(startRecording);
-        QVERIFY(verifyLayout([&] {
-            return recordingFlickable->setProperty("contentY", 100) && actionFits(startRecording);
-        }));
+        QVERIFY(verifyLayout(
+            [&] { return recordingFlickable->setProperty("contentY", 100) && actionFits(startRecording); }));
         QVERIFY(recordingFlickable->setProperty("contentY", 100));
         QTest::qWait(100);
         const auto startOrigin = startRecording->mapToScene(QPointF());
@@ -4639,19 +4863,21 @@ private slots:
         QVERIFY(startOrigin.y() >= 0);
         QVERIFY(startOrigin.x() + startRecording->width() <= window->width());
         QVERIFY(startOrigin.y() + startRecording->height() <= window->height());
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                          startRecording->mapToScene(QPointF(startRecording->width()/2, startRecording->height()/2)).toPoint());
+        QTest::mouseClick(
+            window, Qt::LeftButton, Qt::NoModifier,
+            startRecording->mapToScene(QPointF(startRecording->width() / 2, startRecording->height() / 2)).toPoint());
         QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
         QTRY_VERIFY(!find("recordingDialog")->property("visible").toBool());
         QTRY_COMPARE(root->property("page").toInt(), static_cast<int>(MeasurementPage::Live));
         QTRY_COMPARE(find("measurementRecordingStatus")->property("text").toString(), QString("Recording"));
         QTRY_VERIFY(find("numericMeterGrid"));
-        auto *stopRecording = qobject_cast<QQuickItem *>(find("stopMeasurementRecording"));
+        auto* stopRecording = qobject_cast<QQuickItem*>(find("stopMeasurementRecording"));
         QVERIFY(stopRecording);
         QVERIFY(verifyLayout([&] { return actionFits(stopRecording); }));
         if (!screenshotDirectory.isEmpty())
-            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
-                QString("live-recording-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshotDirectory)
+                    .filePath(QString("live-recording-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         const auto stopOrigin = stopRecording->mapToScene(QPointF());
         QVERIFY(stopOrigin.x() >= 0);
         QVERIFY(stopOrigin.y() >= 0);
@@ -4664,8 +4890,8 @@ private slots:
         QTRY_COMPARE(find("measurementRecordingStatus")->property("text").toString(), QString("Recording"));
         QVERIFY(!workspace.recordingRequest(workspace.measurements().first().toMap().value("id").toString())
                      .contains("shortLeqWindowMinutes"));
-        QVERIFY(!workspace.importRecordedMeasurement(
-            workspace.measurements().first().toMap().value("id").toString(), worker.recording().value("directory").toString()));
+        QVERIFY(!workspace.importRecordedMeasurement(workspace.measurements().first().toMap().value("id").toString(),
+                                                     worker.recording().value("directory").toString()));
         QVERIFY(worker.recordingMayBeActive());
         QCOMPARE(workspace.measurements().first().toMap().value("state").toString(), "recording-requested");
         QVERIFY(!find("capturedPreCheck")->property("visible").toBool());
@@ -4674,11 +4900,11 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("dashboardStopConfirmation"), "accept"));
         remote::Client selectedHost(nullptr);
         selectedHost.setDiscoveryEnabled(false);
-        auto *measurementsView = find("measurementsView");
+        auto* measurementsView = find("measurementsView");
         QVERIFY(measurementsView);
         if (verifyWhileRemote) {
             QVERIFY(measurementsView->setProperty("selectedRemoteHost",
-                QVariant::fromValue(static_cast<QObject *>(&selectedHost))));
+                                                  QVariant::fromValue(static_cast<QObject*>(&selectedHost))));
             QVERIFY(measurementsView->setProperty("remotePreparationContext", true));
             QTRY_VERIFY(measurementsView->property("remoteContext").toBool());
         }
@@ -4687,7 +4913,8 @@ private slots:
         QTRY_COMPARE(workspace.measurements().first().toMap().value("state").toString(), QString("recorded"));
         if (verifyWhileRemote) {
             QVERIFY(measurementsView->setProperty("remotePreparationContext", false));
-            QVERIFY(measurementsView->setProperty("selectedRemoteHost", QVariant::fromValue(static_cast<QObject *>(nullptr))));
+            QVERIFY(measurementsView->setProperty("selectedRemoteHost",
+                                                  QVariant::fromValue(static_cast<QObject*>(nullptr))));
         }
         QTRY_VERIFY(!worker.recordingMayBeActive());
         const auto levels = worker.recording().value("points").toList().first().toMap();
@@ -4695,18 +4922,27 @@ private slots:
         // The recording freezes the prepared chain's factor; the synthetic input has an RMS of 0.5 FS.
         const auto frozen = workspace.recordingRequest(workspace.measurements().first().toMap().value("id").toString());
         const auto frozenPoint = frozen.value("points").toList().first().toMap();
-        const auto preparedChain = QJsonObject::fromVariantMap(frozen.value("preparation").toMap().value("points")
-            .toList().first().toMap().value("snapshot").toMap().value("chain").toMap());
-        QCOMPARE(frozenPoint.value("pascalsPerFullScale").toDouble(), workspace::Workspace::preparedPressureScale(preparedChain));
+        const auto preparedChain = QJsonObject::fromVariantMap(frozen.value("preparation")
+                                                                   .toMap()
+                                                                   .value("points")
+                                                                   .toList()
+                                                                   .first()
+                                                                   .toMap()
+                                                                   .value("snapshot")
+                                                                   .toMap()
+                                                                   .value("chain")
+                                                                   .toMap());
+        QCOMPARE(frozenPoint.value("pascalsPerFullScale").toDouble(),
+                 workspace::Workspace::preparedPressureScale(preparedChain));
         QVERIFY(std::abs(levels.value("leqZDb").toDouble() -
                          20 * std::log10(0.5 * frozenPoint.value("pascalsPerFullScale").toDouble() / 20e-6)) < 1e-10);
         QCOMPARE(levels.value("invalidSamples").toString(), "0");
         QVariantMap finalProfileAssessment;
         if (audience) {
             QTRY_VERIFY(find("numericMeterGrid"));
-            finalProfileAssessment = workspace.assessRecording(
-                workspace.measurements().first().toMap().value("id").toString(),
-                worker.recording().value("points").toList(), false);
+            finalProfileAssessment =
+                workspace.assessRecording(workspace.measurements().first().toMap().value("id").toString(),
+                                          worker.recording().value("points").toList(), false);
             const auto rules = finalProfileAssessment.value("points").toList().first().toMap().value("rules").toList();
             QCOMPARE(rules.size(), 2);
             QCOMPARE(rules.first().toMap().value("correctionDb").toDouble(), 3.5);
@@ -4714,19 +4950,21 @@ private slots:
             QVERIFY(rules.first().toMap().value("observedDb").isValid());
         }
         if (!screenshotDirectory.isEmpty()) {
-            auto *dashboardFlickable = qvariant_cast<QObject *>(find("dashboardScroll")->property("contentItem"));
+            auto* dashboardFlickable = qvariant_cast<QObject*>(find("dashboardScroll")->property("contentItem"));
             QVERIFY(dashboardFlickable);
             QVERIFY(dashboardFlickable->setProperty("contentY", 0));
             QTest::qWait(250);
-            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
-                QString("recording-status-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshotDirectory)
+                    .filePath(
+                        QString("recording-status-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         }
         const auto recordingDirectory = worker.recording().value("directory").toString();
         const auto measurementId = workspace.measurements().first().toMap().value("id").toString();
         {
             storage::TimeSeriesArchive recorded(QDir(recordingDirectory).filePath(point.value("id").toString()),
-                {QUuid(measurementId), QUuid(point.value("id").toString()), 48000,
-                 frozenPoint.value("pascalsPerFullScale").toDouble()});
+                                                {QUuid(measurementId), QUuid(point.value("id").toString()), 48000,
+                                                 frozenPoint.value("pascalsPerFullScale").toDouble()});
             QVERIFY2(recorded.open(), qPrintable(recorded.lastError()));
             QVERIFY(recorded.inputComplete());
             QVERIFY(recorded.recovery().nextSample > 0);
@@ -4775,8 +5013,8 @@ private slots:
         QCOMPARE(sealedPoint.value("lcpeakSampledEstimateDb").typeId(), QMetaType::Double);
         QCOMPARE(sealedPoint.value("lcpeakInterpolatedEstimateDb").typeId(), QMetaType::Double);
         QVERIFY(std::abs(sealedPoint.value("leqZDb").toDouble() - levels.value("leqZDb").toDouble()) < 1e-10);
-        for (const auto *key : {"leqADb", "leqCDb", "sampledPeakADb", "sampledPeakCDb",
-                               "fastMaximumADb", "slowMaximumCDb"}) {
+        for (const auto* key :
+             {"leqADb", "leqCDb", "sampledPeakADb", "sampledPeakCDb", "fastMaximumADb", "slowMaximumCDb"}) {
             QVERIFY(sealedPoint.contains(key));
             QVERIFY(!sealedPoint.value(key).isNull());
             QCOMPARE(sealedPoint.value(key), levels.value(key));
@@ -4790,9 +5028,9 @@ private slots:
         QTRY_VERIFY(find("historyNavigator") && find("historyNavigator")->property("visible").toBool());
         QVERIFY(!find("historyTimeRange")->property("visible").toBool());
         if (audience) {
-            auto *dashboard = find("measurementDashboard");
+            auto* dashboard = find("measurementDashboard");
             QVERIFY(dashboard);
-            auto *backend = dashboard->property("backend").value<workspace::WorkspaceProxy *>();
+            auto* backend = dashboard->property("backend").value<workspace::WorkspaceProxy*>();
             QVERIFY(backend);
             auto source = std::dynamic_pointer_cast<source::MeasurementTimelineSource>(
                 backend->timelineSourceList()->getByUUid(backend->timelineSourceId()));
@@ -4808,23 +5046,29 @@ private slots:
             QVERIFY(!raster().complete);
         }
         if (verifyWhileRemote) {
-            auto *dashboard = find("measurementDashboard");
+            auto* dashboard = find("measurementDashboard");
             QVERIFY(dashboard);
-            auto *backend = qvariant_cast<workspace::WorkspaceProxy *>(dashboard->property("backend"));
+            auto* backend = qvariant_cast<workspace::WorkspaceProxy*>(dashboard->property("backend"));
             QVERIFY(backend);
             const auto priorTimeline = dashboard->property("archiveTimeline").toList();
             QVERIFY(dashboard->setProperty("timelineRequestId", "new-request"));
-            emit backend->recordingTimelineFinished("old-request", measurementId, measurementPointId,
+            emit backend->recordingTimelineFinished(
+                "old-request", measurementId, measurementPointId,
                 {{"intervals", QVariantList{QVariantMap{{"startSeconds", 0}, {"endSeconds", 1}, {"leqADb", 11.0}}}}});
             QCOMPARE(dashboard->property("archiveTimeline").toList(), priorTimeline);
-            const QVariantList currentTimeline{QVariantMap{{"startSeconds", 0}, {"endSeconds", 1},
-                {"firstSample", "0"}, {"sampleCount", "48000"}, {"aAvailable", true}, {"cAvailable", false},
-                {"aEnergy", 48000 * std::pow(10.0, -5.3)}, {"leqADb", 87.0}}};
+            const QVariantList currentTimeline{QVariantMap{{"startSeconds", 0},
+                                                           {"endSeconds", 1},
+                                                           {"firstSample", "0"},
+                                                           {"sampleCount", "48000"},
+                                                           {"aAvailable", true},
+                                                           {"cAvailable", false},
+                                                           {"aEnergy", 48000 * std::pow(10.0, -5.3)},
+                                                           {"leqADb", 87.0}}};
             emit backend->recordingTimelineFinished("new-request", measurementId, measurementPointId,
-                {{"intervals", currentTimeline}});
+                                                    {{"intervals", currentTimeline}});
             QCOMPARE(dashboard->property("archiveTimeline").toList(), currentTimeline);
         }
-        auto *navigator = find("historyNavigator");
+        auto* navigator = find("historyNavigator");
         QVERIFY(navigator);
         const auto recordingSeconds = navigator->property("duration").toDouble();
         QVERIFY(recordingSeconds > 0);
@@ -4836,7 +5080,7 @@ private slots:
         const double span = std::min(recordingSeconds, std::max(navigator->property("minimumSpan").toDouble(), half));
         const double start = std::min(half / 2, recordingSeconds - span);
         QVERIFY(QMetaObject::invokeMethod(navigator, "request", Q_ARG(double, half / 2), Q_ARG(double, half * 1.5)));
-        auto *shownDashboard = find("measurementDashboard");
+        auto* shownDashboard = find("measurementDashboard");
         QTRY_COMPARE(shownDashboard->property("shownFrom").toDouble(), start);
         QCOMPARE(shownDashboard->property("shownTo").toDouble(), start + span);
         QTRY_COMPARE(navigator->property("shownFrom").toDouble(), start);
@@ -4851,10 +5095,9 @@ private slots:
         QTRY_VERIFY(navigator->property("height").toDouble() > heightBefore + 40);
         QVERIFY(QMetaObject::invokeMethod(navigator, "trackHeightEdited", Q_ARG(double, 90.0)));
         QTRY_COMPARE(shownDashboard->property("navigatorTrackHeight").toDouble(), 90.0);
-        auto *historyLayout = find("measurementTimeline");
+        auto* historyLayout = find("measurementTimeline");
         QVERIFY(historyLayout);
-        QCOMPARE(historyLayout->property("layoutOptions")
-                     .value<Chart::ViewLayoutOptions>().historyNavigatorHeight,
+        QCOMPARE(historyLayout->property("layoutOptions").value<Chart::ViewLayoutOptions>().historyNavigatorHeight,
                  90.0);
         // The navigator's cursor is linked to the dashboard and its timelines; leaving clears it.
         QVERIFY(std::isnan(shownDashboard->property("cursorSeconds").toDouble()));
@@ -4863,26 +5106,28 @@ private slots:
         QTRY_COMPARE(historyLayout->property("cursorSeconds").toDouble(), half);
         QTRY_COMPARE(navigator->property("cursorSeconds").toDouble(), half);
         // The cursor reaches the History numerics: the timeline source reads the archive at that time.
-        auto *cursorBackend = qvariant_cast<workspace::WorkspaceProxy *>(shownDashboard->property("backend"));
+        auto* cursorBackend = qvariant_cast<workspace::WorkspaceProxy*>(shownDashboard->property("backend"));
         QVERIFY(cursorBackend);
         const auto cursorSource = std::dynamic_pointer_cast<source::MeasurementTimelineSource>(
             cursorBackend->timelineSourceList()->getByUUid(cursorBackend->timelineSourceId()));
         QVERIFY(cursorSource);
-        QTRY_VERIFY(std::isfinite(cursorSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A,
-                                                               Meter::Fast, 0).atSeconds));
-        QVERIFY(QMetaObject::invokeMethod(navigator, "cursorMoved", Q_ARG(double, std::numeric_limits<double>::quiet_NaN())));
+        QTRY_VERIFY(std::isfinite(
+            cursorSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).atSeconds));
+        QVERIFY(QMetaObject::invokeMethod(navigator, "cursorMoved",
+                                          Q_ARG(double, std::numeric_limits<double>::quiet_NaN())));
         QTRY_VERIFY(std::isnan(shownDashboard->property("cursorSeconds").toDouble()));
-        QTRY_VERIFY(std::isnan(cursorSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A,
-                                                            Meter::Fast, 0).atSeconds));
+        QTRY_VERIFY(std::isnan(
+            cursorSource->levelStatistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).atSeconds));
         if (!screenshotDirectory.isEmpty()) {
-            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
-                QString("history-range-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshotDirectory)
+                    .filePath(QString("history-range-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         }
         QVERIFY(root->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
         if (verifyWhileRemote) {
             worker.disconnectFromWorker();
             QCOMPARE(worker.connectionState(), QString("disconnected"));
-            auto *historyAction = find("measurementRecording");
+            auto* historyAction = find("measurementRecording");
             QVERIFY(historyAction);
             QVERIFY(historyAction->property("text").toString().contains("History"));
             QVERIFY(historyAction->property("enabled").toBool());
@@ -4901,20 +5146,22 @@ private slots:
             QVERIFY(!summary.contains("clock30mA"));
             QVERIFY(!summary.contains(measurementPointId));
 
-            const QVariantMap windowRule{{"metric", "clock30mA"}, {"status", "not-assessable"},
-                {"reason", "Waiting for valid measured levels."},
-                {"window", QVariantMap{{"complete", false}}}};
-            const QVariantMap recordedAssessment{{"status", "not-assessable"},
+            const QVariantMap windowRule{{"metric", "clock30mA"},
+                                         {"status", "not-assessable"},
+                                         {"reason", "Waiting for valid measured levels."},
+                                         {"window", QVariantMap{{"complete", false}}}};
+            const QVariantMap recordedAssessment{
+                {"status", "not-assessable"},
                 {"points", QVariantList{QVariantMap{
-                    {"reason", "Nonzero, invalid or unknown clippedSamples; evidence is not assessable."},
-                    {"rules", QVariantList{windowRule}}}}}};
-            auto recordedPoint = QVariantMap{{"inputComplete", true}, {"clippedSamples", "2350"},
-                {"invalidSamples", "0"}, {"missingSamples", "0"}};
-            const auto detailFor = [&](const QVariantMap &assessment, const QVariantMap &evidence) {
+                               {"reason", "Nonzero, invalid or unknown clippedSamples; evidence is not assessable."},
+                               {"rules", QVariantList{windowRule}}}}}};
+            auto recordedPoint = QVariantMap{
+                {"inputComplete", true}, {"clippedSamples", "2350"}, {"invalidSamples", "0"}, {"missingSamples", "0"}};
+            const auto detailFor = [&](const QVariantMap& assessment, const QVariantMap& evidence) {
                 QVariant detail;
                 if (!QMetaObject::invokeMethod(find("measurementList"), "assessmentDetail",
-                        Q_RETURN_ARG(QVariant, detail), Q_ARG(QVariant, QVariant(assessment)),
-                        Q_ARG(QVariant, QVariant(evidence))))
+                                               Q_RETURN_ARG(QVariant, detail), Q_ARG(QVariant, QVariant(assessment)),
+                                               Q_ARG(QVariant, QVariant(evidence))))
                     return QString();
                 return detail.toString();
             };
@@ -4928,7 +5175,8 @@ private slots:
             QVERIFY(incompleteDetail.contains("invalid", Qt::CaseInsensitive));
             recordedPoint["clippedSamples"] = "0";
             recordedPoint["invalidSamples"] = "0";
-            const QVariantMap shortAssessment{{"status", "not-assessable"},
+            const QVariantMap shortAssessment{
+                {"status", "not-assessable"},
                 {"points", QVariantList{QVariantMap{{"rules", QVariantList{windowRule}}}}}};
             const auto shortDetail = detailFor(shortAssessment, {{"points", QVariantList{recordedPoint}}});
             QVERIFY(shortDetail.contains("30-minute window"));
@@ -4938,21 +5186,22 @@ private slots:
         QCOMPARE(workspace.measurements().first().toMap().value("profileAssessment").toMap(), comparison);
         QVERIFY(!sealed.value("manifestSha256").toString().isEmpty());
         QVERIFY(workspace.importRecordedMeasurement(measurementId, recordingDirectory));
-        const auto missingPostReport = workspace.exportRecordedReport(
-            measurementId, QUrl::fromLocalFile(directory.path()), "de");
+        const auto missingPostReport =
+            workspace.exportRecordedReport(measurementId, QUrl::fromLocalFile(directory.path()), "de");
         QVERIFY(!missingPostReport.isEmpty());
-        QFile missingPostSnapshot(exportedreport::snapshotPath(missingPostReport.value("directory").toUrl().toLocalFile()));
+        QFile missingPostSnapshot(
+            exportedreport::snapshotPath(missingPostReport.value("directory").toUrl().toLocalFile()));
         QVERIFY(missingPostSnapshot.open(QIODevice::ReadOnly));
         QString germanHtml, germanError;
-        QVERIFY(report::measurementReportHtml(
-            QJsonDocument::fromJson(missingPostSnapshot.readAll()).object(), {},
-            exportedreport::defaultLayout(), germanHtml, germanError));
+        QVERIFY(report::measurementReportHtml(QJsonDocument::fromJson(missingPostSnapshot.readAll()).object(), {},
+                                              exportedreport::defaultLayout(), germanHtml, germanError));
         QVERIFY(germanHtml.contains("Messbericht"));
         QVERIFY(germanHtml.contains("Nachprüfung") && germanHtml.contains("? fehlt"));
         QCOMPARE(germanHtml.contains("Uhrzeitsynchrone 30-Minuten-Fenster"), audience);
         QVERIFY(germanHtml.contains("parabolisch interpoliert"));
         auto priorPost = QDateTime::fromString(sealed.value("startedUtc").toString(), Qt::ISODateWithMs);
-        QVERIFY(workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en").isEmpty());
+        QVERIFY(
+            workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en").isEmpty());
         QVERIFY(QMetaObject::invokeMethod(find("recordingDialog"), "close"));
         QTRY_VERIFY(!find("recordingDialog")->property("visible").toBool());
         QVERIFY(!find("capturedPreCheck")->property("visible").toBool());
@@ -4965,8 +5214,9 @@ private slots:
         QTRY_COMPARE(flickable->property("contentY").toDouble(), 0.0);
         if (!screenshotDirectory.isEmpty()) {
             QTest::qWait(150);
-            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
-                QString("post-check-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshotDirectory)
+                    .filePath(QString("post-check-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         }
         QVERIFY(QMetaObject::invokeMethod(find("startAcousticCheck"), "clicked"));
         QTRY_COMPARE(worker.recording().value("state").toString(), QString("recording"));
@@ -4975,20 +5225,33 @@ private slots:
         const auto postPreview = find("capturedCheckDialog")->property("preview").toMap();
         const auto postArchivePath = find("capturedCheckDialog")->property("captureDirectory").toString();
         QVERIFY(workspace.inspectCapturedPreCheck(measurementPointId, postArchivePath).isEmpty());
-        auto earlyCaptured = QVariantMap{
-            {"operatorName", "Early"}, {"calibrator", "Calibrator / 789"}, {"evidenceReference", "Invalid timing"},
-            {"observedUtc", priorPost.addMSecs(-1).toString(Qt::ISODateWithMs)}, {"confirmedForThisMeasurement", true}};
+        auto earlyCaptured = QVariantMap{{"operatorName", "Early"},
+                                         {"calibrator", "Calibrator / 789"},
+                                         {"evidenceReference", "Invalid timing"},
+                                         {"observedUtc", priorPost.addMSecs(-1).toString(Qt::ISODateWithMs)},
+                                         {"confirmedForThisMeasurement", true}};
         QVERIFY(!workspace.recordCapturedPostCheck(measurementPointId, postArchivePath,
-            postPreview.value("digest").toString(), earlyCaptured));
+                                                   postPreview.value("digest").toString(), earlyCaptured));
         QVERIFY(QMetaObject::invokeMethod(find("saveCapturedCheck"), "clicked"));
         QTRY_VERIFY(!find("capturedCheckDialog")->property("visible").toBool());
-        const auto capturedPost = workspace.measurements().first().toMap().value("points").toList().first().toMap()
-                                      .value("checks").toList().last().toMap();
+        const auto capturedPost = workspace.measurements()
+                                      .first()
+                                      .toMap()
+                                      .value("points")
+                                      .toList()
+                                      .first()
+                                      .toMap()
+                                      .value("checks")
+                                      .toList()
+                                      .last()
+                                      .toMap();
         QCOMPARE(capturedPost.value("observation").toMap().value("phase").toString(), "post");
         QVERIFY(workspace.applyCapturedGain(measurementPointId, capturedPost.value("id").toString(), true).isEmpty());
         const auto finalPoint = workspace.measurements().first().toMap().value("points").toList().first().toMap();
         QCOMPARE(finalPoint.value("postCheckStatus").toString(), "unassessed");
-        QCOMPARE(finalPoint.value("checks").toList().last().toMap().value("observation").toMap().value("phase").toString(), "post");
+        QCOMPARE(
+            finalPoint.value("checks").toList().last().toMap().value("observation").toMap().value("phase").toString(),
+            "post");
         QVERIFY(QMetaObject::invokeMethod(find("prepareReport"), "clicked"));
         QTRY_VERIFY(find("exportSheet")->property("visible").toBool());
         QVERIFY(find("exportSheet")->property("recorded").toBool());
@@ -5011,11 +5274,12 @@ private slots:
         QVERIFY(reportTimeline.value("available").toBool());
         QVERIFY(!reportTimeline.value("rows").toArray().isEmpty());
         QString html, renderError;
-        QVERIFY(report::measurementReportHtml(recordedSnapshot, {}, exportedreport::defaultLayout(), html, renderError));
+        QVERIFY(
+            report::measurementReportHtml(recordedSnapshot, {}, exportedreport::defaultLayout(), html, renderError));
         QVERIFY(html.contains("Measurement report"));
         QVERIFY(html.contains("Post-check"));
         QVERIFY(html.contains("Levels of the whole recording"));
-        for (const auto *level : {"LAeq", "LCeq", "LZeq", "LAFmax", "LCpeak"})
+        for (const auto* level : {"LAeq", "LCeq", "LZeq", "LAFmax", "LCpeak"})
             QVERIFY2(html.contains(QString("gate-label\">%1</span>").arg(level)), level);
         QVERIFY(!html.contains("135 dB(C) interpolated-peak threshold"));
         QVERIFY(html.contains(audience ? "Warning level reached" : "Below limits in recorded data"));
@@ -5034,20 +5298,22 @@ private slots:
         if (audience) {
             const auto offlinePath = recordingDirectory + "-offline";
             QVERIFY(QDir().rename(recordingDirectory, offlinePath));
-            const auto offlineReport = workspace.exportRecordedReport(measurementId, QUrl::fromLocalFile(directory.path()), "en");
+            const auto offlineReport =
+                workspace.exportRecordedReport(measurementId, QUrl::fromLocalFile(directory.path()), "en");
             QVERIFY2(!offlineReport.isEmpty(), qPrintable(workspace.lastError()));
             QFile offlineSnapshot(exportedreport::snapshotPath(offlineReport.value("directory").toUrl().toLocalFile()));
             QVERIFY(offlineSnapshot.open(QIODevice::ReadOnly));
             const auto offline = QJsonDocument::fromJson(offlineSnapshot.readAll()).object();
             QVERIFY(!offline.value("reportTimelines").toArray().first().toObject().value("available").toBool());
             QString offlineHtml, offlineError;
-            QVERIFY(report::measurementReportHtml(offline, {}, exportedreport::defaultLayout(), offlineHtml, offlineError));
+            QVERIFY(
+                report::measurementReportHtml(offline, {}, exportedreport::defaultLayout(), offlineHtml, offlineError));
             QVERIFY(offlineHtml.contains("Detailed time history unavailable"));
             QCOMPARE(offline.value("measurement").toObject().value("profileAssessment"),
                      recordedSnapshot.value("measurement").toObject().value("profileAssessment"));
             QVERIFY(QDir().rename(offlinePath, recordingDirectory));
-            const auto chunkPath = QDir(recordingDirectory).filePath(
-                measurementPointId + "/00000000000000000000.ofmts");
+            const auto chunkPath =
+                QDir(recordingDirectory).filePath(measurementPointId + "/00000000000000000000.ofmts");
             QFile chunk(chunkPath);
             QVERIFY(chunk.open(QIODevice::ReadOnly));
             const auto original = chunk.readAll();
@@ -5058,7 +5324,8 @@ private slots:
             QVERIFY(chunk.open(QIODevice::WriteOnly | QIODevice::Truncate));
             QCOMPARE(chunk.write(damaged), damaged.size());
             chunk.close();
-            QVERIFY(workspace.exportRecordedReport(measurementId, QUrl::fromLocalFile(directory.path()), "en").isEmpty());
+            QVERIFY(
+                workspace.exportRecordedReport(measurementId, QUrl::fromLocalFile(directory.path()), "en").isEmpty());
             QVERIFY(!workspace.lastError().isEmpty());
             QVERIFY(chunk.open(QIODevice::WriteOnly | QIODevice::Truncate));
             QCOMPARE(chunk.write(original), original.size());
@@ -5066,8 +5333,9 @@ private slots:
         }
         if (!screenshotDirectory.isEmpty()) {
             QTest::qWait(250);
-            QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
-                QString("recorded-report-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshotDirectory)
+                    .filePath(QString("recorded-report-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
         }
         workspace::Workspace reopenedWorkspace(directory.filePath("workspace.sqlite"));
         QVERIFY(reopenedWorkspace.initialize());
@@ -5077,7 +5345,7 @@ private slots:
     }
 };
 
-int main(int argc, char **argv)
+int main(int argc, char** argv)
 {
     QGuiApplication app(argc, argv);
     // Each run starts with fresh, isolated settings instead of reusing earlier layouts.

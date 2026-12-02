@@ -20,7 +20,8 @@
 
 #include "math/biquad.h"
 
-namespace math {
+namespace math
+{
 
 class Notch : public math::BiQuad
 {
@@ -29,7 +30,7 @@ public:
     virtual ~Notch() = default;
 
     void setFrequency(float newFrequency);
-    void setSampleRate(const unsigned &newSampleRate);
+    void setSampleRate(const unsigned& newSampleRate);
 
     void calculate();
 

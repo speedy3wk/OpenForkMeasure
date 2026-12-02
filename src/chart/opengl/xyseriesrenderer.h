@@ -20,12 +20,13 @@
 
 #include "seriesrenderer.h"
 
-namespace Chart {
+namespace Chart
+{
 class XYSeriesRenderer : public SeriesRenderer
 {
 public:
     XYSeriesRenderer(bool logX, bool logY);
-    virtual void synchronize(QQuickFramebufferObject *item) override;
+    virtual void synchronize(QQuickFramebufferObject* item) override;
 
 protected:
     virtual void updateMatrix() = 0;

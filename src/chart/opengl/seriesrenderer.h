@@ -34,16 +34,16 @@
 // Signature-compatible no-op stand-in where desktop OpenGL 3.3 is unavailable.
 struct QOpenGLFunctions_3_3_Core {
     void initializeOpenGLFunctions() {}
-    void glGenBuffers(GLsizei, GLuint *) {}
-    void glGenVertexArrays(GLsizei, GLuint *) {}
+    void glGenBuffers(GLsizei, GLuint*) {}
+    void glGenVertexArrays(GLsizei, GLuint*) {}
 
     void glBindVertexArray(GLuint) {}
     void glBindBuffer(GLenum, GLuint) {}
 
-    void glBufferData(GLenum, GLsizeiptr, const void *, GLenum) {}
-    void glVertexAttribPointer(GLuint, GLint, GLenum, GLboolean, GLsizei, const void *) {}
-    void glBufferSubData(GLenum, GLintptr, GLsizeiptr, const void *) {}
-    void glDrawElements(GLenum, GLsizei, GLenum, const void *) {}
+    void glBufferData(GLenum, GLsizeiptr, const void*, GLenum) {}
+    void glVertexAttribPointer(GLuint, GLint, GLenum, GLboolean, GLsizei, const void*) {}
+    void glBufferSubData(GLenum, GLintptr, GLsizeiptr, const void*) {}
+    void glDrawElements(GLenum, GLsizei, GLenum, const void*) {}
 
     void glEnableVertexAttribArray(GLuint) {}
     void glDrawArrays(GLenum, GLint, GLsizei) {}
@@ -51,7 +51,8 @@ struct QOpenGLFunctions_3_3_Core {
 };
 #endif
 
-namespace Chart {
+namespace Chart
+{
 class Plot;
 class SeriesRenderer : public QQuickFramebufferObject::Renderer
 {
@@ -64,28 +65,26 @@ public:
 
     virtual void setWeight(unsigned int weight);
 
-    QOpenGLFramebufferObject *createFramebufferObject(const QSize &size) override;
-    void synchronize(QQuickFramebufferObject *item) override;
+    QOpenGLFramebufferObject* createFramebufferObject(const QSize& size) override;
+    void synchronize(QQuickFramebufferObject* item) override;
 
-    void setOnDelete(const std::function<void ()> &newOnDelete);
+    void setOnDelete(const std::function<void()>& newOnDelete);
 
 protected:
-    float coherenceSpline(const bool &coherence, const float &threshold, const float data[4], const float &t) const;
-    void addLinePoint(unsigned int &i, unsigned int &verticiesCount, const float &x, const float &y,
-                      const float &c = 1);
-    void addLineSegment(unsigned int &i, unsigned int &verticiesCount,
-                        const float &fromX, const float &fromY,
-                        const float &toX, const float &toY,
-                        const float &fromC, const float &toC);
+    float coherenceSpline(const bool& coherence, const float& threshold, const float data[4], const float& t) const;
+    void addLinePoint(unsigned int& i, unsigned int& verticiesCount, const float& x, const float& y,
+                      const float& c = 1);
+    void addLineSegment(unsigned int& i, unsigned int& verticiesCount, const float& fromX, const float& fromY,
+                        const float& toX, const float& toY, const float& fromC, const float& toC);
     void drawOpenGL2(unsigned int verticiesCount, GLenum mode = GL_LINES);
 
-    Plot *plot() const;
+    Plot* plot() const;
 
     Shared::Source m_source;
-    QPointer<QQuickFramebufferObject> m_item { nullptr };
+    QPointer<QQuickFramebufferObject> m_item{nullptr};
     QOpenGLShaderProgram m_program;
-    QOpenGLFunctions *m_openGLFunctions;
-    QOpenGLFunctions_3_3_Core *m_openGL33CoreFunctions = nullptr;
+    QOpenGLFunctions* m_openGLFunctions;
+    QOpenGLFunctions_3_3_Core* m_openGL33CoreFunctions = nullptr;
     GLfloat m_retinaScale;
     int m_colorUniform, m_positionAttribute;
     GLsizei m_width, m_height;

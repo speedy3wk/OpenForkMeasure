@@ -20,14 +20,12 @@
 
 #include "xyplot.h"
 
-namespace Chart {
+namespace Chart
+{
 class ImpulsePlot : public XYPlot
 {
 public:
-    enum Mode {
-        Linear  = 0x00,
-        Log     = 0x01
-    };
+    enum Mode { Linear = 0x00, Log = 0x01 };
 
     Q_OBJECT
     QML_NAMED_ELEMENT(ImpulsePlot)
@@ -37,13 +35,13 @@ public:
     Q_PROPERTY(bool normalized READ normalized WRITE setNormalized NOTIFY normalizedChanged)
 
 public:
-    ImpulsePlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
-    virtual void setSettings(Settings *settings) noexcept override;
+    ImpulsePlot(Settings* settings, QQuickItem* parent = Q_NULLPTR);
+    virtual void setSettings(Settings* settings) noexcept override;
     virtual void storeSettings() noexcept override;
 
     Mode mode() const;
-    void setMode(const Mode &mode);
-    void setMode(const int &mode);
+    void setMode(const Mode& mode);
+    void setMode(const int& mode);
 
     bool normalized() const;
     void setNormalized(bool newNormalized);
@@ -54,7 +52,7 @@ signals:
     void normalizedChanged(bool);
 
 protected:
-    virtual SeriesItem *createSeriesFromSource(const Shared::Source &source) override;
+    virtual SeriesItem* createSeriesFromSource(const Shared::Source& source) override;
 
 private:
     Mode m_mode;

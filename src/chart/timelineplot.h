@@ -31,16 +31,19 @@
 #include <array>
 #include <limits>
 
-namespace Abstract {
+namespace Abstract
+{
 class Source;
 }
 
-namespace math {
+namespace math
+{
 struct EnergyInterval;
 struct TimelineCurveValues;
 }
 
-namespace Chart {
+namespace Chart
+{
 
 class TimelinePlot;
 
@@ -48,14 +51,23 @@ class TimelinePlot;
 //! running curves show the recording's assessment quantity so far and are
 //! available from recording archives only.
 enum TimelineCurve : int {
-    LeqA, LeqC, DifferenceCA, ClockA, ClockC, PeakC, SlowMaximumA, FastMaximumA, Lex8h, Lae,
+    LeqA,
+    LeqC,
+    DifferenceCA,
+    ClockA,
+    ClockC,
+    PeakC,
+    SlowMaximumA,
+    FastMaximumA,
+    Lex8h,
+    Lae,
     //! One TWA curve per entry of math::occupationalDoses, in table order.
-    TwaFirst, TimelineCurveCount = TwaFirst + int(math::occupationalDoseCount)
+    TwaFirst,
+    TimelineCurveCount = TwaFirst + int(math::occupationalDoseCount)
 };
 
 //! A shown source in the timeline legend.
-struct TimelineLegendEntry
-{
+struct TimelineLegendEntry {
     Q_GADGET
     QML_VALUE_TYPE(timelineLegendEntry)
     QML_UNCREATABLE("Timeline legend entries are created by TimelinePlot")
@@ -65,15 +77,11 @@ struct TimelineLegendEntry
 public:
     QString name;
     QColor color;
-    bool operator==(const TimelineLegendEntry &other) const
-    {
-        return name == other.name && color == other.color;
-    }
+    bool operator==(const TimelineLegendEntry& other) const { return name == other.name && color == other.color; }
 };
 
 //! A selectable curve for the legend and the curve picker.
-struct TimelineCurveEntry
-{
+struct TimelineCurveEntry {
     Q_GADGET
     QML_VALUE_TYPE(timelineCurveEntry)
     QML_UNCREATABLE("Timeline curve entries are created by TimelinePlot")
@@ -92,16 +100,15 @@ public:
     bool shown = false;
     bool running = false;
     QString limitText;
-    bool operator==(const TimelineCurveEntry &other) const
+    bool operator==(const TimelineCurveEntry& other) const
     {
-        return curve == other.curve && name == other.name && color == other.color &&
-               shown == other.shown && running == other.running && limitText == other.limitText;
+        return curve == other.curve && name == other.name && color == other.color && shown == other.shown &&
+               running == other.running && limitText == other.limitText;
     }
 };
 
 //! A profile limit drawn on a curve; values are corrected like the curve.
-struct TimelineLimit
-{
+struct TimelineLimit {
     int curve = 0;
     double limitDb = 0;
     //! Action values and warning levels are drawn dotted and do not fill.
@@ -114,16 +121,15 @@ struct TimelineLimit
 class TimelineDecorations : public PaintedItem
 {
 public:
-    explicit TimelineDecorations(TimelinePlot *plot);
-    void paint(QPainter *painter) override;
+    explicit TimelineDecorations(TimelinePlot* plot);
+    void paint(QPainter* painter) override;
 
 private:
-    TimelinePlot *m_plot;
+    TimelinePlot* m_plot;
 };
 
 //! Uncorrected levels of one display interval; NaN where unavailable.
-struct TimelinePoint
-{
+struct TimelinePoint {
     double startSeconds = 0;
     double endSeconds = 0;
     //! Time the running values belong to.
@@ -151,8 +157,7 @@ struct TimelinePoint
 };
 
 //! Line runs of one shown curve, corrected; a run never bridges a gap.
-struct TimelineTrace
-{
+struct TimelineTrace {
     int curve = 0;
     QColor color;
     float opacity = 1.f;
@@ -177,15 +182,15 @@ public:
     //! Shortest visible span of a live input timeline that is labeled with the wall clock.
     static constexpr double liveClockSpanSeconds = 180;
 
-    explicit TimelinePlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
+    explicit TimelinePlot(Settings* settings, QQuickItem* parent = Q_NULLPTR);
 
     //! Evaluated profile rules; they supply limits, curve corrections and default curves.
-    Q_PROPERTY(QList<workspace::ProfileRule> rules READ ruleEntries WRITE setRuleEntries
-               NOTIFY rulesChanged FINAL)
+    Q_PROPERTY(QList<workspace::ProfileRule> rules READ ruleEntries WRITE setRuleEntries NOTIFY rulesChanged FINAL)
     //! Measured location transfer; every curve is corrected from the same bands.
-    Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrectionValue
-               WRITE setLocationCorrectionValue NOTIFY correctionChanged)
-    Q_PROPERTY(QString unavailableReason READ unavailableReason WRITE setUnavailableReason NOTIFY unavailableReasonChanged)
+    Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrectionValue WRITE
+                   setLocationCorrectionValue NOTIFY correctionChanged)
+    Q_PROPERTY(
+        QString unavailableReason READ unavailableReason WRITE setUnavailableReason NOTIFY unavailableReasonChanged)
     Q_PROPERTY(bool autoRange READ autoRange WRITE setAutoRange NOTIFY autoRangeChanged)
     Q_PROPERTY(bool autoScale READ autoScale WRITE setAutoScale NOTIFY autoScaleChanged)
     //! Curves the shown sources provide, in display order.
@@ -205,34 +210,34 @@ public:
     Q_PROPERTY(bool clockAxis READ clockAxis NOTIFY clockChanged FINAL)
 
     QVariantList rules() const { return m_rules; }
-    void setRules(const QVariantList &rules);
+    void setRules(const QVariantList& rules);
     QList<workspace::ProfileRule> ruleEntries() const;
-    void setRuleEntries(const QList<workspace::ProfileRule> &rules);
+    void setRuleEntries(const QList<workspace::ProfileRule>& rules);
 
     QVariantMap locationCorrection() const { return m_locationCorrection; }
     workspace::LocationCorrection locationCorrectionValue() const
     {
         return workspace::LocationCorrection::fromVariantMap(m_locationCorrection);
     }
-    void setLocationCorrection(const QVariantMap &location);
-    void setLocationCorrectionValue(const workspace::LocationCorrection &location)
+    void setLocationCorrection(const QVariantMap& location);
+    void setLocationCorrectionValue(const workspace::LocationCorrection& location)
     {
         setLocationCorrection(location.toVariantMap());
     }
 
     QString unavailableReason() const;
-    void setUnavailableReason(const QString &reason);
+    void setUnavailableReason(const QString& reason);
     bool autoRange() const { return m_autoRange; }
     void setAutoRange(bool enabled);
     bool autoScale() const { return m_autoScale; }
     void setAutoScale(bool enabled);
     QColor limitColor() const { return m_limitColor; }
-    void setLimitColor(const QColor &color);
+    void setLimitColor(const QColor& color);
     bool showExceedance() const { return m_showExceedance; }
     void setShowExceedance(bool enabled);
     //! Invalid while the exceedance follows the limit color.
     QColor exceedanceColor() const { return m_exceedanceColor; }
-    void setExceedanceColor(const QColor &color);
+    void setExceedanceColor(const QColor& color);
     QColor effectiveExceedanceColor() const;
     QList<TimelineLegendEntry> legendSources() const { return m_legendSources; }
     double intervalSeconds() const { return m_intervalSeconds; }
@@ -253,9 +258,9 @@ public:
     Q_INVOKABLE void resetCurves();
     static QString curveName(int curve);
     //! The curve a rule assesses, or -1.
-    static int ruleCurve(const QVariantMap &rule);
+    static int ruleCurve(const QVariantMap& rule);
     static bool runningCurve(int curve);
-    QColor curveColor(int curve, const QColor &sourceColor) const;
+    QColor curveColor(int curve, const QColor& sourceColor) const;
     static float curveOpacity(int curve);
     double curveCorrection(int curve) const;
     QVector<TimelineLimit> limits() const { return m_limits; }
@@ -269,15 +274,15 @@ public:
     Q_INVOKABLE void setHomeViewport(double fromSeconds, double toSeconds);
     Q_INVOKABLE void resetAxis() override;
     //! Cursor readout as StyledText: cursor level, time and the shown curves per source.
-    Q_INVOKABLE QString readoutText(qreal x, qreal y, const QColor &foreground) const;
+    Q_INVOKABLE QString readoutText(qreal x, qreal y, const QColor& foreground) const;
     Q_INVOKABLE QString timeText(double seconds) const;
 
-    QVector<TimelinePoint> timelinePoints(const Abstract::Source *source) const;
-    QVector<TimelineTrace> timelineTraces(const Abstract::Source *source) const;
-    QVector<TimelineTrace> timelineTraces(const QVector<TimelinePoint> &points, const QColor &sourceColor) const;
+    QVector<TimelinePoint> timelinePoints(const Abstract::Source* source) const;
+    QVector<TimelineTrace> timelineTraces(const Abstract::Source* source) const;
+    QVector<TimelineTrace> timelineTraces(const QVector<TimelinePoint>& points, const QColor& sourceColor) const;
     QList<Shared::Source> visibleSources() const;
 
-    void setSettings(Settings *settings) noexcept override;
+    void setSettings(Settings* settings) noexcept override;
     void storeSettings() noexcept override;
 
 signals:
@@ -295,15 +300,15 @@ signals:
     void clockChanged();
 
 protected:
-    SeriesItem *createSeriesFromSource(const Shared::Source &source) override;
+    SeriesItem* createSeriesFromSource(const Shared::Source& source) override;
 
 private:
-    void connectSource(const Shared::Source &source);
+    void connectSource(const Shared::Source& source);
     void updateAxes();
     //! Chooses the labels of the time axis from the mode, the visible span and the clock of the shown sources.
     void updateClock();
     double liveOriginMs() const;
-    double sourceOffsetSeconds(const Abstract::Source *source) const;
+    double sourceOffsetSeconds(const Abstract::Source* source) const;
     void updateLegend();
     void updateCurves();
     void updateCurveEntries();
@@ -311,8 +316,7 @@ private:
     QString profileKey() const;
     std::array<bool, TimelineCurveCount> profileCurves() const;
     std::array<bool, TimelineCurveCount> availableCurves() const;
-    TimelinePoint pointFromInterval(const math::EnergyInterval &interval,
-                                    const math::TimelineCurveValues *curves,
+    TimelinePoint pointFromInterval(const math::EnergyInterval& interval, const math::TimelineCurveValues* curves,
                                     unsigned int sampleRate, quint64 previousEnd) const;
 
     QVariantList m_rules;

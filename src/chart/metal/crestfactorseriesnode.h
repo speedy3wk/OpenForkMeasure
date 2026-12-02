@@ -22,14 +22,15 @@
 #include "../frequencybasedserieshelper.h"
 #include "../crestfactorplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class CrestFactorSeriesNode : public XYSeriesNode, public FrequencyBasedSeriesHelper
 {
     Q_OBJECT
 
 public:
-    CrestFactorSeriesNode(QQuickItem *item);
+    CrestFactorSeriesNode(QQuickItem* item);
     ~CrestFactorSeriesNode();
 
 protected:
@@ -37,13 +38,13 @@ protected:
     void synchronizeSeries() override;
     void renderSeries() override;
     void updateMatrix() override;
-    const Shared::Source &source() const override;
+    const Shared::Source& source() const override;
 
 private:
     unsigned int m_pointsPerOctave;
 
     //! MTLRenderPipelineState
-    void *m_pipeline;
+    void* m_pipeline;
 };
 
 } // namespace chart

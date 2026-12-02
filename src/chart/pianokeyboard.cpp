@@ -16,19 +16,20 @@
 #include <limits>
 #include <mutex>
 
-namespace Chart {
-namespace {
+namespace Chart
+{
+namespace
+{
 
 bool sharp(int note)
 {
     const int pitchClass = (note % 12 + 12) % 12;
-    return pitchClass == 1 || pitchClass == 3 || pitchClass == 6 ||
-           pitchClass == 8 || pitchClass == 10;
+    return pitchClass == 1 || pitchClass == 3 || pitchClass == 6 || pitchClass == 8 || pitchClass == 10;
 }
 
 }
 
-PianoKeyboard::PianoKeyboard(QQuickItem *parent) : QQuickPaintedItem(parent)
+PianoKeyboard::PianoKeyboard(QQuickItem* parent) : QQuickPaintedItem(parent)
 {
     // A steady tick decouples the keyboard from data-arrival jitter: a one-shot
     // timer restarted per block drifts and makes the highlight look sluggish.
@@ -39,12 +40,12 @@ PianoKeyboard::PianoKeyboard(QQuickItem *parent) : QQuickPaintedItem(parent)
     connect(this, &QQuickItem::visibleChanged, this, &PianoKeyboard::scheduleSourcesRefresh);
 }
 
-VariableChart *PianoKeyboard::chart() const
+VariableChart* PianoKeyboard::chart() const
 {
     return m_chart;
 }
 
-void PianoKeyboard::setChart(VariableChart *chart)
+void PianoKeyboard::setChart(VariableChart* chart)
 {
     if (m_chart == chart)
         return;
@@ -61,7 +62,7 @@ void PianoKeyboard::setChart(VariableChart *chart)
             update();
         });
         connect(m_chart, &VariableChart::referencePitchChanged, this, [this]() {
-            for (auto &trace : m_traces)
+            for (auto& trace : m_traces)
                 trace.bands.values.clear();
             ++m_revision;
             emit dataChanged();
@@ -70,7 +71,7 @@ void PianoKeyboard::setChart(VariableChart *chart)
         });
         connect(m_chart, &VariableChart::keyboardLayoutChanged, this, [this]() { update(); });
         connect(m_chart, &VariableChart::keyboardTemperamentChanged, this, [this]() {
-            for (auto &trace : m_traces)
+            for (auto& trace : m_traces)
                 trace.bands.values.clear();
             ++m_revision;
             emit dataChanged();
@@ -108,11 +109,10 @@ void PianoKeyboard::reconnectPlot()
         disconnect(m_plot->xAxis(), nullptr, this, nullptr);
         disconnect(&m_plot->palette(), nullptr, this, nullptr);
     }
-    m_plot = m_chart ? qobject_cast<FrequencyBasedPlot *>(m_chart->plot()) : nullptr;
-    if (m_plot && (m_plot->xLabel() != QStringLiteral("Hz") ||
-                   m_plot->xAxis()->type() != AxisType::Logarithmic))
+    m_plot = m_chart ? qobject_cast<FrequencyBasedPlot*>(m_chart->plot()) : nullptr;
+    if (m_plot && (m_plot->xLabel() != QStringLiteral("Hz") || m_plot->xAxis()->type() != AxisType::Logarithmic))
         m_plot = nullptr;
-    m_spectrum = m_plot ? qobject_cast<RTAPlot *>(m_plot.data()) : nullptr;
+    m_spectrum = m_plot ? qobject_cast<RTAPlot*>(m_plot.data()) : nullptr;
     if (m_plot) {
         connect(m_plot, &XYPlot::xminChanged, this, [this]() {
             scheduleLevelsRefresh();
@@ -145,27 +145,30 @@ void PianoKeyboard::scheduleSourcesRefresh()
     if (m_sourcesRefreshPending)
         return;
     m_sourcesRefreshPending = true;
-    QMetaObject::invokeMethod(this, [this]() {
-        m_sourcesRefreshPending = false;
-        rebuildSources();
-    }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(
+        this,
+        [this]() {
+            m_sourcesRefreshPending = false;
+            rebuildSources();
+        },
+        Qt::QueuedConnection);
 }
 
 void PianoKeyboard::rebuildSources()
 {
-    for (const auto &connection : m_sourceConnections)
+    for (const auto& connection : m_sourceConnections)
         disconnect(connection);
     m_sourceConnections.clear();
     m_traces.clear();
     m_levelTimer.stop();
 
     if (isVisible() && m_plot && m_chart && m_chart->sources()) {
-        QSet<SourceList *> visited;
+        QSet<SourceList*> visited;
         collectSources(m_chart->sources(), true, visited);
         scheduleLevelsRefresh();
     }
     QSet<QUuid> currentSources;
-    for (const auto &trace : m_traces)
+    for (const auto& trace : m_traces)
         currentSources.insert(trace.source.uuid());
     m_invalidFrequencySources.intersect(currentSources);
     ++m_revision;
@@ -173,35 +176,37 @@ void PianoKeyboard::rebuildSources()
     update();
 }
 
-void PianoKeyboard::collectSources(SourceList *list, bool active, QSet<SourceList *> &visited)
+void PianoKeyboard::collectSources(SourceList* list, bool active, QSet<SourceList*>& visited)
 {
     if (!list || visited.contains(list))
         return;
     visited.insert(list);
     m_sourceConnections.push_back(connect(list, &SourceList::postItemAppended, this,
-        [this](const Shared::Source &) { scheduleSourcesRefresh(); }));
-    m_sourceConnections.push_back(connect(list, &SourceList::postItemRemoved, this,
-        &PianoKeyboard::scheduleSourcesRefresh));
-    m_sourceConnections.push_back(connect(list, &SourceList::postItemMoved, this,
-        &PianoKeyboard::scheduleSourcesRefresh));
+                                          [this](const Shared::Source&) { scheduleSourcesRefresh(); }));
+    m_sourceConnections.push_back(
+        connect(list, &SourceList::postItemRemoved, this, &PianoKeyboard::scheduleSourcesRefresh));
+    m_sourceConnections.push_back(
+        connect(list, &SourceList::postItemMoved, this, &PianoKeyboard::scheduleSourcesRefresh));
 
-    for (const auto &source : list->items()) {
+    for (const auto& source : list->items()) {
         if (!source)
             continue;
-        m_sourceConnections.push_back(connect(source.get(), &Abstract::Source::activeChanged, this,
-            &PianoKeyboard::scheduleSourcesRefresh));
-        if (auto *group = dynamic_cast<Meta::Group *>(source.get())) {
+        m_sourceConnections.push_back(
+            connect(source.get(), &Abstract::Source::activeChanged, this, &PianoKeyboard::scheduleSourcesRefresh));
+        if (auto* group = dynamic_cast<Meta::Group*>(source.get())) {
             collectSources(group->sourceList(), active && source->active(), visited);
             continue;
         }
         if (!active || !source->active() || !m_plot->isSelected(source.uuid()))
             continue;
-        m_sourceConnections.push_back(connect(source.get(), &Abstract::Source::readyRead, this,
-            &PianoKeyboard::scheduleLevelsRefresh));
-        m_sourceConnections.push_back(connect(source.get(), &Abstract::Source::colorChanged, this,
-            [this]() { update(); }));
-        m_sourceConnections.push_back(connect(source.get(), &Abstract::Source::nameChanged, this,
-            [this]() { ++m_revision; emit dataChanged(); }));
+        m_sourceConnections.push_back(
+            connect(source.get(), &Abstract::Source::readyRead, this, &PianoKeyboard::scheduleLevelsRefresh));
+        m_sourceConnections.push_back(
+            connect(source.get(), &Abstract::Source::colorChanged, this, [this]() { update(); }));
+        m_sourceConnections.push_back(connect(source.get(), &Abstract::Source::nameChanged, this, [this]() {
+            ++m_revision;
+            emit dataChanged();
+        }));
         Trace trace;
         trace.source = source;
         m_traces.push_back(std::move(trace));
@@ -229,11 +234,11 @@ void PianoKeyboard::refreshLevels()
         qWarning("Cannot display piano levels with an invalid frequency axis.");
         return;
     }
-    for (auto &trace : m_traces) {
+    for (auto& trace : m_traces) {
         {
             std::lock_guard<Abstract::Data> guard(*trace.source);
-            trace.bands = Piano::collect(*trace.source, m_chart->referencePitch(),
-                                         low->note - 2, high->note + 2, temperament);
+            trace.bands =
+                Piano::collect(*trace.source, m_chart->referencePitch(), low->note - 2, high->note + 2, temperament);
         }
         if (!trace.bands.validFrequencyAxis) {
             if (!m_invalidFrequencySources.contains(trace.source.uuid()))
@@ -251,23 +256,22 @@ void PianoKeyboard::refreshLevels()
     update();
 }
 
-const Piano::Band *PianoKeyboard::bandFor(const Trace &trace, int note) const
+const Piano::Band* PianoKeyboard::bandFor(const Trace& trace, int note) const
 {
     const auto index = static_cast<qint64>(note) - trace.bands.firstNote;
-    if (!trace.bands.validFrequencyAxis || index < 0 ||
-        index >= static_cast<qint64>(trace.bands.values.size()))
+    if (!trace.bands.validFrequencyAxis || index < 0 || index >= static_cast<qint64>(trace.bands.values.size()))
         return nullptr;
     return &trace.bands.values[static_cast<std::size_t>(index)];
 }
 
 void PianoKeyboard::updateLoudestNotes()
 {
-    for (auto &trace : m_traces) {
+    for (auto& trace : m_traces) {
         int loudestNote = 0;
         double loudestLevel = -std::numeric_limits<double>::infinity();
         double currentLevel = -std::numeric_limits<double>::infinity();
         for (std::size_t i = 0; i < trace.bands.values.size(); ++i) {
-            const auto &band = trace.bands.values[i];
+            const auto& band = trace.bands.values[i];
             if (!band.bins || !band.meanAvailable)
                 continue;
             const int note = trace.bands.firstNote + static_cast<int>(i);
@@ -289,8 +293,7 @@ void PianoKeyboard::updateLoudestNotes()
         // Hysteresis against the *current* level of the highlighted note, not
         // against a stored one: the highlight follows real changes at once but
         // does not flicker between neighbours that are within 1 dB.
-        if (std::isfinite(currentLevel) && loudestNote != trace.loudestNote &&
-            currentLevel >= loudestLevel - 1.0)
+        if (std::isfinite(currentLevel) && loudestNote != trace.loudestNote && currentLevel >= loudestLevel - 1.0)
             continue;
         trace.loudestNote = loudestNote;
         trace.loudestLevel = loudestLevel;
@@ -305,12 +308,12 @@ void PianoKeyboard::updateHarmonics()
     // show on their own.
     constexpr int harmonicCount = 8;
     constexpr double searchCents = 60.0;
-    for (auto &trace : m_traces) {
+    for (auto& trace : m_traces) {
         trace.harmonics.clear();
         if (!std::isfinite(trace.loudestLevel) || !trace.bands.validFrequencyAxis)
             continue;
-        const double fundamental = Piano::frequency(trace.loudestNote, m_chart->referencePitch(),
-                                                    m_chart->temperament());
+        const double fundamental =
+            Piano::frequency(trace.loudestNote, m_chart->referencePitch(), m_chart->temperament());
         if (!std::isfinite(fundamental) || fundamental <= 0)
             continue;
         std::lock_guard<Abstract::Data> guard(*trace.source);
@@ -342,8 +345,7 @@ void PianoKeyboard::updateHarmonics()
             const double level = levels[static_cast<std::size_t>(harmonic - 1)];
             if (!std::isfinite(level))
                 continue;
-            const auto pitch = Piano::pitch(fundamental * harmonic, m_chart->referencePitch(),
-                                            m_chart->temperament());
+            const auto pitch = Piano::pitch(fundamental * harmonic, m_chart->referencePitch(), m_chart->temperament());
             if (!pitch)
                 continue;
             trace.harmonics.emplace_back(pitch->note, level - reference);
@@ -358,7 +360,7 @@ void PianoKeyboard::updateHighlightFade()
     constexpr double fadeSeconds = 0.25;
     const double elapsed = m_fadeClock.isValid() ? m_fadeClock.restart() / 1000.0 : 0.0;
     const double step = elapsed > 0 ? std::min(1.0, elapsed / fadeSeconds) : 0.0;
-    for (auto &trace : m_traces) {
+    for (auto& trace : m_traces) {
         if (!std::isfinite(trace.loudestLevel)) {
             trace.fade = std::max(0.0, trace.fade - step);
             continue;
@@ -376,11 +378,12 @@ void PianoKeyboard::updateHighlightFade()
     }
 }
 
-namespace {
+namespace
+{
 
 // The Spectrum chart is the only one with a selectable scale. Every other
 // frequency plot shows raw FFT power, which is dBFS.
-RTAPlot::Scale levelScaleOf(const RTAPlot *spectrum)
+RTAPlot::Scale levelScaleOf(const RTAPlot* spectrum)
 {
     return spectrum ? spectrum->scale() : RTAPlot::DBfs;
 }
@@ -398,8 +401,7 @@ double PianoKeyboard::displayLevel(double power, int note) const
         level += math::Calibration::splOffsetDb;
     if (levelScaleOf(m_spectrum) == RTAPlot::Phon) {
         Math::EqualLoudnessContour contour;
-        level = contour.phone(Piano::frequency(note, m_chart->referencePitch(),
-                                               m_chart->temperament()), level);
+        level = contour.phone(Piano::frequency(note, m_chart->referencePitch(), m_chart->temperament()), level);
     }
     return level;
 }
@@ -412,47 +414,46 @@ QString PianoKeyboard::formatLevel(double power, bool available, int note) const
     if (std::isnan(level) || (std::isinf(level) && level > 0))
         return tr("unavailable");
     const auto scale = levelScaleOf(m_spectrum);
-    const QString unit = scale == RTAPlot::DBfs ? QStringLiteral("dBFS") :
-                         scale == RTAPlot::SPL ? QStringLiteral("dB SPL") :
-                         QStringLiteral("phon");
+    const QString unit = scale == RTAPlot::DBfs  ? QStringLiteral("dBFS")
+                         : scale == RTAPlot::SPL ? QStringLiteral("dB SPL")
+                                                 : QStringLiteral("phon");
     return (std::isinf(level) ? QStringLiteral("-inf") : QString::number(level, 'f', 1)) + ' ' + unit;
 }
 
 QString PianoKeyboard::descriptionAt(qreal x) const
 {
-    if (!m_chart || !m_plot || x < m_plot->v2x(m_plot->xAxis()->min()) ||
-        x > m_plot->v2x(m_plot->xAxis()->max()))
+    if (!m_chart || !m_plot || x < m_plot->v2x(m_plot->xAxis()->min()) || x > m_plot->v2x(m_plot->xAxis()->max()))
         return {};
     const double frequency = m_plot->x2v(x);
     const auto pitch = Piano::pitch(frequency, m_chart->referencePitch(), m_chart->temperament());
     if (!pitch)
         return {};
-    QStringList lines{tr("%1 (%2 Hz)").arg(Piano::label(frequency, m_chart->referencePitch(),
-                                                        m_chart->temperament()))
+    QStringList lines{tr("%1 (%2 Hz)")
+                          .arg(Piano::label(frequency, m_chart->referencePitch(), m_chart->temperament()))
                           .arg(frequency, 0, 'f', 2)};
     if (m_plot) {
-        for (const auto &trace : m_traces) {
-            const auto *band = bandFor(trace, pitch->note);
+        for (const auto& trace : m_traces) {
+            const auto* band = bandFor(trace, pitch->note);
             if (!trace.bands.validFrequencyAxis) {
                 lines.append(tr("%1: invalid frequency data").arg(trace.source->name()));
             } else if (band && !band->bins) {
                 lines.append(tr("%1: no FFT bins in this note").arg(trace.source->name()));
             } else {
-                lines.append(tr("%1: RMS %2, bin peak %3")
-                    .arg(trace.source->name(),
-                         formatLevel(band ? band->meanSquared : 0, band && band->meanAvailable, pitch->note),
-                         formatLevel(band ? band->peakSquared : 0, band && band->peakAvailable, pitch->note)));
+                lines.append(
+                    tr("%1: RMS %2, bin peak %3")
+                        .arg(trace.source->name(),
+                             formatLevel(band ? band->meanSquared : 0, band && band->meanAvailable, pitch->note),
+                             formatLevel(band ? band->peakSquared : 0, band && band->peakAvailable, pitch->note)));
             }
         }
     }
     return lines.join('\n');
 }
 
-void PianoKeyboard::setKeyColors(const QColor &whiteKey, const QColor &blackKey,
-                                 const QColor &keyBorder, const QColor &keyLabel)
+void PianoKeyboard::setKeyColors(const QColor& whiteKey, const QColor& blackKey, const QColor& keyBorder,
+                                 const QColor& keyLabel)
 {
-    if (m_whiteKey == whiteKey && m_blackKey == blackKey &&
-        m_keyBorder == keyBorder && m_keyLabel == keyLabel)
+    if (m_whiteKey == whiteKey && m_blackKey == blackKey && m_keyBorder == keyBorder && m_keyLabel == keyLabel)
         return;
     m_whiteKey = whiteKey;
     m_blackKey = blackKey;
@@ -469,7 +470,7 @@ void PianoKeyboard::setKeyLabelFontSize(int pixelSize)
     update();
 }
 
-void PianoKeyboard::paint(QPainter *painter)
+void PianoKeyboard::paint(QPainter* painter)
 {
     if (!painter || !m_chart || !m_plot || width() <= 60 || height() <= 0)
         return;
@@ -490,8 +491,8 @@ void PianoKeyboard::paint(QPainter *painter)
     painter->setRenderHint(QPainter::Antialiasing, false);
     painter->fillRect(boundingRect(), m_plot->palette().backgroundColor());
     painter->setClipRect(QRectF(left, 0, right - left, height()));
-    const double cursorFrequency = m_hoverX >= left && m_hoverX <= right ?
-        m_plot->x2v(m_hoverX) : m_plot->xAxis()->helperValue();
+    const double cursorFrequency =
+        m_hoverX >= left && m_hoverX <= right ? m_plot->x2v(m_hoverX) : m_plot->xAxis()->helperValue();
     const auto cursor = Piano::pitch(cursorFrequency, reference, temperament);
     const QColor whiteKey = m_whiteKey;
     const QColor blackKey = m_blackKey;
@@ -500,7 +501,7 @@ void PianoKeyboard::paint(QPainter *painter)
     highlight.setAlpha(100);
     // Each trace highlights its own loudest note in its own colour, using the
     // same transparency as the cursor highlight.
-    const auto traceColor = [this](const Trace &trace, int alpha) {
+    const auto traceColor = [this](const Trace& trace, int alpha) {
         QColor color = trace.source->color();
         if (!color.isValid())
             color = m_plot->palette().cursorLineColor();
@@ -520,10 +521,10 @@ void PianoKeyboard::paint(QPainter *painter)
     // Keys and their highlights share one overlay painter so a highlight
     // covers exactly the key it belongs to, with the same transparency as the
     // cursor highlight.
-    const auto paintOverlay = [this, painter, &cursor, &highlight,
-                               &traceColor, &harmonicAlpha](int note, const QRectF &key) {
+    const auto paintOverlay = [this, painter, &cursor, &highlight, &traceColor, &harmonicAlpha](int note,
+                                                                                                const QRectF& key) {
         if (m_plot && m_chart->keyboardHighlight()) {
-            for (const auto &trace : m_traces) {
+            for (const auto& trace : m_traces) {
                 if (trace.fade <= 0.0 || trace.shownNote != note)
                     continue;
                 const int alpha = static_cast<int>(std::lround(highlight.alpha() * trace.fade));
@@ -532,15 +533,15 @@ void PianoKeyboard::paint(QPainter *painter)
             }
         }
         if (m_plot && m_chart->keyboardHarmonics()) {
-            for (const auto &trace : m_traces) {
+            for (const auto& trace : m_traces) {
                 if (trace.fade <= 0.0)
                     continue;
                 for (std::size_t h = 0; h < trace.harmonics.size(); ++h) {
-                    const auto &[harmonicNote, level] = trace.harmonics[h];
+                    const auto& [harmonicNote, level] = trace.harmonics[h];
                     if (harmonicNote != note || level < -36.0)
                         continue;
-                    const int alpha = static_cast<int>(
-                        std::lround(harmonicAlpha(static_cast<int>(h) + 1) * trace.fade));
+                    const int alpha =
+                        static_cast<int>(std::lround(harmonicAlpha(static_cast<int>(h) + 1) * trace.fade));
                     if (alpha > 0)
                         painter->fillRect(key, traceColor(trace, alpha));
                 }
@@ -627,16 +628,15 @@ void PianoKeyboard::paint(QPainter *painter)
         // key spills the text over the previous octave once the key is
         // narrower than the label, which reads as the label being misplaced.
         const qreal begin = whiteKeyRect(note).left();
-        const QRectF label(begin + labelInset, keyY + keyHeight - labelHeight - labelInset,
-                           textWidth, labelHeight);
+        const QRectF label(begin + labelInset, keyY + keyHeight - labelHeight - labelInset, textWidth, labelHeight);
         if (label.left() >= left && label.right() <= right && label.left() > lastLabelRight) {
             painter->drawText(label, Qt::AlignLeft | Qt::AlignVCenter, text);
             lastLabelRight = label.right();
         }
     }
 
-    if (cursor && std::isfinite(cursorFrequency) &&
-        cursorFrequency >= m_plot->xAxis()->min() && cursorFrequency <= m_plot->xAxis()->max()) {
+    if (cursor && std::isfinite(cursorFrequency) && cursorFrequency >= m_plot->xAxis()->min() &&
+        cursorFrequency <= m_plot->xAxis()->max()) {
         painter->setPen(QPen(m_plot->palette().cursorLineColor(), 1));
         const qreal x = m_plot->v2x(cursorFrequency);
         painter->drawLine(QPointF(x, 0), QPointF(x, height()));

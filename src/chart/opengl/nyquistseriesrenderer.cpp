@@ -20,11 +20,11 @@
 #include "../nyquistplot.h"
 #include <cstring>
 
-namespace Chart {
+namespace Chart
+{
 
-NyquistSeriesRenderer::NyquistSeriesRenderer() : XYSeriesRenderer(false, false),
-    m_pointsPerOctave(0),
-    m_coherenceThreshold(0), m_coherence(false)
+NyquistSeriesRenderer::NyquistSeriesRenderer()
+    : XYSeriesRenderer(false, false), m_pointsPerOctave(0), m_coherenceThreshold(0), m_coherence(false)
 {
 }
 
@@ -39,18 +39,18 @@ void NyquistSeriesRenderer::init()
         m_program.addShaderFromSourceFile(QOpenGLShader::Fragment, ":/opengl2/color.frag");
     }
     if (!m_program.link()) {
-        emit Notifier::getInstance()->newMessage("NyquistSeriesRenderer", m_program.log());
+        emit Notifier::getInstance() -> newMessage("NyquistSeriesRenderer", m_program.log());
     }
     if (m_openGL33CoreFunctions) {
-        m_widthUniform  = m_program.uniformLocation("width");
-        m_colorUniform  = m_program.uniformLocation("m_color");
+        m_widthUniform = m_program.uniformLocation("width");
+        m_colorUniform = m_program.uniformLocation("m_color");
         m_matrixUniform = m_program.uniformLocation("matrix");
         m_screenUniform = m_program.uniformLocation("screen");
         m_coherenceThresholdU = m_program.uniformLocation("coherenceThreshold");
-        m_coherenceAlpha      = m_program.uniformLocation("coherenceAlpha");
+        m_coherenceAlpha = m_program.uniformLocation("coherenceAlpha");
     } else {
         m_positionAttribute = m_program.attributeLocation("position");
-        m_colorUniform  = m_program.attributeLocation("color");
+        m_colorUniform = m_program.attributeLocation("color");
         m_matrixUniform = m_program.uniformLocation("matrix");
     }
 }
@@ -71,21 +71,20 @@ void NyquistSeriesRenderer::renderSeries()
     NyquistPlot::SplineValue value(0, 0);
     float coherence = 0.f;
 
-    auto accumulate = [&value, &coherence, this] (const unsigned int &i) {
+    auto accumulate = [&value, &coherence, this](const unsigned int& i) {
         value += m_source->phase(i);
         value += m_source->magnitudeRaw(i);
         coherence += m_source->coherence(i);
     };
 
-    auto beforeSpline = [] (const auto * value, auto, const auto & count) {
+    auto beforeSpline = [](const auto* value, auto, const auto& count) {
         Complex c = value->m_phase / count;
         c /= c.abs();
         c *= value->m_magnitude / count;
         return c;
     };
 
-    auto collected = [ &, this] (const float & f1, const float & f2, const Complex ac[4], const float c[4]) {
-
+    auto collected = [&, this](const float& f1, const float& f2, const Complex ac[4], const float c[4]) {
         if (m_openGL33CoreFunctions) {
             if (i + 12 > maxBufferSize) {
                 return;
@@ -99,15 +98,14 @@ void NyquistSeriesRenderer::renderSeries()
             m_vertices[i + 5] = ac[1].imag;
             m_vertices[i + 6] = ac[2].imag;
             m_vertices[i + 7] = ac[3].imag;
-            std::memcpy(m_vertices.data() + i + 8,  c, 4 * 4);
-            verticiesCount ++;
+            std::memcpy(m_vertices.data() + i + 8, c, 4 * 4);
+            verticiesCount++;
             i += 12;
         } else {
             auto points = std::min(MAX_LINE_SPLITF, std::abs(std::round(f2 - f1)));
             float dt = 1.f / points;
 
             for (float t = 0; t < 1.0;) {
-
                 auto x1 = ac[0].real + ac[1].real * t + ac[2].real * t * t + ac[3].real * t * t * t;
                 auto y1 = ac[0].imag + ac[1].imag * t + ac[2].imag * t * t + ac[3].imag * t * t * t;
                 auto c1 = coherenceSpline(m_coherence, m_coherenceThreshold, c, t);
@@ -117,10 +115,7 @@ void NyquistSeriesRenderer::renderSeries()
                 auto y2 = ac[0].imag + ac[1].imag * t + ac[2].imag * t * t + ac[3].imag * t * t * t;
                 auto c2 = coherenceSpline(m_coherence, m_coherenceThreshold, c, t);
 
-                addLineSegment(i, verticiesCount,
-                               x1, y1,
-                               x2, y2,
-                               c1, c2);
+                addLineSegment(i, verticiesCount, x1, y1, x2, y2, c1, c2);
             }
         }
 
@@ -147,15 +142,17 @@ void NyquistSeriesRenderer::renderSeries()
         m_openGL33CoreFunctions->glBindBuffer(GL_ARRAY_BUFFER, m_vertexBufferId);
 
         if (m_refreshBuffers) {
-            m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr, GL_DYNAMIC_DRAW);
+            m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr,
+                                                  GL_DYNAMIC_DRAW);
             m_openGL33CoreFunctions->glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 12 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(0));
+                                                           reinterpret_cast<const void*>(0));
             m_openGL33CoreFunctions->glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 12 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(4 * sizeof(GLfloat)));
+                                                           reinterpret_cast<const void*>(4 * sizeof(GLfloat)));
             m_openGL33CoreFunctions->glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, 12 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(8 * sizeof(GLfloat)));
+                                                           reinterpret_cast<const void*>(8 * sizeof(GLfloat)));
         }
-        m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 12 * sizeof(GLfloat) * verticiesCount, m_vertices.data());
+        m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 12 * sizeof(GLfloat) * verticiesCount,
+                                                 m_vertices.data());
 
         m_openGL33CoreFunctions->glEnableVertexAttribArray(0);
         m_openGL33CoreFunctions->glEnableVertexAttribArray(1);
@@ -171,11 +168,11 @@ void NyquistSeriesRenderer::renderSeries()
     }
 }
 
-void NyquistSeriesRenderer::synchronize(QQuickFramebufferObject *item)
+void NyquistSeriesRenderer::synchronize(QQuickFramebufferObject* item)
 {
     XYSeriesRenderer::synchronize(item);
 
-    if (auto *plot = dynamic_cast<NyquistPlot *>(m_item ? m_item->parent() : nullptr)) {
+    if (auto* plot = dynamic_cast<NyquistPlot*>(m_item ? m_item->parent() : nullptr)) {
         m_pointsPerOctave = plot->pointsPerOctave();
         m_coherence = plot->coherence();
         m_coherenceThreshold = plot->coherenceThreshold();
@@ -188,7 +185,7 @@ void NyquistSeriesRenderer::updateMatrix()
     m_matrix.ortho(m_xMin, m_xMax, m_yMax, m_yMin, -1, 1);
 }
 
-const Shared::Source &NyquistSeriesRenderer::source() const
+const Shared::Source& NyquistSeriesRenderer::source() const
 {
     return m_source;
 }

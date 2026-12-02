@@ -18,12 +18,11 @@
 
 #include <numeric>
 #include "biquad.h"
-namespace math {
-BiQuad::BiQuad() : m_a(), m_b(), m_x(), m_y()
+namespace math
 {
-}
+BiQuad::BiQuad() : m_a(), m_b(), m_x(), m_y() {}
 
-float BiQuad::operator()(const float &value)
+float BiQuad::operator()(const float& value)
 {
     for (int i = 2; i > 0; --i) {
         m_x[i] = m_x[i - 1];
@@ -52,9 +51,9 @@ float BiQuad::operator()(const float &value)
 
 void BiQuad::scaleState(float factor) noexcept
 {
-    for (auto &x : m_x)
+    for (auto& x : m_x)
         x *= factor;
-    for (auto &y : m_y)
+    for (auto& y : m_y)
         y *= factor;
 }
 }

@@ -26,7 +26,7 @@ class WhiteNoise : public OutputDevice
     Q_OBJECT
 
 public:
-    WhiteNoise(QObject *parent);
+    WhiteNoise(QObject* parent);
 
 private:
     Sample sample() override;

@@ -24,15 +24,17 @@
 #include <QMetaMethod>
 #include <limits>
 
-namespace {
+namespace
+{
 
 QJsonValue levelValue(float value)
 {
-    return std::isfinite(value) ? QJsonValue(value) :
-        std::isinf(value) && value < 0 ? QJsonValue("-inf") : QJsonValue(QJsonValue::Null);
+    return std::isfinite(value)             ? QJsonValue(value)
+           : std::isinf(value) && value < 0 ? QJsonValue("-inf")
+                                            : QJsonValue(QJsonValue::Null);
 }
 
-float readLevelValue(const QJsonValue &value)
+float readLevelValue(const QJsonValue& value)
 {
     if (value == QJsonValue("-inf"))
         return -std::numeric_limits<float>::infinity();
@@ -45,17 +47,14 @@ float readLevelValue(const QJsonValue &value)
 
 }
 
-namespace Abstract {
-
-Source::Source(QObject *parent) : QObject{ parent },
-    m_name          {},
-    m_color         {},
-    m_uuid          { QUuid::createUuid() },
-    m_sampleRate    { 48000 },
-    m_active        { false },
-    m_cloneable     { true  }
+namespace Abstract
 {
-    qRegisterMetaType<::Abstract::Source *>("AbstractSource*");
+
+Source::Source(QObject* parent)
+    : QObject{parent}, m_name{}, m_color{}, m_uuid{QUuid::createUuid()}, m_sampleRate{48000}, m_active{false},
+      m_cloneable{true}
+{
+    qRegisterMetaType<::Abstract::Source*>("AbstractSource*");
 }
 
 Source::~Source() = default;
@@ -68,7 +67,7 @@ Shared::Source Source::store()
 void Source::destroy()
 {
     emit beforeDestroy(this);
-    const auto *meta = metaObject();
+    const auto* meta = metaObject();
     for (int i = 0; i < meta->methodCount(); ++i) {
         const auto method = meta->method(i);
         // Qt relies on QObject::destroyed for its own lifetime bookkeeping.
@@ -82,38 +81,35 @@ void Source::destroy()
 QJsonObject Source::toJSON() const noexcept
 {
     QJsonObject object;
-    object["uuid"]      = uuid().toString();
-    object["active"]    = active();
-    object["name"]      = name();
+    object["uuid"] = uuid().toString();
+    object["active"] = active();
+    object["name"] = name();
     object["sampleRate"] = static_cast<int>(sampleRate());
 
     auto m_color = color();
     QJsonObject jscolor;
-    jscolor["red"]    = m_color.red();
-    jscolor["green"]  = m_color.green();
-    jscolor["blue"]   = m_color.blue();
-    jscolor["alpha"]  = m_color.alpha();
+    jscolor["red"] = m_color.red();
+    jscolor["green"] = m_color.green();
+    jscolor["blue"] = m_color.blue();
+    jscolor["alpha"] = m_color.alpha();
     object["color"] = jscolor;
 
     return object;
 }
 
-void Source::fromJSON(QJsonObject data, const SourceList *) noexcept
+void Source::fromJSON(QJsonObject data, const SourceList*) noexcept
 {
     auto uuid = QUuid::fromString(data["uuid"].toString());
     if (!uuid.isNull()) {
         setUuid(uuid);
     }
-    setActive(    data["active"].toBool(active()));
-    setName(      data["name"].toString());
-    setSampleRate(data["sampleRate"].toInt(       sampleRate()));
+    setActive(data["active"].toBool(active()));
+    setName(data["name"].toString());
+    setSampleRate(data["sampleRate"].toInt(sampleRate()));
 
     auto jsonColor = data["color"].toObject();
-    QColor c(
-        jsonColor["red"  ].toInt(0),
-        jsonColor["green"].toInt(0),
-        jsonColor["blue" ].toInt(0),
-        jsonColor["alpha"].toInt(1));
+    QColor c(jsonColor["red"].toInt(0), jsonColor["green"].toInt(0), jsonColor["blue"].toInt(0),
+             jsonColor["alpha"].toInt(1));
     setColor(c);
 }
 
@@ -136,8 +132,7 @@ bool Source::liveInputTimeline() const
 QJsonObject Source::levels()
 {
     QJsonObject levels;
-    for (auto &&[key, value] : m_levelsData) {
-
+    for (auto&& [key, value] : m_levelsData) {
         auto curve = Weighting::curveName(key.curve);
         auto time = Meter::timeName(key.time);
 
@@ -149,7 +144,7 @@ QJsonObject Source::levels()
         curveData["SPLCorrectionDb"] = splCorrection(key.curve);
         if (!curveData.contains("Leq") && property("levelResponse").toInt() == Meter::Exponential) {
             QJsonObject leq;
-            for (const auto &window : math::Leq::availableTimes()) {
+            for (const auto& window : math::Leq::availableTimes()) {
                 leq[window] = levelValue(sampleLeq(key.curve, window));
             }
             curveData["Leq"] = leq;
@@ -161,9 +156,9 @@ QJsonObject Source::levels()
                 const auto reading = levelStatistic(statistic, statisticCurve, time, minutes);
                 if (std::isnan(reading.value) && reading.observedSeconds == 0)
                     return;
-                statistics[statisticKey(statistic, time, minutes)] = QJsonArray{
-                    levelValue(float(reading.value)), reading.observedSeconds,
-                    reading.historical, reading.complete, reading.valid};
+                statistics[statisticKey(statistic, time, minutes)] =
+                    QJsonArray{levelValue(float(reading.value)), reading.observedSeconds, reading.historical,
+                               reading.complete, reading.valid};
             });
             curveData["Statistics"] = statistics;
         }
@@ -172,7 +167,7 @@ QJsonObject Source::levels()
     return levels;
 }
 
-void Source::setLevels(const QJsonObject &data)
+void Source::setLevels(const QJsonObject& data)
 {
     math::LocationCorrection correction;
     correction.method = QStringLiteral("transfer");
@@ -200,8 +195,7 @@ void Source::setLevels(const QJsonObject &data)
     m_levelsData.m_sampleLeq.clear();
     m_levelsData.m_peaks.clear();
     m_levelsData.m_statistics.clear();
-    for (auto &&[key, value] : m_levelsData) {
-
+    for (auto&& [key, value] : m_levelsData) {
         auto curve = Weighting::curveName(key.curve);
         auto time = Meter::timeName(key.time);
 
@@ -210,7 +204,7 @@ void Source::setLevels(const QJsonObject &data)
         m_levelsData.m_peaks[key] = readLevelValue(curveData["Peak"].toObject()[time]);
         if (key.time == Meter::Fast) {
             const auto leq = curveData["Leq"].toObject();
-            for (const auto &window : math::Leq::availableTimes())
+            for (const auto& window : math::Leq::availableTimes())
                 m_levelsData.m_sampleLeq[key.curve][window] = readLevelValue(leq[window]);
             const auto statistics = curveData["Statistics"].toObject();
             for (auto it = statistics.begin(); it != statistics.end(); ++it) {
@@ -226,7 +220,6 @@ void Source::setLevels(const QJsonObject &data)
                 m_levelsData.m_statistics[key.curve][it.key()] = reading;
             }
         }
-
     }
 }
 
@@ -236,7 +229,7 @@ float Source::splCorrection(Weighting::Curve curve) const
     return index < m_splCorrection.size() ? m_splCorrection[index].load() : 0.0f;
 }
 
-void Source::setSplCorrections(const math::LocationCorrection &correction)
+void Source::setSplCorrections(const math::LocationCorrection& correction)
 {
     if (correction.toJson() == m_locationCorrection.toJson())
         return;
@@ -249,13 +242,12 @@ void Source::setSplCorrections(const math::LocationCorrection &correction)
 void Source::setSplCorrectionsUnavailable()
 {
     m_locationCorrection = {};
-    for (auto &correction : m_splCorrection)
+    for (auto& correction : m_splCorrection)
         correction.store(std::numeric_limits<float>::quiet_NaN());
     emit splCorrectionChanged();
 }
 
-math::Leq::LiveValue Source::currentLeq(Weighting::Curve curve, const QString &time,
-                                       const math::Leq &snapshots) const
+math::Leq::LiveValue Source::currentLeq(Weighting::Curve curve, const QString& time, const math::Leq& snapshots) const
 {
     if (!active())
         return {};
@@ -272,7 +264,7 @@ QString Source::name() const
     return m_name;
 }
 
-void Source::setName(const QString &newName)
+void Source::setName(const QString& newName)
 {
     if (m_name == newName)
         return;
@@ -285,7 +277,7 @@ QColor Source::color() const
     return m_color;
 }
 
-void Source::setColor(const QColor &newColor)
+void Source::setColor(const QColor& newColor)
 {
     if (m_color == newColor)
         return;
@@ -303,7 +295,7 @@ QUuid Source::uuid() const
     return m_uuid;
 }
 
-void Source::setUuid(const QUuid &newUuid)
+void Source::setUuid(const QUuid& newUuid)
 {
     m_uuid = newUuid;
 }

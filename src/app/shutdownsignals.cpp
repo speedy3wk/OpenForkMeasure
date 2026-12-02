@@ -29,23 +29,24 @@
 #include <unistd.h>
 #endif
 
-namespace app {
+namespace app
+{
 
-namespace {
+namespace
+{
 
-std::atomic<ShutdownSignals *> activeInstance{nullptr};
+std::atomic<ShutdownSignals*> activeInstance{nullptr};
 
 #ifdef Q_OS_WIN
 
 BOOL WINAPI consoleHandler(DWORD type)
 {
     // Runs on its own thread, so queueing into the GUI thread is safe.
-    auto *instance = activeInstance.load();
+    auto* instance = activeInstance.load();
     if (!instance)
         return FALSE;
     const int signal = type == CTRL_C_EVENT ? SIGINT : SIGTERM;
-    QMetaObject::invokeMethod(instance, [instance, signal]() { instance->raise(signal); },
-                              Qt::QueuedConnection);
+    QMetaObject::invokeMethod(instance, [instance, signal]() { instance->raise(signal); }, Qt::QueuedConnection);
     return TRUE;
 }
 
@@ -65,7 +66,7 @@ void posixHandler(int signal)
 
 }
 
-ShutdownSignals::ShutdownSignals(QObject *parent) : QObject(parent)
+ShutdownSignals::ShutdownSignals(QObject* parent) : QObject(parent)
 {
     Q_ASSERT(!activeInstance.load());
     activeInstance = this;
@@ -77,7 +78,7 @@ ShutdownSignals::ShutdownSignals(QObject *parent) : QObject(parent)
     m_notifier = new QSocketNotifier(pipeDescriptors[0], QSocketNotifier::Read, this);
     connect(m_notifier, &QSocketNotifier::activated, this, &ShutdownSignals::handlePipe);
 
-    struct sigaction action {};
+    struct sigaction action{};
     action.sa_handler = posixHandler;
     sigemptyset(&action.sa_mask);
     action.sa_flags = SA_RESTART;

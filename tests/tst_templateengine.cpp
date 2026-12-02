@@ -4,7 +4,8 @@
 #include "report/reporttranslator.h"
 #include "report/templateengine.h"
 
-namespace {
+namespace
+{
 
 using Templates = QMap<QString, QString>;
 
@@ -21,33 +22,35 @@ struct Rendering {
     QStringList missing;
 };
 
-Rendering render(const QString &source, const QVariant &data = QVariantMap{}, const Templates &others = {},
-                 const QString &language = "en", bool strict = true)
+Rendering render(const QString& source, const QVariant& data = QVariantMap{}, const Templates& others = {},
+                 const QString& language = "en", bool strict = true)
 {
     Templates templates = others;
     templates.insert("page", source);
     const report::Translator translator(language);
-    report::TemplateEngine engine([&](const QString &name, QString &text, QString &error) {
-        if (!templates.contains(name)) {
-            error = "no template " + name;
-            return false;
-        }
-        text = templates.value(name);
-        return true;
-    }, translator, strict);
+    report::TemplateEngine engine(
+        [&](const QString& name, QString& text, QString& error) {
+            if (!templates.contains(name)) {
+                error = "no template " + name;
+                return false;
+            }
+            text = templates.value(name);
+            return true;
+        },
+        translator, strict);
     Rendering result;
     result.ok = engine.render("page", data, result.html, result.error);
     result.missing = translator.missing();
     return result;
 }
 
-void verifyRendered(const Rendering &result, const QString &expected)
+void verifyRendered(const Rendering& result, const QString& expected)
 {
     QVERIFY2(result.ok, qPrintable(result.error));
     QCOMPARE(result.html, expected);
 }
 
-void verifyError(const Rendering &result, const QString &expected)
+void verifyError(const Rendering& result, const QString& expected)
 {
     QVERIFY(!result.ok);
     QVERIFY2(result.error == expected, qPrintable("error: " + result.error + ", expected: " + expected));
@@ -62,7 +65,8 @@ class TemplateEngineTest : public QObject
 private slots:
     void valuesAreEscapedAndRawValuesAreNot()
     {
-        const auto data = map({{"text", "<b>\"a\" & 'b'</b>\nnext"}, {"html", "<i>x</i>"}, {"number", 4.5}, {"flag", true}});
+        const auto data =
+            map({{"text", "<b>\"a\" & 'b'</b>\nnext"}, {"html", "<i>x</i>"}, {"number", 4.5}, {"flag", true}});
         verifyRendered(render("[{{text}}] [{{{html}}}] [{{number}}] [{{flag}}] [{{ text }}]", data),
                        "[&lt;b&gt;&quot;a&quot; &amp; 'b'&lt;/b&gt;<br>next] [<i>x</i>] [4.5] [true] "
                        "[&lt;b&gt;&quot;a&quot; &amp; 'b'&lt;/b&gt;<br>next]");
@@ -71,7 +75,8 @@ private slots:
     void insertedValuesAreNeverInterpreted()
     {
         const auto data = map({{"user", "{{secret}} {{{secret}}} {{> page}} {{#if x}} {{tr \"Complete\"}}"},
-                               {"secret", "no"}, {"x", true}});
+                               {"secret", "no"},
+                               {"x", true}});
         const auto expected = QString("{{secret}} {{{secret}}} {{&gt; page}} {{#if x}} {{tr &quot;Complete&quot;}}");
         verifyRendered(render("{{user}}", data), expected);
         verifyRendered(render("{{> inner}}", data, {{"inner", "{{user}}"}}), expected);
@@ -81,11 +86,11 @@ private slots:
 
     void pathsResolveThroughScopes()
     {
-        const auto data = map({{"title", "T"}, {"job", map({{"name", "N"}, {"owner", map({{"id", 7}})}})},
+        const auto data = map({{"title", "T"},
+                               {"job", map({{"name", "N"}, {"owner", map({{"id", 7}})}})},
                                {"rows", QVariantList{map({{"name", "A"}}), map({{"name", "B"}, {"title", "inner"}})}}});
         verifyRendered(render("{{job.name}} {{job.owner.id}}", data), "N 7");
-        verifyRendered(render("{{#each rows}}[{{name}}|{{title}}|{{job.name}}]{{/each}}", data),
-                       "[A|T|N][B|inner|N]");
+        verifyRendered(render("{{#each rows}}[{{name}}|{{title}}|{{job.name}}]{{/each}}", data), "[A|T|N][B|inner|N]");
         verifyRendered(render("{{#with job}}{{name}}/{{title}}/{{this.name}}{{/with}}", data), "N/T/N");
     }
 
@@ -125,9 +130,11 @@ private slots:
         const auto data = map({{"rows", QVariantList{map({{"n", "a"}, {"cells", QStringList{"1", "2"}}}),
                                                      map({{"n", "b"}, {"cells", QStringList{}}}),
                                                      map({{"n", "c"}, {"cells", QStringList{"3"}}})}},
-                               {"none", QVariantList{}}, {"words", QStringList{"x", "y"}}});
-        verifyRendered(render("{{#each rows}}{{@index}}{{n}}:{{#each cells}}{{this}}{{@index}}{{else}}-{{/each}};{{/each}}", data),
-                       "0a:1021;1b:-;2c:30;");
+                               {"none", QVariantList{}},
+                               {"words", QStringList{"x", "y"}}});
+        verifyRendered(
+            render("{{#each rows}}{{@index}}{{n}}:{{#each cells}}{{this}}{{@index}}{{else}}-{{/each}};{{/each}}", data),
+            "0a:1021;1b:-;2c:30;");
         verifyRendered(render("[{{#each none}}x{{/each}}]", data), "[]");
         verifyRendered(render("[{{#each none}}x{{else}}empty{{/each}}]", data), "[empty]");
         verifyRendered(render("{{#each words}}<{{this}}>{{/each}}", data), "<x><y>");
@@ -145,7 +152,8 @@ private slots:
     void partialsAreIncludedWithTheCurrentScope()
     {
         const Templates partials{{"row", "<{{name}}>{{> cell}}"}, {"cell", "[{{#with extra}}{{this}}{{/with}}]"}};
-        const auto data = map({{"rows", QVariantList{map({{"name", "a"}, {"extra", "1"}}), map({{"name", "b"}, {"extra", ""}})}}});
+        const auto data =
+            map({{"rows", QVariantList{map({{"name", "a"}, {"extra", "1"}}), map({{"name", "b"}, {"extra", ""}})}}});
         verifyRendered(render("{{#each rows}}{{> row}}{{/each}}", data, partials), "<a>[1]<b>[]");
     }
 
@@ -175,14 +183,16 @@ private slots:
         verifyRendered(render("{{tr \"%3 %9\" a}}", data), "%3 %9");
         verifyRendered(render("{{tr \"say \\\"hi\\\" \\\\ %1\" c}}", data), "say &quot;hi&quot; \\ 3");
         verifyRendered(render("{{tr \"Correction evidence\"}}", data, {}, "de"), "Korrekturmessung / Nachweis");
-        verifyRendered(render("{{tr \"Last 30-minute window incomplete (%1 of 30 min observed): its level is provisional.\" c}}",
-                              data, {}, "de"),
-                       "Letztes 30-Minuten-Fenster unvollständig (3 von 30 min gemessen): sein Pegel ist vorläufig.");
+        verifyRendered(
+            render("{{tr \"Last 30-minute window incomplete (%1 of 30 min observed): its level is provisional.\" c}}",
+                   data, {}, "de"),
+            "Letztes 30-Minuten-Fenster unvollständig (3 von 30 min gemessen): sein Pegel ist vorläufig.");
     }
 
     void missingTranslationsAreRecorded()
     {
-        const auto result = render("{{tr \"Correction evidence\"}} {{tr \"Not in the catalog\"}} {{tr \"Not in the catalog\"}}", {}, {}, "de");
+        const auto result = render(
+            "{{tr \"Correction evidence\"}} {{tr \"Not in the catalog\"}} {{tr \"Not in the catalog\"}}", {}, {}, "de");
         verifyRendered(result, "Korrekturmessung / Nachweis Not in the catalog Not in the catalog");
         QCOMPARE(result.missing, QStringList{"Not in the catalog"});
         QVERIFY(render("{{tr \"Not in the catalog\"}}").missing.isEmpty());
@@ -194,7 +204,8 @@ private slots:
         QTest::addColumn<QString>("error");
         QTest::newRow("unclosed tag") << "a\n{{x" << "page:2: unclosed tag";
         QTest::newRow("unclosed block") << "a\n\n{{#if x}}b" << "page:3: {{#if}} is not closed";
-        QTest::newRow("unmatched close") << "{{#if x}}\n{{/each}}" << "page:2: {{/each}} does not close {{#if}} of line 1";
+        QTest::newRow("unmatched close") << "{{#if x}}\n{{/each}}"
+                                         << "page:2: {{/each}} does not close {{#if}} of line 1";
         QTest::newRow("stray close") << "a\n{{/if}}" << "page:2: unexpected {{/if}}";
         QTest::newRow("stray else") << "{{else}}" << "page:1: unexpected {{else}}";
         QTest::newRow("second else") << "{{#if x}}\n{{else}}\n{{else}}\n{{/if}}"
@@ -205,14 +216,16 @@ private slots:
         QTest::newRow("bad partial name") << "{{> a/b}}" << "page:1: invalid partial name 'a/b'";
         QTest::newRow("tr without text") << "{{tr}}" << "page:1: {{tr}} needs a quoted source text";
         QTest::newRow("tr unterminated") << "{{tr \"a}}" << "page:1: {{tr}} text is not closed";
-        QTest::newRow("tr bad escape") << "{{tr \"a\\n\"}}" << "page:1: {{tr}} text supports only the escapes \\\" and \\\\";
+        QTest::newRow("tr bad escape") << "{{tr \"a\\n\"}}"
+                                       << "page:1: {{tr}} text supports only the escapes \\\" and \\\\";
         QTest::newRow("tr bad argument") << "{{tr \"%1\" a-b}}" << "page:1: invalid path 'a-b' in {{tr}}";
         QTest::newRow("unknown value") << "a\n\nb{{missing}}" << "page:3: unknown value 'missing'";
         QTest::newRow("unknown nested value") << "{{job.owner}}" << "page:1: unknown value 'job.owner'";
         QTest::newRow("unknown condition") << "{{#if missing}}{{/if}}" << "page:1: unknown value 'missing'";
         QTest::newRow("unknown tr argument") << "{{tr \"%1\" missing}}" << "page:1: unknown value 'missing'";
         QTest::newRow("index outside each") << "{{@index}}" << "page:1: unknown value '@index'";
-        QTest::newRow("unknown partial") << "a\n{{> nowhere}}" << "page:2: unknown partial 'nowhere': no template nowhere";
+        QTest::newRow("unknown partial") << "a\n{{> nowhere}}"
+                                         << "page:2: unknown partial 'nowhere': no template nowhere";
         QTest::newRow("list as text") << "{{list}}" << "page:1: 'list' is a list or map, not a text";
         QTest::newRow("text as list") << "{{#each text}}{{/each}}" << "page:1: 'text' is not a list";
     }
@@ -235,22 +248,26 @@ private slots:
 
     void lenientModeTreatsUnknownValuesAsEmpty()
     {
-        verifyRendered(render("[{{a.b}}{{#if c}}x{{else}}y{{/if}}{{#each d}}z{{/each}}{{tr \"%1\" e}}{{@index}}]", {}, {}, "en", false),
+        verifyRendered(render("[{{a.b}}{{#if c}}x{{else}}y{{/if}}{{#each d}}z{{/each}}{{tr \"%1\" e}}{{@index}}]", {},
+                              {}, "en", false),
                        "[y]");
     }
 
     void partialReferencesAreListed()
     {
-        const Templates templates{{"page", "{{> b}}{{#if x}}{{> a}}{{else}}{{#each y}}{{> b}}{{/each}}{{/if}}"}, {"broken", "{{#if}}"}};
+        const Templates templates{{"page", "{{> b}}{{#if x}}{{> a}}{{else}}{{#each y}}{{> b}}{{/each}}{{/if}}"},
+                                  {"broken", "{{#if}}"}};
         const report::Translator translator("en");
-        report::TemplateEngine engine([&](const QString &name, QString &text, QString &error) {
-            if (!templates.contains(name)) {
-                error = "no template " + name;
-                return false;
-            }
-            text = templates.value(name);
-            return true;
-        }, translator);
+        report::TemplateEngine engine(
+            [&](const QString& name, QString& text, QString& error) {
+                if (!templates.contains(name)) {
+                    error = "no template " + name;
+                    return false;
+                }
+                text = templates.value(name);
+                return true;
+            },
+            translator);
         QStringList partials;
         QString error;
         QVERIFY2(engine.partialReferences("page", partials, error), qPrintable(error));

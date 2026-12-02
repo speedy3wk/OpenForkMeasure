@@ -20,7 +20,7 @@
 #include <QFile>
 #include <workingfolder.h>
 
-void logger::messageHandler(QtMsgType type, const QMessageLogContext &context, const QString &message)
+void logger::messageHandler(QtMsgType type, const QMessageLogContext& context, const QString& message)
 {
     QString formatedMessage = qFormatLogMessage(type, context, message);
     static QString lastMessage = "";
@@ -36,12 +36,12 @@ void logger::messageHandler(QtMsgType type, const QMessageLogContext &context, c
         outPath = path;
     }
     if (!outFile.isOpen()) {
-        (void) outFile.open(QIODevice::WriteOnly | QIODevice::Append);
+        (void)outFile.open(QIODevice::WriteOnly | QIODevice::Append);
     }
     QTextStream textStream(&outFile);
 
     if (outFile.size() > 1024 * 1024) {
-        (void) outFile.resize(0);
+        (void)outFile.resize(0);
     }
 
     QString preLog = context.file;

@@ -6,7 +6,8 @@
 #include <QStringList>
 #include <optional>
 
-namespace assessment {
+namespace assessment
+{
 
 // Every English sentence that the assessment stores in a snapshot (reasons, scopes, duration bases, notes,
 // location problems, labels of metrics that are words). The report translates these sentences when rendering; their source texts, with `%1`
@@ -81,19 +82,18 @@ enum class Text {
 };
 
 // The English source text, written with `%1`, `%2` for variable parts.
-const char *sourceText(Text text);
+const char* sourceText(Text text);
 // The sentence as stored in a snapshot: the source text with the arguments filled in.
-QString sentence(Text text, const QStringList &arguments = {});
+QString sentence(Text text, const QStringList& arguments = {});
 // The source texts of all sentences.
 QStringList sourceTexts();
 
-struct StoredText
-{
-    const char *sourceText;
+struct StoredText {
+    const char* sourceText;
     QStringList arguments;
 };
 // The registered sentence that `stored` is an instance of, with its arguments; empty for other texts.
-std::optional<StoredText> parseText(const QString &stored);
+std::optional<StoredText> parseText(const QString& stored);
 
 } // namespace assessment
 

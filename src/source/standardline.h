@@ -27,13 +27,7 @@
 class StandardLine : public Abstract::Source
 {
 public:
-    enum Mode {
-        ELC         = 0,
-        WEIGHTING_A = 1,
-        WEIGHTING_B = 2,
-        WEIGHTING_C = 3,
-        FLAT        = 4
-    };
+    enum Mode { ELC = 0, WEIGHTING_A = 1, WEIGHTING_B = 2, WEIGHTING_C = 3, FLAT = 4 };
 
     Q_OBJECT
     QML_ELEMENT
@@ -46,22 +40,22 @@ public:
     Q_PROPERTY(Meta::Input::Mode transformMode READ transformMode WRITE setTransformMode NOTIFY transformModeChanged)
 
 public:
-    explicit StandardLine(QObject *parent = nullptr);
+    explicit StandardLine(QObject* parent = nullptr);
     Shared::Source clone() const override;
 
     Q_INVOKABLE QJsonObject toJSON() const noexcept override;
-    void fromJSON(QJsonObject data, const SourceList *list = nullptr) noexcept override;
+    void fromJSON(QJsonObject data, const SourceList* list = nullptr) noexcept override;
 
     float loudness() const noexcept;
     void setLoudness(float loudness);
 
     Mode mode() const;
-    void setMode(const int &mode);
-    void setMode(const Mode &mode);
+    void setMode(const int& mode);
+    void setMode(const Mode& mode);
     QStringList getAvailableModes() const;
 
     Meta::Input::Mode transformMode() const;
-    void setTransformMode(const Meta::Input::Mode &newTransformMode);
+    void setTransformMode(const Meta::Input::Mode& newTransformMode);
     static QStringList getAvailableTransformModes();
 
 signals:

@@ -24,7 +24,8 @@
 #include <mutex>
 #include "../plugin.h"
 
-namespace audio {
+namespace audio
+{
 
 class WasapiNotificationClient;
 class WasapiVolumeCallback;
@@ -36,8 +37,8 @@ class ComScope
 public:
     explicit ComScope(DWORD model);
     ~ComScope();
-    ComScope(const ComScope &) = delete;
-    ComScope &operator=(const ComScope &) = delete;
+    ComScope(const ComScope&) = delete;
+    ComScope& operator=(const ComScope&) = delete;
 
     bool usable() const { return m_usable; }
 
@@ -56,23 +57,23 @@ public:
 
     QString name() const override;
     DeviceInfo::List getDeviceInfoList() const override;
-    DeviceInfo::Id defaultDeviceId(const Direction &mode) const override;
+    DeviceInfo::Id defaultDeviceId(const Direction& mode) const override;
 
-    Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const override;
-    Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &format, QIODevice *endpoint) override;
-    QJsonObject inputGain(const DeviceInfo::Id &id, int channel) const override;
+    Format deviceFormat(const DeviceInfo::Id& id, const Direction& mode) const override;
+    Stream* open(const DeviceInfo::Id& id, const Direction& mode, const Format& format, QIODevice* endpoint) override;
+    QJsonObject inputGain(const DeviceInfo::Id& id, int channel) const override;
 
 signals:
     void stopStreams(QPrivateSignal);
 
 private:
     ComScope m_com;
-    IMMDeviceEnumerator *m_enumerator = nullptr;
-    WasapiNotificationClient *m_notifications = nullptr;
+    IMMDeviceEnumerator* m_enumerator = nullptr;
+    WasapiNotificationClient* m_notifications = nullptr;
     // Endpoint volumes stay registered for change notifications until the plugin is destroyed.
     mutable std::mutex m_volumeMutex;
-    mutable std::map<QString, IAudioEndpointVolume *> m_volumes;
-    mutable WasapiVolumeCallback *m_volumeCallback = nullptr;
+    mutable std::map<QString, IAudioEndpointVolume*> m_volumes;
+    mutable WasapiVolumeCallback* m_volumeCallback = nullptr;
 };
 
 } // namespace audio

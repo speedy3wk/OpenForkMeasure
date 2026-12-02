@@ -65,7 +65,7 @@ public:
     enum LevelStatus { LevelUnknown, LevelGood, LevelWarning, LevelBad };
     Q_ENUM(LevelStatus)
 
-    explicit AutoShotStateMachine(Generator *generator);
+    explicit AutoShotStateMachine(Generator* generator);
     ~AutoShotStateMachine() override;
 
     int workflow() const { return m_workflow; }
@@ -107,7 +107,7 @@ public:
     int levelStatus() const { return m_levelStatus; }
     QStringList guidance() const { return m_guidance; }
 
-    Q_INVOKABLE void start(SourceList *sources);
+    Q_INVOKABLE void start(SourceList* sources);
     Q_INVOKABLE void primary();
     Q_INVOKABLE void secondary();
     Q_INVOKABLE void stop();
@@ -116,7 +116,7 @@ public:
 signals:
     void changed();
     void monitorChanged();
-    void announcement(const QString &text);
+    void announcement(const QString& text);
 
 private:
     friend class MeterPlotTest;
@@ -145,12 +145,12 @@ private:
         bool calibration;
         Meta::Input::InputFilter inputFilter;
         unsigned sampleRate;
-        bool operator==(const Config &other) const;
+        bool operator==(const Config& other) const;
     };
 
-    InputSource *inputSource() const;
-    static Config capture(const InputSource &source);
-    void applyConfig(const Config &config);
+    InputSource* inputSource() const;
+    static Config capture(const InputSource& source);
+    void applyConfig(const Config& config);
     QList<Step> plan() const;
     void beginStep();
     void beginNoise(bool recheckNoiseFloor = false);
@@ -169,10 +169,10 @@ private:
     void generatorRouting();
     bool checkSafety();
     void updateMonitor();
-    void setStatus(State state, const QString &message);
-    void finish(State state, const QString &message);
-    void finishAnalysis(const AutoShotAnalysis::Outcome &outcome);
-    Shared::Source storeCapture(const QString &label);
+    void setStatus(State state, const QString& message);
+    void finish(State state, const QString& message);
+    void finishAnalysis(const AutoShotAnalysis::Outcome& outcome);
+    Shared::Source storeCapture(const QString& label);
     quint64 analysisWindow() const;
     unsigned requiredUpdates() const;
     bool sourceValid() const;
@@ -180,7 +180,7 @@ private:
     void enterPhase(Phase phase, quint64 requiredSamples);
     void evaluateLevels();
 
-    Generator *m_generator;
+    Generator* m_generator;
     QPointer<SourceList> m_sources;
     Shared::Source m_source;
     QTimer m_timer;
@@ -195,7 +195,7 @@ private:
     int m_step = 0;
     bool m_useRecommended = true;
     bool m_restore = false;
-    Config m_original {}, m_expected {};
+    Config m_original{}, m_expected{};
 
     int m_positions = 5;
     double m_crossoverLow = 60, m_crossoverHigh = 150, m_eqLow = 40, m_eqHigh = 16000;

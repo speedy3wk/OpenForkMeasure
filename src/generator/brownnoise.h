@@ -26,7 +26,7 @@ class BrownNoise : public OutputDevice
     Q_OBJECT
 
 public:
-    explicit BrownNoise(QObject *parent = nullptr);
+    explicit BrownNoise(QObject* parent = nullptr);
 
 private:
     Sample sample() override;

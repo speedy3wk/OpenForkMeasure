@@ -21,27 +21,28 @@
 #include "remote/item.h"
 #include "meta/metagroup.h"
 
-namespace remote {
+namespace remote
+{
 
 class GroupItem : public remote::Item, public Meta::Group
 {
     Q_OBJECT
-    Q_PROPERTY(unsigned size READ size  NOTIFY sizeChanged)
-    Q_PROPERTY(SourceList *sourceList READ sourceList CONSTANT)
+    Q_PROPERTY(unsigned size READ size NOTIFY sizeChanged)
+    Q_PROPERTY(SourceList* sourceList READ sourceList CONSTANT)
 
 public:
-    explicit GroupItem(QObject *parent = nullptr);
+    explicit GroupItem(QObject* parent = nullptr);
 
-    SourceList *sourceList() override;
-    unsigned    size() const override;
+    SourceList* sourceList() override;
+    unsigned size() const override;
 
-    Q_INVOKABLE Shared::Source  pop(const QUuid &) override;
+    Q_INVOKABLE Shared::Source pop(const QUuid&) override;
 
 signals:
     void sizeChanged() override;
 
 private:
-    SourceList  m_sourceList;
+    SourceList m_sourceList;
 };
 
 } // namespace remote

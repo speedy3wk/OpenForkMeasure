@@ -23,11 +23,11 @@
 #include <QTimer>
 #include <QJsonArray>
 
-namespace remote {
+namespace remote
+{
 
 class Item : public Abstract::Source
 {
-
 private:
     Q_OBJECT
     QML_NAMED_ELEMENT(RemoteSourceItem)
@@ -38,54 +38,50 @@ private:
     Q_PROPERTY(QString sourceIdentity READ sourceIdentity CONSTANT FINAL)
 
 public:
-    Item(QObject *parent = nullptr);
+    Item(QObject* parent = nullptr);
     void connectProperties();
 
-    enum State {
-        WAIT    = 1,
-        UPDATED = 2,
-        ERROR_STATE = 3
-    };
+    enum State { WAIT = 1, UPDATED = 2, ERROR_STATE = 3 };
     Q_ENUM(State);
 
     Shared::Source clone() const override;
     bool cloneable() const override;
 
     Q_INVOKABLE QJsonObject toJSON() const noexcept override;
-    void fromJSON(QJsonObject data, const SourceList * = nullptr) noexcept override;
+    void fromJSON(QJsonObject data, const SourceList* = nullptr) noexcept override;
 
     QJsonObject metaJsonObject(QString propertyName = {}) const;
 
     QUuid serverId() const;
-    void setServerId(const QUuid &serverId);
+    void setServerId(const QUuid& serverId);
 
     QUuid sourceId() const;
-    void setSourceId(const QUuid &dataId);
+    void setSourceId(const QUuid& dataId);
     QString serverIdentity() const { return m_serverId.toString(QUuid::WithoutBraces); }
     QString sourceIdentity() const { return m_sourceId.toString(QUuid::WithoutBraces); }
 
     bool originalActive() const;
     void setOriginalActive(bool originalActive);
 
-    void applyData(const QJsonArray &data, const QJsonArray &timeData);
+    void applyData(const QJsonArray& data, const QJsonArray& timeData);
 
     State state() const;
-    void setState(const State &state);
+    void setState(const State& state);
 
     QString host() const;
-    void setHost(const QString &host);
+    void setHost(const QString& host);
 
     void setEventSilence(bool eventSilence);
 
 public slots:
     Q_INVOKABLE void refresh();
-    void dataError(const QUuid &server, const QUuid &source, const bool deactivate);
-    void dataReceived(const QUuid &server, const QUuid &source, QJsonArray data, QJsonArray timeData);
+    void dataError(const QUuid& server, const QUuid& source, const bool deactivate);
+    void dataReceived(const QUuid& server, const QUuid& source, QJsonArray data, QJsonArray timeData);
 
 signals:
     void stateChanged();
     void hostChanged();
-    void updateData(remote::Item *);
+    void updateData(remote::Item*);
     void localChanged(QString);
     void sendCommand(QString, QVariant arg = {});
 

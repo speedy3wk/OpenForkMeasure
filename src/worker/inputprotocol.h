@@ -6,7 +6,8 @@
 #include <QString>
 #include "audio/capture/sampleblockqueue.h"
 
-namespace worker::inputprotocol {
+namespace worker::inputprotocol
+{
 
 constexpr int MaximumControlBytes = 65536;
 constexpr quint32 MaximumChannels = 64;
@@ -21,7 +22,7 @@ constexpr bool validMeasurementSampleRate(quint32 sampleRate)
     return sampleRate >= MinimumMeasurementSampleRate && sampleRate <= MaximumMeasurementSampleRate;
 }
 
-inline bool validMeasurementSampleRate(const QJsonValue &sampleRate)
+inline bool validMeasurementSampleRate(const QJsonValue& sampleRate)
 {
     const int value = sampleRate.toInt(-1);
     return sampleRate == QJsonValue(value) && value >= 0 && validMeasurementSampleRate(quint32(value));
@@ -29,18 +30,17 @@ inline bool validMeasurementSampleRate(const QJsonValue &sampleRate)
 
 enum class Type : quint32 { Samples = 1, Rate = 2 };
 
-struct Message
-{
+struct Message {
     Type type = Type::Samples;
     audio::SampleBlock block;
     quint32 sampleRate = 0;
 };
 
-QByteArray samples(const audio::SampleBlock &block);
+QByteArray samples(const audio::SampleBlock& block);
 QByteArray rate(quint32 sampleRate);
 // Zero means incomplete; negative means invalid. The prefix is not consumed here.
-qint64 messageSize(const QByteArray &buffer, QString &error);
-bool decode(const QByteArray &message, Message &decoded, QString &error);
+qint64 messageSize(const QByteArray& buffer, QString& error);
+bool decode(const QByteArray& message, Message& decoded, QString& error);
 
 } // namespace worker::inputprotocol
 

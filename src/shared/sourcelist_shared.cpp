@@ -19,16 +19,11 @@
 #include "shared/sourcelist_shared.h"
 #include "source/sourcelist.h"
 
-namespace Shared {
-
-SourceList::SourceList(std::shared_ptr<::SourceList> ptr) : std::shared_ptr<::SourceList>(ptr)
+namespace Shared
 {
 
-}
+SourceList::SourceList(std::shared_ptr<::SourceList> ptr) : std::shared_ptr<::SourceList>(ptr) {}
 
-SourceList::~SourceList()
-{
-
-}
+SourceList::~SourceList() {}
 
 } // namespace Shared

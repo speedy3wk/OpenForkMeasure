@@ -23,9 +23,8 @@
 #include "container/fifo.h"
 #include "container/array.h"
 
-template<typename T> class Averaging
+template <typename T> class Averaging
 {
-
 private:
     typedef Container::Fifo<T> dataT;
     Container::array<dataT> m_data;
@@ -37,15 +36,9 @@ private:
     unsigned int m_depth;
 
 public:
-    Averaging():
-        m_data(),
-        m_value(),
-        m_collected(),
-        m_gain(1.f),
-        m_size(1),
-        m_depth(1) {}
+    Averaging() : m_data(), m_value(), m_collected(), m_gain(1.f), m_size(1), m_depth(1) {}
 
-    void append(unsigned int i, const T &value);
+    void append(unsigned int i, const T& value);
     T value(unsigned int i);
 
     void setSize(unsigned int size)
@@ -57,31 +50,17 @@ public:
 
         reset();
     }
-    unsigned int size() const
-    {
-        return m_size;
-    }
+    unsigned int size() const { return m_size; }
 
-    void setDepth(unsigned int depth)
-    {
-        m_depth = depth;
-    }
-    unsigned int depth() const
-    {
-        return m_depth;
-    }
+    void setDepth(unsigned int depth) { m_depth = depth; }
+    unsigned int depth() const { return m_depth; }
 
-    float gain() const
-    {
-        return m_gain;
-    }
+    float gain() const { return m_gain; }
 
     void reset()
     {
         m_value.fill(T(0));
-        m_data.each([](auto * p) {
-            p->reset();
-        });
+        m_data.each([](auto* p) { p->reset(); });
         m_collected.fill(0);
     }
 
@@ -89,9 +68,9 @@ protected:
     void checkDepth(unsigned int i);
 };
 
-template<> void Averaging<unsigned int>::append(unsigned int i, const unsigned int &value);
-template<> void Averaging<float>::append(unsigned int i, const float &value);
-template<> void Averaging<Complex>::append(unsigned int i, const Complex &value);
+template <> void Averaging<unsigned int>::append(unsigned int i, const unsigned int& value);
+template <> void Averaging<float>::append(unsigned int i, const float& value);
+template <> void Averaging<Complex>::append(unsigned int i, const Complex& value);
 
 template <> unsigned int Averaging<unsigned int>::value(unsigned int i);
 template <> float Averaging<float>::value(unsigned int i);

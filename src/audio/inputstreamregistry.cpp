@@ -12,8 +12,10 @@
 #include <mutex>
 #include <vector>
 
-namespace audio {
-namespace {
+namespace audio
+{
+namespace
+{
 
 InputTiming offsetTiming(InputTiming timing, quint64 frames, unsigned int sampleRate)
 {
@@ -26,7 +28,7 @@ InputTiming offsetTiming(InputTiming timing, quint64 frames, unsigned int sample
             timing.devicePosition += frames;
         }
     }
-    const auto shift = [&](std::int64_t &time, quint32 flag, quint64 unitsPerSecond) {
+    const auto shift = [&](std::int64_t& time, quint32 flag, quint64 unitsPerSecond) {
         if (!(timing.flags & flag))
             return;
         const auto maximum = quint64(std::numeric_limits<std::int64_t>::max());
@@ -45,16 +47,15 @@ InputTiming offsetTiming(InputTiming timing, quint64 frames, unsigned int sample
 
 } // namespace
 
-struct InputStreamRegistry::Session
-{
+struct InputStreamRegistry::Session {
     struct Subscriber {
-        Stream *handle;
-        InputDevice *endpoint;
+        Stream* handle;
+        InputDevice* endpoint;
     };
 
     Session() : input(nullptr)
     {
-        input.setPacketCallback([this](const char *bytes, qint64 count, const InputTiming &timing) {
+        input.setPacketCallback([this](const char* bytes, qint64 count, const InputTiming& timing) {
             std::lock_guard<std::mutex> guard(mutex);
             if (formatChanging.load(std::memory_order_acquire) || subscribers.empty())
                 return;
@@ -62,11 +63,12 @@ struct InputStreamRegistry::Session
             const bool valid = bytes && count > 0 && count % frameBytes == 0;
             // Native callbacks (including CoreAudio's 8192 frames) need not match IPC blocks.
             for (qint64 offset = 0; offset < count || (!valid && offset == 0);) {
-                const auto size = valid ? std::min<qint64>(
-                    count - offset, MaximumInputFramesPerPacket * frameBytes) : count;
-                const auto packetTiming = offset == 0 ? timing :
-                    offsetTiming(timing, quint64(offset / frameBytes), deliveryFormat.sampleRate);
-                for (const auto &subscriber : subscribers) {
+                const auto size =
+                    valid ? std::min<qint64>(count - offset, MaximumInputFramesPerPacket * frameBytes) : count;
+                const auto packetTiming =
+                    offset == 0 ? timing
+                                : offsetTiming(timing, quint64(offset / frameBytes), deliveryFormat.sampleRate);
+                for (const auto& subscriber : subscribers) {
                     if (subscriber.endpoint->isWritable())
                         subscriber.endpoint->writePacket(bytes ? bytes + offset : nullptr, size, packetTiming);
                 }
@@ -78,11 +80,11 @@ struct InputStreamRegistry::Session
     }
 
     // Closing a handle waits for any in-flight fanout before its endpoint may die.
-    bool detach(Stream *handle)
+    bool detach(Stream* handle)
     {
         std::lock_guard<std::mutex> guard(mutex);
         const auto iterator = std::find_if(subscribers.begin(), subscribers.end(),
-            [handle](const auto &subscriber) { return subscriber.handle == handle; });
+                                           [handle](const auto& subscriber) { return subscriber.handle == handle; });
         if (iterator != subscribers.end())
             subscribers.erase(iterator);
         return subscribers.empty();
@@ -95,7 +97,7 @@ struct InputStreamRegistry::Session
             std::lock_guard<std::mutex> guard(mutex);
             detached.swap(subscribers);
         }
-        for (const auto &subscriber : detached) {
+        for (const auto& subscriber : detached) {
             subscriber.endpoint->close();
             subscriber.handle->close();
             subscriber.handle->deleteLater();
@@ -122,25 +124,28 @@ struct InputStreamRegistry::Session
     std::atomic<bool> formatChanging{false};
 };
 
-InputStreamRegistry::InputStreamRegistry(QObject *parent) : QObject(parent) {}
+InputStreamRegistry::InputStreamRegistry(QObject* parent) : QObject(parent) {}
 
 InputStreamRegistry::~InputStreamRegistry()
 {
-    for (const auto &entry : m_sessions)
+    for (const auto& entry : m_sessions)
         entry.second->closeNative();
 }
 
-QString InputStreamRegistry::lastError() const { return m_error; }
+QString InputStreamRegistry::lastError() const
+{
+    return m_error;
+}
 
-Stream *InputStreamRegistry::fail(const QString &message)
+Stream* InputStreamRegistry::fail(const QString& message)
 {
     m_error = message;
     qWarning().noquote() << "Shared audio input:" << message;
     return nullptr;
 }
 
-Stream *InputStreamRegistry::open(const QString &deviceId, InputDevice *endpoint, const Format &format,
-                                  const OpenInput &openNative)
+Stream* InputStreamRegistry::open(const QString& deviceId, InputDevice* endpoint, const Format& format,
+                                  const OpenInput& openNative)
 {
     m_error.clear();
     if (QThread::currentThread() != thread() || !endpoint || endpoint->thread() != thread())
@@ -149,10 +154,10 @@ Stream *InputStreamRegistry::open(const QString &deviceId, InputDevice *endpoint
         return fail(tr("A device, valid input format and native opener are required."));
     if (endpoint->isOpen())
         return fail(tr("The input endpoint must be closed before subscribing."));
-    for (const auto &entry : m_sessions) {
+    for (const auto& entry : m_sessions) {
         std::lock_guard<std::mutex> guard(entry.second->mutex);
         if (std::any_of(entry.second->subscribers.begin(), entry.second->subscribers.end(),
-                        [endpoint](const auto &subscriber) { return subscriber.endpoint == endpoint; }))
+                        [endpoint](const auto& subscriber) { return subscriber.endpoint == endpoint; }))
             return fail(tr("This input endpoint already has a stream subscription."));
     }
     auto iterator = m_sessions.find(deviceId);
@@ -180,10 +185,13 @@ Stream *InputStreamRegistry::open(const QString &deviceId, InputDevice *endpoint
             session->closeNative();
             return fail(tr("The native audio input returned an inactive or invalid stream."));
         }
-        connect(session->native, &Stream::sampleRateChanged, this, [session]() {
-            session->formatChanging.store(true, std::memory_order_release);
-            qWarning("Native sample rate changed; input delivery is paused until subscribers are reconfigured.");
-        }, Qt::DirectConnection);
+        connect(
+            session->native, &Stream::sampleRateChanged, this,
+            [session]() {
+                session->formatChanging.store(true, std::memory_order_release);
+                qWarning("Native sample rate changed; input delivery is paused until subscribers are reconfigured.");
+            },
+            Qt::DirectConnection);
         connect(session->native, &Stream::sampleRateChanged, this, [session]() {
             if (!session->native || session->closing)
                 return;
@@ -196,11 +204,11 @@ Stream *InputStreamRegistry::open(const QString &deviceId, InputDevice *endpoint
             {
                 std::lock_guard<std::mutex> guard(session->mutex);
                 session->deliveryFormat = session->native->format();
-                for (const auto &subscriber : session->subscribers)
+                for (const auto& subscriber : session->subscribers)
                     handles.push_back(subscriber.handle);
             }
             const auto rate = session->native->format().sampleRate;
-            for (const auto &handle : handles) {
+            for (const auto& handle : handles) {
                 if (handle)
                     handle->setSampleRate(rate);
             }
@@ -215,7 +223,8 @@ Stream *InputStreamRegistry::open(const QString &deviceId, InputDevice *endpoint
                                    format.channelCount == session->requestedFormat.channelCount;
         const bool sameActual = format.sampleRate == actual.sampleRate && format.channelCount == actual.channelCount;
         if (!sameRequested && !sameActual)
-            return fail(tr("This device is already in use with a different input format; existing subscriptions are unchanged."));
+            return fail(tr(
+                "This device is already in use with a different input format; existing subscriptions are unchanged."));
     }
     if (!endpoint->open(QIODevice::WriteOnly)) {
         bool empty;
@@ -227,7 +236,7 @@ Stream *InputStreamRegistry::open(const QString &deviceId, InputDevice *endpoint
             session->closeNative();
         return fail(tr("Cannot open the input subscription endpoint."));
     }
-    auto *handle = new Stream(session->native->format());
+    auto* handle = new Stream(session->native->format());
     handle->setDepth(session->native->depth());
     {
         std::lock_guard<std::mutex> guard(session->mutex);

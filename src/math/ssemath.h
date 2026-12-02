@@ -38,6 +38,7 @@
 
 /* yes I know, the top of this file is quite ugly */
 
+// clang-format off
 #ifdef _MSC_VER /* visual c++ */
 # define ALIGN16_BEG __declspec(align(16))
 # define ALIGN16_END
@@ -110,14 +111,15 @@ typedef union xmm_mm_union {
   }
 
 #endif // USE_SSE2
+// clang-format on
 
 /* natural logarithm computed for 4 simultaneous float
    return NaN for x <= 0
 */
 v4sf log_ps(v4sf x);
 
-_PS_CONST(exp_hi,   88.3762626647949f);
-_PS_CONST(exp_lo,   -88.3762626647949f);
+_PS_CONST(exp_hi, 88.3762626647949f);
+_PS_CONST(exp_lo, -88.3762626647949f);
 
 _PS_CONST(cephes_LOG2EF, 1.44269504088896341);
 _PS_CONST(cephes_exp_C1, 0.693359375);
@@ -136,11 +138,11 @@ _PS_CONST(minus_cephes_DP1, -0.78515625);
 _PS_CONST(minus_cephes_DP2, -2.4187564849853515625e-4);
 _PS_CONST(minus_cephes_DP3, -3.77489497744594108e-8);
 _PS_CONST(sincof_p0, -1.9515295891E-4);
-_PS_CONST(sincof_p1,  8.3321608736E-3);
+_PS_CONST(sincof_p1, 8.3321608736E-3);
 _PS_CONST(sincof_p2, -1.6666654611E-1);
-_PS_CONST(coscof_p0,  2.443315711809948E-005);
+_PS_CONST(coscof_p0, 2.443315711809948E-005);
 _PS_CONST(coscof_p1, -1.388731625493765E-003);
-_PS_CONST(coscof_p2,  4.166664568298827E-002);
+_PS_CONST(coscof_p2, 4.166664568298827E-002);
 _PS_CONST(cephes_FOPI, 1.27323954473516); // 4 / M_PI
 
 
@@ -179,7 +181,7 @@ v4sf cos_ps(v4sf x);
 
 /* since sin_ps and cos_ps are almost identical, sincos_ps could replace both of them..
    it is almost as fast, and gives you a free cosine with your sine */
-void sincos_ps(v4sf x, v4sf *s, v4sf *c);
+void sincos_ps(v4sf x, v4sf* s, v4sf* c);
 
 
 /**

@@ -19,7 +19,7 @@
 #include "stored.h"
 #include "math/systemtuning.h"
 
-FilterSource::FilterSource(QObject *parent) : Abstract::Source(parent), Meta::Filter(), m_autoName(true)
+FilterSource::FilterSource(QObject* parent) : Abstract::Source(parent), Meta::Filter(), m_autoName(true)
 {
     setObjectName("Filter");
     setName("Filter");
@@ -65,19 +65,19 @@ QJsonObject FilterSource::toJSON() const noexcept
 {
     auto object = Abstract::Source::toJSON();
 
-    object["mode"]          = mode();
-    object["type"]          = type();
-    object["cornerFrequency"]     = cornerFrequency();
-    object["gain"]          = gain();
-    object["delay"]         = delay();
-    object["q"]             = q();
-    object["polarity"]      = polarity();
-    object["order"]         = static_cast<int>(order());
+    object["mode"] = mode();
+    object["type"] = type();
+    object["cornerFrequency"] = cornerFrequency();
+    object["gain"] = gain();
+    object["delay"] = delay();
+    object["q"] = q();
+    object["polarity"] = polarity();
+    object["order"] = static_cast<int>(order());
 
     return object;
 }
 
-void FilterSource::fromJSON(QJsonObject data, const SourceList *) noexcept
+void FilterSource::fromJSON(QJsonObject data, const SourceList*) noexcept
 {
     Abstract::Source::fromJSON(data);
 
@@ -91,20 +91,20 @@ void FilterSource::fromJSON(QJsonObject data, const SourceList *) noexcept
         setType(variantType.value<Type>());
     }
 
-    setOrder(           data["order"].toInt(            order()));
-    setCornerFrequency( data["cornerFrequency"].toDouble(cornerFrequency()));
-    setGain(    data["gain"].toDouble(gain()));
-    setDelay(   data["delay"].toDouble(delay()));
-    setQ(       data["q"].toDouble(cornerFrequency()));
+    setOrder(data["order"].toInt(order()));
+    setCornerFrequency(data["cornerFrequency"].toDouble(cornerFrequency()));
+    setGain(data["gain"].toDouble(gain()));
+    setDelay(data["delay"].toDouble(delay()));
+    setQ(data["q"].toDouble(cornerFrequency()));
     setPolarity(data["polarity"].toBool(polarity()));
 }
 
 Shared::Source FilterSource::store()
 {
     auto store = std::make_shared<Stored>();
-    store->build( *this );
+    store->build(*this);
     store->autoName(name());
-    return { store };
+    return {store};
 }
 
 void FilterSource::setResponse(float frequency, float gain)
@@ -154,8 +154,8 @@ void FilterSource::update()
                 m_dataFT.setSize(pow(2, M::m_FFTsizes.at(mode())));
                 setTimeDomainSize(pow(2, M::m_FFTsizes.at(mode())));
             }
-        } catch (std::exception &e) {
-            qDebug() << __FILE__ << ":" << __LINE__  << e.what();
+        } catch (std::exception& e) {
+            qDebug() << __FILE__ << ":" << __LINE__ << e.what();
             setTimeDomainSize(0);
             setFrequencyDomainSize(0);
             return;
@@ -173,11 +173,11 @@ void FilterSource::update()
         for (auto frequency : frequencyList) {
             auto H = calculate(frequency);
 
-            m_ftdata[i].frequency   = frequency;
-            m_ftdata[i].module      = H.abs();
-            m_ftdata[i].coherence   = 1.f;
-            m_ftdata[i].magnitude   = H.abs();
-            m_ftdata[i].phase       = H.normalize();
+            m_ftdata[i].frequency = frequency;
+            m_ftdata[i].module = H.abs();
+            m_ftdata[i].coherence = 1.f;
+            m_ftdata[i].magnitude = H.abs();
+            m_ftdata[i].phase = H.normalize();
             ++i;
         }
 
@@ -203,7 +203,7 @@ void FilterSource::update()
             }
 
             m_impulseData[j].value = m_inverse.af(i).real * norm;
-            m_impulseData[j].time  = t * kt;//ms
+            m_impulseData[j].time = t * kt; //ms
         }
     }
     emit readyRead();
@@ -220,8 +220,8 @@ void FilterSource::applyAutoName()
         } else {
             setName(m_typeShortMap.at(type()) + " " + QString::number(order()));
         }
-    } catch (std::exception &e) {
-        qDebug() << __FILE__ << ":" << __LINE__  << e.what();
+    } catch (std::exception& e) {
+        qDebug() << __FILE__ << ":" << __LINE__ << e.what();
     }
 }
 
@@ -276,7 +276,7 @@ Complex FilterSource::calculate(float frequency) const
 
 Complex FilterSource::Bessel(bool hpf, Complex s) const
 {
-    auto n  = order();
+    auto n = order();
 
     auto factorial = [](unsigned long k) {
         unsigned long value = 1;
@@ -319,7 +319,6 @@ Complex FilterSource::Bessel(bool hpf, Complex s) const
     s *= orderK;
 
 
-
     for (unsigned int k = 0; k <= n; ++k) {
         denominator += s_k * a(k);
         s_k *= s;
@@ -337,11 +336,11 @@ Complex FilterSource::calculateAPF(Complex s) const
 
     switch (order()) {
     case 2:
-        numerator   = s * s - 1;
+        numerator = s * s - 1;
         denominator = s * s + s / q2 + 1;
         break;
     case 4:
-        numerator   = s * s - s / q() + 1;
+        numerator = s * s - s / q() + 1;
         denominator = s * s + s / q() + 1;
         break;
     }
@@ -354,7 +353,7 @@ Complex FilterSource::calculateBPF(Complex s) const
     Complex numerator;
     Complex denominator;
 
-    numerator   =         s / q();
+    numerator = s / q();
     denominator = s * s + s / q() + 1;
 
     return numerator / denominator;
@@ -370,7 +369,7 @@ Complex FilterSource::calculateNotch(Complex s) const
     Complex numerator;
     Complex denominator;
 
-    numerator   = s * s           + 1;
+    numerator = s * s + 1;
     denominator = s * s + s / q() + 1;
 
     return numerator / denominator;
@@ -384,17 +383,17 @@ Complex FilterSource::calculateShelf(bool high, Complex s) const
 
     a = std::pow(10, gain() / 40);
     if (high) {
-        numerator   = s * s * a + s * sqrt(a) / q() + 1;
-        denominator = s * s     + s * sqrt(a) / q() + a;
+        numerator = s * s * a + s * sqrt(a) / q() + 1;
+        denominator = s * s + s * sqrt(a) / q() + a;
     } else {
-        numerator   = s * s     + s * sqrt(a) / q() + a;
+        numerator = s * s + s * sqrt(a) / q() + a;
         denominator = s * s * a + s * sqrt(a) / q() + 1;
     }
 
     return numerator * a / denominator;
 }
 
-Complex FilterSource::Butterworth(bool hpf, unsigned int order, const Complex &s) const
+Complex FilterSource::Butterworth(bool hpf, unsigned int order, const Complex& s) const
 {
     Complex numerator = 1;
     if (hpf) {
@@ -413,13 +412,13 @@ Complex FilterSource::Butterworth(bool hpf, unsigned int order, const Complex &s
     return numerator / denominator;
 }
 
-Complex FilterSource::ButterworthPolinom(unsigned int k, unsigned int order, const Complex &s) const
+Complex FilterSource::ButterworthPolinom(unsigned int k, unsigned int order, const Complex& s) const
 {
-    float b =  -2 * cos((2 * k + order - 1) * M_PI / (2 * order));
+    float b = -2 * cos((2 * k + order - 1) * M_PI / (2 * order));
     return s * s + s * b + 1;
 }
 
-Complex FilterSource::LinkwitzRiley(bool hpf, const Complex &s) const
+Complex FilterSource::LinkwitzRiley(bool hpf, const Complex& s) const
 {
     auto b = Butterworth(hpf, order() / 2, s);
     return b * b;

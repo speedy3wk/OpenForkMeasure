@@ -7,16 +7,15 @@
 #include <limits>
 #include <optional>
 
-namespace audio {
-
-struct AndroidFrameTimestamp
+namespace audio
 {
+
+struct AndroidFrameTimestamp {
     std::int64_t position = 0;
     std::int64_t monotonicNs = 0;
 };
 
-struct AndroidClockObservation
-{
+struct AndroidClockObservation {
     std::int64_t monotonicBeforeNs = 0;
     std::int64_t utcNs = 0;
     std::int64_t monotonicAfterNs = 0;
@@ -26,8 +25,8 @@ class AndroidInputClock
 {
 public:
     InputTiming map(std::int64_t firstFrame, unsigned int sampleRate,
-                    const std::optional<AndroidFrameTimestamp> &timestamp,
-                    const AndroidClockObservation &observation, bool discontinuity)
+                    const std::optional<AndroidFrameTimestamp>& timestamp, const AndroidClockObservation& observation,
+                    bool discontinuity)
     {
         InputTiming timing;
         if (discontinuity)
@@ -44,8 +43,8 @@ public:
         }
 
         const bool forward = firstFrame >= timestamp->position;
-        const auto frames = std::uint64_t(forward ? firstFrame - timestamp->position :
-                                                     timestamp->position - firstFrame);
+        const auto frames =
+            std::uint64_t(forward ? firstFrame - timestamp->position : timestamp->position - firstFrame);
         const auto maximum = std::uint64_t(std::numeric_limits<std::int64_t>::max());
         const auto seconds = frames / sampleRate;
         if (seconds > maximum / 1000000000ULL) {
@@ -64,14 +63,14 @@ public:
             timing.flags |= InputTiming::TimestampError;
             return timing;
         }
-        timing.monotonicStartNs = forward ? timestamp->monotonicNs + std::int64_t(offsetNs) :
-                                            timestamp->monotonicNs - std::int64_t(offsetNs);
+        timing.monotonicStartNs =
+            forward ? timestamp->monotonicNs + std::int64_t(offsetNs) : timestamp->monotonicNs - std::int64_t(offsetNs);
         timing.flags |= InputTiming::MonotonicTimeValid | InputTiming::UtcFromHostClock;
 
         const auto before = observation.monotonicBeforeNs;
         const auto after = observation.monotonicAfterNs;
-        if (before <= 0 || after < before || observation.utcNs <= 0 ||
-            after - before > MaximumObservationSpanNs || timing.monotonicStartNs > after) {
+        if (before <= 0 || after < before || observation.utcNs <= 0 || after - before > MaximumObservationSpanNs ||
+            timing.monotonicStartNs > after) {
             timing.flags |= InputTiming::TimestampError;
             return timing;
         }
@@ -84,8 +83,7 @@ public:
         } else if (host <= m_lastObservationNs) {
             m_uncertain = true;
         } else {
-            const long double drift = static_cast<long double>(observation.utcNs - m_utcNs) -
-                                      (host - m_hostNs);
+            const long double drift = static_cast<long double>(observation.utcNs - m_utcNs) - (host - m_hostNs);
             const long double jitter = ClockStepToleranceNs + m_uncertaintyNs + (after - before + 1) / 2;
             if (std::abs(drift) > jitter + MaximumClockSlewRate * (host - m_hostNs) ||
                 std::abs(drift - m_lastDriftNs) > jitter + MaximumClockSlewRate * (host - m_lastObservationNs))

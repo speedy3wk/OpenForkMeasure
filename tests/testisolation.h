@@ -6,9 +6,10 @@
 #include <QString>
 #include <QUuid>
 
-namespace testisolation {
+namespace testisolation
+{
 
-inline QString &isolatedPath()
+inline QString& isolatedPath()
 {
     static QString path;
     return path;
@@ -17,7 +18,7 @@ inline QString &isolatedPath()
 inline void removeIsolatedPath()
 {
     // Only ever delete below Qt's test-mode location, never real user data.
-    const auto &path = isolatedPath();
+    const auto& path = isolatedPath();
     if (path.contains(QStringLiteral("qttest"), Qt::CaseInsensitive))
         QDir(path).removeRecursively();
 }
@@ -26,7 +27,7 @@ inline void removeIsolatedPath()
 // Qt's test location under a unique name, so tests never touch the real
 // folders. Call before the first use of workingfolder. The folder is removed
 // when the process exits unless removeAtExit is false.
-inline QString isolateAppData(const QString &name, bool removeAtExit = true)
+inline QString isolateAppData(const QString& name, bool removeAtExit = true)
 {
     QCoreApplication::setOrganizationName(QStringLiteral("OpenForkMeasureTests"));
     QCoreApplication::setApplicationName(name);
@@ -37,7 +38,7 @@ inline QString isolateAppData(const QString &name, bool removeAtExit = true)
     return isolatedPath();
 }
 
-inline QString uniqueName(const QString &prefix)
+inline QString uniqueName(const QString& prefix)
 {
     return prefix + QLatin1Char('-') + QUuid::createUuid().toString(QUuid::WithoutBraces);
 }

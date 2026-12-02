@@ -3,10 +3,10 @@
 #include <cstddef>
 #include "math/calibration.h"
 
-namespace math {
-
-struct EnergyAccumulatorResult
+namespace math
 {
+
+struct EnergyAccumulatorResult {
     // Counts include invalid sample positions. Duration is sampleCount / rate.
     std::size_t sampleCount;
     std::size_t invalidSampleCount;
@@ -34,13 +34,14 @@ public:
     // Finite samples contribute to the energy and sampled peak. Non-finite
     // samples are counted as invalid and included in duration, but not replaced.
     // A non-null buffer is required when count is greater than zero.
-    void addSamples(const float *samples, std::size_t count);
+    void addSamples(const float* samples, std::size_t count);
 
     void reset();
     EnergyAccumulatorResult result() const;
-    static EnergyAccumulatorResult resultFromTotals(
-        unsigned int sampleRate, double pascalsPerFullScale, std::size_t sampleCount,
-        std::size_t invalidSamples, std::size_t clippedSamples, double sumSquares, double peakMagnitude);
+    static EnergyAccumulatorResult resultFromTotals(unsigned int sampleRate, double pascalsPerFullScale,
+                                                    std::size_t sampleCount, std::size_t invalidSamples,
+                                                    std::size_t clippedSamples, double sumSquares,
+                                                    double peakMagnitude);
     static double levelFromMeanSquare(double meanSquare, double pascalsPerFullScale);
 
 private:

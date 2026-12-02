@@ -5,12 +5,13 @@
 #include <QJsonObject>
 #include <QString>
 
-namespace audio::inputgain {
+namespace audio::inputgain
+{
 
 // System input volume readings are {"channel": dB, "device": dB}; either key may be absent.
-inline QString describe(const QJsonObject &gain)
+inline QString describe(const QJsonObject& gain)
 {
-    const auto format = [](const QJsonValue &value) {
+    const auto format = [](const QJsonValue& value) {
         return QCoreApplication::translate("InputGain", "%1 dB").arg(value.toDouble(), 0, 'f', 1);
     };
     const bool channel = gain.value("channel").isDouble(), device = gain.value("device").isDouble();
@@ -24,9 +25,9 @@ inline QString describe(const QJsonObject &gain)
     return {};
 }
 
-inline QString describeChange(const QJsonObject &from, const QJsonObject &to)
+inline QString describeChange(const QJsonObject& from, const QJsonObject& to)
 {
-    const auto text = [](const QJsonObject &gain) {
+    const auto text = [](const QJsonObject& gain) {
         const auto description = describe(gain);
         return description.isEmpty() ? QCoreApplication::translate("InputGain", "not readable") : description;
     };

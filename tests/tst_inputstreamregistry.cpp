@@ -9,7 +9,8 @@
 #include "audio/stream.h"
 #include "audio/inputdevice.h"
 
-namespace {
+namespace
+{
 
 audio::Format format(unsigned int rate = 48000, unsigned int channels = 2)
 {
@@ -19,13 +20,12 @@ audio::Format format(unsigned int rate = 48000, unsigned int channels = 2)
     return value;
 }
 
-struct NativeInput
-{
+struct NativeInput {
     ~NativeInput() { delete stream.data(); }
 
     audio::InputStreamRegistry::OpenInput opener()
     {
-        return [this](InputDevice *target, const audio::Format &requested) -> audio::Stream * {
+        return [this](InputDevice* target, const audio::Format& requested) -> audio::Stream* {
             ++opens;
             if (fail)
                 return nullptr;
@@ -33,17 +33,20 @@ struct NativeInput
             input->open(QIODevice::WriteOnly);
             stream = new audio::Stream(actualFormat.isValid() ? actualFormat : requested);
             stream->setDepth(7);
-            QObject::connect(stream, &audio::Stream::closeMe, stream, [this]() {
-                ++closes;
-                input->close();
-                if (destroyOnClose)
-                    delete stream.data();
-            }, Qt::DirectConnection);
+            QObject::connect(
+                stream, &audio::Stream::closeMe, stream,
+                [this]() {
+                    ++closes;
+                    input->close();
+                    if (destroyOnClose)
+                        delete stream.data();
+                },
+                Qt::DirectConnection);
             return stream;
         };
     }
 
-    InputDevice *input = nullptr;
+    InputDevice* input = nullptr;
     QPointer<audio::Stream> stream;
     audio::Format actualFormat;
     int opens = 0;
@@ -78,32 +81,34 @@ private slots:
         int packets = 0;
         quint64 receivedFrames = 0;
         const audio::InputTiming timing{123, 456, 789,
-            audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |
-            audio::InputTiming::UtcTimeValid | audio::InputTiming::DeviceDiscontinuity |
-            audio::InputTiming::InputRejectedBefore};
-        endpoint.setPacketCallback([&](const char *bytes, qint64 count, const audio::InputTiming &packet) {
+                                        audio::InputTiming::DevicePositionValid |
+                                            audio::InputTiming::MonotonicTimeValid | audio::InputTiming::UtcTimeValid |
+                                            audio::InputTiming::DeviceDiscontinuity |
+                                            audio::InputTiming::InputRejectedBefore};
+        endpoint.setPacketCallback([&](const char* bytes, qint64 count, const audio::InputTiming& packet) {
             QVERIFY(count > 0 && count <= qint64(audio::MaximumInputFramesPerPacket * 2 * sizeof(float)));
             QCOMPARE(count % (2 * sizeof(float)), 0);
             QCOMPARE(packet.devicePosition, timing.devicePosition + receivedFrames);
             QCOMPARE(packet.monotonicStartNs, timing.monotonicStartNs + qint64(receivedFrames * 1000000000 / rate));
             QCOMPARE(packet.utcStartMs, timing.utcStartMs + qint64(receivedFrames * 1000 / rate));
-            QCOMPARE(packet.flags, packets == 0 ? timing.flags :
-                timing.flags & ~(audio::InputTiming::DeviceDiscontinuity | audio::InputTiming::InputRejectedBefore));
+            QCOMPARE(packet.flags, packets == 0 ? timing.flags
+                                                : timing.flags & ~(audio::InputTiming::DeviceDiscontinuity |
+                                                                   audio::InputTiming::InputRejectedBefore));
             received.append(bytes, count);
             receivedFrames += quint64(count) / (2 * sizeof(float));
             ++packets;
         });
-        auto *stream = registry.open("device", &endpoint, format(rate), native.opener());
+        auto* stream = registry.open("device", &endpoint, format(rate), native.opener());
         QVERIFY(stream);
         std::vector<float> samples(frames * 2);
         for (std::size_t i = 0; i < samples.size(); ++i)
             samples[i] = float(i);
-        const QByteArray bytes(reinterpret_cast<const char *>(samples.data()), samples.size() * sizeof(float));
+        const QByteArray bytes(reinterpret_cast<const char*>(samples.data()), samples.size() * sizeof(float));
         QCOMPARE(native.input->writePacket(bytes.data(), bytes.size(), timing), qint64(bytes.size()));
         QCOMPARE(received, bytes);
         QCOMPARE(receivedFrames, quint64(frames));
-        QCOMPARE(packets, (frames + int(audio::MaximumInputFramesPerPacket) - 1) /
-                          int(audio::MaximumInputFramesPerPacket));
+        QCOMPARE(packets,
+                 (frames + int(audio::MaximumInputFramesPerPacket) - 1) / int(audio::MaximumInputFramesPerPacket));
         stream->close();
         QTRY_COMPARE(native.closes, 1);
     }
@@ -115,16 +120,16 @@ private slots:
         audio::InputStreamRegistry registry;
         QByteArray firstBytes, secondBytes;
         audio::InputTiming firstTiming, secondTiming;
-        first.setPacketCallback([&](const char *bytes, qint64 count, const audio::InputTiming &timing) {
+        first.setPacketCallback([&](const char* bytes, qint64 count, const audio::InputTiming& timing) {
             firstBytes.append(bytes, count);
             firstTiming = timing;
         });
-        second.setPacketCallback([&](const char *bytes, qint64 count, const audio::InputTiming &timing) {
+        second.setPacketCallback([&](const char* bytes, qint64 count, const audio::InputTiming& timing) {
             secondBytes.append(bytes, count);
             secondTiming = timing;
         });
-        auto *one = registry.open("device", &first, format(), native.opener());
-        auto *two = registry.open("device", &second, format(), native.opener());
+        auto* one = registry.open("device", &first, format(), native.opener());
+        auto* two = registry.open("device", &second, format(), native.opener());
         QVERIFY(one);
         QVERIFY(two);
         QVERIFY(one != two);
@@ -132,10 +137,11 @@ private slots:
         QCOMPARE(one->depth(), std::size_t(7));
         QCOMPARE(two->depth(), std::size_t(7));
         const float samples[] = {0.25f, -0.5f, 0.125f, -0.25f};
-        const QByteArray bytes(reinterpret_cast<const char *>(samples), sizeof(samples));
-        const audio::InputTiming timing{123, 456, 789, audio::InputTiming::DevicePositionValid |
-                                                      audio::InputTiming::MonotonicTimeValid |
-                                                      audio::InputTiming::InputRejectedBefore};
+        const QByteArray bytes(reinterpret_cast<const char*>(samples), sizeof(samples));
+        const audio::InputTiming timing{123, 456, 789,
+                                        audio::InputTiming::DevicePositionValid |
+                                            audio::InputTiming::MonotonicTimeValid |
+                                            audio::InputTiming::InputRejectedBefore};
         QCOMPARE(native.input->writePacket(bytes.constData(), bytes.size(), timing), qint64(bytes.size()));
         QCOMPARE(firstBytes, bytes);
         QCOMPARE(secondBytes, bytes);
@@ -167,11 +173,11 @@ private slots:
         native.actualFormat = format(96000);
         InputDevice first(nullptr), second(nullptr);
         audio::InputStreamRegistry registry;
-        auto *one = registry.open("device", &first, format(), native.opener());
+        auto* one = registry.open("device", &first, format(), native.opener());
         QVERIFY(one);
         QCOMPARE(one->format().sampleRate, 96000u);
         one->close();
-        auto *two = registry.open("device", &second, format(96000), native.opener());
+        auto* two = registry.open("device", &second, format(96000), native.opener());
         QVERIFY(two);
         QCoreApplication::processEvents();
         QCOMPARE(native.opens, 1);
@@ -190,7 +196,7 @@ private slots:
         NativeInput native;
         InputDevice first(nullptr), second(nullptr);
         audio::InputStreamRegistry registry;
-        auto *one = registry.open("device", &first, format(), native.opener());
+        auto* one = registry.open("device", &first, format(), native.opener());
         QVERIFY(one);
         QVERIFY(!registry.open("device", &second, format(44100), native.opener()));
         QVERIFY(registry.lastError().contains("different input format"));
@@ -209,16 +215,16 @@ private slots:
         InputDevice endpoint(nullptr);
         audio::InputStreamRegistry registry;
         int received = 0;
-        endpoint.setCallback([&](const char *, qint64) { ++received; });
-        auto *handle = registry.open("device", &endpoint, format(), native.opener());
+        endpoint.setCallback([&](const char*, qint64) { ++received; });
+        auto* handle = registry.open("device", &endpoint, format(), native.opener());
         QVERIFY(handle);
         std::thread rateChange([&]() { native.stream->setSampleRate(96000); });
         rateChange.join();
         const float samples[] = {0.25f, 0.5f};
-        native.input->writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), {});
+        native.input->writePacket(reinterpret_cast<const char*>(samples), sizeof(samples), {});
         QCOMPARE(received, 0);
         QTRY_COMPARE(handle->format().sampleRate, 96000u);
-        native.input->writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), {});
+        native.input->writePacket(reinterpret_cast<const char*>(samples), sizeof(samples), {});
         QCOMPARE(received, 1);
         // A queued notification after native loss must not dereference the vanished stream.
         std::thread anotherChange([&]() { native.stream->setSampleRate(44100); });
@@ -243,14 +249,14 @@ private slots:
         delete native.stream.data();
         QTRY_VERIFY(!one);
         QVERIFY(!first.isOpen());
-        auto *two = registry.open("device", &second, format(), native.opener());
+        auto* two = registry.open("device", &second, format(), native.opener());
         QVERIFY(two);
         two->close();
         QTRY_COMPARE(native.closes, 1);
         QVERIFY(!registry.open("device", &first, format(), native.opener()));
         QVERIFY(registry.lastError().contains("closing"));
         delete native.stream.data();
-        auto *reopened = registry.open("device", &first, format(), native.opener());
+        auto* reopened = registry.open("device", &first, format(), native.opener());
         QVERIFY(reopened);
         QCOMPARE(native.opens, 4);
         reopened->close();
@@ -282,16 +288,14 @@ private slots:
     {
         NativeInput native;
         std::vector<std::unique_ptr<InputDevice>> inputs;
-        std::vector<audio::Stream *> handles;
+        std::vector<audio::Stream*> handles;
         audio::InputStreamRegistry registry;
         std::atomic<unsigned int> delivered{0};
         std::atomic<bool> stop{false};
         for (unsigned int index = 0; index < 8; ++index) {
             inputs.push_back(std::make_unique<InputDevice>(nullptr));
-            inputs.back()->setPacketCallback([&](const char *, qint64, const audio::InputTiming &) {
-                ++delivered;
-            });
-            auto *handle = registry.open("device", inputs.back().get(), format(), native.opener());
+            inputs.back()->setPacketCallback([&](const char*, qint64, const audio::InputTiming&) { ++delivered; });
+            auto* handle = registry.open("device", inputs.back().get(), format(), native.opener());
             QVERIFY(handle);
             handles.push_back(handle);
         }
@@ -299,7 +303,7 @@ private slots:
         std::thread producer([&]() {
             const float samples[] = {0.25f, 0.5f};
             while (!stop.load()) {
-                native.input->writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), {});
+                native.input->writePacket(reinterpret_cast<const char*>(samples), sizeof(samples), {});
                 std::this_thread::yield();
             }
         });
@@ -325,16 +329,16 @@ private slots:
         auto endpoint = std::make_unique<InputDevice>(nullptr);
         audio::InputStreamRegistry registry;
         std::atomic<bool> entered{false}, release{false}, returned{false}, waited{false};
-        endpoint->setPacketCallback([&](const char *, qint64, const audio::InputTiming &) {
+        endpoint->setPacketCallback([&](const char*, qint64, const audio::InputTiming&) {
             entered = true;
             while (!release.load())
                 std::this_thread::yield();
         });
-        auto *handle = registry.open("device", endpoint.get(), format(), native.opener());
+        auto* handle = registry.open("device", endpoint.get(), format(), native.opener());
         QVERIFY(handle);
         std::thread producer([&]() {
             const float samples[] = {0.25f, 0.5f};
-            native.input->writePacket(reinterpret_cast<const char *>(samples), sizeof(samples), {});
+            native.input->writePacket(reinterpret_cast<const char*>(samples), sizeof(samples), {});
         });
         const QDeadlineTimer deadline(1000);
         while (!entered.load() && !deadline.hasExpired())
@@ -365,9 +369,7 @@ private slots:
         QVERIFY(!registry.open("device", &endpoint, format(48000, 0), native.opener()));
         QVERIFY(!registry.open("device", &endpoint, format(), {}));
         QCOMPARE(native.opens, 0);
-        std::thread wrongThread([&]() {
-            registry.open("device", &endpoint, format(), native.opener());
-        });
+        std::thread wrongThread([&]() { registry.open("device", &endpoint, format(), native.opener()); });
         wrongThread.join();
         QVERIFY(registry.lastError().contains("owner"));
         QCOMPARE(native.opens, 0);

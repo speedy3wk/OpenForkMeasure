@@ -18,34 +18,22 @@
 #include "model/targettrace.h"
 #include <QDebug>
 const QList<std::pair<QString, std::vector<QPointF>>> TargetTrace::m_presets = {
-    {
-        "Default", {
-            QPointF{20, 9},   QPointF{100, 9},  QPointF{250, 0},  QPointF{500, 0},
-            QPointF{1000, 0}, QPointF{2000, 0}, QPointF{20000, 0}
-        }
-    },
-    {
-        "Immersive studio", {
-            QPointF{20, -1},  QPointF{40, 1},        QPointF{125, 1},  QPointF{160, 0},
-            QPointF{1600, 0}, QPointF{10000, -3.97}, QPointF{20000, -7.93}
-        }
-    },
-    {
-        "Headphones", {
-            QPointF{20, 9.2},   QPointF{63, 9.2},  QPointF{200, 0},  QPointF{4000, 0},
-            QPointF{10000, -4}, QPointF{16000, -5}, QPointF{20000, -6.2}
-        }
-    },
-    {
-        "Car", {
-            QPointF{20, 9.0}, QPointF{60, 9.0}, QPointF{160, 0},  QPointF{1000, 0},
-            QPointF{1000, 0}, QPointF{1000, 0}, QPointF{20000, -6.0}
-        }
-    },
+    {"Default",
+     {QPointF{20, 9}, QPointF{100, 9}, QPointF{250, 0}, QPointF{500, 0}, QPointF{1000, 0}, QPointF{2000, 0},
+      QPointF{20000, 0}}},
+    {"Immersive studio",
+     {QPointF{20, -1}, QPointF{40, 1}, QPointF{125, 1}, QPointF{160, 0}, QPointF{1600, 0}, QPointF{10000, -3.97},
+      QPointF{20000, -7.93}}},
+    {"Headphones",
+     {QPointF{20, 9.2}, QPointF{63, 9.2}, QPointF{200, 0}, QPointF{4000, 0}, QPointF{10000, -4}, QPointF{16000, -5},
+      QPointF{20000, -6.2}}},
+    {"Car",
+     {QPointF{20, 9.0}, QPointF{60, 9.0}, QPointF{160, 0}, QPointF{1000, 0}, QPointF{1000, 0}, QPointF{1000, 0},
+      QPointF{20000, -6.0}}},
 };
 
-TargetTrace::TargetTrace(Settings *settings, QObject *parent) : QObject(parent),
-    m_points{ m_presets[0].second }, m_preset(0), m_settings(settings)
+TargetTrace::TargetTrace(Settings* settings, QObject* parent)
+    : QObject(parent), m_points{m_presets[0].second}, m_preset(0), m_settings(settings)
 {
     Q_ASSERT(!m_instance);
 
@@ -53,9 +41,9 @@ TargetTrace::TargetTrace(Settings *settings, QObject *parent) : QObject(parent),
     m_instance = this;
 }
 
-TargetTrace *TargetTrace::m_instance = nullptr;
+TargetTrace* TargetTrace::m_instance = nullptr;
 
-TargetTrace *TargetTrace::getInstance()
+TargetTrace* TargetTrace::getInstance()
 {
     if (!m_instance) {
         m_instance = new TargetTrace();
@@ -113,7 +101,7 @@ qreal TargetTrace::width() const
     return m_width;
 }
 
-void TargetTrace::setWidth(const qreal &width)
+void TargetTrace::setWidth(const qreal& width)
 {
     if (!qFuzzyCompare(m_width, width)) {
         m_width = width;
@@ -127,7 +115,7 @@ QColor TargetTrace::color() const
     return m_color;
 }
 
-void TargetTrace::setColor(const QColor &color)
+void TargetTrace::setColor(const QColor& color)
 {
     if (m_color != color) {
         m_color = color;
@@ -152,25 +140,19 @@ void TargetTrace::setShow(bool show)
 void TargetTrace::loadSettings()
 {
     if (m_settings) {
-        setWidth(m_settings->reactValue<TargetTrace, qreal>(
-                     "width", this, &TargetTrace::widthChanged, width()
-                 ).toFloat());
+        setWidth(
+            m_settings->reactValue<TargetTrace, qreal>("width", this, &TargetTrace::widthChanged, width()).toFloat());
 
-        setShow(m_settings->reactValue<TargetTrace, bool>(
-                    "show", this, &TargetTrace::showChanged, show()
-                ).toBool());
+        setShow(m_settings->reactValue<TargetTrace, bool>("show", this, &TargetTrace::showChanged, show()).toBool());
 
-        setActive(m_settings->reactValue<TargetTrace, bool>(
-                      "active", this, &TargetTrace::activeChanged, active()
-                  ).toBool());
+        setActive(
+            m_settings->reactValue<TargetTrace, bool>("active", this, &TargetTrace::activeChanged, active()).toBool());
 
-        setColor(m_settings->reactValue<TargetTrace, QColor>(
-                     "color", this, &TargetTrace::colorChanged, color()
-                 ).value<QColor>());
+        setColor(m_settings->reactValue<TargetTrace, QColor>("color", this, &TargetTrace::colorChanged, color())
+                     .value<QColor>());
 
-        setPreset(m_settings->reactValue<TargetTrace, unsigned>(
-                      "preset", this, &TargetTrace::presetChanged, preset()
-                  ).toUInt());
+        setPreset(m_settings->reactValue<TargetTrace, unsigned>("preset", this, &TargetTrace::presetChanged, preset())
+                      .toUInt());
 
         for (unsigned int i = 0; i < size(); ++i) {
             setFrequency(i, m_settings->value(QString("frequency") + QString::number(i), frequency(i)).toFloat());
@@ -180,10 +162,9 @@ void TargetTrace::loadSettings()
         connect(this, &TargetTrace::changed, this, [this]() {
             for (unsigned int i = 0; i < size(); ++i) {
                 m_settings->setValue(QString("frequency") + QString::number(i), frequency(i));
-                m_settings->setValue(QString("gain") + QString::number(i),   gain(i));
+                m_settings->setValue(QString("gain") + QString::number(i), gain(i));
             }
         });
-
     }
 }
 
@@ -210,12 +191,12 @@ void TargetTrace::setPreset(unsigned newPreset)
     }
 }
 
-std::mutex &TargetTrace::mutex()
+std::mutex& TargetTrace::mutex()
 {
     return m_mutex;
 }
 
-const std::vector<QPointF> &TargetTrace::points() const
+const std::vector<QPointF>& TargetTrace::points() const
 {
     return m_points;
 }
@@ -236,7 +217,7 @@ void TargetTrace::setOffset(qreal newOffset)
 QStringList TargetTrace::getAvailablePresets() const
 {
     QStringList typeList;
-    for (const auto &preset : m_presets) {
+    for (const auto& preset : m_presets) {
         typeList << std::get<0>(preset);
     }
     return typeList;

@@ -20,11 +20,8 @@
 #include <cstring>
 #include "generatorthread.h"
 
-OutputDevice::OutputDevice(QObject *parent) : QIODevice(parent),
-    m_name("Silent"),
-    m_sampleRate(0),
-    m_chanelCount(1),
-    m_gain(1.f)
+OutputDevice::OutputDevice(QObject* parent)
+    : QIODevice(parent), m_name("Silent"), m_sampleRate(0), m_chanelCount(1), m_gain(1.f)
 {
     connect(parent, SIGNAL(gainChanged(float)), this, SLOT(setGain(float)));
 }
@@ -33,13 +30,13 @@ OutputDevice::~OutputDevice()
 {
     close();
 }
-qint64 OutputDevice::readData(char *data, qint64 maxlen)
+qint64 OutputDevice::readData(char* data, qint64 maxlen)
 {
     qint64 total = 0;
     int chanel = m_chanelCount;
     Sample src = {0.f}, inv = src;
     std::memset(data, 0, maxlen);
-    auto generator = static_cast<GeneratorThread *>(parent());
+    auto generator = static_cast<GeneratorThread*>(parent());
     if (generator) {
         m_channels = generator->channels();
     }
@@ -85,7 +82,7 @@ void OutputDevice::setSamplerate(int sampleRate)
 {
     m_sampleRate = sampleRate;
 }
-qint64 OutputDevice::writeData(const char *data, qint64 len)
+qint64 OutputDevice::writeData(const char* data, qint64 len)
 {
     Q_UNUSED(data);
     Q_UNUSED(len);

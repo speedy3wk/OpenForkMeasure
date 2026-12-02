@@ -49,13 +49,13 @@ class FilterSource : public Abstract::Source, public Meta::Filter
     Q_PROPERTY(bool limited READ limited WRITE setLimited NOTIFY limitedChanged)
 
 public:
-    FilterSource(QObject *parent = nullptr);
+    FilterSource(QObject* parent = nullptr);
 
     Shared::Source clone() const override;
     Q_INVOKABLE QJsonObject toJSON() const noexcept override;
-    void fromJSON(QJsonObject data, const SourceList * = nullptr) noexcept override;
+    void fromJSON(QJsonObject data, const SourceList* = nullptr) noexcept override;
 
-    Q_INVOKABLE Shared::Source store()  override;
+    Q_INVOKABLE Shared::Source store() override;
     Q_INVOKABLE void setResponse(float frequency, float gain);
 
     bool autoName() const;
@@ -89,10 +89,10 @@ private:
 
     Complex calculateShelf(bool high, Complex s) const;
 
-    Complex Butterworth(bool hpf, unsigned int order, const Complex &s) const;
-    Complex ButterworthPolinom(unsigned int k, unsigned int order, const Complex &s) const;
+    Complex Butterworth(bool hpf, unsigned int order, const Complex& s) const;
+    Complex ButterworthPolinom(unsigned int k, unsigned int order, const Complex& s) const;
 
-    Complex LinkwitzRiley(bool hpf, const Complex &s) const;
+    Complex LinkwitzRiley(bool hpf, const Complex& s) const;
 
     bool m_autoName;
     bool m_batchingResponse = false;

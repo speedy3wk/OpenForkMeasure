@@ -55,23 +55,22 @@ class InputSource : public Abstract::Source, public Meta::Input
     //meta properties
     Q_PROPERTY(float gain READ gain WRITE setGain NOTIFY gainChanged)
     Q_PROPERTY(float offset READ offset WRITE setOffset NOTIFY offsetChanged)
-    Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrectionValue
-               WRITE setLocationCorrectionValue NOTIFY locationCorrectionChanged)
+    Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrectionValue WRITE
+                   setLocationCorrectionValue NOTIFY locationCorrectionChanged)
     Q_PROPERTY(QString configurationError READ configurationError NOTIFY configurationErrorChanged FINAL)
     Q_PROPERTY(QString inputGain READ inputGainText NOTIFY inputGainChanged FINAL)
     Q_PROPERTY(QString changesSinceCalibration READ changesSinceCalibration NOTIFY calibrationStateChanged FINAL)
     Q_PROPERTY(int dataChanel READ dataChanel WRITE setDataChanel NOTIFY dataChanelChanged)
-    Q_PROPERTY(int referenceChanel READ referenceChanel WRITE setReferenceChanel NOTIFY
-               referenceChanelChanged)
+    Q_PROPERTY(int referenceChanel READ referenceChanel WRITE setReferenceChanel NOTIFY referenceChanelChanged)
     Q_PROPERTY(int delay READ delay WRITE setDelay NOTIFY delayChanged)
     Q_PROPERTY(int average READ average WRITE setAverage NOTIFY averageChanged)
     Q_PROPERTY(Meta::Input::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(Meta::Input::AverageType averageType READ averageType WRITE setAverageType NOTIFY averageTypeChanged)
     Q_PROPERTY(Meter::Response levelResponse READ levelResponse WRITE setLevelResponse NOTIFY levelResponseChanged)
     Q_PROPERTY(Filter::Frequency filtersFrequency READ filtersFrequency WRITE setFiltersFrequency NOTIFY
-               filtersFrequencyChanged)
+                   filtersFrequencyChanged)
     Q_PROPERTY(WindowFunction::Type window READ windowFunctionType WRITE setWindowFunctionType NOTIFY
-               windowFunctionTypeChanged)
+                   windowFunctionTypeChanged)
 
     //constant meta properties
     Q_PROPERTY(QStringList modes READ getAvailableModes CONSTANT)
@@ -100,7 +99,7 @@ class InputSource : public Abstract::Source, public Meta::Input
     Q_PROPERTY(Meta::Input::InputFilter inputFilter READ inputFilter WRITE setInputFilter NOTIFY inputFilterChanged)
 
 public:
-    explicit InputSource(QObject *parent = nullptr, bool startActive = true);
+    explicit InputSource(QObject* parent = nullptr, bool startActive = true);
     ~InputSource() override;
 
     static const unsigned int TIMER_INTERVAL = 80; //ms = 12.5 per sec
@@ -111,13 +110,13 @@ public:
     void setActive(bool newActive) final;
 
     Q_INVOKABLE QJsonObject toJSON() const noexcept override;
-    void fromJSON(QJsonObject data, const SourceList *list = nullptr) noexcept override;
+    void fromJSON(QJsonObject data, const SourceList* list = nullptr) noexcept override;
 
     float level(const Weighting::Curve curve = Weighting::Z, const Meter::Time time = Meter::Fast) const override;
     float peak(const Weighting::Curve curve = Weighting::Z, const Meter::Time time = Meter::Fast) const override;
     float referenceLevel() const override;
-    float sampleLeq(Weighting::Curve curve, const QString &time) const override;
-    math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
+    float sampleLeq(Weighting::Curve curve, const QString& time) const override;
+    math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString& time) const override;
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const override;
     ::Abstract::StatisticReading levelStatistic(::Abstract::LevelStatistic statistic, Weighting::Curve curve,
                                                 Meter::Time time, unsigned int minutes) const override;
@@ -128,11 +127,11 @@ public:
     Q_INVOKABLE QJsonObject liveObservation() const;
     QVariantMap locationCorrection() const;
     workspace::LocationCorrection locationCorrectionValue() const;
-    void setLocationCorrection(const QVariantMap &location);
-    void setLocationCorrectionValue(const workspace::LocationCorrection &location);
-    Q_INVOKABLE bool applyLocationCorrection(const QVariantMap &location);
+    void setLocationCorrection(const QVariantMap& location);
+    void setLocationCorrectionValue(const workspace::LocationCorrection& location);
+    Q_INVOKABLE bool applyLocationCorrection(const QVariantMap& location);
     QString configurationError() const { return m_configurationError; }
-    void setConfigurationGuard(const std::function<QString()> &guard);
+    void setConfigurationGuard(const std::function<QString()>& guard);
     QString configurationBlocker() const;
     void setGain(float gain);
     // Sets the gain from a sensitivity in Pa/full scale; gain stays the single calibration value.
@@ -147,9 +146,9 @@ public:
     // Live calibration chain (see calibrationchain.h) and the one recorded by the last calibration.
     QJsonObject calibrationChain() const;
     QJsonObject lastCalibration() const { return m_lastCalibration; }
-    void setLastCalibration(const QJsonObject &record);
+    void setLastCalibration(const QJsonObject& record);
     // captureId names the archived calibrator capture that verified the chain; empty for an alignment only.
-    void recordCalibration(const QString &captureId = {});
+    void recordCalibration(const QString& captureId = {});
     QString inputGainText() const;
     QString changesSinceCalibration() const;
 
@@ -167,12 +166,12 @@ public:
     bool calibration() const noexcept;
     bool calibrationLoaded() const noexcept;
     void setCalibration(bool c) noexcept;
-    Q_INVOKABLE bool loadCalibrationFile(const QUrl &fileName) noexcept;
+    Q_INVOKABLE bool loadCalibrationFile(const QUrl& fileName) noexcept;
 
     audio::DeviceInfo::Id deviceId() const;
-    void setDeviceId(const audio::DeviceInfo::Id &deviceId);
+    void setDeviceId(const audio::DeviceInfo::Id& deviceId);
     QString deviceName() const;
-    void selectDevice(const QString &name);
+    void selectDevice(const QString& name);
 
     Q_INVOKABLE void applyAutoGain(const float reference) override;
     Q_INVOKABLE void destroy() override final;
@@ -180,7 +179,7 @@ public:
 public slots:
     void transform();
     void onSampleRateChanged();
-    void writeData(const char *data, qint64 len);
+    void writeData(const char* data, qint64 len);
     void setError();
     void newSampleFromGenerator(float sample);
     void resetLoopBuffer();
@@ -209,16 +208,15 @@ private:
     std::deque<math::EnergyInterval> sampleTimelineLocked() const;
     std::deque<math::TimelineCurveValues> runningCurvesLocked() const;
     void publishTimelineLocked();
-    std::shared_ptr<const math::EnergyTimeline> m_timelineSnapshot =
-        std::make_shared<const math::EnergyTimeline>();
+    std::shared_ptr<const math::EnergyTimeline> m_timelineSnapshot = std::make_shared<const math::EnergyTimeline>();
     quint64 m_publishedTimelineGeneration = 0;
     QTimer m_timer;
     QThread m_timerThread;
     InputDevice m_input;
 
     audio::DeviceInfo::Id m_deviceId;
-    audio::Stream *m_audioStream;
-    void handleInputTiming(qint64 len, const audio::InputTiming &timing);
+    audio::Stream* m_audioStream;
+    void handleInputTiming(qint64 len, const audio::InputTiming& timing);
 
     Mode m_currentMode;
 
@@ -244,25 +242,25 @@ private:
         // Stable pointers into m_meters/m_leq so add() avoids per-sample map lookups.
         // m_meters is filled once in the constructor; m_leq lanes follow setResponse().
         struct Lane {
-            Meter *fast = nullptr;
-            Meter *slow = nullptr;
-            Meter *times[std::size(Meter::allTimes)] = {};
-            math::Leq *leq = nullptr;
+            Meter* fast = nullptr;
+            Meter* slow = nullptr;
+            Meter* times[std::size(Meter::allTimes)] = {};
+            math::Leq* leq = nullptr;
             //! The A-weighted lane feeds the occupational doses.
             bool doses = false;
         };
         Lane m_lanes[std::size(Weighting::allCurves)];
 
         Meters();
-        Meters(const Meters &) = delete;
-        Meters &operator=(const Meters &) = delete;
+        Meters(const Meters&) = delete;
+        Meters& operator=(const Meters&) = delete;
         void refreshLeqLanes();
         void setSampleRate(unsigned int sampleRate);
         void setResponse(Meter::Response response);
         void add(float value);
         void addRawInput(float value);
         void resetRawInput();
-        void addToReference(const float &value);
+        void addToReference(const float& value);
         void setGain(float linearGain);
         void reset();
     } m_levelMeters;
@@ -292,7 +290,7 @@ private:
     std::pair<std::shared_ptr<math::Filter>, std::shared_ptr<math::Filter>> m_inputFilters;
 
     void updateAudio();
-    void attachAudioStream(audio::Stream &stream);
+    void attachAudioStream(audio::Stream& stream);
     bool updateAudioFormatLocked();
     void checkChannels();
 

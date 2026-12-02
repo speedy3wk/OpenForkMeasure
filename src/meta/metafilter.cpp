@@ -19,43 +19,39 @@
 
 #include <limits>
 
-namespace Meta {
-
-const std::map<Filter::Type, QString>Filter::m_typeMap = {
-    {Filter::ButterworthLPF,    "Butterworth LPF"    },
-    {Filter::ButterworthHPF,    "Butterworth HPF"    },
-    {Filter::LinkwitzRileyLPF,  "Linkwitz-Riley LPF" },
-    {Filter::LinkwitzRileyHPF,  "Linkwitz-Riley HPF" },
-    {Filter::BesselLPF,         "Bessel LPF"         },
-    {Filter::BesselHPF,         "Bessel HPF"         },
-    {Filter::APF,               "All Pass"           },
-    {Filter::Peak,              "Peak"               },
-    {Filter::HighShelf,         "High Shelf"         },
-    {Filter::LowShelf,          "Low Shelf"          },
-    {Filter::Notch,             "Notch"              },
-    {Filter::BPF,               "Band Pass"          }
-};
-
-const std::map<Filter::Type, QString>Filter::m_typeShortMap = {
-    {Filter::ButterworthLPF,   "BW LPF"     },
-    {Filter::ButterworthHPF,   "BW HPF"     },
-    {Filter::LinkwitzRileyLPF, "LR LPF"     },
-    {Filter::LinkwitzRileyHPF, "LR HPF"     },
-    {Filter::BesselLPF,        "Bessel LPF" },
-    {Filter::BesselHPF,        "Bessel HPF" },
-    {Filter::APF,              "APF"        },
-    {Filter::Peak,             "Peak"       },
-    {Filter::HighShelf,        "HighShelf"  },
-    {Filter::LowShelf,         "LowShelf"   },
-    {Filter::Notch,            "Notch"      },
-    {Filter::BPF,              "BPF"        }
-};
-
-Filter::Filter() : Base(), m_type(ButterworthLPF), m_mode(Input::FFT14),
-    m_order(3), m_cornerFrequency(1000), m_gain(0), m_delay(0), m_q(1.f / sqrt(2)),
-    m_polarity(false), m_limited(false)
+namespace Meta
 {
 
+const std::map<Filter::Type, QString> Filter::m_typeMap = {{Filter::ButterworthLPF, "Butterworth LPF"},
+                                                           {Filter::ButterworthHPF, "Butterworth HPF"},
+                                                           {Filter::LinkwitzRileyLPF, "Linkwitz-Riley LPF"},
+                                                           {Filter::LinkwitzRileyHPF, "Linkwitz-Riley HPF"},
+                                                           {Filter::BesselLPF, "Bessel LPF"},
+                                                           {Filter::BesselHPF, "Bessel HPF"},
+                                                           {Filter::APF, "All Pass"},
+                                                           {Filter::Peak, "Peak"},
+                                                           {Filter::HighShelf, "High Shelf"},
+                                                           {Filter::LowShelf, "Low Shelf"},
+                                                           {Filter::Notch, "Notch"},
+                                                           {Filter::BPF, "Band Pass"}};
+
+const std::map<Filter::Type, QString> Filter::m_typeShortMap = {{Filter::ButterworthLPF, "BW LPF"},
+                                                                {Filter::ButterworthHPF, "BW HPF"},
+                                                                {Filter::LinkwitzRileyLPF, "LR LPF"},
+                                                                {Filter::LinkwitzRileyHPF, "LR HPF"},
+                                                                {Filter::BesselLPF, "Bessel LPF"},
+                                                                {Filter::BesselHPF, "Bessel HPF"},
+                                                                {Filter::APF, "APF"},
+                                                                {Filter::Peak, "Peak"},
+                                                                {Filter::HighShelf, "HighShelf"},
+                                                                {Filter::LowShelf, "LowShelf"},
+                                                                {Filter::Notch, "Notch"},
+                                                                {Filter::BPF, "BPF"}};
+
+Filter::Filter()
+    : Base(), m_type(ButterworthLPF), m_mode(Input::FFT14), m_order(3), m_cornerFrequency(1000), m_gain(0), m_delay(0),
+      m_q(1.f / sqrt(2)), m_polarity(false), m_limited(false)
+{
 }
 
 Filter::Type Filter::type() const
@@ -73,7 +69,7 @@ void Filter::setType(Filter::Type newType)
     const auto orders = getAvailableOrders();
     unsigned int nearest = m_order;
     unsigned int bestDistance = std::numeric_limits<unsigned int>::max();
-    for (const auto &candidate : orders) {
+    for (const auto& candidate : orders) {
         const auto value = static_cast<unsigned int>(candidate);
         const auto distance = value > m_order ? value - m_order : m_order - value;
         if (distance < bestDistance) {
@@ -94,18 +90,18 @@ void Filter::setType(Filter::Type newType)
 QStringList Filter::getAvailableTypes() const
 {
     QStringList typeList;
-    for (const auto &type : m_typeMap) {
+    for (const auto& type : m_typeMap) {
         typeList << type.second;
     }
     return typeList;
 }
 
-const Input::Mode &Filter::mode() const
+const Input::Mode& Filter::mode() const
 {
     return m_mode;
 }
 
-void Filter::setMode(const Input::Mode &newMode)
+void Filter::setMode(const Input::Mode& newMode)
 {
     if (m_mode == newMode) {
         return;

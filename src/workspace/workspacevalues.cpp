@@ -21,7 +21,7 @@
 #include <QVariantMap>
 #include <QCoreApplication>
 
-MeasurementState::State MeasurementState::fromString(const QString &state)
+MeasurementState::State MeasurementState::fromString(const QString& state)
 {
     if (state == QStringLiteral("preparing"))
         return Preparing;
@@ -34,14 +34,12 @@ MeasurementState::State MeasurementState::fromString(const QString &state)
     return Unknown;
 }
 
-RecordingState::State RecordingState::fromValue(const QVariant &state)
+RecordingState::State RecordingState::fromValue(const QVariant& state)
 {
     if (state.metaType() == QMetaType::fromType<RecordingState::State>())
         return state.value<RecordingState::State>();
-    if (state.metaType().id() == QMetaType::Int ||
-        state.metaType().id() == QMetaType::UInt ||
-        state.metaType().id() == QMetaType::LongLong ||
-        state.metaType().id() == QMetaType::ULongLong) {
+    if (state.metaType().id() == QMetaType::Int || state.metaType().id() == QMetaType::UInt ||
+        state.metaType().id() == QMetaType::LongLong || state.metaType().id() == QMetaType::ULongLong) {
         const auto value = state.toInt();
         if (value >= Unknown && value <= PersistenceError)
             return static_cast<RecordingState::State>(value);
@@ -66,7 +64,7 @@ RecordingState::State RecordingState::fromValue(const QVariant &state)
     return Unknown;
 }
 
-ConnectionState::State ConnectionState::fromString(const QString &state)
+ConnectionState::State ConnectionState::fromString(const QString& state)
 {
     if (state == QStringLiteral("disconnected"))
         return Disconnected;
@@ -89,7 +87,7 @@ ConnectionState::State ConnectionState::fromString(const QString &state)
     return Unknown;
 }
 
-CommandState::State CommandState::fromString(const QString &state)
+CommandState::State CommandState::fromString(const QString& state)
 {
     if (state == QStringLiteral("pending"))
         return Pending;
@@ -104,9 +102,10 @@ CommandState::State CommandState::fromString(const QString &state)
     return Unknown;
 }
 
-namespace workspace {
+namespace workspace
+{
 
-int StateHelpers::measurement(const QVariant &state)
+int StateHelpers::measurement(const QVariant& state)
 {
     if (state.metaType() == QMetaType::fromType<MeasurementState::State>())
         return static_cast<int>(state.value<MeasurementState::State>());
@@ -118,54 +117,52 @@ int StateHelpers::measurement(const QVariant &state)
     return static_cast<int>(MeasurementState::fromString(state.toString()));
 }
 
-int StateHelpers::command(const QString &state)
+int StateHelpers::command(const QString& state)
 {
     return static_cast<int>(CommandState::fromString(state));
 }
 
-bool StateHelpers::recordingEnded(const QVariant &state)
+bool StateHelpers::recordingEnded(const QVariant& state)
 {
     return Recording::isEnded(state);
 }
 
-bool StateHelpers::recordingReviewable(const QVariant &state)
+bool StateHelpers::recordingReviewable(const QVariant& state)
 {
     return Recording::isReviewable(state);
 }
 
-bool StateHelpers::recordingConfirmed(const QVariant &state)
+bool StateHelpers::recordingConfirmed(const QVariant& state)
 {
     return Recording::isConfirmed(state);
 }
 
-bool StateHelpers::recordingConfirmedText(const QVariant &state)
+bool StateHelpers::recordingConfirmedText(const QVariant& state)
 {
     return Recording::isConfirmed(state);
 }
 
-namespace {
+namespace
+{
 
-QStringList stringListFrom(const QVariant &value)
+QStringList stringListFrom(const QVariant& value)
 {
     QStringList list;
-    for (const auto &entry : value.toList())
+    for (const auto& entry : value.toList())
         list.append(entry.toString());
     return list;
 }
 
 } // namespace
 
-VerificationTracker::VerificationTracker(QObject *parent)
-    : QObject(parent)
-{
-}
+VerificationTracker::VerificationTracker(QObject* parent) : QObject(parent) {}
 
-QString VerificationTracker::attemptFor(const QString &measurementId) const
+QString VerificationTracker::attemptFor(const QString& measurementId) const
 {
     return m_attempts.value(measurementId);
 }
 
-void VerificationTracker::setAttempt(const QString &measurementId, const QString &directory)
+void VerificationTracker::setAttempt(const QString& measurementId, const QString& directory)
 {
     if (m_attempts.value(measurementId) == directory)
         return;
@@ -173,18 +170,18 @@ void VerificationTracker::setAttempt(const QString &measurementId, const QString
     touch();
 }
 
-void VerificationTracker::clearAttempt(const QString &measurementId)
+void VerificationTracker::clearAttempt(const QString& measurementId)
 {
     if (m_attempts.remove(measurementId) > 0)
         touch();
 }
 
-QString VerificationTracker::errorFor(const QString &measurementId) const
+QString VerificationTracker::errorFor(const QString& measurementId) const
 {
     return m_errors.value(measurementId);
 }
 
-void VerificationTracker::setError(const QString &measurementId, const QString &error)
+void VerificationTracker::setError(const QString& measurementId, const QString& error)
 {
     if (error.isEmpty()) {
         clearError(measurementId);
@@ -196,13 +193,13 @@ void VerificationTracker::setError(const QString &measurementId, const QString &
     touch();
 }
 
-void VerificationTracker::clearError(const QString &measurementId)
+void VerificationTracker::clearError(const QString& measurementId)
 {
     if (m_errors.remove(measurementId) > 0)
         touch();
 }
 
-bool VerificationTracker::containsError(const QString &error) const
+bool VerificationTracker::containsError(const QString& error) const
 {
     return m_errors.values().contains(error);
 }
@@ -213,7 +210,7 @@ void VerificationTracker::touch()
     emit changed();
 }
 
-LocationCorrection LocationCorrection::fromVariantMap(const QVariantMap &correction)
+LocationCorrection LocationCorrection::fromVariantMap(const QVariantMap& correction)
 {
     LocationCorrection result;
     result.rawMap = correction;
@@ -231,26 +228,26 @@ QVariantMap LocationCorrection::toVariantMap() const
 {
     if (!rawMap.isEmpty())
         return rawMap;
-    if (method.isEmpty() && measurementLocation.isEmpty() && referenceLocation.isEmpty() &&
-        evidence.isEmpty() && bands.isEmpty() && curveDb.isEmpty())
+    if (method.isEmpty() && measurementLocation.isEmpty() && referenceLocation.isEmpty() && evidence.isEmpty() &&
+        bands.isEmpty() && curveDb.isEmpty())
         return {};
-    return {{"enabled", enabled}, {"method", method},
+    return {{"enabled", enabled},
+            {"method", method},
             {"measurementLocation", measurementLocation},
-            {"referenceLocation", referenceLocation}, {"evidence", evidence},
-            {"bands", bands.toVariantList()}, {"curveDb", curveDb.toVariantMap()}};
+            {"referenceLocation", referenceLocation},
+            {"evidence", evidence},
+            {"bands", bands.toVariantList()},
+            {"curveDb", curveDb.toVariantMap()}};
 }
 
-bool LocationCorrection::operator==(const LocationCorrection &other) const
+bool LocationCorrection::operator==(const LocationCorrection& other) const
 {
-    return rawMap == other.rawMap &&
-           enabled == other.enabled && method == other.method &&
-           measurementLocation == other.measurementLocation &&
-           referenceLocation == other.referenceLocation &&
-           evidence == other.evidence && bands == other.bands &&
-           curveDb == other.curveDb;
+    return rawMap == other.rawMap && enabled == other.enabled && method == other.method &&
+           measurementLocation == other.measurementLocation && referenceLocation == other.referenceLocation &&
+           evidence == other.evidence && bands == other.bands && curveDb == other.curveDb;
 }
 
-AcousticCalibration AcousticCalibration::fromVariantMap(const QVariantMap &calibration)
+AcousticCalibration AcousticCalibration::fromVariantMap(const QVariantMap& calibration)
 {
     AcousticCalibration result;
     result.rawMap = calibration;
@@ -265,15 +262,13 @@ QVariantMap AcousticCalibration::toVariantMap() const
     return rawMap.isEmpty() ? QVariantMap() : rawMap;
 }
 
-bool AcousticCalibration::operator==(const AcousticCalibration &other) const
+bool AcousticCalibration::operator==(const AcousticCalibration& other) const
 {
-    return rawMap == other.rawMap &&
-           referenceDb == other.referenceDb &&
-           frequencyHz == other.frequencyHz &&
+    return rawMap == other.rawMap && referenceDb == other.referenceDb && frequencyHz == other.frequencyHz &&
            pascalsPerFullScale == other.pascalsPerFullScale;
 }
 
-RangeShortfall RangeShortfall::fromVariantMap(const QVariantMap &shortfall)
+RangeShortfall RangeShortfall::fromVariantMap(const QVariantMap& shortfall)
 {
     RangeShortfall result;
     result.label = shortfall.value("label").toString();
@@ -281,18 +276,18 @@ RangeShortfall RangeShortfall::fromVariantMap(const QVariantMap &shortfall)
     return result;
 }
 
-bool RangeShortfall::operator==(const RangeShortfall &other) const
+bool RangeShortfall::operator==(const RangeShortfall& other) const
 {
     return label == other.label && requiredDb == other.requiredDb;
 }
 
-MeasurementRange MeasurementRange::fromVariantMap(const QVariantMap &range)
+MeasurementRange MeasurementRange::fromVariantMap(const QVariantMap& range)
 {
     MeasurementRange result;
     result.rawMap = range;
     result.sufficient = range.value("sufficient", true).toBool();
     result.clipLevelDb = range.value("clipLevelDb").toDouble();
-    for (const auto &entry : range.value("shortfalls").toList())
+    for (const auto& entry : range.value("shortfalls").toList())
         result.shortfalls.append(RangeShortfall::fromVariantMap(entry.toMap()));
     return result;
 }
@@ -302,15 +297,13 @@ QVariantMap MeasurementRange::toVariantMap() const
     return rawMap;
 }
 
-bool MeasurementRange::operator==(const MeasurementRange &other) const
+bool MeasurementRange::operator==(const MeasurementRange& other) const
 {
-    return sufficient == other.sufficient &&
-           clipLevelDb == other.clipLevelDb &&
-           shortfalls == other.shortfalls &&
+    return sufficient == other.sufficient && clipLevelDb == other.clipLevelDb && shortfalls == other.shortfalls &&
            rawMap == other.rawMap;
 }
 
-WorkerStatus WorkerStatus::fromVariantMap(const QVariantMap &status)
+WorkerStatus WorkerStatus::fromVariantMap(const QVariantMap& status)
 {
     WorkerStatus result;
     result.state = status.value("state").toString();
@@ -339,7 +332,7 @@ WorkerStatusState::State WorkerStatus::stateValue() const
     return WorkerStatusState::Unknown;
 }
 
-RecordingCommand RecordingCommand::fromVariantMap(const QString &measurementId, const QVariantMap &command)
+RecordingCommand RecordingCommand::fromVariantMap(const QString& measurementId, const QVariantMap& command)
 {
     RecordingCommand result;
     result.measurementId = measurementId;
@@ -369,7 +362,7 @@ RecordingCommandState::State RecordingCommand::stateValue() const
     return RecordingCommandState::Unknown;
 }
 
-RecordingCommands RecordingCommands::fromVariantMap(const QVariantMap &commands)
+RecordingCommands RecordingCommands::fromVariantMap(const QVariantMap& commands)
 {
     RecordingCommands result;
     result.count = static_cast<int>(commands.size());
@@ -379,15 +372,15 @@ RecordingCommands RecordingCommands::fromVariantMap(const QVariantMap &commands)
     return result;
 }
 
-RecordingCommand RecordingCommands::forMeasurement(const QString &measurementId) const
+RecordingCommand RecordingCommands::forMeasurement(const QString& measurementId) const
 {
-    for (const auto &command : entries)
+    for (const auto& command : entries)
         if (command.measurementId == measurementId)
             return command;
     return {};
 }
 
-RecordingPoint RecordingPoint::fromVariantMap(const QVariantMap &point)
+RecordingPoint RecordingPoint::fromVariantMap(const QVariantMap& point)
 {
     RecordingPoint result;
     result.rawMap = point;
@@ -420,17 +413,17 @@ RecordingPoint RecordingPoint::fromVariantMap(const QVariantMap &point)
     return result;
 }
 
-double RecordingPoint::level(const QString &key) const
+double RecordingPoint::level(const QString& key) const
 {
     return rawMap.value(key).toDouble();
 }
 
-bool RecordingPoint::operator==(const RecordingPoint &other) const
+bool RecordingPoint::operator==(const RecordingPoint& other) const
 {
     return rawMap == other.rawMap && id == other.id;
 }
 
-RecordingAssessment RecordingAssessment::fromVariantMap(const QVariantMap &assessment)
+RecordingAssessment RecordingAssessment::fromVariantMap(const QVariantMap& assessment)
 {
     RecordingAssessment result;
     result.rawMap = assessment;
@@ -440,12 +433,12 @@ RecordingAssessment RecordingAssessment::fromVariantMap(const QVariantMap &asses
     return result;
 }
 
-bool RecordingAssessment::operator==(const RecordingAssessment &other) const
+bool RecordingAssessment::operator==(const RecordingAssessment& other) const
 {
     return rawMap == other.rawMap;
 }
 
-RecordingEvidence RecordingEvidence::fromVariantMap(const QVariantMap &evidence)
+RecordingEvidence RecordingEvidence::fromVariantMap(const QVariantMap& evidence)
 {
     RecordingEvidence result;
     result.rawMap = evidence;
@@ -453,17 +446,17 @@ RecordingEvidence RecordingEvidence::fromVariantMap(const QVariantMap &evidence)
     result.endedUtc = evidence.value("endedUtc").toString();
     const auto points = evidence.value("points").toList();
     result.points.reserve(points.size());
-    for (const auto &point : points)
+    for (const auto& point : points)
         result.points.append(RecordingPoint::fromVariantMap(point.toMap()));
     return result;
 }
 
-bool RecordingEvidence::operator==(const RecordingEvidence &other) const
+bool RecordingEvidence::operator==(const RecordingEvidence& other) const
 {
     return rawMap == other.rawMap;
 }
 
-Recording Recording::fromVariantMap(const QString &measurementId, const QVariantMap &recording)
+Recording Recording::fromVariantMap(const QString& measurementId, const QVariantMap& recording)
 {
     Recording result;
     result.measurementId = measurementId;
@@ -479,7 +472,7 @@ Recording Recording::fromVariantMap(const QString &measurementId, const QVariant
     result.observerCount = recording.value("observerCount").toInt();
     const auto points = recording.value("points").toList();
     result.points.reserve(points.size());
-    for (const auto &point : points)
+    for (const auto& point : points)
         result.points.append(RecordingPoint::fromVariantMap(point.toMap()));
     result.assessment = RecordingAssessment::fromVariantMap(recording.value("assessment").toMap());
     return result;
@@ -506,21 +499,21 @@ RecordingState::State Recording::stateValue() const
     return RecordingState::Unknown;
 }
 
-bool Recording::isEnded(const QVariant &state)
+bool Recording::isEnded(const QVariant& state)
 {
     const auto value = RecordingState::fromValue(state);
-    return value == RecordingState::Stopped || value == RecordingState::Incomplete ||
-           value == RecordingState::Failed || value == RecordingState::Interrupted;
+    return value == RecordingState::Stopped || value == RecordingState::Incomplete || value == RecordingState::Failed ||
+           value == RecordingState::Interrupted;
 }
 
-bool Recording::isReviewable(const QVariant &state)
+bool Recording::isReviewable(const QVariant& state)
 {
     const auto value = RecordingState::fromValue(state);
     return value == RecordingState::Stopped || value == RecordingState::Incomplete ||
            value == RecordingState::Interrupted;
 }
 
-bool Recording::isConfirmed(const QVariant &state)
+bool Recording::isConfirmed(const QVariant& state)
 {
     const auto value = RecordingState::fromValue(state);
     return value == RecordingState::Recording || value == RecordingState::Stopped ||
@@ -533,8 +526,8 @@ QString Recording::stateText(bool current) const
     case RecordingState::Starting:
         return QCoreApplication::translate("recording", "Starting recording");
     case RecordingState::Recording:
-        return current ? QCoreApplication::translate("recording", "Recording") :
-            QCoreApplication::translate("recording", "Recording · values outdated");
+        return current ? QCoreApplication::translate("recording", "Recording")
+                       : QCoreApplication::translate("recording", "Recording · values outdated");
     case RecordingState::Stopping:
         return QCoreApplication::translate("recording", "Stopping recording");
     case RecordingState::Stopped:
@@ -546,31 +539,22 @@ QString Recording::stateText(bool current) const
     case RecordingState::Interrupted:
         return QCoreApplication::translate("recording", "Recording interrupted · verifying archive");
     case RecordingState::PersistenceError:
-        return QCoreApplication::translate("recording",
-                                       "Recording archive error · stop and review required");
+        return QCoreApplication::translate("recording", "Recording archive error · stop and review required");
     default:
         return QCoreApplication::translate("recording", "Waiting for capture confirmation");
     }
 }
 
-bool Recording::operator==(const Recording &other) const
+bool Recording::operator==(const Recording& other) const
 {
-    return measurementId == other.measurementId &&
-           state == other.state &&
-           fresh == other.fresh &&
-           lastUpdateUtc == other.lastUpdateUtc &&
-           lastError == other.lastError &&
-           error == other.error &&
-           pendingCommand == other.pendingCommand &&
-           directory == other.directory &&
-           startedUtc == other.startedUtc &&
-           observing == other.observing &&
-           observerCount == other.observerCount &&
-           points == other.points &&
+    return measurementId == other.measurementId && state == other.state && fresh == other.fresh &&
+           lastUpdateUtc == other.lastUpdateUtc && lastError == other.lastError && error == other.error &&
+           pendingCommand == other.pendingCommand && directory == other.directory && startedUtc == other.startedUtc &&
+           observing == other.observing && observerCount == other.observerCount && points == other.points &&
            assessment == other.assessment;
 }
 
-Recordings Recordings::fromVariantMap(const QVariantMap &recordings)
+Recordings Recordings::fromVariantMap(const QVariantMap& recordings)
 {
     Recordings result;
     result.count = static_cast<int>(recordings.size());
@@ -580,15 +564,15 @@ Recordings Recordings::fromVariantMap(const QVariantMap &recordings)
     return result;
 }
 
-Recording Recordings::forMeasurement(const QString &measurementId) const
+Recording Recordings::forMeasurement(const QString& measurementId) const
 {
-    for (const auto &recording : entries)
+    for (const auto& recording : entries)
         if (recording.measurementId == measurementId)
             return recording;
     return {};
 }
 
-ProfileRule ProfileRule::fromVariantMap(const QVariantMap &rule)
+ProfileRule ProfileRule::fromVariantMap(const QVariantMap& rule)
 {
     ProfileRule result;
     result.rawMap = rule;
@@ -631,23 +615,15 @@ QVariantMap ProfileRule::toVariantMap() const
     return result;
 }
 
-bool ProfileRule::operator==(const ProfileRule &other) const
+bool ProfileRule::operator==(const ProfileRule& other) const
 {
-    return id == other.id &&
-           metric == other.metric &&
-           label == other.label &&
-           unit == other.unit &&
-           comparison == other.comparison &&
-           limitDb == other.limitDb &&
-           warningDb == other.warningDb &&
-           correction == other.correction &&
-           windowMinutes == other.windowMinutes &&
-           profileName == other.profileName &&
-           action == other.action &&
-           provisional == other.provisional;
+    return id == other.id && metric == other.metric && label == other.label && unit == other.unit &&
+           comparison == other.comparison && limitDb == other.limitDb && warningDb == other.warningDb &&
+           correction == other.correction && windowMinutes == other.windowMinutes && profileName == other.profileName &&
+           action == other.action && provisional == other.provisional;
 }
 
-Profile Profile::fromVariantMap(const QVariantMap &profile)
+Profile Profile::fromVariantMap(const QVariantMap& profile)
 {
     Profile result;
     result.rawMap = profile;
@@ -663,27 +639,20 @@ Profile Profile::fromVariantMap(const QVariantMap &profile)
     result.instructions = stringListFrom(profile.value("instructions"));
     const auto rules = profile.value("assessmentRules").toList();
     result.assessmentRules.reserve(rules.size());
-    for (const auto &entry : rules)
+    for (const auto& entry : rules)
         result.assessmentRules.append(ProfileRule::fromVariantMap(entry.toMap()));
     return result;
 }
 
-bool Profile::operator==(const Profile &other) const
+bool Profile::operator==(const Profile& other) const
 {
-    return id == other.id &&
-           name == other.name &&
-           kind == other.kind &&
-           scope == other.scope &&
-           source == other.source &&
-           revision == other.revision &&
-           saved == other.saved &&
-           templateId == other.templateId &&
-           templateRevision == other.templateRevision &&
-           instructions == other.instructions &&
-           assessmentRules == other.assessmentRules;
+    return id == other.id && name == other.name && kind == other.kind && scope == other.scope &&
+           source == other.source && revision == other.revision && saved == other.saved &&
+           templateId == other.templateId && templateRevision == other.templateRevision &&
+           instructions == other.instructions && assessmentRules == other.assessmentRules;
 }
 
-SourceSnapshot SourceSnapshot::fromVariantMap(const QVariantMap &snapshot)
+SourceSnapshot SourceSnapshot::fromVariantMap(const QVariantMap& snapshot)
 {
     SourceSnapshot result;
     result.name = snapshot.value("name").toString();
@@ -707,41 +676,32 @@ SourceSnapshot SourceSnapshot::fromVariantMap(const QVariantMap &snapshot)
     return result;
 }
 
-bool SourceSnapshot::operator==(const SourceSnapshot &other) const
+bool SourceSnapshot::operator==(const SourceSnapshot& other) const
 {
-    return name == other.name &&
-           dataChanel == other.dataChanel &&
-           deviceName == other.deviceName &&
-           gain == other.gain &&
-           hasDataChanel == other.hasDataChanel &&
-           hasGain == other.hasGain;
+    return name == other.name && dataChanel == other.dataChanel && deviceName == other.deviceName &&
+           gain == other.gain && hasDataChanel == other.hasDataChanel && hasGain == other.hasGain;
 }
 
-MeasurementChain MeasurementChain::fromVariantMap(const QVariantMap &chain)
+MeasurementChain MeasurementChain::fromVariantMap(const QVariantMap& chain)
 {
     MeasurementChain result;
     result.microphone = chain.value("microphone").toString();
     result.interfaceName = chain.value("interface").toString();
     result.calibrator = chain.value("calibrator").toString();
     result.sourceSnapshot = SourceSnapshot::fromVariantMap(chain.value("sourceSnapshot").toMap());
-    result.acousticCalibration =
-        AcousticCalibration::fromVariantMap(chain.value("acousticCalibration").toMap());
-    result.audienceLocation =
-        LocationCorrection::fromVariantMap(chain.value("audienceLocation").toMap());
+    result.acousticCalibration = AcousticCalibration::fromVariantMap(chain.value("acousticCalibration").toMap());
+    result.audienceLocation = LocationCorrection::fromVariantMap(chain.value("audienceLocation").toMap());
     return result;
 }
 
-bool MeasurementChain::operator==(const MeasurementChain &other) const
+bool MeasurementChain::operator==(const MeasurementChain& other) const
 {
-    return microphone == other.microphone &&
-           interfaceName == other.interfaceName &&
-           calibrator == other.calibrator &&
-           sourceSnapshot == other.sourceSnapshot &&
-           acousticCalibration == other.acousticCalibration &&
+    return microphone == other.microphone && interfaceName == other.interfaceName && calibrator == other.calibrator &&
+           sourceSnapshot == other.sourceSnapshot && acousticCalibration == other.acousticCalibration &&
            audienceLocation == other.audienceLocation;
 }
 
-JobPoint JobPoint::fromVariantMap(const QVariantMap &point)
+JobPoint JobPoint::fromVariantMap(const QVariantMap& point)
 {
     JobPoint result;
     result.id = point.value("id").toString();
@@ -751,15 +711,12 @@ JobPoint JobPoint::fromVariantMap(const QVariantMap &point)
     return result;
 }
 
-bool JobPoint::operator==(const JobPoint &other) const
+bool JobPoint::operator==(const JobPoint& other) const
 {
-    return id == other.id &&
-           name == other.name &&
-           sourceId == other.sourceId &&
-           chain == other.chain;
+    return id == other.id && name == other.name && sourceId == other.sourceId && chain == other.chain;
 }
 
-Job Job::fromVariantMap(const QVariantMap &job)
+Job Job::fromVariantMap(const QVariantMap& job)
 {
     Job result;
     result.id = job.value("id").toString();
@@ -771,7 +728,7 @@ Job Job::fromVariantMap(const QVariantMap &job)
     result.client = job.value("client").toString();
     const auto pointsList = job.value("points").toList();
     result.points.reserve(pointsList.size());
-    for (const auto &entry : pointsList)
+    for (const auto& entry : pointsList)
         result.points.append(JobPoint::fromVariantMap(entry.toMap()));
     return result;
 }
@@ -785,19 +742,13 @@ JobState::State Job::stateValue() const
     return JobState::Unknown;
 }
 
-bool Job::operator==(const Job &other) const
+bool Job::operator==(const Job& other) const
 {
-    return id == other.id &&
-           name == other.name &&
-           profile == other.profile &&
-           createdUtc == other.createdUtc &&
-           state == other.state &&
-           venue == other.venue &&
-           client == other.client &&
-           points == other.points;
+    return id == other.id && name == other.name && profile == other.profile && createdUtc == other.createdUtc &&
+           state == other.state && venue == other.venue && client == other.client && points == other.points;
 }
 
-PointSnapshot PointSnapshot::fromVariantMap(const QVariantMap &snapshot)
+PointSnapshot PointSnapshot::fromVariantMap(const QVariantMap& snapshot)
 {
     PointSnapshot result;
     result.name = snapshot.value("name").toString();
@@ -806,14 +757,12 @@ PointSnapshot PointSnapshot::fromVariantMap(const QVariantMap &snapshot)
     return result;
 }
 
-bool PointSnapshot::operator==(const PointSnapshot &other) const
+bool PointSnapshot::operator==(const PointSnapshot& other) const
 {
-    return name == other.name &&
-           sourceId == other.sourceId &&
-           chain == other.chain;
+    return name == other.name && sourceId == other.sourceId && chain == other.chain;
 }
 
-FieldCheckEvidence FieldCheckEvidence::fromVariantMap(const QVariantMap &evidence)
+FieldCheckEvidence FieldCheckEvidence::fromVariantMap(const QVariantMap& evidence)
 {
     FieldCheckEvidence result;
     result.referenceDb = evidence.value("referenceDb").toDouble();
@@ -826,17 +775,14 @@ FieldCheckEvidence FieldCheckEvidence::fromVariantMap(const QVariantMap &evidenc
     return result;
 }
 
-bool FieldCheckEvidence::operator==(const FieldCheckEvidence &other) const
+bool FieldCheckEvidence::operator==(const FieldCheckEvidence& other) const
 {
-    return referenceDb == other.referenceDb && leqDb == other.leqDb &&
-           deviationDb == other.deviationDb &&
-           stabilityRangeDb == other.stabilityRangeDb &&
-           sampleCount == other.sampleCount &&
-           clippedSampleCount == other.clippedSampleCount &&
-           invalidSampleCount == other.invalidSampleCount;
+    return referenceDb == other.referenceDb && leqDb == other.leqDb && deviationDb == other.deviationDb &&
+           stabilityRangeDb == other.stabilityRangeDb && sampleCount == other.sampleCount &&
+           clippedSampleCount == other.clippedSampleCount && invalidSampleCount == other.invalidSampleCount;
 }
 
-FieldCheckObservation FieldCheckObservation::fromVariantMap(const QVariantMap &observation)
+FieldCheckObservation FieldCheckObservation::fromVariantMap(const QVariantMap& observation)
 {
     FieldCheckObservation result;
     result.phase = observation.value("phase").toString();
@@ -854,41 +800,33 @@ FieldCheckObservation FieldCheckObservation::fromVariantMap(const QVariantMap &o
     return result;
 }
 
-bool FieldCheckObservation::operator==(const FieldCheckObservation &other) const
+bool FieldCheckObservation::operator==(const FieldCheckObservation& other) const
 {
-    return phase == other.phase && observedUtc == other.observedUtc &&
-           levelsAvailable == other.levelsAvailable &&
-           stabilityAvailable == other.stabilityAvailable &&
-           durationSeconds == other.durationSeconds &&
-           inputComplete == other.inputComplete &&
-           operatorName == other.operatorName &&
-           evidenceReference == other.evidenceReference &&
-           capturedDigest == other.capturedDigest &&
-           hasSuggestedGain == other.hasSuggestedGain &&
-           suggestedGainDb == other.suggestedGainDb &&
+    return phase == other.phase && observedUtc == other.observedUtc && levelsAvailable == other.levelsAvailable &&
+           stabilityAvailable == other.stabilityAvailable && durationSeconds == other.durationSeconds &&
+           inputComplete == other.inputComplete && operatorName == other.operatorName &&
+           evidenceReference == other.evidenceReference && capturedDigest == other.capturedDigest &&
+           hasSuggestedGain == other.hasSuggestedGain && suggestedGainDb == other.suggestedGainDb &&
            evidence == other.evidence;
 }
 
-FieldCheck FieldCheck::fromVariantMap(const QVariantMap &check)
+FieldCheck FieldCheck::fromVariantMap(const QVariantMap& check)
 {
     FieldCheck result;
     result.id = check.value("id").toString();
     result.recordedUtc = check.value("recordedUtc").toString();
     result.outdated = check.value("outdated").toBool();
-    result.observation =
-        FieldCheckObservation::fromVariantMap(check.value("observation").toMap());
+    result.observation = FieldCheckObservation::fromVariantMap(check.value("observation").toMap());
     return result;
 }
 
-bool FieldCheck::operator==(const FieldCheck &other) const
+bool FieldCheck::operator==(const FieldCheck& other) const
 {
-    return id == other.id &&
-           recordedUtc == other.recordedUtc &&
-           outdated == other.outdated &&
+    return id == other.id && recordedUtc == other.recordedUtc && outdated == other.outdated &&
            observation == other.observation;
 }
 
-MeasurementPoint MeasurementPoint::fromVariantMap(const QVariantMap &point)
+MeasurementPoint MeasurementPoint::fromVariantMap(const QVariantMap& point)
 {
     MeasurementPoint result;
     result.id = point.value("id").toString();
@@ -896,7 +834,7 @@ MeasurementPoint MeasurementPoint::fromVariantMap(const QVariantMap &point)
     result.snapshot = PointSnapshot::fromVariantMap(point.value("snapshot").toMap());
     const auto checksList = point.value("checks").toList();
     result.checks.reserve(checksList.size());
-    for (const auto &entry : checksList)
+    for (const auto& entry : checksList)
         result.checks.append(FieldCheck::fromVariantMap(entry.toMap()));
     result.preCheckStatus = point.value("preCheckStatus").toString();
     result.postCheckStatus = point.value("postCheckStatus").toString();
@@ -904,40 +842,30 @@ MeasurementPoint MeasurementPoint::fromVariantMap(const QVariantMap &point)
     result.calibrationChanges = point.value("calibrationChanges").toString();
     result.calibrationUtc = point.value("calibrationUtc").toString();
     result.quickAlignment = point.value("quickAlignment").toBool();
-    result.measurementRange =
-        MeasurementRange::fromVariantMap(point.value("measurementRange").toMap());
+    result.measurementRange = MeasurementRange::fromVariantMap(point.value("measurementRange").toMap());
     return result;
 }
 
-bool MeasurementPoint::operator==(const MeasurementPoint &other) const
+bool MeasurementPoint::operator==(const MeasurementPoint& other) const
 {
-    return id == other.id &&
-           jobPointId == other.jobPointId &&
-           snapshot == other.snapshot &&
-           checks == other.checks &&
-           preCheckStatus == other.preCheckStatus &&
-           postCheckStatus == other.postCheckStatus &&
-           calibrationState == other.calibrationState &&
-           calibrationChanges == other.calibrationChanges &&
-           calibrationUtc == other.calibrationUtc &&
-           quickAlignment == other.quickAlignment &&
+    return id == other.id && jobPointId == other.jobPointId && snapshot == other.snapshot && checks == other.checks &&
+           preCheckStatus == other.preCheckStatus && postCheckStatus == other.postCheckStatus &&
+           calibrationState == other.calibrationState && calibrationChanges == other.calibrationChanges &&
+           calibrationUtc == other.calibrationUtc && quickAlignment == other.quickAlignment &&
            measurementRange == other.measurementRange;
 }
 
-Measurement::Measurement(QObject *parent)
-    : QObject(parent)
-{
-}
+Measurement::Measurement(QObject* parent) : QObject(parent) {}
 
-QString Measurement::pointName(const QString &measurementPointId) const
+QString Measurement::pointName(const QString& measurementPointId) const
 {
-    for (const auto &point : m_points)
+    for (const auto& point : m_points)
         if (point.id == measurementPointId)
             return point.snapshot.name;
     return measurementPointId;
 }
 
-void Measurement::updateFromVariantMap(const QVariantMap &measurement)
+void Measurement::updateFromVariantMap(const QVariantMap& measurement)
 {
     const auto nextId = measurement.value("id").toString();
     const auto nextJobId = measurement.value("jobId").toString();
@@ -950,7 +878,7 @@ void Measurement::updateFromVariantMap(const QVariantMap &measurement)
     const auto pointsList = measurement.value("points").toList();
     QList<MeasurementPoint> nextPoints;
     nextPoints.reserve(pointsList.size());
-    for (const auto &entry : pointsList)
+    for (const auto& entry : pointsList)
         nextPoints.append(MeasurementPoint::fromVariantMap(entry.toMap()));
     const auto nextRecordingEvidence =
         RecordingEvidence::fromVariantMap(measurement.value("recordingEvidence").toMap());
@@ -959,10 +887,9 @@ void Measurement::updateFromVariantMap(const QVariantMap &measurement)
     const auto nextEvidenceStatus = measurement.value("evidenceStatus").toString();
     const bool nextRecording = measurement.value("recording").toBool();
 
-    if (m_id == nextId && m_jobId == nextJobId && m_name == nextName &&
-        m_operatorName == nextOperatorName && m_displayName == nextDisplayName &&
-        m_createdUtc == nextCreatedUtc && m_profile == nextProfile && m_state == nextState &&
-        m_points == nextPoints && m_recordingEvidence == nextRecordingEvidence &&
+    if (m_id == nextId && m_jobId == nextJobId && m_name == nextName && m_operatorName == nextOperatorName &&
+        m_displayName == nextDisplayName && m_createdUtc == nextCreatedUtc && m_profile == nextProfile &&
+        m_state == nextState && m_points == nextPoints && m_recordingEvidence == nextRecordingEvidence &&
         m_profileAssessment == nextProfileAssessment && m_evidenceStatus == nextEvidenceStatus &&
         m_recording == nextRecording) {
         return;

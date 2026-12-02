@@ -21,7 +21,8 @@
 #include "xyseriesrenderer.h"
 #include "../frequencybasedserieshelper.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class NyquistSeriesRenderer : public XYSeriesRenderer, public FrequencyBasedSeriesHelper
 {
@@ -29,16 +30,16 @@ public:
     NyquistSeriesRenderer();
     void init() override;
     void renderSeries() override;
-    void synchronize(QQuickFramebufferObject *item) override;
+    void synchronize(QQuickFramebufferObject* item) override;
 
 protected:
     void updateMatrix() override;
-    const Shared::Source &source() const override;
+    const Shared::Source& source() const override;
 
 private:
     int m_widthUniform, m_screenUniform;
 
-    int  m_coherenceThresholdU, m_coherenceAlpha;
+    int m_coherenceThresholdU, m_coherenceAlpha;
     unsigned int m_pointsPerOctave;
     float m_coherenceThreshold;
     bool m_coherence;

@@ -4,11 +4,11 @@
 #include <limits>
 #include <stdexcept>
 
-namespace math {
+namespace math
+{
 
 EnergyAccumulator::EnergyAccumulator(unsigned int sampleRate, double pascalsPerFullScale)
-    : sampleRate_(sampleRate),
-      pascalsPerFullScale_(pascalsPerFullScale)
+    : sampleRate_(sampleRate), pascalsPerFullScale_(pascalsPerFullScale)
 {
     if (sampleRate_ == 0) {
         throw std::invalid_argument("sample rate must be greater than zero");
@@ -18,7 +18,7 @@ EnergyAccumulator::EnergyAccumulator(unsigned int sampleRate, double pascalsPerF
     }
 }
 
-void EnergyAccumulator::addSamples(const float *samples, std::size_t count)
+void EnergyAccumulator::addSamples(const float* samples, std::size_t count)
 {
     if (count > 0 && samples == nullptr) {
         throw std::invalid_argument("samples must not be null when count is greater than zero");
@@ -49,8 +49,7 @@ void EnergyAccumulator::addSamples(const float *samples, std::size_t count)
             const double correctedSquare = square - compensation_;
             const double updatedSum = sumSquares_ + correctedSquare;
             const double updatedCompensation = (updatedSum - sumSquares_) - correctedSquare;
-            if (std::isfinite(square) && std::isfinite(updatedSum)
-                && std::isfinite(updatedCompensation)) {
+            if (std::isfinite(square) && std::isfinite(updatedSum) && std::isfinite(updatedCompensation)) {
                 compensation_ = updatedCompensation;
                 sumSquares_ = updatedSum;
             } else {
@@ -72,21 +71,20 @@ void EnergyAccumulator::reset()
     clippedSampleCount_ = 0;
 }
 
-EnergyAccumulatorResult EnergyAccumulator::resultFromTotals(
-    unsigned int sampleRate, double pascalsPerFullScale, std::size_t sampleCount,
-    std::size_t invalidSamples, std::size_t clippedSamples, double sumSquares, double peakMagnitude)
+EnergyAccumulatorResult EnergyAccumulator::resultFromTotals(unsigned int sampleRate, double pascalsPerFullScale,
+                                                            std::size_t sampleCount, std::size_t invalidSamples,
+                                                            std::size_t clippedSamples, double sumSquares,
+                                                            double peakMagnitude)
 {
     EnergyAccumulator accumulator(sampleRate, pascalsPerFullScale);
-    if (invalidSamples > sampleCount || clippedSamples > sampleCount - invalidSamples ||
-        !std::isfinite(sumSquares) || sumSquares < 0 ||
-        !std::isfinite(peakMagnitude) || peakMagnitude < 0 ||
-        peakMagnitude > std::numeric_limits<float>::max() ||
-        ((peakMagnitude >= 1.0) != (clippedSamples != 0)) ||
+    if (invalidSamples > sampleCount || clippedSamples > sampleCount - invalidSamples || !std::isfinite(sumSquares) ||
+        sumSquares < 0 || !std::isfinite(peakMagnitude) || peakMagnitude < 0 ||
+        peakMagnitude > std::numeric_limits<float>::max() || ((peakMagnitude >= 1.0) != (clippedSamples != 0)) ||
         ((sumSquares == 0) != (peakMagnitude == 0)) ||
         (sampleCount == invalidSamples && (sumSquares != 0 || peakMagnitude != 0)) ||
         peakMagnitude * peakMagnitude > sumSquares * (1.0 + 1e-12) ||
-        (sampleCount > invalidSamples && sumSquares / double(sampleCount - invalidSamples) >
-            peakMagnitude * peakMagnitude * (1.0 + 1e-12)))
+        (sampleCount > invalidSamples &&
+         sumSquares / double(sampleCount - invalidSamples) > peakMagnitude * peakMagnitude * (1.0 + 1e-12)))
         throw std::invalid_argument("Invalid aggregate sample statistics.");
     accumulator.sampleCount_ = sampleCount;
     accumulator.finiteSampleCount_ = sampleCount - invalidSamples;
@@ -99,9 +97,9 @@ EnergyAccumulatorResult EnergyAccumulator::resultFromTotals(
 
 double EnergyAccumulator::levelFromMeanSquare(double meanSquare, double pascalsPerFullScale)
 {
-    return meanSquare == 0 ? -std::numeric_limits<double>::infinity() :
-        10.0 * std::log10(meanSquare) +
-            20.0 * (std::log10(pascalsPerFullScale) - std::log10(referencePressurePa));
+    return meanSquare == 0 ? -std::numeric_limits<double>::infinity()
+                           : 10.0 * std::log10(meanSquare) +
+                                 20.0 * (std::log10(pascalsPerFullScale) - std::log10(referencePressurePa));
 }
 
 EnergyAccumulatorResult EnergyAccumulator::result() const
@@ -115,20 +113,18 @@ EnergyAccumulatorResult EnergyAccumulator::result() const
         peakDb = levelFromMeanSquare(peakMagnitude_ * peakMagnitude_, pascalsPerFullScale_);
     }
 
-    const bool levelsAvailable = (std::isfinite(leqDb) || (std::isinf(leqDb) && leqDb < 0.0))
-        && (std::isfinite(peakDb) || (std::isinf(peakDb) && peakDb < 0.0));
+    const bool levelsAvailable = (std::isfinite(leqDb) || (std::isinf(leqDb) && leqDb < 0.0)) &&
+                                 (std::isfinite(peakDb) || (std::isinf(peakDb) && peakDb < 0.0));
 
-    return {
-        sampleCount_,
-        invalidSampleCount_,
-        clippedSampleCount_,
-        static_cast<double>(sampleCount_) / static_cast<double>(sampleRate_),
-        leqDb,
-        peakDb,
-        sampleCount_ > 0 && invalidSampleCount_ == 0 && arithmeticValid_ && levelsAvailable,
-        arithmeticValid_ ? sumSquares_ : unavailable,
-        peakMagnitude_
-    };
+    return {sampleCount_,
+            invalidSampleCount_,
+            clippedSampleCount_,
+            static_cast<double>(sampleCount_) / static_cast<double>(sampleRate_),
+            leqDb,
+            peakDb,
+            sampleCount_ > 0 && invalidSampleCount_ == 0 && arithmeticValid_ && levelsAvailable,
+            arithmeticValid_ ? sumSquares_ : unavailable,
+            peakMagnitude_};
 }
 
 } // namespace math

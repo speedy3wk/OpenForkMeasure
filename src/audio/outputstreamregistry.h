@@ -8,18 +8,18 @@
 
 class QIODevice;
 
-namespace audio {
+namespace audio
+{
 
 class Stream;
 
 class OutputStreamRegistry
 {
 public:
-    using OpenOutput = std::function<Stream *(QIODevice *, const Format &)>;
+    using OpenOutput = std::function<Stream*(QIODevice*, const Format&)>;
 
     OutputStreamRegistry();
-    Stream *open(const QString &deviceId, QIODevice *endpoint, const Format &format,
-                 const OpenOutput &openNative);
+    Stream* open(const QString& deviceId, QIODevice* endpoint, const Format& format, const OpenOutput& openNative);
 
 private:
     struct State;

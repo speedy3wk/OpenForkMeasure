@@ -19,28 +19,26 @@
 #include "source/sourcelist.h"
 #include "source/group.h"
 
-SourceModel::SourceModel(QObject *parent)
-    : QAbstractListModel(parent), m_list(nullptr), m_filter(),
-      m_addNone(false), m_addAll(false), m_unrollGroups(false),
-      m_noneIndex(-1), m_allIndex(-1),
-      m_noneTitle("None"), m_allTitle("All")
+SourceModel::SourceModel(QObject* parent)
+    : QAbstractListModel(parent), m_list(nullptr), m_filter(), m_addNone(false), m_addAll(false), m_unrollGroups(false),
+      m_noneIndex(-1), m_allIndex(-1), m_noneTitle("None"), m_allTitle("All")
 {
 }
 
-int SourceModel::rowCount(const QModelIndex &parent) const
+int SourceModel::rowCount(const QModelIndex& parent) const
 {
     if (parent.isValid() || !m_list)
         return 0;
     return m_list->size();
 }
 
-QVariant SourceModel::data(const QModelIndex &index, int role) const
+QVariant SourceModel::data(const QModelIndex& index, int role) const
 {
     if (!index.isValid() || !m_list)
         return QVariant();
 
     auto j = index.row();
-    const Shared::Source &source = m_list->get(j);
+    const Shared::Source& source = m_list->get(j);
     QVariant r = {};
     switch (role) {
     case NameRole:
@@ -64,7 +62,7 @@ QVariant SourceModel::data(const QModelIndex &index, int role) const
         break;
 
     case CheckedRole:
-        r.setValue(m_list->isChecked(source ? source->uuid() : QUuid {}));
+        r.setValue(m_list->isChecked(source ? source->uuid() : QUuid{}));
         break;
 
     case ColorRole:
@@ -79,7 +77,7 @@ QVariant SourceModel::data(const QModelIndex &index, int role) const
     return r;
 }
 
-Qt::ItemFlags SourceModel::flags(const QModelIndex &index) const
+Qt::ItemFlags SourceModel::flags(const QModelIndex& index) const
 {
     if (!index.isValid())
         return Qt::NoItemFlags;
@@ -90,21 +88,21 @@ Qt::ItemFlags SourceModel::flags(const QModelIndex &index) const
 QHash<int, QByteArray> SourceModel::roleNames() const
 {
     QHash<int, QByteArray> names;
-    names[SourceRole]   = "source";
-    names[NameRole]     = "name";
-    names[TitleRole]    = "title";
-    names[CheckedRole]  = "checked";
-    names[ColorRole]    = "color";
-    names[UuidRole]    = "uuid";
+    names[SourceRole] = "source";
+    names[NameRole] = "name";
+    names[TitleRole] = "title";
+    names[CheckedRole] = "checked";
+    names[ColorRole] = "color";
+    names[UuidRole] = "uuid";
     return names;
 }
 
-SourceList *SourceModel::list() const
+SourceList* SourceModel::list() const
 {
     return m_list;
 }
 
-void SourceModel::setList(SourceList *list)
+void SourceModel::setList(SourceList* list)
 {
     beginResetModel();
 
@@ -120,7 +118,7 @@ void SourceModel::setList(SourceList *list)
     if (list && m_addAll) {
         m_allIndex = list->appendAll();
         if (m_addNone) {
-            m_noneIndex ++;
+            m_noneIndex++;
         }
     }
 
@@ -133,41 +131,34 @@ void SourceModel::setList(SourceList *list)
     }
 
     if (m_list) {
-        connect(m_list, &SourceList::preItemAppended, this, [ = ]() {
+        connect(m_list, &SourceList::preItemAppended, this, [=]() {
             const int index = m_list->size();
             beginInsertRows(QModelIndex(), index, index);
         });
-        connect(m_list, &SourceList::postItemAppended, this, [ = ](auto) {
+        connect(m_list, &SourceList::postItemAppended, this, [=](auto) {
             endInsertRows();
             if (m_hasRequestedChecked)
                 setChecked(m_requestedChecked);
         });
 
-        connect(m_list, &SourceList::preItemRemoved, this, [ = ](auto uuid) {
+        connect(m_list, &SourceList::preItemRemoved, this, [=](auto uuid) {
             int index = m_list->getIndexByUUid(uuid);
             beginRemoveRows(QModelIndex(), index, index);
         });
-        connect(m_list, &SourceList::postItemRemoved, this, [ = ]() {
+        connect(m_list, &SourceList::postItemRemoved, this, [=]() {
             endRemoveRows();
             if (m_hasRequestedChecked)
                 setChecked(m_requestedChecked);
         });
-        connect(m_list, &SourceList::preItemMoved, this, [ = ](int from, int to) {
+        connect(m_list, &SourceList::preItemMoved, this, [=](int from, int to) {
             beginMoveRows(QModelIndex(), from, from, QModelIndex(), to > from ? to + 1 : to);
         });
-        connect(m_list, &SourceList::postItemMoved, this, [ = ]() {
-            endMoveRows();
-        });
+        connect(m_list, &SourceList::postItemMoved, this, [=]() { endMoveRows(); });
 
-        connect(m_list, &SourceList::postItemChanged, this, [this](const Shared::Source &item, const QVector<int> &roles) {
-            itemChanged(item, roles);
-        });
-        connect(m_list, &SourceList::itemNameChanged, this, [this](QUuid id) {
-            itemChanged(id, {TitleRole});
-        });
-        connect(m_list, &SourceList::itemColorChanged, this, [this](QUuid id) {
-            itemChanged(id, {ColorRole});
-        });
+        connect(m_list, &SourceList::postItemChanged, this,
+                [this](const Shared::Source& item, const QVector<int>& roles) { itemChanged(item, roles); });
+        connect(m_list, &SourceList::itemNameChanged, this, [this](QUuid id) { itemChanged(id, {TitleRole}); });
+        connect(m_list, &SourceList::itemColorChanged, this, [this](QUuid id) { itemChanged(id, {ColorRole}); });
         connect(m_list, &SourceList::countChanged, this, &SourceModel::countChanged);
     }
     endResetModel();
@@ -187,22 +178,22 @@ int SourceModel::count() const noexcept
     return std::max(cnt, 0);
 }
 
-int SourceModel::indexOf(const QUuid &item) const noexcept
+int SourceModel::indexOf(const QUuid& item) const noexcept
 {
     return m_list ? m_list->indexOf(item) : -1;
 }
 
-QUuid SourceModel::get(const int &index) const noexcept
+QUuid SourceModel::get(const int& index) const noexcept
 {
     return m_list ? m_list->getUUid(index) : QUuid();
 }
 
-Shared::Source SourceModel::getShared(const int &index) const noexcept
+Shared::Source SourceModel::getShared(const int& index) const noexcept
 {
     return m_list ? m_list->get(index) : Shared::Source();
 }
 
-void SourceModel::check(const int &index, const bool &checked) noexcept
+void SourceModel::check(const int& index, const bool& checked) noexcept
 {
     if (!m_list)
         return;
@@ -248,7 +239,7 @@ QString SourceModel::noneTitle() const
     return m_noneTitle;
 }
 
-void SourceModel::setNoneTitle(const QString &noneTitle)
+void SourceModel::setNoneTitle(const QString& noneTitle)
 {
     m_noneTitle = noneTitle;
 }
@@ -269,7 +260,7 @@ QString SourceModel::allTitle() const
     return m_allTitle;
 }
 
-void SourceModel::setAllTitle(const QString &allTitle)
+void SourceModel::setAllTitle(const QString& allTitle)
 {
     m_allTitle = allTitle;
 }
@@ -279,7 +270,7 @@ QList<QUuid> SourceModel::checked() const
     return m_list ? m_list->checked() : QList<QUuid>{};
 }
 
-void SourceModel::setChecked(const QList<QUuid> &selected)
+void SourceModel::setChecked(const QList<QUuid>& selected)
 {
     m_requestedChecked = selected;
     m_hasRequestedChecked = true;
@@ -307,13 +298,13 @@ void SourceModel::setFilter(const QUuid filter)
     }
 }
 
-void SourceModel::itemChanged(const Shared::Source &item, const QVector<int> &roles)
+void SourceModel::itemChanged(const Shared::Source& item, const QVector<int>& roles)
 {
     if (item)
         itemChanged(item->uuid(), roles);
 }
 
-void SourceModel::itemChanged(const QUuid &id, const QVector<int> &roles)
+void SourceModel::itemChanged(const QUuid& id, const QVector<int>& roles)
 {
     const int index = indexOf(id);
     if (index < 0)

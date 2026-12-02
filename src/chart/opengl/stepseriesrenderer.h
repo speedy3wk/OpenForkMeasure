@@ -21,7 +21,8 @@
 #include "xyseriesrenderer.h"
 #include "math/windowfunction.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class StepSeriesRenderer : public XYSeriesRenderer
 {
@@ -29,7 +30,7 @@ public:
     StepSeriesRenderer();
     void init() override;
     void renderSeries() override;
-    void synchronize(QQuickFramebufferObject *item) override;
+    void synchronize(QQuickFramebufferObject* item) override;
 
 protected:
     virtual void updateMatrix() override;

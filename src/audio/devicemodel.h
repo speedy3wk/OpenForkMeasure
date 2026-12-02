@@ -24,12 +24,13 @@
 
 #include "deviceinfo.h"
 
-namespace audio {
+namespace audio
+{
 class Client;
 class DeviceModel : public QAbstractListModel
 {
 public:
-    enum DeviceScope {InputOnly, OutputOnly};
+    enum DeviceScope { InputOnly, OutputOnly };
 
 private:
     Q_OBJECT
@@ -38,24 +39,21 @@ private:
     Q_PROPERTY(DeviceScope scope READ scope WRITE setScope NOTIFY scopeChanged)
 
 public:
-    explicit DeviceModel(QObject *parent = nullptr);
+    explicit DeviceModel(QObject* parent = nullptr);
 
-    enum {
-        IdRole      = Qt::UserRole + 1,
-        NameRole    = Qt::UserRole + 2
-    };
+    enum { IdRole = Qt::UserRole + 1, NameRole = Qt::UserRole + 2 };
 
-    Qt::ItemFlags flags(const QModelIndex &index) const override;
-    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
-    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
+    Qt::ItemFlags flags(const QModelIndex& index) const override;
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
     virtual QHash<int, QByteArray> roleNames() const override;
 
     DeviceScope scope() const;
-    void setScope(const DeviceScope &scope);
+    void setScope(const DeviceScope& scope);
 
-    Q_INVOKABLE audio::DeviceInfo::Id deviceId(const int &index);
-    Q_INVOKABLE int indexOf(const audio::DeviceInfo::Id &deviceId);
-    Q_INVOKABLE QStringList channelNames(const int &index);
+    Q_INVOKABLE audio::DeviceInfo::Id deviceId(const int& index);
+    Q_INVOKABLE int indexOf(const audio::DeviceInfo::Id& deviceId);
+    Q_INVOKABLE QStringList channelNames(const int& index);
     Q_INVOKABLE bool inputMayBeProcessed(int index) const;
 
 private slots:
@@ -68,7 +66,6 @@ private:
 
 signals:
     void scopeChanged();
-
 };
 
 } // namespace audio

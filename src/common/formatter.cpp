@@ -20,14 +20,15 @@
 #include <QLocale>
 #include <cmath>
 
-namespace {
+namespace
+{
 
-QLocale formatterLocale(const QString &localeName)
+QLocale formatterLocale(const QString& localeName)
 {
     return localeName.isEmpty() ? QLocale() : QLocale(localeName);
 }
 
-QString withUnit(QString value, const QString &unit)
+QString withUnit(QString value, const QString& unit)
 {
     if (!unit.isEmpty())
         value += QLatin1Char(' ') + unit;
@@ -36,14 +37,12 @@ QString withUnit(QString value, const QString &unit)
 
 } // namespace
 
-QString Formatter::number(double value, int decimals, const QString &unit,
-                          const QString &localeName) const
+QString Formatter::number(double value, int decimals, const QString& unit, const QString& localeName) const
 {
     return withUnit(formatterLocale(localeName).toString(value, 'f', std::max(0, decimals)), unit);
 }
 
-QString Formatter::signedNumber(double value, int decimals, const QString &unit,
-                                const QString &localeName) const
+QString Formatter::signedNumber(double value, int decimals, const QString& unit, const QString& localeName) const
 {
     const auto locale = formatterLocale(localeName);
     auto result = locale.toString(std::abs(value), 'f', std::max(0, decimals));
@@ -54,17 +53,17 @@ QString Formatter::signedNumber(double value, int decimals, const QString &unit,
     return withUnit(result, unit);
 }
 
-QString Formatter::signedDb(double value, int decimals, const QString &localeName) const
+QString Formatter::signedDb(double value, int decimals, const QString& localeName) const
 {
     return signedNumber(value, decimals, QStringLiteral("dB"), localeName);
 }
 
-QString Formatter::duration(double seconds, int decimals, const QString &localeName) const
+QString Formatter::duration(double seconds, int decimals, const QString& localeName) const
 {
     return number(seconds, decimals, QStringLiteral("s"), localeName);
 }
 
-QString Formatter::dateTime(const QDateTime &value, const QString &localeName) const
+QString Formatter::dateTime(const QDateTime& value, const QString& localeName) const
 {
     return formatterLocale(localeName).toString(value, QLocale::ShortFormat);
 }

@@ -18,14 +18,15 @@
 
 #include "abstract/levelsdata.h"
 
-namespace Abstract {
-
-LevelsData::LevelsData()  : m_referenceLevel(0)
+namespace Abstract
 {
-    for (auto &curve : Weighting::allCurves) {
-        for (auto &time : Meter::allTimes) {
-            Key   key   {curve, time};
-            Meter meter {curve, time};
+
+LevelsData::LevelsData() : m_referenceLevel(0)
+{
+    for (auto& curve : Weighting::allCurves) {
+        for (auto& time : Meter::allTimes) {
+            Key key{curve, time};
+            Meter meter{curve, time};
             m_data[key] = -INFINITY;
         }
     }
@@ -41,12 +42,12 @@ LevelsData::key_map::iterator LevelsData::end()
     return m_data.end();
 }
 
-bool LevelsData::Key::operator==(const Key &other) const
+bool LevelsData::Key::operator==(const Key& other) const
 {
     return curve == other.curve && time == other.time;
 }
 
-std::size_t LevelsData::Key::Hash::operator()(const Key &k) const
+std::size_t LevelsData::Key::Hash::operator()(const Key& k) const
 {
     return std::hash<size_t>()(k.curve * 10 + k.time);
 }

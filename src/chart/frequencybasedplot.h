@@ -19,21 +19,21 @@
 #define FREQUENCYBASEDPLOT_H
 
 #include "xyplot.h"
-namespace Chart {
+namespace Chart
+{
 class FrequencyBasedPlot : public XYPlot
 {
     Q_OBJECT
     QML_ANONYMOUS
-    Q_PROPERTY(unsigned int pointsPerOctave READ pointsPerOctave WRITE setPointsPerOctave NOTIFY
-               pointsPerOctaveChanged)
+    Q_PROPERTY(unsigned int pointsPerOctave READ pointsPerOctave WRITE setPointsPerOctave NOTIFY pointsPerOctaveChanged)
     Q_PROPERTY(bool coherence READ coherence WRITE setCoherence NOTIFY coherenceChanged)
-    Q_PROPERTY(float coherenceThreshold READ coherenceThreshold WRITE setCoherenceThreshold NOTIFY
-               coherenceThresholdChanged)
+    Q_PROPERTY(
+        float coherenceThreshold READ coherenceThreshold WRITE setCoherenceThreshold NOTIFY coherenceThresholdChanged)
 
 public:
-    FrequencyBasedPlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
+    FrequencyBasedPlot(Settings* settings, QQuickItem* parent = Q_NULLPTR);
 
-    virtual void setSettings(Settings *settings) noexcept override;
+    virtual void setSettings(Settings* settings) noexcept override;
     virtual void storeSettings() noexcept override;
 
     unsigned int pointsPerOctave() const noexcept;
@@ -52,7 +52,7 @@ signals:
 
 protected:
     void configureXAxis();
-    virtual bool isPointsPerOctaveValid(unsigned int &value) const;
+    virtual bool isPointsPerOctaveValid(unsigned int& value) const;
 
     unsigned int m_pointsPerOctave;
     float m_coherenceThreshold;

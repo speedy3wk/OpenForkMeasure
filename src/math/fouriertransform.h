@@ -34,9 +34,9 @@
 class FourierTransform
 {
 public:
-    enum Type { Fast, Log};
-    enum Norm { Sqrt, Lin};
-    enum Align { Right, Center};
+    enum Type { Fast, Log };
+    enum Norm { Sqrt, Lin };
+    enum Align { Right, Center };
 
     FourierTransform(unsigned int size = 2);
 
@@ -58,7 +58,7 @@ public:
     void add(float sampleA, float sampleB);
 
     //! set data in tranformed data
-    void set(unsigned int i, const Complex &a, const Complex &b);
+    void set(unsigned int i, const Complex& a, const Complex& b);
 
     //! run FFT ultrafast - speed up the FFT, but result can't be used for reverse fft
     void fast(bool reverse = false, bool ultrafast = false);

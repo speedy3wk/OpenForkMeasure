@@ -30,13 +30,13 @@
 
 class SourceList;
 class Generator;
-namespace remote {
+namespace remote
+{
 
 class Item;
 class GeneratorRemote;
 
-struct GeneratorDevice
-{
+struct GeneratorDevice {
     Q_GADGET
     QML_VALUE_TYPE(generatorDevice)
     QML_STRUCTURED_VALUE
@@ -45,19 +45,18 @@ struct GeneratorDevice
     Q_PROPERTY(QStringList channels MEMBER channels FINAL)
 
 public:
-    bool operator==(const GeneratorDevice &other) const
+    bool operator==(const GeneratorDevice& other) const
     {
         return id == other.id && name == other.name && channels == other.channels;
     }
-    bool operator!=(const GeneratorDevice &other) const { return !(*this == other); }
+    bool operator!=(const GeneratorDevice& other) const { return !(*this == other); }
 
     QString id;
     QString name;
     QStringList channels;
 };
 
-struct GeneratorSnapshot
-{
+struct GeneratorSnapshot {
     Q_GADGET
     QML_VALUE_TYPE(generatorSnapshot)
     QML_UNCREATABLE("Generator state is provided by a remote snapshot")
@@ -77,7 +76,7 @@ struct GeneratorSnapshot
     Q_PROPERTY(QList<int> channels MEMBER channels FINAL)
 
 public:
-    static GeneratorSnapshot fromVariantMap(const QVariantMap &generator);
+    static GeneratorSnapshot fromVariantMap(const QVariantMap& generator);
     QVariantMap toVariantMap() const;
 
     bool available = false;
@@ -96,8 +95,7 @@ public:
     QList<int> channels;
 };
 
-struct SourceDescription
-{
+struct SourceDescription {
     Q_GADGET
     QML_VALUE_TYPE(remoteSourceDescription)
     QML_STRUCTURED_VALUE
@@ -121,10 +119,10 @@ struct SourceDescription
     Q_PROPERTY(int count MEMBER count FINAL)
 
 public:
-    static SourceDescription fromVariantMap(const QVariantMap &source);
+    static SourceDescription fromVariantMap(const QVariantMap& source);
     Q_INVOKABLE QJsonObject data() const;
-    bool operator==(const SourceDescription &other) const;
-    bool operator!=(const SourceDescription &other) const { return !(*this == other); }
+    bool operator==(const SourceDescription& other) const;
+    bool operator!=(const SourceDescription& other) const { return !(*this == other); }
 
     QString uuid;
     QString name;
@@ -176,8 +174,8 @@ class WorkspaceSnapshot : public QObject
     Q_PROPERTY(remote::GeneratorSnapshot generator READ generator NOTIFY changed FINAL)
 
 public:
-    explicit WorkspaceSnapshot(QObject *parent = nullptr);
-    void updateFromVariantMap(const QVariantMap &snapshot);
+    explicit WorkspaceSnapshot(QObject* parent = nullptr);
+    void updateFromVariantMap(const QVariantMap& snapshot);
 
     int protocolVersion() const { return m_protocolVersion; }
     QList<workspace::Job> jobs() const { return m_jobs; }
@@ -193,10 +191,7 @@ public:
     workspace::Recordings recordings() const { return m_recordings; }
     workspace::WorkerStatus workerStatus() const { return m_workerStatus; }
     QString workerState() const { return m_workerState; }
-    ConnectionState::State workerStateValue() const
-    {
-        return ConnectionState::fromString(m_workerState);
-    }
+    ConnectionState::State workerStateValue() const { return ConnectionState::fromString(m_workerState); }
     QString lastUpdateUtc() const { return m_lastUpdateUtc; }
     bool controlEnabled() const { return m_controlEnabled; }
     bool guidedCaptureWorkflows() const { return m_guidedCaptureWorkflows; }
@@ -210,7 +205,7 @@ signals:
 private:
     int m_protocolVersion = 0;
     QList<workspace::Job> m_jobs;
-    QList<workspace::Measurement *> m_measurements;
+    QList<workspace::Measurement*> m_measurements;
     QList<workspace::Profile> m_profiles;
     QList<workspace::ReportLayoutEntry> m_reportLayouts;
     QList<workspace::MetricCatalogEntry> m_metricCatalog;
@@ -235,30 +230,29 @@ class Client : public QObject
     Q_OBJECT
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(QStringList generatorsList READ generatorsList NOTIFY generatorsListChanged FINAL)
-    Q_PROPERTY(SharedGeneratorRemote controlledGenerator READ controlledGenerator NOTIFY controlledGeneratorChanged FINAL)
-    Q_PROPERTY(ConnectionState::State connectionState READ connectionStateValue
-               NOTIFY connectionStateChanged FINAL)
+    Q_PROPERTY(
+        SharedGeneratorRemote controlledGenerator READ controlledGenerator NOTIFY controlledGeneratorChanged FINAL)
+    Q_PROPERTY(ConnectionState::State connectionState READ connectionStateValue NOTIFY connectionStateChanged FINAL)
     Q_PROPERTY(QString connectionStateName READ connectionState NOTIFY connectionStateChanged FINAL)
     Q_PROPERTY(QString lastError READ lastError NOTIFY connectionStateChanged)
     Q_PROPERTY(QString discoveredHosts READ discoveredHosts NOTIFY discoveredHostsChanged)
-    Q_PROPERTY(remote::WorkspaceSnapshot *workspaceSnapshot READ workspaceSnapshotView
-               NOTIFY workspaceSnapshotChanged FINAL)
-    Q_PROPERTY(workspace::RecordingCommands recordingCommands READ recordingCommands
-               NOTIFY recordingCommandsChanged)
+    Q_PROPERTY(
+        remote::WorkspaceSnapshot* workspaceSnapshot READ workspaceSnapshotView NOTIFY workspaceSnapshotChanged FINAL)
+    Q_PROPERTY(workspace::RecordingCommands recordingCommands READ recordingCommands NOTIFY recordingCommandsChanged)
     Q_PROPERTY(QString peerHost READ peerHost NOTIFY connectionStateChanged FINAL)
     Q_PROPERTY(int peerPort READ peerPort NOTIFY connectionStateChanged FINAL)
     Q_PROPERTY(QString serverId READ serverId NOTIFY connectionStateChanged)
     Q_PROPERTY(QQmlListProperty<remote::Client> hosts READ hostEntries NOTIFY hostsChanged FINAL)
-    Q_PROPERTY(QObject *selectedHost READ selectedHost NOTIFY selectedHostChanged)
+    Q_PROPERTY(QObject* selectedHost READ selectedHost NOTIFY selectedHostChanged)
 
     const static int TIMER_INTERVAL = 250;
 
 public:
-    explicit Client(Settings *settings, QObject *parent = nullptr);
+    explicit Client(Settings* settings, QObject* parent = nullptr);
     ~Client();
-    void setSourceList(const std::shared_ptr<SourceList> &list);
+    void setSourceList(const std::shared_ptr<SourceList>& list);
     void setDiscoveryEnabled(bool enabled) { m_discoveryEnabled = enabled; }
-    bool loadSavedHosts(const QString &directory);
+    bool loadSavedHosts(const QString& directory);
 
     bool start();
     void stop();
@@ -267,62 +261,58 @@ public:
     void setActive(bool state);
 
     Q_INVOKABLE void reset();
-    Q_INVOKABLE void connectHost(const QString &host, int port, const QString &pairingCode);
-    Q_INVOKABLE void addHost(const QString &host, int port, const QString &pairingCode);
-    Q_INVOKABLE void selectHost(QObject *host);
-    Q_INVOKABLE void removeHost(QObject *host);
-    Q_INVOKABLE void disconnectHost(QObject *host);
-    Q_INVOKABLE void reconnectHost(QObject *host);
-    Q_INVOKABLE QString workspaceCommand(const QString &operation, const QVariantMap &arguments);
-    Q_INVOKABLE bool acknowledgeUnknownRecordingCommand(const QString &measurementId);
-    Q_INVOKABLE qint64 recordingStatusAgeMs(const QString &measurementId) const;
-    Q_INVOKABLE QString recordingTimeline(const QString &measurementId, const QString &measurementPointId,
+    Q_INVOKABLE void connectHost(const QString& host, int port, const QString& pairingCode);
+    Q_INVOKABLE void addHost(const QString& host, int port, const QString& pairingCode);
+    Q_INVOKABLE void selectHost(QObject* host);
+    Q_INVOKABLE void removeHost(QObject* host);
+    Q_INVOKABLE void disconnectHost(QObject* host);
+    Q_INVOKABLE void reconnectHost(QObject* host);
+    Q_INVOKABLE QString workspaceCommand(const QString& operation, const QVariantMap& arguments);
+    Q_INVOKABLE bool acknowledgeUnknownRecordingCommand(const QString& measurementId);
+    Q_INVOKABLE qint64 recordingStatusAgeMs(const QString& measurementId) const;
+    Q_INVOKABLE QString recordingTimeline(const QString& measurementId, const QString& measurementPointId,
                                           double fromSeconds, double toSeconds);
-    Q_INVOKABLE QString exportReport(const QString &measurementId, const QUrl &directory,
-                                     const QString &language, bool recorded,
-                                     const QString &layoutId = QStringLiteral("default"));
+    Q_INVOKABLE QString exportReport(const QString& measurementId, const QUrl& directory, const QString& language,
+                                     bool recorded, const QString& layoutId = QStringLiteral("default"));
     // Ends the export `requestId` of exportReport: reportExportFinished answers with an error, the host is
     // told to release the transfer and no file is kept. False when the request is unknown or finished.
-    Q_INVOKABLE bool cancelReportExport(const QString &requestId);
+    Q_INVOKABLE bool cancelReportExport(const QString& requestId);
     //! The longest an export may stay pending on the host before the client gives up (default 10 minutes).
     void setReportWaitLimit(qint64 milliseconds) { m_reportWaitLimitMs = milliseconds; }
     QString connectionState() const { return m_connectionState; }
-    ConnectionState::State connectionStateValue() const
-    {
-        return ConnectionState::fromString(m_connectionState);
-    }
+    ConnectionState::State connectionStateValue() const { return ConnectionState::fromString(m_connectionState); }
     QString lastError() const { return m_lastError; }
     QString discoveredHosts() const { return m_discoveredHosts; }
     QVariantMap workspaceSnapshot() const { return m_workspaceSnapshot; }
-    WorkspaceSnapshot *workspaceSnapshotView() const { return m_workspaceSnapshotView; }
+    WorkspaceSnapshot* workspaceSnapshotView() const { return m_workspaceSnapshotView; }
     workspace::RecordingCommands recordingCommands() const
     {
         return workspace::RecordingCommands::fromVariantMap(m_recordingCommands);
     }
     //! The raw map the protocol works with; QML uses the typed property above.
-    const QVariantMap &rawRecordingCommands() const { return m_recordingCommands; }
+    const QVariantMap& rawRecordingCommands() const { return m_recordingCommands; }
     QString peerHost() const { return m_peerAddress; }
     int peerPort() const { return m_peerPort; }
     QString serverId() const { return m_peerId.toString(QUuid::WithoutBraces); }
     QVariantList hosts() const;
     QQmlListProperty<Client> hostEntries();
-    QObject *selectedHost() const { return m_selectedHost; }
+    QObject* selectedHost() const { return m_selectedHost; }
 
     QStringList generatorsList() const;
-    Q_INVOKABLE void selectGenerator(const QString &name);
+    Q_INVOKABLE void selectGenerator(const QString& name);
 
     SharedGeneratorRemote controlledGenerator() const;
-    void setControlledGenerator(const SharedGeneratorRemote &newControlledGenerator);
+    void setControlledGenerator(const SharedGeneratorRemote& newControlledGenerator);
 
 public slots:
-    void processData(QHostAddress senderAddress, int senderPort, const QByteArray &data);
+    void processData(QHostAddress senderAddress, int senderPort, const QByteArray& data);
 
 signals:
     void activeChanged();
-    void dataError(const QUuid &server, const QUuid &source, const bool deactivate);
-    void dataReceived(const QUuid &server, const QUuid &source, QJsonArray data, QJsonArray timeData);
-    void newRemoteItem(const QUuid &serverId, const QUuid &sourceId, const QString &objectName,
-                       const QString &host, const QUuid groupId);
+    void dataError(const QUuid& server, const QUuid& source, const bool deactivate);
+    void dataReceived(const QUuid& server, const QUuid& source, QJsonArray data, QJsonArray timeData);
+    void newRemoteItem(const QUuid& serverId, const QUuid& sourceId, const QString& objectName, const QString& host,
+                       const QUuid groupId);
     void generatorsListChanged();
     void controlledGeneratorChanged();
     void connectionStateChanged();
@@ -331,32 +321,32 @@ signals:
     void recordingCommandsChanged();
     void hostsChanged();
     void selectedHostChanged();
-    void workspaceCommandFinished(const QString &commandId, const QVariantMap &response);
-    void recordingTimelineFinished(const QString &requestId, const QVariantMap &result);
-    void reportExportFinished(const QString &requestId, const QVariantMap &result);
+    void workspaceCommandFinished(const QString& commandId, const QVariantMap& response);
+    void recordingTimelineFinished(const QString& requestId, const QVariantMap& result);
+    void reportExportFinished(const QString& requestId, const QVariantMap& result);
 
 private slots:
     void sendRequests();
-    void requestUpdate(const std::shared_ptr<Item> &item);
-    void sendCommand(const std::shared_ptr<Item> &item, QString command, QVariant arg);
-    void appendItem(const QUuid &serverId, const QUuid &sourceId, const QString &objectName,
-                    const QString &host, const QUuid groupId = {});
+    void requestUpdate(const std::shared_ptr<Item>& item);
+    void sendCommand(const std::shared_ptr<Item>& item, QString command, QVariant arg);
+    void appendItem(const QUuid& serverId, const QUuid& sourceId, const QString& objectName, const QString& host,
+                    const QUuid groupId = {});
 
 private:
-    std::shared_ptr<Item> addItem(const QUuid &serverId, const QUuid &sourceId, const QString &objectName,
-                                  const QString &host, const QUuid groupId = {});
-    void requestChanged(const std::shared_ptr<Item> &item);
-    void requestGenearatorChanged(const SharedGeneratorRemote &genearator);
-    void requestData(const std::shared_ptr<Item> &item);
+    std::shared_ptr<Item> addItem(const QUuid& serverId, const QUuid& sourceId, const QString& objectName,
+                                  const QString& host, const QUuid groupId = {});
+    void requestChanged(const std::shared_ptr<Item>& item);
+    void requestGenearatorChanged(const SharedGeneratorRemote& genearator);
+    void requestData(const std::shared_ptr<Item>& item);
 
+    template <typename ItemType> void sendUpdate(const std::shared_ptr<ItemType>& item, QString propertyName);
     template <typename ItemType>
-    void sendUpdate(const std::shared_ptr<ItemType> &item, QString propertyName);
-    template <typename ItemType>
-    void requestSource(const std::shared_ptr<ItemType> &item, const QString &message, Network::responseCallback callback,
-                       Network::errorCallback errorCallback = 0, QJsonObject itemData = {});
+    void requestSource(const std::shared_ptr<ItemType>& item, const QString& message,
+                       Network::responseCallback callback, Network::errorCallback errorCallback = 0,
+                       QJsonObject itemData = {});
 
     Network m_network;
-    Settings *m_settings;
+    Settings* m_settings;
     QTimer m_timer;
     std::shared_ptr<SourceList> m_sourceList;
     using SourceKey = QPair<QUuid, QUuid>;
@@ -364,7 +354,7 @@ private:
     QMap<SourceKey, std::shared_ptr<Item>> m_items;
 
     QMap<QUuid, SharedGeneratorRemote> m_generators;
-    SharedGeneratorRemote             m_controlledGenerator;
+    SharedGeneratorRemote m_controlledGenerator;
 
     std::atomic<bool> m_onRequest;
     typedef unsigned long UpdateKey;
@@ -387,31 +377,31 @@ private:
     QTimer m_settingsTimer;
     int m_settingsCursor = 0;
     QVariantMap m_workspaceSnapshot;
-    WorkspaceSnapshot *m_workspaceSnapshotView = nullptr;
+    WorkspaceSnapshot* m_workspaceSnapshotView = nullptr;
     QVariantMap m_recordingCommands;
     QElapsedTimer m_workspaceAge;
     bool m_workspaceRequest = false;
     void requestWorkspace();
     void markRecordingCommandsUnknown();
-    void finishRecordingCommand(const QString &measurementId, const QString &id, const QVariantMap &response);
+    void finishRecordingCommand(const QString& measurementId, const QString& id, const QVariantMap& response);
     void reconcileRecordingCommands();
     struct ReportDownload;
-    void scheduleReportPoll(const std::shared_ptr<ReportDownload> &download);
-    void pollReport(const std::shared_ptr<ReportDownload> &download);
-    void startReportDownload(const std::shared_ptr<ReportDownload> &download, const QJsonObject &status);
-    void endReportTransfer(const QString &transferId);
-    void requestReportChunk(const std::shared_ptr<ReportDownload> &download);
-    void finishReport(const std::shared_ptr<ReportDownload> &download, const QString &error = {});
+    void scheduleReportPoll(const std::shared_ptr<ReportDownload>& download);
+    void pollReport(const std::shared_ptr<ReportDownload>& download);
+    void startReportDownload(const std::shared_ptr<ReportDownload>& download, const QJsonObject& status);
+    void endReportTransfer(const QString& transferId);
+    void requestReportChunk(const std::shared_ptr<ReportDownload>& download);
+    void finishReport(const std::shared_ptr<ReportDownload>& download, const QString& error = {});
     QHash<QString, std::shared_ptr<ReportDownload>> m_reportDownloads;
     qint64 m_reportWaitLimitMs = 10 * 60 * 1000;
     bool m_processingAuthenticated = false;
-    QList<Client *> m_hosts;
-    Client *m_selectedHost = nullptr;
-    Client *m_hostOwner = nullptr;
+    QList<Client*> m_hosts;
+    Client* m_selectedHost = nullptr;
+    Client* m_hostOwner = nullptr;
     QString m_pairingDirectory;
     bool m_authenticatedPairing = false;
-    bool persistHosts(Client *excluded = nullptr);
-    void setConnectionState(const QString &state, const QString &error = {});
+    bool persistHosts(Client* excluded = nullptr);
+    void setConnectionState(const QString& state, const QString& error = {});
 };
 
 } // namespace remote

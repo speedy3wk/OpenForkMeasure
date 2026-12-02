@@ -22,7 +22,8 @@
 #include "frequencybasedseriesrenderer.h"
 #include "../magnitudeplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class MagnitudeSeriesRenderer : public FrequencyBasedSeriesRenderer
 {
@@ -30,7 +31,7 @@ public:
     MagnitudeSeriesRenderer();
     void init() override;
     void renderSeries() override;
-    void synchronize(QQuickFramebufferObject *item) override;
+    void synchronize(QQuickFramebufferObject* item) override;
 
 private:
     int m_coherenceThresholdU, m_coherenceAlpha;

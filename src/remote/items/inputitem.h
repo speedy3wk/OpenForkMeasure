@@ -22,7 +22,8 @@
 #include <item.h>
 #include "meta/metainput.h"
 
-namespace remote {
+namespace remote
+{
 
 class InputItem : public remote::Item, public Meta::Input
 {
@@ -32,17 +33,16 @@ class InputItem : public remote::Item, public Meta::Input
     Q_PROPERTY(float gain READ gain WRITE setGain NOTIFY gainChanged)
     Q_PROPERTY(float offset READ offset WRITE setOffset NOTIFY offsetChanged)
     Q_PROPERTY(int dataChanel READ dataChanel WRITE setDataChanel NOTIFY dataChanelChanged)
-    Q_PROPERTY(int referenceChanel READ referenceChanel WRITE setReferenceChanel NOTIFY
-               referenceChanelChanged)
+    Q_PROPERTY(int referenceChanel READ referenceChanel WRITE setReferenceChanel NOTIFY referenceChanelChanged)
     Q_PROPERTY(int delay READ delay WRITE setDelay NOTIFY delayChanged)
     Q_PROPERTY(int average READ average WRITE setAverage NOTIFY averageChanged)
     Q_PROPERTY(Meta::Input::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
     Q_PROPERTY(Meta::Input::AverageType averageType READ averageType WRITE setAverageType NOTIFY averageTypeChanged)
     Q_PROPERTY(Meter::Response levelResponse READ levelResponse WRITE setLevelResponse NOTIFY levelResponseChanged)
     Q_PROPERTY(Filter::Frequency filtersFrequency READ filtersFrequency WRITE setFiltersFrequency NOTIFY
-               filtersFrequencyChanged)
+                   filtersFrequencyChanged)
     Q_PROPERTY(WindowFunction::Type window READ windowFunctionType WRITE setWindowFunctionType NOTIFY
-               windowFunctionTypeChanged)
+                   windowFunctionTypeChanged)
 
     //constant meta properties
     Q_PROPERTY(QStringList modes READ getAvailableModes CONSTANT)
@@ -55,7 +55,7 @@ class InputItem : public remote::Item, public Meta::Input
     Q_PROPERTY(Meta::Input::InputFilter inputFilter READ inputFilter WRITE setInputFilter NOTIFY inputFilterChanged)
 
 public:
-    InputItem(QObject *parent = nullptr);
+    InputItem(QObject* parent = nullptr);
 
     long estimated() const;
     void setEstimated(long estimated);
@@ -67,32 +67,29 @@ public:
     Q_INVOKABLE void resetAverage() noexcept override;
     Q_INVOKABLE Shared::Source store() override;
     Q_INVOKABLE void applyAutoGain(const float reference) override;
-    Q_INVOKABLE QJsonObject liveObservation() const
-    {
-        return QJsonObject::fromVariantMap(m_liveObservation);
-    }
-    void setLiveObservation(const QVariantMap &snapshot) { m_liveObservation = snapshot; }
-    math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
+    Q_INVOKABLE QJsonObject liveObservation() const { return QJsonObject::fromVariantMap(m_liveObservation); }
+    void setLiveObservation(const QVariantMap& snapshot) { m_liveObservation = snapshot; }
+    math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString& time) const override;
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const override;
-    void setLiveLeq(const QJsonObject &values);
-    void setLiveLeqWindows(const QJsonObject &values) { m_liveLeqWindows = values; }
-    void setTimeline(const QJsonArray &intervals, unsigned int sampleRate = 0);
+    void setLiveLeq(const QJsonObject& values);
+    void setLiveLeqWindows(const QJsonObject& values) { m_liveLeqWindows = values; }
+    void setTimeline(const QJsonArray& intervals, unsigned int sampleRate = 0);
     std::shared_ptr<const math::EnergyTimeline> timelineSnapshot() const override;
     bool liveInputTimeline() const override { return true; }
     //! The measurement computer's zone, so a remote view shows the host's clock times.
     QByteArray timelineTimeZoneId() const override { return m_timeZoneId; }
-    void setTimeZoneId(const QByteArray &id) { m_timeZoneId = id; }
+    void setTimeZoneId(const QByteArray& id) { m_timeZoneId = id; }
 
 signals:
     void polarityChanged(bool) override;
-    void gainChanged(float)  override;
+    void gainChanged(float) override;
     void offsetChanged(float) override;
-    void modeChanged(Meta::Input::Mode)  override;
-    void averageChanged(unsigned int)  override;
-    void dataChanelChanged(unsigned int)  override;
-    void referenceChanelChanged(unsigned int)  override;
-    void averageTypeChanged(Meta::Input::AverageType)  override;
-    void windowFunctionTypeChanged(WindowFunction::Type)  override;
+    void modeChanged(Meta::Input::Mode) override;
+    void averageChanged(unsigned int) override;
+    void dataChanelChanged(unsigned int) override;
+    void referenceChanelChanged(unsigned int) override;
+    void averageTypeChanged(Meta::Input::AverageType) override;
+    void windowFunctionTypeChanged(WindowFunction::Type) override;
     void filtersFrequencyChanged(Filter::Frequency) override;
     void delayChanged(int) override;
     void inputFilterChanged(Meta::Input::InputFilter) override;
@@ -107,8 +104,7 @@ private:
     QJsonObject m_liveLeq;
     QJsonObject m_liveLeqWindows;
     QByteArray m_timeZoneId;
-    std::shared_ptr<const math::EnergyTimeline> m_timeline =
-        std::make_shared<const math::EnergyTimeline>();
+    std::shared_ptr<const math::EnergyTimeline> m_timeline = std::make_shared<const math::EnergyTimeline>();
 };
 
 } // namespace remote

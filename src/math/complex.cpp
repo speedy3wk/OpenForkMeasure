@@ -42,24 +42,24 @@ const Complex Complex::conjugate() const
 
 const Complex Complex::normalize() const
 {
-    Complex rc {real, imag};
+    Complex rc{real, imag};
     rc /= abs();
     return rc;
 }
-const Complex Complex::rotate(const float &a) const
+const Complex Complex::rotate(const float& a) const
 {
     Complex rc;
     rc.real = real * cos(a) - imag * sin(a);
     rc.imag = real * sin(a) + imag * cos(a);
     return rc;
 }
-void Complex::polar(const float &phase)
+void Complex::polar(const float& phase)
 {
     real = cos(phase);
     imag = sin(phase);
 }
 
-void Complex::polar(const Complex &x, const Complex &y)
+void Complex::polar(const Complex& x, const Complex& y)
 {
     float tanx = x.imag / x.real;
     float tany = y.imag / y.real;
@@ -86,21 +86,21 @@ void Complex::polar(const Complex &x, const Complex &y)
     imag = sinx * cosy - cosx * siny;
 }
 
-Complex &Complex::operator=(const float &r)
+Complex& Complex::operator=(const float& r)
 {
     real = r;
     imag = 0.0;
     return *this;
 }
 
-const Complex Complex::operator+(const float &r) const
+const Complex Complex::operator+(const float& r) const
 {
     Complex rc;
     rc.real = real + r;
     rc.imag = imag;
     return rc;
 }
-const Complex Complex::operator+(const Complex &c) const
+const Complex Complex::operator+(const Complex& c) const
 {
     Complex rc;
     rc.real = real + c.real;
@@ -108,26 +108,26 @@ const Complex Complex::operator+(const Complex &c) const
     return rc;
 }
 
-Complex &Complex::operator+=(const float &r)
+Complex& Complex::operator+=(const float& r)
 {
     real += r;
     return *this;
 }
-Complex &Complex::operator+=(const Complex &c)
+Complex& Complex::operator+=(const Complex& c)
 {
     real += c.real;
     imag += c.imag;
     return *this;
 }
 
-const Complex Complex::operator-(const float &r) const
+const Complex Complex::operator-(const float& r) const
 {
     Complex rc;
     rc.real = real - r;
     rc.imag = imag;
     return rc;
 }
-const Complex Complex::operator-(const Complex &c) const
+const Complex Complex::operator-(const Complex& c) const
 {
     Complex rc;
     rc.real = real - c.real;
@@ -135,26 +135,26 @@ const Complex Complex::operator-(const Complex &c) const
     return rc;
 }
 
-Complex &Complex::operator-=(const float &r)
+Complex& Complex::operator-=(const float& r)
 {
     real -= r;
     return *this;
 }
-Complex &Complex::operator-=(const Complex &c)
+Complex& Complex::operator-=(const Complex& c)
 {
     real -= c.real;
     imag -= c.imag;
     return *this;
 }
 
-const Complex Complex::operator/(const float &r) const
+const Complex Complex::operator/(const float& r) const
 {
     Complex rc;
     rc.real = real / r;
     rc.imag = imag / r;
     return rc;
 }
-const Complex Complex::operator/(const Complex &c) const
+const Complex Complex::operator/(const Complex& c) const
 {
     Complex rc;
     float d = c.real * c.real + c.imag * c.imag;
@@ -164,13 +164,13 @@ const Complex Complex::operator/(const Complex &c) const
 
     return rc;
 }
-Complex &Complex::operator/=(const float &r)
+Complex& Complex::operator/=(const float& r)
 {
     real /= r;
     imag /= r;
     return *this;
 }
-Complex &Complex::operator/=(const Complex &c)
+Complex& Complex::operator/=(const Complex& c)
 {
     float r = real, d = c.real * c.real + c.imag * c.imag;
 
@@ -180,14 +180,14 @@ Complex &Complex::operator/=(const Complex &c)
     return *this;
 }
 
-Complex Complex::operator*(const float &r) const
+Complex Complex::operator*(const float& r) const
 {
     Complex rc;
     rc.real = real * r;
     rc.imag = imag * r;
     return rc;
 }
-Complex Complex::operator*(const Complex &c) const
+Complex Complex::operator*(const Complex& c) const
 {
     Complex rc;
     rc.real = real * c.real - imag * c.imag;
@@ -195,36 +195,35 @@ Complex Complex::operator*(const Complex &c) const
     return rc;
 }
 
-Complex &Complex::operator*=(const float &r)
+Complex& Complex::operator*=(const float& r)
 {
     real *= r;
     imag *= r;
     return *this;
 }
-Complex &Complex::operator*=(const Complex &c)
+Complex& Complex::operator*=(const Complex& c)
 {
     float r = real;
     real = real * c.real - imag * c.imag;
     imag = r * c.imag + imag * c.real;
     return *this;
 }
-bool Complex::operator==(const Complex &c) const
+bool Complex::operator==(const Complex& c) const
 {
     return (real == c.real && imag == c.imag);
 }
-bool Complex::operator!=(const Complex &c) const
+bool Complex::operator!=(const Complex& c) const
 {
     return (real != c.real || imag != c.imag);
 }
 
-bool Complex::operator<(const Complex &c) const
+bool Complex::operator<(const Complex& c) const
 {
     return absSquared() < c.absSquared();
 }
-QDebug operator<<(QDebug dbg, const Complex &c)
+QDebug operator<<(QDebug dbg, const Complex& c)
 {
-    dbg.nospace() << "Complex value: r:"
-                  << c.real << " i:" << c.imag << " ";
+    dbg.nospace() << "Complex value: r:" << c.real << " i:" << c.imag << " ";
 
     return dbg.maybeSpace();
 }

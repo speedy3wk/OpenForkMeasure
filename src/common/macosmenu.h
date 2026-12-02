@@ -16,7 +16,8 @@
  */
 #pragma once
 
-namespace macosmenu {
+namespace macosmenu
+{
 
 // AppKit appends its own "Enter Full Screen" item to a menu titled "View"; the app provides a
 // configurable one instead.

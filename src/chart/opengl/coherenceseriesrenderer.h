@@ -22,14 +22,15 @@
 #include "../coherenceplot.h"
 #include <cstring>
 
-namespace Chart {
+namespace Chart
+{
 class CoherenceSeriesRenderer : public FrequencyBasedSeriesRenderer
 {
 public:
     CoherenceSeriesRenderer();
     void init() override;
     void renderSeries() override;
-    void synchronize(QQuickFramebufferObject *item) override;
+    void synchronize(QQuickFramebufferObject* item) override;
 
 private:
     unsigned int m_pointsPerOctave;

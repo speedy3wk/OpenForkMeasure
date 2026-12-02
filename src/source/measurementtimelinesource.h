@@ -8,7 +8,8 @@
 #include <limits>
 #include <memory>
 
-namespace source {
+namespace source
+{
 
 class MeasurementTimelineSource final : public Abstract::Source
 {
@@ -21,8 +22,8 @@ public:
     Shared::Source clone() const override;
     bool cloneable() const override;
 
-    bool update(const QVariantMap &point, const QVariantList &intervals, bool historical = false,
-                const QVariantMap &location = {});
+    bool update(const QVariantMap& point, const QVariantList& intervals, bool historical = false,
+                const QVariantMap& location = {});
     Abstract::StatisticReading levelStatistic(Abstract::LevelStatistic statistic, Weighting::Curve curve,
                                               Meter::Time time, unsigned int minutes) const override;
     bool resetLevelStatistics() override;
@@ -32,7 +33,7 @@ public:
     float level(Weighting::Curve curve, Meter::Time time) const override;
     float peak(Weighting::Curve curve, Meter::Time time) const override;
     float referenceLevel() const override;
-    math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString &time) const override;
+    math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString& time) const override;
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const override;
     double cursorLevelSeconds(Weighting::Curve curve) const override;
 
@@ -47,7 +48,7 @@ public:
     //! Leq values come from it; recorded and archived points do not hold them.
     //! For a recording point the source only adds peaks and live Leq meters:
     //! levels and profile values stay those reported by the recording.
-    void setLiveSource(const std::shared_ptr<Abstract::Source> &source, bool recording = false);
+    void setLiveSource(const std::shared_ptr<Abstract::Source>& source, bool recording = false);
 
 signals:
     void levelResponseChanged();
@@ -61,18 +62,17 @@ private slots:
     void liveLevelResponseChanged();
 
 private:
-    struct Snapshot : math::EnergyTimeline
-    {
+    struct Snapshot : math::EnergyTimeline {
         QVariantMap point;
         bool historical = false;
     };
 
     std::shared_ptr<const Snapshot> snapshot() const;
     //! The archive's running values at the History cursor's bucket; nullptr without a cursor or curves.
-    const math::TimelineCurveValues *cursorCurves(const Snapshot &current, std::size_t &index) const;
+    const math::TimelineCurveValues* cursorCurves(const Snapshot& current, std::size_t& index) const;
     //! currentWindow reads the clock window the cursor lies in instead of the highest one so far.
-    bool cursorStatistic(const Snapshot &current, Abstract::LevelStatistic statistic, Weighting::Curve curve,
-                         Meter::Time time, unsigned int minutes, Abstract::StatisticReading &result,
+    bool cursorStatistic(const Snapshot& current, Abstract::LevelStatistic statistic, Weighting::Curve curve,
+                         Meter::Time time, unsigned int minutes, Abstract::StatisticReading& result,
                          bool currentWindow = false) const;
 
     std::shared_ptr<const Snapshot> m_snapshot;

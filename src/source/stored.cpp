@@ -25,7 +25,7 @@
 #include <limits>
 #include "common/wavfile.h"
 
-Stored::Stored(QObject *parent) : Abstract::Source(parent), Meta::Stored()
+Stored::Stored(QObject* parent) : Abstract::Source(parent), Meta::Stored()
 {
     setObjectName("Stored");
     connect(this, &Stored::polarityChanged, this, &Abstract::Source::readyRead);
@@ -51,14 +51,14 @@ Shared::Source Stored::clone() const
     return std::static_pointer_cast<Abstract::Source>(cloned);
 }
 
-void Stored::build (const Abstract::Source &source)
+void Stored::build(const Abstract::Source& source)
 {
     source.copyTo(*this);
     setSampleRate(source.sampleRate());
     emit readyRead();
 }
 
-void Stored::autoName(const QString &prefix) noexcept
+void Stored::autoName(const QString& prefix) noexcept
 {
     auto time = QTime::currentTime();
     auto name = prefix.mid(0, 7) + time.toString(" @ HH:mm");
@@ -69,24 +69,23 @@ void Stored::autoName(const QString &prefix) noexcept
 QJsonObject Stored::toJSON() const noexcept
 {
     auto object = Abstract::Source::toJSON();
-    object["notes"]     = notes();
+    object["notes"] = notes();
 
-    object["polarity"]  = polarity();
-    object["inverse"]   = inverse();
+    object["polarity"] = polarity();
+    object["inverse"] = inverse();
     object["icoherence"] = ignoreCoherence();
-    object["delay"]     = delay();
-    object["gain"]      = gain();
+    object["delay"] = delay();
+    object["gain"] = gain();
 
     QJsonArray ftdata;
     for (unsigned int i = 0; i < frequencyDomainSize(); ++i) {
-
         //frequecy, module, magnitude, phase, coherence
         QJsonArray ftcell;
-        ftcell.append(static_cast<double>(m_ftdata[i].frequency  ));
-        ftcell.append(static_cast<double>(m_ftdata[i].module     ));
-        ftcell.append(static_cast<double>(m_ftdata[i].magnitude  ));
+        ftcell.append(static_cast<double>(m_ftdata[i].frequency));
+        ftcell.append(static_cast<double>(m_ftdata[i].module));
+        ftcell.append(static_cast<double>(m_ftdata[i].magnitude));
         ftcell.append(static_cast<double>(m_ftdata[i].phase.arg()));
-        ftcell.append(static_cast<double>(m_ftdata[i].coherence  ));
+        ftcell.append(static_cast<double>(m_ftdata[i].coherence));
         ftcell.append(static_cast<double>(m_ftdata[i].peakSquared));
         ftcell.append(static_cast<double>(m_ftdata[i].meanSquared));
 
@@ -96,7 +95,6 @@ QJsonObject Stored::toJSON() const noexcept
 
     QJsonArray impulse;
     for (unsigned int i = 0; i < timeDomainSize(); ++i) {
-
         //time, value
         QJsonArray impulsecell;
         impulsecell.append(static_cast<double>(m_impulseData[i].time));
@@ -107,46 +105,52 @@ QJsonObject Stored::toJSON() const noexcept
 
     return object;
 }
-void Stored::fromJSON(QJsonObject data, const SourceList *) noexcept
+void Stored::fromJSON(QJsonObject data, const SourceList*) noexcept
 {
     Abstract::Source::fromJSON(data);
 
-    auto ftdata         = data["ftdata"].toArray();
-    auto impulse        = data["impulse"].toArray();
-    const auto numberOrNaN = [](const QJsonValue &value) {
-        return value.isDouble() ? static_cast<float>(value.toDouble()) :
-                                  std::numeric_limits<float>::quiet_NaN();
+    auto ftdata = data["ftdata"].toArray();
+    auto impulse = data["impulse"].toArray();
+    const auto numberOrNaN = [](const QJsonValue& value) {
+        return value.isDouble() ? static_cast<float>(value.toDouble()) : std::numeric_limits<float>::quiet_NaN();
     };
 
     setFrequencyDomainSize(static_cast<unsigned int>(ftdata.count()));
-    setTimeDomainSize(     static_cast<unsigned int>(impulse.count()));
+    setTimeDomainSize(static_cast<unsigned int>(impulse.count()));
 
     for (int i = 0; i < ftdata.count(); i++) {
         auto row = ftdata[i].toArray();
-        if (row.count() > 0) m_ftdata[i].frequency    = numberOrNaN(row[0]);
-        if (row.count() > 1) m_ftdata[i].module       = numberOrNaN(row[1]);
-        if (row.count() > 2) m_ftdata[i].magnitude    = numberOrNaN(row[2]);
-        if (row.count() > 3) m_ftdata[i].phase.polar(numberOrNaN(row[3]));
-        if (row.count() > 4) m_ftdata[i].coherence    = numberOrNaN(row[4]);
-        if (row.count() > 5) m_ftdata[i].peakSquared  = numberOrNaN(row[5]);
-        if (row.count() > 6) m_ftdata[i].meanSquared  = numberOrNaN(row[6]);
+        if (row.count() > 0)
+            m_ftdata[i].frequency = numberOrNaN(row[0]);
+        if (row.count() > 1)
+            m_ftdata[i].module = numberOrNaN(row[1]);
+        if (row.count() > 2)
+            m_ftdata[i].magnitude = numberOrNaN(row[2]);
+        if (row.count() > 3)
+            m_ftdata[i].phase.polar(numberOrNaN(row[3]));
+        if (row.count() > 4)
+            m_ftdata[i].coherence = numberOrNaN(row[4]);
+        if (row.count() > 5)
+            m_ftdata[i].peakSquared = numberOrNaN(row[5]);
+        if (row.count() > 6)
+            m_ftdata[i].meanSquared = numberOrNaN(row[6]);
     }
 
     for (int i = 0; i < impulse.count(); i++) {
         auto row = impulse[i].toArray();
-        m_impulseData[i].time    = numberOrNaN(row[0]);
-        m_impulseData[i].value   = numberOrNaN(row[1]);
+        m_impulseData[i].time = numberOrNaN(row[0]);
+        m_impulseData[i].value = numberOrNaN(row[1]);
     }
 
     setPolarity(data["polarity"].toBool(false));
-    setInverse( data["inverse" ].toBool(false));
+    setInverse(data["inverse"].toBool(false));
     setIgnoreCoherence(data["icoherence"].toBool(false));
     setDelay(data["delay"].toDouble(0));
-    setGain( data["gain" ].toDouble(0));
+    setGain(data["gain"].toDouble(0));
     setNotes(data["notes"].toString());
 }
 
-bool Stored::save(const QUrl &fileName) const noexcept
+bool Stored::save(const QUrl& fileName) const noexcept
 {
     QFile saveFile(fileName.toLocalFile());
     if (!saveFile.open(QIODevice::WriteOnly)) {
@@ -164,7 +168,7 @@ bool Stored::save(const QUrl &fileName) const noexcept
 
     return false;
 }
-bool Stored::saveCal(const QUrl &fileName) const noexcept
+bool Stored::saveCal(const QUrl& fileName) const noexcept
 {
     QFile saveFile(fileName.toLocalFile());
     if (!saveFile.open(QIODevice::WriteOnly)) {
@@ -174,31 +178,26 @@ bool Stored::saveCal(const QUrl &fileName) const noexcept
 
     unsigned int count = 0;
     float _frequencyFactor = powf(2.f, 1.f / 12);
-    float bandStart = 1.f,
-          bandEnd   = bandStart * _frequencyFactor,
-          lastBandEnd = bandStart,
-          ppo_frequency = 0;
+    float bandStart = 1.f, bandEnd = bandStart * _frequencyFactor, lastBandEnd = bandStart, ppo_frequency = 0;
 
     float avg_magnitude = 0;
     Complex avg_phase = 0;
 
     QTextStream out(&saveFile);
     for (unsigned int i = 0; i < frequencyDomainSize(); ++i) {
-
         ppo_frequency = frequency(i);
 
-        if (ppo_frequency < bandStart) continue;
+        if (ppo_frequency < bandStart)
+            continue;
 
         while (ppo_frequency > bandEnd) {
-
             if (count) {
-
                 avg_magnitude /= count;
                 avg_phase /= count;
 
-                out << (lastBandEnd + bandEnd) / 2 << "\t"
-                    << avg_magnitude << "\t"
-                    << avg_phase.arg() * 180.f / static_cast<float>(M_PI) << "\t"
+                out << (lastBandEnd + bandEnd) / 2 << "\t" << avg_magnitude << "\t"
+                    << avg_phase.arg() * 180.f / static_cast<float>(M_PI)
+                    << "\t"
                     //<< avg_coherence
                     << "\n";
                 count = 0;
@@ -210,22 +209,21 @@ bool Stored::saveCal(const QUrl &fileName) const noexcept
             }
 
             bandStart = bandEnd;
-            bandEnd   *= _frequencyFactor;
+            bandEnd *= _frequencyFactor;
         }
 
         if (coherence(i) > 0.97f) {
-            count ++;
+            count++;
 
             avg_magnitude += magnitude(i);
-            avg_phase    += phase(i);
+            avg_phase += phase(i);
         }
-
     }
     saveFile.close();
     return true;
 }
 
-bool Stored::saveFRD(const QUrl &fileName) const noexcept
+bool Stored::saveFRD(const QUrl& fileName) const noexcept
 {
     QFile saveFile(fileName.toLocalFile());
     if (!saveFile.open(QIODevice::WriteOnly)) {
@@ -243,7 +241,7 @@ bool Stored::saveFRD(const QUrl &fileName) const noexcept
     saveFile.close();
     return true;
 }
-bool Stored::saveTXT(const QUrl &fileName) const noexcept
+bool Stored::saveTXT(const QUrl& fileName) const noexcept
 {
     QFile saveFile(fileName.toLocalFile());
     if (!saveFile.open(QIODevice::WriteOnly)) {
@@ -266,7 +264,7 @@ bool Stored::saveTXT(const QUrl &fileName) const noexcept
     return true;
 }
 
-bool Stored::saveCSV(const QUrl &fileName) const noexcept
+bool Stored::saveCSV(const QUrl& fileName) const noexcept
 {
     QFile saveFile(fileName.toLocalFile());
     if (!saveFile.open(QIODevice::WriteOnly)) {
@@ -288,7 +286,7 @@ bool Stored::saveCSV(const QUrl &fileName) const noexcept
     return true;
 }
 
-bool Stored::saveWAV(const QUrl &fileName) const noexcept
+bool Stored::saveWAV(const QUrl& fileName) const noexcept
 {
     WavFile file;
     QByteArray data;
@@ -302,7 +300,8 @@ bool Stored::saveWAV(const QUrl &fileName) const noexcept
     return file.save(fileName.toLocalFile(), sampleRate, data);
 }
 
-float Stored::module(unsigned int i) const noexcept {
+float Stored::module(unsigned int i) const noexcept
+{
     return ::Abstract::Source::module(i) * std::pow(10, gain() / 20.f);
 }
 

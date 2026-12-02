@@ -22,14 +22,11 @@
 using namespace Chart;
 static unsigned int PHASE_TICKS = 9;
 
-PhasePlot::PhasePlot(Settings *settings, QQuickItem *parent): FrequencyBasedPlot(settings, parent),
-    m_center(0), m_range(360), m_positivePeriod(false)
+PhasePlot::PhasePlot(Settings* settings, QQuickItem* parent)
+    : FrequencyBasedPlot(settings, parent), m_center(0), m_range(360), m_positivePeriod(false)
 {
-    m_y.configure(AxisType::Linear,
-                  static_cast<float>(-M_PI),
-                  static_cast<float>(M_PI),
-                  PHASE_TICKS, 180.f / static_cast<float>(M_PI)
-                 );
+    m_y.configure(AxisType::Linear, static_cast<float>(-M_PI), static_cast<float>(M_PI), PHASE_TICKS,
+                  180.f / static_cast<float>(M_PI));
     m_y.setPeriodStart(-M_PI);
     m_y.setPeriodic(2 * static_cast<float>(M_PI));
     m_y.setUnit("°");
@@ -94,8 +91,7 @@ void PhasePlot::applyGesture(QPointF base, QPointF move, QPointF scale)
 bool PhasePlot::applyYGesture(qreal base, qreal move, qreal scale)
 {
     auto reverse = [this](float value) {
-        float l = value * (m_storeY.max - m_storeY.min) / m_y.pheight() +
-                  m_storeY.min + m_storeY.offset / m_y.scale();
+        float l = value * (m_storeY.max - m_storeY.min) / m_y.pheight() + m_storeY.min + m_storeY.offset / m_y.scale();
 
         while (std::abs(l) > m_storeY.period / 2.f) {
             l -= std::copysign(m_storeY.period, l);
@@ -103,11 +99,13 @@ bool PhasePlot::applyYGesture(qreal base, qreal move, qreal scale)
         return l;
     };
 
-    float start  = reverse(base - m_padding.top);
+    float start = reverse(base - m_padding.top);
     float target = reverse(base + move - m_padding.top);
     auto newCenter = m_storeY.center - (target - start) * 180 / M_PI;
-    if (newCenter >  180) newCenter -= 360;
-    if (newCenter < -180) newCenter += 360;
+    if (newCenter > 180)
+        newCenter -= 360;
+    if (newCenter < -180)
+        newCenter += 360;
     setRotate(newCenter);
 
     if (!qFuzzyCompare(scale, 1)) {
@@ -139,21 +137,17 @@ void PhasePlot::setPositivePeriod(bool positivePeriod)
         m_y.update();
     }
 }
-void PhasePlot::setSettings(Settings *settings) noexcept
+void PhasePlot::setSettings(Settings* settings) noexcept
 {
     if (settings && (settings->value("type") == "Phase")) {
         FrequencyBasedPlot::setSettings(settings);
-        setRotate(
-            m_settings->reactValue<PhasePlot, int>("rotate", this, &PhasePlot::rotateChanged,
-                                                   m_center).toInt());
-        setRange(
-            m_settings->reactValue<PhasePlot, int>("range", this, &PhasePlot::rangeChanged, m_range).toInt());
+        setRotate(m_settings->reactValue<PhasePlot, int>("rotate", this, &PhasePlot::rotateChanged, m_center).toInt());
+        setRange(m_settings->reactValue<PhasePlot, int>("range", this, &PhasePlot::rangeChanged, m_range).toInt());
 
-        setPositivePeriod(m_settings->reactValue<PhasePlot, bool>(
-                              "positivePeriod",
-                              this,
-                              &PhasePlot::positivePeriodChanged,
-                              m_positivePeriod).toBool());
+        setPositivePeriod(m_settings
+                              ->reactValue<PhasePlot, bool>("positivePeriod", this, &PhasePlot::positivePeriodChanged,
+                                                            m_positivePeriod)
+                              .toBool());
     }
 }
 void PhasePlot::storeSettings() noexcept

@@ -23,7 +23,8 @@
 #include <QUuid>
 #include <QTimer>
 
-namespace remote {
+namespace remote
+{
 
 class GeneratorRemote : public QObject
 {
@@ -41,12 +42,8 @@ class GeneratorRemote : public QObject
     Q_PROPERTY(float duration READ duration WRITE setDuration NOTIFY durationChanged)
 
 public:
-    GeneratorRemote(QObject *parent = nullptr);
-    enum State {
-        NOT_AVAILABLE   = 1,
-        AVAILABLE       = 2,
-        ERROR_STATE     = 3
-    };
+    GeneratorRemote(QObject* parent = nullptr);
+    enum State { NOT_AVAILABLE = 1, AVAILABLE = 2, ERROR_STATE = 3 };
     Q_ENUM(State);
 
     bool enabled() const;
@@ -71,24 +68,24 @@ public:
     void setDuration(float newDuration);
 
     QUuid serverId() const;
-    void setServerId(const QUuid &newServerId);
+    void setServerId(const QUuid& newServerId);
 
     QString host() const;
-    void setHost(const QString &newHost);
+    void setHost(const QString& newHost);
 
     State state() const;
-    void setState(const State &newState);
+    void setState(const State& newState);
 
     // remote:
     QJsonObject metaJsonObject(QString propertyName = {}) const;
     void connectProperties();
 
     QUuid sourceId() const;
-    void setSourceId(const QUuid &newSourceId);
+    void setSourceId(const QUuid& newSourceId);
     void setEventSilence(bool eventSilence);
 
 public slots:
-    void dataError(const QUuid &server, const QUuid &source, const bool deactivate);
+    void dataError(const QUuid& server, const QUuid& source, const bool deactivate);
 
 signals:
     void enabledChanged();
@@ -109,11 +106,11 @@ private slots:
     void properiesChanged();
 
 private:
-    bool  m_enabled;
-    int   m_type;
-    int   m_frequency;
-    int   m_startFrequency;
-    int   m_endFrequency;
+    bool m_enabled;
+    int m_type;
+    int m_frequency;
+    int m_startFrequency;
+    int m_endFrequency;
     float m_gain;
     float m_duration;
 
@@ -129,7 +126,7 @@ private:
 class SharedGeneratorRemote : public std::shared_ptr<remote::GeneratorRemote>
 {
     Q_GADGET
-    Q_PROPERTY(remote::GeneratorRemote *data READ get CONSTANT)
+    Q_PROPERTY(remote::GeneratorRemote* data READ get CONSTANT)
 
 public:
     SharedGeneratorRemote(std::shared_ptr<remote::GeneratorRemote> ptr = nullptr);

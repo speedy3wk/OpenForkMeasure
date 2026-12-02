@@ -25,13 +25,12 @@
 #include <utility>
 #include <QDebug>
 
-namespace {
+namespace
+{
 
 double analogMagnitude(Weighting::Curve curve, double frequency)
 {
-    const auto highPass = [frequency](double corner) {
-        return frequency / std::hypot(frequency, corner);
-    };
+    const auto highPass = [frequency](double corner) { return frequency / std::hypot(frequency, corner); };
     const auto lowPass = Weighting::F4 / std::hypot(frequency, Weighting::F4);
     double magnitude = std::pow(highPass(Weighting::F1) * lowPass, 2);
     if (curve == Weighting::A)
@@ -42,8 +41,7 @@ double analogMagnitude(Weighting::Curve curve, double frequency)
 }
 
 
-struct LowPassPair
-{
+struct LowPassPair {
     double zero[2];
     double pole[2];
 };
@@ -67,7 +65,7 @@ public:
             corners[2] = Weighting::F5;
             cornerCount = 3;
         }
-        const auto fixedDb = [&](double frequency, double &cosine) {
+        const auto fixedDb = [&](double frequency, double& cosine) {
             cosine = std::cos(2.0 * M_PI * frequency / rate);
             double db = -20.0 * std::log10(analogMagnitude(curve, frequency));
             for (std::size_t i = 0; i < cornerCount; ++i) {
@@ -82,21 +80,21 @@ public:
             m_fixed[k] = fixedDb(first * std::pow(bandEnd / first, double(k) / (gridSize - 1)), m_cosine[k]);
     }
 
-    double lowPassDb(const Parameters &p, double cosine) const
+    double lowPassDb(const Parameters& p, double cosine) const
     {
         const auto numerator = (1.0 + p[0] * p[0] + 2.0 * p[0] * cosine) * (1.0 + p[2] * p[2] + 2.0 * p[2] * cosine);
         const auto denominator = (1.0 + p[1] * p[1] - 2.0 * p[1] * cosine) * (1.0 + p[3] * p[3] - 2.0 * p[3] * cosine);
         return 10.0 * std::log10(numerator / denominator);
     }
 
-    void residuals(const Parameters &p, std::array<double, gridSize> &out) const
+    void residuals(const Parameters& p, std::array<double, gridSize>& out) const
     {
         const double reference = m_referenceFixed + lowPassDb(p, m_referenceCosine);
         for (std::size_t k = 0; k < gridSize; ++k)
             out[k] = m_fixed[k] + lowPassDb(p, m_cosine[k]) - reference;
     }
 
-    double maximumError(const Parameters &p) const
+    double maximumError(const Parameters& p) const
     {
         std::array<double, gridSize> r;
         residuals(p, r);
@@ -126,7 +124,7 @@ public:
                 weight[k] *= 0.5 + std::abs(r[k]) / maximum;
                 largest = std::max(largest, weight[k]);
             }
-            for (auto &value : weight)
+            for (auto& value : weight)
                 value /= largest;
         }
         return p;
@@ -135,7 +133,7 @@ public:
 private:
     static constexpr double limit = 0.999;
 
-    double cost(const std::array<double, gridSize> &r, const std::array<double, gridSize> &weight) const
+    double cost(const std::array<double, gridSize>& r, const std::array<double, gridSize>& weight) const
     {
         double sum = 0.0;
         for (std::size_t k = 0; k < gridSize; ++k)
@@ -143,7 +141,7 @@ private:
         return sum;
     }
 
-    Parameters levenbergMarquardt(Parameters p, const std::array<double, gridSize> &weight) const
+    Parameters levenbergMarquardt(Parameters p, const std::array<double, gridSize>& weight) const
     {
         std::array<double, gridSize> r;
         residuals(p, r);
@@ -257,10 +255,13 @@ LowPassPair refinedLowPass(Weighting::Curve curve, double rate, double matchedZe
     const double matchedError = fit.maximumError(start);
     if (matchedError > 0.02) {
         double bestError = matchedError;
-        const std::array<LowPassFit::Parameters, 5> starts{{
-            {matchedZero + 0.05, matchedPole + 0.05, matchedZero - 0.05, matchedPole - 0.05},
-            {0.1, -0.1, 0.5, -0.5}, {0.5, -0.5, 0.1, 0.0}, {0.6, 0.14, 0.24, -0.56}, {0.4, 0.3, -0.3, 0.8}}};
-        for (const auto &candidateStart : starts) {
+        const std::array<LowPassFit::Parameters, 5> starts{
+            {{matchedZero + 0.05, matchedPole + 0.05, matchedZero - 0.05, matchedPole - 0.05},
+             {0.1, -0.1, 0.5, -0.5},
+             {0.5, -0.5, 0.1, 0.0},
+             {0.6, 0.14, 0.24, -0.56},
+             {0.4, 0.3, -0.3, 0.8}}};
+        for (const auto& candidateStart : starts) {
             const auto candidate = fit.fit(candidateStart);
             const double error = fit.maximumError(candidate);
             if (error < bestError * 0.9) {
@@ -275,12 +276,12 @@ LowPassPair refinedLowPass(Weighting::Curve curve, double rate, double matchedZe
 
 }
 
-const std::map<Weighting::Curve, QString>Weighting::m_curveMap = {
-    {Weighting::A,   "A"},
-    {Weighting::B,   "B"},
-    {Weighting::C,   "C"},
+const std::map<Weighting::Curve, QString> Weighting::m_curveMap = {
+    {Weighting::A, "A"},
+    {Weighting::B, "B"},
+    {Weighting::C, "C"},
     //{Weighting::K,   "K"},
-    {Weighting::Z,   "Z"},
+    {Weighting::Z, "Z"},
 };
 
 Weighting::Weighting(Curve curve, unsigned int sampleRate) : m_curve(curve), m_sampleRate(sampleRate)
@@ -288,7 +289,7 @@ Weighting::Weighting(Curve curve, unsigned int sampleRate) : m_curve(curve), m_s
     updateCoefficients();
 }
 
-float Weighting::operator()(const float &value)
+float Weighting::operator()(const float& value)
 {
     double result = m_gain * value;
     for (std::size_t i = 0; i < m_sectionCount; ++i)
@@ -320,7 +321,7 @@ Weighting::Curve Weighting::curve() const
     return m_curve;
 }
 
-void Weighting::setCurve(const Curve &curve)
+void Weighting::setCurve(const Curve& curve)
 {
     m_curve = curve;
     updateCoefficients();
@@ -329,7 +330,7 @@ void Weighting::setCurve(const Curve &curve)
 QStringList Weighting::availableCurves()
 {
     QStringList typeList;
-    for (const auto &type : m_curveMap) {
+    for (const auto& type : m_curveMap) {
         typeList << type.second;
     }
     return typeList;
@@ -339,8 +340,8 @@ QString Weighting::curveName(Weighting::Curve time)
 {
     try {
         return m_curveMap.at(time);
-    } catch (std::exception &e) {
-        qDebug() << __FILE__ << ":" << __LINE__  << e.what();
+    } catch (std::exception& e) {
+        qDebug() << __FILE__ << ":" << __LINE__ << e.what();
     }
     Q_ASSERT(false);
     return "";
@@ -353,17 +354,13 @@ double Weighting::magnitudeDb(Curve curve, double frequency)
     if (!(frequency > 0.0) || !std::isfinite(frequency))
         return -std::numeric_limits<double>::infinity();
     // analogMagnitude is an amplitude ratio, so the level is 20 log10 of it.
-    const auto db = [curve](double f) {
-        return 20.0 * std::log10(analogMagnitude(curve, f));
-    };
+    const auto db = [curve](double f) { return 20.0 * std::log10(analogMagnitude(curve, f)); };
     return db(frequency) - db(1000.0);
 }
 
 Weighting::Curve Weighting::curveByName(QString name)
 {
-    auto it = std::find_if(m_curveMap.begin(), m_curveMap.end(), [name](const auto & el) {
-        return el.second == name;
-    });
+    auto it = std::find_if(m_curveMap.begin(), m_curveMap.end(), [name](const auto& el) { return el.second == name; });
     if (it != m_curveMap.end()) {
         return it->first;
     }
@@ -394,12 +391,9 @@ void Weighting::updateCoefficients()
     const double bandEnd = std::min(20000.0, 0.44 * rate);
     const double fit1 = 0.64 * bandEnd;
     const double fit2 = 0.96 * bandEnd;
-    const auto cosine = [rate](double frequency) {
-        return std::cos(2.0 * M_PI * frequency / rate);
-    };
+    const auto cosine = [rate](double frequency) { return std::cos(2.0 * M_PI * frequency / rate); };
     const auto lowPassRatio = [reference](double frequency) {
-        return (1.0 + std::pow(reference / F4, 2)) /
-               (1.0 + std::pow(frequency / F4, 2));
+        return (1.0 + std::pow(reference / F4, 2)) / (1.0 + std::pow(frequency / F4, 2));
     };
     // Two identical sections have magnitude (1 + u*cos(w))/(1 - v*cos(w)).
     // Match the analogue F4 roll-off at the reference and both in-band anchors.
@@ -439,12 +433,11 @@ void Weighting::updateCoefficients()
     const double real = std::cos(angle), imaginary = std::sin(angle);
     double digitalMagnitude = 1.0;
     for (std::size_t i = 0; i < m_sectionCount; ++i) {
-        const auto &section = m_sections[i];
+        const auto& section = m_sections[i];
         digitalMagnitude *= std::hypot(1.0 + section.zero * real, section.zero * imaginary) /
                             std::hypot(1.0 - section.pole * real, section.pole * imaginary);
     }
-    m_gain = analogMagnitude(m_curve, reference) /
-             (analogMagnitude(m_curve, 1000.0) * digitalMagnitude);
+    m_gain = analogMagnitude(m_curve, reference) / (analogMagnitude(m_curve, 1000.0) * digitalMagnitude);
     if (!std::isfinite(m_gain) || m_gain <= 0.0) {
         qWarning() << "Unable to normalize frequency weighting at sample rate" << m_sampleRate;
         m_gain = std::numeric_limits<double>::quiet_NaN();

@@ -21,11 +21,10 @@
 #include <algorithm>
 #include <cmath>
 
-namespace Chart {
-
-TimelineSeriesRenderer::TimelineSeriesRenderer() : XYSeriesRenderer(false, false)
+namespace Chart
 {
-}
+
+TimelineSeriesRenderer::TimelineSeriesRenderer() : XYSeriesRenderer(false, false) {}
 
 void TimelineSeriesRenderer::init()
 {
@@ -38,7 +37,7 @@ void TimelineSeriesRenderer::init()
         m_program.addShaderFromSourceFile(QOpenGLShader::Fragment, ":/opengl2/color.frag");
     }
     if (!m_program.link())
-        emit Notifier::getInstance()->newMessage("TimelineSeriesRenderer", m_program.log());
+        emit Notifier::getInstance() -> newMessage("TimelineSeriesRenderer", m_program.log());
 
     if (m_openGL33CoreFunctions) {
         m_colorUniform = m_program.uniformLocation("m_color");
@@ -52,10 +51,10 @@ void TimelineSeriesRenderer::init()
     }
 }
 
-void TimelineSeriesRenderer::synchronize(QQuickFramebufferObject *item)
+void TimelineSeriesRenderer::synchronize(QQuickFramebufferObject* item)
 {
     XYSeriesRenderer::synchronize(item);
-    if (auto *plot = dynamic_cast<TimelinePlot *>(m_item ? m_item->parent() : nullptr)) {
+    if (auto* plot = dynamic_cast<TimelinePlot*>(m_item ? m_item->parent() : nullptr)) {
         m_traces = plot->timelineTraces(m_source.get());
     }
 }
@@ -70,8 +69,8 @@ void TimelineSeriesRenderer::renderSeries()
 {
     unsigned int points = 0;
     unsigned int segments = 0;
-    for (const auto &trace : std::as_const(m_traces)) {
-        for (const auto &run : trace.runs) {
+    for (const auto& trace : std::as_const(m_traces)) {
+        for (const auto& run : trace.runs) {
             points += static_cast<unsigned int>(run.size()) + 1;
             segments += static_cast<unsigned int>(std::max<qsizetype>(run.size() - 1, 0));
         }
@@ -96,13 +95,12 @@ void TimelineSeriesRenderer::renderSeries()
     };
     QVector<Range> ranges;
     unsigned int j = 0;
-    for (const auto &trace : std::as_const(m_traces)) {
-        for (const auto &run : trace.runs) {
+    for (const auto& trace : std::as_const(m_traces)) {
+        for (const auto& run : trace.runs) {
             if (m_openGL33CoreFunctions) {
                 if (run.size() > 1)
-                    ranges.append({verticiesCount, static_cast<unsigned int>(run.size()), trace.color,
-                                   trace.opacity});
-                for (const auto &point : run) {
+                    ranges.append({verticiesCount, static_cast<unsigned int>(run.size()), trace.color, trace.opacity});
+                for (const auto& point : run) {
                     m_vertices[j] = static_cast<float>(point.x());
                     m_vertices[j + 1] = static_cast<float>(point.y());
                     j += 2;
@@ -115,10 +113,9 @@ void TimelineSeriesRenderer::renderSeries()
                 continue;
             }
             for (qsizetype i = 1; i < run.size(); ++i) {
-                addLineSegment(j, verticiesCount,
-                               static_cast<float>(run[i - 1].x()), static_cast<float>(run[i - 1].y()),
-                               static_cast<float>(run[i].x()), static_cast<float>(run[i].y()),
-                               trace.opacity, trace.opacity);
+                addLineSegment(j, verticiesCount, static_cast<float>(run[i - 1].x()),
+                               static_cast<float>(run[i - 1].y()), static_cast<float>(run[i].x()),
+                               static_cast<float>(run[i].y()), trace.opacity, trace.opacity);
                 // addLineSegment takes the source color; each curve has its own.
                 for (unsigned int k = j - VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE; k < j; k += LINE_VERTEX_SIZE) {
                     m_vertices[k + 2] = static_cast<GLfloat>(trace.color.redF());
@@ -141,19 +138,18 @@ void TimelineSeriesRenderer::renderSeries()
         m_openGL33CoreFunctions->glBindVertexArray(m_vertexArrayId);
         m_openGL33CoreFunctions->glBindBuffer(GL_ARRAY_BUFFER, m_vertexBufferId);
         if (m_refreshBuffers) {
-            m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize,
-                                                  nullptr, GL_DYNAMIC_DRAW);
+            m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr,
+                                                  GL_DYNAMIC_DRAW);
             m_openGL33CoreFunctions->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(0));
+                                                           reinterpret_cast<const void*>(0));
         }
         m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 2 * sizeof(GLfloat) * verticiesCount,
                                                  m_vertices.data());
         m_openGL33CoreFunctions->glEnableVertexAttribArray(0);
-        for (const auto &range : std::as_const(ranges)) {
+        for (const auto& range : std::as_const(ranges)) {
             m_program.setUniformValue(m_colorUniform, static_cast<GLfloat>(range.color.redF()),
                                       static_cast<GLfloat>(range.color.greenF()),
-                                      static_cast<GLfloat>(range.color.blueF()),
-                                      static_cast<GLfloat>(range.opacity));
+                                      static_cast<GLfloat>(range.color.blueF()), static_cast<GLfloat>(range.opacity));
             m_openGL33CoreFunctions->glDrawArrays(GL_LINE_STRIP, static_cast<GLint>(range.start),
                                                   static_cast<GLsizei>(range.count));
         }

@@ -21,13 +21,14 @@
 #include "xyseriesnode.h"
 #include "../impulseplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class ImpulseSeriesNode : public XYSeriesNode
 {
     Q_OBJECT
 public:
-    ImpulseSeriesNode(QQuickItem *item);
+    ImpulseSeriesNode(QQuickItem* item);
     ~ImpulseSeriesNode();
 
 protected:
@@ -38,7 +39,7 @@ protected:
 
 private:
     //! MTLRenderPipelineState
-    void *m_pipeline;
+    void* m_pipeline;
 
     ImpulsePlot::Mode m_mode;
     bool m_normalized;

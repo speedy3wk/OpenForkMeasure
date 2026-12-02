@@ -24,8 +24,10 @@
 #include <algorithm>
 #include <memory>
 
-namespace remote {
-namespace {
+namespace remote
+{
+namespace
+{
 
 using BioPtr = std::unique_ptr<BIO, decltype(&BIO_free)>;
 using KeyPtr = std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)>;
@@ -35,40 +37,35 @@ using BigNumberPtr = std::unique_ptr<BIGNUM, decltype(&BN_free)>;
 using IntegerPtr = std::unique_ptr<ASN1_INTEGER, decltype(&ASN1_INTEGER_free)>;
 using NamePtr = std::unique_ptr<X509_NAME, decltype(&X509_NAME_free)>;
 
-QByteArray bioContents(BIO *bio)
+QByteArray bioContents(BIO* bio)
 {
-    char *data = nullptr;
+    char* data = nullptr;
     const auto size = BIO_get_mem_data(bio, &data);
     return size > 0 ? QByteArray(data, static_cast<qsizetype>(size)) : QByteArray{};
 }
 
-bool writePrivateFile(const QString &path, const QByteArray &contents)
+bool writePrivateFile(const QString& path, const QByteArray& contents)
 {
     QSaveFile file(path);
     file.setDirectWriteFallback(false);
-    if (!file.open(QIODevice::WriteOnly) ||
-        !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) ||
-        file.write(contents) != contents.size() ||
-        !file.commit()) {
+    if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner) ||
+        file.write(contents) != contents.size() || !file.commit()) {
         return false;
     }
     return QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
 }
 
-bool createFiles(const QString &directory, QString &error)
+bool createFiles(const QString& directory, QString& error)
 {
     KeyContextPtr context(EVP_PKEY_CTX_new_from_name(nullptr, "RSA", nullptr), EVP_PKEY_CTX_free);
     unsigned int keyBits = 3072;
-    OSSL_PARAM keyParameters[] {
-        OSSL_PARAM_construct_uint(OSSL_PKEY_PARAM_RSA_BITS, &keyBits),
-        OSSL_PARAM_END
-    };
+    OSSL_PARAM keyParameters[]{OSSL_PARAM_construct_uint(OSSL_PKEY_PARAM_RSA_BITS, &keyBits), OSSL_PARAM_END};
     if (!context || EVP_PKEY_keygen_init(context.get()) <= 0 ||
         EVP_PKEY_CTX_set_params(context.get(), keyParameters) <= 0) {
         error = QStringLiteral("Cannot initialize the RSA identity key generator.");
         return false;
     }
-    EVP_PKEY *rawKey = nullptr;
+    EVP_PKEY* rawKey = nullptr;
     if (EVP_PKEY_keygen(context.get(), &rawKey) <= 0 || !rawKey) {
         error = QStringLiteral("Cannot generate the TLS identity key.");
         return false;
@@ -95,8 +92,7 @@ bool createFiles(const QString &directory, QString &error)
 
     NamePtr subject(X509_NAME_new(), X509_NAME_free);
     static constexpr unsigned char commonName[] = "OpenForkMeasure Remote";
-    if (!subject ||
-        X509_NAME_add_entry_by_txt(subject.get(), "CN", MBSTRING_ASC, commonName, -1, -1, 0) != 1 ||
+    if (!subject || X509_NAME_add_entry_by_txt(subject.get(), "CN", MBSTRING_ASC, commonName, -1, -1, 0) != 1 ||
         X509_set_subject_name(certificate.get(), subject.get()) != 1 ||
         X509_set_issuer_name(certificate.get(), subject.get()) != 1 ||
         X509_sign(certificate.get(), key.get(), EVP_sha256()) <= 0) {
@@ -117,11 +113,11 @@ bool createFiles(const QString &directory, QString &error)
     const auto publicCertificate = bioContents(certificateBio.get());
     const auto privatePath = QDir(directory).filePath(QStringLiteral("remote-identity-key.pem"));
     const auto certificatePath = QDir(directory).filePath(QStringLiteral("remote-identity-cert.pem"));
-    const bool saved = writePrivateFile(privatePath, privateKey) &&
-                       writePrivateFile(certificatePath, publicCertificate);
+    const bool saved =
+        writePrivateFile(privatePath, privateKey) && writePrivateFile(certificatePath, publicCertificate);
     if (!privateKey.isEmpty())
         OPENSSL_cleanse(privateKey.data(), static_cast<std::size_t>(privateKey.size()));
-    BUF_MEM *keyBuffer = nullptr;
+    BUF_MEM* keyBuffer = nullptr;
     if (BIO_get_mem_ptr(keyBio.get(), &keyBuffer) > 0 && keyBuffer && keyBuffer->data)
         OPENSSL_cleanse(keyBuffer->data, keyBuffer->length);
     if (!saved) {
@@ -135,8 +131,7 @@ bool createFiles(const QString &directory, QString &error)
 
 }
 
-bool Identity::loadOrCreate(const QString &directory, QSslCertificate &certificate,
-                            QSslKey &privateKey, QString &error)
+bool Identity::loadOrCreate(const QString& directory, QSslCertificate& certificate, QSslKey& privateKey, QString& error)
 {
     QDir dir;
     if (!dir.mkpath(directory)) {
@@ -144,8 +139,7 @@ bool Identity::loadOrCreate(const QString &directory, QSslCertificate &certifica
         return false;
     }
     QFile directoryInfo(directory);
-    if (!directoryInfo.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
-                                      QFileDevice::ExeOwner)) {
+    if (!directoryInfo.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner)) {
         error = QStringLiteral("Cannot secure the remote identity directory.");
         return false;
     }
@@ -165,9 +159,8 @@ bool Identity::loadOrCreate(const QString &directory, QSslCertificate &certifica
 
     QFile keyCheck(privatePath);
     if (!keyCheck.open(QIODevice::ReadOnly) ||
-        (keyCheck.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup |
-                                   QFileDevice::ExeGroup | QFileDevice::ReadOther |
-                                   QFileDevice::WriteOther | QFileDevice::ExeOther))) {
+        (keyCheck.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
+                                   QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther))) {
         error = QStringLiteral("The saved TLS private key has unsafe permissions.");
         return false;
     }
@@ -191,44 +184,39 @@ bool Identity::loadOrCreate(const QString &directory, QSslCertificate &certifica
     return true;
 }
 
-QString Identity::fingerprint(const QSslCertificate &certificate)
+QString Identity::fingerprint(const QSslCertificate& certificate)
 {
     if (certificate.isNull())
         return {};
     return QString::fromLatin1(certificate.digest(QCryptographicHash::Sha256).toHex());
 }
 
-bool Identity::matchesFingerprint(const QSslCertificate &certificate, const QByteArray &fingerprint)
+bool Identity::matchesFingerprint(const QSslCertificate& certificate, const QByteArray& fingerprint)
 {
-    const auto actual = certificate.isNull() ? QByteArray{} :
-        certificate.digest(QCryptographicHash::Sha256);
+    const auto actual = certificate.isNull() ? QByteArray{} : certificate.digest(QCryptographicHash::Sha256);
     return actual.size() == fingerprint.size() && !actual.isEmpty() &&
-           CRYPTO_memcmp(actual.constData(), fingerprint.constData(),
-                         static_cast<std::size_t>(actual.size())) == 0;
+           CRYPTO_memcmp(actual.constData(), fingerprint.constData(), static_cast<std::size_t>(actual.size())) == 0;
 }
 
-QString Identity::createPairingCode(const QSslCertificate &certificate)
+QString Identity::createPairingCode(const QSslCertificate& certificate)
 {
     if (certificate.isNull())
         return {};
     QByteArray secret(32, Qt::Uninitialized);
-    if (RAND_bytes(reinterpret_cast<unsigned char *>(secret.data()),
-                   static_cast<int>(secret.size())) != 1)
+    if (RAND_bytes(reinterpret_cast<unsigned char*>(secret.data()), static_cast<int>(secret.size())) != 1)
         return {};
     return fingerprint(certificate) + QLatin1Char('.') +
-           QString::fromLatin1(secret.toBase64(QByteArray::Base64UrlEncoding |
-                                               QByteArray::OmitTrailingEquals));
+           QString::fromLatin1(secret.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
 }
 
-bool Identity::parsePairingCode(const QString &code, PairingCode &pairing)
+bool Identity::parsePairingCode(const QString& code, PairingCode& pairing)
 {
     const auto separator = code.indexOf(QLatin1Char('.'));
     if (separator != 64 || code.indexOf(QLatin1Char('.'), separator + 1) >= 0)
         return false;
     const auto fingerprint = code.left(separator).toLatin1();
     const auto encodedSecret = code.mid(separator + 1).toLatin1();
-    const auto secret = QByteArray::fromBase64(encodedSecret,
-                                                QByteArray::Base64UrlEncoding);
+    const auto secret = QByteArray::fromBase64(encodedSecret, QByteArray::Base64UrlEncoding);
     const bool invalidFingerprint = std::any_of(fingerprint.cbegin(), fingerprint.cend(), [](char c) {
         return !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'));
     });
@@ -241,8 +229,8 @@ bool Identity::parsePairingCode(const QString &code, PairingCode &pairing)
     return pairing.fingerprint.size() == 32;
 }
 
-bool Identity::readPrivateFile(const QString &directory, const QString &name,
-                               QByteArray &contents, bool &exists, QString &error)
+bool Identity::readPrivateFile(const QString& directory, const QString& name, QByteArray& contents, bool& exists,
+                               QString& error)
 {
     const auto path = QDir(directory).filePath(name);
     const QFileInfo info(path);
@@ -253,8 +241,8 @@ bool Identity::readPrivateFile(const QString &directory, const QString &name,
     QFile file(path);
     const auto unsafe = QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
                         QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
-    if (info.isSymLink() || !info.isFile() || info.size() > 16384 ||
-        !file.open(QIODevice::ReadOnly) || (file.permissions() & unsafe)) {
+    if (info.isSymLink() || !info.isFile() || info.size() > 16384 || !file.open(QIODevice::ReadOnly) ||
+        (file.permissions() & unsafe)) {
         error = QStringLiteral("Saved remote credentials are inaccessible or have unsafe permissions.");
         return false;
     }
@@ -262,12 +250,11 @@ bool Identity::readPrivateFile(const QString &directory, const QString &name,
     return true;
 }
 
-bool Identity::savePrivateFile(const QString &directory, const QString &name,
-                               const QByteArray &contents, QString &error)
+bool Identity::savePrivateFile(const QString& directory, const QString& name, const QByteArray& contents,
+                               QString& error)
 {
     if (!QDir().mkpath(directory) ||
-        !QFile::setPermissions(directory, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
-                               QFileDevice::ExeOwner) ||
+        !QFile::setPermissions(directory, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner) ||
         QFileInfo(QDir(directory).filePath(name)).isSymLink() ||
         !writePrivateFile(QDir(directory).filePath(name), contents)) {
         error = QStringLiteral("Cannot securely save remote credentials.");
@@ -276,8 +263,8 @@ bool Identity::savePrivateFile(const QString &directory, const QString &name,
     return true;
 }
 
-bool Identity::loadOrCreatePairingCode(const QString &directory, const QSslCertificate &certificate,
-                                       QString &code, QString &error)
+bool Identity::loadOrCreatePairingCode(const QString& directory, const QSslCertificate& certificate, QString& code,
+                                       QString& error)
 {
     QByteArray contents;
     bool exists = false;
@@ -289,14 +276,15 @@ bool Identity::loadOrCreatePairingCode(const QString &directory, const QSslCerti
     PairingCode pairing;
     if (!parsePairingCode(code, pairing) || !matchesFingerprint(certificate, pairing.fingerprint)) {
         code.clear();
-        error = QStringLiteral("Saved pairing credentials do not match the TLS identity; explicit re-pairing is required.");
+        error =
+            QStringLiteral("Saved pairing credentials do not match the TLS identity; explicit re-pairing is required.");
         return false;
     }
     return true;
 }
 
-bool Identity::rotatePairingCode(const QString &directory, const QSslCertificate &certificate,
-                                 QString &code, QString &error)
+bool Identity::rotatePairingCode(const QString& directory, const QSslCertificate& certificate, QString& code,
+                                 QString& error)
 {
     const auto replacement = createPairingCode(certificate);
     PairingCode pairing;

@@ -21,12 +21,12 @@ public:
         QString text;
     };
 
-    static Outcome alignTopSub(SourceList &sources, const Shared::Source &top, const Shared::Source &sub,
+    static Outcome alignTopSub(SourceList& sources, const Shared::Source& top, const Shared::Source& sub,
                                double crossoverLow, double crossoverHigh);
-    static Outcome delayChange(const Shared::Source &main, const Shared::Source &delaySpeaker,
-                               long mainDelay, long speakerArrival);
-    static Outcome spatialAverage(SourceList &sources, const QList<Shared::Source> &captures);
-    static Outcome proposeEq(SourceList &sources, const Shared::Source &source, double lowHz, double highHz);
+    static Outcome delayChange(const Shared::Source& main, const Shared::Source& delaySpeaker, long mainDelay,
+                               long speakerArrival);
+    static Outcome spatialAverage(SourceList& sources, const QList<Shared::Source>& captures);
+    static Outcome proposeEq(SourceList& sources, const Shared::Source& source, double lowHz, double highHz);
 };
 
 #endif

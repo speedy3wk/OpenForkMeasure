@@ -3,7 +3,8 @@
 #include <cmath>
 #include <algorithm>
 
-namespace math {
+namespace math
+{
 
 // Sample peak refined by a three-point parabola through each local maximum of
 // the magnitude. Shared by the recorder and the live meters so both report the
@@ -12,7 +13,7 @@ class PeakInterpolator
 {
 public:
     // Raises maximum to |sample| and to the interpolated peak of the previous sample.
-    void add(float sample, double &maximum) noexcept
+    void add(float sample, double& maximum) noexcept
     {
         if (!std::isfinite(sample)) {
             m_historySize = 0;

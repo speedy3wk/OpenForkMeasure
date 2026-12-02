@@ -17,8 +17,7 @@
  */
 #include "pinknoise.h"
 
-PinkNoise::PinkNoise(QObject *parent) : OutputDevice(parent),
-    m_rows()
+PinkNoise::PinkNoise(QObject* parent) : OutputDevice(parent), m_rows()
 {
     m_name = "Pink";
 
@@ -46,7 +45,7 @@ Sample PinkNoise::sample()
     m_index = (m_index + 1) & m_indexMask;
 
     /* If index is zero, don't update any random values. */
-    if (m_index != 0 ) {
+    if (m_index != 0) {
         /* Determine how many trailing zeros in PinkIndex. */
         /* This algorithm will hang if n==0 so test first. */
         int numZeros = 0;
@@ -71,14 +70,14 @@ Sample PinkNoise::sample()
     sum = m_runningSum + newRandom;
 
     /* Scale to range of -1.0 to 0.9999. */
-    Sample output = {m_gain *m_scalar * sum};
+    Sample output = {m_gain * m_scalar * sum};
     return output;
 }
 
 /* Calculate pseudo-random 32 bit number based on linear congruential method. */
 unsigned long PinkNoise::pseudoRandom()
 {
-    static unsigned long randSeed = 22222;  /* Change this for different random sequences. */
+    static unsigned long randSeed = 22222; /* Change this for different random sequences. */
     randSeed = (randSeed * 196314165) + 907633515;
     return randSeed;
 }

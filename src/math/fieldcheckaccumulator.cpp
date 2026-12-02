@@ -5,28 +5,28 @@
 #include <limits>
 #include <stdexcept>
 
-namespace math {
+namespace math
+{
 
 bool FieldCheckConfiguration::isValid(unsigned int sampleRate) const
 {
-    return (phase == Phase::Pre || phase == Phase::Post) &&
-           std::isfinite(referenceDb) && referenceDb >= 0 && referenceDb <= 200 &&
-           std::isfinite(nominalFrequencyHz) && nominalFrequencyHz > 0 &&
+    return (phase == Phase::Pre || phase == Phase::Post) && std::isfinite(referenceDb) && referenceDb >= 0 &&
+           referenceDb <= 200 && std::isfinite(nominalFrequencyHz) && nominalFrequencyHz > 0 &&
            nominalFrequencyHz < static_cast<double>(sampleRate) / 2.0;
 }
 
 FieldCheckAccumulator::FieldCheckAccumulator(unsigned int sampleRate, double pascalsPerFullScale,
-                                           const FieldCheckConfiguration &configuration)
-    : m_sampleRate(sampleRate), m_configuration(configuration),
-      m_energy(sampleRate, pascalsPerFullScale), m_window(sampleRate, pascalsPerFullScale),
-      m_minimumWindowDb(std::numeric_limits<double>::infinity()),
+                                             const FieldCheckConfiguration& configuration)
+    : m_sampleRate(sampleRate), m_configuration(configuration), m_energy(sampleRate, pascalsPerFullScale),
+      m_window(sampleRate, pascalsPerFullScale), m_minimumWindowDb(std::numeric_limits<double>::infinity()),
       m_maximumWindowDb(-std::numeric_limits<double>::infinity())
 {
     if (!configuration.isValid(sampleRate))
-        throw std::invalid_argument("A pre/post field check requires a finite reference level (0-200 dB) and nominal frequency below Nyquist.");
+        throw std::invalid_argument(
+            "A pre/post field check requires a finite reference level (0-200 dB) and nominal frequency below Nyquist.");
 }
 
-void FieldCheckAccumulator::addSamples(const float *samples, std::size_t count)
+void FieldCheckAccumulator::addSamples(const float* samples, std::size_t count)
 {
     // Validate the entire input/count before modifying any window state.
     m_energy.addSamples(samples, count);
@@ -51,21 +51,29 @@ void FieldCheckAccumulator::addSamples(const float *samples, std::size_t count)
     }
 }
 
-void FieldCheckAccumulator::markDiscontinuity() { m_continuous = false; }
+void FieldCheckAccumulator::markDiscontinuity()
+{
+    m_continuous = false;
+}
 
 FieldCheckResult FieldCheckAccumulator::result() const
 {
     const auto energy = m_energy.result();
     const auto unavailable = std::numeric_limits<double>::quiet_NaN();
-    const bool levelsAvailable = m_continuous && energy.valid &&
-                                 energy.clippedSampleCount == 0 && std::isfinite(energy.leqDb);
+    const bool levelsAvailable =
+        m_continuous && energy.valid && energy.clippedSampleCount == 0 && std::isfinite(energy.leqDb);
     const bool stabilityAvailable = levelsAvailable && m_windowsUsable && m_completeWindows >= 2;
-    return {m_configuration, energy, m_completeWindows, m_windowSamples,
+    return {m_configuration,
+            energy,
+            m_completeWindows,
+            m_windowSamples,
             stabilityAvailable ? m_minimumWindowDb : unavailable,
             stabilityAvailable ? m_maximumWindowDb : unavailable,
             stabilityAvailable ? m_maximumWindowDb - m_minimumWindowDb : unavailable,
             levelsAvailable ? energy.leqDb - m_configuration.referenceDb : unavailable,
-            m_continuous, levelsAvailable, stabilityAvailable};
+            m_continuous,
+            levelsAvailable,
+            stabilityAvailable};
 }
 
 } // namespace math

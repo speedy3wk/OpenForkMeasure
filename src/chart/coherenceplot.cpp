@@ -21,9 +21,9 @@
 
 using namespace Chart;
 
-CoherencePlot::CoherencePlot(Settings *settings, QQuickItem *parent): FrequencyBasedPlot(settings, parent),
-    m_threshold(0.91f), m_showThreshold(true), m_thresholdColor("#FF5722"), m_thresholdLine(this),
-    m_type(Type::SNR)
+CoherencePlot::CoherencePlot(Settings* settings, QQuickItem* parent)
+    : FrequencyBasedPlot(settings, parent), m_threshold(0.91f), m_showThreshold(true), m_thresholdColor("#FF5722"),
+      m_thresholdLine(this), m_type(Type::SNR)
 {
     setType(Type::Normal);
     setFlag(QQuickItem::ItemHasContents);
@@ -38,7 +38,7 @@ float CoherencePlot::threshold() const
     return m_threshold;
 }
 
-void CoherencePlot::setThreshold(const float &coherenceThreshold)
+void CoherencePlot::setThreshold(const float& coherenceThreshold)
 {
     if (!qFuzzyCompare(m_threshold, coherenceThreshold)) {
         m_threshold = coherenceThreshold;
@@ -52,7 +52,7 @@ QColor CoherencePlot::thresholdColor() const
     return m_thresholdColor;
 }
 
-void CoherencePlot::setThresholdColor(const QColor &thresholdColor)
+void CoherencePlot::setThresholdColor(const QColor& thresholdColor)
 {
     if (thresholdColor != m_thresholdColor) {
         m_thresholdColor = thresholdColor;
@@ -66,7 +66,7 @@ bool CoherencePlot::showThreshold() const
     return m_showThreshold;
 }
 
-void CoherencePlot::setShowThreshold(const bool &showThreshold)
+void CoherencePlot::setShowThreshold(const bool& showThreshold)
 {
     if (m_showThreshold != showThreshold) {
         m_showThreshold = showThreshold;
@@ -91,14 +91,14 @@ CoherencePlot::Type CoherencePlot::type() const
     return m_type;
 }
 
-void CoherencePlot::setType(const CoherencePlot::Type &type)
+void CoherencePlot::setType(const CoherencePlot::Type& type)
 {
     if (m_type != type) {
         m_type = type;
         switch (m_type) {
         case Normal:
         case Squared: {
-            std::vector<float> labels {0.f, 0.2f, 0.4f, 0.6f, 0.8f, 1.f};
+            std::vector<float> labels{0.f, 0.2f, 0.4f, 0.6f, 0.8f, 1.f};
             m_y.configure(AxisType::Linear, 0.f, 1.f);
             m_y.setCentralLabel(m_y.min() - 1.f);
             m_y.setLabels(labels);
@@ -121,25 +121,29 @@ void CoherencePlot::setType(const CoherencePlot::Type &type)
     }
 }
 
-void CoherencePlot::setType(const QVariant &type)
+void CoherencePlot::setType(const QVariant& type)
 {
     setType(static_cast<Type>(type.toInt()));
 }
-void CoherencePlot::setSettings(Settings *settings) noexcept
+void CoherencePlot::setSettings(Settings* settings) noexcept
 {
     if (settings && (settings->value("type") == "Coherence")) {
         XYPlot::setSettings(settings);
 
-        setType(
-            m_settings->reactValue<CoherencePlot, CoherencePlot::Type>("ctype", this, &CoherencePlot::typeChanged, m_type));
-        setPointsPerOctave(
-            m_settings->reactValue<CoherencePlot, unsigned int>("pointsPerOctave", this,
-                                                                &CoherencePlot::pointsPerOctaveChanged, m_pointsPerOctave).toUInt());
+        setType(m_settings->reactValue<CoherencePlot, CoherencePlot::Type>("ctype", this, &CoherencePlot::typeChanged,
+                                                                           m_type));
+        setPointsPerOctave(m_settings
+                               ->reactValue<CoherencePlot, unsigned int>(
+                                   "pointsPerOctave", this, &CoherencePlot::pointsPerOctaveChanged, m_pointsPerOctave)
+                               .toUInt());
         setThreshold(
-            m_settings->reactValue<CoherencePlot, float>("threshold", this,
-                                                         &CoherencePlot::thresholdChanged, m_threshold).toFloat());
-        setShowThreshold(m_settings->reactValue<CoherencePlot, bool>(
-                             "showThreshold", this, &CoherencePlot::showThresholdChanged, m_showThreshold).toBool());
+            m_settings
+                ->reactValue<CoherencePlot, float>("threshold", this, &CoherencePlot::thresholdChanged, m_threshold)
+                .toFloat());
+        setShowThreshold(m_settings
+                             ->reactValue<CoherencePlot, bool>("showThreshold", this,
+                                                               &CoherencePlot::showThresholdChanged, m_showThreshold)
+                             .toBool());
     }
 }
 void CoherencePlot::storeSettings() noexcept
@@ -154,31 +158,29 @@ void CoherencePlot::storeSettings() noexcept
     m_settings->setValue("showThreshold", m_showThreshold);
 }
 
-CoherenceThresholdLine::CoherenceThresholdLine(QQuickItem *parent) : PaintedItem(parent)
+CoherenceThresholdLine::CoherenceThresholdLine(QQuickItem* parent) : PaintedItem(parent)
 {
     connect(parent, &QQuickItem::widthChanged, this, &CoherenceThresholdLine::parentWidthChanged);
     connect(parent, &QQuickItem::heightChanged, this, &CoherenceThresholdLine::parentHeightChanged);
-    connect(reinterpret_cast<Plot *>(parent), &Plot::updated, this, [this] () {
-        update();
-    });
+    connect(reinterpret_cast<Plot*>(parent), &Plot::updated, this, [this]() { update(); });
     setWidth(parent->width());
     setHeight(parent->height());
 }
 
-void Chart::CoherenceThresholdLine::paint(QPainter *painter)
+void Chart::CoherenceThresholdLine::paint(QPainter* painter)
 {
     try {
-        auto plot = reinterpret_cast<CoherencePlot *>(parent());
+        auto plot = reinterpret_cast<CoherencePlot*>(parent());
         auto y = heightf() - padding.bottom - plot->yAxis()->convert(plot->threshold(), pheight());
         QColor color(plot->thresholdColor());
         QPen linePen(color, 1);
-        QPoint p1(padding.left, y),
-               p2(width() - padding.right, y);
+        QPoint p1(padding.left, y), p2(width() - padding.right, y);
 
         painter->setRenderHints(QPainter::Antialiasing, true);
         painter->setPen(linePen);
         painter->drawLine(p1, p2);
-    } catch (const std::invalid_argument &) {}
+    } catch (const std::invalid_argument&) {
+    }
 }
 
 void CoherenceThresholdLine::parentWidthChanged()

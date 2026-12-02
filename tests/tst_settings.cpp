@@ -8,17 +8,15 @@
 #include "common/workingfolder.h"
 #include "testisolation.h"
 
-namespace {
+namespace
+{
 
 class SettingsTest : public QObject
 {
     Q_OBJECT
 
 private slots:
-    void initTestCase()
-    {
-        testisolation::isolateAppData(testisolation::uniqueName("SettingsTests"));
-    }
+    void initTestCase() { testisolation::isolateAppData(testisolation::uniqueName("SettingsTests")); }
 
     void unchangedValueDoesNotRewriteSettingsFile()
     {
@@ -40,8 +38,7 @@ private slots:
         // A different value must still be persisted.
         QTest::qWait(1100);
         QVERIFY(settings.setPersistentValue("key", QVariant(43)));
-        QVERIFY(QFileInfo(path).size() != firstSize ||
-                QFileInfo(path).lastModified() != firstModified);
+        QVERIFY(QFileInfo(path).size() != firstSize || QFileInfo(path).lastModified() != firstModified);
         QCOMPARE(settings.value("key").toInt(), 43);
         const auto secondModified = QFileInfo(path).lastModified();
 

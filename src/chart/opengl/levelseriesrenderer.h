@@ -26,7 +26,8 @@
 #include "math/weighting.h"
 #include "math/meter.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class LevelSeriesRenderer : public XYSeriesRenderer
 {
@@ -34,7 +35,7 @@ public:
     LevelSeriesRenderer();
     void init() override;
     void renderSeries() override;
-    virtual void synchronize(QQuickFramebufferObject *item) override;
+    virtual void synchronize(QQuickFramebufferObject* item) override;
 
 protected:
     virtual void updateMatrix() override;

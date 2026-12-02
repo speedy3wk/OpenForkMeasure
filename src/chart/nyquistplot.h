@@ -19,7 +19,8 @@
 #define CHART_NYQUISTPLOT_H
 
 #include "frequencybasedplot.h"
-namespace Chart {
+namespace Chart
+{
 
 class NyquistPlot : public FrequencyBasedPlot
 {
@@ -28,9 +29,9 @@ class NyquistPlot : public FrequencyBasedPlot
     QML_UNCREATABLE("Plots are created by VariableChart")
 
 public:
-    NyquistPlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
+    NyquistPlot(Settings* settings, QQuickItem* parent = Q_NULLPTR);
 
-    void setSettings(Settings *settings) noexcept override;
+    void setSettings(Settings* settings) noexcept override;
     void storeSettings() noexcept override;
 
     struct SplineValue {
@@ -38,32 +39,32 @@ public:
         float m_magnitude = 0;
 
         SplineValue(Complex phase, float magnitude) : m_phase(phase), m_magnitude(magnitude) {}
-        SplineValue(const SplineValue &right)
+        SplineValue(const SplineValue& right)
         {
             m_phase = right.m_phase;
             m_magnitude = right.m_magnitude;
         };
 
-        SplineValue(SplineValue &&right) noexcept
+        SplineValue(SplineValue&& right) noexcept
         {
             m_phase = std::move(right.m_phase);
             m_magnitude = std::move(right.m_magnitude);
         };
 
-        SplineValue &operator=(const SplineValue &rh)
+        SplineValue& operator=(const SplineValue& rh)
         {
             m_phase = rh.m_phase;
             m_magnitude = rh.m_magnitude;
             return *this;
         }
 
-        SplineValue &operator+=(const Complex &rh)
+        SplineValue& operator+=(const Complex& rh)
         {
             m_phase += rh;
             return *this;
         }
 
-        SplineValue &operator+=(const float &rh)
+        SplineValue& operator+=(const float& rh)
         {
             m_magnitude += rh;
             return *this;
@@ -77,7 +78,7 @@ public:
     };
 
 protected:
-    SeriesItem *createSeriesFromSource(const Shared::Source &source) override;
+    SeriesItem* createSeriesFromSource(const Shared::Source& source) override;
 };
 
 } // namespace chart

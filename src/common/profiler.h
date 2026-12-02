@@ -26,6 +26,7 @@ class Profiler
 {
     using time_type = std::chrono::time_point<std::chrono::system_clock>;
     using time_interval = std::chrono::microseconds;
+
 public:
     explicit Profiler(QString name, unsigned int divider = 60);
     ~Profiler();

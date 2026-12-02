@@ -6,20 +6,23 @@
 #include <cmath>
 #include <limits>
 
-namespace common {
+namespace common
+{
 
 static_assert(math::TimelineCurveValues::rollingMinutes.size() == math::Leq::supportedWindowMinutes.size(),
               "The timeline curves carry every supported rolling window.");
 
-namespace {
+namespace
+{
 
 // JSON keys of the running values in the order of TimelineCurveValues::Value; the
 // dose keys follow math::occupationalDoses ("twaNioshDb", "doseNioshPercent", ...).
-const QStringList &curveKeys()
+const QStringList& curveKeys()
 {
     static const QStringList keys = [] {
         QStringList result{"clock30mADb", "clock30mCDb", "clockStartSeconds", "slowMaximumADb", "fastMaximumADb",
-                           "lex8hDb", "laeDb", "fastADb", "slowADb", "fastCDb", "slowCDb"};
+                           "lex8hDb",     "laeDb",       "fastADb",           "slowADb",        "fastCDb",
+                           "slowCDb"};
         for (const char weighting : {'A', 'C'})
             for (const auto minutes : math::TimelineCurveValues::rollingMinutes)
                 result << QStringLiteral("rolling%1m%2Db").arg(minutes).arg(weighting);
@@ -45,7 +48,7 @@ QJsonValue curveValue(double value)
     return std::isfinite(value) ? QJsonValue(value) : QJsonValue(QJsonValue::Null);
 }
 
-double curveValue(const QJsonValue &value)
+double curveValue(const QJsonValue& value)
 {
     if (value == QJsonValue(QStringLiteral("-inf")))
         return -std::numeric_limits<double>::infinity();
@@ -54,7 +57,7 @@ double curveValue(const QJsonValue &value)
 
 } // namespace
 
-QJsonObject timelineCurvesToJson(const math::TimelineCurveValues &values)
+QJsonObject timelineCurvesToJson(const math::TimelineCurveValues& values)
 {
     QJsonObject result{{"seconds", curveValue(values.seconds)}};
     // Unavailable values are left out: readers treat a missing key as unavailable, and a row
@@ -67,34 +70,37 @@ QJsonObject timelineCurvesToJson(const math::TimelineCurveValues &values)
     return result;
 }
 
-QJsonObject timelineIntervalToJson(const math::EnergyInterval &interval, unsigned int sampleRate)
+QJsonObject timelineIntervalToJson(const math::EnergyInterval& interval, unsigned int sampleRate)
 {
     Q_ASSERT(sampleRate > 0);
-    const auto level = [&](const math::WeightedInterval &weighted) -> QJsonValue {
+    const auto level = [&](const math::WeightedInterval& weighted) -> QJsonValue {
         if (!weighted.available || interval.invalidSampleCount || !interval.sampleCount)
             return QJsonValue::Null;
         if (weighted.sumSquaredFullScale == 0)
             return QStringLiteral("-inf");
-        return 10 * std::log10(weighted.sumSquaredFullScale / interval.sampleCount) +
-            math::Calibration::splOffsetDb;
+        return 10 * std::log10(weighted.sumSquaredFullScale / interval.sampleCount) + math::Calibration::splOffsetDb;
     };
     return {{"firstSample", QString::number(interval.firstSample)},
-        {"sampleCount", QString::number(interval.sampleCount)},
-        {"startSeconds", double(interval.firstSample) / sampleRate},
-        {"endSeconds", double(interval.firstSample + interval.sampleCount) / sampleRate},
-        {"utcStartMs", interval.utcStartMs}, {"quality", qint64(interval.quality)},
-        {"invalidSamples", QString::number(interval.invalidSampleCount)},
-        {"clippedSamples", QString::number(interval.clippedSampleCount)},
-        {"sumSquaredFullScale", interval.sumSquaredFullScale},
-        {"aAvailable", interval.a.available}, {"aEnergy", interval.a.sumSquaredFullScale},
-        {"cAvailable", interval.c.available}, {"cEnergy", interval.c.sumSquaredFullScale},
-        {"valid", interval.invalidSampleCount == 0 && (interval.a.available || interval.c.available)},
-        {"gapBefore", (interval.quality & math::EnergyInterval::GapBefore) != 0},
-        {"leqADb", level(interval.a)}, {"leqCDb", level(interval.c)}};
+            {"sampleCount", QString::number(interval.sampleCount)},
+            {"startSeconds", double(interval.firstSample) / sampleRate},
+            {"endSeconds", double(interval.firstSample + interval.sampleCount) / sampleRate},
+            {"utcStartMs", interval.utcStartMs},
+            {"quality", qint64(interval.quality)},
+            {"invalidSamples", QString::number(interval.invalidSampleCount)},
+            {"clippedSamples", QString::number(interval.clippedSampleCount)},
+            {"sumSquaredFullScale", interval.sumSquaredFullScale},
+            {"aAvailable", interval.a.available},
+            {"aEnergy", interval.a.sumSquaredFullScale},
+            {"cAvailable", interval.c.available},
+            {"cEnergy", interval.c.sumSquaredFullScale},
+            {"valid", interval.invalidSampleCount == 0 && (interval.a.available || interval.c.available)},
+            {"gapBefore", (interval.quality & math::EnergyInterval::GapBefore) != 0},
+            {"leqADb", level(interval.a)},
+            {"leqCDb", level(interval.c)}};
 }
 
-QJsonObject timelineIntervalToJson(const math::EnergyInterval &interval, unsigned int sampleRate,
-                                   const math::TimelineCurveValues &curves)
+QJsonObject timelineIntervalToJson(const math::EnergyInterval& interval, unsigned int sampleRate,
+                                   const math::TimelineCurveValues& curves)
 {
     auto result = timelineIntervalToJson(interval, sampleRate);
     result.insert("curves", timelineCurvesToJson(curves));
@@ -102,10 +108,10 @@ QJsonObject timelineIntervalToJson(const math::EnergyInterval &interval, unsigne
     return result;
 }
 
-bool timelineIntervalFromJson(const QJsonObject &object, math::EnergyInterval &interval, QString &error)
+bool timelineIntervalFromJson(const QJsonObject& object, math::EnergyInterval& interval, QString& error)
 {
     math::EnergyInterval result;
-    const auto count = [&](const char *key, quint64 &value, bool required) {
+    const auto count = [&](const char* key, quint64& value, bool required) {
         const auto entry = object.value(QLatin1StringView(key));
         if (entry.isUndefined())
             return !required;
@@ -113,7 +119,7 @@ bool timelineIntervalFromJson(const QJsonObject &object, math::EnergyInterval &i
         value = entry.toString().toULongLong(&ok);
         return ok;
     };
-    const auto energy = [&](const char *key, double &value, bool required) {
+    const auto energy = [&](const char* key, double& value, bool required) {
         const auto entry = object.value(QLatin1StringView(key));
         if (entry.isUndefined())
             return !required;
@@ -127,29 +133,24 @@ bool timelineIntervalFromJson(const QJsonObject &object, math::EnergyInterval &i
     const auto hasGap = object.value("hasGap");
     const auto utcValue = object.value("utcStartMs");
     const auto utc = utcValue.toInteger();
-    const auto optionalBool = [](const QJsonValue &value) {
-        return value.isUndefined() || value.isBool();
-    };
+    const auto optionalBool = [](const QJsonValue& value) { return value.isUndefined() || value.isBool(); };
     result.a.available = aAvailable.toBool();
     result.c.available = cAvailable.toBool();
     const auto qualityValue = object.value("quality");
     const auto quality = qualityValue.toInteger();
-    if (!count("firstSample", result.firstSample, true) ||
-        !count("sampleCount", result.sampleCount, true) || !result.sampleCount ||
-        result.sampleCount > std::numeric_limits<quint64>::max() - result.firstSample ||
+    if (!count("firstSample", result.firstSample, true) || !count("sampleCount", result.sampleCount, true) ||
+        !result.sampleCount || result.sampleCount > std::numeric_limits<quint64>::max() - result.firstSample ||
         !count("invalidSamples", result.invalidSampleCount, false) ||
         !count("clippedSamples", result.clippedSampleCount, false) ||
         !energy("aEnergy", result.a.sumSquaredFullScale, result.a.available) ||
         !energy("cEnergy", result.c.sumSquaredFullScale, result.c.available) ||
-        !energy("sumSquaredFullScale", result.sumSquaredFullScale, false) ||
-        !optionalBool(aAvailable) || !optionalBool(cAvailable) ||
-        !optionalBool(valid) || !optionalBool(gapBefore) || !optionalBool(hasGap) ||
-        (!utcValue.isUndefined() &&
-         (!utcValue.isDouble() || utcValue.toDouble() != double(utc))) ||
-        (!qualityValue.isUndefined() &&
-         (!qualityValue.isDouble() || qualityValue.toDouble() != double(quality))) ||
+        !energy("sumSquaredFullScale", result.sumSquaredFullScale, false) || !optionalBool(aAvailable) ||
+        !optionalBool(cAvailable) || !optionalBool(valid) || !optionalBool(gapBefore) || !optionalBool(hasGap) ||
+        (!utcValue.isUndefined() && (!utcValue.isDouble() || utcValue.toDouble() != double(utc))) ||
+        (!qualityValue.isUndefined() && (!qualityValue.isDouble() || qualityValue.toDouble() != double(quality))) ||
         quality < 0 || quint64(quality) > std::numeric_limits<quint32>::max()) {
-        error = QStringLiteral("Invalid sample positions, counts, timing, quality, availability or energy in a timeline interval.");
+        error = QStringLiteral(
+            "Invalid sample positions, counts, timing, quality, availability or energy in a timeline interval.");
         return false;
     }
     result.quality = quint32(quality);
@@ -166,13 +167,13 @@ bool timelineIntervalFromJson(const QJsonObject &object, math::EnergyInterval &i
     return true;
 }
 
-bool appendTimelineIntervalFromJson(const QJsonObject &object, math::EnergyTimeline &timeline, QString &error)
+bool appendTimelineIntervalFromJson(const QJsonObject& object, math::EnergyTimeline& timeline, QString& error)
 {
     math::EnergyInterval interval;
     if (!timelineIntervalFromJson(object, interval, error))
         return false;
     if (!timeline.intervals.empty()) {
-        const auto &previous = timeline.intervals.back();
+        const auto& previous = timeline.intervals.back();
         const auto previousEnd = previous.firstSample + previous.sampleCount;
         if (interval.firstSample < previousEnd) {
             error = QStringLiteral("Out-of-order timeline intervals.");

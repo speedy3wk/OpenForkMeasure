@@ -17,7 +17,8 @@ class SourceList;
 
 Q_MOC_INCLUDE("chart/variablechart.h")
 
-namespace Chart {
+namespace Chart
+{
 
 class FrequencyBasedPlot;
 class RTAPlot;
@@ -27,24 +28,24 @@ class PianoKeyboard : public QQuickPaintedItem
 {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(Chart::VariableChart *chart READ chart WRITE setChart NOTIFY chartChanged)
+    Q_PROPERTY(Chart::VariableChart* chart READ chart WRITE setChart NOTIFY chartChanged)
     Q_PROPERTY(qreal hoverX READ hoverX WRITE setHoverX NOTIFY hoverXChanged)
     Q_PROPERTY(quint64 revision READ revision NOTIFY dataChanged)
 
 public:
-    explicit PianoKeyboard(QQuickItem *parent = nullptr);
+    explicit PianoKeyboard(QQuickItem* parent = nullptr);
 
-    VariableChart *chart() const;
-    void setChart(VariableChart *chart);
+    VariableChart* chart() const;
+    void setChart(VariableChart* chart);
     qreal hoverX() const;
     void setHoverX(qreal x);
     quint64 revision() const;
     Q_INVOKABLE QString descriptionAt(qreal x) const;
-    Q_INVOKABLE void setKeyColors(const QColor &whiteKey, const QColor &blackKey,
-                                  const QColor &keyBorder, const QColor &keyLabel);
+    Q_INVOKABLE void setKeyColors(const QColor& whiteKey, const QColor& blackKey, const QColor& keyBorder,
+                                  const QColor& keyLabel);
     Q_INVOKABLE void setKeyLabelFontSize(int pixelSize);
 
-    void paint(QPainter *painter) override;
+    void paint(QPainter* painter) override;
 
 signals:
     void chartChanged();
@@ -70,12 +71,12 @@ private:
     void reconnectPlot();
     void scheduleSourcesRefresh();
     void rebuildSources();
-    void collectSources(SourceList *list, bool active, QSet<SourceList *> &visited);
+    void collectSources(SourceList* list, bool active, QSet<SourceList*>& visited);
     void scheduleLevelsRefresh();
     void refreshLevels();
     double displayLevel(double power, int note) const;
     QString formatLevel(double power, bool available, int note) const;
-    const Piano::Band *bandFor(const Trace &trace, int note) const;
+    const Piano::Band* bandFor(const Trace& trace, int note) const;
     // Per-trace loudest note, with hysteresis so the highlight does not flicker
     // between neighbouring notes.
     void updateLoudestNotes();

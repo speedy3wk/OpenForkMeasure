@@ -8,15 +8,15 @@
 #include <QStringList>
 #include <QVector>
 
-namespace report {
+namespace report
+{
 
 // The order, visibility and parts of a report, as data (JSON, schema 1). The renderer reads it; it never
 // changes the snapshot. All parsing, validation, defaults and the canonical form live here.
 class ReportLayout
 {
 public:
-    struct Section
-    {
+    struct Section {
         QString id;
         bool enabled = true;
     };
@@ -31,16 +31,16 @@ public:
     // The parts of a point (options.points); `results` cannot be disabled.
     static QStringList pointParts();
 
-    static bool builtIn(ReportLayout &layout, QString &error);
-    static bool fromJson(const QJsonObject &object, ReportLayout &layout, QString &error);
-    static bool parse(const QByteArray &json, ReportLayout &layout, QString &error);
+    static bool builtIn(ReportLayout& layout, QString& error);
+    static bool fromJson(const QJsonObject& object, ReportLayout& layout, QString& error);
+    static bool parse(const QByteArray& json, ReportLayout& layout, QString& error);
 
     bool isValid() const { return !m_id.isEmpty(); }
     QString id() const { return m_id; }
     QString name() const { return m_name; }
-    const QVector<Section> &sections() const { return m_sections; }
-    bool sectionEnabled(const QString &id) const;
-    bool pointPartEnabled(const QString &part) const { return m_pointParts.value(part, false); }
+    const QVector<Section>& sections() const { return m_sections; }
+    bool sectionEnabled(const QString& id) const;
+    bool pointPartEnabled(const QString& part) const { return m_pointParts.value(part, false); }
     // Preferred length of a level-history bin in seconds; 0 lets the archive choose. The history of a long
     // recording is never longer than about 720 bins.
     int historySeconds() const { return m_historySeconds; }

@@ -21,25 +21,23 @@
 #include "xyseriesrenderer.h"
 #include "../frequencybasedserieshelper.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class FrequencyBasedSeriesRenderer : public XYSeriesRenderer, public FrequencyBasedSeriesHelper
 {
-
 protected:
     constexpr const static float LEVEL_NORMALIZATION = 0;
 
     virtual void updateMatrix() override;
     void setUniforms();
-    const Shared::Source &source() const override;
+    const Shared::Source& source() const override;
 
 public:
     explicit FrequencyBasedSeriesRenderer();
 
 protected:
-    int m_minmaxUniform,
-        m_screenUniform,
-        m_widthUniform;
+    int m_minmaxUniform, m_screenUniform, m_widthUniform;
 };
 }
 #endif // FREQUENCYBASEDSERIESRENDERER_H

@@ -20,12 +20,12 @@
 #include <cmath>
 #include <Metal/Metal.h>
 
-namespace Chart {
+namespace Chart
+{
 
 #define id_cast(T, t) static_cast<id<T>>(t)
 
-LevelSeriesNode::LevelSeriesNode(QQuickItem *item): XYSeriesNode(item),
-    m_clock(), m_history(0)
+LevelSeriesNode::LevelSeriesNode(QQuickItem* item) : XYSeriesNode(item), m_clock(), m_history(0)
 {
     m_clock.start();
     m_nextSampleMs = m_clock.elapsed();
@@ -65,18 +65,11 @@ void LevelSeriesNode::initRender()
 void LevelSeriesNode::synchronizeSeries()
 {
     synchronizeMatrix();
-    if (auto *levelPlot = dynamic_cast<LevelPlot *>(plot())) {
+    if (auto* levelPlot = dynamic_cast<LevelPlot*>(plot())) {
         const auto response = m_source->property("levelResponse").toInt();
 
-        if (
-            m_curve    != levelPlot->curve() ||
-            m_time     != levelPlot->time() ||
-            m_mode     != levelPlot->mode() ||
-            m_type     != levelPlot->type() ||
-            m_timeName != levelPlot->timeName() ||
-            m_response != response
-        ) {
-
+        if (m_curve != levelPlot->curve() || m_time != levelPlot->time() || m_mode != levelPlot->mode() ||
+            m_type != levelPlot->type() || m_timeName != levelPlot->timeName() || m_response != response) {
             m_curve = levelPlot->curve();
             m_time = levelPlot->time();
             m_mode = levelPlot->mode();
@@ -137,16 +130,17 @@ void LevelSeriesNode::renderSeries()
                 if (m_mode == LevelPlot::SPL) {
                     level += LevelPlot::SPL_OFFSET + m_source->splCorrection(m_curve);
                 }
-                m_history.push_back( {now, level});
+                m_history.push_back({now, level});
                 break;
             }
             case LevelPlot::Type::Leq: {
                 if (m_response != Meter::Exponential)
                     m_leq.addOneSecondValue(m_source->level(m_curve, Meter::Time::Fast));
-                const float level = (m_response == Meter::Exponential ? m_sampleLeq :
-                    m_source->currentLeq(m_curve, m_timeName, m_leq).db) + LevelPlot::SPL_OFFSET +
-                    m_source->splCorrection(m_curve);
-                m_history.push_back( {now, level});
+                const float level =
+                    (m_response == Meter::Exponential ? m_sampleLeq
+                                                      : m_source->currentLeq(m_curve, m_timeName, m_leq).db) +
+                    LevelPlot::SPL_OFFSET + m_source->splCorrection(m_curve);
+                m_history.push_back({now, level});
                 break;
             }
             }
@@ -158,7 +152,7 @@ void LevelSeriesNode::renderSeries()
     }
 
     unsigned int maxBufferSize = MAX_HISTORY_SIZE * VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE, verticiesCount = 0;
-    float *vertex_ptr = vertexBuffer(maxBufferSize);
+    float* vertex_ptr = vertexBuffer(maxBufferSize);
 
     // Anchor the trace to the live clock so it scrolls every frame instead of jumping
     // once per sample.
@@ -180,10 +174,7 @@ void LevelSeriesNode::renderSeries()
 
         if (std::isfinite(lastPoint.time) && std::isfinite(level) && std::isfinite(lastPoint.value) &&
             (lastPoint.time - time) <= maxGap) {
-            addLineSegment(vertex_ptr, j, verticiesCount,
-                           lastPoint.time, lastPoint.value,
-                           time, level,
-                           1, 1);
+            addLineSegment(vertex_ptr, j, verticiesCount, lastPoint.time, lastPoint.value, time, level, 1, 1);
         }
         lastPoint.time = time;
         lastPoint.value = level;

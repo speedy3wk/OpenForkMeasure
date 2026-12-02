@@ -7,7 +7,8 @@
 #include <QUuid>
 #include <atomic>
 
-namespace audio {
+namespace audio
+{
 
 // Producer operations require the source's existing input mutex.
 // The consumer owns its shared handle and may drain queued blocks after closure.
@@ -16,12 +17,12 @@ class SourceCapture
 public:
     enum class State { Running, Stopped, SourceChanged, InvalidInput, CounterOverflow };
 
-    SourceCapture(const QUuid &sourceId, const QJsonObject &sourceSnapshot, const audio::Format &format,
+    SourceCapture(const QUuid& sourceId, const QJsonObject& sourceSnapshot, const audio::Format& format,
                   unsigned int channel, std::size_t maximumFramesPerBlock, std::size_t capacity);
 
-    void accept(const char *bytes, qint64 byteCount, const SampleTiming &timing = {}) noexcept;
+    void accept(const char* bytes, qint64 byteCount, const SampleTiming& timing = {}) noexcept;
     void finish(State reason) noexcept;
-    bool tryPop(SampleBlock &block);
+    bool tryPop(SampleBlock& block);
     SampleQueueStatistics statistics() const noexcept;
     State state() const noexcept;
     QUuid sourceId() const;

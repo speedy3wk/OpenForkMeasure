@@ -21,7 +21,8 @@
 #include "xyseriesrenderer.h"
 #include "chart/timelineplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class TimelineSeriesRenderer : public XYSeriesRenderer
 {
@@ -29,7 +30,7 @@ public:
     TimelineSeriesRenderer();
     void init() override;
     void renderSeries() override;
-    void synchronize(QQuickFramebufferObject *item) override;
+    void synchronize(QQuickFramebufferObject* item) override;
 
 protected:
     void updateMatrix() override;

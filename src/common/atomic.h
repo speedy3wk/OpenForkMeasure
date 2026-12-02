@@ -21,27 +21,21 @@
 
 #include <atomic>
 
-template <typename T,
-          std::enable_if_t<std::atomic<T>::is_always_lock_free, bool> = true
-          >
+template <typename T, std::enable_if_t<std::atomic<T>::is_always_lock_free, bool> = true>
 struct Atomic : public std::atomic<T> {
-
     Atomic(T value = 0) noexcept : std::atomic<T>(value) {}
     ~Atomic() = default;
 
-    Atomic(const Atomic &other) noexcept : std::atomic<T>()
-    {
-        this->store(other.load());
-    }
+    Atomic(const Atomic& other) noexcept : std::atomic<T>() { this->store(other.load()); }
 
-    Atomic &operator=(const Atomic<T> &value) noexcept
+    Atomic& operator=(const Atomic<T>& value) noexcept
     {
         this->store(value.load());
         return *this;
     }
 
 
-    Atomic &operator=(const T value) noexcept
+    Atomic& operator=(const T value) noexcept
     {
         this->store(value);
         return *this;

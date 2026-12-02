@@ -30,7 +30,8 @@
 
 class QSocketNotifier;
 
-namespace audio {
+namespace audio
+{
 class AlsaPlugin : public Plugin
 {
     Q_OBJECT
@@ -41,11 +42,11 @@ public:
 
     QString name() const override;
     DeviceInfo::List getDeviceInfoList() const override;
-    DeviceInfo::Id defaultDeviceId(const Direction &mode) const override;
+    DeviceInfo::Id defaultDeviceId(const Direction& mode) const override;
 
-    Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const override;
-    Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &format, QIODevice *endpoint) override;
-    QJsonObject inputGain(const DeviceInfo::Id &id, int channel) const override;
+    Format deviceFormat(const DeviceInfo::Id& id, const Direction& mode) const override;
+    Stream* open(const DeviceInfo::Id& id, const Direction& mode, const Format& format, QIODevice* endpoint) override;
+    QJsonObject inputGain(const DeviceInfo::Id& id, int channel) const override;
 
 signals:
     void stopStreams(QPrivateSignal);
@@ -59,8 +60,8 @@ private:
     mutable QMap<Direction, DeviceInfo::Id> m_default;
 
     struct CardWatch {
-        snd_ctl_t *ctl = nullptr;
-        QSocketNotifier *notifier = nullptr;
+        snd_ctl_t* ctl = nullptr;
+        QSocketNotifier* notifier = nullptr;
     };
     // Control-change subscriptions per card, touched only from the plugin thread.
     mutable std::map<int, CardWatch> m_cardWatches;

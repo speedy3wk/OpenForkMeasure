@@ -23,40 +23,42 @@
 #include <QList>
 #include <utility>
 
-namespace app {
+namespace app
+{
 
-namespace {
+namespace
+{
 
 constexpr auto workerArgument = "--measurement-worker";
 
 QString usageText()
 {
-    return QCoreApplication::translate("app::commandLine",
-        "OpenForkMeasure - sound system measurement\n"
-        "\n"
-        "Usage: OpenForkMeasure [options]\n"
-        "\n"
-        "Without --headless the windowed application starts and the remote server\n"
-        "can be started from the Remote settings.\n"
-        "\n"
-        "Options:\n"
-        "  --headless                 Run without a window; only the remote server runs.\n"
-        "  --remote-port <port>       TCP port for the remote server (1-65535).\n"
-        "  --remote-control           Grant paired peers control of measurements.\n"
-        "  --remote-generator         Additionally grant generator control.\n"
-        "  --print-pairing-code       Print the pairing code to standard output.\n"
-        "  --data-dir <path>          Use this directory for settings, workspace and identity.\n"
-        "  -h, --help                 Show this help.\n"
-        "  -v, --version              Show the application version.\n");
+    return QCoreApplication::translate(
+        "app::commandLine", "OpenForkMeasure - sound system measurement\n"
+                            "\n"
+                            "Usage: OpenForkMeasure [options]\n"
+                            "\n"
+                            "Without --headless the windowed application starts and the remote server\n"
+                            "can be started from the Remote settings.\n"
+                            "\n"
+                            "Options:\n"
+                            "  --headless                 Run without a window; only the remote server runs.\n"
+                            "  --remote-port <port>       TCP port for the remote server (1-65535).\n"
+                            "  --remote-control           Grant paired peers control of measurements.\n"
+                            "  --remote-generator         Additionally grant generator control.\n"
+                            "  --print-pairing-code       Print the pairing code to standard output.\n"
+                            "  --data-dir <path>          Use this directory for settings, workspace and identity.\n"
+                            "  -h, --help                 Show this help.\n"
+                            "  -v, --version              Show the application version.\n");
 }
 
 //! Names of the options in `arguments` without dashes or a value, in either dash form.
 //! The value of an option that takes one is skipped, so it is never read as an option.
-QList<std::pair<QString, bool>> optionNames(const QStringList &arguments)
+QList<std::pair<QString, bool>> optionNames(const QStringList& arguments)
 {
     QList<std::pair<QString, bool>> names;
     for (int i = 1; i < arguments.size(); ++i) {
-        const auto &argument = arguments.at(i);
+        const auto& argument = arguments.at(i);
         if (argument == QLatin1String("--"))
             break;
         if (!argument.startsWith(QLatin1Char('-')) || argument.size() < 2)
@@ -73,47 +75,50 @@ QList<std::pair<QString, bool>> optionNames(const QStringList &arguments)
 
 }
 
-bool isHeadlessInvocation(const QStringList &arguments)
+bool isHeadlessInvocation(const QStringList& arguments)
 {
-    for (const auto &[name, longForm] : optionNames(arguments))
+    for (const auto& [name, longForm] : optionNames(arguments))
         if (name == QLatin1String("headless"))
             return true;
     return false;
 }
 
-bool isWindowlessInvocation(const QStringList &arguments)
+bool isWindowlessInvocation(const QStringList& arguments)
 {
-    for (const auto &[name, longForm] : optionNames(arguments)) {
-        if (name == QLatin1String("headless") || name == QLatin1String("help") ||
-            name == QLatin1String("version") || (!longForm && (name == QLatin1String("h") || name == QLatin1String("v"))))
+    for (const auto& [name, longForm] : optionNames(arguments)) {
+        if (name == QLatin1String("headless") || name == QLatin1String("help") || name == QLatin1String("version") ||
+            (!longForm && (name == QLatin1String("h") || name == QLatin1String("v"))))
             return true;
     }
     return false;
 }
 
-bool isMeasurementWorkerInvocation(const QStringList &arguments)
+bool isMeasurementWorkerInvocation(const QStringList& arguments)
 {
     return arguments.size() > 1 && arguments.at(1) == QLatin1String(workerArgument);
 }
 
-ParseResult parseCommandLine(const QStringList &arguments, Options &options,
-                             QString &error, QString &help)
+ParseResult parseCommandLine(const QStringList& arguments, Options& options, QString& error, QString& help)
 {
     QCommandLineParser parser;
     parser.setSingleDashWordOptionMode(QCommandLineParser::ParseAsLongOptions);
 
-    const QCommandLineOption headlessOption("headless",
+    const QCommandLineOption headlessOption(
+        "headless",
         QCoreApplication::translate("app::commandLine", "Run without a window; only the remote server runs."));
-    const QCommandLineOption portOption("remote-port",
-        QCoreApplication::translate("app::commandLine", "TCP port for the remote server."), "port");
-    const QCommandLineOption controlOption("remote-control",
+    const QCommandLineOption portOption(
+        "remote-port", QCoreApplication::translate("app::commandLine", "TCP port for the remote server."), "port");
+    const QCommandLineOption controlOption(
+        "remote-control",
         QCoreApplication::translate("app::commandLine", "Grant paired peers control of measurements."));
-    const QCommandLineOption generatorOption("remote-generator",
-        QCoreApplication::translate("app::commandLine", "Additionally grant generator control."));
-    const QCommandLineOption pairingOption("print-pairing-code",
+    const QCommandLineOption generatorOption(
+        "remote-generator", QCoreApplication::translate("app::commandLine", "Additionally grant generator control."));
+    const QCommandLineOption pairingOption(
+        "print-pairing-code",
         QCoreApplication::translate("app::commandLine", "Print the pairing code to standard output."));
-    const QCommandLineOption dataOption("data-dir",
-        QCoreApplication::translate("app::commandLine", "Directory for settings, workspace and identity."), "path");
+    const QCommandLineOption dataOption(
+        "data-dir", QCoreApplication::translate("app::commandLine", "Directory for settings, workspace and identity."),
+        "path");
 
     parser.addOption(headlessOption);
     parser.addOption(portOption);
@@ -149,7 +154,7 @@ ParseResult parseCommandLine(const QStringList &arguments, Options &options,
         const auto port = parser.value(portOption).toInt(&ok);
         if (!ok || port < 1 || port > 65535) {
             error = QCoreApplication::translate("app::commandLine",
-                "The remote port must be a number between 1 and 65535.");
+                                                "The remote port must be a number between 1 and 65535.");
             help = usageText();
             return ParseResult::Error;
         }
@@ -157,8 +162,7 @@ ParseResult parseCommandLine(const QStringList &arguments, Options &options,
     }
 
     if (options.remoteGenerator && !options.remoteControl) {
-        error = QCoreApplication::translate("app::commandLine",
-            "--remote-generator requires --remote-control.");
+        error = QCoreApplication::translate("app::commandLine", "--remote-generator requires --remote-control.");
         help = usageText();
         return ParseResult::Error;
     }
@@ -166,15 +170,14 @@ ParseResult parseCommandLine(const QStringList &arguments, Options &options,
     // The windowed application starts the server from Remote settings, so these
     // options would be ignored silently.
     if (!options.headless && (options.remoteControl || options.printPairingCode)) {
-        error = QCoreApplication::translate("app::commandLine",
-            "--remote-control, --remote-generator and --print-pairing-code require --headless.");
+        error = QCoreApplication::translate(
+            "app::commandLine", "--remote-control, --remote-generator and --print-pairing-code require --headless.");
         help = usageText();
         return ParseResult::Error;
     }
 
     if (!options.dataDirectory.isEmpty() && !QDir(options.dataDirectory).isAbsolute()) {
-        error = QCoreApplication::translate("app::commandLine",
-            "--data-dir must be an absolute path.");
+        error = QCoreApplication::translate("app::commandLine", "--data-dir must be an absolute path.");
         help = usageText();
         return ParseResult::Error;
     }

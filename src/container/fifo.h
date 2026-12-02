@@ -21,28 +21,23 @@
 #include <cmath>
 #include <atomic>
 
-namespace Container {
-template<typename T> class Fifo
+namespace Container
 {
-
+template <typename T> class Fifo
+{
 private:
     struct Cell {
         T value;
-        Cell *next = nullptr;
+        Cell* next = nullptr;
     };
 
     Cell *m_front, *m_end;
     std::atomic<size_t> m_size;
 
 public:
-    Fifo(): m_front(nullptr), m_end(nullptr), m_size(0)
-    {
-    }
+    Fifo() : m_front(nullptr), m_end(nullptr), m_size(0) {}
 
-    ~Fifo()
-    {
-        reset();
-    }
+    ~Fifo() { reset(); }
 
     void reset()
     {
@@ -51,9 +46,9 @@ public:
         }
     }
 
-    void push(const T &value)
+    void push(const T& value)
     {
-        Cell *p = new Cell;
+        Cell* p = new Cell;
         p->value = value;
         if (m_end) {
             m_end->next = p;
@@ -72,7 +67,7 @@ public:
         }
 
         T value = m_front->value;
-        Cell *next = m_front->next;
+        Cell* next = m_front->next;
 
         if (m_end == m_front) {
             m_end = nullptr;
@@ -87,11 +82,11 @@ public:
     /*
      * pop if size > limit, else just push
      */
-    T pushnpop(const T value, const size_t &limit)
+    T pushnpop(const T value, const size_t& limit)
     {
         if (m_size >= limit && m_front && m_end) {
             T popValue = std::move(m_front->value);
-            Cell *reserved = m_front;
+            Cell* reserved = m_front;
             m_front = m_front->next;
             reserved->next = nullptr;
             reserved->value = value;
@@ -104,10 +99,10 @@ public:
         return T(0);
     }
 
-    void pushLimit(const T value, const size_t &limit)
+    void pushLimit(const T value, const size_t& limit)
     {
         if (m_size >= limit && m_front && m_end) {
-            Cell *reserved = m_front;
+            Cell* reserved = m_front;
             m_front = m_front->next;
             reserved->next = nullptr;
             reserved->value = value;
@@ -127,10 +122,7 @@ public:
         return m_front->value;
     }
 
-    size_t size() const
-    {
-        return m_size;
-    }
+    size_t size() const { return m_size; }
 };
 
 }

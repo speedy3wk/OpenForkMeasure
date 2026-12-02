@@ -40,27 +40,16 @@ class Union : public Abstract::Source
     using SourceVector = QVector<Shared::Source>;
 
 public:
-    enum Operation {Summation, Subtract, Avg, Min, Max, Diff, Apply};
-    enum Type {Vector, Polar, dB, Power};
-    const std::map<Operation, QString> operationMap = {
-        {Summation, "Sum"},
-        {Subtract,  "Subtract"},
-        {Avg,       "Average"},
-        {Min,       "Min"},
-        {Max,       "Max"},
-        {Diff,      "Diff"},
-        {Apply,     "Apply"}
-    };
-    const std::map<Type, QString> typeMap = {
-        {Vector,    "Vector"},
-        {Polar,     "Polar"},
-        {dB,        "dB"},
-        {Power,     "Power"}
-    };
+    enum Operation { Summation, Subtract, Avg, Min, Max, Diff, Apply };
+    enum Type { Vector, Polar, dB, Power };
+    const std::map<Operation, QString> operationMap = {{Summation, "Sum"}, {Subtract, "Subtract"}, {Avg, "Average"},
+                                                       {Min, "Min"},       {Max, "Max"},           {Diff, "Diff"},
+                                                       {Apply, "Apply"}};
+    const std::map<Type, QString> typeMap = {{Vector, "Vector"}, {Polar, "Polar"}, {dB, "dB"}, {Power, "Power"}};
     Q_ENUM(Operation)
     Q_ENUM(Type)
 
-    explicit Union(QObject *parent = nullptr);
+    explicit Union(QObject* parent = nullptr);
     ~Union() override;
     Shared::Source clone() const override;
 
@@ -70,10 +59,10 @@ public:
     Q_INVOKABLE Shared::Source getSource(int index) const noexcept;
     Q_INVOKABLE QUuid getSourceId(int index) const noexcept;
 
-    Q_INVOKABLE bool setSource(int index, const Shared::Source &s) noexcept;
+    Q_INVOKABLE bool setSource(int index, const Shared::Source& s) noexcept;
 
     Q_INVOKABLE QJsonObject toJSON() const noexcept override;
-    void fromJSON(QJsonObject data, const SourceList *list = nullptr) noexcept override;
+    void fromJSON(QJsonObject data, const SourceList* list = nullptr) noexcept override;
 
     Operation operation() const noexcept;
     void setOperation(Operation operation) noexcept;
@@ -86,15 +75,15 @@ public:
     bool autoName() const;
     void setAutoName(bool autoName);
 
-    const SourceVector &sources() const;
-    static bool validateAverageSources(const QVector<Shared::Source> &sources, Type type, QString *error);
+    const SourceVector& sources() const;
+    static bool validateAverageSources(const QVector<Shared::Source>& sources, Type type, QString* error);
 
 public slots:
     void update() noexcept;
     void calc() noexcept;
     Shared::Source store() override;
     void applyAutoName() noexcept;
-    void sourceDestroyed(Source *source);
+    void sourceDestroyed(Source* source);
 
 signals:
     void countChanged(int);
@@ -107,12 +96,12 @@ signals:
 private:
     void init() noexcept;
     void resize();
-    void calcPolar(unsigned int count, const Shared::Source &primary) noexcept;
-    void calcVector(unsigned int count, const Shared::Source &primary) noexcept;
-    void calcdB(unsigned int count, const Shared::Source &primary) noexcept;
-    void calcPower(unsigned int count, const Shared::Source &primary) noexcept;
-    void calcApply(const Shared::Source &primary) noexcept;
-    bool checkLoop(Union *source) const;
+    void calcPolar(unsigned int count, const Shared::Source& primary) noexcept;
+    void calcVector(unsigned int count, const Shared::Source& primary) noexcept;
+    void calcdB(unsigned int count, const Shared::Source& primary) noexcept;
+    void calcPower(unsigned int count, const Shared::Source& primary) noexcept;
+    void calcApply(const Shared::Source& primary) noexcept;
+    bool checkLoop(Union* source) const;
 
     SourceVector m_sources;
     QTimer m_timer;

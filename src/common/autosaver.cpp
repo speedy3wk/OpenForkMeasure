@@ -22,16 +22,16 @@
 
 #include <QDebug>
 
-AutoSaver::AutoSaver(Settings *settings, const std::shared_ptr<SourceList> &list) : QObject(),
-    m_settings(settings), m_timer(), m_sourceList(list)
+AutoSaver::AutoSaver(Settings* settings, const std::shared_ptr<SourceList>& list)
+    : QObject(), m_settings(settings), m_timer(), m_sourceList(list)
 {
     m_timer.setInterval(30'000); //30 sec
     m_timer.moveToThread(&m_timerThread);
 
     connect(&m_timer, &QTimer::timeout, this, &AutoSaver::save, Qt::DirectConnection);
     //Qt bug: &QThread::started doesn't work
-    connect(&m_timerThread, SIGNAL(started()),  &m_timer, SLOT(start()), Qt::DirectConnection);
-    connect(&m_timerThread, &QThread::finished, &m_timer, &QTimer::stop,  Qt::DirectConnection);
+    connect(&m_timerThread, SIGNAL(started()), &m_timer, SLOT(start()), Qt::DirectConnection);
+    connect(&m_timerThread, &QThread::finished, &m_timer, &QTimer::stop, Qt::DirectConnection);
 
     start();
     load();

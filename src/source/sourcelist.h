@@ -54,53 +54,53 @@ class SourceList : public QObject
     using const_iterator = QVector<Shared::Source>::const_iterator;
 
 public:
-    explicit SourceList(QObject *parent = nullptr, bool appendInput = true);
+    explicit SourceList(QObject* parent = nullptr, bool appendInput = true);
     bool appendInput() const noexcept;
     void setAppendInput(bool append);
-    SourceList *clone(QObject *parent, QUuid filter = {}, bool unrollGroups = false) const;
+    SourceList* clone(QObject* parent, QUuid filter = {}, bool unrollGroups = false) const;
 
     int count() const noexcept;
-    const QVector<Shared::Source> &items() const;
+    const QVector<Shared::Source>& items() const;
     SourceList::iterator begin() noexcept;
     SourceList::iterator end() noexcept;
     SourceList::const_iterator cbegin() const noexcept;
     SourceList::const_iterator cend() const noexcept;
 
-    const Shared::Source &get_ref(int i) const noexcept;
+    const Shared::Source& get_ref(int i) const noexcept;
     unsigned size() const;
 
     Q_INVOKABLE Shared::Source get(int i) const noexcept;
     Q_INVOKABLE Shared::Source getByUUid(QUuid id) const noexcept;
-    Q_INVOKABLE Shared::Source getById(const QString &id) const noexcept { return getByUUid(QUuid(id)); }
+    Q_INVOKABLE Shared::Source getById(const QString& id) const noexcept { return getByUUid(QUuid(id)); }
     int getIndexByUUid(QUuid id) const noexcept;
     //Q_INVOKABLE Shared::Source getGroupByUUid(QUuid id) const noexcept;
     Q_INVOKABLE QUuid getUUid(int id) const noexcept;
     Q_INVOKABLE QUuid firstSource() const noexcept;
     Q_INVOKABLE void clean() noexcept;
     Q_INVOKABLE void reset() noexcept;
-    Q_INVOKABLE bool save(const QUrl &fileName) const noexcept;
-    Q_INVOKABLE bool load(const QUrl &fileName) noexcept;
-    Q_INVOKABLE bool import(const QUrl &fileName, int type);
-    Q_INVOKABLE bool importImpulse(const QUrl &fileName, QString separator);
-    Q_INVOKABLE bool importWav(const QUrl &fileName) ;
+    Q_INVOKABLE bool save(const QUrl& fileName) const noexcept;
+    Q_INVOKABLE bool load(const QUrl& fileName) noexcept;
+    Q_INVOKABLE bool import(const QUrl& fileName, int type);
+    Q_INVOKABLE bool importImpulse(const QUrl& fileName, QString separator);
+    Q_INVOKABLE bool importWav(const QUrl& fileName);
     Q_INVOKABLE bool move(int from, int to) noexcept;
     Q_INVOKABLE bool moveToGroup(QUuid targetId, QUuid groupId);
-    Q_INVOKABLE bool moveItemTo(QUuid id, SourceList *destination);
-    Q_INVOKABLE SourceList *groupList(int index) const;
-    Q_INVOKABLE int indexOf(const Shared::Source &item) const noexcept;
-    Q_INVOKABLE int indexOf(const QUuid &id) const noexcept;
+    Q_INVOKABLE bool moveItemTo(QUuid id, SourceList* destination);
+    Q_INVOKABLE SourceList* groupList(int index) const;
+    Q_INVOKABLE int indexOf(const Shared::Source& item) const noexcept;
+    Q_INVOKABLE int indexOf(const QUuid& id) const noexcept;
 
     QString traceError() const;
     Q_INVOKABLE bool traceProtected(QUuid id) const;
     Q_INVOKABLE bool traceFavorite(QUuid id) const;
     Q_INVOKABLE bool canRemoveTrace(QUuid id) const;
-    Q_INVOKABLE bool setTraceProtected(const QStringList &ids, bool enabled);
-    Q_INVOKABLE bool setTraceFavorite(const QStringList &ids, bool enabled);
-    Q_INVOKABLE bool removeAnalysisTraces(const QStringList &ids);
-    Q_INVOKABLE bool storeAnalysisTraces(const QStringList &ids);
-    Q_INVOKABLE bool storeInOrigin(const Shared::Source &item);
-    Q_INVOKABLE bool averageAnalysisTraces(const QStringList &ids, int type);
-    Q_INVOKABLE bool groupAnalysisTraces(const QStringList &ids);
+    Q_INVOKABLE bool setTraceProtected(const QStringList& ids, bool enabled);
+    Q_INVOKABLE bool setTraceFavorite(const QStringList& ids, bool enabled);
+    Q_INVOKABLE bool removeAnalysisTraces(const QStringList& ids);
+    Q_INVOKABLE bool storeAnalysisTraces(const QStringList& ids);
+    Q_INVOKABLE bool storeInOrigin(const Shared::Source& item);
+    Q_INVOKABLE bool averageAnalysisTraces(const QStringList& ids, int type);
+    Q_INVOKABLE bool groupAnalysisTraces(const QStringList& ids);
 
     int selectedIndex() const;
     Shared::Source selected() const noexcept;
@@ -113,60 +113,57 @@ public:
     void uncheck(const QUuid item);
     void checkAll();
     void uncheckAll();
-    bool isChecked(const QUuid &item) const noexcept;
+    bool isChecked(const QUuid& item) const noexcept;
     int checkedCount() const;
     QUuid firstChecked() const noexcept;
 
     bool acceptsTraces() const;
     bool isRemote() const;
 
-    bool isRoot() const
-    {
-        return !!parent();
-    }
+    bool isRoot() const { return !!parent(); }
 
     enum {
-        TRANSFER_TXT    = 0,
-        TRANSFER_CSV    = 1,
-        IMPULSE_TXT     = 2,
-        IMPULSE_CSV     = 3,
-        IMPULSE_WAV     = 4,
-        TRANSFER_FRD    = 5,
-        SOURCE_FILE     = 6
+        TRANSFER_TXT = 0,
+        TRANSFER_CSV = 1,
+        IMPULSE_TXT = 2,
+        IMPULSE_CSV = 3,
+        IMPULSE_WAV = 4,
+        TRANSFER_FRD = 5,
+        SOURCE_FILE = 6
     };
 
     QList<QUuid> checked() const;
-    void setChecked(const QList<QUuid> &checked);
+    void setChecked(const QList<QUuid>& checked);
 
     std::lock_guard<std::mutex> lock() const;
 
-    QJsonArray  toJSON() const noexcept;
-    void        fromJSON(const QJsonArray &list, const SourceList *topList) noexcept;
+    QJsonArray toJSON() const noexcept;
+    void fromJSON(const QJsonArray& list, const SourceList* topList) noexcept;
 
 public slots:
     Q_INVOKABLE QColor nextColor();
 
-    Q_INVOKABLE Shared::Source  addInput();
-    Q_INVOKABLE Shared::Source  addUnion();
-    Q_INVOKABLE Shared::Source  addStandardLine();
-    Q_INVOKABLE Shared::Source  addFilter();
-    Q_INVOKABLE Shared::Source  addWindowing();
-    Q_INVOKABLE Shared::Source  addGroup();
-    Q_INVOKABLE Shared::Source  addEqualizer();
+    Q_INVOKABLE Shared::Source addInput();
+    Q_INVOKABLE Shared::Source addUnion();
+    Q_INVOKABLE Shared::Source addStandardLine();
+    Q_INVOKABLE Shared::Source addFilter();
+    Q_INVOKABLE Shared::Source addWindowing();
+    Q_INVOKABLE Shared::Source addGroup();
+    Q_INVOKABLE Shared::Source addEqualizer();
 
-    Q_INVOKABLE void appendItem(const Shared::Source &item, bool autocolor = false);
+    Q_INVOKABLE void appendItem(const Shared::Source& item, bool autocolor = false);
     Q_INVOKABLE void takeItem(Shared::Source item);
-    void removeItem(const Shared::Source &item, bool deleteItem = true);
-    Q_INVOKABLE void removeItem(const QUuid &uuid, bool deleteItem = true);
-    Q_INVOKABLE void cloneItem(const Shared::Source &item);
-    Q_INVOKABLE void storeItem(const Shared::Source &item);
+    void removeItem(const Shared::Source& item, bool deleteItem = true);
+    Q_INVOKABLE void removeItem(const QUuid& uuid, bool deleteItem = true);
+    Q_INVOKABLE void cloneItem(const Shared::Source& item);
+    Q_INVOKABLE void storeItem(const Shared::Source& item);
 
     int appendNone();
     int appendAll();
 
 signals:
     void preItemAppended();
-    void postItemAppended(const Shared::Source &);
+    void postItemAppended(const Shared::Source&);
 
     void preItemRemoved(QUuid index);
     void postItemRemoved();
@@ -174,7 +171,7 @@ signals:
     void preItemMoved(int from, int to);
     void postItemMoved();
 
-    void postItemChanged(const Shared::Source &, const QVector<int> &roles);
+    void postItemChanged(const Shared::Source&, const QVector<int>& roles);
     //! Emitted when an item's own name or color changes, so views can refresh that row.
     void itemNameChanged(QUuid id);
     void itemColorChanged(QUuid id);
@@ -192,32 +189,28 @@ private:
     unsigned traceFlags(QUuid id) const;
     void setTraceFlags(QUuid id, unsigned flags);
     bool containsProtectedTrace() const;
-    bool containsList(const SourceList *list) const;
-    SourceList *originFor(QUuid id);
-    bool selectedAnalysisTraces(const QStringList &ids, QVector<Shared::Source> &selected);
-    bool setAnalysisTraceFlag(const QStringList &ids, unsigned flag, bool enabled);
-    bool failTrace(const QString &message);
+    bool containsList(const SourceList* list) const;
+    SourceList* originFor(QUuid id);
+    bool selectedAnalysisTraces(const QStringList& ids, QVector<Shared::Source>& selected);
+    bool setAnalysisTraceFlag(const QStringList& ids, unsigned flag, bool enabled);
+    bool failTrace(const QString& message);
     void clearTraceError();
-    bool loadList(const QJsonDocument &document, const QUrl &fileName) noexcept;
-    bool importSourceFile(const QUrl &fileName) noexcept;
-    template<typename T> bool loadObject(const QJsonObject &data, const SourceList *topList);
-    template<typename T, typename... Ts> Shared::Source add(Ts...);
-    bool importFile(const QUrl &fileName, const QString &separator, bool splitWhitespace = false);
-    void appendItemsFrom(const SourceList *list, QUuid filter, bool unrollGroups);
-    void appendClonedItem(const SourceList *list, const Shared::Source &item, QUuid filter, bool unrollGroups);
-    void removeClonedItem(const Shared::Source &item, QUuid filter, bool unrollGroups);
-    void watchItem(const Shared::Source &item);
-    void unwatchItem(const Shared::Source &item);
+    bool loadList(const QJsonDocument& document, const QUrl& fileName) noexcept;
+    bool importSourceFile(const QUrl& fileName) noexcept;
+    template <typename T> bool loadObject(const QJsonObject& data, const SourceList* topList);
+    template <typename T, typename... Ts> Shared::Source add(Ts...);
+    bool importFile(const QUrl& fileName, const QString& separator, bool splitWhitespace = false);
+    void appendItemsFrom(const SourceList* list, QUuid filter, bool unrollGroups);
+    void appendClonedItem(const SourceList* list, const Shared::Source& item, QUuid filter, bool unrollGroups);
+    void removeClonedItem(const Shared::Source& item, QUuid filter, bool unrollGroups);
+    void watchItem(const Shared::Source& item);
+    void unwatchItem(const Shared::Source& item);
 
     QVector<Shared::Source> m_items;
     QList<QUuid> m_checked{};
-    const QList<QColor> m_colors {
-        "#F44336", "#FFEB3B", "#9C27B0", "#673AB7",
-        "#3F51B5", "#2196F3", "#03A9F4", "#00BCD4",
-        "#009688", "#4CAF50", "#8BC34A", "#CDDC39",
-        "#E91E63", "#FFC107", "#FF9800", "#FF5722",
-        "#795548", "#9E9E9E", "#607D8B"
-    };
+    const QList<QColor> m_colors{"#F44336", "#FFEB3B", "#9C27B0", "#673AB7", "#3F51B5", "#2196F3", "#03A9F4",
+                                 "#00BCD4", "#009688", "#4CAF50", "#8BC34A", "#CDDC39", "#E91E63", "#FFC107",
+                                 "#FF9800", "#FF5722", "#795548", "#9E9E9E", "#607D8B"};
     int m_colorIndex;
     int m_selected;
     bool m_appendInput = true;

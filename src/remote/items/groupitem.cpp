@@ -17,15 +17,15 @@
  */
 #include "groupitem.h"
 
-namespace remote {
+namespace remote
+{
 
-GroupItem::GroupItem(QObject *parent)
-    : remote::Item{parent}, m_sourceList(this, false)
+GroupItem::GroupItem(QObject* parent) : remote::Item{parent}, m_sourceList(this, false)
 {
     setObjectName("RemoteGroup");
 }
 
-SourceList *GroupItem::sourceList()
+SourceList* GroupItem::sourceList()
 {
     return &m_sourceList;
 }
@@ -35,7 +35,7 @@ unsigned int GroupItem::size() const
     return m_sourceList.size();
 }
 
-Shared::Source GroupItem::pop(const QUuid &)
+Shared::Source GroupItem::pop(const QUuid&)
 {
     return {};
 }

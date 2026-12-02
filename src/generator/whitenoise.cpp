@@ -17,12 +17,12 @@
  */
 #include "whitenoise.h"
 
-WhiteNoise::WhiteNoise(QObject *parent) : OutputDevice(parent)
+WhiteNoise::WhiteNoise(QObject* parent) : OutputDevice(parent)
 {
     m_name = "White";
 }
 Sample WhiteNoise::sample()
 {
-    Sample s = {m_gain *static_cast<float>(m_generator.bounded(2.0) - 1.0)};
+    Sample s = {m_gain * static_cast<float>(m_generator.bounded(2.0) - 1.0)};
     return s;
 }

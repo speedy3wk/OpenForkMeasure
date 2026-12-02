@@ -24,16 +24,14 @@
 #include "math/meter.h"
 #include "math/calibration.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class LevelObject
 {
     Q_GADGET
 public:
-    enum Mode {
-        DBFS    = 0x00,
-        SPL     = 0x01
-    };
+    enum Mode { DBFS = 0x00, SPL = 0x01 };
     Q_ENUM(Mode)
 
     static constexpr float SPL_OFFSET = math::Calibration::splOffsetDb;
@@ -45,21 +43,21 @@ public:
 
     Weighting::Curve curve() const;
     QString curveName() const;
-    void setCurve(const QString &curve);
+    void setCurve(const QString& curve);
 
     Meter::Time time() const;
     virtual QString timeName() const;
-    virtual void setTime(const QString &time);
+    virtual void setTime(const QString& time);
 
     Chart::LevelObject::Mode mode() const;
     QString modeName() const;
-    void setMode(const Chart::LevelObject::Mode &mode);
-    void setMode(const int &mode);
+    void setMode(const Chart::LevelObject::Mode& mode);
+    void setMode(const int& mode);
 
     bool pause() const;
     void setPause(bool pause);
 
-//virtual signals:
+    //virtual signals:
     virtual void curveChanged(QString) = 0;
     virtual void timeChanged(QString) = 0;
     virtual void modeChanged(Chart::LevelObject::Mode) = 0;
@@ -78,7 +76,8 @@ private:
 
 Q_DECLARE_METATYPE(Chart::LevelObject::Mode);
 
-namespace QmlLevelOptions {
+namespace QmlLevelOptions
+{
 Q_NAMESPACE
 QML_FOREIGN_NAMESPACE(Chart::LevelObject)
 QML_NAMED_ELEMENT(LevelOptions)

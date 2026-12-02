@@ -18,10 +18,11 @@
 #include "qmath.h"
 #include "bandpass.h"
 
-namespace math {
+namespace math
+{
 
-BandPass::BandPass(float frequency, float q, unsigned sampleRate) :
-    m_frequency(frequency), m_q(q), m_sampleRate(sampleRate)
+BandPass::BandPass(float frequency, float q, unsigned sampleRate)
+    : m_frequency(frequency), m_q(q), m_sampleRate(sampleRate)
 {
     calculate();
 }
@@ -31,7 +32,7 @@ void BandPass::setFrequency(float newFrequency)
     m_frequency = newFrequency;
 }
 
-void BandPass::setSampleRate(const unsigned &newSampleRate)
+void BandPass::setSampleRate(const unsigned& newSampleRate)
 {
     m_sampleRate = newSampleRate;
 }

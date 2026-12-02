@@ -25,7 +25,7 @@ class MNoise : public Wav
     Q_OBJECT
 
 public:
-    MNoise(QObject *parent);
+    MNoise(QObject* parent);
     Sample sample() final;
 };
 

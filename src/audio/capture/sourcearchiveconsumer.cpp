@@ -6,21 +6,21 @@
 #include <limits>
 #include <stdexcept>
 
-namespace audio {
+namespace audio
+{
 
 SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capture,
-                                           storage::TimeSeriesArchive &archive, quint32 maximumBufferedIntervals,
-                                           const std::optional<math::FieldCheckConfiguration> &fieldCheck,
-                                           bool alignIntervalsToHalfHour,
-                                           const QTimeZone &timeZone,
-                                           const std::optional<SourceEventAudioRequest> &eventAudio,
-                                           bool timeZoneCaptured, bool locationSpectrum)
+                                             storage::TimeSeriesArchive& archive, quint32 maximumBufferedIntervals,
+                                             const std::optional<math::FieldCheckConfiguration>& fieldCheck,
+                                             bool alignIntervalsToHalfHour, const QTimeZone& timeZone,
+                                             const std::optional<SourceEventAudioRequest>& eventAudio,
+                                             bool timeZoneCaptured, bool locationSpectrum)
     : m_capture(std::move(capture)), m_archive(archive)
 {
     if (!m_capture || !archive.isOpen() || archive.sourceStart() || archive.closure() ||
-        archive.recovery().chunkCount != 0 ||
-        archive.format().sampleRate != m_capture->format().sampleRate)
-        throw std::invalid_argument("Source consumption requires an opened, empty archive matching the existing input sample rate.");
+        archive.recovery().chunkCount != 0 || archive.format().sampleRate != m_capture->format().sampleRate)
+        throw std::invalid_argument(
+            "Source consumption requires an opened, empty archive matching the existing input sample rate.");
     if (eventAudio) {
         if (fieldCheck || !alignIntervalsToHalfHour || !timeZoneCaptured)
             throw std::invalid_argument("Event audio requires a measurement recording with a captured time zone.");
@@ -28,9 +28,10 @@ SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capt
         QString error;
         if (!archive.profileLevels(timeZone, levels, error, true))
             throw std::invalid_argument(error.toStdString());
-        m_eventAudio = std::make_unique<EventAudioRecorder>(EventAudioConfiguration{
-            archive.directory(), archive.format(), m_capture->sourceId(), m_capture->channel(),
-            eventAudio->profile, eventAudio->location}, eventAudio->budget);
+        m_eventAudio = std::make_unique<EventAudioRecorder>(
+            EventAudioConfiguration{archive.directory(), archive.format(), m_capture->sourceId(), m_capture->channel(),
+                                    eventAudio->profile, eventAudio->location},
+            eventAudio->budget);
         if (!m_eventAudio->prepare())
             throw std::invalid_argument(m_eventAudio->lastError().toStdString());
         m_eventAudioActive = true;
@@ -45,14 +46,14 @@ SourceArchiveConsumer::SourceArchiveConsumer(std::shared_ptr<SourceCapture> capt
             if (m_eventAudioActive && !m_eventAudio->completedClockWindow(window))
                 m_eventAudioActive = false;
         } : BlockEnergyWriter::ClockObserver{};
-    m_writer = std::make_unique<BlockEnergyWriter>(
-        archive, m_capture->channel(), m_capture->format().channelCount, maximumBufferedIntervals, fieldCheck,
-        alignIntervalsToHalfHour, timeZone, intervalObserver, clockObserver, locationSpectrum);
+    m_writer = std::make_unique<BlockEnergyWriter>(archive, m_capture->channel(), m_capture->format().channelCount,
+                                                   maximumBufferedIntervals, fieldCheck, alignIntervalsToHalfHour,
+                                                   timeZone, intervalObserver, clockObserver, locationSpectrum);
     if (!m_capture->claimConsumer())
         throw std::invalid_argument("The existing source attachment already has an archive consumer.");
     auto releaseOnFailure = qScopeGuard([this] { m_capture->releaseConsumer(); });
     const storage::SourceArchiveStart start{m_capture->sourceId(), m_capture->sourceSnapshot(),
-                                   m_capture->format().channelCount, m_capture->channel(), fieldCheck};
+                                            m_capture->format().channelCount, m_capture->channel(), fieldCheck};
     if (!archive.recordSourceStart(start))
         throw std::runtime_error(archive.lastError().toStdString());
     releaseOnFailure.dismiss();
@@ -65,7 +66,7 @@ SourceArchiveConsumer::~SourceArchiveConsumer()
     m_capture->releaseConsumer();
 }
 
-bool SourceArchiveConsumer::fail(const QString &message)
+bool SourceArchiveConsumer::fail(const QString& message)
 {
     m_error = message;
     qWarning().noquote() << "Source archive consumer:" << message;
@@ -116,8 +117,9 @@ bool SourceArchiveConsumer::drain(quint32 maximumBlocks)
                     if (m_eventAudio && !m_eventAudioFinished) {
                         if (m_eventAudioActive) {
                             const bool inputComplete = sourceState == SourceCapture::State::Stopped &&
-                                !input.droppedFrames && !input.rejectedBlocks && !input.counterOverflow &&
-                                input.nextFrame == m_writer->committedInputLevels().nextFrame;
+                                                       !input.droppedFrames && !input.rejectedBlocks &&
+                                                       !input.counterOverflow &&
+                                                       input.nextFrame == m_writer->committedInputLevels().nextFrame;
                             if (inputComplete) {
                                 if (!m_eventAudio->finish())
                                     m_eventAudioActive = false;
@@ -141,7 +143,8 @@ bool SourceArchiveConsumer::drain(quint32 maximumBlocks)
                     }
                     m_finished = true;
                     if (!status().inputComplete)
-                        qWarning() << "Source archive finished with incomplete, invalid or interrupted input; inspect source state and loss counters.";
+                        qWarning()
+                            << "Source archive finished with incomplete, invalid or interrupted input; inspect source state and loss counters.";
                 }
                 return true;
             }
@@ -185,8 +188,7 @@ bool SourceArchiveConsumer::bufferRetryBlock()
             if (((m_segment.timing.flags & SampleTiming::MonotonicTimeValid) &&
                  (m_segment.timing.monotonicStartNs < 0 ||
                   nanoseconds > quint64(std::numeric_limits<qint64>::max() - m_segment.timing.monotonicStartNs))) ||
-                ((m_segment.timing.flags & SampleTiming::UtcTimeValid) &&
-                 m_segment.timing.utcStartMs >= 0 &&
+                ((m_segment.timing.flags & SampleTiming::UtcTimeValid) && m_segment.timing.utcStartMs >= 0 &&
                  milliseconds > quint64(std::numeric_limits<qint64>::max() - m_segment.timing.utcStartMs)))
                 return fail(QStringLiteral("The event input's timing metadata overflows."));
             if (m_segment.timing.flags & SampleTiming::MonotonicTimeValid)
@@ -227,15 +229,23 @@ SourceArchiveStatus SourceArchiveConsumer::status() const
     const bool complete = m_finished && m_archive.inputComplete();
     std::optional<SourceFieldCheckObservation> fieldCheck;
     if (const auto result = m_writer->fieldCheckResult())
-        fieldCheck = SourceFieldCheckObservation{
-            m_archive.format(),
-            *m_archive.sourceStart(),
-            *result, complete, m_archive.fieldCheck().has_value()};
-    return {m_finished, complete, sourceState, input, committed.nextFrame,
-            m_finished ? trailing : 0, committed, fieldCheck, m_writer->locationBands(),
+        fieldCheck = SourceFieldCheckObservation{m_archive.format(), *m_archive.sourceStart(), *result, complete,
+                                                 m_archive.fieldCheck().has_value()};
+    return {m_finished,
+            complete,
+            sourceState,
+            input,
+            committed.nextFrame,
+            m_finished ? trailing : 0,
+            committed,
+            fieldCheck,
+            m_writer->locationBands(),
             m_eventAudio ? m_eventAudio->status() : QJsonObject{}};
 }
 
-QString SourceArchiveConsumer::lastError() const { return m_error; }
+QString SourceArchiveConsumer::lastError() const
+{
+    return m_error;
+}
 
 } // namespace audio

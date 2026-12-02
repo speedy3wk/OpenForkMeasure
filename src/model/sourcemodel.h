@@ -27,7 +27,7 @@ class SourceModel : public QAbstractListModel
 {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(SourceList *list READ list WRITE setList NOTIFY listChanged)
+    Q_PROPERTY(SourceList* list READ list WRITE setList NOTIFY listChanged)
     Q_PROPERTY(QList<QUuid> checked READ checked WRITE setChecked NOTIFY checkedChanged)
     Q_PROPERTY(QUuid filter READ filter WRITE setFilter NOTIFY filterChanged)
     Q_PROPERTY(bool addNone READ addNone WRITE setAddNone NOTIFY addNoneChanged)
@@ -38,31 +38,31 @@ class SourceModel : public QAbstractListModel
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 
 public:
-    explicit SourceModel(QObject *parent = nullptr);
+    explicit SourceModel(QObject* parent = nullptr);
 
     enum DataRole {
-        SourceRole  = Qt::UserRole,
-        NameRole    = Qt::UserRole + 1,
-        TitleRole   = Qt::UserRole + 2,
+        SourceRole = Qt::UserRole,
+        NameRole = Qt::UserRole + 1,
+        TitleRole = Qt::UserRole + 2,
         CheckedRole = Qt::UserRole + 3,
-        ColorRole   = Qt::UserRole + 4,
-        UuidRole    = Qt::UserRole + 5,
+        ColorRole = Qt::UserRole + 4,
+        UuidRole = Qt::UserRole + 5,
     };
 
-    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
-    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
-    Qt::ItemFlags flags(const QModelIndex &index) const override;
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+    Qt::ItemFlags flags(const QModelIndex& index) const override;
     virtual QHash<int, QByteArray> roleNames() const override;
 
-    SourceList *list() const;
-    void setList(SourceList *list);
+    SourceList* list() const;
+    void setList(SourceList* list);
     int count() const noexcept;
 
-    Q_INVOKABLE int indexOf(const QUuid &item) const noexcept;
-    Q_INVOKABLE QUuid get(const int &index) const noexcept;
-    Q_INVOKABLE Shared::Source getShared(const int &index) const noexcept;
+    Q_INVOKABLE int indexOf(const QUuid& item) const noexcept;
+    Q_INVOKABLE QUuid get(const int& index) const noexcept;
+    Q_INVOKABLE Shared::Source getShared(const int& index) const noexcept;
 
-    Q_INVOKABLE void check(const int &index, const bool &checked) noexcept;
+    Q_INVOKABLE void check(const int& index, const bool& checked) noexcept;
     Q_INVOKABLE int checkedCount() const;
     Q_INVOKABLE QUuid firstChecked() const noexcept;
 
@@ -70,16 +70,16 @@ public:
     void setAddNone(bool addNone) noexcept;
 
     QString noneTitle() const;
-    void setNoneTitle(const QString &noneTitle);
+    void setNoneTitle(const QString& noneTitle);
 
     bool addAll() const;
     void setAddAll(bool addAll);
 
     QString allTitle() const;
-    void setAllTitle(const QString &allTitle);
+    void setAllTitle(const QString& allTitle);
 
     QList<QUuid> checked() const;
-    void setChecked(const QList<QUuid> &selected);
+    void setChecked(const QList<QUuid>& selected);
 
     QUuid filter() const;
     void setFilter(const QUuid filter);
@@ -88,8 +88,8 @@ public:
     void setUnrollGroups(bool newUnrollGroups);
 
 public slots:
-    void itemChanged(const Shared::Source &, const QVector<int> &roles);
-    void itemChanged(const QUuid &id, const QVector<int> &roles);
+    void itemChanged(const Shared::Source&, const QVector<int>& roles);
+    void itemChanged(const QUuid& id, const QVector<int>& roles);
 
 signals:
     void changed();
@@ -103,7 +103,7 @@ signals:
     void countChanged();
 
 private:
-    SourceList *m_list;
+    SourceList* m_list;
     QList<QUuid> m_requestedChecked;
     bool m_hasRequestedChecked = false;
     QUuid m_filter;

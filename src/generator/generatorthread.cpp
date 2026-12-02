@@ -32,20 +32,12 @@
 #include "brownnoise.h"
 #include "sinburst.h"
 
-GeneratorThread *GeneratorThread::s_instance = nullptr;
+GeneratorThread* GeneratorThread::s_instance = nullptr;
 
-GeneratorThread::GeneratorThread(QObject *parent) :
-    QThread(parent),
-    m_deviceId(audio::Client::getInstance()->defaultDeviceId(audio::Plugin::Direction::Output)),
-    m_audioStream(nullptr),
-    m_sources(),
-    m_gain(-6.f), m_duration(1.f),
-    m_type(0),
-    m_frequency(1000),
-    m_startFrequency(20),
-    m_endFrequency(20000),
-    m_enabled(false),
-    m_evenPolarity(false)
+GeneratorThread::GeneratorThread(QObject* parent)
+    : QThread(parent), m_deviceId(audio::Client::getInstance()->defaultDeviceId(audio::Plugin::Direction::Output)),
+      m_audioStream(nullptr), m_sources(), m_gain(-6.f), m_duration(1.f), m_type(0), m_frequency(1000),
+      m_startFrequency(20), m_endFrequency(20000), m_enabled(false), m_evenPolarity(false)
 {
     start();
     QObject::moveToThread(this);
@@ -60,12 +52,12 @@ GeneratorThread::~GeneratorThread()
         m_audioStream->close();
         m_audioStream = nullptr;
     }
-    for (auto &m_source : m_sources) {
+    for (auto& m_source : m_sources) {
         m_source->close();
     }
 }
 
-GeneratorThread *GeneratorThread::getInstance()
+GeneratorThread* GeneratorThread::getInstance()
 {
     return s_instance;
 }
@@ -113,7 +105,7 @@ void GeneratorThread::init()
     m_sources << new BrownNoise(this);
     m_sources << new SinBurst(this);
 
-    for (auto &source : m_sources) {
+    for (auto& source : m_sources) {
         connect(source, &OutputDevice::sampleError, this, &GeneratorThread::deviceError);
         connect(source, &OutputDevice::sampleOut, this, &GeneratorThread::sampleOut, Qt::DirectConnection);
     }
@@ -132,7 +124,7 @@ void GeneratorThread::setEnabled(bool enabled)
         m_enabled = enabled;
         updateAudio();
         if (m_type == 3 && m_enabled == false)
-            qobject_cast<SinSweep *>(m_sources[3])->setFrequency(m_startFrequency);
+            qobject_cast<SinSweep*>(m_sources[3])->setFrequency(m_startFrequency);
         emit enabledChanged(m_enabled);
         validateChannels();
     }
@@ -172,7 +164,7 @@ void GeneratorThread::updateAudio()
                 if (!m_audioStream) {
                     return;
                 }
-                for (auto &&source : m_sources) {
+                for (auto&& source : m_sources) {
                     source->setSamplerate(m_audioStream->format().sampleRate);
                 }
             });
@@ -206,7 +198,7 @@ void GeneratorThread::setEvenPolarity(bool evenPolarity)
 void GeneratorThread::validateChannels()
 {
     if (enabled() && channels().isEmpty()) {
-        emit Notifier::getInstance()->newMessage("Generator", "Output channels are not set");
+        emit Notifier::getInstance() -> newMessage("Generator", "Output channels are not set");
     }
 }
 
@@ -216,7 +208,7 @@ QSet<int> GeneratorThread::channels() const
     return m_channels;
 }
 
-void GeneratorThread::setChannels(const QSet<int> &channels)
+void GeneratorThread::setChannels(const QSet<int>& channels)
 {
     {
         std::lock_guard guard(m_channelsMutex);
@@ -230,7 +222,7 @@ void GeneratorThread::setChannels(const QSet<int> &channels)
 QStringList GeneratorThread::getAvailableTypes() const
 {
     QStringList nameList;
-    foreach (OutputDevice *o, m_sources) {
+    foreach (OutputDevice* o, m_sources) {
         nameList << o->name();
     }
     return nameList;

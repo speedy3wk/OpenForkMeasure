@@ -17,11 +17,7 @@
  */
 #include "deconvolution.h"
 #include <complex>
-Deconvolution::Deconvolution(unsigned int size) :
-    m_size(size), m_maxIndex(0),
-    m_norm(1),
-    m_fft(size),
-    m_ifft(size)
+Deconvolution::Deconvolution(unsigned int size) : m_size(size), m_maxIndex(0), m_norm(1), m_fft(size), m_ifft(size)
 {
     m_data.resize(m_size, 0.f);
     m_fft.prepareFast();
@@ -31,9 +27,9 @@ void Deconvolution::add(float in, float out)
 {
     m_fft.add(in, out);
 }
-void Deconvolution::transform(const FourierTransform *forward)
+void Deconvolution::transform(const FourierTransform* forward)
 {
-    const FourierTransform *source;
+    const FourierTransform* source;
 
     //direct
     if (!forward || (forward->type() != FourierTransform::Fast)) {

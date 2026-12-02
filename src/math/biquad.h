@@ -22,12 +22,12 @@
 #include <array>
 #include "math/filter.h"
 
-namespace math {
+namespace math
+{
 
 struct BiQuad : public math::Filter {
-
     BiQuad();
-    float operator()(const float &value) override;
+    float operator()(const float& value) override;
     //! Scales the filter memory as if all past input had been multiplied by factor.
     void scaleState(float factor) noexcept;
 

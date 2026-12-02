@@ -23,7 +23,7 @@
 #include "abstract/source.h"
 #include "meta/metastored.h"
 
-class Stored: public Abstract::Source, public Meta::Stored
+class Stored : public Abstract::Source, public Meta::Stored
 {
     Q_OBJECT
     QML_ELEMENT
@@ -35,20 +35,20 @@ class Stored: public Abstract::Source, public Meta::Stored
     Q_PROPERTY(float delay READ delay WRITE setDelay NOTIFY delayChanged)
 
 public:
-    explicit Stored(QObject *parent = nullptr);
+    explicit Stored(QObject* parent = nullptr);
     Shared::Source clone() const override;
-    void build (const Abstract::Source &source);
+    void build(const Abstract::Source& source);
 
-    Q_INVOKABLE void autoName(const QString &prefix) noexcept;
+    Q_INVOKABLE void autoName(const QString& prefix) noexcept;
 
-    Q_INVOKABLE bool save(const QUrl &fileName) const noexcept;
-    Q_INVOKABLE bool saveCal(const QUrl &fileName) const noexcept;
-    Q_INVOKABLE bool saveFRD(const QUrl &fileName) const noexcept;
-    Q_INVOKABLE bool saveTXT(const QUrl &fileName) const noexcept;
-    Q_INVOKABLE bool saveCSV(const QUrl &fileName) const noexcept;
-    Q_INVOKABLE bool saveWAV(const QUrl &fileName) const noexcept;
+    Q_INVOKABLE bool save(const QUrl& fileName) const noexcept;
+    Q_INVOKABLE bool saveCal(const QUrl& fileName) const noexcept;
+    Q_INVOKABLE bool saveFRD(const QUrl& fileName) const noexcept;
+    Q_INVOKABLE bool saveTXT(const QUrl& fileName) const noexcept;
+    Q_INVOKABLE bool saveCSV(const QUrl& fileName) const noexcept;
+    Q_INVOKABLE bool saveWAV(const QUrl& fileName) const noexcept;
     Q_INVOKABLE QJsonObject toJSON() const noexcept override;
-    void fromJSON(QJsonObject data, const SourceList * = nullptr) noexcept override;
+    void fromJSON(QJsonObject data, const SourceList* = nullptr) noexcept override;
 
     float module(unsigned int i) const noexcept override;
     float magnitudeRaw(unsigned int i) const noexcept override;

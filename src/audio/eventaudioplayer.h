@@ -17,19 +17,21 @@ class QIODevice;
 class QLockFile;
 class QTemporaryDir;
 
-namespace workspace {
+namespace workspace
+{
 class Workspace;
 }
 
 namespace EventAudioPlayerState
 {
-    Q_NAMESPACE
-    QML_NAMED_ELEMENT(EventAudioPlayerState)
-    enum State { Unknown, Idle, Preparing, Playing, Stopping, Error };
-    Q_ENUM_NS(State)
+Q_NAMESPACE
+QML_NAMED_ELEMENT(EventAudioPlayerState)
+enum State { Unknown, Idle, Preparing, Playing, Stopping, Error };
+Q_ENUM_NS(State)
 }
 
-namespace audio {
+namespace audio
+{
 
 class Stream;
 class BufferedEventClip;
@@ -43,17 +45,16 @@ class EventAudioPlayer : public QObject
     Q_PROPERTY(QString clipId READ clipId NOTIFY stateChanged)
 
 public:
-    struct OutputServices
-    {
+    struct OutputServices {
         std::function<audio::DeviceInfo::List()> devices;
-        std::function<QString(const QString &)> deviceKey;
-        std::function<audio::Format(const QString &)> format;
-        std::function<audio::Stream *(const QString &, QIODevice *, const audio::Format &)> open;
-        std::function<bool(QString &)> playbackGuard;
+        std::function<QString(const QString&)> deviceKey;
+        std::function<audio::Format(const QString&)> format;
+        std::function<audio::Stream*(const QString&, QIODevice*, const audio::Format&)> open;
+        std::function<bool(QString&)> playbackGuard;
     };
 
-    EventAudioPlayer(workspace::Workspace *workspace, const QString &workerDirectory,
-                     OutputServices services, QObject *parent = nullptr);
+    EventAudioPlayer(workspace::Workspace* workspace, const QString& workerDirectory, OutputServices services,
+                     QObject* parent = nullptr);
     ~EventAudioPlayer() override;
 
     QString state() const;
@@ -62,12 +63,12 @@ public:
     QString measurementId() const;
     QString clipId() const;
     bool busy() const;
-    bool usesMeasurement(const QStringList &measurementIds) const;
+    bool usesMeasurement(const QStringList& measurementIds) const;
 
     Q_INVOKABLE QJsonArray outputDevices() const;
-    Q_INVOKABLE bool play(const QString &measurementId, const QString &measurementPointId, const QString &clipId,
-                          const QString &deviceId, const QVariantList &channels,
-                          double volumeDb, bool headphonesConfirmed);
+    Q_INVOKABLE bool play(const QString& measurementId, const QString& measurementPointId, const QString& clipId,
+                          const QString& deviceId, const QVariantList& channels, double volumeDb,
+                          bool headphonesConfirmed);
     Q_INVOKABLE void stop();
     void refreshOutputDevices();
 
@@ -79,13 +80,13 @@ signals:
 private:
     struct Prepared;
     bool selectedDeviceAvailable() const;
-    void finishPreparation(const Prepared &prepared, quint64 generation);
+    void finishPreparation(const Prepared& prepared, quint64 generation);
     void monitorOutput();
     void closeOutput();
-    void setState(const QString &state);
-    bool fail(const QString &message);
+    void setState(const QString& state);
+    bool fail(const QString& message);
 
-    workspace::Workspace *m_workspace;
+    workspace::Workspace* m_workspace;
     QString m_workerDirectory;
     OutputServices m_services;
     QString m_state = "idle";

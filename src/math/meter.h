@@ -30,14 +30,8 @@ class Meter
 {
     Q_GADGET
 public:
-    enum Time {
-        Fast = 0,
-        Slow = 1
-    };
-    enum Response {
-        RollingWindow = 0,
-        Exponential = 1
-    };
+    enum Time { Fast = 0, Slow = 1 };
+    enum Response { RollingWindow = 0, Exponential = 1 };
     Q_ENUM(Response)
     typedef double data_t;
 
@@ -47,18 +41,18 @@ public:
     static constexpr double fastTimeConstantSeconds = 0.125;
     static constexpr double slowTimeConstantSeconds = 1.0;
 
-    void  add(const data_t &data) noexcept;
+    void add(const data_t& data) noexcept;
     float filterSample(float data) noexcept;
-    void addWeighted(const data_t &data) noexcept;
-    data_t value() const noexcept;   //! mean squared value
+    void addWeighted(const data_t& data) noexcept;
+    data_t value() const noexcept; //! mean squared value
     data_t dB() const noexcept;
     data_t peakSquared() const noexcept;
     data_t peakdB() const noexcept;
     data_t maximumSquared() const noexcept; // Exponential response maximum, not sampled peak.
     bool valid() const noexcept;
     void invalidate() noexcept;
-    void  reset() noexcept;
-    void  resetMaximum() noexcept { m_maximum = 0.0; }
+    void reset() noexcept;
+    void resetMaximum() noexcept { m_maximum = 0.0; }
     //! Linear calibration change: state becomes what amplitudeFactor-scaled input would have produced.
     void rescale(double amplitudeFactor) noexcept;
 

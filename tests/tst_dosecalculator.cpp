@@ -4,7 +4,8 @@
 
 #include "math/dose.h"
 
-namespace {
+namespace
+{
 
 const math::DosimeterSettings niosh{85, 8, 3, 80, 10};
 const math::DosimeterSettings oshaPel{90, 8, 5, 90, 16.61};
@@ -42,7 +43,7 @@ private slots:
     void brazilNr15FollowsFiveDecibelRuleFromEightyFive()
     {
         // NR-15 Anexo 1: 85 dB(A) for 8 h and 90 dB(A) for 4 h are each a full dose.
-        const auto &nr15 = math::occupationalDoses[3];
+        const auto& nr15 = math::occupationalDoses[3];
         QCOMPARE(std::string(nr15.id), std::string("nr15"));
         math::NoiseDose dose(nr15.settings);
         dose.add(85, 4 * 3600);

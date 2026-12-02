@@ -28,8 +28,8 @@
 
 static void provideTestAppearance(bool darkMode)
 {
-    static auto *settings = new Settings("qmlTest/appearance");
-    static auto *appearance = new Appearance(settings);
+    static auto* settings = new Settings("qmlTest/appearance");
+    static auto* appearance = new Appearance(settings);
     appearance->setDarkMode(darkMode);
     qmlservices::provide(appearance);
 }
@@ -39,30 +39,29 @@ class AutoShotTest : public QObject
     Q_OBJECT
     std::shared_ptr<Generator> m_generatorHolder;
 
-    Generator &autoShotGenerator()
-    {
-        return AutoShotTestSupport::generator(m_generatorHolder);
-    }
+    Generator& autoShotGenerator() { return AutoShotTestSupport::generator(m_generatorHolder); }
 
-    static std::shared_ptr<InputSource> autoShotSource(SourceList &list, audio::Stream &stream,
+    static std::shared_ptr<InputSource> autoShotSource(SourceList& list, audio::Stream& stream,
                                                        Meta::Input::Mode mode = Meta::Input::FFT10)
     {
         return AutoShotTestSupport::source(list, stream, mode);
     }
 
-    static void feedAutoShot(InputSource &source, int blocks, float amplitude = 0.1f, float micScale = 1.f,
+    static void feedAutoShot(InputSource& source, int blocks, float amplitude = 0.1f, float micScale = 1.f,
                              bool sine = false)
     {
         AutoShotTestSupport::feed(source, blocks, amplitude, micScale, sine);
     }
 
-    static bool finishRamp(AutoShotStateMachine &shot, Generator &generator)
+    static bool finishRamp(AutoShotStateMachine& shot, Generator& generator)
     {
         shot.m_timer.stop();
         if (shot.state() != AutoShotStateMachine::Ramping)
             return false;
-        if (!QTest::qWaitFor([&] { return generator.getEnabled() && shot.m_pendingEnabled.empty() &&
-                                         shot.m_pendingTypes.empty() && shot.m_pendingGains.empty(); }))
+        if (!QTest::qWaitFor([&] {
+                return generator.getEnabled() && shot.m_pendingEnabled.empty() && shot.m_pendingTypes.empty() &&
+                       shot.m_pendingGains.empty();
+            }))
             return false;
         shot.tick();
         if (shot.state() != AutoShotStateMachine::Running && shot.state() != AutoShotStateMachine::LevelSetup)
@@ -71,18 +70,18 @@ class AutoShotTest : public QObject
     }
 
     // Drives Listening → Ramping → Running/LevelSetup with the timer stopped.
-    static bool startNoise(AutoShotStateMachine &shot, Generator &generator)
+    static bool startNoise(AutoShotStateMachine& shot, Generator& generator)
     {
         shot.m_timer.stop();
         if (shot.state() != AutoShotStateMachine::Listening)
             return false;
-        if (auto *source = shot.inputSource())
+        if (auto* source = shot.inputSource())
             feedAutoShot(*source, 1, 0.01f);
         shot.tick();
         return finishRamp(shot, generator);
     }
 
-    static void emitDelayFinder(InputSource &source, long estimated, int count)
+    static void emitDelayFinder(InputSource& source, long estimated, int count)
     {
         source.m_estimatedDelay = estimated;
         for (int i = 0; i < count; ++i) {
@@ -92,7 +91,7 @@ class AutoShotTest : public QObject
         }
     }
 
-    static void queueDelayFinder(InputSource &source, const std::vector<long> &estimates)
+    static void queueDelayFinder(InputSource& source, const std::vector<long>& estimates)
     {
         for (const auto estimated : estimates) {
             source.m_estimatedDelay = estimated;
@@ -107,9 +106,9 @@ private slots:
     {
         testisolation::isolateAppData(testisolation::uniqueName("AutoShotTests"));
         QVERIFY(audio::Client::getInstance()->setInputOpener(
-            [](const QString &, InputDevice *endpoint, const audio::Format &format) {
+            [](const QString&, InputDevice* endpoint, const audio::Format& format) {
                 endpoint->open(QIODevice::WriteOnly);
-                auto *stream = new audio::Stream(format);
+                auto* stream = new audio::Stream(format);
                 connect(stream, &audio::Stream::closeMe, stream, [stream, endpoint]() {
                     endpoint->close();
                     delete stream;
@@ -122,8 +121,8 @@ private slots:
 
     void autoShotRequiresSessionLevelAndRestoresAfterStop()
     {
-        auto &generator = autoShotGenerator();
-        auto *shot = generator.autoShot();
+        auto& generator = autoShotGenerator();
+        auto* shot = generator.autoShot();
         QTRY_VERIFY(generator.getAvailableTypes().contains("Pink"));
         QCOMPARE(shot->thread(), QCoreApplication::instance()->thread());
         SourceList list(nullptr, false);
@@ -171,8 +170,8 @@ private slots:
 
     void autoShotLevelCheckStoresSessionLevelAndBacksOffOnClipping()
     {
-        auto &generator = autoShotGenerator();
-        auto *shot = generator.autoShot();
+        auto& generator = autoShotGenerator();
+        auto* shot = generator.autoShot();
         QTRY_VERIFY(generator.getAvailableTypes().contains("Pink"));
         shot->m_hasSessionLevel = false;
         SourceList list(nullptr, false);
@@ -238,8 +237,8 @@ private slots:
 
     void autoShotSnrSubtractsBackgroundEnergy()
     {
-        auto &generator = autoShotGenerator();
-        auto *shot = generator.autoShot();
+        auto& generator = autoShotGenerator();
+        auto* shot = generator.autoShot();
         shot->m_micRms = -20;
         shot->m_noiseFloor = -30;
         QVERIFY(std::abs(shot->snr() - 10 * std::log10(9.0)) < 1e-6);
@@ -249,8 +248,8 @@ private slots:
 
     void autoShotRejectsBackgroundCheckWithoutFreshInput()
     {
-        auto &generator = autoShotGenerator();
-        auto *shot = generator.autoShot();
+        auto& generator = autoShotGenerator();
+        auto* shot = generator.autoShot();
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
         auto source = autoShotSource(list, stream);
@@ -266,8 +265,8 @@ private slots:
 
     void autoShotRechecksNoiseFloorMuted()
     {
-        auto &generator = autoShotGenerator();
-        auto *shot = generator.autoShot();
+        auto& generator = autoShotGenerator();
+        auto* shot = generator.autoShot();
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
         auto source = autoShotSource(list, stream);
@@ -307,8 +306,8 @@ private slots:
 
     void autoShotRecheckWaitsForTheMeterTailOfLoudNoise()
     {
-        auto &generator = autoShotGenerator();
-        auto *shot = generator.autoShot();
+        auto& generator = autoShotGenerator();
+        auto* shot = generator.autoShot();
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
         auto source = autoShotSource(list, stream);
@@ -330,8 +329,8 @@ private slots:
 
     void autoShotStopRestoresTheDelayItApplied()
     {
-        auto &generator = autoShotGenerator();
-        auto *shot = generator.autoShot();
+        auto& generator = autoShotGenerator();
+        auto* shot = generator.autoShot();
         QTRY_VERIFY(generator.getAvailableTypes().contains("Pink"));
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
@@ -351,8 +350,8 @@ private slots:
 
     void autoShotCapturesTransferAndAbortsOnExternalChanges()
     {
-        auto &generator = autoShotGenerator();
-        auto *shot = generator.autoShot();
+        auto& generator = autoShotGenerator();
+        auto* shot = generator.autoShot();
         QTRY_VERIFY(generator.getAvailableTypes().contains("Pink"));
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
@@ -406,8 +405,8 @@ private slots:
 
     void autoShotAbortsOnSampleRateChange()
     {
-        auto &generator = autoShotGenerator();
-        auto *shot = generator.autoShot();
+        auto& generator = autoShotGenerator();
+        auto* shot = generator.autoShot();
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
         auto source = autoShotSource(list, stream);
@@ -425,8 +424,8 @@ private slots:
 
     void autoShotFindsAppliesAndVerifiesDelay()
     {
-        auto &generator = autoShotGenerator();
-        auto *shot = generator.autoShot();
+        auto& generator = autoShotGenerator();
+        auto* shot = generator.autoShot();
         QTRY_VERIFY(generator.getAvailableTypes().contains("Pink"));
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
@@ -495,8 +494,8 @@ private slots:
 
     void autoShotAlignsTopAndSubAndAverages()
     {
-        auto &generator = autoShotGenerator();
-        auto *shot = generator.autoShot();
+        auto& generator = autoShotGenerator();
+        auto* shot = generator.autoShot();
         QTRY_VERIFY(generator.getAvailableTypes().contains("Pink"));
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
@@ -555,15 +554,15 @@ private slots:
     void negativeAlignmentDelaysTopInPrediction()
     {
         SourceList list(nullptr, false);
-        auto makeTrace = [](const QString &name, bool delayed) {
+        auto makeTrace = [](const QString& name, bool delayed) {
             auto source = std::make_shared<Stored>();
             QJsonArray rows;
             for (int frequency = 60; frequency <= 150; ++frequency) {
                 const double phase = delayed ? -2 * M_PI * frequency * 0.001 : 0;
                 rows.append(QJsonArray{frequency, 1.0, 1.0, phase, 0.95});
             }
-            source->fromJSON(QJsonObject{{"name", name}, {"sampleRate", 48000}, {"ftdata", rows},
-                                         {"impulse", QJsonArray{}}});
+            source->fromJSON(
+                QJsonObject{{"name", name}, {"sampleRate", 48000}, {"ftdata", rows}, {"impulse", QJsonArray{}}});
             source->setActive(true);
             return source;
         };
@@ -596,8 +595,8 @@ private slots:
 
     void autoShotProposesEqForStoredTrace()
     {
-        auto &generator = autoShotGenerator();
-        auto *shot = generator.autoShot();
+        auto& generator = autoShotGenerator();
+        auto* shot = generator.autoShot();
         SourceList list(nullptr, false);
         audio::Stream stream({48000, 2});
         auto source = autoShotSource(list, stream, Meta::Input::FFT14);
@@ -609,7 +608,7 @@ private slots:
         flat->setName("Flat");
         list.appendItem(flat, true);
         list.setSelected(list.count() - 1);
-        auto *target = TargetTrace::getInstance();
+        auto* target = TargetTrace::getInstance();
         const auto targetShown = target->show();
         target->setShow(false);
         const auto restoreTarget = qScopeGuard([target, targetShown] { target->setShow(targetShown); });
@@ -653,8 +652,8 @@ private slots:
 
     void autoShotPanelIsCompactAndSelectable()
     {
-        auto &generator = autoShotGenerator();
-        auto *shot = generator.autoShot();
+        auto& generator = autoShotGenerator();
+        auto* shot = generator.autoShot();
         shot->m_hasSessionLevel = false;
         shot->setWorkflow(AutoShotStateMachine::LevelCheck);
         SourceList list(nullptr, false);
@@ -674,31 +673,32 @@ private slots:
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.create());
         QVERIFY2(object, qPrintable(component.errorString()));
-        auto *panel = qobject_cast<QQuickItem *>(object.get());
+        auto* panel = qobject_cast<QQuickItem*>(object.get());
         QVERIFY(panel);
-        auto *outputDevices = panel->findChild<audio::DeviceModel *>();
+        auto* outputDevices = panel->findChild<audio::DeviceModel*>();
         QVERIFY(outputDevices);
         QCOMPARE(outputDevices->scope(), audio::DeviceModel::OutputOnly);
-        auto *outputPicker = panel->findChild<QQuickItem *>("generatorOutputDevice");
+        auto* outputPicker = panel->findChild<QQuickItem*>("generatorOutputDevice");
         QVERIFY(outputPicker);
         QTRY_COMPARE(outputPicker->property("currentIndex").toInt(), -1);
-        QCOMPARE(outputPicker->property("displayText").toString(),
-                 outputPicker->property("count").toInt() > 0 ? QString("Select output device") : QString("No output devices"));
+        QCOMPARE(outputPicker->property("displayText").toString(), outputPicker->property("count").toInt() > 0
+                                                                       ? QString("Select output device")
+                                                                       : QString("No output devices"));
         panel->setParentItem(window.contentItem());
         panel->setSize(QSizeF(900, 600));
         window.show();
-        auto *outputSettings = panel->findChild<QQuickItem *>("generatorOutputSettings");
-        auto *autoShotSettings = panel->findChild<QQuickItem *>("analysisAutoShotSettings");
+        auto* outputSettings = panel->findChild<QQuickItem*>("generatorOutputSettings");
+        auto* autoShotSettings = panel->findChild<QQuickItem*>("analysisAutoShotSettings");
         QVERIFY(outputSettings && autoShotSettings);
         QTRY_VERIFY(autoShotSettings->mapToItem(panel, QPointF()).y() >=
                     outputSettings->mapToItem(panel, QPointF(0, outputSettings->height())).y());
-        auto *dropdown = panel->findChild<QQuickItem *>("autoShotWorkflow");
+        auto* dropdown = panel->findChild<QQuickItem*>("autoShotWorkflow");
         QVERIFY(dropdown);
         QTRY_VERIFY(dropdown->width() > 0 && dropdown->isVisible());
         QCOMPARE(dropdown->property("currentText").toString(), QString("Level check"));
-        auto *start = panel->findChild<QQuickItem *>("autoShotStart");
-        auto *details = panel->findChild<QQuickItem *>("autoShotDetails");
-        auto *description = panel->findChild<QQuickItem *>("autoShotDescription");
+        auto* start = panel->findChild<QQuickItem*>("autoShotStart");
+        auto* details = panel->findChild<QQuickItem*>("autoShotDetails");
+        auto* description = panel->findChild<QQuickItem*>("autoShotDescription");
         QVERIFY(start && details && description);
         QVERIFY(start->property("enabled").toBool());
         // Start, preset and details share the first row.
@@ -706,7 +706,7 @@ private slots:
         QVERIFY(!description->isVisible());
         const auto center = dropdown->mapToScene(QPointF(dropdown->width() / 2, dropdown->height() / 2)).toPoint();
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, center);
-        auto *popup = dropdown->property("popup").value<QObject *>();
+        auto* popup = dropdown->property("popup").value<QObject*>();
         QVERIFY(popup);
         QTRY_VERIFY(popup->property("opened").toBool());
         const auto transferIndex = int(AutoShotStateMachine::Transfer);
@@ -720,10 +720,10 @@ private slots:
         QTest::keyClick(&window, Qt::Key_Return);
         QTRY_COMPARE(shot->workflow(), int(AutoShotStateMachine::Transfer));
         QVERIFY(!start->property("enabled").toBool());
-        auto *recommended = panel->findChild<QQuickItem *>("autoShotRecommended");
+        auto* recommended = panel->findChild<QQuickItem*>("autoShotRecommended");
         QVERIFY(recommended && recommended->isVisible());
         QCOMPARE(recommended->mapToScene(QPointF()).y(), dropdown->mapToScene(QPointF()).y());
-        auto *sessionLevel = panel->findChild<QQuickItem *>("autoShotSessionLevel");
+        auto* sessionLevel = panel->findChild<QQuickItem*>("autoShotSessionLevel");
         QVERIFY(sessionLevel && sessionLevel->isVisible());
         QVERIFY(QMetaObject::invokeMethod(details, "toggle"));
         QTRY_VERIFY(description->isVisible());
@@ -752,8 +752,8 @@ private slots:
         shot->tick();
         QCOMPARE(shot->state(), int(AutoShotStateMachine::Ramping));
         QVERIFY(QTest::qWaitFor([&] {
-            return generator.getEnabled() && shot->m_pendingEnabled.empty() &&
-                   shot->m_pendingTypes.empty() && shot->m_pendingGains.empty();
+            return generator.getEnabled() && shot->m_pendingEnabled.empty() && shot->m_pendingTypes.empty() &&
+                   shot->m_pendingGains.empty();
         }));
         shot->tick();
         QCOMPARE(shot->state(), int(AutoShotStateMachine::LevelSetup));
@@ -761,12 +761,12 @@ private slots:
         QTRY_COMPARE(generator.gain(), -19.25f);
         QTRY_VERIFY(shot->m_pendingGains.empty());
         QCOMPARE(shot->state(), int(AutoShotStateMachine::LevelSetup));
-        auto *assistant = panel->findChild<QObject *>("autoShotAssistant");
+        auto* assistant = panel->findChild<QObject*>("autoShotAssistant");
         QVERIFY(assistant);
         QTRY_VERIFY(assistant->property("visible").toBool());
         QVERIFY(assistant->property("modal").toBool());
-        auto *assistantStop = panel->findChild<QQuickItem *>("autoShotAssistantStop");
-        auto *primary = panel->findChild<QQuickItem *>("autoShotPrimary");
+        auto* assistantStop = panel->findChild<QQuickItem*>("autoShotAssistantStop");
+        auto* primary = panel->findChild<QQuickItem*>("autoShotPrimary");
         QVERIFY(assistantStop && primary);
         window.resize(360, 480);
         QTest::qWait(100);
@@ -790,7 +790,6 @@ private slots:
         QCOMPARE(start->property("text").toString(), QString("Analyse selected trace"));
         QVERIFY2(warnings.isEmpty(), "Auto-shot panel emitted QML warnings");
     }
-
 };
 
 QTEST_MAIN(AutoShotTest)

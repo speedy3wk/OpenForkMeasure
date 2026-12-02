@@ -27,19 +27,19 @@ class InputDevice : public QIODevice
     Q_OBJECT
 
 public:
-    InputDevice(QObject *parent);
+    InputDevice(QObject* parent);
 
-    qint64 writeData(const char *buffer, qint64 size) override;
-    qint64 readData(char *data, qint64 maxlen) override;
+    qint64 writeData(const char* buffer, qint64 size) override;
+    qint64 readData(char* data, qint64 maxlen) override;
 
-    void setCallback(const std::function<void (const char *, qint64)> &callback);
+    void setCallback(const std::function<void(const char*, qint64)>& callback);
     // Configure before starting input. Packet observation precedes legacy analysis.
-    void setPacketCallback(const std::function<void(const char *, qint64, const audio::InputTiming &)> &callback);
-    qint64 writePacket(const char *buffer, qint64 size, const audio::InputTiming &timing);
+    void setPacketCallback(const std::function<void(const char*, qint64, const audio::InputTiming&)>& callback);
+    qint64 writePacket(const char* buffer, qint64 size, const audio::InputTiming& timing);
 
 private:
-    std::function<void(const char *buffer, qint64 size)> m_callback = nullptr;
-    std::function<void(const char *, qint64, const audio::InputTiming &)> m_packetCallback;
+    std::function<void(const char* buffer, qint64 size)> m_callback = nullptr;
+    std::function<void(const char*, qint64, const audio::InputTiming&)> m_packetCallback;
 };
 
 #endif // INPUTDEVICE_H

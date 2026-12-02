@@ -17,9 +17,10 @@
  */
 #include "crestfactorplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
-CrestFactorPlot::CrestFactorPlot(Settings *settings, QQuickItem *parent) : FrequencyBasedPlot(settings, parent)
+CrestFactorPlot::CrestFactorPlot(Settings* settings, QQuickItem* parent) : FrequencyBasedPlot(settings, parent)
 {
     m_y.configure(AxisType::Linear, 0.f, 60.f, 10);
     m_y.setCentralLabel(m_y.min() - 1.f);
@@ -44,15 +45,15 @@ void CrestFactorPlot::setPointsPerOctave(unsigned int p)
     update();
 }
 
-void CrestFactorPlot::setSettings(Settings *settings) noexcept
+void CrestFactorPlot::setSettings(Settings* settings) noexcept
 {
     if (settings && (settings->value("type") == "Crest Factor" || settings->value("type") == "CrestFactor")) {
         XYPlot::setSettings(settings);
 
-        setPointsPerOctave(m_settings->reactValue<CrestFactorPlot, unsigned int>(
-                               "pointsPerOctave", this,
-                               &CrestFactorPlot::pointsPerOctaveChanged,
-                               m_pointsPerOctave).toUInt());
+        setPointsPerOctave(m_settings
+                               ->reactValue<CrestFactorPlot, unsigned int>(
+                                   "pointsPerOctave", this, &CrestFactorPlot::pointsPerOctaveChanged, m_pointsPerOctave)
+                               .toUInt());
     }
 }
 

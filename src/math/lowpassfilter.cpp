@@ -18,10 +18,11 @@
 #include "qmath.h"
 #include "math/lowpassfilter.h"
 
-namespace math {
+namespace math
+{
 
-LowPassFilter::LowPassFilter(float frequency, float q, unsigned sampleRate) :
-    m_frequency(frequency), m_q(q), m_sampleRate(sampleRate)
+LowPassFilter::LowPassFilter(float frequency, float q, unsigned sampleRate)
+    : m_frequency(frequency), m_q(q), m_sampleRate(sampleRate)
 {
     calculate();
 }
@@ -31,7 +32,7 @@ void LowPassFilter::setFrequency(float newFrequency)
     m_frequency = newFrequency;
 }
 
-void LowPassFilter::setSampleRate(const unsigned &newSampleRate)
+void LowPassFilter::setSampleRate(const unsigned& newSampleRate)
 {
     m_sampleRate = newSampleRate;
 }
@@ -47,7 +48,7 @@ void LowPassFilter::calculate()
     float a = std::sin(w0) / (2 * m_q);
 
     m_b[0] = (1 - std::cos(w0)) / 2;
-    m_b[1] =  1 - std::cos(w0) ;
+    m_b[1] = 1 - std::cos(w0);
     m_b[2] = (1 - std::cos(w0)) / 2;
 
     m_a[0] = 1 + a;

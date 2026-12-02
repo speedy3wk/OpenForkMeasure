@@ -23,10 +23,9 @@
 #include "common/notifier.h"
 using namespace Chart;
 
-PhaseSeriesRenderer::PhaseSeriesRenderer() : FrequencyBasedSeriesRenderer(),
-    m_coherenceThresholdU(0), m_coherenceAlpha(0),
-    m_pointsPerOctave(0), m_rotate(0),
-    m_coherenceThreshold(0), m_coherence(false)
+PhaseSeriesRenderer::PhaseSeriesRenderer()
+    : FrequencyBasedSeriesRenderer(), m_coherenceThresholdU(0), m_coherenceAlpha(0), m_pointsPerOctave(0), m_rotate(0),
+      m_coherenceThreshold(0), m_coherence(false)
 {
 }
 void PhaseSeriesRenderer::init()
@@ -40,32 +39,32 @@ void PhaseSeriesRenderer::init()
         m_program.addShaderFromSourceFile(QOpenGLShader::Fragment, ":/opengl2/color.frag");
     }
     if (!m_program.link()) {
-        emit Notifier::getInstance()->newMessage("PhaseSeriesRenderer", m_program.log());
+        emit Notifier::getInstance() -> newMessage("PhaseSeriesRenderer", m_program.log());
     }
 
     if (m_openGL33CoreFunctions) {
-        m_widthUniform  = m_program.uniformLocation("width");
-        m_colorUniform  = m_program.uniformLocation("m_color");
+        m_widthUniform = m_program.uniformLocation("width");
+        m_colorUniform = m_program.uniformLocation("m_color");
         m_matrixUniform = m_program.uniformLocation("matrix");
         m_minmaxUniform = m_program.uniformLocation("minmax");
         m_screenUniform = m_program.uniformLocation("screen");
         m_coherenceThresholdU = m_program.uniformLocation("coherenceThreshold");
-        m_coherenceAlpha      = m_program.uniformLocation("coherenceAlpha");
+        m_coherenceAlpha = m_program.uniformLocation("coherenceAlpha");
     } else {
         m_positionAttribute = m_program.attributeLocation("position");
-        m_colorUniform  = m_program.attributeLocation("color");
+        m_colorUniform = m_program.attributeLocation("color");
         m_matrixUniform = m_program.uniformLocation("matrix");
     }
 }
-void PhaseSeriesRenderer::synchronize(QQuickFramebufferObject *item)
+void PhaseSeriesRenderer::synchronize(QQuickFramebufferObject* item)
 {
     XYSeriesRenderer::synchronize(item);
 
-    if (auto *phasePlot = dynamic_cast<PhasePlot *>(plot())) {
+    if (auto* phasePlot = dynamic_cast<PhasePlot*>(plot())) {
         m_pointsPerOctave = phasePlot->pointsPerOctave();
         m_coherence = phasePlot->coherence();
         constexpr float pk = static_cast<float>(-M_PI / 180.0);
-        m_rotate = phasePlot->rotate() *  pk;
+        m_rotate = phasePlot->rotate() * pk;
         m_coherenceThreshold = phasePlot->coherenceThreshold();
     }
 }
@@ -89,14 +88,12 @@ void PhaseSeriesRenderer::renderSeries()
     xadd = -1.0f * logf(m_xMin);
     xmul = m_width / logf(m_xMax / m_xMin);
 
-    auto accumulate = [&value, &coherence, this] (const unsigned int &i) {
+    auto accumulate = [&value, &coherence, this](const unsigned int& i) {
         value += m_source->phase(i);
         coherence += m_source->coherence(i);
     };
-    auto beforeSpline = [this] (const auto * value, auto, const auto & count) {
-        return value->rotate(m_rotate) / count;
-    };
-    auto collected = [ &, this] (const float & f1, const float & f2, const Complex ac[4], const float c[4]) {
+    auto beforeSpline = [this](const auto* value, auto, const auto& count) { return value->rotate(m_rotate) / count; };
+    auto collected = [&, this](const float& f1, const float& f2, const Complex ac[4], const float c[4]) {
         if (i + 16 > maxBufferSize) {
             return;
         }
@@ -112,17 +109,17 @@ void PhaseSeriesRenderer::renderSeries()
             m_vertices[i + 2] = fx1;
             m_vertices[i + 3] = fx2;
 
-            m_vertices[i +  4] = ac[0].real;
-            m_vertices[i +  5] = ac[1].real;
-            m_vertices[i +  6] = ac[2].real;
-            m_vertices[i +  7] = ac[3].real;
+            m_vertices[i + 4] = ac[0].real;
+            m_vertices[i + 5] = ac[1].real;
+            m_vertices[i + 6] = ac[2].real;
+            m_vertices[i + 7] = ac[3].real;
 
-            m_vertices[i +  8] = ac[0].imag;
-            m_vertices[i +  9] = ac[1].imag;
+            m_vertices[i + 8] = ac[0].imag;
+            m_vertices[i + 9] = ac[1].imag;
             m_vertices[i + 10] = ac[2].imag;
             m_vertices[i + 11] = ac[3].imag;
-            std::memcpy(m_vertices.data() + i + 12,  c, 4 * 4);
-            verticiesCount ++;
+            std::memcpy(m_vertices.data() + i + 12, c, 4 * 4);
+            verticiesCount++;
             i += 16;
         } else {
             auto points = std::min(MAX_LINE_SPLITF, std::abs(std::round(fx2 - fx1)));
@@ -147,10 +144,7 @@ void PhaseSeriesRenderer::renderSeries()
                     }
                 }
 
-                addLineSegment(i, verticiesCount,
-                               x1, alpha,
-                               x2, beta,
-                               c1, c2);
+                addLineSegment(i, verticiesCount, x1, alpha, x2, beta, c1, c2);
             }
         }
 
@@ -174,19 +168,21 @@ void PhaseSeriesRenderer::renderSeries()
         m_openGL33CoreFunctions->glBindBuffer(GL_ARRAY_BUFFER, m_vertexBufferId);
 
         if (m_refreshBuffers) {
-            m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr, GL_DYNAMIC_DRAW);
+            m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr,
+                                                  GL_DYNAMIC_DRAW);
             m_openGL33CoreFunctions->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 16 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(0));
+                                                           reinterpret_cast<const void*>(0));
             m_openGL33CoreFunctions->glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 16 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(2 * sizeof(GLfloat)));
+                                                           reinterpret_cast<const void*>(2 * sizeof(GLfloat)));
             m_openGL33CoreFunctions->glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, 16 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(4 * sizeof(GLfloat)));
+                                                           reinterpret_cast<const void*>(4 * sizeof(GLfloat)));
             m_openGL33CoreFunctions->glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, 16 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(8 * sizeof(GLfloat)));
+                                                           reinterpret_cast<const void*>(8 * sizeof(GLfloat)));
             m_openGL33CoreFunctions->glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, 16 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(12 * sizeof(GLfloat)));
+                                                           reinterpret_cast<const void*>(12 * sizeof(GLfloat)));
         }
-        m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 16 * sizeof(GLfloat) * verticiesCount, m_vertices.data());
+        m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 16 * sizeof(GLfloat) * verticiesCount,
+                                                 m_vertices.data());
 
         m_openGL33CoreFunctions->glEnableVertexAttribArray(0);
         m_openGL33CoreFunctions->glEnableVertexAttribArray(1);
@@ -204,12 +200,12 @@ void PhaseSeriesRenderer::renderSeries()
     } else {
         m_openGLFunctions->glLineWidth(m_weight * m_retinaScale);
 
-        m_openGLFunctions->glVertexAttribPointer(static_cast<GLuint>(m_positionAttribute), 2,
-                                                 GL_FLOAT, GL_FALSE, LINE_VERTEX_SIZE * sizeof(GLfloat),
-                                                 static_cast<const void *>(m_vertices.data()));
-        m_openGLFunctions->glVertexAttribPointer(static_cast<GLuint>(m_colorUniform), 4,
-                                                 GL_FLOAT, GL_FALSE, LINE_VERTEX_SIZE * sizeof(GLfloat),
-                                                 static_cast<const void *>(&m_vertices[2]));
+        m_openGLFunctions->glVertexAttribPointer(static_cast<GLuint>(m_positionAttribute), 2, GL_FLOAT, GL_FALSE,
+                                                 LINE_VERTEX_SIZE * sizeof(GLfloat),
+                                                 static_cast<const void*>(m_vertices.data()));
+        m_openGLFunctions->glVertexAttribPointer(static_cast<GLuint>(m_colorUniform), 4, GL_FLOAT, GL_FALSE,
+                                                 LINE_VERTEX_SIZE * sizeof(GLfloat),
+                                                 static_cast<const void*>(&m_vertices[2]));
 
         m_openGLFunctions->glEnableVertexAttribArray(0);
         m_openGLFunctions->glEnableVertexAttribArray(1);

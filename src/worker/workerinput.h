@@ -12,21 +12,25 @@
 #include "inputprotocol.h"
 
 class QLocalSocket;
-namespace audio { class Stream; }
+namespace audio
+{
+class Stream;
+}
 
-namespace worker {
+namespace worker
+{
 
-using WorkerInputOpener = std::function<audio::Stream *(const QString &, InputDevice *, const audio::Format &)>;
+using WorkerInputOpener = std::function<audio::Stream*(const QString&, InputDevice*, const audio::Format&)>;
 // Reads the system input volume (see audio::Plugin::inputGain) for a device key and channel.
-using WorkerInputGainReader = std::function<QJsonObject(const QString &, int)>;
+using WorkerInputGainReader = std::function<QJsonObject(const QString&, int)>;
 
 // An IPC observer is one logical subscriber, never the owner of other recordings.
 class WorkerInput : public QObject
 {
 public:
-    WorkerInput(QLocalSocket *socket, const audio::Format &format);
+    WorkerInput(QLocalSocket* socket, const audio::Format& format);
     ~WorkerInput() override;
-    bool open(const QString &device, const WorkerInputOpener &opener, QString &error);
+    bool open(const QString& device, const WorkerInputOpener& opener, QString& error);
     void start();
     audio::Format format() const;
     size_t depth() const;
@@ -34,11 +38,11 @@ public:
 
 private:
     void drain();
-    bool send(const QByteArray &bytes);
+    bool send(const QByteArray& bytes);
     void stop();
-    void fail(const QString &message);
+    void fail(const QString& message);
 
-    QLocalSocket *m_socket;
+    QLocalSocket* m_socket;
     audio::Format m_requested;
     QString m_device;
     InputDevice m_endpoint;

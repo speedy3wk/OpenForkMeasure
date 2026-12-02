@@ -20,26 +20,23 @@
 
 using namespace Chart;
 
-PhaseDelayPlot::PhaseDelayPlot(Settings *settings, QQuickItem *parent) :
-    FrequencyBasedPlot(settings, parent)
+PhaseDelayPlot::PhaseDelayPlot(Settings* settings, QQuickItem* parent) : FrequencyBasedPlot(settings, parent)
 {
     m_pointsPerOctave = 12;
     m_y.configure(AxisType::Linear,
-                  -50.f * static_cast<float>(M_PI) / 500,  //min
-                  50.f  * static_cast<float>(M_PI) / 500,   //max
-                  21,     //ticks
-                  500.f / static_cast<float>(M_PI)    //scale
-                 );
+                  -50.f * static_cast<float>(M_PI) / 500, //min
+                  50.f * static_cast<float>(M_PI) / 500,  //max
+                  21,                                     //ticks
+                  500.f / static_cast<float>(M_PI)        //scale
+    );
 
-    m_y.setReset(
-        -1.f * static_cast<float>(M_PI) / 500,
-        40.f * static_cast<float>(M_PI) / 500);
+    m_y.setReset(-1.f * static_cast<float>(M_PI) / 500, 40.f * static_cast<float>(M_PI) / 500);
     m_y.reset();
     m_y.setUnit("ms");
     setFlag(QQuickItem::ItemHasContents);
 }
 
-void PhaseDelayPlot::setSettings(Settings *settings) noexcept
+void PhaseDelayPlot::setSettings(Settings* settings) noexcept
 {
     if (settings && (settings->value("type") == "Phase Delay")) {
         FrequencyBasedPlot::setSettings(settings);

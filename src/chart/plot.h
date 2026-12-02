@@ -28,7 +28,8 @@
 #include "chart/seriesesitem.h"
 #include "plotpadding.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class Plot : public QQuickItem
 {
@@ -43,17 +44,17 @@ class Plot : public QQuickItem
     friend class SeriesesItem;
 
 public:
-    explicit Plot(Settings *settings, QQuickItem *parent);
-    void connectSources(SourceList *sourceList, bool selectExisting = true);
+    explicit Plot(Settings* settings, QQuickItem* parent);
+    void connectSources(SourceList* sourceList, bool selectExisting = true);
 
     void clear();
     void disconnectFromParent();
-    QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override;
+    QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) override;
 
-    bool appendDataSource(const Shared::Source &source);
-    void removeDataSource(const Shared::Source &source);
-    void setSourceZIndex(const QUuid &source, int index);
-    void setHighlighted(const QUuid &source);
+    bool appendDataSource(const Shared::Source& source);
+    void removeDataSource(const Shared::Source& source);
+    void setSourceZIndex(const QUuid& source, int index);
+    void setHighlighted(const QUuid& source);
 
     Q_INVOKABLE virtual void setHelper(qreal x, qreal y) noexcept = 0;
     Q_INVOKABLE virtual void unsetHelper() noexcept = 0;
@@ -64,25 +65,25 @@ public:
     virtual QString xLabel() const = 0;
     virtual QString yLabel() const = 0;
 
-    virtual void setSettings(Settings *settings) noexcept;
+    virtual void setSettings(Settings* settings) noexcept;
     virtual void storeSettings() noexcept = 0;
 
-    virtual void inheritSettings(const Plot *source) = 0;
+    virtual void inheritSettings(const Plot* source) = 0;
 
-    const Palette &palette() const noexcept;
+    const Palette& palette() const noexcept;
     bool darkMode() const noexcept;
     void setDarkMode(bool darkMode) noexcept;
-    Q_INVOKABLE void setPaletteColors(const QColor &background, const QColor &text, const QColor &line,
-                                     const QColor &centerLine, const QColor &cursorLine) noexcept;
+    Q_INVOKABLE void setPaletteColors(const QColor& background, const QColor& text, const QColor& line,
+                                      const QColor& centerLine, const QColor& cursorLine) noexcept;
     Q_INVOKABLE void setAxisFontSize(int pixelSize) noexcept;
 
     QString rendererError() const;
     void setRendererError(QString error);
 
     QList<QUuid> selected() const;
-    void select(const QUuid &source);
-    void setSelected(const QList<QUuid> &selected);
-    bool isSelected(const QUuid &source) const;
+    void select(const QUuid& source);
+    void setSelected(const QList<QUuid>& selected);
+    bool isSelected(const QUuid& source) const;
 
     bool selectAppended() const;
     void setSelectAppended(bool selectAppended);
@@ -100,19 +101,19 @@ public slots:
     void update();
 
 protected:
-    virtual SeriesItem *createSeriesFromSource(const Shared::Source &source) = 0;
+    virtual SeriesItem* createSeriesFromSource(const Shared::Source& source) = 0;
 
-    CursorHelper *cursorHelper() const noexcept;
+    CursorHelper* cursorHelper() const noexcept;
 
-    const Padding m_padding { 50.f, 10.f, 10.f, 20.f };
+    const Padding m_padding{50.f, 10.f, 10.f, 20.f};
     SeriesesItem m_seriesesItem;
 
-    Settings *m_settings;
+    Settings* m_settings;
     Palette m_palette;
     QList<QUuid> m_selected;
     QString m_rendererError;
 
-    static CursorHelper *s_cursorHelper;
+    static CursorHelper* s_cursorHelper;
 
 private:
     bool m_selectAppended;

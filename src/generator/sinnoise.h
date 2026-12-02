@@ -26,7 +26,7 @@ class SinNoise : public OutputDevice
     Q_OBJECT
 
 public:
-    SinNoise(QObject *parent);
+    SinNoise(QObject* parent);
 
 public slots:
     void setFrequency(int f);

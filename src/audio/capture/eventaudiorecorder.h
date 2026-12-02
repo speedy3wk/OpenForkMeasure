@@ -10,7 +10,8 @@
 #include <memory>
 #include <vector>
 
-namespace audio {
+namespace audio
+{
 
 class EventAudioBudget
 {
@@ -37,8 +38,7 @@ private:
     quint64 m_metadataUsed = 0;
 };
 
-struct EventAudioConfiguration
-{
+struct EventAudioConfiguration {
     QString directory;
     storage::TimeSeriesFormat format;
     QUuid sourceId;
@@ -53,14 +53,14 @@ class EventAudioRecorder
 public:
     EventAudioRecorder(EventAudioConfiguration configuration, std::shared_ptr<EventAudioBudget> budget);
     ~EventAudioRecorder();
-    EventAudioRecorder(const EventAudioRecorder &) = delete;
-    EventAudioRecorder &operator=(const EventAudioRecorder &) = delete;
+    EventAudioRecorder(const EventAudioRecorder&) = delete;
+    EventAudioRecorder& operator=(const EventAudioRecorder&) = delete;
 
     bool prepare();
-    bool consume(const math::EnergyInterval &interval, const float *samples);
-    bool completedClockWindow(const storage::CompletedClockWindow &window);
+    bool consume(const math::EnergyInterval& interval, const float* samples);
+    bool completedClockWindow(const storage::CompletedClockWindow& window);
     bool finish();
-    bool interrupt(const QString &reason);
+    bool interrupt(const QString& reason);
     QJsonObject status() const;
     QString lastError() const;
 
@@ -69,26 +69,26 @@ private:
     struct Clip;
     struct Trigger;
 
-    bool fail(const QString &message);
-    bool stopWithError(const QString &state, const QString &message);
-    bool writeMetadata(const Clip &clip, bool create, QString &error);
-    bool readMetadata(const QString &id, QJsonObject &object, QString &error) const;
-    bool commitMetadata(const QString &id, const QJsonObject &object, QString &error);
-    bool linkPreviousClip(const QString &nextId, QString &error);
-    bool addPreviousReferences(const QString &id, quint64 end, quint64 frame,
-                               const QVector<Trigger> &triggers, QString &error);
+    bool fail(const QString& message);
+    bool stopWithError(const QString& state, const QString& message);
+    bool writeMetadata(const Clip& clip, bool create, QString& error);
+    bool readMetadata(const QString& id, QJsonObject& object, QString& error) const;
+    bool commitMetadata(const QString& id, const QJsonObject& object, QString& error);
+    bool linkPreviousClip(const QString& nextId, QString& error);
+    bool addPreviousReferences(const QString& id, quint64 end, quint64 frame, const QVector<Trigger>& triggers,
+                               QString& error);
     bool reserveClipBudget();
     void releaseClipBudget();
-    bool startClip(quint64 firstFrame, quint64 triggerFrame, const QVector<Trigger> &triggers,
-                   const QString &clipId = {}, const QString &previousId = {},
-                   const QJsonArray &previousReferences = {}, bool budgetReserved = false);
-    bool finishClip(const QString &state, const QString &reason, const QString &nextId = {});
-    bool appendAudio(const float *samples, const quint8 *tags, quint64 count, quint32 quality);
+    bool startClip(quint64 firstFrame, quint64 triggerFrame, const QVector<Trigger>& triggers,
+                   const QString& clipId = {}, const QString& previousId = {},
+                   const QJsonArray& previousReferences = {}, bool budgetReserved = false);
+    bool finishClip(const QString& state, const QString& reason, const QString& nextId = {});
+    bool appendAudio(const float* samples, const quint8* tags, quint64 count, quint32 quality);
     bool appendRing(quint64 firstFrame, quint64 endFrame);
-    bool advanceAudio(const float *samples, quint64 count, quint32 quality);
-    void rememberSamples(const float *samples, quint64 count, quint32 quality);
-    bool trigger(const QVector<Trigger> &triggers, quint64 frame);
-    void addReferences(QJsonArray &references, const QVector<Trigger> &triggers);
+    bool advanceAudio(const float* samples, quint64 count, quint32 quality);
+    void rememberSamples(const float* samples, quint64 count, quint32 quality);
+    bool trigger(const QVector<Trigger>& triggers, quint64 frame);
+    void addReferences(QJsonArray& references, const QVector<Trigger>& triggers);
     bool anyActive() const;
 
     EventAudioConfiguration m_configuration;

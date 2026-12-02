@@ -5,7 +5,8 @@
 #include <QVector>
 #include <cmath>
 
-namespace math {
+namespace math
+{
 
 struct CalibrationPoint {
     float frequency = 0.0f;
@@ -35,8 +36,8 @@ public:
         return 20.0 * std::log10(pascalsPerFullScale / referencePressurePa) - splOffsetDb;
     }
 
-    static Points parse(QTextStream &stream);
-    static CalibrationCorrection correctionAt(const Points &points, float frequency);
+    static Points parse(QTextStream& stream);
+    static CalibrationCorrection correctionAt(const Points& points, float frequency);
 };
 
 } // namespace math

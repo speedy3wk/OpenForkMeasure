@@ -21,9 +21,10 @@
 #include <array>
 #include <cstring>
 
-namespace remote {
+namespace remote
+{
 
-TCPReceiver::TCPReceiver(QTcpSocket *socket) : QObject(socket), m_data(), m_timer(this)
+TCPReceiver::TCPReceiver(QTcpSocket* socket) : QObject(socket), m_data(), m_timer(this)
 {
     m_timer.setSingleShot(true);
     m_timer.setInterval(TIMEOUT);
@@ -34,21 +35,20 @@ TCPReceiver::TCPReceiver(QTcpSocket *socket) : QObject(socket), m_data(), m_time
     }
 }
 
-void TCPReceiver::setSocket(QTcpSocket *socket)
+void TCPReceiver::setSocket(QTcpSocket* socket)
 {
     setParent(socket);
     connect(socket, &QTcpSocket::readyRead, this, &TCPReceiver::socketReadyRead);
 
     m_timer.start();
-
 }
 
-const QByteArray &TCPReceiver::data() const noexcept
+const QByteArray& TCPReceiver::data() const noexcept
 {
     return m_data;
 }
 
-std::array<char, 4> TCPReceiver::makeHeader(const QByteArray &data)
+std::array<char, 4> TCPReceiver::makeHeader(const QByteArray& data)
 {
     std::array<char, 4> a{};
     if (data.size() > MAX_FRAME_SIZE) {
@@ -61,7 +61,7 @@ std::array<char, 4> TCPReceiver::makeHeader(const QByteArray &data)
 
 void TCPReceiver::socketReadyRead()
 {
-    auto *source = socket();
+    auto* source = socket();
     if (!source || !source->isReadable()) {
         return;
     }
@@ -103,9 +103,9 @@ void TCPReceiver::socketReadyRead()
     }
 }
 
-QTcpSocket *TCPReceiver::socket() const noexcept
+QTcpSocket* TCPReceiver::socket() const noexcept
 {
-    return static_cast<QTcpSocket *>(parent());
+    return static_cast<QTcpSocket*>(parent());
 }
 
 } // namespace remote

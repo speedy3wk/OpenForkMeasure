@@ -24,7 +24,7 @@ class SinBurst : public OutputDevice
 {
     Q_OBJECT
 public:
-    explicit SinBurst(QObject *parent = nullptr);
+    explicit SinBurst(QObject* parent = nullptr);
 
 public slots:
     void setFrequency(int f);

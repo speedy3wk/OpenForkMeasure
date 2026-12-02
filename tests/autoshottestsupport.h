@@ -17,16 +17,16 @@
 class AutoShotTestSupport
 {
 public:
-    static Generator &generator(std::shared_ptr<Generator> &holder)
+    static Generator& generator(std::shared_ptr<Generator>& holder)
     {
         if (!holder)
             holder = std::make_shared<Generator>(nullptr);
-        auto &generator = *holder;
+        auto& generator = *holder;
         // Never open a physical output: an unknown device fails silently once deviceError is detached.
         QObject::disconnect(&generator.m_thread, &GeneratorThread::deviceError, &generator, nullptr);
         generator.m_thread.m_deviceId = QStringLiteral("autoshot-test-no-device");
         generator.m_thread.m_channels = {0};
-        auto *shot = generator.autoShot();
+        auto* shot = generator.autoShot();
         shot->stop();
         shot->m_listenMs = 0;
         shot->m_noiseFloorStartMs = 0;
@@ -40,7 +40,7 @@ public:
         return generator;
     }
 
-    static std::shared_ptr<InputSource> source(SourceList &list, audio::Stream &stream,
+    static std::shared_ptr<InputSource> source(SourceList& list, audio::Stream& stream,
                                                Meta::Input::Mode mode = Meta::Input::FFT10)
     {
         auto source = std::make_shared<InputSource>(nullptr, false);
@@ -58,8 +58,7 @@ public:
     }
 
     // Writes 2048-frame blocks; the reference is uncorrelated-free noise and the microphone a scaled copy.
-    static void feed(InputSource &source, int blocks, float amplitude = 0.1f, float micScale = 1.f,
-                     bool sine = false)
+    static void feed(InputSource& source, int blocks, float amplitude = 0.1f, float micScale = 1.f, bool sine = false)
     {
         static std::uint32_t seed = 1;
         std::vector<float> signal(4096);
@@ -67,8 +66,7 @@ public:
             for (std::size_t i = 0; i < signal.size() / 2; ++i) {
                 float value;
                 if (sine) {
-                    value = float(std::sin((block * (signal.size() / 2) + i) *
-                        2 * std::acos(-1.0) * 1000 / 48000));
+                    value = float(std::sin((block * (signal.size() / 2) + i) * 2 * std::acos(-1.0) * 1000 / 48000));
                 } else {
                     seed = seed * 1664525u + 1013904223u;
                     value = float(seed >> 8) / float(1u << 24) * 2.f - 1.f;
@@ -76,7 +74,7 @@ public:
                 signal[i * 2] = micScale * amplitude * value;
                 signal[i * 2 + 1] = amplitude * value;
             }
-            source.writeData(reinterpret_cast<const char *>(signal.data()), qint64(signal.size() * sizeof(float)));
+            source.writeData(reinterpret_cast<const char*>(signal.data()), qint64(signal.size() * sizeof(float)));
             source.transform();
             QCoreApplication::processEvents();
         }

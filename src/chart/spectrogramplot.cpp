@@ -19,10 +19,10 @@
 
 using namespace Chart;
 
-SpectrogramPlot::SpectrogramPlot(Settings *settings, QQuickItem *parent): FrequencyBasedPlot(settings, parent),
-    m_min(-90), m_mid(-50), m_max(10), m_active(true)
+SpectrogramPlot::SpectrogramPlot(Settings* settings, QQuickItem* parent)
+    : FrequencyBasedPlot(settings, parent), m_min(-90), m_mid(-50), m_max(10), m_active(true)
 {
-    m_y.configure(AxisType::Linear, 0.f,    4.f,  4);
+    m_y.configure(AxisType::Linear, 0.f, 4.f, 4);
     setPointsPerOctave(48);
     setFlag(QQuickItem::ItemHasContents);
     m_y.setCentralLabel(m_y.min() - 1.f);
@@ -30,22 +30,21 @@ SpectrogramPlot::SpectrogramPlot(Settings *settings, QQuickItem *parent): Freque
     connect(this, SIGNAL(pointsPerOctaveChanged(unsigned int)), this, SLOT(update()));
 }
 
-void SpectrogramPlot::setSettings(Settings *settings) noexcept
+void SpectrogramPlot::setSettings(Settings* settings) noexcept
 {
     if (!settings || settings->value("type") != "Spectrogram")
         return;
 
-    setHistorySeconds(settings->reactValue<SpectrogramPlot, int>(
-        "historySeconds", this, &SpectrogramPlot::historySecondsChanged, m_historySeconds).toInt());
+    setHistorySeconds(settings
+                          ->reactValue<SpectrogramPlot, int>("historySeconds", this,
+                                                             &SpectrogramPlot::historySecondsChanged, m_historySeconds)
+                          .toInt());
     FrequencyBasedPlot::setSettings(settings);
-    setFloor(m_settings->reactValue<SpectrogramPlot, int>("floor", this, &SpectrogramPlot::floorChanged,
-                                                        m_floor).toInt());
-    setMin(m_settings->reactValue<SpectrogramPlot, int>("dBMin", this, &SpectrogramPlot::minChanged,
-                                                        m_min).toInt());
-    setMid(m_settings->reactValue<SpectrogramPlot, int>("dBMid", this, &SpectrogramPlot::midChanged,
-                                                        m_mid).toInt());
-    setMax(m_settings->reactValue<SpectrogramPlot, int>("dBMax", this, &SpectrogramPlot::maxChanged,
-                                                        m_max).toInt());
+    setFloor(
+        m_settings->reactValue<SpectrogramPlot, int>("floor", this, &SpectrogramPlot::floorChanged, m_floor).toInt());
+    setMin(m_settings->reactValue<SpectrogramPlot, int>("dBMin", this, &SpectrogramPlot::minChanged, m_min).toInt());
+    setMid(m_settings->reactValue<SpectrogramPlot, int>("dBMid", this, &SpectrogramPlot::midChanged, m_mid).toInt());
+    setMax(m_settings->reactValue<SpectrogramPlot, int>("dBMax", this, &SpectrogramPlot::maxChanged, m_max).toInt());
 }
 
 void SpectrogramPlot::storeSettings() noexcept

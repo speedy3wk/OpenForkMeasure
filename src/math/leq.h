@@ -32,7 +32,8 @@
 #include "energyinterval.h"
 #include "peakinterpolator.h"
 
-namespace math {
+namespace math
+{
 
 class Leq
 {
@@ -99,7 +100,7 @@ public:
     bool addSample(float value);
     void setSampleRate(unsigned int sampleRate);
     void reset();
-    float sampleValue(const QString &time) const;
+    float sampleValue(const QString& time) const;
     float maximumSampleValue() const;
 
     // Sample input only: energy, sampled and interpolated peak of all samples
@@ -108,7 +109,7 @@ public:
     Statistic sampledPeak() const;
     Statistic interpolatedPeak() const;
     //! Highest full rolling window of the given time since the last reset.
-    Statistic rollingMaximum(const QString &time) const;
+    Statistic rollingMaximum(const QString& time) const;
     //! Highest clock-aligned window; complete windows take precedence.
     Statistic windowMaximum(unsigned int minutes) const;
     //! Restarts totals and maxima, keeping the running windows.
@@ -121,34 +122,27 @@ public:
     static double projectedWindowDb(double energySeconds, double recentDb, double remainingSeconds,
                                     double windowSeconds)
     {
-        return 10.0 * std::log10((energySeconds + std::pow(10.0, recentDb / 10.0) * remainingSeconds) /
-                                 windowSeconds);
+        return 10.0 * std::log10((energySeconds + std::pow(10.0, recentDb / 10.0) * remainingSeconds) / windowSeconds);
     }
-    static double exposureLevel(double leqDb, double seconds)
-    {
-        return leqDb + 10.0 * std::log10(seconds);
-    }
+    static double exposureLevel(double leqDb, double seconds) { return leqDb + 10.0 * std::log10(seconds); }
     static double normalizedExposureLevel(double leqDb, double seconds, double referenceSeconds)
     {
         return leqDb + 10.0 * (std::log10(seconds) - std::log10(referenceSeconds));
     }
     //! Exposure level normalised to the 8-hour working day (28800 s).
-    static double lex8h(double leqDb, double seconds)
-    {
-        return normalizedExposureLevel(leqDb, seconds, 28800.0);
-    }
-    LiveValue liveValue(const QString &time) const;
-    void beginBlock(qint64 utcStartMs, const QTimeZone &zone);
-    LiveValue livePreview(const QString &time) const;
+    static double lex8h(double leqDb, double seconds) { return normalizedExposureLevel(leqDb, seconds, 28800.0); }
+    LiveValue liveValue(const QString& time) const;
+    void beginBlock(qint64 utcStartMs, const QTimeZone& zone);
+    LiveValue livePreview(const QString& time) const;
     //! Clock-aligned window of a supported length, aggregated by the same
     //! math::ClockWindow as the recording's profile levels.
     LiveValue liveWindow(unsigned int minutes) const;
     // The live timeline uses the same interval the recording archive stores, so
     // both describe a measurement the same way. Intervals end at every local
     // minute, so no interval crosses a window boundary.
-    const std::deque<math::EnergyInterval> &sampleTimeline() const { return m_timeline; }
+    const std::deque<math::EnergyInterval>& sampleTimeline() const { return m_timeline; }
     //! One entry per sampleTimeline() interval.
-    const std::deque<Running> &runningTimeline() const { return m_running; }
+    const std::deque<Running>& runningTimeline() const { return m_running; }
     //! Running meter maxima at the end of the latest closed interval.
     void setRunningMaxima(double slowSquared, double fastSquared)
     {
@@ -171,7 +165,7 @@ public:
         return false;
     }
     QString timeName() const;
-    void setTime(const QString &time);
+    void setTime(const QString& time);
 
     float value() const;
 
@@ -204,14 +198,14 @@ private:
     std::deque<Running> m_running;
 
     void updateSampleMaximum();
-    void recordWindowMaximum(std::size_t index, const math::ClockWindow &window);
+    void recordWindowMaximum(std::size_t index, const math::ClockWindow& window);
     static std::size_t windowIndex(unsigned int minutes);
     void startInterval();
     math::EnergyInterval openInterval() const;
     void closeInterval();
-    Running running(const math::EnergyInterval &interval) const;
-    static void addToWindow(math::ClockWindow &window, const math::EnergyInterval &interval,
-                            const QTimeZone &zone, bool timingBad, unsigned int sampleRate);
+    Running running(const math::EnergyInterval& interval) const;
+    static void addToWindow(math::ClockWindow& window, const math::EnergyInterval& interval, const QTimeZone& zone,
+                            bool timingBad, unsigned int sampleRate);
     static const std::map<std::size_t, QString> m_timeMap;
 };
 

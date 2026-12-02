@@ -89,25 +89,25 @@ using TestQmlHelpers::MeasurementPage;
 
 static void provideTestAppearance(bool darkMode)
 {
-    static auto *settings = new Settings("qmlTest/appearance");
-    static auto *appearance = new Appearance(settings);
+    static auto* settings = new Settings("qmlTest/appearance");
+    static auto* appearance = new Appearance(settings);
     appearance->setDarkMode(darkMode);
     qmlservices::provide(appearance);
 }
 
-static QQuickItem *findVisualItem(QQuickItem *item, const QString &name)
+static QQuickItem* findVisualItem(QQuickItem* item, const QString& name)
 {
     if (item->objectName() == name)
         return item;
-    for (auto *child : item->childItems())
-        if (auto *found = findVisualItem(child, name))
+    for (auto* child : item->childItems())
+        if (auto* found = findVisualItem(child, name))
             return found;
     return nullptr;
 }
 
 // Press-and-hold is delivered by a timer, so a fixed wait races the event loop
 // under load. Poll the property the handler sets instead.
-static bool waitForProperty(QQuickItem *item, const char *name, int timeout = 3000)
+static bool waitForProperty(QQuickItem* item, const char* name, int timeout = 3000)
 {
     QElapsedTimer timer;
     timer.start();
@@ -144,19 +144,12 @@ public:
     Shared::Source clone() const override { return {}; }
     std::shared_ptr<const math::EnergyTimeline> timelineSnapshot() const override
     {
-        return std::make_shared<const math::EnergyTimeline>(
-            math::EnergyTimeline{sampleRate(), timeline, curves});
+        return std::make_shared<const math::EnergyTimeline>(math::EnergyTimeline{sampleRate(), timeline, curves});
     }
-    float level(Weighting::Curve curve, Meter::Time time) const override
-    {
-        return rms + int(curve) + int(time);
-    }
-    float peak(Weighting::Curve curve, Meter::Time time) const override
-    {
-        return level(curve, time) + crest;
-    }
+    float level(Weighting::Curve curve, Meter::Time time) const override { return rms + int(curve) + int(time); }
+    float peak(Weighting::Curve curve, Meter::Time time) const override { return level(curve, time) + crest; }
     float referenceLevel() const override { return -50; }
-    math::Leq::LiveValue liveLeq(Weighting::Curve, const QString &) const override { return live; }
+    math::Leq::LiveValue liveLeq(Weighting::Curve, const QString&) const override { return live; }
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve, unsigned int) const override { return live; }
     QByteArray timelineTimeZoneId() const override { return zoneId; }
     bool liveInputTimeline() const override { return liveInput; }
@@ -196,7 +189,7 @@ private slots:
         source.Abstract::Source::setActive(true);
         source.m_levelMeters.setResponse(Meter::Exponential);
         source.m_levelMeters.setSampleRate(48000);
-        for (auto &[curve, leq] : source.m_levelMeters.m_leq)
+        for (auto& [curve, leq] : source.m_levelMeters.m_leq)
             leq.beginBlock(1700000000000, QTimeZone::UTC);
         for (int i = 0; i < 48000; ++i)
             source.m_levelMeters.add(0.01f);
@@ -204,7 +197,7 @@ private slots:
         const auto before = source.timelineSnapshot();
         QVERIFY(!before->intervals.empty());
         source.m_levelMeters.reset();
-        for (auto &[curve, leq] : source.m_levelMeters.m_leq)
+        for (auto& [curve, leq] : source.m_levelMeters.m_leq)
             leq.beginBlock(1700000000000, QTimeZone::UTC);
         for (int i = 0; i < 48000; ++i)
             source.m_levelMeters.add(0.1f);
@@ -230,7 +223,7 @@ private slots:
         source.setLevelResponse(Meter::Exponential);
         source.setSampleRate(8000);
         source.m_levelMeters.setSampleRate(8000);
-        for (auto &[curve, leq] : source.m_levelMeters.m_leq)
+        for (auto& [curve, leq] : source.m_levelMeters.m_leq)
             leq.beginBlock(1700000000000, QTimeZone::UTC);
         unsigned int sample = 0;
         const auto feed = [&](unsigned int seconds, float amplitude) {
@@ -241,21 +234,20 @@ private slots:
         const auto statistic = [&](Abstract::LevelStatistic kind, Weighting::Curve curve, Meter::Time time) {
             return source.levelStatistic(kind, curve, time, 30).value;
         };
-        const auto same = [](const std::array<double, Value::Count> &a, const std::array<double, Value::Count> &b) {
-            return std::equal(a.begin(), a.end(), b.begin(), [](double x, double y) {
-                return x == y || (std::isnan(x) && std::isnan(y));
-            });
+        const auto same = [](const std::array<double, Value::Count>& a, const std::array<double, Value::Count>& b) {
+            return std::equal(a.begin(), a.end(), b.begin(),
+                              [](double x, double y) { return x == y || (std::isnan(x) && std::isnan(y)); });
         };
         // Reference chain of the recorder: A-weighted Slow at every sample into each dose.
         Weighting doseFilter(Weighting::A, 8000);
         Meter doseSlow(Weighting::Z, Meter::Slow, Meter::Exponential);
         doseSlow.setSampleRate(8000);
         std::vector<math::NoiseDose> referenceDoses;
-        for (const auto &dose : math::occupationalDoses)
+        for (const auto& dose : math::occupationalDoses)
             referenceDoses.emplace_back(dose.settings);
         for (unsigned int i = 0; i < 3 * 8000; ++i) {
             doseSlow.addWeighted(doseFilter(0.5f * float(std::sin(2.0 * M_PI * 1000.0 * i / 8000.0))));
-            for (auto &dose : referenceDoses)
+            for (auto& dose : referenceDoses)
                 dose.add(10.0 * std::log10(double(doseSlow.value())) + math::Calibration::splOffsetDb, 1.0 / 8000);
         }
         feed(3, 0.5f);
@@ -263,19 +255,22 @@ private slots:
         auto curves = source.runningCurvesLocked();
         QCOMPARE(curves.size(), source.sampleTimelineLocked().size());
         QCOMPARE(curves.size(), std::size_t(3));
-        const auto &last = curves.back().values;
+        const auto& last = curves.back().values;
         QCOMPARE(curves.back().seconds, 3.0);
-        QCOMPARE(last[Value::Lex8hA], math::Leq::normalizedExposureLevel(
-            spl(statistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast)), 3.0, 28800.0));
+        QCOMPARE(last[Value::Lex8hA],
+                 math::Leq::normalizedExposureLevel(
+                     spl(statistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast)), 3.0, 28800.0));
         QCOMPARE(last[Value::LaeA], math::Leq::exposureLevel(
-            spl(statistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast)), 3.0));
-        QCOMPARE(last[Value::SlowMaximumA], spl(statistic(Abstract::LevelStatistic::Maximum, Weighting::A, Meter::Slow)));
-        QCOMPARE(last[Value::FastMaximumA], spl(statistic(Abstract::LevelStatistic::Maximum, Weighting::A, Meter::Fast)));
+                                        spl(statistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast)), 3.0));
+        QCOMPARE(last[Value::SlowMaximumA],
+                 spl(statistic(Abstract::LevelStatistic::Maximum, Weighting::A, Meter::Slow)));
+        QCOMPARE(last[Value::FastMaximumA],
+                 spl(statistic(Abstract::LevelStatistic::Maximum, Weighting::A, Meter::Fast)));
         QCOMPARE(last[Value::ClockA], spl(source.liveLeqWindow(Weighting::A, 30).windowDb));
         QCOMPARE(last[Value::ClockC], spl(source.liveLeqWindow(Weighting::C, 30).windowDb));
         QCOMPARE(last[Value::ClockStartSeconds], 0.0);
         double peak = -std::numeric_limits<double>::infinity();
-        for (const auto &entry : curves)
+        for (const auto& entry : curves)
             peak = std::max(peak, entry.values[Value::PeakC]);
         QCOMPARE(peak, spl(statistic(Abstract::LevelStatistic::InterpolatedPeak, Weighting::C, Meter::Fast)));
         // Doses integrate every sample like the recorder and carry their TWA.
@@ -294,16 +289,17 @@ private slots:
         QCOMPARE(curves.size(), std::size_t(4));
         for (std::size_t i = 0; i < before.size(); ++i)
             QVERIFY(same(curves[i].values, before[i].values));
-        QCOMPARE(curves.back().values[Value::Lex8hA], math::Leq::normalizedExposureLevel(
-            spl(statistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast)), 1.0, 28800.0));
+        QCOMPARE(curves.back().values[Value::Lex8hA],
+                 math::Leq::normalizedExposureLevel(
+                     spl(statistic(Abstract::LevelStatistic::Leq, Weighting::A, Meter::Fast)), 1.0, 28800.0));
         QVERIFY(curves.back().values[Value::Lex8hA] < last[Value::Lex8hA]);
 
         // The live observation carries the same values to the measurement timeline.
         math::EnergyTimeline decoded;
-        for (const auto &row : source.liveObservation().value("timeline").toArray().toVariantList()) {
+        for (const auto& row : source.liveObservation().value("timeline").toArray().toVariantList()) {
             QString error;
-            QVERIFY2(common::appendTimelineIntervalFromJson(QJsonObject::fromVariantMap(row.toMap()),
-                                                                decoded, error), qPrintable(error));
+            QVERIFY2(common::appendTimelineIntervalFromJson(QJsonObject::fromVariantMap(row.toMap()), decoded, error),
+                     qPrintable(error));
         }
         QCOMPARE(decoded.curves.size(), std::size_t(4));
         for (std::size_t i = 0; i < curves.size(); ++i)
@@ -319,13 +315,13 @@ private slots:
         source.setLevelResponse(Meter::Exponential);
         source.setSampleRate(4);
         source.m_levelMeters.setSampleRate(4);
-        for (auto &[curve, leq] : source.m_levelMeters.m_leq)
+        for (auto& [curve, leq] : source.m_levelMeters.m_leq)
             leq.beginBlock(1700000000000, QTimeZone::UTC);
         for (int second = 0; second < 362; ++second) {
             for (int sample = 0; sample < 4; ++sample) {
-                for (auto &[curve, leq] : source.m_levelMeters.m_leq) {
-                    const bool invalid = (second < 2 && sample == 0) ||
-                        (second == 2 && sample == 1 && curve == Weighting::C);
+                for (auto& [curve, leq] : source.m_levelMeters.m_leq) {
+                    const bool invalid =
+                        (second < 2 && sample == 0) || (second == 2 && sample == 1 && curve == Weighting::C);
                     const auto value = invalid ? std::numeric_limits<float>::quiet_NaN() : 0.1f;
                     leq.addSample(value);
                 }
@@ -377,20 +373,18 @@ private slots:
         source.setLevelResponse(Meter::Exponential);
         source.setSampleRate(4);
         source.m_levelMeters.setSampleRate(4);
-        for (auto &[curve, leq] : source.m_levelMeters.m_leq)
+        for (auto& [curve, leq] : source.m_levelMeters.m_leq)
             leq.beginBlock(1700000000000, QTimeZone::UTC);
         const auto feed = [&source](int seconds) {
             for (int second = 0; second < seconds; ++second)
                 for (int sample = 0; sample < 4; ++sample)
-                    for (auto &[curve, leq] : source.m_levelMeters.m_leq)
+                    for (auto& [curve, leq] : source.m_levelMeters.m_leq)
                         leq.addSample(0.1f);
         };
-        const auto rows = [&source] {
-            return source.liveObservation().value("timeline").toArray().toVariantList();
-        };
-        const auto starts = [](const QVariantList &list) {
+        const auto rows = [&source] { return source.liveObservation().value("timeline").toArray().toVariantList(); };
+        const auto starts = [](const QVariantList& list) {
             QList<QString> result;
-            for (const auto &row : list)
+            for (const auto& row : list)
                 result.append(row.toMap().value("firstSample").toString());
             return result;
         };
@@ -407,7 +401,7 @@ private slots:
         const auto beforeStarts = starts(before);
         const auto afterStarts = starts(after);
         const auto lastDrawn = beforeStarts.last().toULongLong();
-        for (const auto &start : afterStarts) {
+        for (const auto& start : afterStarts) {
             if (start.toULongLong() <= lastDrawn)
                 QVERIFY2(beforeStarts.contains(start), qPrintable(start));
         }
@@ -466,8 +460,8 @@ private slots:
         QVERIFY(source.update({{"sampleRate", 48000}}, {encoded.toVariantMap(), later.toVariantMap()}));
         const auto retained = source.timelineSnapshot();
         QVERIFY(retained->intervals.back().quality & math::EnergyInterval::GapBefore);
-        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(
-            "Cannot update the measurement timeline source:.*Out-of-order"));
+        QTest::ignoreMessage(QtWarningMsg,
+                             QRegularExpression("Cannot update the measurement timeline source:.*Out-of-order"));
         QVERIFY(!source.update({{"sampleRate", 48000}}, {later.toVariantMap(), encoded.toVariantMap()}));
         QVERIFY(!source.active());
         QVERIFY(source.timelineSnapshot() == retained);
@@ -497,7 +491,7 @@ private slots:
         plain["firstSample"] = "48000";
         QVERIFY2(common::appendTimelineIntervalFromJson(plain, timeline, error), qPrintable(error));
         QCOMPARE(timeline.curves.size(), timeline.intervals.size());
-        const auto &decoded = timeline.curves.front().values;
+        const auto& decoded = timeline.curves.front().values;
         using Value = math::TimelineCurveValues;
         QCOMPARE(std::memcmp(&decoded[Value::ClockA], &values.values[Value::ClockA], sizeof(double)), 0);
         QCOMPARE(std::memcmp(&decoded[Value::Lex8hA], &values.values[Value::Lex8hA], sizeof(double)), 0);
@@ -564,7 +558,7 @@ private slots:
         QVERIFY(std::isfinite(cleanPoints.front().values[Chart::LeqA]));
         QVERIFY(std::isfinite(cleanPoints.front().values[Chart::LeqC]));
 
-        for (const auto *key : {"valid", "gapBefore", "hasGap", "utcStartMs"}) {
+        for (const auto* key : {"valid", "gapBefore", "hasGap", "utcStartMs"}) {
             auto malformed = encoded;
             malformed[key] = QStringLiteral("invalid");
             QVERIFY(!common::timelineIntervalFromJson(malformed, decoded, error));
@@ -613,10 +607,15 @@ private slots:
         SourceList sources(nullptr, false);
         auto source = std::make_shared<source::MeasurementTimelineSource>();
         sources.appendItem(Shared::Source(source));
-        QVariantMap point{{"sampleRate", 48000}, {"leqADb", 84.2}, {"durationSeconds", 3600.0},
-            {"lcpeakInterpolatedEstimateDb", 122.6}, {"sampledPeakCDb", 118.1},
-            {"profileLevels", QVariantMap{{"clock30mA", QVariantMap{{"maximumObservedDb", 91.3},
-                 {"currentDb", 80.0}, {"currentObservedSeconds", 47.0}, {"complete", false}}}}}};
+        QVariantMap point{{"sampleRate", 48000},
+                          {"leqADb", 84.2},
+                          {"durationSeconds", 3600.0},
+                          {"lcpeakInterpolatedEstimateDb", 122.6},
+                          {"sampledPeakCDb", 118.1},
+                          {"profileLevels", QVariantMap{{"clock30mA", QVariantMap{{"maximumObservedDb", 91.3},
+                                                                                  {"currentDb", 80.0},
+                                                                                  {"currentObservedSeconds", 47.0},
+                                                                                  {"complete", false}}}}}};
         QVERIFY(source->update(point, {}, true));
         Chart::MeterPlot meter;
         meter.setMeasurementsMode(true);
@@ -670,8 +669,9 @@ private slots:
         QVERIFY(source->update(point, {}, true));
         QCOMPARE(meter.value(), QString("unavailable"));
         point["leqADb"] = 84.2;
-        point["profileLevels"] = QVariantMap{{"clock30mA", QVariantMap{{"maximumCompleteDb", 89.4},
-            {"maximumObservedDb", 99.0}, {"currentObservedSeconds", 47.0}}}};
+        point["profileLevels"] = QVariantMap{
+            {"clock30mA",
+             QVariantMap{{"maximumCompleteDb", 89.4}, {"maximumObservedDb", 99.0}, {"currentObservedSeconds", 47.0}}}};
         QVERIFY(source->update(point, {}, true));
         meter.applyChoice(0);
         meter.setMaximum(true);
@@ -679,8 +679,9 @@ private slots:
         QCOMPARE(meter.value(), QString("99.0"));
         QVERIFY(meter.statusText().contains("partial 30 min window"));
         // When a complete window is the highest, it is the recorded maximum.
-        point["profileLevels"] = QVariantMap{{"clock30mA", QVariantMap{{"maximumCompleteDb", 89.4},
-            {"maximumObservedDb", 89.4}, {"currentObservedSeconds", 47.0}}}};
+        point["profileLevels"] = QVariantMap{
+            {"clock30mA",
+             QVariantMap{{"maximumCompleteDb", 89.4}, {"maximumObservedDb", 89.4}, {"currentObservedSeconds", 47.0}}}};
         QVERIFY(source->update(point, {}, true));
         QCOMPARE(meter.value(), QString("89.4"));
         QVERIFY(meter.statusText().contains("complete 30 min windows"));
@@ -708,7 +709,7 @@ private slots:
         layout.setFixedSources(true);
         layout.setSettings(&settings);
         const auto first = layout.chartIds().first();
-        auto *chart = settings.getScopedGroup("measurement/history/din/charts/" + first, &layout);
+        auto* chart = settings.getScopedGroup("measurement/history/din/charts/" + first, &layout);
         chart->setValue("type", "Numeric");
         chart->setValue("0/0/metric", "clock30mA");
         chart->setValue("0/0/source", QUuid::createUuid());
@@ -730,12 +731,14 @@ private slots:
     void lateFactoryLayoutsApplyToFreshScopesOnly()
     {
         Settings settings("measurement-layout-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
-        const QVariantList factory{QVariantMap{
-            {"id", "standard"}, {"name", "Standard"},
-            {"node", QVariantMap{{"orientation", "vertical"}, {"ratio", 0.55},
-                                   {"first", QVariantMap{{"chart", 0}}},
-                                   {"second", QVariantMap{{"chart", 1}}}}},
-            {"charts", QVariantList{QVariantMap{{"type", "Numeric"}}, QVariantMap{{"type", "Timeline"}}}}}};
+        const QVariantList factory{
+            QVariantMap{{"id", "standard"},
+                        {"name", "Standard"},
+                        {"node", QVariantMap{{"orientation", "vertical"},
+                                             {"ratio", 0.55},
+                                             {"first", QVariantMap{{"chart", 0}}},
+                                             {"second", QVariantMap{{"chart", 1}}}}},
+                        {"charts", QVariantList{QVariantMap{{"type", "Numeric"}}, QVariantMap{{"type", "Timeline"}}}}}};
         Chart::ViewLayout layout;
         layout.setSettingsPrefix("measurement/live/din");
         layout.setSettings(&settings);
@@ -758,22 +761,25 @@ private slots:
     {
         source::MeasurementTimelineSource source;
         const QVariantMap point{
-            {"sampleRate", 48000}, {"fastADb", 81.0},
-            {"profileLevels", QVariantMap{{"rolling5mA", QVariantMap{
-                {"maximumFullDb", 77.0}, {"valid", true}, {"fullWindow", true}}}}}
-        };
-        const QVariantList intervals{QVariantMap{
-            {"firstSample", QStringLiteral("48000")}, {"sampleCount", QStringLiteral("48000")},
-            {"startSeconds", 1.0}, {"endSeconds", 2.0},
-            {"leqADb", 80.0}, {"leqCDb", 78.0},
-            {"aEnergy", 0.048}, {"cEnergy", 48000 * std::pow(10.0, -6.2)},
-            {"aAvailable", true}, {"cAvailable", true}
-        }};
+            {"sampleRate", 48000},
+            {"fastADb", 81.0},
+            {"profileLevels",
+             QVariantMap{{"rolling5mA", QVariantMap{{"maximumFullDb", 77.0}, {"valid", true}, {"fullWindow", true}}}}}};
+        const QVariantList intervals{QVariantMap{{"firstSample", QStringLiteral("48000")},
+                                                 {"sampleCount", QStringLiteral("48000")},
+                                                 {"startSeconds", 1.0},
+                                                 {"endSeconds", 2.0},
+                                                 {"leqADb", 80.0},
+                                                 {"leqCDb", 78.0},
+                                                 {"aEnergy", 0.048},
+                                                 {"cEnergy", 48000 * std::pow(10.0, -6.2)},
+                                                 {"aAvailable", true},
+                                                 {"cAvailable", true}}};
 
         QVERIFY(source.update(point, intervals));
         const auto snapshot = source.timelineSnapshot();
         QVERIFY(snapshot);
-        const auto &timeline = snapshot->intervals;
+        const auto& timeline = snapshot->intervals;
         QCOMPARE(timeline.size(), std::size_t(1));
         QCOMPARE(timeline.front().firstSample, quint64(48000));
         QCOMPARE(timeline.front().sampleCount, quint64(48000));
@@ -788,34 +794,49 @@ private slots:
         const auto points = plot.timelinePoints(&source);
         QCOMPARE(points.size(), 1);
         QVERIFY(std::abs(points.front().values[Chart::LeqA] -
-            (reference.liveValue(QStringLiteral("  1 min")).db + math::Calibration::splOffsetDb)) < 1e-5);
+                         (reference.liveValue(QStringLiteral("  1 min")).db + math::Calibration::splOffsetDb)) < 1e-5);
         // A display bucket is not sufficient evidence for another Leq/raster engine.
         QVERIFY(std::isnan(source.liveLeqWindow(Weighting::A, 30).windowDb));
         // The recorder's short Leq maximum stays the authoritative rolling maximum.
         QCOMPARE(source.levelStatistic(Abstract::LevelStatistic::LeqMaximum, Weighting::A, Meter::Fast, 5).value +
-                     math::Calibration::splOffsetDb, 77.0);
+                     math::Calibration::splOffsetDb,
+                 77.0);
     }
 
     void historyCursorReadsTheArchiveAtThatTime()
     {
         source::MeasurementTimelineSource source;
-        const QVariantMap point{{"sampleRate", 48000}, {"durationSeconds", 3.0}, {"leqADb", 70.0}, {"leqCDb", 71.0},
-            {"fastMaximumADb", 99.0}, {"slowMaximumADb", 98.0}, {"lcpeakInterpolatedEstimateDb", 120.0}};
+        const QVariantMap point{{"sampleRate", 48000},
+                                {"durationSeconds", 3.0},
+                                {"leqADb", 70.0},
+                                {"leqCDb", 71.0},
+                                {"fastMaximumADb", 99.0},
+                                {"slowMaximumADb", 98.0},
+                                {"lcpeakInterpolatedEstimateDb", 120.0}};
         const auto row = [](int second, double meanSquare, double slowMaximum, double clock, double peak,
                             double rolling) {
-            return QVariantMap{
-                {"firstSample", QString::number(second * 48000)}, {"sampleCount", QStringLiteral("48000")},
-                {"startSeconds", double(second)}, {"endSeconds", double(second + 1)},
-                {"aEnergy", 48000 * meanSquare}, {"cEnergy", 48000 * meanSquare},
-                {"aAvailable", true}, {"cAvailable", true},
-                {"lcpeakInterpolatedEstimateDb", peak},
-                {"curves", QVariantMap{{"seconds", double(second + 1)}, {"slowMaximumADb", slowMaximum},
-                    {"fastMaximumADb", slowMaximum + 1}, {"clock30mADb", clock}, {"clockStartSeconds", 0.0},
-                    {"fastADb", slowMaximum - 10}, {"slowADb", slowMaximum - 20},
-                    {"rolling5mADb", rolling}}}};
+            return QVariantMap{{"firstSample", QString::number(second * 48000)},
+                               {"sampleCount", QStringLiteral("48000")},
+                               {"startSeconds", double(second)},
+                               {"endSeconds", double(second + 1)},
+                               {"aEnergy", 48000 * meanSquare},
+                               {"cEnergy", 48000 * meanSquare},
+                               {"aAvailable", true},
+                               {"cAvailable", true},
+                               {"lcpeakInterpolatedEstimateDb", peak},
+                               {"curves", QVariantMap{{"seconds", double(second + 1)},
+                                                      {"slowMaximumADb", slowMaximum},
+                                                      {"fastMaximumADb", slowMaximum + 1},
+                                                      {"clock30mADb", clock},
+                                                      {"clockStartSeconds", 0.0},
+                                                      {"fastADb", slowMaximum - 10},
+                                                      {"slowADb", slowMaximum - 20},
+                                                      {"rolling5mADb", rolling}}}};
         };
-        QVERIFY(source.update(point, {row(0, 1e-6, 60, 50, 100, qQNaN()), row(1, 1e-4, 80, 70, 110, 64.0),
-                                      row(2, 1e-6, 80, 65, 90, 62.0)}, true));
+        QVERIFY(source.update(
+            point,
+            {row(0, 1e-6, 60, 50, 100, qQNaN()), row(1, 1e-4, 80, 70, 110, 64.0), row(2, 1e-6, 80, 65, 90, 62.0)},
+            true));
         using Abstract::LevelStatistic;
         const auto offset = math::Calibration::splOffsetDb;
         QSignalSpy moved(&source, &source::MeasurementTimelineSource::cursorMoved);
@@ -846,7 +867,8 @@ private slots:
         QVERIFY(!raster.complete);
 
         // The archive holds nothing at the cursor for other windows or curves: the whole recording stays.
-        QVERIFY(std::isnan(source.levelStatistic(LevelStatistic::RasterMaximum, Weighting::A, Meter::Fast, 5).atSeconds));
+        QVERIFY(
+            std::isnan(source.levelStatistic(LevelStatistic::RasterMaximum, Weighting::A, Meter::Fast, 5).atSeconds));
         QVERIFY(std::isnan(source.levelStatistic(LevelStatistic::Maximum, Weighting::C, Meter::Slow, 0).atSeconds));
 
         // Rolling windows: the highest full window so far, and the window ending at the cursor.
@@ -887,9 +909,15 @@ private slots:
         auto source = std::make_shared<source::MeasurementTimelineSource>();
         const QVariantMap point{{"sampleRate", 48000}, {"durationSeconds", 2.0}, {"fastADb", 90.0}};
         const auto row = [](int second) {
-            return QVariantMap{{"firstSample", QString::number(second * 48000)}, {"sampleCount", QStringLiteral("48000")},
-                {"startSeconds", double(second)}, {"endSeconds", double(second + 1)},
-                {"aEnergy", 48000 * 1e-4}, {"cEnergy", 48000 * 1e-4}, {"aAvailable", true}, {"cAvailable", true},
+            return QVariantMap{
+                {"firstSample", QString::number(second * 48000)},
+                {"sampleCount", QStringLiteral("48000")},
+                {"startSeconds", double(second)},
+                {"endSeconds", double(second + 1)},
+                {"aEnergy", 48000 * 1e-4},
+                {"cEnergy", 48000 * 1e-4},
+                {"aAvailable", true},
+                {"cAvailable", true},
                 {"curves", QVariantMap{{"seconds", double(second + 1)}, {"fastADb", 70.0}, {"slowADb", 60.0}}}};
         };
         QVERIFY(source->update(point, {row(0), row(1)}, true));
@@ -932,12 +960,16 @@ private slots:
     {
         source::MeasurementTimelineSource source;
         QVariantMap point{
-            {"sampleRate", 48000}, {"fastADb", 81.0}, {"committedFrames", 48000 * 600},
-            {"profileLevels", QVariantMap{{"clock30mA", QVariantMap{
-                {"currentDb", 77.0}, {"currentObservedSeconds", 600.0}, {"complete", false}, {"valid", true},
-                {"currentStartUtc", "2026-01-01T12:00:00.000Z"}, {"currentEndUtc", "2026-01-01T12:30:00.000Z"},
-                {"currentRemainingSeconds", 1200.0}}}}}
-        };
+            {"sampleRate", 48000},
+            {"fastADb", 81.0},
+            {"committedFrames", 48000 * 600},
+            {"profileLevels", QVariantMap{{"clock30mA", QVariantMap{{"currentDb", 77.0},
+                                                                    {"currentObservedSeconds", 600.0},
+                                                                    {"complete", false},
+                                                                    {"valid", true},
+                                                                    {"currentStartUtc", "2026-01-01T12:00:00.000Z"},
+                                                                    {"currentEndUtc", "2026-01-01T12:30:00.000Z"},
+                                                                    {"currentRemainingSeconds", 1200.0}}}}}};
         QVERIFY(source.update(point, {}));
         auto live = std::make_shared<MeterSource>();
         live->response = Meter::RollingWindow;
@@ -991,14 +1023,12 @@ private slots:
         model.setSourceList(&sources);
         model.setSourceId(pinnedSource->uuid());
 
-        Settings settings(QStringLiteral("qmlTest/pinnedMeterSource/%1")
-                          .arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
-        settings.getSubGroup(QStringLiteral("/0/0"))->setValue(QStringLiteral("source"),
-                                                              storedSource->uuid());
+        Settings settings(
+            QStringLiteral("qmlTest/pinnedMeterSource/%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+        settings.getSubGroup(QStringLiteral("/0/0"))->setValue(QStringLiteral("source"), storedSource->uuid());
         model.setSettings(&settings);
 
-        auto *meter = model.data(model.index(0, 0), MeterTableModel::MeterRole)
-                          .value<Chart::MeterPlot *>();
+        auto* meter = model.data(model.index(0, 0), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         QVERIFY(meter);
         QCOMPARE(meter->source(), pinnedSource->uuid());
     }
@@ -1134,7 +1164,7 @@ private slots:
         source->timeline.front().quality |= math::EnergyInterval::ClockUncertain;
         emit source->readyRead();
         QVERIFY(plot.clockAxis());
-        for (auto &interval : source->timeline)
+        for (auto& interval : source->timeline)
             interval.quality |= math::EnergyInterval::ClockUncertain;
         emit source->readyRead();
         QVERIFY(!plot.clockAvailable());
@@ -1143,7 +1173,7 @@ private slots:
 
         // Sources that count from different clock times have no common clock axis.
         auto other = clockSource(originMs + 5000);
-        for (auto &interval : source->timeline)
+        for (auto& interval : source->timeline)
             interval.quality = 0;
         plot.appendDataSource(Shared::Source(other));
         plot.setSelected({source->uuid(), other->uuid()});
@@ -1186,13 +1216,13 @@ private slots:
     void clockFormatReadsTheOriginFromTrustworthyRows()
     {
         ClockFormat format;
-        const QVariantList rows{
-            QVariantMap{{"startSeconds", 0.0}, {"utcStartMs", 1000000LL}, {"quality", 2}},
-            QVariantMap{{"startSeconds", 10.0}, {"utcStartMs", 1010500LL}, {"quality", 0}}};
+        const QVariantList rows{QVariantMap{{"startSeconds", 0.0}, {"utcStartMs", 1000000LL}, {"quality", 2}},
+                                QVariantMap{{"startSeconds", 10.0}, {"utcStartMs", 1010500LL}, {"quality", 0}}};
         QCOMPARE(format.origin(rows), 1000500.0);
         QVERIFY(std::isnan(format.origin({})));
         QVERIFY(std::isnan(format.origin({QVariantMap{{"startSeconds", 0.0}, {"utcStartMs", 0LL}}})));
-        const double origin = double(QDateTime(QDate(2026, 3, 1), QTime(22, 59, 50), QTimeZone::UTC).toMSecsSinceEpoch());
+        const double origin =
+            double(QDateTime(QDate(2026, 3, 1), QTime(22, 59, 50), QTimeZone::UTC).toMSecsSinceEpoch());
         QCOMPARE(format.text(origin, 5, "Europe/Berlin"), QStringLiteral("23:59:55"));
         QCOMPARE(format.text(origin, 5, "Europe/Berlin", false), QStringLiteral("23:59"));
         // Midnight carries the date.
@@ -1255,8 +1285,8 @@ private slots:
 
     void timelinePlotPersistsExceedanceSettings()
     {
-        const auto group = QStringLiteral("qmlTest/timelineExceedance/%1")
-                               .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        const auto group =
+            QStringLiteral("qmlTest/timelineExceedance/%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
         QQuickItem parent;
         {
             Settings settings(group);
@@ -1302,9 +1332,8 @@ private slots:
         // LAE and LEX,8h are A-weighted exposure levels, so the A correction applies.
         const auto traces = plot.timelineTraces(source.get());
         const auto find = [&traces](int curve) {
-            return std::find_if(traces.cbegin(), traces.cend(), [curve](const auto &trace) {
-                return trace.curve == curve;
-            });
+            return std::find_if(traces.cbegin(), traces.cend(),
+                                [curve](const auto& trace) { return trace.curve == curve; });
         };
         const auto lae = find(Chart::Lae);
         QVERIFY(lae != traces.cend());
@@ -1316,12 +1345,14 @@ private slots:
 
     void timelinePlotFollowsProfileCurves()
     {
-        const auto group = QStringLiteral("qmlTest/timelineCurves/%1")
-                               .arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
-        const QVariantList clockProfile{
-            QVariantMap{{"metric", "clock30mA"}, {"label", "LAeq,30min"}, {"limitDb", 99.0},
-                        {"warningDb", 96.0}, {"provisional", true}},
-            QVariantMap{{"metric", "lcpeakInterpolatedEstimateDb"}, {"limitDb", 135.0}}};
+        const auto group =
+            QStringLiteral("qmlTest/timelineCurves/%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        const QVariantList clockProfile{QVariantMap{{"metric", "clock30mA"},
+                                                    {"label", "LAeq,30min"},
+                                                    {"limitDb", 99.0},
+                                                    {"warningDb", 96.0},
+                                                    {"provisional", true}},
+                                        QVariantMap{{"metric", "lcpeakInterpolatedEstimateDb"}, {"limitDb", 135.0}}};
         QQuickItem parent;
         Settings settings(group);
         auto plot = std::make_unique<Chart::TimelinePlot>(nullptr, &parent);
@@ -1374,19 +1405,16 @@ private slots:
         QCOMPARE(plot->curveEntries().size(), 4);
         QCOMPARE(plot->provisionRule().value("label").toString(), "LAeq,30min");
         const auto entries = plot->curveEntries();
-        QVERIFY(std::none_of(entries.cbegin(), entries.cend(), [](const auto &entry) {
-            return entry.curve == Chart::PeakC;
-        }));
-        const auto clockEntry = std::find_if(entries.cbegin(), entries.cend(), [](const auto &entry) {
-            return entry.curve == Chart::ClockA;
-        });
+        QVERIFY(std::none_of(entries.cbegin(), entries.cend(),
+                             [](const auto& entry) { return entry.curve == Chart::PeakC; }));
+        const auto clockEntry = std::find_if(entries.cbegin(), entries.cend(),
+                                             [](const auto& entry) { return entry.curve == Chart::ClockA; });
         QVERIFY(clockEntry != entries.cend());
         QVERIFY(clockEntry->running);
         QVERIFY(clockEntry->limitText.contains("99.0"));
         const auto traces = plot->timelineTraces(source.get());
-        const auto clock = std::find_if(traces.cbegin(), traces.cend(), [](const auto &trace) {
-            return trace.curve == Chart::ClockA;
-        });
+        const auto clock = std::find_if(traces.cbegin(), traces.cend(),
+                                        [](const auto& trace) { return trace.curve == Chart::ClockA; });
         QVERIFY(clock != traces.cend());
         QCOMPARE(clock->runs.size(), 2);
         QCOMPARE(clock->runs.front().size(), 2);
@@ -1581,7 +1609,7 @@ private slots:
         chart.setSize(window.size());
         chart.setSources(&list);
         chart.setTypeByString("Spectrogram");
-        auto *plot = qobject_cast<Chart::SpectrogramPlot *>(chart.plot());
+        auto* plot = qobject_cast<Chart::SpectrogramPlot*>(chart.plot());
         QVERIFY(plot);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
@@ -1599,7 +1627,8 @@ private slots:
                 for (int x = first; x < last; ++x) {
                     const auto pixel = image.pixelColor(x, y);
                     if (std::max({pixel.red(), pixel.green(), pixel.blue()}) -
-                        std::min({pixel.red(), pixel.green(), pixel.blue()}) > 60)
+                            std::min({pixel.red(), pixel.green(), pixel.blue()}) >
+                        60)
                         ++colored;
                 }
                 QVERIFY2(colored > (last - first) * 3 / 4, "Spectrogram history does not reach the time boundary");
@@ -1613,7 +1642,8 @@ private slots:
                 for (int x = 0; x < image.width(); ++x) {
                     const auto pixel = image.pixelColor(x, y);
                     if (std::max({pixel.red(), pixel.green(), pixel.blue()}) -
-                        std::min({pixel.red(), pixel.green(), pixel.blue()}) > 70)
+                            std::min({pixel.red(), pixel.green(), pixel.blue()}) >
+                        70)
                         ++count;
                 }
             return count;
@@ -1670,7 +1700,7 @@ private slots:
         audio::Stream stream({48000, 2});
         auto source = AutoShotTestSupport::source(list, stream);
         source->setLevelResponse(Meter::RollingWindow);
-        auto &generator = AutoShotTestSupport::generator(m_navigationGenerator);
+        auto& generator = AutoShotTestSupport::generator(m_navigationGenerator);
         QQuickWindow window;
         window.resize(760, 600);
         provideTestQmlServices();
@@ -1687,19 +1717,19 @@ private slots:
         std::unique_ptr<QObject> object(component.createWithInitialProperties(
             {{"dataObject", QVariantMap{{"data", QVariant::fromValue(source.get())}}}}));
         QVERIFY2(object, qPrintable(component.errorString()));
-        auto *panel = qobject_cast<QQuickItem *>(object.get());
+        auto* panel = qobject_cast<QQuickItem*>(object.get());
         QVERIFY(panel);
-        auto *inputDevices = panel->findChild<audio::DeviceModel *>();
+        auto* inputDevices = panel->findChild<audio::DeviceModel*>();
         QVERIFY(inputDevices);
         QCOMPARE(inputDevices->scope(), audio::DeviceModel::InputOnly);
         panel->setParentItem(window.contentItem());
         panel->setSize(QSizeF(760, 600));
         window.show();
         QTRY_VERIFY(window.isExposed());
-        auto *averageCount = panel->findChild<QQuickItem *>("inputAverageCount");
-        auto *lowPass = panel->findChild<QQuickItem *>("inputLowPassFrequency");
-        auto *averageOff = panel->findChild<QQuickItem *>("inputAverageOffPlaceholder");
-        auto *transformMode = panel->findChild<QObject *>("inputTransformMode");
+        auto* averageCount = panel->findChild<QQuickItem*>("inputAverageCount");
+        auto* lowPass = panel->findChild<QQuickItem*>("inputLowPassFrequency");
+        auto* averageOff = panel->findChild<QQuickItem*>("inputAverageOffPlaceholder");
+        auto* transformMode = panel->findChild<QObject*>("inputTransformMode");
         QVERIFY(averageCount && lowPass && averageOff && transformMode);
         source->setAverageType(Meta::Input::FIFO);
         QTRY_VERIFY(averageCount->isVisible());
@@ -1714,7 +1744,7 @@ private slots:
         QTRY_COMPARE(transformMode->property("displayText").toString(), QString("LTW"));
         source->setMode(Meta::Input::FFT10);
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
-        auto *deviceGroup = panel->findChild<QQuickItem *>("inputDeviceAndChannels");
+        auto* deviceGroup = panel->findChild<QQuickItem*>("inputDeviceAndChannels");
         QVERIFY(deviceGroup);
         for (const int width : {400, 760}) {
             window.resize(width, 600);
@@ -1722,38 +1752,50 @@ private slots:
             QTRY_COMPARE(window.width(), width);
             QVERIFY(QQuickTest::qWaitForPolish(&window));
             if (!screenshots.isEmpty())
-                QVERIFY(window.grabWindow().save(QDir(screenshots).filePath(width == 400
-                    ? "analysis-calibration-narrow.png" : "analysis-calibration-wide.png")));
+                QVERIFY(window.grabWindow().save(
+                    QDir(screenshots)
+                        .filePath(width == 400 ? "analysis-calibration-narrow.png" : "analysis-calibration-wide.png")));
             QPointF previousOrigin(-1, -1);
-            for (const auto *name : {"inputAudioDevice", "inputMeasurementChannel", "inputReferenceChannel"}) {
-                auto *control = deviceGroup->findChild<QQuickItem *>(QString::fromLatin1(name));
+            for (const auto* name : {"inputAudioDevice", "inputMeasurementChannel", "inputReferenceChannel"}) {
+                auto* control = deviceGroup->findChild<QQuickItem*>(QString::fromLatin1(name));
                 QVERIFY(control);
                 const auto bounds = control->mapRectToItem(panel, {0, 0, control->width(), control->height()});
                 QVERIFY2(bounds.left() >= 0 && bounds.right() <= width,
-                    qPrintable(QString("%1 spans %2 to %3 at panel width %4 (flow width %5)")
-                        .arg(name).arg(bounds.left()).arg(bounds.right()).arg(width).arg(deviceGroup->width())));
+                         qPrintable(QString("%1 spans %2 to %3 at panel width %4 (flow width %5)")
+                                        .arg(name)
+                                        .arg(bounds.left())
+                                        .arg(bounds.right())
+                                        .arg(width)
+                                        .arg(deviceGroup->width())));
                 const auto origin = control->position();
                 QVERIFY2(origin.y() > previousOrigin.y() ||
-                    (origin.y() == previousOrigin.y() && origin.x() > previousOrigin.x()),
-                    qPrintable(QString("%1 at (%2, %3) follows (%4, %5) at width %6")
-                        .arg(name).arg(origin.x()).arg(origin.y()).arg(previousOrigin.x()).arg(previousOrigin.y()).arg(width)));
+                             (origin.y() == previousOrigin.y() && origin.x() > previousOrigin.x()),
+                         qPrintable(QString("%1 at (%2, %3) follows (%4, %5) at width %6")
+                                        .arg(name)
+                                        .arg(origin.x())
+                                        .arg(origin.y())
+                                        .arg(previousOrigin.x())
+                                        .arg(previousOrigin.y())
+                                        .arg(width)));
                 previousOrigin = origin;
             }
-            for (const auto *name : {"microphoneResponseEnabled", "loadMicrophoneResponse",
-                                     "splCalibrationGain", "quickCalibration94", "quickCalibration114",
-                                     "guidedSourceCalibration", "referenceChannelOffset"}) {
-                auto *control = panel->findChild<QQuickItem *>(QString::fromLatin1(name));
+            for (const auto* name :
+                 {"microphoneResponseEnabled", "loadMicrophoneResponse", "splCalibrationGain", "quickCalibration94",
+                  "quickCalibration114", "guidedSourceCalibration", "referenceChannelOffset"}) {
+                auto* control = panel->findChild<QQuickItem*>(QString::fromLatin1(name));
                 QVERIFY(control);
                 const auto left = control->mapToItem(panel, QPointF()).x();
-                QVERIFY2(left >= 0 && left + control->width() <= width,
-                    qPrintable(QString("%1 extends to %2 in width %3").arg(name).arg(left + control->width()).arg(width)));
+                QVERIFY2(
+                    left >= 0 && left + control->width() <= width,
+                    qPrintable(
+                        QString("%1 extends to %2 in width %3").arg(name).arg(left + control->width()).arg(width)));
             }
             if (width == 760) {
                 qreal previousRight = 0;
                 qreal rowTop = -1;
-                for (const auto *name : {"quickCalibration94", "quickCalibration114", "splCalibrationGain",
-                                         "guidedSourceCalibration"}) {
-                    auto *control = panel->findChild<QQuickItem *>(QString::fromLatin1(name));
+                for (const auto* name :
+                     {"quickCalibration94", "quickCalibration114", "splCalibrationGain", "guidedSourceCalibration"}) {
+                    auto* control = panel->findChild<QQuickItem*>(QString::fromLatin1(name));
                     const auto origin = control->mapToItem(panel, QPointF());
                     QVERIFY(origin.x() >= previousRight);
                     if (rowTop < 0)
@@ -1762,16 +1804,16 @@ private slots:
                     previousRight = origin.x() + control->width();
                 }
             } else {
-                auto *guided = panel->findChild<QQuickItem *>("guidedSourceCalibration");
-                auto *offset = panel->findChild<QQuickItem *>("referenceChannelOffset");
+                auto* guided = panel->findChild<QQuickItem*>("guidedSourceCalibration");
+                auto* offset = panel->findChild<QQuickItem*>("referenceChannelOffset");
                 QVERIFY(offset->mapToItem(panel, QPointF()).y() >=
-                    guided->mapToItem(panel, QPointF()).y() + guided->height());
+                        guided->mapToItem(panel, QPointF()).y() + guided->height());
             }
         }
-        auto *gain = panel->findChild<QQuickItem *>("splCalibrationGain");
-        auto *offset = panel->findChild<QQuickItem *>("referenceChannelOffset");
-        auto *quick94 = panel->findChild<QObject *>("quickCalibration94");
-        auto *quick114 = panel->findChild<QObject *>("quickCalibration114");
+        auto* gain = panel->findChild<QQuickItem*>("splCalibrationGain");
+        auto* offset = panel->findChild<QQuickItem*>("referenceChannelOffset");
+        auto* quick94 = panel->findChild<QObject*>("quickCalibration94");
+        auto* quick114 = panel->findChild<QObject*>("quickCalibration114");
         QVERIFY(gain && offset && quick94 && quick114);
         QVERIFY(quick94->property("enabled").toBool());
         QVERIFY(quick114->property("enabled").toBool());
@@ -1783,31 +1825,33 @@ private slots:
 
         const auto gainBeforeSpin = source->gain();
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-            gain->mapToScene(QPointF(gain->width() - 16, gain->height() / 2)).toPoint());
+                          gain->mapToScene(QPointF(gain->width() - 16, gain->height() / 2)).toPoint());
         QTRY_VERIFY(std::abs(source->gain() - gainBeforeSpin) > 0.05);
         QVERIFY(QMetaObject::invokeMethod(quick114, "clicked"));
         QVERIFY(std::abs(140 + source->gain() + rawDb - 114) < 0.001);
         QTRY_VERIFY(std::abs(gain->property("value").toDouble() - source->gain()) < 0.001);
-        auto *changedSinceCalibration = panel->findChild<QObject *>("sourceChangedSinceCalibration");
+        auto* changedSinceCalibration = panel->findChild<QObject*>("sourceChangedSinceCalibration");
         QVERIFY(changedSinceCalibration);
         QTRY_VERIFY(!changedSinceCalibration->property("visible").toBool());
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-            gain->mapToScene(QPointF(gain->width() / 2, gain->height() / 2)).toPoint());
+                          gain->mapToScene(QPointF(gain->width() / 2, gain->height() / 2)).toPoint());
         QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
         QTest::keyClick(&window, Qt::Key_Minus);
         QTest::keyClick(&window, Qt::Key_1);
         QTest::keyClick(&window, Qt::Key_2);
         QTest::keyClick(&window, Qt::Key_Return);
-        QTRY_VERIFY2(std::abs(source->gain() + 12) < 0.01,
-            qPrintable(QString("source gain %1, field %2").arg(source->gain()).arg(gain->property("value").toDouble())));
+        QTRY_VERIFY2(
+            std::abs(source->gain() + 12) < 0.01,
+            qPrintable(
+                QString("source gain %1, field %2").arg(source->gain()).arg(gain->property("value").toDouble())));
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-            gain->mapToScene(QPointF(gain->width() / 2, gain->height() / 2)).toPoint());
+                          gain->mapToScene(QPointF(gain->width() / 2, gain->height() / 2)).toPoint());
         QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
         QTest::keyClick(&window, Qt::Key_A);
         QTest::keyClick(&window, Qt::Key_Return);
         QTRY_VERIFY(!gain->property("inputError").toString().isEmpty());
         QVERIFY(std::abs(source->gain() + 12) < 0.01);
-        auto *errorLabel = panel->findChild<QObject *>("analysisCalibrationError");
+        auto* errorLabel = panel->findChild<QObject*>("analysisCalibrationError");
         QVERIFY(errorLabel && errorLabel->property("visible").toBool());
         QCOMPARE(errorLabel->property("text").toString(), gain->property("inputError").toString());
         source->setGain(6.0412f);
@@ -1819,17 +1863,17 @@ private slots:
 
         source->setConfigurationGuard([] { return QString("Calibration is locked"); });
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-            gain->mapToScene(QPointF(gain->width() - 16, gain->height() / 2)).toPoint());
+                          gain->mapToScene(QPointF(gain->width() - 16, gain->height() / 2)).toPoint());
         QTRY_VERIFY(source->configurationError().contains("locked"));
         QVERIFY(std::abs(source->gain() - 6.0412) < 0.001);
         QVERIFY(std::abs(gain->property("value").toDouble() - source->gain()) < 0.001);
         source->setConfigurationGuard({});
 
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-            offset->mapToScene(QPointF(offset->width() - 16, offset->height() / 2)).toPoint());
+                          offset->mapToScene(QPointF(offset->width() - 16, offset->height() / 2)).toPoint());
         QTRY_VERIFY(std::abs(source->offset()) > 0.05);
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-            offset->mapToScene(QPointF(offset->width() / 2, offset->height() / 2)).toPoint());
+                          offset->mapToScene(QPointF(offset->width() / 2, offset->height() / 2)).toPoint());
         QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
         QTest::keyClick(&window, Qt::Key_7);
         QTest::keyClick(&window, Qt::Key_Return);
@@ -1840,18 +1884,18 @@ private slots:
         source->setOffset(0);
         if (!screenshots.isEmpty())
             QVERIFY(window.grabWindow().save(QDir(screenshots).filePath("analysis-calibration-properties.png")));
-        auto *guided = panel->findChild<QObject *>("guidedSourceCalibration");
+        auto* guided = panel->findChild<QObject*>("guidedSourceCalibration");
         QVERIFY(guided);
         QVERIFY(guided->property("enabled").toBool());
         QVERIFY(QMetaObject::invokeMethod(guided, "clicked"));
-        auto *sheet = panel->findChild<QObject *>("analysisCalibrationSheet");
-        auto *assistant = panel->findChild<QObject *>("capturedCheckDialog");
+        auto* sheet = panel->findChild<QObject*>("analysisCalibrationSheet");
+        auto* assistant = panel->findChild<QObject*>("capturedCheckDialog");
         QVERIFY(sheet && assistant);
         QTRY_VERIFY(sheet->property("visible").toBool());
         QVERIFY(sheet->property("modal").toBool());
         QVERIFY(assistant->property("sourceOnly").toBool());
         QCOMPARE(assistant->property("inputSourceId").toString(), source->uuid().toString(QUuid::WithoutBraces));
-        QVERIFY(!assistant->property("point").value<QObject *>());
+        QVERIFY(!assistant->property("point").value<QObject*>());
         if (!screenshots.isEmpty()) {
             QTest::qWait(250);
             QVERIFY(window.grabWindow().save(QDir(screenshots).filePath("analysis-source-calibration.png")));
@@ -1860,8 +1904,10 @@ private slots:
         QTRY_VERIFY(!sheet->property("visible").toBool());
         QVERIFY(workspace.measurements().isEmpty());
         QVERIFY(workspace.jobs().isEmpty());
-        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() :
-            qvariant_cast<QList<QQmlError>>(warnings.first().first()).first().toString()));
+        QVERIFY2(warnings.isEmpty(),
+                 qPrintable(warnings.isEmpty()
+                                ? QString()
+                                : qvariant_cast<QList<QQmlError>>(warnings.first().first()).first().toString()));
     }
 
     void quickSplCalibrationUsesUnfilteredInput_data()
@@ -1912,9 +1958,10 @@ private slots:
         const auto device = source->deviceId();
         const auto calibration = source->calibration();
         source->setDataChanel(channel + 1);
-        source->setInputFilter(filter == Meta::Input::InputFilter::A ? Meta::Input::InputFilter::C :
-                                                                               Meta::Input::InputFilter::A);
-        source->setProperty("levelResponse", lockedResponse == Meter::Exponential ? Meter::RollingWindow : Meter::Exponential);
+        source->setInputFilter(filter == Meta::Input::InputFilter::A ? Meta::Input::InputFilter::C
+                                                                     : Meta::Input::InputFilter::A);
+        source->setProperty("levelResponse",
+                            lockedResponse == Meter::Exponential ? Meter::RollingWindow : Meter::Exponential);
         source->setDeviceId(device + "-other");
         source->setCalibration(!calibration);
         QCOMPARE(source->dataChanel(), channel);
@@ -1995,7 +2042,7 @@ private slots:
     void generatorOctaveButtonsUpdateGenerator()
     {
         QFETCH(bool, remote);
-        auto &generator = AutoShotTestSupport::generator(m_navigationGenerator);
+        auto& generator = AutoShotTestSupport::generator(m_navigationGenerator);
         QTRY_VERIFY(generator.getAvailableTypes().contains("Sin"));
         const auto sinType = generator.getAvailableTypes().indexOf("Sin");
         QVERIFY(sinType >= 0);
@@ -2025,9 +2072,9 @@ private slots:
             else
                 generator.setFrequency(value);
         };
-        auto *spin = panel->findChild<QObject *>("generatorFrequency");
-        auto *down = panel->findChild<QObject *>("generatorOctaveDown");
-        auto *up = panel->findChild<QObject *>("generatorOctaveUp");
+        auto* spin = panel->findChild<QObject*>("generatorFrequency");
+        auto* down = panel->findChild<QObject*>("generatorOctaveDown");
+        auto* up = panel->findChild<QObject*>("generatorOctaveUp");
         QVERIFY(spin && down && up);
         QCOMPARE(spin->property("value").toInt(), 1000);
         QVERIFY(QMetaObject::invokeMethod(up, "clicked"));
@@ -2069,7 +2116,7 @@ private slots:
             interleaved[i] = float(0.25 * std::sin(2 * std::acos(-1.0) * 1000 * double(i / 2) / 48000));
             interleaved[i + 1] = 0.5f;
         }
-        source->writeData(reinterpret_cast<const char *>(interleaved.data()),
+        source->writeData(reinterpret_cast<const char*>(interleaved.data()),
                           qint64(interleaved.size() * sizeof(float)));
         const auto level = source->level(Weighting::A, Meter::Slow);
         const auto leq = source->liveLeq(Weighting::A, "  1 min");
@@ -2118,8 +2165,8 @@ private slots:
                                            0.1 * std::sin(2 * std::acos(-1.0) * 63 * time));
                 interleaved[2 * i + 1] = 0.5f;
             }
-            for (const auto &source : {changed, reference})
-                source->writeData(reinterpret_cast<const char *>(interleaved.data()),
+            for (const auto& source : {changed, reference})
+                source->writeData(reinterpret_cast<const char*>(interleaved.data()),
                                   qint64(interleaved.size() * sizeof(float)));
         };
         const auto compare = [&]() {
@@ -2184,9 +2231,9 @@ private slots:
                 interleaved[2 * i] = raw[i];
                 interleaved[2 * i + 1] = -0.75f;
             }
-            source->writeData(reinterpret_cast<const char *>(interleaved.data()),
+            source->writeData(reinterpret_cast<const char*>(interleaved.data()),
                               qint64(interleaved.size() * sizeof(float)));
-            for (const auto &detector : detectors)
+            for (const auto& detector : detectors)
                 detector->addSamples(raw.data(), raw.size());
             position += count;
         }
@@ -2230,10 +2277,13 @@ private slots:
         QVERIFY(source.m_timerThread.wait(3000));
         source.Abstract::Source::setActive(true);
         int rateNotifications = 0;
-        connect(&source, &Abstract::Source::sampleRateChanged, &source, [&](unsigned int) {
-            source.liveLeq(Weighting::A, "  1 min");
-            ++rateNotifications;
-        }, Qt::DirectConnection);
+        connect(
+            &source, &Abstract::Source::sampleRateChanged, &source,
+            [&](unsigned int) {
+                source.liveLeq(Weighting::A, "  1 min");
+                ++rateNotifications;
+            },
+            Qt::DirectConnection);
         source.attachAudioStream(stream);
         QCOMPARE(source.sampleRate(), 8000U);
         QCOMPARE(source.m_levelMeters.m_sampleRate, 8000U);
@@ -2258,7 +2308,7 @@ private slots:
             timing.devicePosition = quint64(index) * 80;
             timing.monotonicStartNs = 1000000000LL + qint64(index) * 10000000;
             timing.utcStartMs = utc + qint64(index) * 10;
-            const auto bytes = reinterpret_cast<const char *>(samples.data());
+            const auto bytes = reinterpret_cast<const char*>(samples.data());
             const auto size = qint64(samples.size() * sizeof(float));
             source.handleInputTiming(size, timing);
             source.writeData(bytes, size);
@@ -2346,7 +2396,7 @@ private slots:
         const auto timeDomainSize = line.timeDomainSize();
 
         const auto cloned = line.clone();
-        auto *clonedLine = qobject_cast<StandardLine *>(cloned.get());
+        auto* clonedLine = qobject_cast<StandardLine*>(cloned.get());
         QVERIFY(clonedLine);
         QCOMPARE(clonedLine->transformMode(), Meta::Input::FFT12);
         QCOMPARE(clonedLine->timeDomainSize(), timeDomainSize);
@@ -2410,7 +2460,7 @@ private slots:
     {
         QTest::addColumn<QString>("type");
         QTest::addColumn<bool>("dark");
-        for (const auto &type : {QString("Spectrum"), QString("Phase")}) {
+        for (const auto& type : {QString("Spectrum"), QString("Phase")}) {
             QTest::newRow(qPrintable(type + "-light")) << type << false;
             QTest::newRow(qPrintable(type + "-dark")) << type << true;
         }
@@ -2426,21 +2476,20 @@ private slots:
         chart.setParentItem(window.contentItem());
         chart.setSize(QSizeF(600, 360));
         chart.setTypeByString(type);
-        auto *plot = qobject_cast<Chart::XYPlot *>(chart.plot());
+        auto* plot = qobject_cast<Chart::XYPlot*>(chart.plot());
         QVERIFY(plot);
         plot->setPaletteColors(dark ? Qt::black : Qt::white, Qt::white, Qt::blue, Qt::blue, Qt::green);
-        auto *series = plot->findChild<Chart::SeriesesItem *>();
+        auto* series = plot->findChild<Chart::SeriesesItem*>();
         QVERIFY(series);
         const int gridX = static_cast<int>(plot->xAxis()->valueToCoord(1000));
-        const int traceY = qRound(plot->yAxis()->valueToCoord(
-            (plot->yAxis()->min() + plot->yAxis()->max()) * plot->yAxis()->scale() / 2));
-        class Trace : public QQuickPaintedItem {
+        const int traceY = qRound(
+            plot->yAxis()->valueToCoord((plot->yAxis()->min() + plot->yAxis()->max()) * plot->yAxis()->scale() / 2));
+        class Trace : public QQuickPaintedItem
+        {
         public:
-            Trace(QQuickItem *parent, int y) : QQuickPaintedItem(parent), m_y(y) {}
-            void paint(QPainter *painter) override
-            {
-                painter->fillRect(QRectF(50, m_y - 3, width() - 60, 7), Qt::red);
-            }
+            Trace(QQuickItem* parent, int y) : QQuickPaintedItem(parent), m_y(y) {}
+            void paint(QPainter* painter) override { painter->fillRect(QRectF(50, m_y - 3, width() - 60, 7), Qt::red); }
+
         private:
             int m_y;
         } trace(series, traceY);
@@ -2478,7 +2527,7 @@ private slots:
         source.m_timerThread.wait();
         source.Abstract::Source::setActive(true);
         source.setLevelResponse(Meter::Exponential);
-        for (auto &[curve, leq] : source.m_levelMeters.m_leq)
+        for (auto& [curve, leq] : source.m_levelMeters.m_leq)
             leq.beginBlock(1700000000000, QTimeZone::UTC);
         for (int i = 0; i < 48000; ++i)
             source.m_levelMeters.add(0.1f);
@@ -2486,12 +2535,15 @@ private slots:
         const auto retained = source.timelineSnapshot();
         QVERIFY(!retained->intervals.empty());
         int notifications = 0;
-        connect(&source, &Abstract::Source::activeChanged, &source, [&]() {
-            source.sampleLeq(Weighting::A, "  1 min");
-            source.liveLeq(Weighting::A, "  1 min");
-            QVERIFY(source.timelineSnapshot()->intervals.empty());
-            ++notifications;
-        }, Qt::DirectConnection);
+        connect(
+            &source, &Abstract::Source::activeChanged, &source,
+            [&]() {
+                source.sampleLeq(Weighting::A, "  1 min");
+                source.liveLeq(Weighting::A, "  1 min");
+                QVERIFY(source.timelineSnapshot()->intervals.empty());
+                ++notifications;
+            },
+            Qt::DirectConnection);
         if (error)
             source.setError();
         else
@@ -2509,9 +2561,8 @@ private slots:
     void initTestCase()
     {
         if (qEnvironmentVariableIsSet("OPENFORKMEASURE_TEST_ANALYSIS_GPU")) {
-            for (const auto *font : {":/fonts/osm.ttf", ":/fonts/Roboto/Regular.ttf",
-                                     ":/fonts/Roboto/Bold.ttf", ":/fonts/Roboto/BoldItalic.ttf",
-                                     ":/fonts/Roboto/Italic.ttf"})
+            for (const auto* font : {":/fonts/osm.ttf", ":/fonts/Roboto/Regular.ttf", ":/fonts/Roboto/Bold.ttf",
+                                     ":/fonts/Roboto/BoldItalic.ttf", ":/fonts/Roboto/Italic.ttf"})
                 QVERIFY(QFontDatabase::addApplicationFont(QString::fromLatin1(font)) >= 0);
         }
         const auto restartName = qEnvironmentVariable("OPENFORKMEASURE_RESTART_TEST_NAME");
@@ -2522,9 +2573,9 @@ private slots:
         m_generator->quit();
         QVERIFY(m_generator->wait(3000));
         QVERIFY(audio::Client::getInstance()->setInputOpener(
-            [](const QString &, InputDevice *endpoint, const audio::Format &format) {
+            [](const QString&, InputDevice* endpoint, const audio::Format& format) {
                 endpoint->open(QIODevice::WriteOnly);
-                auto *stream = new audio::Stream(format);
+                auto* stream = new audio::Stream(format);
                 connect(stream, &audio::Stream::closeMe, stream, [stream, endpoint]() {
                     endpoint->close();
                     delete stream;
@@ -2565,28 +2616,22 @@ private slots:
             value.peakSquared = peak;
             return value;
         };
-        source.setFrequencyDomainData({
-            bin(0, 0, 0),
-            bin(220, 0, 0),
-            bin(440, 0.04f, 0.16f),
-            bin(445, 0.09f, 0.36f),
-            bin(466.16f, 0.25f, 0.64f),
-            bin(493.88f, std::numeric_limits<float>::quiet_NaN(), 0.81f),
-            bin(523.25f, 0.5f, 0)
-        });
+        source.setFrequencyDomainData(
+            {bin(0, 0, 0), bin(220, 0, 0), bin(440, 0.04f, 0.16f), bin(445, 0.09f, 0.36f), bin(466.16f, 0.25f, 0.64f),
+             bin(493.88f, std::numeric_limits<float>::quiet_NaN(), 0.81f), bin(523.25f, 0.5f, 0)});
         const auto bands = collect(source, 440, 57, 73);
         QVERIFY(bands.validFrequencyAxis);
-        const auto &silent = bands.values.at(57 - bands.firstNote);
+        const auto& silent = bands.values.at(57 - bands.firstNote);
         QVERIFY(silent.bins && silent.meanAvailable && silent.peakAvailable);
         QCOMPARE(silent.meanSquared, 0.0);
-        const auto &a = bands.values.at(69 - bands.firstNote);
+        const auto& a = bands.values.at(69 - bands.firstNote);
         QCOMPARE(a.bins, 2u);
         QVERIFY(a.meanAvailable && a.peakAvailable);
         QVERIFY(std::abs(a.meanSquared - 0.13) < 1e-6);
         QVERIFY(std::abs(a.peakSquared - 0.36) < 1e-6);
-        const auto &b = bands.values.at(71 - bands.firstNote);
+        const auto& b = bands.values.at(71 - bands.firstNote);
         QVERIFY(!b.meanAvailable && b.peakAvailable);
-        const auto &c = bands.values.at(72 - bands.firstNote);
+        const auto& c = bands.values.at(72 - bands.firstNote);
         QVERIFY(c.meanAvailable && !c.peakAvailable);
         QCOMPARE(bands.values.at(73 - bands.firstNote).bins, 0u);
 
@@ -2614,8 +2659,7 @@ private slots:
             for (int i = 0; i < 12; ++i) {
                 const int next = (i + 7) % 12;
                 const double octave = next <= i ? 1200.0 : 0.0;
-                total += offsets[static_cast<std::size_t>(next)] + octave -
-                         offsets[static_cast<std::size_t>(i)];
+                total += offsets[static_cast<std::size_t>(next)] + octave - offsets[static_cast<std::size_t>(i)];
             }
             QVERIFY2(std::abs(total - 8400.0) < 0.01,
                      qPrintable(QString("temperament %1 closes on %2 cents").arg(t).arg(total)));
@@ -2640,12 +2684,11 @@ private slots:
                 const double value = frequency(note, 440, temperament);
                 const auto pitch = Chart::Piano::pitch(value, 440, temperament);
                 QVERIFY2(pitch.has_value(),
-                         qPrintable(QString("no pitch for note %1 in temperament %2")
-                                        .arg(note).arg(t)));
+                         qPrintable(QString("no pitch for note %1 in temperament %2").arg(note).arg(t)));
                 QCOMPARE(pitch->note, note);
-                QVERIFY2(std::abs(pitch->cents) < 0.01,
-                         qPrintable(QString("note %1 temperament %2 is %3 cents off")
-                                        .arg(note).arg(t).arg(pitch->cents)));
+                QVERIFY2(
+                    std::abs(pitch->cents) < 0.01,
+                    qPrintable(QString("note %1 temperament %2 is %3 cents off").arg(note).arg(t).arg(pitch->cents)));
             }
         }
         // A frequency just inside a band belongs to that band's note.
@@ -2718,13 +2761,12 @@ private slots:
             if (note == 61 || note == 63 || note == 66 || note == 68 || note == 70)
                 continue;
             QVERIFY2(std::abs(widthOf(note) - c4) < 0.01,
-                     qPrintable(QString("white key %1 is %2 px, C4 is %3 px")
-                                    .arg(note).arg(widthOf(note)).arg(c4)));
+                     qPrintable(QString("white key %1 is %2 px, C4 is %3 px").arg(note).arg(widthOf(note)).arg(c4)));
         }
         // The key centre is the note frequency, so the cursor highlight and the
         // measured band line up.
-        const double centre = (plot->v2x(Chart::Piano::frequency(60.5, 440)) +
-                               plot->v2x(Chart::Piano::frequency(59.5, 440))) / 2;
+        const double centre =
+            (plot->v2x(Chart::Piano::frequency(60.5, 440)) + plot->v2x(Chart::Piano::frequency(59.5, 440))) / 2;
         QVERIFY(std::abs(centre - plot->v2x(Chart::Piano::frequency(60, 440))) < 0.01);
     }
 
@@ -2743,10 +2785,16 @@ private slots:
                 const double bandHigh = bandEdge(note + 1, 440, temperament);
                 QVERIFY2(std::abs(keyLeft - bandLow) < 1e-9,
                          qPrintable(QString("note %1 temperament %2 left edge %3 vs band %4")
-                                        .arg(note).arg(t).arg(keyLeft).arg(bandLow)));
+                                        .arg(note)
+                                        .arg(t)
+                                        .arg(keyLeft)
+                                        .arg(bandLow)));
                 QVERIFY2(std::abs(keyRight - bandHigh) < 1e-9,
                          qPrintable(QString("note %1 temperament %2 right edge %3 vs band %4")
-                                        .arg(note).arg(t).arg(keyRight).arg(bandHigh)));
+                                        .arg(note)
+                                        .arg(t)
+                                        .arg(keyRight)
+                                        .arg(bandHigh)));
             }
         }
     }
@@ -2786,8 +2834,7 @@ private slots:
             return image;
         };
         const auto names = QStringList{"bands", "piano"};
-        const auto layouts = {Chart::VariableChart::KeyboardBands,
-                              Chart::VariableChart::KeyboardPiano};
+        const auto layouts = {Chart::VariableChart::KeyboardBands, Chart::VariableChart::KeyboardPiano};
         int index = 0;
         for (const auto layout : layouts) {
             chart.setKeyboardLayout(layout);
@@ -2801,11 +2848,9 @@ private slots:
                     ++painted;
             }
             QVERIFY2(painted > image.width() / 2,
-                     qPrintable(QString("%1 layout painted only %2 columns")
-                                    .arg(names.at(index)).arg(painted)));
+                     qPrintable(QString("%1 layout painted only %2 columns").arg(names.at(index)).arg(painted)));
             if (!screenshots.isEmpty())
-                QVERIFY(image.save(QDir(screenshots).filePath(
-                    QString("piano-layout-%1.png").arg(names.at(index)))));
+                QVERIFY(image.save(QDir(screenshots).filePath(QString("piano-layout-%1.png").arg(names.at(index)))));
             ++index;
         }
     }
@@ -2846,7 +2891,7 @@ private slots:
         };
         // Count tinted columns in the lower half, where a piano-layout white
         // key extends under the neighbouring black key.
-        const auto tintedColumns = [](const QImage &image) {
+        const auto tintedColumns = [](const QImage& image) {
             int count = 0;
             const int y = static_cast<int>(image.height() * 0.8);
             for (int x = 0; x < image.width(); ++x) {
@@ -2868,14 +2913,12 @@ private slots:
         // The piano layout draws the white key wider, so its highlight must be
         // wider too - it covers the whole visible key, not just the band.
         QVERIFY2(pianoWidth > bandsWidth,
-                 qPrintable(QString("piano highlight %1 px, bands %2 px")
-                                .arg(pianoWidth).arg(bandsWidth)));
+                 qPrintable(QString("piano highlight %1 px, bands %2 px").arg(pianoWidth).arg(bandsWidth)));
         // And it must not spill into the next white key.
-        const double c4Width = plot->v2x(Chart::Piano::frequency(60.5, 440)) -
-                               plot->v2x(Chart::Piano::frequency(59.5, 440));
+        const double c4Width =
+            plot->v2x(Chart::Piano::frequency(60.5, 440)) - plot->v2x(Chart::Piano::frequency(59.5, 440));
         QVERIFY2(pianoWidth < c4Width * 2.0,
-                 qPrintable(QString("piano highlight %1 px vs key %2 px")
-                                .arg(pianoWidth).arg(c4Width)));
+                 qPrintable(QString("piano highlight %1 px vs key %2 px").arg(pianoWidth).arg(c4Width)));
     }
 
     void pianoHighlightDoesNotBleedIntoBlackKeys()
@@ -2916,13 +2959,12 @@ private slots:
         const int blackX = static_cast<int>(plot->v2x(Chart::Piano::frequency(61, 440)));
         // Sample inside C4's extension under C#4, not on the key border that
         // runs exactly through the black key centre.
-        const int whiteUnderBlackX = static_cast<int>(
-            (plot->v2x(Chart::Piano::frequency(60, 440)) + blackX) / 2);
+        const int whiteUnderBlackX = static_cast<int>((plot->v2x(Chart::Piano::frequency(60, 440)) + blackX) / 2);
         // Wait for the highlight to ease in before sampling it.
         const int lowerY = static_cast<int>(render().height() * 0.8);
-        QTRY_VERIFY_WITH_TIMEOUT(
-            render().pixelColor(whiteUnderBlackX, lowerY).red() >
-                render().pixelColor(whiteUnderBlackX, lowerY).green() + 20, 800);
+        QTRY_VERIFY_WITH_TIMEOUT(render().pixelColor(whiteUnderBlackX, lowerY).red() >
+                                     render().pixelColor(whiteUnderBlackX, lowerY).green() + 20,
+                                 800);
         const QImage image = render();
         // C4 is highlighted. Its white key extends under C#4, but the black key
         // is drawn on top, so the upper part of C#4 must stay dark.
@@ -2932,9 +2974,10 @@ private slots:
         // The lower part of the same column belongs to the white keys and must
         // carry the highlight.
         const auto lower = image.pixelColor(whiteUnderBlackX, lowerY);
-        QVERIFY2(lower.red() > lower.green() + 20,
-                 qPrintable(QString("white key lower part is rgb(%1,%2,%3)")
-                                .arg(lower.red()).arg(lower.green()).arg(lower.blue())));
+        QVERIFY2(lower.red() > lower.green() + 20, qPrintable(QString("white key lower part is rgb(%1,%2,%3)")
+                                                                  .arg(lower.red())
+                                                                  .arg(lower.green())
+                                                                  .arg(lower.blue())));
     }
 
     void pianoLayoutDrawsHalfHeightBlackKeys()
@@ -2973,7 +3016,7 @@ private slots:
         };
         // A black key is dark, a white key is light. Sample the column at the
         // centre of C#4 and at the centre of C4.
-        const auto darkRows = [](const QImage &image, int x) {
+        const auto darkRows = [](const QImage& image, int x) {
             int count = 0;
             for (int y = 0; y < image.height(); ++y) {
                 const auto color = image.pixelColor(x, y);
@@ -2989,15 +3032,13 @@ private slots:
         const auto bands = render();
         const int bandsBlack = darkRows(bands, blackX);
         QVERIFY2(bandsBlack > bands.height() * 0.8,
-                 qPrintable(QString("bands black key is %1 of %2 rows")
-                                .arg(bandsBlack).arg(bands.height())));
+                 qPrintable(QString("bands black key is %1 of %2 rows").arg(bandsBlack).arg(bands.height())));
 
         chart.setKeyboardLayout(Chart::VariableChart::KeyboardPiano);
         const auto piano = render();
         const int pianoBlack = darkRows(piano, blackX);
         QVERIFY2(pianoBlack > piano.height() * 0.45 && pianoBlack < piano.height() * 0.75,
-                 qPrintable(QString("piano black key is %1 of %2 rows")
-                                .arg(pianoBlack).arg(piano.height())));
+                 qPrintable(QString("piano black key is %1 of %2 rows").arg(pianoBlack).arg(piano.height())));
         // The white key stays full height in both layouts.
         QVERIFY(darkRows(piano, whiteX) < piano.height() * 0.2);
     }
@@ -3028,19 +3069,15 @@ private slots:
         QTRY_VERIFY(keyboard.descriptionAt(chart.plot()->v2x(440)).contains("RMS -"));
 
         const auto plot = chart.plot();
-        const auto x = [plot](double note) {
-            return plot->v2x(Chart::Piano::frequency(note, 440));
-        };
+        const auto x = [plot](double note) { return plot->v2x(Chart::Piano::frequency(note, 440)); };
         const auto whiteKeys = [](int octave) {
-            return QList<int>{octave * 12, octave * 12 + 2, octave * 12 + 4,
-                              octave * 12 + 5, octave * 12 + 7, octave * 12 + 9,
-                              octave * 12 + 11};
+            return QList<int>{octave * 12,     octave * 12 + 2, octave * 12 + 4, octave * 12 + 5,
+                              octave * 12 + 7, octave * 12 + 9, octave * 12 + 11};
         };
 
         // Both layouts keep every key on its own semitone band, so the key
         // edges stay frequency-accurate in either one.
-        for (const auto layout : {Chart::VariableChart::KeyboardBands,
-                                  Chart::VariableChart::KeyboardPiano}) {
+        for (const auto layout : {Chart::VariableChart::KeyboardBands, Chart::VariableChart::KeyboardPiano}) {
             chart.setKeyboardLayout(layout);
             for (const int note : whiteKeys(5)) {
                 QVERIFY2(std::abs(x(note - 0.5) - x(note - 0.5)) < 0.01,
@@ -3219,8 +3256,7 @@ private slots:
         SourceList sources(nullptr, false);
         // Two traces peaking on different notes, so each has its own loudest
         // key to highlight.
-        const auto makeSource = [](const QString &name, const QColor &color,
-                                   float frequency, float mean) {
+        const auto makeSource = [](const QString& name, const QColor& color, float frequency, float mean) {
             auto source = std::make_shared<MeterSource>();
             source->setName(name);
             source->setColor(color);
@@ -3282,9 +3318,9 @@ private slots:
         // The keyboard reads FFT power, which every frequency plot carries.
         // Only the Spectrum chart has a selectable scale, so the others must
         // fall back to dBFS instead of showing nothing.
-        const QStringList types{"Spectrum", "Spectrogram", "Magnitude", "Phase",
-                                "Coherence", "GroupDelay", "PhaseDelay"};
-        for (const auto &type : types) {
+        const QStringList types{"Spectrum",  "Spectrogram", "Magnitude", "Phase",
+                                "Coherence", "GroupDelay",  "PhaseDelay"};
+        for (const auto& type : types) {
             QQuickItem root;
             root.setSize(QSizeF(1000, 500));
             Chart::VariableChart chart(&root);
@@ -3327,7 +3363,7 @@ private slots:
         chart.setSize(root.size());
         chart.setKeyboardPosition(Chart::VariableChart::KeyboardBelow);
         SourceList sources(nullptr, false);
-        const auto makeSource = [](const QString &name, const QColor &color, float mean, float peak) {
+        const auto makeSource = [](const QString& name, const QColor& color, float mean, float peak) {
             auto source = std::make_shared<MeterSource>();
             source->setName(name);
             source->setColor(color);
@@ -3446,8 +3482,7 @@ private slots:
         QVERIFY(layout.moveChart(first, third, "left"));
         QCOMPARE(layout.count(), 3);
         const auto movedIds = layout.chartIds();
-        QCOMPARE(QSet<QString>(movedIds.cbegin(), movedIds.cend()),
-                 QSet<QString>({first, second, third}));
+        QCOMPARE(QSet<QString>(movedIds.cbegin(), movedIds.cend()), QSet<QString>({first, second, third}));
 
         Chart::ViewLayout restored;
         restored.setSettings(&settings);
@@ -3515,16 +3550,16 @@ private slots:
         QQmlComponent component(&engine, "OpenForkMeasure.Analysis", "AnalysisWindow");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         const QString scope = "analysisWindows/ui";
-        std::unique_ptr<QObject> window(component.createWithInitialProperties({
-            {"scope", scope}, {"templateLayout", QVariant::fromValue(&current)}}));
+        std::unique_ptr<QObject> window(component.createWithInitialProperties(
+            {{"scope", scope}, {"templateLayout", QVariant::fromValue(&current)}}));
         QVERIFY2(window, qPrintable(component.errorString()));
-        auto *quickWindow = qobject_cast<QQuickWindow *>(window.get());
+        auto* quickWindow = qobject_cast<QQuickWindow*>(window.get());
         QVERIFY(quickWindow);
         // As created by the application: the window destroys itself when closed.
         QQmlEngine::setObjectOwnership(window.get(), QQmlEngine::JavaScriptOwnership);
         QPointer<QObject> guard(window.release());
         quickWindow->show();
-        auto *layout = quickWindow->findChild<Chart::ViewLayout *>("analysisViewState");
+        auto* layout = quickWindow->findChild<Chart::ViewLayout*>("analysisViewState");
         QVERIFY(layout);
         QTRY_COMPARE(layout->layout(), current.layout());
         QCOMPARE(layout->settingsPrefix(), scope);
@@ -3563,27 +3598,27 @@ private slots:
         QVERIFY(bar);
         QQmlComponent layoutComponent(&engine, "OpenForkMeasure.Charts", "ChartLayout");
         QVERIFY2(layoutComponent.isReady(), qPrintable(layoutComponent.errorString()));
-        std::unique_ptr<QObject> layout(layoutComponent.createWithInitialProperties({
-            {"propertiesBar", QVariant::fromValue(bar.get())},
-            {"settings", QVariant::fromValue(&settings)},
-            {"sourceList", QVariant::fromValue(&sources)},
-            {"fixedSourceId", source->uuid().toString(QUuid::WithoutBraces)},
-            {"liveSourceList", QVariant::fromValue(&liveSources)},
-            {"liveSourceId", live.uuid().toString(QUuid::WithoutBraces)},
-            {"chartTypes", QStringList{"Timeline", "Numeric", "Spectrum"}},
-            {"initialTypes", QStringList{"Numeric"}},
-            {"rangeStart", 120.0}, {"rangeEnd", 180.0},
-            {"locationCorrection", locationMap(4.5, -2.0)},
-            {"rules", QVariantList{QVariantMap{{"metric", "leqADb"}, {"limitDb", 99.0}}}},
-            {"unavailableReason", "No recorded input"}
-        }));
+        std::unique_ptr<QObject> layout(layoutComponent.createWithInitialProperties(
+            {{"propertiesBar", QVariant::fromValue(bar.get())},
+             {"settings", QVariant::fromValue(&settings)},
+             {"sourceList", QVariant::fromValue(&sources)},
+             {"fixedSourceId", source->uuid().toString(QUuid::WithoutBraces)},
+             {"liveSourceList", QVariant::fromValue(&liveSources)},
+             {"liveSourceId", live.uuid().toString(QUuid::WithoutBraces)},
+             {"chartTypes", QStringList{"Timeline", "Numeric", "Spectrum"}},
+             {"initialTypes", QStringList{"Numeric"}},
+             {"rangeStart", 120.0},
+             {"rangeEnd", 180.0},
+             {"locationCorrection", locationMap(4.5, -2.0)},
+             {"rules", QVariantList{QVariantMap{{"metric", "leqADb"}, {"limitDb", 99.0}}}},
+             {"unavailableReason", "No recorded input"}}));
         QVERIFY2(layout, qPrintable(layoutComponent.errorString()));
-        Chart::VariableChart *chart = nullptr;
-        QTRY_VERIFY((chart = layout->findChild<Chart::VariableChart *>()));
+        Chart::VariableChart* chart = nullptr;
+        QTRY_VERIFY((chart = layout->findChild<Chart::VariableChart*>()));
         QTRY_COMPARE(chart->property("type").toString(), QString("Numeric"));
         QTest::qWait(50);
         chart->setTypeByString("Timeline");
-        auto *plot = qobject_cast<Chart::TimelinePlot *>(chart->plot());
+        auto* plot = qobject_cast<Chart::TimelinePlot*>(chart->plot());
         QVERIFY(plot);
         QTRY_COMPARE(plot->locationCorrection().value("measurementLocation").toString(), QString("FOH"));
         QCOMPARE(plot->locationCorrection().value("referenceLocation").toString(), QString("Front row"));
@@ -3616,18 +3651,17 @@ private slots:
         Chart::TimelinePlot plot(nullptr, window.contentItem());
         QQmlComponent component(&engine, "OpenForkMeasure.Plot", "TimelineProperties");
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> properties(component.createWithInitialProperties({
-            {"dataObject", QVariant::fromValue(&plot)}, {"fixedSource", true}
-        }));
+        std::unique_ptr<QObject> properties(
+            component.createWithInitialProperties({{"dataObject", QVariant::fromValue(&plot)}, {"fixedSource", true}}));
         QVERIFY2(properties, qPrintable(component.errorString()));
-        auto *item = qobject_cast<QQuickItem *>(properties.get());
+        auto* item = qobject_cast<QQuickItem*>(properties.get());
         QVERIFY(item);
         item->setParentItem(window.contentItem());
         item->setSize(window.size());
         window.show();
-        const auto controls = properties->findChildren<QQuickItem *>();
+        const auto controls = properties->findChildren<QQuickItem*>();
         int timeControls = 0;
-        for (auto *control : controls) {
+        for (auto* control : controls) {
             if (!(control->property("checked").isValid() &&
                   control->property("text").toString() == "Follow full timeline") &&
                 control->property("tooltiptext").toString() != "Timeline start" &&
@@ -3653,8 +3687,7 @@ private slots:
         qmlservices::provide(&appearance);
         QQmlEngine engine;
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this,
-                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         QQmlComponent barComponent(&engine, "OpenForkMeasure.Elements", "PropertiesBar");
         QTRY_VERIFY_WITH_TIMEOUT(!barComponent.isLoading(), 5000);
         QVERIFY2(barComponent.isReady(), qPrintable(barComponent.errorString()));
@@ -3663,158 +3696,159 @@ private slots:
         QQmlComponent chartsComponent(&engine, "OpenForkMeasure.Analysis", "ChartsSetup");
         QTRY_VERIFY_WITH_TIMEOUT(!chartsComponent.isLoading(), 5000);
         QVERIFY2(chartsComponent.isReady(), qPrintable(chartsComponent.errorString()));
-        std::unique_ptr<QObject> charts(chartsComponent.createWithInitialProperties({
-            {"propertiesBar", QVariant::fromValue(bar.get())}
-        }));
+        std::unique_ptr<QObject> charts(
+            chartsComponent.createWithInitialProperties({{"propertiesBar", QVariant::fromValue(bar.get())}}));
         QVERIFY2(charts, qPrintable(chartsComponent.errorString()));
-        auto *chartsItem = qobject_cast<QQuickItem *>(charts.get());
+        auto* chartsItem = qobject_cast<QQuickItem*>(charts.get());
         QVERIFY(chartsItem);
         QQuickWindow window;
         window.resize(1100, 760);
         chartsItem->setParentItem(window.contentItem());
         chartsItem->setSize(QSizeF(1100, 760));
         window.show();
-        auto *layout = charts->findChild<Chart::ViewLayout *>("analysisViewState");
+        auto* layout = charts->findChild<Chart::ViewLayout*>("analysisViewState");
         QVERIFY(layout);
 
         const auto firstId = layout->chartIds().first();
-        QVERIFY(QMetaObject::invokeMethod(charts.get(), "splitChart",
-                                          Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
+        QVERIFY(
+            QMetaObject::invokeMethod(charts.get(), "splitChart", Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
         QTRY_COMPARE(layout->count(), 2);
         const auto secondId = layout->chartIds().last();
-        QVERIFY(QMetaObject::invokeMethod(charts.get(), "splitChart",
-                                          Q_ARG(QVariant, firstId), Q_ARG(QVariant, "below")));
+        QVERIFY(
+            QMetaObject::invokeMethod(charts.get(), "splitChart", Q_ARG(QVariant, firstId), Q_ARG(QVariant, "below")));
         QTRY_COMPARE(layout->count(), 3);
         const auto thirdId = layout->chartIds().at(1);
-        QQuickItem *firstPanel = nullptr;
-        QQuickItem *secondPanel = nullptr;
-        QQuickItem *thirdPanel = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((firstPanel = charts->findChild<QQuickItem *>("analysisChart-" + firstId)) &&
-                                 (secondPanel = charts->findChild<QQuickItem *>("analysisChart-" + secondId)) &&
-                                 (thirdPanel = charts->findChild<QQuickItem *>("analysisChart-" + thirdId)), 5000);
-        QTRY_VERIFY(firstPanel->width() > 0 && firstPanel->height() > 0 &&
-                    secondPanel->width() > 0 && secondPanel->height() > 0 &&
-                    thirdPanel->width() > 0 && thirdPanel->height() > 0);
-        QPointer<Chart::VariableChart> retainedChart(firstPanel->findChild<Chart::VariableChart *>());
+        QQuickItem* firstPanel = nullptr;
+        QQuickItem* secondPanel = nullptr;
+        QQuickItem* thirdPanel = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((firstPanel = charts->findChild<QQuickItem*>("analysisChart-" + firstId)) &&
+                                     (secondPanel = charts->findChild<QQuickItem*>("analysisChart-" + secondId)) &&
+                                     (thirdPanel = charts->findChild<QQuickItem*>("analysisChart-" + thirdId)),
+                                 5000);
+        QTRY_VERIFY(firstPanel->width() > 0 && firstPanel->height() > 0 && secondPanel->width() > 0 &&
+                    secondPanel->height() > 0 && thirdPanel->width() > 0 && thirdPanel->height() > 0);
+        QPointer<Chart::VariableChart> retainedChart(firstPanel->findChild<Chart::VariableChart*>());
         QVERIFY(retainedChart);
 
-        const auto currentSplit = [&](const QString &id) {
+        const auto currentSplit = [&](const QString& id) {
             const auto value = charts->property("splitItems");
-            const auto splitItems = value.metaType() == QMetaType::fromType<QJSValue>()
-                ? value.value<QJSValue>() : engine.toScriptValue(value);
-            return qobject_cast<QQuickItem *>(splitItems.property(id).toQObject());
+            const auto splitItems = value.metaType() == QMetaType::fromType<QJSValue>() ? value.value<QJSValue>()
+                                                                                        : engine.toScriptValue(value);
+            return qobject_cast<QQuickItem*>(splitItems.property(id).toQObject());
         };
-        const auto splitContents = [](QQuickItem *split) {
-            QList<QQuickItem *> items;
+        const auto splitContents = [](QQuickItem* split) {
+            QList<QQuickItem*> items;
             const int count = split->property("count").toInt();
             for (int index = 0; index < count; ++index) {
-                QQuickItem *item = nullptr;
-                if (QMetaObject::invokeMethod(split, "itemAt", Q_RETURN_ARG(QQuickItem *, item),
-                                              Q_ARG(int, index)))
+                QQuickItem* item = nullptr;
+                if (QMetaObject::invokeMethod(split, "itemAt", Q_RETURN_ARG(QQuickItem*, item), Q_ARG(int, index)))
                     items.append(item);
             }
             return items;
         };
-        const std::function<void(const QVariantMap &, QStringList &)> collectSplitIds =
-            [&](const QVariantMap &node, QStringList &ids) {
-                if (node.value("kind").toString() == "chart")
-                    return;
-                ids.append(node.value("id").toString());
-                collectSplitIds(node.value("first").toMap(), ids);
-                collectSplitIds(node.value("second").toMap(), ids);
-            };
+        const std::function<void(const QVariantMap&, QStringList&)> collectSplitIds = [&](const QVariantMap& node,
+                                                                                          QStringList& ids) {
+            if (node.value("kind").toString() == "chart")
+                return;
+            ids.append(node.value("id").toString());
+            collectSplitIds(node.value("first").toMap(), ids);
+            collectSplitIds(node.value("second").toMap(), ids);
+        };
         const auto layoutSplits = [&]() {
             QStringList ids;
             collectSplitIds(layout->layout(), ids);
             QList<QPointer<QQuickItem>> splits;
-            for (const auto &id : std::as_const(ids))
+            for (const auto& id : std::as_const(ids))
                 splits.append(currentSplit(id));
             return splits;
         };
-        const QList<QQuickItem *> panels{firstPanel, secondPanel, thirdPanel};
-        const auto owners = [&](QQuickItem *panel, const QList<QPointer<QQuickItem>> &splits) {
+        const QList<QQuickItem*> panels{firstPanel, secondPanel, thirdPanel};
+        const auto owners = [&](QQuickItem* panel, const QList<QPointer<QQuickItem>>& splits) {
             int count = 0;
-            for (const auto &split : splits)
+            for (const auto& split : splits)
                 count += split ? int(splitContents(split).count(panel)) : 0;
             return count;
         };
         QString geometryFailure;
-        const std::function<bool(const QVariantMap &)> layoutGeometryIsValid =
-            [&](const QVariantMap &node) {
-                if (node.value("kind").toString() == "chart")
-                    return true;
-                auto *split = currentSplit(node.value("id").toString());
-                if (!split) {
-                    geometryFailure = QString("Missing current split %1").arg(node.value("id").toString());
+        const std::function<bool(const QVariantMap&)> layoutGeometryIsValid = [&](const QVariantMap& node) {
+            if (node.value("kind").toString() == "chart")
+                return true;
+            auto* split = currentSplit(node.value("id").toString());
+            if (!split) {
+                geometryFailure = QString("Missing current split %1").arg(node.value("id").toString());
+                return false;
+            }
+            auto* first = split->property("firstItem").value<QQuickItem*>();
+            auto* second = split->property("secondItem").value<QQuickItem*>();
+            if (!first || !second) {
+                geometryFailure = QString("Split %1 is missing a pane").arg(node.value("id").toString());
+                return false;
+            }
+            const auto firstPosition = first->mapToItem(split, QPointF());
+            const auto secondPosition = second->mapToItem(split, QPointF());
+            if (node.value("orientation").toString() == "horizontal") {
+                if (std::abs(firstPosition.y()) >= 1 || std::abs(secondPosition.y()) >= 1 ||
+                    secondPosition.x() < firstPosition.x() + first->width() - 1 ||
+                    std::abs(first->height() - split->height()) >= 1 ||
+                    std::abs(second->height() - split->height()) >= 1) {
+                    geometryFailure =
+                        QString("Horizontal split %1 has stale pane geometry").arg(node.value("id").toString());
                     return false;
                 }
-                auto *first = split->property("firstItem").value<QQuickItem *>();
-                auto *second = split->property("secondItem").value<QQuickItem *>();
-                if (!first || !second) {
-                    geometryFailure = QString("Split %1 is missing a pane").arg(node.value("id").toString());
-                    return false;
-                }
-                const auto firstPosition = first->mapToItem(split, QPointF());
-                const auto secondPosition = second->mapToItem(split, QPointF());
-                if (node.value("orientation").toString() == "horizontal") {
-                    if (std::abs(firstPosition.y()) >= 1 || std::abs(secondPosition.y()) >= 1 ||
-                        secondPosition.x() < firstPosition.x() + first->width() - 1 ||
-                        std::abs(first->height() - split->height()) >= 1 ||
-                        std::abs(second->height() - split->height()) >= 1) {
-                        geometryFailure = QString("Horizontal split %1 has stale pane geometry")
-                                              .arg(node.value("id").toString());
-                        return false;
-                    }
-                } else if (std::abs(firstPosition.x()) >= 1 || std::abs(secondPosition.x()) >= 1 ||
-                           secondPosition.y() < firstPosition.y() + first->height() - 1 ||
-                           std::abs(first->width() - split->width()) >= 1 ||
-                           std::abs(second->width() - split->width()) >= 1) {
-                    geometryFailure = QString("Vertical split %1 has stale pane geometry")
-                                          .arg(node.value("id").toString());
-                    return false;
-                }
-                return layoutGeometryIsValid(node.value("first").toMap()) &&
-                       layoutGeometryIsValid(node.value("second").toMap());
-            };
+            } else if (std::abs(firstPosition.x()) >= 1 || std::abs(secondPosition.x()) >= 1 ||
+                       secondPosition.y() < firstPosition.y() + first->height() - 1 ||
+                       std::abs(first->width() - split->width()) >= 1 ||
+                       std::abs(second->width() - split->width()) >= 1) {
+                geometryFailure = QString("Vertical split %1 has stale pane geometry").arg(node.value("id").toString());
+                return false;
+            }
+            return layoutGeometryIsValid(node.value("first").toMap()) &&
+                   layoutGeometryIsValid(node.value("second").toMap());
+        };
         const auto verifyRebuiltLayout = [&]() {
             const auto splits = layoutSplits();
-            for (auto *panel : panels)
+            for (auto* panel : panels)
                 QCOMPARE(owners(panel, splits), 1);
-            QCOMPARE(charts->findChild<QQuickItem *>("analysisChart-" + firstId), firstPanel);
-            QCOMPARE(firstPanel->findChild<Chart::VariableChart *>(), retainedChart.data());
+            QCOMPARE(charts->findChild<QQuickItem*>("analysisChart-" + firstId), firstPanel);
+            QCOMPARE(firstPanel->findChild<Chart::VariableChart*>(), retainedChart.data());
             QTRY_VERIFY2(layoutGeometryIsValid(layout->layout()), qPrintable(geometryFailure));
         };
 
-        struct Move { QString source; QString target; QString edge; };
-        for (const auto &move : {Move{firstId, secondId, "right"}, Move{secondId, firstId, "top"},
-                                 Move{thirdId, secondId, "left"}}) {
+        struct Move {
+            QString source;
+            QString target;
+            QString edge;
+        };
+        for (const auto& move :
+             {Move{firstId, secondId, "right"}, Move{secondId, firstId, "top"}, Move{thirdId, secondId, "left"}}) {
             const auto previousLayout = layout->layout();
             const auto oldSplits = layoutSplits();
             QVERIFY(!oldSplits.isEmpty());
-            for (auto *panel : panels)
+            for (auto* panel : panels)
                 QCOMPARE(owners(panel, oldSplits), 1);
             // Rebuilds synchronously; the old SplitViews are destroyed only later.
             QVERIFY(layout->moveChart(move.source, move.target, move.edge));
             QVERIFY(layout->layout() != previousLayout);
-            for (const auto &split : oldSplits) {
+            for (const auto& split : oldSplits) {
                 QVERIFY(split);
-                for (auto *panel : panels)
+                for (auto* panel : panels)
                     QVERIFY2(!splitContents(split).contains(panel),
-                             qPrintable(QString("%1 still owns %2")
-                                            .arg(split->objectName(), panel->objectName())));
+                             qPrintable(QString("%1 still owns %2").arg(split->objectName(), panel->objectName())));
             }
             verifyRebuiltLayout();
             if (QTest::currentTestFailed())
                 return;
         }
 
-        auto *handle = charts->findChild<QQuickItem *>("analysisChartDrag-" + firstId);
+        auto* handle = charts->findChild<QQuickItem*>("analysisChartDrag-" + firstId);
         QVERIFY(handle);
         const auto previousLayout = layout->layout();
-        const auto start = handle->mapToItem(
-            window.contentItem(), QPointF(handle->width() / 2, handle->height() / 2)).toPoint();
-        const auto drop = secondPanel->mapToItem(
-            window.contentItem(), QPointF(secondPanel->width() * 0.5, secondPanel->height() * 0.9)).toPoint();
+        const auto start =
+            handle->mapToItem(window.contentItem(), QPointF(handle->width() / 2, handle->height() / 2)).toPoint();
+        const auto drop =
+            secondPanel
+                ->mapToItem(window.contentItem(), QPointF(secondPanel->width() * 0.5, secondPanel->height() * 0.9))
+                .toPoint();
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
         QTest::mouseMove(&window, drop, 50);
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, drop);
@@ -3835,8 +3869,7 @@ private slots:
         qmlservices::provide(&appearance);
         QQmlEngine engine;
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this,
-                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         QQmlComponent barComponent(&engine, "OpenForkMeasure.Elements", "PropertiesBar");
         QTRY_VERIFY_WITH_TIMEOUT(!barComponent.isLoading(), 5000);
         QVERIFY2(barComponent.isReady(), qPrintable(barComponent.errorString()));
@@ -3845,86 +3878,85 @@ private slots:
         QQmlComponent chartsComponent(&engine, "OpenForkMeasure.Analysis", "ChartsSetup");
         QTRY_VERIFY_WITH_TIMEOUT(!chartsComponent.isLoading(), 5000);
         QVERIFY2(chartsComponent.isReady(), qPrintable(chartsComponent.errorString()));
-        std::unique_ptr<QObject> charts(chartsComponent.createWithInitialProperties({
-            {"propertiesBar", QVariant::fromValue(bar.get())}
-        }));
+        std::unique_ptr<QObject> charts(
+            chartsComponent.createWithInitialProperties({{"propertiesBar", QVariant::fromValue(bar.get())}}));
         QVERIFY2(charts, qPrintable(chartsComponent.errorString()));
-        auto *chartsItem = qobject_cast<QQuickItem *>(charts.get());
+        auto* chartsItem = qobject_cast<QQuickItem*>(charts.get());
         QVERIFY(chartsItem);
         QQuickWindow window;
         window.resize(1100, 760);
         chartsItem->setParentItem(window.contentItem());
         chartsItem->setSize(QSizeF(1100, 760));
         window.show();
-        auto *layout = charts->findChild<Chart::ViewLayout *>("analysisViewState");
+        auto* layout = charts->findChild<Chart::ViewLayout*>("analysisViewState");
         QVERIFY(layout);
 
         const auto cornerCount = [&]() {
             int count = 0;
-            for (auto *item : charts->findChildren<QQuickItem *>())
+            for (auto* item : charts->findChildren<QQuickItem*>())
                 if (item->objectName().startsWith("analysisCorner-"))
                     ++count;
             return count;
         };
-        const auto splitItem = [&](const QString &id) {
-            return charts->findChild<QQuickItem *>("analysisSplit-" + id);
-        };
-        const auto pane = [&](QQuickItem *split, const char *name) {
-            return split ? split->property(name).value<QQuickItem *>() : nullptr;
+        const auto splitItem = [&](const QString& id) { return charts->findChild<QQuickItem*>("analysisSplit-" + id); };
+        const auto pane = [&](QQuickItem* split, const char* name) {
+            return split ? split->property(name).value<QQuickItem*>() : nullptr;
         };
 
         const auto firstId = layout->chartIds().first();
-        QVERIFY(QMetaObject::invokeMethod(charts.get(), "splitChart",
-                                          Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
+        QVERIFY(
+            QMetaObject::invokeMethod(charts.get(), "splitChart", Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
         QTRY_COMPARE(layout->count(), 2);
         // Two charts side by side share one handle and have no crossing.
         QTRY_COMPARE(cornerCount(), 0);
 
         const auto secondId = layout->chartIds().last();
-        QVERIFY(QMetaObject::invokeMethod(charts.get(), "splitChart",
-                                          Q_ARG(QVariant, secondId), Q_ARG(QVariant, "below")));
+        QVERIFY(
+            QMetaObject::invokeMethod(charts.get(), "splitChart", Q_ARG(QVariant, secondId), Q_ARG(QVariant, "below")));
         QTRY_COMPARE(layout->count(), 3);
 
         const auto rootId = layout->layout().value("id").toString();
         const auto nestedId = layout->layout().value("second").toMap().value("id").toString();
         QVERIFY(!rootId.isEmpty() && !nestedId.isEmpty());
 
-        QQuickItem *corner = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT((corner = charts->findChild<QQuickItem *>(
-                                      "analysisCorner-" + rootId + "-" + nestedId)), 5000);
+        QQuickItem* corner = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT((corner = charts->findChild<QQuickItem*>("analysisCorner-" + rootId + "-" + nestedId)),
+                                 5000);
         QVERIFY(corner->isVisible());
         QCOMPARE(cornerCount(), 1);
 
-        auto *rootSplit = splitItem(rootId);
-        auto *nestedSplit = splitItem(nestedId);
+        auto* rootSplit = splitItem(rootId);
+        auto* nestedSplit = splitItem(nestedId);
         QVERIFY(rootSplit && nestedSplit);
-        auto *rootFirst = pane(rootSplit, "firstItem");
-        auto *nestedFirst = pane(nestedSplit, "firstItem");
+        auto* rootFirst = pane(rootSplit, "firstItem");
+        auto* nestedFirst = pane(nestedSplit, "firstItem");
         QVERIFY(rootFirst && nestedFirst);
         QTRY_VERIFY(rootFirst->width() > 0 && nestedFirst->height() > 0);
 
         const qreal startWidth = rootFirst->width();
         const qreal startHeight = nestedFirst->height();
-        const auto cornerCenter = corner->mapToItem(
-            window.contentItem(), QPointF(corner->width() / 2, corner->height() / 2)).toPoint();
+        const auto cornerCenter =
+            corner->mapToItem(window.contentItem(), QPointF(corner->width() / 2, corner->height() / 2)).toPoint();
         const auto dragTo = cornerCenter + QPoint(60, 45);
         QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, cornerCenter);
         QTest::mouseMove(&window, dragTo, 50);
         // The grip must follow the pointer while the button is still held.
-        const auto liveCenter = corner->mapToItem(
-            window.contentItem(), QPointF(corner->width() / 2, corner->height() / 2)).toPoint();
+        const auto liveCenter =
+            corner->mapToItem(window.contentItem(), QPointF(corner->width() / 2, corner->height() / 2)).toPoint();
         QVERIFY2((liveCenter - dragTo).manhattanLength() <= 2,
                  qPrintable(QString("Corner did not follow the pointer: %1,%2 vs %3,%4")
-                                .arg(liveCenter.x()).arg(liveCenter.y())
-                                .arg(dragTo.x()).arg(dragTo.y())));
+                                .arg(liveCenter.x())
+                                .arg(liveCenter.y())
+                                .arg(dragTo.x())
+                                .arg(dragTo.y())));
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, dragTo);
 
-        QTRY_VERIFY2(rootFirst->width() > startWidth + 30,
-                     qPrintable(QString("Corner drag did not widen: %1 -> %2")
-                                    .arg(startWidth).arg(rootFirst->width())));
-        QTRY_VERIFY2(nestedFirst->height() > startHeight + 20,
-                     qPrintable(QString("Corner drag did not heighten: %1 -> %2")
-                                    .arg(startHeight).arg(nestedFirst->height())));
+        QTRY_VERIFY2(
+            rootFirst->width() > startWidth + 30,
+            qPrintable(QString("Corner drag did not widen: %1 -> %2").arg(startWidth).arg(rootFirst->width())));
+        QTRY_VERIFY2(
+            nestedFirst->height() > startHeight + 20,
+            qPrintable(QString("Corner drag did not heighten: %1 -> %2").arg(startHeight).arg(nestedFirst->height())));
 
         // Both ratios must reach the persisted layout through the normal path.
         QTest::qWait(350);
@@ -3933,22 +3965,20 @@ private slots:
         QVERIFY(rootSplit && nestedSplit);
         rootFirst = pane(rootSplit, "firstItem");
         nestedFirst = pane(nestedSplit, "firstItem");
-        auto *rootSecond = pane(rootSplit, "secondItem");
-        auto *nestedSecond = pane(nestedSplit, "secondItem");
+        auto* rootSecond = pane(rootSplit, "secondItem");
+        auto* nestedSecond = pane(nestedSplit, "secondItem");
         QVERIFY(rootFirst && rootSecond && nestedFirst && nestedSecond);
         const auto savedRootRatio = layout->layout().value("ratio").toDouble();
-        const auto savedNestedRatio = layout->layout().value("second").toMap()
-                                          .value("ratio").toDouble();
-        QVERIFY(std::abs(savedRootRatio - rootFirst->width() /
-                         (rootFirst->width() + rootSecond->width())) < 0.02);
-        QVERIFY(std::abs(savedNestedRatio - nestedFirst->height() /
-                         (nestedFirst->height() + nestedSecond->height())) < 0.02);
+        const auto savedNestedRatio = layout->layout().value("second").toMap().value("ratio").toDouble();
+        QVERIFY(std::abs(savedRootRatio - rootFirst->width() / (rootFirst->width() + rootSecond->width())) < 0.02);
+        QVERIFY(std::abs(savedNestedRatio - nestedFirst->height() / (nestedFirst->height() + nestedSecond->height())) <
+                0.02);
 
         Chart::ViewLayout restored;
         restored.setSettings(&settings);
         QVERIFY(std::abs(restored.layout().value("ratio").toDouble() - savedRootRatio) < 0.001);
-        QVERIFY(std::abs(restored.layout().value("second").toMap().value("ratio").toDouble() -
-                         savedNestedRatio) < 0.001);
+        QVERIFY(std::abs(restored.layout().value("second").toMap().value("ratio").toDouble() - savedNestedRatio) <
+                0.001);
 
         window.hide();
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
@@ -3991,13 +4021,13 @@ private slots:
         layout.setSources(&sources);
         layout.setSettings(&settings);
         const auto chartId = layout.chartIds().first();
-        auto *chart = settings.getScopedGroup("analysis/charts/" + chartId, &layout);
+        auto* chart = settings.getScopedGroup("analysis/charts/" + chartId, &layout);
         QVERIFY(chart);
         chart->setValue("type", "Numeric");
         chart->setValue("xmin", 32);
         chart->setValue("0/0/source", source->uuid());
-        const auto selected = QString::fromUtf8(QJsonDocument(QJsonArray{source->uuid().toString()})
-                                                 .toJson(QJsonDocument::Compact));
+        const auto selected =
+            QString::fromUtf8(QJsonDocument(QJsonArray{source->uuid().toString()}).toJson(QJsonDocument::Compact));
         chart->setValue("selectedSources", selected);
         QVERIFY(layout.savePreset("FOH"));
         const auto presetId = layout.currentPresetId();
@@ -4033,14 +4063,14 @@ private slots:
         second.appendItem(kept);
         Chart::VariableChart chart;
         chart.setSources(&first);
-        QCOMPARE(chart.plot()->findChildren<SeriesItem *>().size(), 2);
+        QCOMPARE(chart.plot()->findChildren<SeriesItem*>().size(), 2);
         chart.setSources(&second);
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-        const auto series = chart.plot()->findChildren<SeriesItem *>();
+        const auto series = chart.plot()->findChildren<SeriesItem*>();
         QCOMPARE(series.size(), 1);
         QCOMPARE(series.first()->source().uuid(), kept.uuid());
         first.appendItem(Shared::Source(std::make_shared<Stored>()));
-        QCOMPARE(chart.plot()->findChildren<SeriesItem *>().size(), 1);
+        QCOMPARE(chart.plot()->findChildren<SeriesItem*>().size(), 1);
     }
 
     void analysisChartSelectionDoesNotChangeSources()
@@ -4140,8 +4170,8 @@ private slots:
         QCOMPARE(empty->sourceList()->count(), 0);
         sources.removeItem(sources.get(4), false);
 
-        QVERIFY2(sources.groupAnalysisTraces({traces.at(3).uuid().toString(), traces.at(1).uuid().toString(),
-                                              traces.at(2).uuid().toString()}),
+        QVERIFY2(sources.groupAnalysisTraces(
+                     {traces.at(3).uuid().toString(), traces.at(1).uuid().toString(), traces.at(2).uuid().toString()}),
                  qPrintable(sources.traceError()));
         QCOMPARE(sources.count(), 2);
         QCOMPARE(sources.get(0).uuid(), traces.at(0).uuid());
@@ -4239,7 +4269,7 @@ private slots:
         Chart::ViewLayout layout;
         layout.setSources(&sources);
         layout.setSettings(&settings);
-        auto *chart = settings.getScopedGroup("analysis/charts/" + layout.chartIds().first(), &layout);
+        auto* chart = settings.getScopedGroup("analysis/charts/" + layout.chartIds().first(), &layout);
         QVERIFY(chart);
         chart->setValue("type", "Numeric");
         chart->setValue("selectedSources", "[]");
@@ -4280,8 +4310,7 @@ private slots:
                 model.setSourceList(&sources);
                 model.setSettings(&settings);
             }
-            auto *meter = model.data(model.index(1, 2), MeterTableModel::MeterRole)
-                              .value<Chart::MeterPlot *>();
+            auto* meter = model.data(model.index(1, 2), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
             QVERIFY(meter);
             QCOMPARE(meter->source(), second.uuid());
             QCOMPARE(settings.value("1/2/source").toUuid(), second.uuid());
@@ -4293,8 +4322,8 @@ private slots:
         missingModel.setSettings(&settings);
         QTest::ignoreMessage(QtWarningMsg, QRegularExpression("Numeric meter source is unavailable:.*"));
         missingModel.setSourceList(&sources);
-        auto *meter = missingModel.data(missingModel.index(1, 2), MeterTableModel::MeterRole)
-                          .value<Chart::MeterPlot *>();
+        auto* meter =
+            missingModel.data(missingModel.index(1, 2), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         QVERIFY(meter);
         QVERIFY(meter->source().isNull());
         QCOMPARE(settings.value("1/2/source").toUuid(), missing);
@@ -4311,7 +4340,7 @@ private slots:
         second->setName("Second meter input");
         MeterTableModel model;
         model.setSourceList(&sources);
-        auto *meter = model.data(model.index(0, 0), MeterTableModel::MeterRole).value<Chart::MeterPlot *>();
+        auto* meter = model.data(model.index(0, 0), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         QVERIFY(meter);
         meter->setSource(first.uuid());
 
@@ -4324,8 +4353,8 @@ private slots:
                                {"grid", QVariantMap{{"model", QVariant::fromValue(&model)}}}};
         std::unique_ptr<QObject> properties(component.createWithInitialProperties({{"dataObject", data}}));
         QVERIFY2(properties, qPrintable(component.errorString()));
-        auto *panel = qobject_cast<QQuickItem *>(properties.get());
-        auto *picker = properties->findChild<QQuickItem *>("numericMeterSource");
+        auto* panel = qobject_cast<QQuickItem*>(properties.get());
+        auto* picker = properties->findChild<QQuickItem*>("numericMeterSource");
         QVERIFY(panel && picker);
         QQuickWindow window;
         window.resize(800, 200);
@@ -4334,8 +4363,8 @@ private slots:
         window.show();
         QTRY_VERIFY(window.isExposed());
         QCOMPARE(picker->height(), picker->implicitHeight());
-        auto *typePicker = panel->findChild<QQuickItem *>("numericMeterType");
-        auto *rowsPicker = panel->findChild<QQuickItem *>("numericMeterRows");
+        auto* typePicker = panel->findChild<QQuickItem*>("numericMeterType");
+        auto* rowsPicker = panel->findChild<QQuickItem*>("numericMeterRows");
         QVERIFY(typePicker && rowsPicker);
         QCOMPARE(typePicker->height(), typePicker->implicitHeight());
         QCOMPARE(rowsPicker->height(), rowsPicker->implicitHeight());
@@ -4359,7 +4388,7 @@ private slots:
         QSignalSpy columnsInserted(&model, &QAbstractItemModel::columnsInserted);
         QSignalSpy columnsRemoved(&model, &QAbstractItemModel::columnsRemoved);
         const QPersistentModelIndex retained(model.index(0, 0));
-        auto *retainedMeter = model.data(retained, MeterTableModel::MeterRole).value<Chart::MeterPlot *>();
+        auto* retainedMeter = model.data(retained, MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         model.setRows(3);
         model.setColumns(5);
         const QPersistentModelIndex removed(model.index(2, 4));
@@ -4378,7 +4407,7 @@ private slots:
         QCOMPARE(columnsRemoved.first().at(1).toInt(), 2);
         QCOMPARE(columnsRemoved.first().at(2).toInt(), 4);
         QVERIFY(retained.isValid());
-        QCOMPARE(model.data(retained, MeterTableModel::MeterRole).value<Chart::MeterPlot *>(), retainedMeter);
+        QCOMPARE(model.data(retained, MeterTableModel::MeterRole).value<Chart::MeterPlot*>(), retainedMeter);
         QVERIFY(!removed.isValid());
         QCOMPARE(model.rowCount(model.index(0, 0)), 0);
         QCOMPARE(model.columnCount(model.index(0, 0)), 0);
@@ -4471,8 +4500,7 @@ private slots:
         QVERIFY(sources.save(project));
         SourceList restored(nullptr, false);
         QVERIFY(restored.load(project));
-        const auto restoredGroup = std::dynamic_pointer_cast<Source::Group>(
-            restored.getByUUid(groupSource.uuid()));
+        const auto restoredGroup = std::dynamic_pointer_cast<Source::Group>(restored.getByUUid(groupSource.uuid()));
         QVERIFY(restoredGroup);
         QVERIFY(restoredGroup->sourceList()->traceProtected(trace.uuid()));
         QVERIFY(restoredGroup->sourceList()->traceFavorite(trace.uuid()));
@@ -4484,8 +4512,7 @@ private slots:
         QVERIFY(!restored.removeAnalysisTraces({trace.uuid().toString()}));
         QVERIFY(restored.getByUUid(trace.uuid()));
         QVERIFY(restored.setTraceProtected({trace.uuid().toString()}, false));
-        QVERIFY(!restored.removeAnalysisTraces(
-            {trace.uuid().toString(), inputSource->uuid().toString()}));
+        QVERIFY(!restored.removeAnalysisTraces({trace.uuid().toString(), inputSource->uuid().toString()}));
         QVERIFY(restored.getByUUid(trace.uuid()));
         QVERIFY(restored.getByUUid(inputSource->uuid()));
         QVERIFY(restored.removeAnalysisTraces({trace.uuid().toString()}));
@@ -4507,8 +4534,7 @@ private slots:
         QCOMPARE(sources.count(), 1);
         QCOMPARE(group->sourceList()->count(), 3);
         QVERIFY(std::dynamic_pointer_cast<Stored>(group->sourceList()->get(2)));
-        QVERIFY(group->sourceList()->storeAnalysisTraces(
-            {first->uuid().toString(), second->uuid().toString()}));
+        QVERIFY(group->sourceList()->storeAnalysisTraces({first->uuid().toString(), second->uuid().toString()}));
         QCOMPARE(group->sourceList()->count(), 5);
         QVERIFY(!group->sourceList()->storeAnalysisTraces(
             {first->uuid().toString(), group->sourceList()->get(2).uuid().toString()}));
@@ -4521,11 +4547,11 @@ private slots:
         SourceList sources(nullptr, false);
         auto first = std::make_shared<Stored>();
         auto second = std::make_shared<Stored>();
-        const auto fill = [](const std::shared_ptr<Stored> &source, float magnitude, float frequency) {
+        const auto fill = [](const std::shared_ptr<Stored>& source, float magnitude, float frequency) {
             source->setSampleRate(48000);
-            source->setFrequencyDomainData({
-                {0, magnitude, magnitude, {1, 0}, 1, magnitude * magnitude, magnitude * magnitude},
-                {frequency, magnitude, magnitude, {1, 0}, 1, magnitude * magnitude, magnitude * magnitude}});
+            source->setFrequencyDomainData(
+                {{0, magnitude, magnitude, {1, 0}, 1, magnitude * magnitude, magnitude * magnitude},
+                 {frequency, magnitude, magnitude, {1, 0}, 1, magnitude * magnitude, magnitude * magnitude}});
             source->setTimeDomainData({{0, magnitude}, {1000.f / 48000.f, magnitude}});
             source->setActive(true);
         };
@@ -4537,9 +4563,10 @@ private slots:
         const auto secondSnapshot = second->toJSON();
         const QStringList ids{first->uuid().toString(), second->uuid().toString()};
 
-        for (const auto &[type, expected] : QList<QPair<Union::Type, float>>{
-                 {Union::Vector, 3.f}, {Union::Polar, 3.f},
-                 {Union::dB, std::sqrt(8.f)}, {Union::Power, std::sqrt(10.f)}}) {
+        for (const auto& [type, expected] : QList<QPair<Union::Type, float>>{{Union::Vector, 3.f},
+                                                                             {Union::Polar, 3.f},
+                                                                             {Union::dB, std::sqrt(8.f)},
+                                                                             {Union::Power, std::sqrt(10.f)}}) {
             QVERIFY2(sources.averageAnalysisTraces(ids, type), qPrintable(sources.traceError()));
             const auto average = std::dynamic_pointer_cast<Union>(sources.get(sources.count() - 1));
             QVERIFY(average);
@@ -4580,11 +4607,9 @@ private slots:
         SourceList sources(nullptr, false);
         auto first = std::make_shared<Stored>();
         auto second = std::make_shared<Stored>();
-        for (const auto &source : {first, second}) {
+        for (const auto& source : {first, second}) {
             source->setSampleRate(48000);
-            source->setFrequencyDomainData({
-                {0, 1, 1, {1, 0}, 1, 1, 1},
-                {1000, 1, 1, {1, 0}, 1, 1, 1}});
+            source->setFrequencyDomainData({{0, 1, 1, {1, 0}, 1, 1, 1}, {1000, 1, 1, {1, 0}, 1, 1, 1}});
             source->setActive(true);
             sources.appendItem(Shared::Source(source));
         }
@@ -4680,11 +4705,7 @@ private slots:
             {"deviceName", "Missing OSM Device"},
             {"mode", static_cast<int>(Meta::Input::FFT12)},
             {"inputFilters", static_cast<int>(Meta::Input::A)},
-            {"calibration", QJsonObject{
-                {"enabled", true},
-                {"list", QJsonArray{QJsonArray{1000.0, 1.5, 0.0}}}
-            }}
-        };
+            {"calibration", QJsonObject{{"enabled", true}, {"list", QJsonArray{QJsonArray{1000.0, 1.5, 0.0}}}}}};
 
         auto storedSource = std::make_shared<Stored>();
         storedSource->setUuid(storedId);
@@ -4693,15 +4714,10 @@ private slots:
         storedSource->setSampleRate(48000);
         storedSource->setColor(QColor(40, 50, 60));
         storedSource->setNotes("From OSM");
-        storedSource->setFrequencyDomainData({
-            {100.f, 1.f, 0.5f, {std::cos(0.25f), std::sin(0.25f)}, 0.98f, 0.f, 0.f},
-            {1000.f, 1.f, 2.0f, {std::cos(-0.5f), std::sin(-0.5f)}, 0.95f, 0.f, 0.f}
-        });
-        storedSource->setTimeDomainData({
-            {-1.f / 48.f, 0.0f},
-            {0.0f, 0.75f},
-            {1.f / 48.f, -0.25f}
-        });
+        storedSource->setFrequencyDomainData(
+            {{100.f, 1.f, 0.5f, {std::cos(0.25f), std::sin(0.25f)}, 0.98f, 0.f, 0.f},
+             {1000.f, 1.f, 2.0f, {std::cos(-0.5f), std::sin(-0.5f)}, 0.95f, 0.f, 0.f}});
+        storedSource->setTimeDomainData({{-1.f / 48.f, 0.0f}, {0.0f, 0.75f}, {1.f / 48.f, -0.25f}});
 
         // Upstream OSM StandardLine omitted "transformMode".
         const QJsonObject osmStandardLine{
@@ -4711,8 +4727,7 @@ private slots:
             {"sampleRate", 48000},
             {"color", QJsonObject{{"red", 70}, {"green", 80}, {"blue", 90}, {"alpha", 255}}},
             {"mode", static_cast<int>(StandardLine::FLAT)},
-            {"loudness", 80.0}
-        };
+            {"loudness", 80.0}};
 
         FilterSource filterTemplate;
         filterTemplate.setUuid(filterId);
@@ -4734,21 +4749,18 @@ private slots:
             {"minFrequency", 20.0},
             {"maxFrequency", 20000.0},
             {"windowFunctionType", static_cast<int>(WindowFunction::Type::Hann)},
-            {"source", measurementId.toString()}
-        };
+            {"source", measurementId.toString()}};
 
-        const QJsonObject osmUnion{
-            {"uuid", unionId.toString()},
-            {"active", false},
-            {"name", "OSM Union"},
-            {"sampleRate", 48000},
-            {"color", QJsonObject{{"red", 130}, {"green", 140}, {"blue", 150}, {"alpha", 255}}},
-            {"count", 2},
-            {"type", static_cast<int>(Union::Vector)},
-            {"operation", static_cast<int>(Union::Summation)},
-            {"autoName", false},
-            {"sources", QJsonArray{measurementId.toString(), storedId.toString()}}
-        };
+        const QJsonObject osmUnion{{"uuid", unionId.toString()},
+                                   {"active", false},
+                                   {"name", "OSM Union"},
+                                   {"sampleRate", 48000},
+                                   {"color", QJsonObject{{"red", 130}, {"green", 140}, {"blue", 150}, {"alpha", 255}}},
+                                   {"count", 2},
+                                   {"type", static_cast<int>(Union::Vector)},
+                                   {"operation", static_cast<int>(Union::Summation)},
+                                   {"autoName", false},
+                                   {"sources", QJsonArray{measurementId.toString(), storedId.toString()}}};
 
         auto groupedStored = std::make_shared<Stored>();
         groupedStored->setUuid(groupedStoredId);
@@ -4765,11 +4777,8 @@ private slots:
             {"name", "OSM Group"},
             {"sampleRate", 48000},
             {"color", QJsonObject{{"red", 160}, {"green", 170}, {"blue", 180}, {"alpha", 255}}},
-            {"list", QJsonArray{
-                QJsonObject{{"type", "Stored"}, {"data", groupedStored->toJSON()}},
-                QJsonObject{{"type", "Measurement"}, {"data", groupedMeasurement}}
-            }}
-        };
+            {"list", QJsonArray{QJsonObject{{"type", "Stored"}, {"data", groupedStored->toJSON()}},
+                                QJsonObject{{"type", "Measurement"}, {"data", groupedMeasurement}}}}};
 
         FilterSource eqFilterTemplate;
         eqFilterTemplate.setUuid(eqFilterId);
@@ -4782,23 +4791,19 @@ private slots:
             {"sampleRate", 48000},
             {"color", QJsonObject{{"red", 190}, {"green", 200}, {"blue", 210}, {"alpha", 255}}},
             {"mode", static_cast<int>(Meta::Input::FFT14)},
-            {"list", QJsonArray{QJsonObject{{"type", "Filter"}, {"data", eqFilterTemplate.toJSON()}}}}
-        };
+            {"list", QJsonArray{QJsonObject{{"type", "Filter"}, {"data", eqFilterTemplate.toJSON()}}}}};
 
         const QJsonObject osmProject{
             {"type", "sourcelsist"},
             {"selected", 0},
-            {"list", QJsonArray{
-                QJsonObject{{"type", "Measurement"}, {"data", osmMeasurement}},
-                QJsonObject{{"type", "Stored"}, {"data", storedSource->toJSON()}},
-                QJsonObject{{"type", "StandardLine"}, {"data", osmStandardLine}},
-                QJsonObject{{"type", "Filter"}, {"data", filterTemplate.toJSON()}},
-                QJsonObject{{"type", "Windowing"}, {"data", osmWindowing}},
-                QJsonObject{{"type", "Union"}, {"data", osmUnion}},
-                QJsonObject{{"type", "Group"}, {"data", osmGroup}},
-                QJsonObject{{"type", "Equalizer"}, {"data", osmEqualizer}}
-            }}
-        };
+            {"list", QJsonArray{QJsonObject{{"type", "Measurement"}, {"data", osmMeasurement}},
+                                QJsonObject{{"type", "Stored"}, {"data", storedSource->toJSON()}},
+                                QJsonObject{{"type", "StandardLine"}, {"data", osmStandardLine}},
+                                QJsonObject{{"type", "Filter"}, {"data", filterTemplate.toJSON()}},
+                                QJsonObject{{"type", "Windowing"}, {"data", osmWindowing}},
+                                QJsonObject{{"type", "Union"}, {"data", osmUnion}},
+                                QJsonObject{{"type", "Group"}, {"data", osmGroup}},
+                                QJsonObject{{"type", "Equalizer"}, {"data", osmEqualizer}}}}};
 
         const QString osmProjectPath = directory.filePath("legacy.osm");
         {
@@ -4983,11 +4988,13 @@ private slots:
                 QVERIFY(layout.splitChart(second, "below"));
                 settings.setValue("restart-hiddenChart", layout.chartIds().last());
                 QVERIFY(layout.quickLayout(2));
-                auto *chartSettings = settings.getScopedGroup("analysis/charts/" + first, &layout);
+                auto* chartSettings = settings.getScopedGroup("analysis/charts/" + first, &layout);
                 QVERIFY(chartSettings);
                 chartSettings->setValue("type", "Spectrum");
-                chartSettings->setValue("selectedSources", QString::fromUtf8(
-                    QJsonDocument(QJsonArray{source->uuid().toString()}).toJson(QJsonDocument::Compact)));
+                chartSettings->setValue(
+                    "selectedSources",
+                    QString::fromUtf8(
+                        QJsonDocument(QJsonArray{source->uuid().toString()}).toJson(QJsonDocument::Compact)));
                 Chart::VariableChart chart;
                 chart.setSettings(chartSettings);
                 chart.setTypeByString("Spectrogram");
@@ -5003,10 +5010,10 @@ private slots:
                 QCOMPARE(layout.count(), 2);
                 QVERIFY(layout.quickLayout(3));
                 QCOMPARE(layout.chartIds().last(), settings.value("restart-hiddenChart").toString());
-                auto *chartSettings = settings.getScopedGroup("analysis/charts/" + layout.chartIds().first(), &layout);
+                auto* chartSettings = settings.getScopedGroup("analysis/charts/" + layout.chartIds().first(), &layout);
                 QVERIFY(chartSettings);
-                const auto selected = QJsonDocument::fromJson(
-                    chartSettings->value("selectedSources").toString().toUtf8()).array();
+                const auto selected =
+                    QJsonDocument::fromJson(chartSettings->value("selectedSources").toString().toUtf8()).array();
                 QCOMPARE(selected.size(), 1);
                 QCOMPARE(QUuid(selected.first().toString()), sources->get(0).uuid());
                 QCOMPARE(chartSettings->value("type").toString(), QString("Spectrogram"));
@@ -5023,7 +5030,7 @@ private slots:
         environment.insert("OPENFORKMEASURE_RESTART_TEST_NAME",
                            "ChartRestart-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
         QString failures;
-        for (const auto &step : {QStringLiteral("write"), QStringLiteral("read")}) {
+        for (const auto& step : {QStringLiteral("write"), QStringLiteral("read")}) {
             environment.insert("OPENFORKMEASURE_RESTART_TEST_PHASE", step);
             QProcess process;
             process.setProcessEnvironment(environment);
@@ -5031,7 +5038,7 @@ private slots:
             if (!process.waitForFinished(30000) || process.exitStatus() != QProcess::NormalExit ||
                 process.exitCode() != 0)
                 failures += step + ": " + process.errorString() + "\n" +
-                    QString::fromUtf8(process.readAllStandardOutput() + process.readAllStandardError());
+                            QString::fromUtf8(process.readAllStandardOutput() + process.readAllStandardError());
         }
         QVERIFY2(failures.isEmpty(), qPrintable(failures));
     }
@@ -5055,9 +5062,8 @@ private slots:
         }
         const bool quitOnLastWindowClosed = QGuiApplication::quitOnLastWindowClosed();
         QGuiApplication::setQuitOnLastWindowClosed(false);
-        const auto restoreQuit = qScopeGuard([quitOnLastWindowClosed] {
-            QGuiApplication::setQuitOnLastWindowClosed(quitOnLastWindowClosed);
-        });
+        const auto restoreQuit = qScopeGuard(
+            [quitOnLastWindowClosed] { QGuiApplication::setQuitOnLastWindowClosed(quitOnLastWindowClosed); });
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         Settings settings;
@@ -5084,30 +5090,29 @@ private slots:
         qmlservices::provide(&remoteServer);
         qmlservices::provide(&remoteClient);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this,
-                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         engine.loadFromModule("OpenForkMeasure.App", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
         window->resize(1100, 760);
-        auto *charts = window->property("charts").value<QObject *>();
-        auto *layout = window->findChild<Chart::ViewLayout *>("analysisViewState");
+        auto* charts = window->property("charts").value<QObject*>();
+        auto* layout = window->findChild<Chart::ViewLayout*>("analysisViewState");
         QVERIFY(charts && layout);
         QTRY_COMPARE(layout->count(), 4);
 
         const auto chartsReady = [&] {
             QVariant prepared;
             return QMetaObject::invokeMethod(charts, "preparePreset", Q_RETURN_ARG(QVariant, prepared)) &&
-                prepared.toBool();
+                   prepared.toBool();
         };
         QTRY_VERIFY(chartsReady());
         QVERIFY(QMetaObject::invokeMethod(window, "openAnalysisWindow", Q_ARG(QVariant, QVariant::fromValue(charts))));
         QTRY_COMPARE(window->property("analysisWindows").toList().size(), 1);
-        auto *second = window->findChild<QQuickWindow *>("analysisWindow");
+        auto* second = window->findChild<QQuickWindow*>("analysisWindow");
         QVERIFY(second);
         QTRY_VERIFY(second->isVisible());
-        auto *copy = second->findChild<Chart::ViewLayout *>("analysisViewState");
+        auto* copy = second->findChild<Chart::ViewLayout*>("analysisViewState");
         QVERIFY(copy);
         QTRY_COMPARE(copy->layout(), layout->layout());
         QVERIFY(copy->settingsPrefix().startsWith("analysisWindows/"));
@@ -5125,7 +5130,7 @@ private slots:
             environment.insert("OPENFORKMEASURE_RESTART_TEST_NAME",
                                "AnalysisWindowRestart-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
             QString failures;
-            for (const auto &step : {QStringLiteral("write"), QStringLiteral("read")}) {
+            for (const auto& step : {QStringLiteral("write"), QStringLiteral("read")}) {
                 environment.insert("OPENFORKMEASURE_RESTART_TEST_PHASE", step);
                 QProcess process;
                 process.setProcessEnvironment(environment);
@@ -5134,7 +5139,7 @@ private slots:
                 if (!process.waitForFinished(30000) || process.exitStatus() != QProcess::NormalExit ||
                     process.exitCode() != 0)
                     failures += step + ": " + process.errorString() + "\n" +
-                        QString::fromUtf8(process.readAllStandardOutput() + process.readAllStandardError());
+                                QString::fromUtf8(process.readAllStandardOutput() + process.readAllStandardError());
             }
             QVERIFY2(failures.isEmpty(), qPrintable(failures));
             return;
@@ -5142,9 +5147,8 @@ private slots:
 
         const bool quitOnLastWindowClosed = QGuiApplication::quitOnLastWindowClosed();
         QGuiApplication::setQuitOnLastWindowClosed(false);
-        const auto restoreQuit = qScopeGuard([quitOnLastWindowClosed] {
-            QGuiApplication::setQuitOnLastWindowClosed(quitOnLastWindowClosed);
-        });
+        const auto restoreQuit = qScopeGuard(
+            [quitOnLastWindowClosed] { QGuiApplication::setQuitOnLastWindowClosed(quitOnLastWindowClosed); });
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         Settings settings;
@@ -5164,8 +5168,8 @@ private slots:
             QCOMPARE(sources->count(), 2);
             const auto ids = settings.value("restartTest/chartIds").toStringList();
             QCOMPARE(ids.size(), 3);
-            QCOMPARE(settings.groupValues("analysis/charts/" + ids.last())
-                         .value("1/2/source").toUuid(), sources->get(1).uuid());
+            QCOMPARE(settings.groupValues("analysis/charts/" + ids.last()).value("1/2/source").toUuid(),
+                     sources->get(1).uuid());
             if (QGuiApplication::platformName() == "offscreen")
                 engine.setInitialProperties({{"measurementsMode", true}});
         }
@@ -5181,14 +5185,13 @@ private slots:
         qmlservices::provide(&remoteServer);
         qmlservices::provide(&remoteClient);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this,
-                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         engine.loadFromModule("OpenForkMeasure.App", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
-        auto *charts = window->property("charts").value<QObject *>();
-        auto *layout = window->findChild<Chart::ViewLayout *>("analysisViewState");
+        auto* charts = window->property("charts").value<QObject*>();
+        auto* layout = window->findChild<Chart::ViewLayout*>("analysisViewState");
         QVERIFY(charts && layout);
 
         if (phase == "write") {
@@ -5201,75 +5204,76 @@ private slots:
             QTRY_COMPARE(layout->count(), 4);
             QVERIFY(layout->quickLayout(1));
             const auto firstId = layout->chartIds().first();
-            QVERIFY(QMetaObject::invokeMethod(charts, "splitChart",
-                                              Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
+            QVERIFY(
+                QMetaObject::invokeMethod(charts, "splitChart", Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
             QTRY_COMPARE(layout->count(), 2);
             const auto secondId = layout->chartIds().last();
-            auto *firstPanel = window->findChild<QQuickItem *>("analysisChart-" + firstId);
-            auto *secondPanel = window->findChild<QQuickItem *>("analysisChart-" + secondId);
+            auto* firstPanel = window->findChild<QQuickItem*>("analysisChart-" + firstId);
+            auto* secondPanel = window->findChild<QQuickItem*>("analysisChart-" + secondId);
             QVERIFY(firstPanel && secondPanel);
             QTRY_VERIFY(firstPanel->property("selectionReady").toBool());
             QTRY_VERIFY(secondPanel->property("selectionReady").toBool());
             QTRY_VERIFY(firstPanel->width() > 0 && secondPanel->width() > 0);
             const auto presetWidth = firstPanel->width();
-            const auto presetHandle = firstPanel->mapToScene(
-                QPointF(firstPanel->width() + 3, firstPanel->height() / 2)).toPoint();
+            const auto presetHandle =
+                firstPanel->mapToScene(QPointF(firstPanel->width() + 3, firstPanel->height() / 2)).toPoint();
             QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, presetHandle);
             QTest::mouseMove(window, presetHandle - QPoint(55, 0), 50);
             QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, presetHandle - QPoint(55, 0));
             QTRY_VERIFY(firstPanel->width() < presetWidth - 30);
-            settings.setValue("restartTest/presetRatio", firstPanel->width() /
-                              (firstPanel->width() + secondPanel->width()));
+            settings.setValue("restartTest/presetRatio",
+                              firstPanel->width() / (firstPanel->width() + secondPanel->width()));
             QVariant presetSaved;
             QVERIFY(QMetaObject::invokeMethod(charts, "savePreset", Q_RETURN_ARG(QVariant, presetSaved),
                                               Q_ARG(QVariant, "Earlier view")));
             QVERIFY(presetSaved.toBool());
-            QVERIFY(QMetaObject::invokeMethod(charts, "splitChart",
-                                              Q_ARG(QVariant, secondId), Q_ARG(QVariant, "below")));
+            QVERIFY(
+                QMetaObject::invokeMethod(charts, "splitChart", Q_ARG(QVariant, secondId), Q_ARG(QVariant, "below")));
             QTRY_COMPARE(layout->count(), 3);
             const auto thirdId = layout->chartIds().last();
-            auto *thirdPanel = window->findChild<QQuickItem *>("analysisChart-" + thirdId);
+            auto* thirdPanel = window->findChild<QQuickItem*>("analysisChart-" + thirdId);
             QVERIFY(thirdPanel);
             QTRY_VERIFY(thirdPanel->property("selectionReady").toBool());
-            auto *firstChart = firstPanel->findChild<Chart::VariableChart *>();
-            auto *secondChart = secondPanel->findChild<Chart::VariableChart *>();
-            auto *thirdChart = thirdPanel->findChild<Chart::VariableChart *>();
+            auto* firstChart = firstPanel->findChild<Chart::VariableChart*>();
+            auto* secondChart = secondPanel->findChild<Chart::VariableChart*>();
+            auto* thirdChart = thirdPanel->findChild<Chart::VariableChart*>();
             QVERIFY(firstChart && secondChart && thirdChart);
 
-            auto *split = window->findChild<QQuickItem *>(
-                "analysisSplit-" + layout->layout().value("id").toString());
+            auto* split = window->findChild<QQuickItem*>("analysisSplit-" + layout->layout().value("id").toString());
             QVERIFY(split);
-            auto *firstItem = split->property("firstItem").value<QQuickItem *>();
-            auto *secondItem = split->property("secondItem").value<QQuickItem *>();
+            auto* firstItem = split->property("firstItem").value<QQuickItem*>();
+            auto* secondItem = split->property("secondItem").value<QQuickItem*>();
             QVERIFY(firstItem && secondItem);
             QTRY_VERIFY(firstItem->width() > 0 && secondItem->width() > 0);
             const qreal originalWidth = firstItem->width();
-            const auto handle = firstItem->mapToScene(
-                QPointF(firstItem->width() + 3, firstItem->height() / 2)).toPoint();
+            const auto handle =
+                firstItem->mapToScene(QPointF(firstItem->width() + 3, firstItem->height() / 2)).toPoint();
             QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, handle);
             QTest::mouseMove(window, handle + QPoint(60, 0), 50);
             QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, handle + QPoint(60, 0));
             QTRY_VERIFY(firstItem->width() > originalWidth + 30);
-            auto *nestedFirst = secondItem->property("firstItem").value<QQuickItem *>();
-            auto *nestedSecond = secondItem->property("secondItem").value<QQuickItem *>();
+            auto* nestedFirst = secondItem->property("firstItem").value<QQuickItem*>();
+            auto* nestedSecond = secondItem->property("secondItem").value<QQuickItem*>();
             QVERIFY(nestedFirst && nestedSecond);
             QTRY_VERIFY(nestedFirst->height() > 0 && nestedSecond->height() > 0);
             const qreal originalHeight = nestedFirst->height();
-            const auto nestedHandle = nestedFirst->mapToScene(
-                QPointF(nestedFirst->width() / 2, nestedFirst->height() + 3)).toPoint();
+            const auto nestedHandle =
+                nestedFirst->mapToScene(QPointF(nestedFirst->width() / 2, nestedFirst->height() + 3)).toPoint();
             const int verticalDelta = nestedFirst->height() > nestedSecond->height() ? -55 : 55;
             QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, nestedHandle);
             QTest::mouseMove(window, nestedHandle + QPoint(0, verticalDelta), 50);
             QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, nestedHandle + QPoint(0, verticalDelta));
             QTRY_VERIFY2(std::abs(nestedFirst->height() - originalHeight) > 30,
                          qPrintable(QString("Vertical split did not move: %1 -> %2, second %3, handle %4,%5")
-                                        .arg(originalHeight).arg(nestedFirst->height()).arg(nestedSecond->height())
-                                        .arg(nestedHandle.x()).arg(nestedHandle.y())));
+                                        .arg(originalHeight)
+                                        .arg(nestedFirst->height())
+                                        .arg(nestedSecond->height())
+                                        .arg(nestedHandle.x())
+                                        .arg(nestedHandle.y())));
             QTest::qWait(350);
-            settings.setValue("restartTest/ratio", firstItem->width() /
-                              (firstItem->width() + secondItem->width()));
-            settings.setValue("restartTest/nestedRatio", nestedFirst->height() /
-                              (nestedFirst->height() + nestedSecond->height()));
+            settings.setValue("restartTest/ratio", firstItem->width() / (firstItem->width() + secondItem->width()));
+            settings.setValue("restartTest/nestedRatio",
+                              nestedFirst->height() / (nestedFirst->height() + nestedSecond->height()));
             settings.setValue("restartTest/width", firstItem->width());
             settings.setValue("restartTest/height", nestedFirst->height());
             if (QGuiApplication::platformName() == "offscreen")
@@ -5286,28 +5290,27 @@ private slots:
             QVERIFY(secondChart->plot()->setProperty("floor", -110));
             QVERIFY(secondChart->setSelectedSourceIds({secondSource->uuid().toString()}));
             thirdChart->setTypeByString("Numeric");
-            auto *numeric = thirdPanel->findChild<MeterTableModel *>();
+            auto* numeric = thirdPanel->findChild<MeterTableModel*>();
             QVERIFY(numeric);
             numeric->setRows(2);
             numeric->setColumns(3);
-            auto *meter = numeric->data(numeric->index(1, 2), MeterTableModel::MeterRole)
-                              .value<Chart::MeterPlot *>();
+            auto* meter = numeric->data(numeric->index(1, 2), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
             QVERIFY(meter);
             meter->setSource(secondSource->uuid());
             meter->setType(Chart::MeterPlot::Peak);
             settings.setValue("restartTest/chartIds", layout->chartIds());
-            QCOMPARE(settings.groupValues("analysis/charts/" + thirdId)
-                         .value("1/2/source").toUuid(), secondSource->uuid());
+            QCOMPARE(settings.groupValues("analysis/charts/" + thirdId).value("1/2/source").toUuid(),
+                     secondSource->uuid());
 
             window->close();
-            auto *closeDialog = window->property("dialog").value<QObject *>();
+            auto* closeDialog = window->property("dialog").value<QObject*>();
             QVERIFY(closeDialog);
             QTRY_VERIFY(closeDialog->property("visible").toBool());
             QVERIFY(QMetaObject::invokeMethod(closeDialog, "accept"));
             QTRY_VERIFY(!window->isVisible());
             QVERIFY(!window->property("askBeforeClose").toBool());
-            QCOMPARE(settings.groupValues("analysis/charts/" + thirdId)
-                         .value("1/2/source").toUuid(), secondSource->uuid());
+            QCOMPARE(settings.groupValues("analysis/charts/" + thirdId).value("1/2/source").toUuid(),
+                     secondSource->uuid());
         } else {
             QCOMPARE(phase, QString("read"));
             QCOMPARE(sources->count(), 2);
@@ -5321,16 +5324,16 @@ private slots:
             QVERIFY(std::abs(layout->layout().value("ratio").toDouble() -
                              settings.value("restartTest/ratio").toDouble()) < 0.02);
             const auto ids = layout->chartIds();
-            auto *firstPanel = window->findChild<QQuickItem *>("analysisChart-" + ids.at(0));
-            auto *secondPanel = window->findChild<QQuickItem *>("analysisChart-" + ids.at(1));
-            auto *thirdPanel = window->findChild<QQuickItem *>("analysisChart-" + ids.at(2));
+            auto* firstPanel = window->findChild<QQuickItem*>("analysisChart-" + ids.at(0));
+            auto* secondPanel = window->findChild<QQuickItem*>("analysisChart-" + ids.at(1));
+            auto* thirdPanel = window->findChild<QQuickItem*>("analysisChart-" + ids.at(2));
             QVERIFY(firstPanel && secondPanel && thirdPanel);
             QTRY_VERIFY(firstPanel->property("selectionReady").toBool());
             QTRY_VERIFY(secondPanel->property("selectionReady").toBool());
             QTRY_VERIFY(thirdPanel->property("selectionReady").toBool());
-            auto *firstChart = firstPanel->findChild<Chart::VariableChart *>();
-            auto *secondChart = secondPanel->findChild<Chart::VariableChart *>();
-            auto *thirdChart = thirdPanel->findChild<Chart::VariableChart *>();
+            auto* firstChart = firstPanel->findChild<Chart::VariableChart*>();
+            auto* secondChart = secondPanel->findChild<Chart::VariableChart*>();
+            auto* thirdChart = thirdPanel->findChild<Chart::VariableChart*>();
             QVERIFY(firstChart && secondChart && thirdChart);
             QCOMPARE(firstChart->typeString(), QString("Magnitude"));
             QCOMPARE(firstChart->keyboardPosition(), int(Chart::VariableChart::KeyboardBelow));
@@ -5342,12 +5345,11 @@ private slots:
             QCOMPARE(secondChart->plot()->property("floor").toInt(), -110);
             QCOMPARE(secondChart->selectedSourceIds(), QStringList({sources->get(1).uuid().toString()}));
             QCOMPARE(thirdChart->typeString(), QString("Numeric"));
-            auto *numeric = thirdPanel->findChild<MeterTableModel *>();
+            auto* numeric = thirdPanel->findChild<MeterTableModel*>();
             QVERIFY(numeric);
             QCOMPARE(numeric->rows(), 2);
             QCOMPARE(numeric->columns(), 3);
-            auto *meter = numeric->data(numeric->index(1, 2), MeterTableModel::MeterRole)
-                              .value<Chart::MeterPlot *>();
+            auto* meter = numeric->data(numeric->index(1, 2), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
             QVERIFY(meter);
             QCOMPARE(meter->source(), sources->get(1).uuid());
             QCOMPARE(meter->type(), Chart::MeterPlot::Peak);
@@ -5358,27 +5360,28 @@ private slots:
                 QCoreApplication::processEvents();
                 QVERIFY(window->setProperty("measurementsMode", false));
             }
-            auto *split = window->findChild<QQuickItem *>(
-                "analysisSplit-" + layout->layout().value("id").toString());
+            auto* split = window->findChild<QQuickItem*>("analysisSplit-" + layout->layout().value("id").toString());
             QVERIFY(split);
-            auto *firstItem = split->property("firstItem").value<QQuickItem *>();
-            auto *secondItem = split->property("secondItem").value<QQuickItem *>();
+            auto* firstItem = split->property("firstItem").value<QQuickItem*>();
+            auto* secondItem = split->property("secondItem").value<QQuickItem*>();
             QVERIFY(firstItem && secondItem);
-            auto *nestedFirst = secondItem->property("firstItem").value<QQuickItem *>();
-            auto *nestedSecond = secondItem->property("secondItem").value<QQuickItem *>();
+            auto* nestedFirst = secondItem->property("firstItem").value<QQuickItem*>();
+            auto* nestedSecond = secondItem->property("secondItem").value<QQuickItem*>();
             QVERIFY(nestedFirst && nestedSecond);
-            QTRY_VERIFY(firstItem->width() > 0 && secondItem->width() > 0 &&
-                        nestedFirst->height() > 0 && nestedSecond->height() > 0);
+            QTRY_VERIFY(firstItem->width() > 0 && secondItem->width() > 0 && nestedFirst->height() > 0 &&
+                        nestedSecond->height() > 0);
             QTest::qWait(350);
             QVERIFY2(std::abs(firstItem->width() / (firstItem->width() + secondItem->width()) -
                               settings.value("restartTest/ratio").toDouble()) < 0.02,
                      qPrintable(QString("Restored horizontal widths: %1, %2; expected ratio %3")
-                                    .arg(firstItem->width()).arg(secondItem->width())
+                                    .arg(firstItem->width())
+                                    .arg(secondItem->width())
                                     .arg(settings.value("restartTest/ratio").toDouble())));
             QVERIFY2(std::abs(nestedFirst->height() / (nestedFirst->height() + nestedSecond->height()) -
                               settings.value("restartTest/nestedRatio").toDouble()) < 0.02,
                      qPrintable(QString("Restored vertical heights: %1, %2; expected ratio %3")
-                                    .arg(nestedFirst->height()).arg(nestedSecond->height())
+                                    .arg(nestedFirst->height())
+                                    .arg(nestedSecond->height())
                                     .arg(settings.value("restartTest/nestedRatio").toDouble())));
             QVERIFY(std::abs(firstItem->width() - settings.value("restartTest/width").toDouble()) < 3);
             QVERIFY(std::abs(nestedFirst->height() - settings.value("restartTest/height").toDouble()) < 3);
@@ -5394,33 +5397,31 @@ private slots:
             QVERIFY(layout->applyPreset(layout->currentPresetId()));
             QCOMPARE(layout->count(), 2);
             QCOMPARE(layout->chartIds(), ids.mid(0, 2));
-            QCOMPARE(settings.groupValues("analysis/charts/" + ids.first())
-                         .value("type").toString(), QString("Spectrum"));
-            QCOMPARE(settings.groupValues("analysis/charts/" + ids.first())
-                         .value("keyboardPosition").toInt(), int(Chart::VariableChart::KeyboardOff));
-            QCOMPARE(settings.groupValues("analysis/charts/" + ids.first())
-                         .value("referencePitch").toDouble(), 440.0);
+            QCOMPARE(settings.groupValues("analysis/charts/" + ids.first()).value("type").toString(),
+                     QString("Spectrum"));
+            QCOMPARE(settings.groupValues("analysis/charts/" + ids.first()).value("keyboardPosition").toInt(),
+                     int(Chart::VariableChart::KeyboardOff));
+            QCOMPARE(settings.groupValues("analysis/charts/" + ids.first()).value("referencePitch").toDouble(), 440.0);
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-            auto *presetSplit = window->findChild<QQuickItem *>(
-                "analysisSplit-" + layout->layout().value("id").toString());
+            auto* presetSplit =
+                window->findChild<QQuickItem*>("analysisSplit-" + layout->layout().value("id").toString());
             QVERIFY(presetSplit);
-            auto *presetFirst = presetSplit->property("firstItem").value<QQuickItem *>();
-            auto *presetSecond = presetSplit->property("secondItem").value<QQuickItem *>();
+            auto* presetFirst = presetSplit->property("firstItem").value<QQuickItem*>();
+            auto* presetSecond = presetSplit->property("secondItem").value<QQuickItem*>();
             QVERIFY(presetFirst && presetSecond);
             QTRY_VERIFY(presetFirst->width() > 0 && presetSecond->width() > 0);
             QTest::qWait(350);
             QVERIFY(std::abs(presetFirst->width() / (presetFirst->width() + presetSecond->width()) -
                              settings.value("restartTest/presetRatio").toDouble()) < 0.02);
-            const auto resetHandle = presetFirst->mapToScene(
-                QPointF(presetFirst->width() + 3, presetFirst->height() / 2)).toPoint();
+            const auto resetHandle =
+                presetFirst->mapToScene(QPointF(presetFirst->width() + 3, presetFirst->height() / 2)).toPoint();
             QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, resetHandle);
             QTest::mouseMove(window, resetHandle - QPoint(30, 0), 50);
             QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, resetHandle - QPoint(30, 0));
             QVERIFY(presetSplit->property("userResizePending").toBool());
             QVERIFY(QMetaObject::invokeMethod(charts, "autoHeight"));
             window->resize(1400, 850);
-            QTRY_VERIFY(std::abs(presetFirst->width() / (presetFirst->width() + presetSecond->width()) -
-                                 0.5) < 0.02);
+            QTRY_VERIFY(std::abs(presetFirst->width() / (presetFirst->width() + presetSecond->width()) - 0.5) < 0.02);
             QTest::qWait(350);
             QVERIFY(std::abs(layout->layout().value("ratio").toDouble() - 0.5) < 0.02);
             window->hide();
@@ -5432,17 +5433,24 @@ private slots:
     {
         QTest::addColumn<QString>("type");
         QTest::addColumn<QVariantMap>("values");
-        QTest::newRow("Magnitude") << QString("Magnitude") << QVariantMap{{"mode", 2}, {"invert", true}, {"sensor", 3.0}};
-        QTest::newRow("Coherence") << QString("Coherence") << QVariantMap{{"type", 2}, {"showThreshold", false}, {"threshold", 5.0}};
+        QTest::newRow("Magnitude") << QString("Magnitude")
+                                   << QVariantMap{{"mode", 2}, {"invert", true}, {"sensor", 3.0}};
+        QTest::newRow("Coherence") << QString("Coherence")
+                                   << QVariantMap{{"type", 2}, {"showThreshold", false}, {"threshold", 5.0}};
         QTest::newRow("Crest Factor") << QString("Crest Factor") << QVariantMap{{"pointsPerOctave", 3}};
-        QTest::newRow("Nyquist") << QString("Nyquist") << QVariantMap{{"pointsPerOctave", 3}, {"coherence", false}, {"coherenceThreshold", 0.4f}};
-        QTest::newRow("Level") << QString("Level") << QVariantMap{
-            {"type", "Leq"}, {"time", "  5 min"}, {"curve", "C"}, {"xmin", -300.f}, {"ymin", 50.f}, {"ymax", 120.f}};
-        QTest::newRow("Spectrogram") << QString("Spectrogram") << QVariantMap{
-            {"historySeconds", 60}, {"floor", -110}, {"min", -90}, {"mid", -50}, {"max", 10},
-            {"ymin", 10.f}, {"ymax", 50.f}};
-        QTest::newRow("Spectrogram-low-range") << QString("Spectrogram") << QVariantMap{
-            {"historySeconds", 16}, {"floor", -200}, {"min", -180}, {"mid", -170}, {"max", -150}};
+        QTest::newRow("Nyquist") << QString("Nyquist")
+                                 << QVariantMap{
+                                        {"pointsPerOctave", 3}, {"coherence", false}, {"coherenceThreshold", 0.4f}};
+        QTest::newRow("Level") << QString("Level")
+                               << QVariantMap{{"type", "Leq"},  {"time", "  5 min"}, {"curve", "C"},
+                                              {"xmin", -300.f}, {"ymin", 50.f},      {"ymax", 120.f}};
+        QTest::newRow("Spectrogram") << QString("Spectrogram")
+                                     << QVariantMap{{"historySeconds", 60}, {"floor", -110}, {"min", -90},
+                                                    {"mid", -50},           {"max", 10},     {"ymin", 10.f},
+                                                    {"ymax", 50.f}};
+        QTest::newRow("Spectrogram-low-range")
+            << QString("Spectrogram")
+            << QVariantMap{{"historySeconds", 16}, {"floor", -200}, {"min", -180}, {"mid", -170}, {"max", -150}};
     }
 
     void chartSettingsRoundTrip()
@@ -5490,7 +5498,7 @@ private slots:
     {
         Chart::VariableChart chart;
         chart.setTypeByString("Magnitude");
-        auto *plot = qobject_cast<Chart::XYPlot *>(chart.plot());
+        auto* plot = qobject_cast<Chart::XYPlot*>(chart.plot());
         QVERIFY(plot);
         QSignalSpy xLimitsChanged(plot, &Chart::XYPlot::xLimitsChanged);
         QSignalSpy yLimitsChanged(plot, &Chart::XYPlot::yLimitsChanged);
@@ -5518,11 +5526,10 @@ private slots:
         QQmlComponent component(&engine, "OpenForkMeasure.Plot", "PhaseProperties");
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> panel(component.createWithInitialProperties({
-            {"dataObject", QVariant::fromValue(static_cast<QObject *>(chart.plot()))}
-        }));
+        std::unique_ptr<QObject> panel(component.createWithInitialProperties(
+            {{"dataObject", QVariant::fromValue(static_cast<QObject*>(chart.plot()))}}));
         QVERIFY2(panel, qPrintable(component.errorString()));
-        auto *rotate = panel->findChild<QObject *>("phaseRotate");
+        auto* rotate = panel->findChild<QObject*>("phaseRotate");
         QVERIFY(rotate);
 
         QVERIFY(chart.plot()->setProperty("rotate", 30));
@@ -5553,8 +5560,8 @@ private slots:
         QCOMPARE(ImpulsePlot::displayValue(0.5f, 0, 0.5f, ImpulsePlot::Linear, -100), 1.f);
         QCOMPARE(ImpulsePlot::displayValue(-0.5f, 0, 0.5f, ImpulsePlot::Log, -100), 0.f);
         QCOMPARE(ImpulsePlot::displayValue(0.5f, 0.25f, 0.5f, ImpulsePlot::Linear, -100), 0.5f);
-        QVERIFY(std::isnan(ImpulsePlot::displayValue(std::numeric_limits<float>::quiet_NaN(),
-                                                   0, 1, ImpulsePlot::Log, -100)));
+        QVERIFY(std::isnan(
+            ImpulsePlot::displayValue(std::numeric_limits<float>::quiet_NaN(), 0, 1, ImpulsePlot::Log, -100)));
     }
 
     void levelTimeSelectorDoesNotWriteDuringModelChanges()
@@ -5570,15 +5577,14 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        std::unique_ptr<QObject> panel(component.createWithInitialProperties({
-            {"dataObject", QVariant::fromValue(static_cast<QObject *>(chart.plot()))}
-        }));
+        std::unique_ptr<QObject> panel(component.createWithInitialProperties(
+            {{"dataObject", QVariant::fromValue(static_cast<QObject*>(chart.plot()))}}));
         QVERIFY2(panel, qPrintable(component.errorString()));
         for (int repeat = 0; repeat < 3; ++repeat)
-            for (const auto &type : {QString("RMS"), QString("Leq")}) {
+            for (const auto& type : {QString("RMS"), QString("Leq")}) {
                 QVERIFY(chart.plot()->setProperty("type", type));
                 const auto times = chart.plot()->property("availableTimes").toStringList();
-                for (const auto &time : times) {
+                for (const auto& time : times) {
                     QVERIFY(chart.plot()->setProperty("time", time));
                     QCoreApplication::processEvents();
                     QCOMPARE(chart.plot()->property("time").toString(), time);
@@ -5596,17 +5602,16 @@ private slots:
         provideTestAppearance(false);
         Chart::VariableChart chart;
         chart.setTypeByString("Level");
-        auto *plot = chart.plot();
+        auto* plot = chart.plot();
         QVERIFY(plot->setProperty("type", QString("RMS")));
         QQmlComponent component(&engine, "OpenForkMeasure.Plot", "LevelProperties");
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-        std::unique_ptr<QObject> panel(component.createWithInitialProperties({
-            {"dataObject", QVariant::fromValue(static_cast<QObject *>(plot))}
-        }));
+        std::unique_ptr<QObject> panel(
+            component.createWithInitialProperties({{"dataObject", QVariant::fromValue(static_cast<QObject*>(plot))}}));
         QVERIFY2(panel, qPrintable(component.errorString()));
-        auto *scale = panel->findChild<QObject *>("levelScale");
+        auto* scale = panel->findChild<QObject*>("levelScale");
         QVERIFY(scale);
 
         const auto mode = [plot] { return plot->property("mode").value<Chart::LevelObject::Mode>(); };
@@ -5623,18 +5628,18 @@ private slots:
     }
 
     // Controls must fit horizontally; vertical overflow is only acceptable inside a scrollable area.
-    static QString panelOverflow(QQuickItem *panel, qreal width, qreal height)
+    static QString panelOverflow(QQuickItem* panel, qreal width, qreal height)
     {
         QString error;
-        const std::function<void(QQuickItem *, qreal)> check = [&](QQuickItem *parent, qreal bottom) {
-            for (auto *child : parent->childItems()) {
+        const std::function<void(QQuickItem*, qreal)> check = [&](QQuickItem* parent, qreal bottom) {
+            for (auto* child : parent->childItems()) {
                 if (!error.isEmpty())
                     return;
                 if (!child->isVisible())
                     continue;
                 // Flow ignores Layout.* size hints, so controls relying on them collapse to nothing.
-                if (parent->inherits("QQuickFlow") && !child->childItems().isEmpty()
-                        && (child->width() <= 0 || child->height() <= 0)) {
+                if (parent->inherits("QQuickFlow") && !child->childItems().isEmpty() &&
+                    (child->width() <= 0 || child->height() <= 0)) {
                     error = QString("%1 collapsed in a Flow").arg(child->metaObject()->className());
                     return;
                 }
@@ -5645,16 +5650,22 @@ private slots:
                     check(child, std::max(bottom, origin.y() + child->property("contentHeight").toReal()));
                     continue;
                 }
-                if (!child->inherits("QQuickControl") || child->inherits("QQuickScrollView")
-                        || (parent->inherits("QQuickControl") && !parent->inherits("QQuickScrollView"))) {
+                if (!child->inherits("QQuickControl") || child->inherits("QQuickScrollView") ||
+                    (parent->inherits("QQuickControl") && !parent->inherits("QQuickScrollView"))) {
                     check(child, bottom);
                     continue;
                 }
                 const auto rect = child->mapRectToItem(panel, QRectF(0, 0, child->width(), child->height()));
-                if (rect.left() < -0.5 || rect.right() > width + 0.5 || rect.top() < -0.5 || rect.bottom() > bottom + 0.5)
-                    error = QString("%1 '%2' outside %3x%4: %5,%6 %7x%8").arg(child->metaObject()->className(),
-                        child->property("displayText").toString()).arg(width).arg(bottom)
-                        .arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height());
+                if (rect.left() < -0.5 || rect.right() > width + 0.5 || rect.top() < -0.5 ||
+                    rect.bottom() > bottom + 0.5)
+                    error = QString("%1 '%2' outside %3x%4: %5,%6 %7x%8")
+                                .arg(child->metaObject()->className(), child->property("displayText").toString())
+                                .arg(width)
+                                .arg(bottom)
+                                .arg(rect.x())
+                                .arg(rect.y())
+                                .arg(rect.width())
+                                .arg(rect.height());
             }
         };
         check(panel, height);
@@ -5680,51 +5691,52 @@ private slots:
         provideTestAppearance(false);
         QQmlEngine engine;
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this,
-            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         QQuickWindow window;
         QSignalSpy frames(&window, &QQuickWindow::frameSwapped);
         window.resize(500, 300);
         QQmlComponent sourceComponent(&engine, "OpenForkMeasure.Elements", "Select");
         QTRY_VERIFY(!sourceComponent.isLoading());
-        std::unique_ptr<QObject> sourceObject(sourceComponent.createWithInitialProperties({
-            {"sources", QVariant::fromValue(&list)},
-            {"dataObject", QVariant::fromValue(static_cast<QObject *>(chart.plot()))}
-        }));
+        std::unique_ptr<QObject> sourceObject(sourceComponent.createWithInitialProperties(
+            {{"sources", QVariant::fromValue(&list)},
+             {"dataObject", QVariant::fromValue(static_cast<QObject*>(chart.plot()))}}));
         QVERIFY2(sourceObject, qPrintable(sourceComponent.errorString()));
-        auto *sourceSelector = qobject_cast<QQuickItem *>(sourceObject.get());
+        auto* sourceSelector = qobject_cast<QQuickItem*>(sourceObject.get());
         QVERIFY(sourceSelector);
         sourceSelector->setParentItem(window.contentItem());
         window.show();
         QTRY_VERIFY(window.isExposed());
         QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("First trace"));
 
-        auto *sourcePopup = sourceSelector->property("popup").value<QObject *>();
+        auto* sourcePopup = sourceSelector->property("popup").value<QObject*>();
         QVERIFY(sourcePopup && QMetaObject::invokeMethod(sourcePopup, "open"));
         QTRY_VERIFY(sourcePopup->property("opened").toBool());
         auto framesBeforePopup = frames.count();
         window.requestUpdate();
         QTRY_VERIFY(frames.count() > framesBeforePopup);
-        auto *sourceOptions = sourcePopup->property("contentItem").value<QObject *>();
+        auto* sourceOptions = sourcePopup->property("contentItem").value<QObject*>();
         QVERIFY(sourceOptions);
-        QQuickItem *option = nullptr;
-        QTRY_VERIFY(QMetaObject::invokeMethod(sourceOptions, "itemAtIndex",
-                                             Q_RETURN_ARG(QQuickItem *, option), Q_ARG(int, 3)) && option);
+        QQuickItem* option = nullptr;
+        QTRY_VERIFY(
+            QMetaObject::invokeMethod(sourceOptions, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, option), Q_ARG(int, 3)) &&
+            option);
         QCOMPARE(option->property("text").toString(), QString("Nested trace"));
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                           option->mapToScene(QPointF(option->width() / 2, option->height() / 2)).toPoint());
         QTRY_COMPARE_WITH_TIMEOUT(chart.plot()->selected().size(), 2, 2000);
         QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("All"));
-        QTRY_VERIFY(QMetaObject::invokeMethod(sourceOptions, "itemAtIndex",
-                                             Q_RETURN_ARG(QQuickItem *, option), Q_ARG(int, 2)) && option);
+        QTRY_VERIFY(
+            QMetaObject::invokeMethod(sourceOptions, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, option), Q_ARG(int, 2)) &&
+            option);
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                           option->mapToScene(QPointF(option->width() / 2, option->height() / 2)).toPoint());
         QTRY_COMPARE(chart.plot()->selected(), QList<QUuid>{second->uuid()});
         QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("Nested trace"));
         chart.plot()->setSelected({first->uuid()});
         QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("First trace"));
-        QTRY_VERIFY(QMetaObject::invokeMethod(sourceOptions, "itemAtIndex",
-                                             Q_RETURN_ARG(QQuickItem *, option), Q_ARG(int, 3)) && option);
+        QTRY_VERIFY(
+            QMetaObject::invokeMethod(sourceOptions, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, option), Q_ARG(int, 3)) &&
+            option);
         QTRY_VERIFY(!option->property("checked").toBool());
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                           option->mapToScene(QPointF(option->width() / 2, option->height() / 2)).toPoint());
@@ -5764,40 +5776,41 @@ private slots:
         QTRY_VERIFY(chart.plot()->selected().isEmpty());
         QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("None"));
 
-        auto &generator = AutoShotTestSupport::generator(m_navigationGenerator);
+        auto& generator = AutoShotTestSupport::generator(m_navigationGenerator);
         const auto originalChannels = generator.channels();
         auto restoreChannels = qScopeGuard([&] { generator.setChannels(originalChannels); });
         generator.setChannels(QSet<int>{});
         QTRY_VERIFY(generator.channels().isEmpty());
         QQmlComponent channelComponent(&engine, "OpenForkMeasure.Elements", "GeneratorChannelSelect");
         QTRY_VERIFY(!channelComponent.isLoading());
-        std::unique_ptr<QObject> channelObject(channelComponent.createWithInitialProperties({
-            {"list", QStringList{"Left", "Right"}},
-            {"dataObject", QVariant::fromValue(static_cast<QObject *>(&generator))}
-        }));
+        std::unique_ptr<QObject> channelObject(channelComponent.createWithInitialProperties(
+            {{"list", QStringList{"Left", "Right"}},
+             {"dataObject", QVariant::fromValue(static_cast<QObject*>(&generator))}}));
         QVERIFY2(channelObject, qPrintable(channelComponent.errorString()));
-        auto *channelSelector = qobject_cast<QQuickItem *>(channelObject.get());
+        auto* channelSelector = qobject_cast<QQuickItem*>(channelObject.get());
         QVERIFY(channelSelector);
         channelSelector->setParentItem(window.contentItem());
         channelSelector->setY(80);
         QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("None"));
-        auto *channelPopup = channelSelector->property("popup").value<QObject *>();
+        auto* channelPopup = channelSelector->property("popup").value<QObject*>();
         QVERIFY(channelPopup && QMetaObject::invokeMethod(channelPopup, "open"));
         QTRY_VERIFY(channelPopup->property("opened").toBool());
         framesBeforePopup = frames.count();
         window.requestUpdate();
         QTRY_VERIFY(frames.count() > framesBeforePopup);
-        auto *channelOptions = channelPopup->property("contentItem").value<QObject *>();
+        auto* channelOptions = channelPopup->property("contentItem").value<QObject*>();
         QVERIFY(channelOptions);
-        QTRY_VERIFY(QMetaObject::invokeMethod(channelOptions, "itemAtIndex",
-                                             Q_RETURN_ARG(QQuickItem *, option), Q_ARG(int, 2)) && option);
+        QTRY_VERIFY(QMetaObject::invokeMethod(channelOptions, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, option),
+                                              Q_ARG(int, 2)) &&
+                    option);
         QCOMPARE(option->property("text").toString(), QString("Left"));
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                           option->mapToScene(QPointF(option->width() / 2, option->height() / 2)).toPoint());
         QTRY_COMPARE(generator.channels(), QSet<int>{0});
         QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("Left"));
-        QTRY_VERIFY(QMetaObject::invokeMethod(channelOptions, "itemAtIndex",
-                                             Q_RETURN_ARG(QQuickItem *, option), Q_ARG(int, 3)) && option);
+        QTRY_VERIFY(QMetaObject::invokeMethod(channelOptions, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, option),
+                                              Q_ARG(int, 3)) &&
+                    option);
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                           option->mapToScene(QPointF(option->width() / 2, option->height() / 2)).toPoint());
         QTRY_COMPARE(generator.channels(), (QSet<int>{0, 1}));
@@ -5822,11 +5835,10 @@ private slots:
         QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("None"));
         QVERIFY(channelSelector->setProperty("list", QStringList{"First", "Second"}));
         QTRY_COMPARE(channelSelector->property("displayText").toString(), QString("Second"));
-        auto *originalGeneratorThread = GeneratorThread::getInstance();
+        auto* originalGeneratorThread = GeneratorThread::getInstance();
         Generator otherGenerator(nullptr);
-        const auto restoreGeneratorThread = qScopeGuard([originalGeneratorThread] {
-            GeneratorThread::s_instance = originalGeneratorThread;
-        });
+        const auto restoreGeneratorThread =
+            qScopeGuard([originalGeneratorThread] { GeneratorThread::s_instance = originalGeneratorThread; });
         otherGenerator.setChannels(QSet<int>{0});
         QTRY_COMPARE(otherGenerator.channels(), QSet<int>{0});
         QVERIFY(channelSelector->setProperty("dataObject", QVariant::fromValue(&otherGenerator)));
@@ -5842,12 +5854,19 @@ private slots:
     {
         QTest::addColumn<QString>("type");
         QTest::addColumn<QString>("panel");
-        const QList<QPair<QString, QString>> panels = {
-            {"Spectrum", "RTA"}, {"Magnitude", "Magnitude"}, {"Phase", "Phase"},
-            {"Group Delay", "GroupDelay"}, {"Phase Delay", "PhaseDelay"}, {"Impulse", "Impulse"},
-            {"Step", "Step"}, {"Coherence", "Coherence"}, {"Spectrogram", "Spectrogram"},
-            {"Crest Factor", "CrestFactor"}, {"Nyquist", "Nyquist"}, {"Level", "Level"}};
-        for (const auto &[type, panel] : panels)
+        const QList<QPair<QString, QString>> panels = {{"Spectrum", "RTA"},
+                                                       {"Magnitude", "Magnitude"},
+                                                       {"Phase", "Phase"},
+                                                       {"Group Delay", "GroupDelay"},
+                                                       {"Phase Delay", "PhaseDelay"},
+                                                       {"Impulse", "Impulse"},
+                                                       {"Step", "Step"},
+                                                       {"Coherence", "Coherence"},
+                                                       {"Spectrogram", "Spectrogram"},
+                                                       {"Crest Factor", "CrestFactor"},
+                                                       {"Nyquist", "Nyquist"},
+                                                       {"Level", "Level"}};
+        for (const auto& [type, panel] : panels)
             QTest::newRow(qPrintable(type)) << type << panel;
     }
 
@@ -5864,28 +5883,25 @@ private slots:
         qmlservices::provide(type == "Spectrogram" ? &unrelatedList : &list);
         provideTestAppearance(false);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this,
-            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         Chart::VariableChart chart;
         chart.setSources(&list);
         chart.setTypeByString(type);
         QQmlComponent component(&engine, "OpenForkMeasure.Plot", panel + "Properties");
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        QVariantMap properties{
-            {"dataObject", QVariant::fromValue(static_cast<QObject *>(chart.plot()))}
-        };
+        QVariantMap properties{{"dataObject", QVariant::fromValue(static_cast<QObject*>(chart.plot()))}};
         if (type == "Spectrogram")
             properties.insert("sources", QVariant::fromValue(chart.sources()));
         std::unique_ptr<QObject> object(component.createWithInitialProperties(properties));
         QVERIFY2(object, qPrintable(component.errorString()));
-        auto *item = qobject_cast<QQuickItem *>(object.get());
+        auto* item = qobject_cast<QQuickItem*>(object.get());
         QVERIFY(item);
         QQuickWindow window;
         item->setParentItem(window.contentItem());
         window.show();
-        QQuickItem *scrollBar = nullptr;
-        for (auto *child : item->findChildren<QQuickItem *>()) {
+        QQuickItem* scrollBar = nullptr;
+        for (auto* child : item->findChildren<QQuickItem*>()) {
             if (child->inherits("QQuickScrollBar") && child->property("orientation").toInt() == Qt::Vertical &&
                 child->parentItem() && child->parentItem()->parentItem() == item) {
                 scrollBar = child;
@@ -5901,28 +5917,28 @@ private slots:
             QVERIFY(QQuickTest::qWaitForPolish(&window));
             QTRY_VERIFY(scrollBar->property("size").toDouble() > 0);
             if (!screenshots.isEmpty())
-                QVERIFY(window.grabWindow().save(QDir(screenshots).filePath(
-                    QString("plot-%1-%2.png").arg(panel).arg(width))));
+                QVERIFY(window.grabWindow().save(
+                    QDir(screenshots).filePath(QString("plot-%1-%2.png").arg(panel).arg(width))));
             const auto error = panelOverflow(item, width, 156);
             QVERIFY2(error.isEmpty(), qPrintable(error));
         }
         if (type == "Group Delay" || type == "Phase Delay") {
-            auto *yMin = item->findChild<QQuickItem *>("delayYMin");
-            auto *yMax = item->findChild<QQuickItem *>("delayYMax");
+            auto* yMin = item->findChild<QQuickItem*>("delayYMin");
+            auto* yMax = item->findChild<QQuickItem*>("delayYMax");
             QVERIFY(yMin && yMax);
             const auto scale = chart.plot()->property("yScale").toDouble();
             QCOMPARE(yMin->property("valueScale").toDouble(), scale);
             QCOMPARE(yMax->property("valueScale").toDouble(), scale);
             QCOMPARE(yMin->scale(), 1.0);
             QCOMPARE(yMax->scale(), 1.0);
-            QQuickItem *spin = nullptr;
-            for (auto *child : yMin->childItems())
+            QQuickItem* spin = nullptr;
+            for (auto* child : yMin->childItems())
                 if (child->inherits("QQuickDoubleSpinBox"))
                     spin = child;
             QVERIFY(spin);
             QCOMPARE(spin->property("displayText").toString(), QString("-1 ms"));
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                spin->mapToScene(QPointF(spin->width() / 2, spin->height() / 2)).toPoint());
+                              spin->mapToScene(QPointF(spin->width() / 2, spin->height() / 2)).toPoint());
             QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
             QTest::keyClick(&window, Qt::Key_Minus);
             QTest::keyClick(&window, Qt::Key_5);
@@ -5932,15 +5948,15 @@ private slots:
             QTRY_COMPARE(spin->property("displayText").toString(), QString("-10 ms"));
         }
         if (type == "Spectrogram") {
-            auto *history = item->findChild<QQuickItem *>("spectrogramHistory");
-            auto *floor = item->findChild<QQuickItem *>("spectrogramFloor");
-            auto *yMin = item->findChild<QQuickItem *>("spectrogramYMin");
-            auto *yMax = item->findChild<QQuickItem *>("spectrogramYMax");
-            auto *range = item->findChild<QQuickItem *>("spectrogramRangeToggle");
+            auto* history = item->findChild<QQuickItem*>("spectrogramHistory");
+            auto* floor = item->findChild<QQuickItem*>("spectrogramFloor");
+            auto* yMin = item->findChild<QQuickItem*>("spectrogramYMin");
+            auto* yMax = item->findChild<QQuickItem*>("spectrogramYMax");
+            auto* range = item->findChild<QQuickItem*>("spectrogramRangeToggle");
             QVERIFY(history && floor && yMin && yMax && range);
             QVERIFY(!yMin->isVisible() && !yMax->isVisible());
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                history->mapToScene(QPointF(history->width() / 2, history->height() / 2)).toPoint());
+                              history->mapToScene(QPointF(history->width() / 2, history->height() / 2)).toPoint());
             QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
             QTest::keyClick(&window, Qt::Key_6);
             QTest::keyClick(&window, Qt::Key_0);
@@ -5951,27 +5967,27 @@ private slots:
             QCOMPARE(yMax->property("value").toInt(), 60);
             QCOMPARE(chart.plot()->property("ymax").toFloat(), 60.f);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                range->mapToScene(QPointF(range->width() / 2, range->height() / 2)).toPoint());
+                              range->mapToScene(QPointF(range->width() / 2, range->height() / 2)).toPoint());
             QTRY_VERIFY(yMin->isVisible() && yMax->isVisible());
             for (const int width : {456, 1000}) {
                 window.resize(width, 156);
                 item->setSize(QSizeF(width, 156));
                 QTest::qWait(100);
                 if (!screenshots.isEmpty())
-                    QVERIFY(window.grabWindow().save(QDir(screenshots).filePath(
-                        QString("plot-%1-expanded-%2.png").arg(panel).arg(width))));
+                    QVERIFY(window.grabWindow().save(
+                        QDir(screenshots).filePath(QString("plot-%1-expanded-%2.png").arg(panel).arg(width))));
                 const auto error = panelOverflow(item, width, 156);
                 QVERIFY2(error.isEmpty(), qPrintable(error));
             }
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                yMax->mapToScene(QPointF(yMax->width() / 2, yMax->height() / 2)).toPoint());
+                              yMax->mapToScene(QPointF(yMax->width() / 2, yMax->height() / 2)).toPoint());
             QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
             QTest::keyClick(&window, Qt::Key_4);
             QTest::keyClick(&window, Qt::Key_2);
             QTest::keyClick(&window, Qt::Key_Return);
             QTRY_COMPARE(chart.plot()->property("ymax").toFloat(), 42.f);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                yMin->mapToScene(QPointF(yMin->width() / 2, yMin->height() / 2)).toPoint());
+                              yMin->mapToScene(QPointF(yMin->width() / 2, yMin->height() / 2)).toPoint());
             QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
             QTest::keyClick(&window, Qt::Key_3);
             QTest::keyClick(&window, Qt::Key_0);
@@ -5980,12 +5996,12 @@ private slots:
             QCOMPARE(yMax->property("from").toInt(), 31);
             QCOMPARE(chart.plot()->property("historySeconds").toInt(), 60);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                range->mapToScene(QPointF(range->width() / 2, range->height() / 2)).toPoint());
+                              range->mapToScene(QPointF(range->width() / 2, range->height() / 2)).toPoint());
             QTRY_VERIFY(!yMin->isVisible() && !yMax->isVisible());
             QCOMPARE(chart.plot()->property("ymin").toFloat(), 30.f);
             QCOMPARE(chart.plot()->property("ymax").toFloat(), 42.f);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                floor->mapToScene(QPointF(floor->width() / 2, floor->height() / 2)).toPoint());
+                              floor->mapToScene(QPointF(floor->width() / 2, floor->height() / 2)).toPoint());
             QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
             QTest::keyClick(&window, Qt::Key_Minus);
             QTest::keyClick(&window, Qt::Key_1);
@@ -5994,7 +6010,7 @@ private slots:
             QTest::keyClick(&window, Qt::Key_Return);
             QTRY_COMPARE(chart.plot()->property("floor").toInt(), -100);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                history->mapToScene(QPointF(history->width() / 2, history->height() / 2)).toPoint());
+                              history->mapToScene(QPointF(history->width() / 2, history->height() / 2)).toPoint());
             QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
             QTest::keyClick(&window, Qt::Key_1);
             QTest::keyClick(&window, Qt::Key_6);
@@ -6005,16 +6021,16 @@ private slots:
             QCOMPARE(yMin->property("value").toInt(), 0);
             QCOMPARE(chart.plot()->property("ymax").toFloat(), 16.f);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                range->mapToScene(QPointF(range->width() / 2, range->height() / 2)).toPoint());
+                              range->mapToScene(QPointF(range->width() / 2, range->height() / 2)).toPoint());
             QTRY_VERIFY(yMin->isVisible() && yMax->isVisible());
             // Click only after the reshown fields have been laid out in a rendered frame.
             QSignalSpy shownFrames(&window, &QQuickWindow::frameSwapped);
             window.update();
             QTRY_VERIFY(!shownFrames.isEmpty());
-            auto *maxInput = yMax->property("contentItem").value<QQuickItem *>();
+            auto* maxInput = yMax->property("contentItem").value<QQuickItem*>();
             QVERIFY(maxInput);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                yMax->mapToScene(QPointF(yMax->width() / 2, yMax->height() / 2)).toPoint());
+                              yMax->mapToScene(QPointF(yMax->width() / 2, yMax->height() / 2)).toPoint());
             QTRY_VERIFY(maxInput->hasActiveFocus());
             QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
             QTest::keyClick(&window, Qt::Key_0);
@@ -6022,21 +6038,21 @@ private slots:
             QVERIFY(chart.plot()->property("ymax").toFloat() > chart.plot()->property("ymin").toFloat());
             QCOMPARE(yMax->property("value").toFloat(), chart.plot()->property("ymax").toFloat());
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                yMax->mapToScene(QPointF(yMax->width() / 2, yMax->height() / 2)).toPoint());
+                              yMax->mapToScene(QPointF(yMax->width() / 2, yMax->height() / 2)).toPoint());
             QTRY_VERIFY(maxInput->hasActiveFocus());
             QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
             QTest::keyClick(&window, Qt::Key_1);
             QTest::keyClick(&window, Qt::Key_Return);
             QTRY_COMPARE(chart.plot()->property("ymax").toFloat(), 1.f);
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                yMin->mapToScene(QPointF(yMin->width() / 2, yMin->height() / 2)).toPoint());
+                              yMin->mapToScene(QPointF(yMin->width() / 2, yMin->height() / 2)).toPoint());
             QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
             QTest::keyClick(&window, Qt::Key_1);
             QTest::keyClick(&window, Qt::Key_Return);
             QVERIFY(chart.plot()->property("ymax").toFloat() > chart.plot()->property("ymin").toFloat());
             QCOMPARE(yMin->property("value").toFloat(), chart.plot()->property("ymin").toFloat());
             // The spectrogram shows one source; a source created after the chart must become that source.
-            auto *picker = item->findChild<QQuickItem *>("spectrogramSource");
+            auto* picker = item->findChild<QQuickItem*>("spectrogramSource");
             QVERIFY(picker);
             QVERIFY(chart.plot()->selected().isEmpty());
             const auto source = list.addInput();
@@ -6047,34 +6063,39 @@ private slots:
             item->setSize(QSizeF(456, 156));
             history->forceActiveFocus();
             QVERIFY(QQuickTest::qWaitForPolish(&window));
-            const auto bottom = [](const QQuickItem *control) { return control->mapToScene({0, control->height()}).y(); };
+            const auto bottom = [](const QQuickItem* control) {
+                return control->mapToScene({0, control->height()}).y();
+            };
             QVERIFY(bottom(picker) <= window.height());
             QVERIFY(bottom(history) <= window.height());
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                picker->mapToScene({picker->width() / 2, picker->height() / 2}).toPoint());
-            auto *popup = picker->property("popup").value<QObject *>();
+                              picker->mapToScene({picker->width() / 2, picker->height() / 2}).toPoint());
+            auto* popup = picker->property("popup").value<QObject*>();
             QVERIFY(popup);
             QTRY_VERIFY(popup->property("visible").toBool());
             QTest::keyClick(&window, Qt::Key_Escape);
             QTRY_VERIFY(!popup->property("visible").toBool());
 
-            auto *colorMax = item->findChild<QQuickItem *>("spectrogramColorMax");
+            auto* colorMax = item->findChild<QQuickItem*>("spectrogramColorMax");
             QVERIFY(colorMax);
             QVERIFY(bottom(colorMax) > window.height());
             const auto barEnd = scrollBar->mapToScene({scrollBar->width() / 2, scrollBar->height() - 3}).toPoint();
-            auto *thumb = scrollBar->property("contentItem").value<QQuickItem *>();
+            auto* thumb = scrollBar->property("contentItem").value<QQuickItem*>();
             QVERIFY(thumb);
             const auto barStart = thumb->mapToScene({thumb->width() / 2, thumb->height() / 2}).toPoint();
             QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, barStart);
             QTest::mouseMove(&window, barEnd);
             QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, barEnd);
             QTRY_VERIFY2(colorMax->mapToScene({0, 0}).y() >= -0.5 && bottom(colorMax) <= window.height() + 0.5,
-                qPrintable(QString("Color control bottom %1; scrollbar position %2, size %3; drag %4 → %5")
-                    .arg(bottom(colorMax)).arg(scrollBar->property("position").toDouble())
-                    .arg(scrollBar->property("size").toDouble()).arg(barStart.y()).arg(barEnd.y())));
+                         qPrintable(QString("Color control bottom %1; scrollbar position %2, size %3; drag %4 → %5")
+                                        .arg(bottom(colorMax))
+                                        .arg(scrollBar->property("position").toDouble())
+                                        .arg(scrollBar->property("size").toDouble())
+                                        .arg(barStart.y())
+                                        .arg(barEnd.y())));
             const auto previousMax = chart.plot()->property("max").toInt();
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
-                colorMax->mapToScene({colorMax->width() - 15, colorMax->height() / 2}).toPoint());
+                              colorMax->mapToScene({colorMax->width() - 15, colorMax->height() / 2}).toPoint());
             QTRY_COMPARE(chart.plot()->property("max").toInt(), previousMax + 1);
             window.resize(1000, 156);
             item->setSize(QSizeF(1000, 156));
@@ -6113,30 +6134,29 @@ private slots:
         provideTestAppearance(false);
         QQmlEngine engine;
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this,
-            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         QQuickWindow window;
         window.resize(400, 200);
         QQmlComponent chartComponent(&engine);
         chartComponent.setData(R"(
             import OpenForkMeasure
             VariableChart { type: "Spectrogram"; width: 400; height: 200 }
-        )", {});
+        )",
+                               {});
         QVERIFY2(chartComponent.isReady(), qPrintable(chartComponent.errorString()));
         std::unique_ptr<QObject> chartObject(chartComponent.create());
         QVERIFY2(chartObject, qPrintable(chartComponent.errorString()));
-        auto *chart = qobject_cast<Chart::VariableChart *>(chartObject.get());
+        auto* chart = qobject_cast<Chart::VariableChart*>(chartObject.get());
         QVERIFY(chart && chart->plot());
         chart->setParentItem(window.contentItem());
 
         QQmlComponent propertiesComponent(&engine, "OpenForkMeasure.Plot", "SpectrogramProperties");
         QTRY_VERIFY(!propertiesComponent.isLoading());
-        std::unique_ptr<QObject> properties(propertiesComponent.createWithInitialProperties({
-            {"dataObject", QVariant::fromValue(static_cast<QObject *>(chart->plot()))},
-            {"sources", QVariant::fromValue(chart->sources())}
-        }));
+        std::unique_ptr<QObject> properties(propertiesComponent.createWithInitialProperties(
+            {{"dataObject", QVariant::fromValue(static_cast<QObject*>(chart->plot()))},
+             {"sources", QVariant::fromValue(chart->sources())}}));
         QVERIFY2(properties, qPrintable(propertiesComponent.errorString()));
-        auto *dialog = properties->findChild<QObject *>("spectrogramExportDialog");
+        auto* dialog = properties->findChild<QObject*>("spectrogramExportDialog");
         QVERIFY(dialog);
         const auto imagePath = directory.filePath("spectrogram.png");
         QVERIFY(dialog->setProperty("selectedFile", QUrl::fromLocalFile(imagePath)));
@@ -6153,7 +6173,7 @@ private slots:
     void sourcePropertyPanelsFitWithoutWarnings_data()
     {
         QTest::addColumn<QString>("panel");
-        for (const auto *panel : {"Union", "StandardLine", "Group", "Equalizer", "Filter", "Stored", "Windowing"})
+        for (const auto* panel : {"Union", "StandardLine", "Group", "Equalizer", "Filter", "Stored", "Windowing"})
             QTest::newRow(panel) << QString::fromLatin1(panel);
     }
 
@@ -6163,12 +6183,18 @@ private slots:
         SourceList list(nullptr, false);
         list.addInput();
         Shared::Source source;
-        if (panel == "Union") source = list.addUnion();
-        else if (panel == "StandardLine") source = list.addStandardLine();
-        else if (panel == "Group") source = list.addGroup();
-        else if (panel == "Equalizer") source = list.addEqualizer();
-        else if (panel == "Filter") source = list.addFilter();
-        else if (panel == "Windowing") source = list.addWindowing();
+        if (panel == "Union")
+            source = list.addUnion();
+        else if (panel == "StandardLine")
+            source = list.addStandardLine();
+        else if (panel == "Group")
+            source = list.addGroup();
+        else if (panel == "Equalizer")
+            source = list.addEqualizer();
+        else if (panel == "Filter")
+            source = list.addFilter();
+        else if (panel == "Windowing")
+            source = list.addWindowing();
         else {
             auto stored = std::make_shared<Stored>();
             list.appendItem(Shared::Source(stored));
@@ -6180,16 +6206,14 @@ private slots:
         qmlservices::provide(&list);
         provideTestAppearance(false);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this,
-            [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         QQmlComponent component(&engine, "OpenForkMeasure.Source", panel + "Properties");
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> object(component.createWithInitialProperties({
-            {"dataObject", QVariantMap{{"data", QVariant::fromValue(source.get())}}}
-        }));
+        std::unique_ptr<QObject> object(component.createWithInitialProperties(
+            {{"dataObject", QVariantMap{{"data", QVariant::fromValue(source.get())}}}}));
         QVERIFY2(object, qPrintable(component.errorString()));
-        auto *item = qobject_cast<QQuickItem *>(object.get());
+        auto* item = qobject_cast<QQuickItem*>(object.get());
         QVERIFY(item);
         QQuickWindow window;
         item->setParentItem(window.contentItem());
@@ -6200,8 +6224,8 @@ private slots:
             item->setSize(QSizeF(width, 156));
             QVERIFY(QQuickTest::qWaitForPolish(&window));
             if (!screenshots.isEmpty())
-                QVERIFY(window.grabWindow().save(QDir(screenshots).filePath(
-                    QString("source-%1-%2.png").arg(panel).arg(width))));
+                QVERIFY(window.grabWindow().save(
+                    QDir(screenshots).filePath(QString("source-%1-%2.png").arg(panel).arg(width))));
             const auto error = panelOverflow(item, width, 156);
             QVERIFY2(error.isEmpty(), qPrintable(error));
         }
@@ -6212,7 +6236,7 @@ private slots:
     {
         provideTestQmlServices();
         provideTestAppearance(false);
-        auto *target = TargetTrace::getInstance();
+        auto* target = TargetTrace::getInstance();
         const auto originalColor = target->color();
         const auto restoreColor = qScopeGuard([&] { target->setColor(originalColor); });
         QQmlEngine engine;
@@ -6227,12 +6251,11 @@ private slots:
         QQmlComponent component(&engine, "OpenForkMeasure.Analysis", "TargetTrace");
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> object(component.createWithInitialProperties({
-            {"parent", QVariant::fromValue(window.contentItem())},
-            {"propertiesBar", QVariant::fromValue(bar.get())}
-        }));
+        std::unique_ptr<QObject> object(
+            component.createWithInitialProperties({{"parent", QVariant::fromValue(window.contentItem())},
+                                                   {"propertiesBar", QVariant::fromValue(bar.get())}}));
         QVERIFY2(object, qPrintable(component.errorString()));
-        auto *checkbox = object->findChild<QObject *>("targetTraceCheckbox");
+        auto* checkbox = object->findChild<QObject*>("targetTraceCheckbox");
         QVERIFY(checkbox);
         QCOMPARE(checkbox->property("checkedColor").value<QColor>(), originalColor);
         target->setColor(QColor("#3467a2"));
@@ -6244,7 +6267,7 @@ private slots:
     {
         provideTestQmlServices();
         provideTestAppearance(false);
-        auto *target = TargetTrace::getInstance();
+        auto* target = TargetTrace::getInstance();
         const auto originalPreset = target->preset();
         const auto originalPoints = target->points();
         const auto restore = qScopeGuard([&] {
@@ -6262,17 +6285,17 @@ private slots:
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.create());
         QVERIFY2(object, qPrintable(component.errorString()));
-        auto *panel = qobject_cast<QQuickItem *>(object.get());
+        auto* panel = qobject_cast<QQuickItem*>(object.get());
         QVERIFY(panel);
         QQuickWindow window;
         window.resize(1000, 250);
         panel->setParentItem(window.contentItem());
         panel->setSize(QSizeF(1000, 250));
         window.show();
-        auto *frequency0 = findVisualItem(panel, "targetTraceFrequency-0");
-        auto *frequency1 = findVisualItem(panel, "targetTraceFrequency-1");
-        auto *gain0 = findVisualItem(panel, "targetTraceGain-0");
-        auto *gain1 = findVisualItem(panel, "targetTraceGain-1");
+        auto* frequency0 = findVisualItem(panel, "targetTraceFrequency-0");
+        auto* frequency1 = findVisualItem(panel, "targetTraceFrequency-1");
+        auto* gain0 = findVisualItem(panel, "targetTraceGain-0");
+        auto* gain1 = findVisualItem(panel, "targetTraceGain-1");
         QVERIFY(frequency0 && frequency1 && gain0 && gain1);
         target->setFrequency(1, 333);
         QTRY_COMPARE(frequency1->property("value").toDouble(), 333.0);
@@ -6311,18 +6334,16 @@ private slots:
         Chart::VariableChart chart;
         chart.setSources(&list);
         chart.setTypeByString("Magnitude");
-        auto *plot = chart.plot();
+        auto* plot = chart.plot();
         QVERIFY(plot);
         plot->setSize(QSizeF(800, 400));
         QQmlComponent component(&engine, "OpenForkMeasure.Analysis", "EQPoints");
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> object(component.createWithInitialProperties({
-            {"dataObject", QVariant::fromValue(source)},
-            {"propertiesBar", QVariant::fromValue(bar.get())}
-        }));
+        std::unique_ptr<QObject> object(component.createWithInitialProperties(
+            {{"dataObject", QVariant::fromValue(source)}, {"propertiesBar", QVariant::fromValue(bar.get())}}));
         QVERIFY2(object, qPrintable(component.errorString()));
-        auto *overlay = qobject_cast<QQuickItem *>(object.get());
+        auto* overlay = qobject_cast<QQuickItem*>(object.get());
         QVERIFY(overlay);
         QQuickWindow window;
         QSignalSpy frames(&window, &QQuickWindow::frameSwapped);
@@ -6333,8 +6354,8 @@ private slots:
         QTRY_VERIFY(window.isExposed());
         window.requestUpdate();
         QTRY_VERIFY(!frames.isEmpty());
-        auto *point0 = findVisualItem(overlay, "equalizerPoint-0");
-        auto *point1 = findVisualItem(overlay, "equalizerPoint-1");
+        auto* point0 = findVisualItem(overlay, "equalizerPoint-0");
+        auto* point1 = findVisualItem(overlay, "equalizerPoint-1");
         QVERIFY(point0 && point1);
         QVERIFY(!point0->isVisible());
         QVERIFY(object->setProperty("plot", QVariant::fromValue(plot)));
@@ -6350,13 +6371,12 @@ private slots:
         QTest::mouseMove(&window, end, 50);
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, end);
         QTRY_VERIFY(first->cornerFrequency() > 2500);
-        QVERIFY(std::abs(first->cornerFrequency() -
-                         plot->x2v(point0->x() + point0->width() / 2)) < 0.1);
+        QVERIFY(std::abs(first->cornerFrequency() - plot->x2v(point0->x() + point0->width() / 2)) < 0.1);
         QTRY_VERIFY(std::abs(first->gain() + 6) < 0.2);
         QCOMPARE(bar->property("currentObject").value<Shared::Source>().get(), first.get());
         first->setQ(1.4f);
         QTest::mouseDClick(&window, Qt::LeftButton, Qt::NoModifier,
-            point0->mapToScene(QPointF(point0->width() / 2, point0->height() / 2)).toPoint());
+                           point0->mapToScene(QPointF(point0->width() / 2, point0->height() / 2)).toPoint());
         QTRY_COMPARE(first->gain(), 0.f);
         QCOMPARE(first->q(), 0.7f);
         QCOMPARE(second->cornerFrequency(), 3000.f);
@@ -6366,7 +6386,8 @@ private slots:
 
     void removingSourcePreservesDestroyedSignal()
     {
-        QTest::failOnWarning(QRegularExpression("^QObject::disconnect: wildcard call disconnects from destroyed signal"));
+        QTest::failOnWarning(
+            QRegularExpression("^QObject::disconnect: wildcard call disconnects from destroyed signal"));
         SourceList list(nullptr, false);
         auto source = std::make_shared<Stored>();
         list.appendItem(Shared::Source(source));
@@ -6411,26 +6432,28 @@ private slots:
         QQmlComponent component(&engine, "OpenForkMeasure.Source", "InputProperties");
         QTRY_VERIFY(!component.isLoading());
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        const auto sourceData = [](InputSource *inputSource) {
+        const auto sourceData = [](InputSource* inputSource) {
             return QVariantMap{{"data", QVariant::fromValue(inputSource)}};
         };
-        std::unique_ptr<QObject> panel(component.createWithInitialProperties({{"dataObject", sourceData(source.get())}}));
+        std::unique_ptr<QObject> panel(
+            component.createWithInitialProperties({{"dataObject", sourceData(source.get())}}));
         QVERIFY2(panel, qPrintable(component.errorString()));
-        auto *panelItem = qobject_cast<QQuickItem *>(panel.get());
+        auto* panelItem = qobject_cast<QQuickItem*>(panel.get());
         QVERIFY(panelItem);
         panelItem->setParentItem(window.contentItem());
         panelItem->setSize(QSizeF(1100, 600));
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        auto *spin = panel->findChild<QQuickItem *>("inputDelay");
-        auto *apply = panel->findChild<QQuickItem *>("applyEstimatedInputDelay");
-        auto *reset = panel->findChild<QQuickItem *>("resetInputDelay");
+        auto* spin = panel->findChild<QQuickItem*>("inputDelay");
+        auto* apply = panel->findChild<QQuickItem*>("applyEstimatedInputDelay");
+        auto* reset = panel->findChild<QQuickItem*>("resetInputDelay");
         QVERIFY(spin && apply && reset);
         for (const int width : {400, 760, 1100}) {
             panelItem->setWidth(width);
             QTRY_VERIFY2(reset->mapToItem(panelItem, QPointF()).x() + reset->width() <= width,
-                qPrintable(QString("Reset extends to %1 at width %2")
-                    .arg(reset->mapToItem(panelItem, QPointF()).x() + reset->width()).arg(width)));
+                         qPrintable(QString("Reset extends to %1 at width %2")
+                                        .arg(reset->mapToItem(panelItem, QPointF()).x() + reset->width())
+                                        .arg(width)));
             const auto spinPosition = spin->mapToItem(panelItem, QPointF());
             const auto resetPosition = reset->mapToItem(panelItem, QPointF());
             QCOMPARE(resetPosition.y(), spinPosition.y());
@@ -6453,8 +6476,8 @@ private slots:
         AutoShotTestSupport::feed(*source, 1);
         QCOMPARE(source->m_workingDelay, 0);
 
-        QObject *shortcut = nullptr;
-        for (auto *child : panel->findChildren<QObject *>())
+        QObject* shortcut = nullptr;
+        for (auto* child : panel->findChildren<QObject*>())
             if (child->property("actionId").toString() == "analysis.applyDelay")
                 shortcut = child;
         QVERIFY(shortcut);
@@ -6466,7 +6489,7 @@ private slots:
         AutoShotTestSupport::feed(*source, 1);
         QCOMPARE(source->m_workingDelay, delay);
 
-        auto *editor = spin->property("contentItem").value<QQuickItem *>();
+        auto* editor = spin->property("contentItem").value<QQuickItem*>();
         QVERIFY(editor);
         editor->forceActiveFocus();
         QVERIFY(QMetaObject::invokeMethod(editor, "selectAll"));
@@ -6516,18 +6539,18 @@ private slots:
         const QVariantMap sourceData{{"data", QVariant::fromValue(source.get())}};
         std::unique_ptr<QObject> panel(component.createWithInitialProperties({{"dataObject", sourceData}}));
         QVERIFY2(panel, qPrintable(component.errorString()));
-        auto *panelItem = qobject_cast<QQuickItem *>(panel.get());
+        auto* panelItem = qobject_cast<QQuickItem*>(panel.get());
         QVERIFY(panelItem);
         panelItem->setParentItem(&host);
         window.show();
-        const auto shortcut = [&](const QString &actionId) -> QObject * {
-            for (auto *child : panel->findChildren<QObject *>())
+        const auto shortcut = [&](const QString& actionId) -> QObject* {
+            for (auto* child : panel->findChildren<QObject*>())
                 if (child->property("actionId").toString() == actionId)
                     return child;
             return nullptr;
         };
-        auto *store = shortcut("analysis.storeCurrent");
-        auto *applyDelay = shortcut("analysis.applyDelay");
+        auto* store = shortcut("analysis.storeCurrent");
+        auto* applyDelay = shortcut("analysis.applyDelay");
         QVERIFY(store && applyDelay);
         QVERIFY(store->property("enabled").toBool());
         QVERIFY(applyDelay->property("enabled").toBool());
@@ -6555,23 +6578,22 @@ private slots:
         secondWindow.setGeometry(800, 120, 600, 300);
         firstWindow.show();
         secondWindow.show();
-        for (auto *window : {&firstWindow, &secondWindow}) {
-            std::unique_ptr<QObject> object(component.createWithInitialProperties({
-                {"parent", QVariant::fromValue(window->contentItem())},
-                {"width", 100},
-                {"model", QStringList{"A long selectable measurement option"}}
-            }));
+        for (auto* window : {&firstWindow, &secondWindow}) {
+            std::unique_ptr<QObject> object(component.createWithInitialProperties(
+                {{"parent", QVariant::fromValue(window->contentItem())},
+                 {"width", 100},
+                 {"model", QStringList{"A long selectable measurement option"}}}));
             QVERIFY2(object, qPrintable(component.errorString()));
-            auto *control = qobject_cast<QQuickItem *>(object.get());
+            auto* control = qobject_cast<QQuickItem*>(object.get());
             QVERIFY(control);
             control->setX(window->width() - control->width() - 10);
-            auto *popup = control->property("popup").value<QObject *>();
+            auto* popup = control->property("popup").value<QObject*>();
             QVERIFY(popup);
             QVERIFY(QMetaObject::invokeMethod(popup, "open"));
             QTRY_VERIFY(popup->property("visible").toBool());
             QTRY_VERIFY(popup->property("x").toReal() < 0);
-            QVERIFY(control->x() + popup->property("x").toReal() + popup->property("width").toReal()
-                    <= window->width());
+            QVERIFY(control->x() + popup->property("x").toReal() + popup->property("width").toReal() <=
+                    window->width());
             QVERIFY(QMetaObject::invokeMethod(popup, "close"));
             QTRY_VERIFY(!popup->property("visible").toBool());
             control->setX(10);
@@ -6586,9 +6608,8 @@ private slots:
     {
         const bool quitOnLastWindowClosed = QGuiApplication::quitOnLastWindowClosed();
         QGuiApplication::setQuitOnLastWindowClosed(false);
-        const auto restoreQuit = qScopeGuard([quitOnLastWindowClosed] {
-            QGuiApplication::setQuitOnLastWindowClosed(quitOnLastWindowClosed);
-        });
+        const auto restoreQuit = qScopeGuard(
+            [quitOnLastWindowClosed] { QGuiApplication::setQuitOnLastWindowClosed(quitOnLastWindowClosed); });
         QTemporaryDir directory;
         const auto workerDirectory = directory.filePath("worker");
         QVERIFY(QDir().mkpath(workerDirectory));
@@ -6613,18 +6634,19 @@ private slots:
         QPointer<QLocalSocket> pendingStatus;
         QJsonObject pendingStatusRequest;
         int exitRequests = 0;
-        const auto respond = [](QLocalSocket *socket, const QJsonObject &request, const QJsonObject &result) {
-            socket->write(QJsonDocument(QJsonObject{
-                {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", request.value("id")},
-                {"result", result}}).toJson(QJsonDocument::Compact) + '\n');
+        const auto respond = [](QLocalSocket* socket, const QJsonObject& request, const QJsonObject& result) {
+            socket->write(QJsonDocument(QJsonObject{{"protocol", worker::WorkerServer::ProtocolVersion},
+                                                    {"id", request.value("id")},
+                                                    {"result", result}})
+                              .toJson(QJsonDocument::Compact) +
+                          '\n');
         };
         connect(&fake, &QLocalServer::newConnection, &fake, [&]() {
             while (fake.hasPendingConnections()) {
-                auto *socket = fake.nextPendingConnection();
+                auto* socket = fake.nextPendingConnection();
                 sockets.append(socket);
                 connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
-                connect(socket, &QLocalSocket::readyRead, socket,
-                        [&, socket, buffer = QByteArray()]() mutable {
+                connect(socket, &QLocalSocket::readyRead, socket, [&, socket, buffer = QByteArray()]() mutable {
                     buffer.append(socket->readAll());
                     while (buffer.contains('\n')) {
                         const auto newline = buffer.indexOf('\n');
@@ -6648,11 +6670,16 @@ private slots:
                                 checks.append(checkId);
                             }
                             const auto state = !measurements.isEmpty() ? "recording" : input ? "observing" : "idle";
-                            respond(socket, request, {{"instanceId", instanceId}, {"state", state},
-                                {"captureAvailable", false}, {"activeMeasurements", int(measurements.size())},
-                                {"activeDevices", !measurements.isEmpty() || input ? 1 : 0},
-                                {"measurementIds", measurements}, {"activeCheckIds", checks},
-                                {"activeSourceIds", measurements.isEmpty() ? QJsonArray{} : QJsonArray{sourceId}}});
+                            respond(
+                                socket, request,
+                                {{"instanceId", instanceId},
+                                 {"state", state},
+                                 {"captureAvailable", false},
+                                 {"activeMeasurements", int(measurements.size())},
+                                 {"activeDevices", !measurements.isEmpty() || input ? 1 : 0},
+                                 {"measurementIds", measurements},
+                                 {"activeCheckIds", checks},
+                                 {"activeSourceIds", measurements.isEmpty() ? QJsonArray{} : QJsonArray{sourceId}}});
                         } else if (method == "shutdown-when-unused") {
                             pendingExit = socket;
                             pendingId = request.value("id");
@@ -6692,19 +6719,18 @@ private slots:
         qmlservices::provide(&remoteServer);
         qmlservices::provide(&remoteClient);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this,
-                [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         engine.loadFromModule("OpenForkMeasure.App", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
         window->resize(1100, 760);
         window->show();
-        auto *button = window->findChild<QObject *>("audioEngineStatus");
-        auto *indicator = window->findChild<QObject *>("workerStatusIndicator");
-        auto *pane = window->findChild<QObject *>("measurementsView");
+        auto* button = window->findChild<QObject*>("audioEngineStatus");
+        auto* indicator = window->findChild<QObject*>("workerStatusIndicator");
+        auto* pane = window->findChild<QObject*>("measurementsView");
         QVERIFY(button && indicator && pane);
-        QVERIFY(!window->findChild<QObject *>("activeRecordings"));
+        QVERIFY(!window->findChild<QObject*>("activeRecordings"));
         QCOMPARE(button->property("text").toString(), QString("Worker disconnected"));
         QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
         QTRY_VERIFY(window->property("measurementsMode").toBool());
@@ -6721,8 +6747,8 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(button->property("text").toString(), QString("1 recording active"), 5000);
         recording = false;
         QTRY_COMPARE_WITH_TIMEOUT(button->property("text").toString(), QString("Check active"), 5000);
-        auto *captureExit = window->findChild<QObject *>("recordingExitDialog");
-        auto *returnFromCaptureExit = window->findChild<QObject *>("returnFromCaptureExit");
+        auto* captureExit = window->findChild<QObject*>("recordingExitDialog");
+        auto* returnFromCaptureExit = window->findChild<QObject*>("returnFromCaptureExit");
         QVERIFY(captureExit && returnFromCaptureExit);
         QVERIFY(window->setProperty("measurementsMode", false));
         window->close();
@@ -6748,13 +6774,17 @@ private slots:
         QVERIFY(pendingStatus);
         answerStatus = true;
         respond(pendingStatus, pendingStatusRequest,
-                {{"instanceId", instanceId}, {"state", "recording"}, {"captureAvailable", false},
-                 {"activeMeasurements", 1}, {"activeDevices", 1},
-                 {"measurementIds", QJsonArray{recordingId}}, {"activeCheckIds", QJsonArray{}},
+                {{"instanceId", instanceId},
+                 {"state", "recording"},
+                 {"captureAvailable", false},
+                 {"activeMeasurements", 1},
+                 {"activeDevices", 1},
+                 {"measurementIds", QJsonArray{recordingId}},
+                 {"activeCheckIds", QJsonArray{}},
                  {"activeSourceIds", QJsonArray{sourceId}}});
         QTRY_COMPARE(button->property("text").toString(), QString("1 recording active"));
         fake.close();
-        for (const auto &socket : std::as_const(sockets))
+        for (const auto& socket : std::as_const(sockets))
             if (socket)
                 socket->abort();
         QTRY_COMPARE(button->property("text").toString(), QString("Capture state unknown"));
@@ -6771,14 +6801,18 @@ private slots:
         QVERIFY(pendingStatus);
         answerStatus = true;
         respond(pendingStatus, pendingStatusRequest,
-                {{"instanceId", instanceId}, {"state", "idle"}, {"captureAvailable", false},
-                 {"activeMeasurements", 0}, {"activeDevices", 0},
-                 {"measurementIds", QJsonArray{}}, {"activeCheckIds", QJsonArray{}},
+                {{"instanceId", instanceId},
+                 {"state", "idle"},
+                 {"captureAvailable", false},
+                 {"activeMeasurements", 0},
+                 {"activeDevices", 0},
+                 {"measurementIds", QJsonArray{}},
+                 {"activeCheckIds", QJsonArray{}},
                  {"activeSourceIds", QJsonArray{}}});
         QTRY_COMPARE(button->property("text").toString(), QString("Worker idle"));
 
-        auto *dialog = window->property("dialog").value<QObject *>();
-        auto *message = window->property("message").value<QObject *>();
+        auto* dialog = window->property("dialog").value<QObject*>();
+        auto* message = window->property("message").value<QObject*>();
         QVERIFY(dialog && message);
         window->close();
         QTRY_VERIFY(dialog->property("visible").toBool());
@@ -6787,10 +6821,12 @@ private slots:
         QVERIFY(window->isVisible());
         QVERIFY(window->property("exitPending").toBool());
         QVERIFY(pendingExit);
-        pendingExit->write(QJsonDocument(QJsonObject{
-            {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", pendingId},
-            {"error", QJsonObject{{"code", "test"}, {"message", "Confirmation unavailable"}}}
-        }).toJson(QJsonDocument::Compact) + '\n');
+        pendingExit->write(QJsonDocument(QJsonObject{{"protocol", worker::WorkerServer::ProtocolVersion},
+                                                     {"id", pendingId},
+                                                     {"error", QJsonObject{{"code", "test"},
+                                                                           {"message", "Confirmation unavailable"}}}})
+                               .toJson(QJsonDocument::Compact) +
+                           '\n');
         QTRY_VERIFY(!window->property("exitPending").toBool());
         QVERIFY(window->isVisible());
         QTRY_VERIFY(message->property("visible").toBool());
@@ -6803,10 +6839,11 @@ private slots:
         QTRY_COMPARE(exitRequests, 2);
         QVERIFY(window->isVisible());
         QVERIFY(pendingExit);
-        pendingExit->write(QJsonDocument(QJsonObject{
-            {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", pendingId},
-            {"result", QJsonObject{{"exitWhenUnused", true}}}
-        }).toJson(QJsonDocument::Compact) + '\n');
+        pendingExit->write(QJsonDocument(QJsonObject{{"protocol", worker::WorkerServer::ProtocolVersion},
+                                                     {"id", pendingId},
+                                                     {"result", QJsonObject{{"exitWhenUnused", true}}}})
+                               .toJson(QJsonDocument::Compact) +
+                           '\n');
         QTRY_VERIFY(!window->isVisible());
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
@@ -6831,10 +6868,10 @@ private slots:
         if (!m_navigationGenerator)
             m_navigationGenerator = std::make_shared<Generator>(nullptr);
         auto generator = m_navigationGenerator;
-        auto *autoSaverSettings = settings.getGroup("autosaver");
+        auto* autoSaverSettings = settings.getGroup("autosaver");
         AutoSaver autoSaver(autoSaverSettings, list);
         autoSaver.stop();
-        auto *target = TargetTrace::getInstance();
+        auto* target = TargetTrace::getInstance();
         remote::Client remoteClient(settings.getGroup("apiClient"));
         remoteClient.setSourceList(list);
         remote::Server remoteServer(generator);
@@ -6855,45 +6892,45 @@ private slots:
         qmlservices::provide(&remoteServer);
         qmlservices::provide(&remoteClient);
         QList<QQmlError> warnings;
-        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) { warnings.append(errors); });
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         engine.loadFromModule("OpenForkMeasure.App", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
-        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
         window->resize(1100, 760);
         window->show();
-        auto *charts = window->property("charts").value<QObject *>();
+        auto* charts = window->property("charts").value<QObject*>();
         QVERIFY(charts);
         // The first start opens the factory layout; the checks below start from one chart.
         QTRY_COMPARE(charts->property("count").toInt(), 4);
-        auto *factoryLayout = window->findChild<Chart::ViewLayout *>("analysisViewState");
+        auto* factoryLayout = window->findChild<Chart::ViewLayout*>("analysisViewState");
         QVERIFY(factoryLayout && factoryLayout->quickLayout(1));
         QTRY_COMPARE(charts->property("count").toInt(), 1);
         const auto count = charts->property("count");
-        auto *measurements = window->findChild<QObject *>("measurementsMode");
-        auto *analysis = window->findChild<QObject *>("analysisMode");
-        auto *pane = window->findChild<QObject *>("measurementsView");
+        auto* measurements = window->findChild<QObject*>("measurementsMode");
+        auto* analysis = window->findChild<QObject*>("analysisMode");
+        auto* pane = window->findChild<QObject*>("measurementsView");
         QVERIFY(measurements && analysis && pane);
         QVERIFY(charts->property("visible").toBool());
-        auto *actions = window->findChild<QObject *>("mainActions");
-        auto *modeItem = window->findChild<QObject *>("workspaceModeToggle");
-        auto *appearanceItem = window->findChild<QObject *>("appearanceToggle");
-        auto *drawer = window->property("sideMenu").value<QObject *>();
+        auto* actions = window->findChild<QObject*>("mainActions");
+        auto* modeItem = window->findChild<QObject*>("workspaceModeToggle");
+        auto* appearanceItem = window->findChild<QObject*>("appearanceToggle");
+        auto* drawer = window->property("sideMenu").value<QObject*>();
         QVERIFY(actions && modeItem && appearanceItem && drawer);
-        auto *modeAction = actions->property("toggleMode").value<QObject *>();
-        auto *appearanceAction = actions->property("toggleAppearance").value<QObject *>();
-        auto *addInputAction = actions->property("addInput").value<QObject *>();
+        auto* modeAction = actions->property("toggleMode").value<QObject*>();
+        auto* appearanceAction = actions->property("toggleAppearance").value<QObject*>();
+        auto* addInputAction = actions->property("addInput").value<QObject*>();
         QVERIFY(modeAction && appearanceAction && addInputAction);
-        QCOMPARE(modeItem->property("action").value<QObject *>(), modeAction);
-        QCOMPARE(appearanceItem->property("action").value<QObject *>(), appearanceAction);
+        QCOMPARE(modeItem->property("action").value<QObject*>(), modeAction);
+        QCOMPARE(appearanceItem->property("action").value<QObject*>(), appearanceAction);
         const auto entries = drawer->property("entries").value<QJSValue>();
         QCOMPARE(entries.property(0).property("action").toQObject(), modeAction);
-        auto *recentFiles = window->findChild<RecentFilesModel *>();
+        auto* recentFiles = window->findChild<RecentFilesModel*>();
         QVERIFY(recentFiles);
         const auto recentUrl = QUrl::fromLocalFile(directory.filePath("recent.ofm"));
         recentFiles->addUrl(recentUrl);
-        QObject *recentItem = nullptr;
-        QTRY_VERIFY((recentItem = window->findChild<QObject *>("recentProjectItem")));
+        QObject* recentItem = nullptr;
+        QTRY_VERIFY((recentItem = window->findChild<QObject*>("recentProjectItem")));
         QCOMPARE(recentItem->property("text").toString(),
                  recentUrl.toString(QUrl::PreferLocalFile | QUrl::RemoveUserInfo));
         recentFiles->clear();
@@ -6901,18 +6938,18 @@ private slots:
         const bool initialDarkMode = appearance.darkMode();
         QTRY_COMPARE(appearanceAction->property("text").toString(),
                      initialDarkMode ? QString("&Light Mode") : QString("&Dark Mode"));
-        QVERIFY(QMetaObject::invokeMethod(modeAction, "trigger", Q_ARG(QObject *, window)));
+        QVERIFY(QMetaObject::invokeMethod(modeAction, "trigger", Q_ARG(QObject*, window)));
         QTRY_VERIFY(pane->property("visible").toBool());
         QTRY_COMPARE(modeAction->property("text").toString(), QString("&Analysis"));
         QVERIFY(!addInputAction->property("enabled").toBool());
-        QVERIFY(QMetaObject::invokeMethod(modeAction, "trigger", Q_ARG(QObject *, window)));
+        QVERIFY(QMetaObject::invokeMethod(modeAction, "trigger", Q_ARG(QObject*, window)));
         QTRY_VERIFY(charts->property("visible").toBool());
         QVERIFY(addInputAction->property("enabled").toBool());
-        QVERIFY(QMetaObject::invokeMethod(appearanceAction, "trigger", Q_ARG(QObject *, window)));
+        QVERIFY(QMetaObject::invokeMethod(appearanceAction, "trigger", Q_ARG(QObject*, window)));
         QTRY_COMPARE(appearance.darkMode(), !initialDarkMode);
         QTRY_COMPARE(appearanceAction->property("text").toString(),
-            initialDarkMode ? QString("&Dark Mode") : QString("&Light Mode"));
-        QVERIFY(QMetaObject::invokeMethod(appearanceAction, "trigger", Q_ARG(QObject *, window)));
+                     initialDarkMode ? QString("&Dark Mode") : QString("&Light Mode"));
+        QVERIFY(QMetaObject::invokeMethod(appearanceAction, "trigger", Q_ARG(QObject*, window)));
         QTRY_COMPARE(appearance.darkMode(), initialDarkMode);
         QVERIFY(QMetaObject::invokeMethod(measurements, "clicked"));
         QTRY_VERIFY(pane->property("visible").toBool());
@@ -6921,10 +6958,10 @@ private slots:
         QVERIFY(pane->setProperty("sidebarWidth", 330));
         QTRY_COMPARE(settings.value("layout/measurements/sidebarWidth").toInt(), 330);
         QTest::qWait(250);
-        auto *sidebar = qobject_cast<QQuickItem *>(window->findChild<QObject *>("measurementSidebar"));
-        auto *overview = qobject_cast<QQuickItem *>(window->findChild<QObject *>("measurementOverview"));
-        auto *setup = qobject_cast<QQuickItem *>(window->findChild<QObject *>("measurementSetup"));
-        auto *header = qobject_cast<QQuickItem *>(window->findChild<QObject *>("mainHeader"));
+        auto* sidebar = qobject_cast<QQuickItem*>(window->findChild<QObject*>("measurementSidebar"));
+        auto* overview = qobject_cast<QQuickItem*>(window->findChild<QObject*>("measurementOverview"));
+        auto* setup = qobject_cast<QQuickItem*>(window->findChild<QObject*>("measurementSetup"));
+        auto* header = qobject_cast<QQuickItem*>(window->findChild<QObject*>("mainHeader"));
         QVERIFY(sidebar && overview && setup && header);
         for (const int height : {540, 760}) {
             window->resize(1100, height);
@@ -6939,16 +6976,17 @@ private slots:
         }
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshots.isEmpty())
-            QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(QString("main-measurements-%1.png").arg(dark ? "dark" : "light"))));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshots).filePath(QString("main-measurements-%1.png").arg(dark ? "dark" : "light"))));
         QVERIFY(QMetaObject::invokeMethod(analysis, "clicked"));
         QTRY_VERIFY(charts->property("visible").toBool());
         QVERIFY(!pane->property("visible").toBool());
-        QCOMPARE(window->property("charts").value<QObject *>(), charts);
+        QCOMPARE(window->property("charts").value<QObject*>(), charts);
         QCOMPARE(charts->property("count"), count);
         QCOMPARE(list->count(), 0);
         QVERIFY(worker.recordings().isEmpty());
         QTest::qWait(250);
-        auto *variableChart = window->findChild<Chart::VariableChart *>();
+        auto* variableChart = window->findChild<Chart::VariableChart*>();
         QVERIFY(variableChart);
         QTRY_COMPARE(variableChart->plot()->palette().backgroundColor(), window->color());
         // The axis label size reaches the plot from the theme; the value itself
@@ -6964,29 +7002,30 @@ private slots:
         QTRY_COMPARE(variableChart->plot()->palette().backgroundColor(), window->color());
         QTest::qWait(100);
         if (!screenshots.isEmpty())
-            QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(QString("main-analysis-%1.png").arg(dark ? "dark" : "light"))));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshots).filePath(QString("main-analysis-%1.png").arg(dark ? "dark" : "light"))));
 
-        auto *layout = window->findChild<Chart::ViewLayout *>("analysisViewState");
-        auto *chartsItem = qobject_cast<QQuickItem *>(charts);
-        auto *presetSelector = qobject_cast<QQuickItem *>(window->findChild<QObject *>("analysisPresetSelector"));
+        auto* layout = window->findChild<Chart::ViewLayout*>("analysisViewState");
+        auto* chartsItem = qobject_cast<QQuickItem*>(charts);
+        auto* presetSelector = qobject_cast<QQuickItem*>(window->findChild<QObject*>("analysisPresetSelector"));
         QVERIFY(layout && chartsItem && presetSelector);
         QVERIFY(presetSelector->isVisible());
         const auto firstId = layout->chartIds().first();
-        auto *firstPanel = window->findChild<QQuickItem *>("analysisChart-" + firstId);
+        auto* firstPanel = window->findChild<QQuickItem*>("analysisChart-" + firstId);
         QVERIFY(firstPanel);
-        auto *firstChart = firstPanel->findChild<Chart::VariableChart *>();
+        auto* firstChart = firstPanel->findChild<Chart::VariableChart*>();
         QVERIFY(firstChart);
         std::shared_ptr<Stored> nativeTrace;
         std::shared_ptr<InputSource> mockAudio;
-        const auto tracePixels = [window](QQuickItem *panel) {
+        const auto tracePixels = [window](QQuickItem* panel) {
             const auto image = window->grabWindow();
             if (image.isNull())
                 return 0;
             const auto scaleX = qreal(image.width()) / window->width();
             const auto scaleY = qreal(image.height()) / window->height();
             const auto rect = panel->mapRectToScene(QRectF(0, 0, panel->width(), panel->height()));
-            const QRect pixels(int(rect.x() * scaleX), int(rect.y() * scaleY),
-                               int(rect.width() * scaleX), int(rect.height() * scaleY));
+            const QRect pixels(int(rect.x() * scaleX), int(rect.y() * scaleY), int(rect.width() * scaleX),
+                               int(rect.height() * scaleY));
             int count = 0;
             const auto bounds = pixels.intersected(image.rect());
             for (int y = bounds.top(); y <= bounds.bottom(); ++y)
@@ -7018,54 +7057,51 @@ private slots:
             for (int block = 0; block < 12; ++block) {
                 for (std::size_t i = 0; i < samples.size() / 2; ++i) {
                     const double time = double(block * (samples.size() / 2) + i) / 48000;
-                    const float value = float(0.12 * std::sin(twoPi * 220 * time) +
-                                              0.25 * std::sin(twoPi * 440 * time) +
-                                              0.10 * std::sin(twoPi * 659.255 * time) +
-                                              0.05 * std::sin(twoPi * 1000 * time));
+                    const float value =
+                        float(0.12 * std::sin(twoPi * 220 * time) + 0.25 * std::sin(twoPi * 440 * time) +
+                              0.10 * std::sin(twoPi * 659.255 * time) + 0.05 * std::sin(twoPi * 1000 * time));
                     samples[i * 2] = value;
                     samples[i * 2 + 1] = value;
                 }
-                mockAudio->writeData(reinterpret_cast<const char *>(samples.data()),
+                mockAudio->writeData(reinterpret_cast<const char*>(samples.data()),
                                      qint64(samples.size() * sizeof(float)));
                 mockAudio->transform();
             }
             QTRY_VERIFY(firstChart->plot()->selected().contains(nativeTrace->uuid()));
             QTRY_VERIFY(firstChart->plot()->selected().contains(mockAudio->uuid()));
             QTRY_VERIFY_WITH_TIMEOUT(tracePixels(firstPanel) > 40, 10000);
-            QVERIFY2(firstChart->plot()->rendererError().isEmpty(),
-                     qPrintable(firstChart->plot()->rendererError()));
+            QVERIFY2(firstChart->plot()->rendererError().isEmpty(), qPrintable(firstChart->plot()->rendererError()));
         }
-        auto *keyboard = firstPanel->findChild<Chart::PianoKeyboard *>("analysisPianoKeyboard");
-        auto *chartActions = window->findChild<QQuickItem *>("analysisChartActions-" + firstId);
-        auto *chartMenu = firstPanel->findChild<QObject *>("analysisChartMenu-" + firstId);
-        auto *pianoAction = firstPanel->findChild<QQuickItem *>("analysisPianoSettingsAction-" + firstId);
-        auto *pianoPopup = firstPanel->findChild<QObject *>("analysisPianoSettingsPopup-" + firstId);
-        auto *plotPropertiesBar = window->property("propertiesBar").value<QObject *>();
+        auto* keyboard = firstPanel->findChild<Chart::PianoKeyboard*>("analysisPianoKeyboard");
+        auto* chartActions = window->findChild<QQuickItem*>("analysisChartActions-" + firstId);
+        auto* chartMenu = firstPanel->findChild<QObject*>("analysisChartMenu-" + firstId);
+        auto* pianoAction = firstPanel->findChild<QQuickItem*>("analysisPianoSettingsAction-" + firstId);
+        auto* pianoPopup = firstPanel->findChild<QObject*>("analysisPianoSettingsPopup-" + firstId);
+        auto* plotPropertiesBar = window->property("propertiesBar").value<QObject*>();
         QVERIFY(keyboard && chartActions && chartMenu && pianoAction && pianoPopup && plotPropertiesBar);
         QVERIFY(!keyboard->isVisible());
-        QVERIFY(!plotPropertiesBar->findChild<QObject *>("pianoKeyboardSettings"));
-        const auto clickPianoItem = [window, chartActions, chartMenu](QQuickItem *item) {
+        QVERIFY(!plotPropertiesBar->findChild<QObject*>("pianoKeyboardSettings"));
+        const auto clickPianoItem = [window, chartActions, chartMenu](QQuickItem* item) {
             // A click on a menu's opener within a few milliseconds of the menu closing counts as the press that closed it.
             QTest::qWait(60);
             if (item == chartActions) {
-                QMetaObject::invokeMethod(chartMenu,
-                    chartMenu->property("opened").toBool() ? "close" : "open");
+                QMetaObject::invokeMethod(chartMenu, chartMenu->property("opened").toBool() ? "close" : "open");
                 return;
             }
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+                              item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
         };
-        const std::function<QQuickItem *(QQuickItem *, const QString &)> findVisibleItem =
-            [&](QQuickItem *parent, const QString &name) -> QQuickItem * {
-                if (!parent || !parent->isVisible())
-                    return nullptr;
-                if (parent->objectName() == name)
-                    return parent;
-                for (auto *child : parent->childItems())
-                    if (auto *found = findVisibleItem(child, name))
-                        return found;
+        const std::function<QQuickItem*(QQuickItem*, const QString&)> findVisibleItem =
+            [&](QQuickItem* parent, const QString& name) -> QQuickItem* {
+            if (!parent || !parent->isVisible())
                 return nullptr;
-            };
+            if (parent->objectName() == name)
+                return parent;
+            for (auto* child : parent->childItems())
+                if (auto* found = findVisibleItem(child, name))
+                    return found;
+            return nullptr;
+        };
         clickPianoItem(chartActions);
         QTRY_VERIFY(pianoAction->isVisible());
         // The opener closes the menu, a press outside closes it, and neither reopens it.
@@ -7073,36 +7109,35 @@ private slots:
         QTRY_VERIFY(!chartMenu->property("visible").toBool());
         clickPianoItem(chartActions);
         QTRY_VERIFY(chartMenu->property("visible").toBool());
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                          QPoint(window->width() - 3, window->height() - 3));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(window->width() - 3, window->height() - 3));
         QTRY_VERIFY(!chartMenu->property("visible").toBool());
         clickPianoItem(chartActions);
         QTRY_VERIFY(pianoAction->isVisible());
         clickPianoItem(pianoAction);
         QTRY_VERIFY(pianoPopup->property("opened").toBool());
         QVERIFY(!window->grabWindow().isNull());
-        auto *keyboardSettings = pianoPopup->findChild<QQuickItem *>("pianoKeyboardSettings");
-        auto *keyboardPosition = pianoPopup->findChild<QQuickItem *>("pianoPosition");
+        auto* keyboardSettings = pianoPopup->findChild<QQuickItem*>("pianoKeyboardSettings");
+        auto* keyboardPosition = pianoPopup->findChild<QQuickItem*>("pianoPosition");
         QVERIFY(keyboardSettings && keyboardPosition);
         QTRY_VERIFY(keyboardSettings->isVisible());
-        auto *positionPopup = keyboardPosition->property("popup").value<QObject *>();
+        auto* positionPopup = keyboardPosition->property("popup").value<QObject*>();
         QVERIFY(positionPopup);
         clickPianoItem(keyboardPosition);
         QTRY_VERIFY(positionPopup->property("opened").toBool());
-        QQuickItem *option = nullptr;
+        QQuickItem* option = nullptr;
         QTRY_VERIFY((option = findVisibleItem(window->contentItem(), "comboBoxOption-2")));
         QCOMPARE(option->property("text").toString(), QString("Below"));
         const auto menuImage = window->grabWindow();
         QVERIFY(!menuImage.isNull());
         if (!screenshots.isEmpty())
-            QVERIFY(menuImage.save(QDir(screenshots).filePath(
-                QString("piano-menu-%1.png").arg(dark ? "dark" : "light"))));
+            QVERIFY(
+                menuImage.save(QDir(screenshots).filePath(QString("piano-menu-%1.png").arg(dark ? "dark" : "light"))));
         clickPianoItem(option);
         QTRY_COMPARE(keyboardPosition->property("currentIndex").toInt(), 2);
         QTRY_VERIFY(keyboard->isVisible());
         QTRY_COMPARE(firstChart->keyboardPosition(), int(Chart::VariableChart::KeyboardBelow));
         QTRY_VERIFY(std::abs(keyboard->y() + keyboard->height() - firstPanel->height()) < 1);
-        auto *tuning = pianoPopup->findChild<QObject *>("pianoTuning");
+        auto* tuning = pianoPopup->findChild<QObject*>("pianoTuning");
         QVERIFY(tuning && QMetaObject::invokeMethod(tuning, "valueModified", Q_ARG(double, 442.5)));
         QTRY_COMPARE(firstChart->referencePitch(), 442.5);
         firstChart->setReferencePitch(441);
@@ -7115,8 +7150,8 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(pianoPopup, "close"));
         QTest::qWait(100);
         if (!screenshots.isEmpty())
-            QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(
-                QString("piano-below-%1.png").arg(dark ? "dark" : "light"))));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshots).filePath(QString("piano-below-%1.png").arg(dark ? "dark" : "light"))));
         clickPianoItem(chartActions);
         QTRY_VERIFY(pianoAction->isVisible());
         clickPianoItem(pianoAction);
@@ -7130,10 +7165,10 @@ private slots:
         QTRY_COMPARE(firstChart->keyboardPosition(), int(Chart::VariableChart::KeyboardAbove));
         QTRY_VERIFY(std::abs(firstChart->y() - (keyboard->y() + keyboard->height())) < 1);
         QVERIFY(QMetaObject::invokeMethod(pianoPopup, "close"));
-        const auto cursorPoint = firstChart->mapToScene(
-            QPointF(firstChart->plot()->v2x(442.5), firstChart->height() / 2)).toPoint();
+        const auto cursorPoint =
+            firstChart->mapToScene(QPointF(firstChart->plot()->v2x(442.5), firstChart->height() / 2)).toPoint();
         QTest::mouseMove(window, cursorPoint);
-        auto *cursor = firstPanel->findChild<QObject *>("analysisCursor");
+        auto* cursor = firstPanel->findChild<QObject*>("analysisCursor");
         QVERIFY(cursor);
         QTRY_VERIFY(cursor->property("text").toString().contains("A4"));
         const auto originalCursorText = cursor->property("text").toString();
@@ -7144,8 +7179,8 @@ private slots:
         firstChart->setReferencePitch(442.5);
         QTest::qWait(100);
         if (!screenshots.isEmpty())
-            QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(
-                QString("piano-above-%1.png").arg(dark ? "dark" : "light"))));
+            QVERIFY(window->grabWindow().save(
+                QDir(screenshots).filePath(QString("piano-above-%1.png").arg(dark ? "dark" : "light"))));
         clickPianoItem(chartActions);
         QTRY_VERIFY(pianoAction->isVisible());
         clickPianoItem(pianoAction);
@@ -7168,35 +7203,32 @@ private slots:
         firstChart->setTypeByString("Spectrum");
         QTRY_VERIFY(!keyboard->isVisible());
 
-        auto *actionsBackground = chartActions->property("background").value<QQuickItem *>();
+        auto* actionsBackground = chartActions->property("background").value<QQuickItem*>();
         QVERIFY(actionsBackground);
         QCOMPARE(actionsBackground->property("color").value<QColor>().alpha(), 255);
         QPointer<Chart::VariableChart> retainedChart(firstChart);
-        QVERIFY(QMetaObject::invokeMethod(charts, "splitChart",
-            Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
+        QVERIFY(QMetaObject::invokeMethod(charts, "splitChart", Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
         QTRY_COMPARE(layout->count(), 2);
         const auto secondId = layout->chartIds().last();
-        auto *secondPanel = window->findChild<QQuickItem *>("analysisChart-" + secondId);
+        auto* secondPanel = window->findChild<QQuickItem*>("analysisChart-" + secondId);
         QVERIFY(secondPanel);
         QTRY_VERIFY(firstPanel->width() >= 220 && secondPanel->width() >= 220);
         QTRY_VERIFY(secondPanel->mapToItem(chartsItem, QPointF()).x() >
                     firstPanel->mapToItem(chartsItem, QPointF()).x());
 
-        QVERIFY(QMetaObject::invokeMethod(charts, "splitChart",
-            Q_ARG(QVariant, firstId), Q_ARG(QVariant, "below")));
+        QVERIFY(QMetaObject::invokeMethod(charts, "splitChart", Q_ARG(QVariant, firstId), Q_ARG(QVariant, "below")));
         QTRY_COMPARE(layout->count(), 3);
         const auto thirdId = layout->chartIds().at(1);
-        auto *thirdPanel = window->findChild<QQuickItem *>("analysisChart-" + thirdId);
+        auto* thirdPanel = window->findChild<QQuickItem*>("analysisChart-" + thirdId);
         QVERIFY(thirdPanel);
         QTRY_VERIFY(thirdPanel->mapToItem(chartsItem, QPointF()).y() >
                     firstPanel->mapToItem(chartsItem, QPointF()).y());
-        QCOMPARE(firstPanel->findChild<Chart::VariableChart *>(), retainedChart.data());
+        QCOMPARE(firstPanel->findChild<Chart::VariableChart*>(), retainedChart.data());
 
-        QCOMPARE(firstPanel->findChild<Chart::VariableChart *>(), retainedChart.data());
+        QCOMPARE(firstPanel->findChild<Chart::VariableChart*>(), retainedChart.data());
         if (nativeTrace) {
             QTRY_VERIFY_WITH_TIMEOUT(tracePixels(firstPanel) > 40, 10000);
-            QVERIFY2(firstChart->plot()->rendererError().isEmpty(),
-                     qPrintable(firstChart->plot()->rendererError()));
+            QVERIFY2(firstChart->plot()->rendererError().isEmpty(), qPrintable(firstChart->plot()->rendererError()));
             list->removeItem(Shared::Source(nativeTrace));
             list->removeItem(Shared::Source(mockAudio));
         }
@@ -7204,22 +7236,19 @@ private slots:
         firstChart->setTypeByString("Magnitude");
         firstChart->plot()->setSelected({});
         QTRY_VERIFY(firstPanel->property("selectionReady").toBool());
-        QCOMPARE(settings.groupValues("analysis/charts/" + firstId).value("type").toString(),
-                 QString("Magnitude"));
+        QCOMPARE(settings.groupValues("analysis/charts/" + firstId).value("type").toString(), QString("Magnitude"));
         QVariant saved;
-        QVERIFY(QMetaObject::invokeMethod(charts, "savePreset", Q_RETURN_ARG(QVariant, saved),
-                                         Q_ARG(QVariant, "FOH")));
+        QVERIFY(QMetaObject::invokeMethod(charts, "savePreset", Q_RETURN_ARG(QVariant, saved), Q_ARG(QVariant, "FOH")));
         QVERIFY(saved.toBool());
         const auto presetId = layout->currentPresetId();
         firstChart->setTypeByString("Phase");
         QVERIFY(layout->applyPreset(presetId));
-        QCOMPARE(settings.groupValues("analysis/charts/" + firstId).value("type").toString(),
-                 QString("Magnitude"));
+        QCOMPARE(settings.groupValues("analysis/charts/" + firstId).value("type").toString(), QString("Magnitude"));
         QTRY_VERIFY(retainedChart.isNull());
-        auto *restoredPanel = window->findChild<QQuickItem *>("analysisChart-" + firstId);
+        auto* restoredPanel = window->findChild<QQuickItem*>("analysisChart-" + firstId);
         QVERIFY(restoredPanel);
         QTRY_VERIFY(restoredPanel->property("selectionReady").toBool());
-        auto *restoredChart = restoredPanel->findChild<Chart::VariableChart *>();
+        auto* restoredChart = restoredPanel->findChild<Chart::VariableChart*>();
         QVERIFY(restoredChart);
         QCOMPARE(restoredChart->typeString(), QString("Magnitude"));
         QVERIFY(restoredChart->plot()->selected().isEmpty());
@@ -7232,11 +7261,11 @@ private slots:
 
         QVERIFY(restoredChart->plot()->setProperty("invert", true));
         QVERIFY(restoredChart->plot()->setProperty("sensor", 3.0f));
-        auto *spectrogramPanel = window->findChild<QQuickItem *>("analysisChart-" + secondId);
-        auto *levelPanel = window->findChild<QQuickItem *>("analysisChart-" + thirdId);
+        auto* spectrogramPanel = window->findChild<QQuickItem*>("analysisChart-" + secondId);
+        auto* levelPanel = window->findChild<QQuickItem*>("analysisChart-" + thirdId);
         QVERIFY(spectrogramPanel && levelPanel);
-        auto *spectrogram = spectrogramPanel->findChild<Chart::VariableChart *>();
-        auto *level = levelPanel->findChild<Chart::VariableChart *>();
+        auto* spectrogram = spectrogramPanel->findChild<Chart::VariableChart*>();
+        auto* level = levelPanel->findChild<Chart::VariableChart*>();
         QVERIFY(spectrogram && level);
         spectrogram->setTypeByString("Spectrogram");
         QVERIFY(spectrogram->plot()->setProperty("historySeconds", 60));
@@ -7256,22 +7285,22 @@ private slots:
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         engine.loadFromModule("OpenForkMeasure.App", "Main");
         QVERIFY(!engine.rootObjects().isEmpty());
-        window = qobject_cast<QQuickWindow *>(engine.rootObjects().last());
+        window = qobject_cast<QQuickWindow*>(engine.rootObjects().last());
         QVERIFY(window);
         window->show();
-        charts = window->property("charts").value<QObject *>();
-        layout = window->findChild<Chart::ViewLayout *>("analysisViewState");
+        charts = window->property("charts").value<QObject*>();
+        layout = window->findChild<Chart::ViewLayout*>("analysisViewState");
         QVERIFY(charts && layout);
         QCOMPARE(layout->chartIds(), savedIds);
         QCOMPARE(layout->layout().value("orientation"), savedLayout.value("orientation"));
-        restoredPanel = window->findChild<QQuickItem *>("analysisChart-" + firstId);
-        spectrogramPanel = window->findChild<QQuickItem *>("analysisChart-" + secondId);
-        levelPanel = window->findChild<QQuickItem *>("analysisChart-" + thirdId);
+        restoredPanel = window->findChild<QQuickItem*>("analysisChart-" + firstId);
+        spectrogramPanel = window->findChild<QQuickItem*>("analysisChart-" + secondId);
+        levelPanel = window->findChild<QQuickItem*>("analysisChart-" + thirdId);
         QVERIFY(restoredPanel && spectrogramPanel && levelPanel);
         QTRY_VERIFY(restoredPanel->property("selectionReady").toBool());
-        restoredChart = restoredPanel->findChild<Chart::VariableChart *>();
-        spectrogram = spectrogramPanel->findChild<Chart::VariableChart *>();
-        level = levelPanel->findChild<Chart::VariableChart *>();
+        restoredChart = restoredPanel->findChild<Chart::VariableChart*>();
+        spectrogram = spectrogramPanel->findChild<Chart::VariableChart*>();
+        level = levelPanel->findChild<Chart::VariableChart*>();
         QVERIFY(restoredChart && spectrogram && level);
         QCOMPARE(restoredChart->typeString(), QString("Magnitude"));
         QCOMPARE(restoredChart->plot()->property("invert").toBool(), true);
@@ -7286,20 +7315,20 @@ private slots:
         window->resize(1400, 850);
         const auto numericWindowSize = window->size();
         level->setTypeByString("Numeric");
-        auto *numeric = levelPanel->findChild<MeterTableModel *>();
+        auto* numeric = levelPanel->findChild<MeterTableModel*>();
         QVERIFY(numeric);
-        auto *grid = levelPanel->findChild<QQuickItem *>("numericMeterGrid");
+        auto* grid = levelPanel->findChild<QQuickItem*>("numericMeterGrid");
         QVERIFY(grid);
         numeric->setRows(1);
         numeric->setColumns(1);
         const auto cellAt = [grid](int row, int column) {
-            QQuickItem *item = nullptr;
-            QMetaObject::invokeMethod(grid, "itemAtCell", Q_RETURN_ARG(QQuickItem *, item),
+            QQuickItem* item = nullptr;
+            QMetaObject::invokeMethod(grid, "itemAtCell", Q_RETURN_ARG(QQuickItem*, item),
                                       Q_ARG(QPoint, QPoint(column, row)));
             return item;
         };
         const auto cellFits = [grid, &cellAt](int row, int column, int rows, int columns) {
-            auto *item = cellAt(row, column);
+            auto* item = cellAt(row, column);
             if (!item)
                 return false;
             const auto width = std::floor(grid->width() / columns) - grid->property("columnSpacing").toReal();
@@ -7311,15 +7340,15 @@ private slots:
         };
         QTRY_VERIFY(grid->isVisible());
         QTRY_VERIFY(cellFits(0, 0, 1, 1));
-        const auto clickItem = [window](QQuickItem *item) {
+        const auto clickItem = [window](QQuickItem* item) {
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                               item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
         };
         clickItem(cellAt(0, 0));
-        QQuickItem *rows = nullptr;
-        QQuickItem *columns = nullptr;
-        QTRY_VERIFY((rows = window->findChild<QQuickItem *>("numericMeterRows")) && rows->isVisible());
-        QTRY_VERIFY((columns = window->findChild<QQuickItem *>("numericMeterColumns")) && columns->isVisible());
+        QQuickItem* rows = nullptr;
+        QQuickItem* columns = nullptr;
+        QTRY_VERIFY((rows = window->findChild<QQuickItem*>("numericMeterRows")) && rows->isVisible());
+        QTRY_VERIFY((columns = window->findChild<QQuickItem*>("numericMeterColumns")) && columns->isVisible());
         clickItem(rows);
         QTest::keyClick(window, Qt::Key_Down);
         QTest::keyClick(window, Qt::Key_Return);
@@ -7332,20 +7361,20 @@ private slots:
         QTRY_VERIFY(cellFits(0, 0, 2, 2));
         QTRY_VERIFY(cellFits(1, 1, 2, 2));
 
-        auto *propertiesBar = window->property("propertiesBar").value<QObject *>();
+        auto* propertiesBar = window->property("propertiesBar").value<QObject*>();
         QVERIFY(propertiesBar);
         const auto propertiesObject = [propertiesBar, &engine] {
             const auto value = propertiesBar->property("currentObject");
             // AOT-compiled object literals may arrive as QVariantMap rather than QJSValue.
-            return value.metaType() == QMetaType::fromType<QJSValue>()
-                ? value.value<QJSValue>() : engine.toScriptValue(value);
+            return value.metaType() == QMetaType::fromType<QJSValue>() ? value.value<QJSValue>()
+                                                                       : engine.toScriptValue(value);
         };
-        QPointer<Chart::MeterPlot> removedMeter = numeric->data(numeric->index(1, 1), MeterTableModel::MeterRole)
-                                                     .value<Chart::MeterPlot *>();
+        QPointer<Chart::MeterPlot> removedMeter =
+            numeric->data(numeric->index(1, 1), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         clickItem(cellAt(1, 1));
         QTest::qWait(150);
         QCOMPARE(propertiesObject().property("meter").toQObject(), removedMeter.data());
-        rows = window->findChild<QQuickItem *>("numericMeterRows");
+        rows = window->findChild<QQuickItem*>("numericMeterRows");
         QVERIFY(rows && rows->isVisible());
         clickItem(rows);
         QTest::keyClick(window, Qt::Key_Up);
@@ -7354,12 +7383,12 @@ private slots:
         QTRY_VERIFY(removedMeter.isNull());
         QTRY_VERIFY(!propertiesObject().isObject() || propertiesObject().property("meter").toQObject());
         QTRY_VERIFY(cellFits(0, 1, 1, 2));
-        QPointer<Chart::MeterPlot> removedColumn = numeric->data(numeric->index(0, 1), MeterTableModel::MeterRole)
-                                                      .value<Chart::MeterPlot *>();
+        QPointer<Chart::MeterPlot> removedColumn =
+            numeric->data(numeric->index(0, 1), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         clickItem(cellAt(0, 1));
         QTest::qWait(150);
         QCOMPARE(propertiesObject().property("meter").toQObject(), removedColumn.data());
-        columns = window->findChild<QQuickItem *>("numericMeterColumns");
+        columns = window->findChild<QQuickItem*>("numericMeterColumns");
         QVERIFY(columns && columns->isVisible());
         clickItem(columns);
         QTest::keyClick(window, Qt::Key_Up);
@@ -7369,8 +7398,8 @@ private slots:
         QTRY_VERIFY(!propertiesObject().isObject() || propertiesObject().property("meter").toQObject());
         QTRY_VERIFY(cellFits(0, 0, 1, 1));
 
-        auto *retainedMeter = numeric->data(numeric->index(0, 0), MeterTableModel::MeterRole)
-                                  .value<Chart::MeterPlot *>();
+        auto* retainedMeter =
+            numeric->data(numeric->index(0, 0), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         clickItem(cellAt(0, 0));
         QTRY_COMPARE(propertiesObject().property("meter").toQObject(), retainedMeter);
         numeric->setRows(3);
@@ -7384,13 +7413,12 @@ private slots:
 
         numeric->setRows(2);
         numeric->setColumns(2);
-        auto *meter = numeric->data(numeric->index(1, 1), MeterTableModel::MeterRole)
-                          .value<Chart::MeterPlot *>();
+        auto* meter = numeric->data(numeric->index(1, 1), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         QVERIFY(meter);
         meter->setType(Chart::MeterPlot::Time);
         QVariant numericSaved;
         QVERIFY(QMetaObject::invokeMethod(charts, "savePreset", Q_RETURN_ARG(QVariant, numericSaved),
-                                         Q_ARG(QVariant, "Numeric view")));
+                                          Q_ARG(QVariant, "Numeric view")));
         QVERIFY(numericSaved.toBool());
         const auto numericPreset = layout->currentPresetId();
         numeric->setRows(1);
@@ -7398,28 +7426,28 @@ private slots:
         QPointer<MeterTableModel> previousNumeric(numeric);
         QVERIFY(layout->applyPreset(numericPreset));
         QTRY_VERIFY(previousNumeric.isNull());
-        levelPanel = window->findChild<QQuickItem *>("analysisChart-" + thirdId);
+        levelPanel = window->findChild<QQuickItem*>("analysisChart-" + thirdId);
         QVERIFY(levelPanel);
         QTRY_VERIFY(levelPanel->property("selectionReady").toBool());
-        level = levelPanel->findChild<Chart::VariableChart *>();
+        level = levelPanel->findChild<Chart::VariableChart*>();
         QVERIFY(level);
-        numeric = levelPanel->findChild<MeterTableModel *>();
+        numeric = levelPanel->findChild<MeterTableModel*>();
         QVERIFY(numeric);
         QCOMPARE(numeric->rows(), 2);
         QCOMPARE(numeric->columns(), 2);
-        meter = numeric->data(numeric->index(1, 1), MeterTableModel::MeterRole)
-                    .value<Chart::MeterPlot *>();
+        meter = numeric->data(numeric->index(1, 1), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         QVERIFY(meter);
         QCOMPARE(meter->type(), Chart::MeterPlot::Time);
 
-        auto *analysisSidebar = window->findChild<QQuickItem *>("analysisSidebar");
-        auto *generatorRow = window->findChild<QQuickItem *>("analysisGenerator");
-        auto *generatorGain = window->findChild<QQuickItem *>("sidebarGeneratorGain");
+        auto* analysisSidebar = window->findChild<QQuickItem*>("analysisSidebar");
+        auto* generatorRow = window->findChild<QQuickItem*>("analysisGenerator");
+        auto* generatorGain = window->findChild<QQuickItem*>("sidebarGeneratorGain");
         QVERIFY(analysisSidebar && generatorRow && generatorGain);
         QTRY_COMPARE(analysisSidebar->width(), analysisSidebar->property("defaultWidth").toReal());
         QVERIFY(!generatorRow->property("compact").toBool());
         QVERIFY(generatorGain->mapToItem(generatorRow, QPointF()).y() < generatorRow->height() / 2);
-        QVERIFY(generatorGain->mapToItem(analysisSidebar, QPointF(generatorGain->width(), 0)).x() <= analysisSidebar->width());
+        QVERIFY(generatorGain->mapToItem(analysisSidebar, QPointF(generatorGain->width(), 0)).x() <=
+                analysisSidebar->width());
         QQmlProperty sidebarWidth(analysisSidebar, "SplitView.preferredWidth", qmlContext(analysisSidebar));
         QQmlProperty sidebarMinimum(analysisSidebar, "SplitView.minimumWidth", qmlContext(analysisSidebar));
         QVERIFY(sidebarWidth.isValid() && sidebarMinimum.isValid());
@@ -7428,16 +7456,17 @@ private slots:
         QTRY_COMPARE(analysisSidebar->width(), sidebarMinimum.read().toReal());
         QTRY_VERIFY(generatorRow->property("compact").toBool());
         QTRY_VERIFY(generatorGain->mapToItem(generatorRow, QPointF()).y() >= 40);
-        QVERIFY(generatorGain->mapToItem(analysisSidebar, QPointF(generatorGain->width(), 0)).x() <= analysisSidebar->width());
+        QVERIFY(generatorGain->mapToItem(analysisSidebar, QPointF(generatorGain->width(), 0)).x() <=
+                analysisSidebar->width());
         QVERIFY(sidebarWidth.write(defaultSidebarWidth));
         QTRY_VERIFY(!generatorRow->property("compact").toBool());
 
-        auto *sidebarToggle = window->findChild<QQuickItem *>("analysisSidebarCollapseToggle");
+        auto* sidebarToggle = window->findChild<QQuickItem*>("analysisSidebarCollapseToggle");
         QVERIFY(sidebarToggle);
         const auto clickSidebarToggle = [&] {
-            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                              sidebarToggle->mapToScene(QPointF(sidebarToggle->width() / 2,
-                                                                sidebarToggle->height() / 2)).toPoint());
+            QTest::mouseClick(
+                window, Qt::LeftButton, Qt::NoModifier,
+                sidebarToggle->mapToScene(QPointF(sidebarToggle->width() / 2, sidebarToggle->height() / 2)).toPoint());
         };
         const auto expandedSidebarWidth = analysisSidebar->width();
         clickSidebarToggle();
@@ -7449,51 +7478,53 @@ private slots:
         QTRY_COMPARE(analysisSidebar->width(), expandedSidebarWidth);
         QTRY_VERIFY(generatorRow->isVisible());
 
-        auto *traceList = window->findChild<QQuickItem *>("analysisTraceList");
-        auto *selectionToggle = window->findChild<QQuickItem *>("analysisTraceSelectionToggle");
-        auto *traceActions = window->findChild<QQuickItem *>("analysisTraceActions");
+        auto* traceList = window->findChild<QQuickItem*>("analysisTraceList");
+        auto* selectionToggle = window->findChild<QQuickItem*>("analysisTraceSelectionToggle");
+        auto* traceActions = window->findChild<QQuickItem*>("analysisTraceActions");
         QVERIFY(traceList && selectionToggle && traceActions);
         SourceList traceSources(nullptr, false);
         QVERIFY(traceList->setProperty("sources", QVariant::fromValue(&traceSources)));
         const auto trace = Shared::Source(std::make_shared<Stored>());
         traceSources.appendItem(trace);
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                          selectionToggle->mapToScene(QPointF(selectionToggle->width() / 2,
-                                                            selectionToggle->height() / 2)).toPoint());
+        QTest::mouseClick(
+            window, Qt::LeftButton, Qt::NoModifier,
+            selectionToggle->mapToScene(QPointF(selectionToggle->width() / 2, selectionToggle->height() / 2))
+                .toPoint());
         QTRY_VERIFY(traceList->property("selectionMode").toBool());
         const auto traceId = trace.uuid().toString(QUuid::WithoutBraces);
-        std::function<QQuickItem *(QQuickItem *, const QString &)> findVisualItem =
-            [&](QQuickItem *parent, const QString &name) -> QQuickItem * {
-                if (parent->objectName() == name)
-                    return parent;
-                for (auto *child : parent->childItems())
-                    if (auto *found = findVisualItem(child, name))
-                        return found;
-                return nullptr;
-            };
-        QQuickItem *traceCheckbox = nullptr;
+        std::function<QQuickItem*(QQuickItem*, const QString&)> findVisualItem =
+            [&](QQuickItem* parent, const QString& name) -> QQuickItem* {
+            if (parent->objectName() == name)
+                return parent;
+            for (auto* child : parent->childItems())
+                if (auto* found = findVisualItem(child, name))
+                    return found;
+            return nullptr;
+        };
+        QQuickItem* traceCheckbox = nullptr;
         QTRY_VERIFY((traceCheckbox = findVisualItem(traceList, "analysisTraceSelect-" + traceId)) &&
                     traceCheckbox->isVisible());
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                          traceCheckbox->mapToScene(QPointF(traceCheckbox->width() / 2,
-                                                           traceCheckbox->height() / 2)).toPoint());
+        QTest::mouseClick(
+            window, Qt::LeftButton, Qt::NoModifier,
+            traceCheckbox->mapToScene(QPointF(traceCheckbox->width() / 2, traceCheckbox->height() / 2)).toPoint());
         QTRY_COMPARE(traceList->property("selectedTraceIds").toStringList().size(), 1);
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                          traceActions->mapToScene(QPointF(traceActions->width() / 2,
-                                                        traceActions->height() / 2)).toPoint());
-        auto *protect = window->findChild<QQuickItem *>("protectAnalysisTraces");
+        QTest::mouseClick(
+            window, Qt::LeftButton, Qt::NoModifier,
+            traceActions->mapToScene(QPointF(traceActions->width() / 2, traceActions->height() / 2)).toPoint());
+        auto* protect = window->findChild<QQuickItem*>("protectAnalysisTraces");
         QTRY_VERIFY(protect && protect->isVisible());
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                           protect->mapToScene(QPointF(protect->width() / 2, protect->height() / 2)).toPoint());
         QTRY_VERIFY(traceSources.traceProtected(trace.uuid()));
-        auto *traceMenu = window->findChild<QObject *>("analysisTraceMenu");
+        auto* traceMenu = window->findChild<QObject*>("analysisTraceMenu");
         QVERIFY(traceMenu);
         QTRY_VERIFY(!traceMenu->property("visible").toBool());
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                          selectionToggle->mapToScene(QPointF(selectionToggle->width() / 2,
-                                                            selectionToggle->height() / 2)).toPoint());
+        QTest::mouseClick(
+            window, Qt::LeftButton, Qt::NoModifier,
+            selectionToggle->mapToScene(QPointF(selectionToggle->width() / 2, selectionToggle->height() / 2))
+                .toPoint());
         QTRY_VERIFY(!traceList->property("selectionMode").toBool());
-        QQuickItem *deleteTrace = nullptr;
+        QQuickItem* deleteTrace = nullptr;
         QTRY_VERIFY((deleteTrace = findVisualItem(traceList, "analysisTraceDelete-" + traceId)) &&
                     deleteTrace->isVisible());
         QVERIFY(!deleteTrace->isEnabled());
@@ -7506,12 +7537,12 @@ private slots:
         traceSources.appendItem(movingTrace);
         const auto groupId = group.uuid().toString(QUuid::WithoutBraces);
         const auto movingTraceId = movingTrace.uuid().toString(QUuid::WithoutBraces);
-        QQuickItem *groupItem = nullptr;
+        QQuickItem* groupItem = nullptr;
         QTRY_VERIFY((groupItem = findVisualItem(traceList, "analysisTrace-" + groupId)) && groupItem->isVisible());
-        QQuickItem *movingItem = nullptr;
+        QQuickItem* movingItem = nullptr;
         QTRY_VERIFY((movingItem = findVisualItem(traceList, "analysisTrace-" + movingTraceId)) &&
                     movingItem->isVisible());
-        const auto dragTrace = [window](QQuickItem *from, QQuickItem *to) {
+        const auto dragTrace = [window](QQuickItem* from, QQuickItem* to) {
             const auto start = from->mapToScene(QPointF(from->width() * 0.4, from->height() / 2)).toPoint();
             const auto end = to->mapToScene(QPointF(to->width() * 0.4, to->height() / 2)).toPoint();
             QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
@@ -7528,29 +7559,28 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(groupData->sourceList()->count(), 1, 2000);
         QCOMPARE(traceSources.count(), 1);
         QTRY_VERIFY((groupItem = findVisualItem(traceList, "analysisTrace-" + groupId)) && groupItem->isVisible());
-        auto *sourceStack = window->findChild<QObject *>("analysisSourceStack");
+        auto* sourceStack = window->findChild<QObject*>("analysisSourceStack");
         QVERIFY(sourceStack);
         QCOMPARE(sourceStack->property("depth").toInt(), 1);
         QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier,
-                          groupItem->mapToScene(QPointF(groupItem->width() / 2,
-                                                       groupItem->height() / 2)).toPoint());
+                           groupItem->mapToScene(QPointF(groupItem->width() / 2, groupItem->height() / 2)).toPoint());
         QTRY_COMPARE(sourceStack->property("depth").toInt(), 2);
-        auto *groupPage = sourceStack->property("currentItem").value<QQuickItem *>();
+        auto* groupPage = sourceStack->property("currentItem").value<QQuickItem*>();
         QVERIFY(groupPage);
-        auto *groupHeader = groupPage->findChild<QQuickItem *>("analysisGroupHeader");
+        auto* groupHeader = groupPage->findChild<QQuickItem*>("analysisGroupHeader");
         QVERIFY(groupHeader);
         QTRY_VERIFY(groupHeader->isVisible());
-        auto *sourceStackItem = qobject_cast<QQuickItem *>(sourceStack);
+        auto* sourceStackItem = qobject_cast<QQuickItem*>(sourceStack);
         QVERIFY(sourceStackItem);
         QTRY_VERIFY(std::abs(groupPage->mapToItem(sourceStackItem, QPointF()).x()) < 1);
         QTRY_VERIFY(!sourceStack->property("busy").toBool());
-        auto *groupTraceList = groupPage->findChild<QQuickItem *>("analysisTraceList");
+        auto* groupTraceList = groupPage->findChild<QQuickItem*>("analysisTraceList");
         QVERIFY(groupTraceList);
         const auto nestedGroup = groupData->sourceList()->addGroup();
         auto nestedGroupData = std::dynamic_pointer_cast<Source::Group>(nestedGroup);
         QVERIFY(nestedGroupData);
         const auto nestedId = nestedGroup.uuid().toString(QUuid::WithoutBraces);
-        QQuickItem *nestedItem = nullptr;
+        QQuickItem* nestedItem = nullptr;
         QTRY_VERIFY((nestedItem = findVisualItem(groupTraceList, "analysisTrace-" + nestedId)) &&
                     nestedItem->isVisible());
         QTRY_VERIFY((movingItem = findVisualItem(groupTraceList, "analysisTrace-" + movingTraceId)) &&
@@ -7562,15 +7592,15 @@ private slots:
                     nestedItem->isVisible());
         // The drop updates delegate positions on the next polish; settle before clicking.
         QVERIFY(QMetaObject::invokeMethod(groupTraceList, "forceLayout"));
-        QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier,
-                          nestedItem->mapToScene(QPointF(nestedItem->width() / 2,
-                                                        nestedItem->height() / 2)).toPoint());
+        QTest::mouseDClick(
+            window, Qt::LeftButton, Qt::NoModifier,
+            nestedItem->mapToScene(QPointF(nestedItem->width() / 2, nestedItem->height() / 2)).toPoint());
         QTRY_COMPARE(sourceStack->property("depth").toInt(), 3);
         QTRY_VERIFY(!sourceStack->property("busy").toBool());
-        auto *nestedPage = sourceStack->property("currentItem").value<QQuickItem *>();
+        auto* nestedPage = sourceStack->property("currentItem").value<QQuickItem*>();
         QVERIFY(nestedPage);
-        auto *nestedHeader = nestedPage->findChild<QQuickItem *>("analysisGroupHeader");
-        auto *nestedTraceList = nestedPage->findChild<QQuickItem *>("analysisTraceList");
+        auto* nestedHeader = nestedPage->findChild<QQuickItem*>("analysisGroupHeader");
+        auto* nestedTraceList = nestedPage->findChild<QQuickItem*>("analysisTraceList");
         QVERIFY(nestedHeader && nestedTraceList);
         QTRY_VERIFY((movingItem = findVisualItem(nestedTraceList, "analysisTrace-" + movingTraceId)) &&
                     movingItem->isVisible());
@@ -7578,11 +7608,10 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(nestedGroupData->sourceList()->count(), 0, 2000);
         QCOMPARE(groupData->sourceList()->count(), 2);
         QCOMPARE(traceSources.count(), 1);
-        auto *nestedNavigation = nestedHeader->findChild<QObject *>("analysisGroupNavigation");
+        auto* nestedNavigation = nestedHeader->findChild<QObject*>("analysisGroupNavigation");
         QVERIFY(nestedNavigation);
-        QVERIFY(QMetaObject::invokeMethod(nestedNavigation, "doubleTapped",
-                                         Q_ARG(QEventPoint, QEventPoint()),
-                                         Q_ARG(Qt::MouseButton, Qt::LeftButton)));
+        QVERIFY(QMetaObject::invokeMethod(nestedNavigation, "doubleTapped", Q_ARG(QEventPoint, QEventPoint()),
+                                          Q_ARG(Qt::MouseButton, Qt::LeftButton)));
         QTRY_COMPARE(sourceStack->property("depth").toInt(), 2);
         QTRY_VERIFY(!sourceStack->property("busy").toBool());
         QTRY_VERIFY((movingItem = findVisualItem(groupTraceList, "analysisTrace-" + movingTraceId)) &&
@@ -7590,19 +7619,18 @@ private slots:
         QVERIFY2(dragTrace(movingItem, groupHeader), "Trace drag out of group did not start");
         QTRY_COMPARE_WITH_TIMEOUT(groupData->sourceList()->count(), 1, 2000);
         QCOMPARE(traceSources.count(), 2);
-        auto *groupNavigation = groupHeader->findChild<QObject *>("analysisGroupNavigation");
+        auto* groupNavigation = groupHeader->findChild<QObject*>("analysisGroupNavigation");
         QVERIFY(groupNavigation);
-        QVERIFY(QMetaObject::invokeMethod(groupNavigation, "doubleTapped",
-                                         Q_ARG(QEventPoint, QEventPoint()),
-                                         Q_ARG(Qt::MouseButton, Qt::LeftButton)));
+        QVERIFY(QMetaObject::invokeMethod(groupNavigation, "doubleTapped", Q_ARG(QEventPoint, QEventPoint()),
+                                          Q_ARG(Qt::MouseButton, Qt::LeftButton)));
         QTRY_COMPARE(sourceStack->property("depth").toInt(), 1);
-        auto *rootPage = sourceStack->property("currentItem").value<QQuickItem *>();
+        auto* rootPage = sourceStack->property("currentItem").value<QQuickItem*>();
         QVERIFY(rootPage);
         QTRY_VERIFY(std::abs(rootPage->mapToItem(sourceStackItem, QPointF()).x()) < 1);
         QTRY_VERIFY(!sourceStack->property("busy").toBool());
 
         // Holding a dragged trace over a group opens it; holding over the header leaves it again.
-        const auto holdTrace = [window](QQuickItem *from) {
+        const auto holdTrace = [window](QQuickItem* from) {
             const auto start = from->mapToScene(QPointF(from->width() * 0.4, from->height() / 2)).toPoint();
             QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, start);
             const bool held = waitForProperty(from, "held");
@@ -7610,10 +7638,10 @@ private slots:
             QTest::mouseMove(window, start + QPoint(0, threshold), 50);
             return held;
         };
-        const auto centerOf = [](QQuickItem *item) {
+        const auto centerOf = [](QQuickItem* item) {
             return item->mapToScene(QPointF(item->width() * 0.4, item->height() / 2)).toPoint();
         };
-        const auto emptyListPoint = [](QQuickItem *list) {
+        const auto emptyListPoint = [](QQuickItem* list) {
             return list->mapToScene(QPointF(list->width() * 0.4, list->height() - 10)).toPoint();
         };
         QTRY_VERIFY((movingItem = findVisualItem(traceList, "analysisTrace-" + movingTraceId)) &&
@@ -7626,10 +7654,10 @@ private slots:
         QCOMPARE(sourceStack->property("depth").toInt(), 1);
         QTRY_COMPARE_WITH_TIMEOUT(sourceStack->property("depth").toInt(), 2, 3000);
         QTRY_VERIFY(!sourceStack->property("busy").toBool());
-        auto *springPage = sourceStack->property("currentItem").value<QQuickItem *>();
+        auto* springPage = sourceStack->property("currentItem").value<QQuickItem*>();
         QVERIFY(springPage);
-        auto *springList = springPage->findChild<QQuickItem *>("analysisTraceList");
-        auto *springHeader = springPage->findChild<QQuickItem *>("analysisGroupHeader");
+        auto* springList = springPage->findChild<QQuickItem*>("analysisTraceList");
+        auto* springHeader = springPage->findChild<QQuickItem*>("analysisGroupHeader");
         QVERIFY(springList && springHeader);
         QTest::mouseMove(window, emptyListPoint(springList), 50);
         QTest::qWait(50);
@@ -7650,11 +7678,11 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(traceSources.count(), 2, 2000);
         QCOMPARE(groupData->sourceList()->count(), 1);
 
-        QQuickItem *dropPanel = nullptr;
-        Chart::VariableChart *dropChart = nullptr;
-        for (const auto &chartId : layout->chartIds()) {
-            auto *panel = window->findChild<QQuickItem *>("analysisChart-" + chartId);
-            auto *chart = panel ? panel->findChild<Chart::VariableChart *>() : nullptr;
+        QQuickItem* dropPanel = nullptr;
+        Chart::VariableChart* dropChart = nullptr;
+        for (const auto& chartId : layout->chartIds()) {
+            auto* panel = window->findChild<QQuickItem*>("analysisChart-" + chartId);
+            auto* chart = panel ? panel->findChild<Chart::VariableChart*>() : nullptr;
             if (chart && chart->typeString() != "Numeric" && chart->typeString() != "Spectrogram") {
                 dropPanel = panel;
                 dropChart = chart;
@@ -7672,7 +7700,7 @@ private slots:
         QCOMPARE(traceSources.count(), 2);
         dropChart->plot()->setSelected(chartSelection);
 
-        auto *newGroupAction = window->findChild<QObject *>("newAnalysisGroup");
+        auto* newGroupAction = window->findChild<QObject*>("newAnalysisGroup");
         QVERIFY(newGroupAction);
         QVERIFY(!traceList->property("selectionMode").toBool());
         QCOMPARE(newGroupAction->property("text").toString(), QStringLiteral("New group"));
@@ -7697,27 +7725,27 @@ private slots:
         QCOMPARE(traceList->property("selectedTraceIds").toStringList().size(), 0);
         QVERIFY(traceList->setProperty("selectionMode", false));
         traceSources.removeItem(traceSources.get(1), false);
-        QQuickItem *deleteGroup = nullptr;
+        QQuickItem* deleteGroup = nullptr;
         QTRY_VERIFY((deleteGroup = findVisualItem(traceList, "analysisTraceDelete-" + groupId)) &&
                     deleteGroup->isVisible());
         QVERIFY(deleteGroup->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(deleteGroup, "clicked"));
-        auto *deleteDialog = window->findChild<QObject *>("deleteAnalysisTraceConfirmation");
+        auto* deleteDialog = window->findChild<QObject*>("deleteAnalysisTraceConfirmation");
         QVERIFY(deleteDialog);
         QTRY_VERIFY(deleteDialog->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(deleteDialog, "accept"));
         QTRY_COMPARE(traceSources.count(), 0);
         QVERIFY(traceList->setProperty("sources", QVariant::fromValue(list.get())));
 
-        auto *restoredGrid = levelPanel->findChild<QQuickItem *>("numericMeterGrid");
+        auto* restoredGrid = levelPanel->findChild<QQuickItem*>("numericMeterGrid");
         QVERIFY(restoredGrid);
-        QQuickItem *editedCell = nullptr;
-        QTRY_VERIFY(QMetaObject::invokeMethod(restoredGrid, "itemAtCell",
-                                               Q_RETURN_ARG(QQuickItem *, editedCell),
-                                               Q_ARG(QPoint, QPoint(1, 1))) && editedCell);
+        QQuickItem* editedCell = nullptr;
+        QTRY_VERIFY(QMetaObject::invokeMethod(restoredGrid, "itemAtCell", Q_RETURN_ARG(QQuickItem*, editedCell),
+                                              Q_ARG(QPoint, QPoint(1, 1))) &&
+                    editedCell);
         clickItem(editedCell);
         QTRY_COMPARE(propertiesObject().property("meter").toQObject(), meter);
-        auto *chartType = levelPanel->findChild<QQuickItem *>("analysisChartType");
+        auto* chartType = levelPanel->findChild<QQuickItem*>("analysisChartType");
         QVERIFY(chartType);
         clickItem(chartType);
         QTest::keyClick(window, Qt::Key_Home);
@@ -7726,9 +7754,9 @@ private slots:
         QVERIFY(!propertiesObject().isObject());
         level->setTypeByString("Numeric");
         QTRY_VERIFY(restoredGrid->isVisible());
-        QTRY_VERIFY(QMetaObject::invokeMethod(restoredGrid, "itemAtCell",
-                                               Q_RETURN_ARG(QQuickItem *, editedCell),
-                                               Q_ARG(QPoint, QPoint(1, 1))) && editedCell);
+        QTRY_VERIFY(QMetaObject::invokeMethod(restoredGrid, "itemAtCell", Q_RETURN_ARG(QQuickItem*, editedCell),
+                                              Q_ARG(QPoint, QPoint(1, 1))) &&
+                    editedCell);
         clickItem(editedCell);
         QTRY_COMPARE(propertiesObject().property("meter").toQObject(), meter);
         QPointer<MeterTableModel> removedGrid(numeric);
@@ -7741,17 +7769,17 @@ private slots:
         QVERIFY(QDir().mkdir(autosavePath));
         const auto removeAutosaveBlocker = qScopeGuard([autosavePath] { QDir().rmdir(autosavePath); });
         window->close();
-        auto *closeDialog = window->property("dialog").value<QObject *>();
+        auto* closeDialog = window->property("dialog").value<QObject*>();
         QVERIFY(closeDialog);
         QTRY_VERIFY(closeDialog->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(closeDialog, "accept"));
         QVERIFY(window->isVisible());
-        auto *error = window->property("message").value<QObject *>();
+        auto* error = window->property("message").value<QObject*>();
         QVERIFY(error);
         QTRY_VERIFY(error->property("visible").toBool());
         QVERIFY(error->property("text").toString().contains("could not be saved"));
-        Chart::VariableChart *remainingChart = nullptr;
-        for (auto *candidate : window->findChildren<Chart::VariableChart *>()) {
+        Chart::VariableChart* remainingChart = nullptr;
+        for (auto* candidate : window->findChildren<Chart::VariableChart*>()) {
             if (candidate->plot()) {
                 remainingChart = candidate;
                 break;
@@ -7762,7 +7790,7 @@ private slots:
         remainingChart->plot()->setRendererError("Test renderer error");
         QTRY_COMPARE(reported.count(), 1);
         QTRY_COMPARE(error->property("text").toString(), QString("Test renderer error"));
-        emit Notifier::getInstance()->newMessage("Test title", "Native notifier");
+        emit Notifier::getInstance() -> newMessage("Test title", "Native notifier");
         QTRY_COMPARE(error->property("text").toString(), QString("Test title<br/>Native notifier"));
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
@@ -7816,8 +7844,8 @@ private slots:
                 for (const auto time : Meter::allTimes)
                     for (const int mode : {Chart::LevelObject::DBFS, Chart::LevelObject::SPL})
                         for (const int type : {Chart::MeterPlot::RMS, Chart::MeterPlot::Peak, Chart::MeterPlot::Crest})
-                            QTest::newRow(qPrintable(QString("%1-%2-%3-%4-%5")
-                                .arg(response).arg(curve).arg(time).arg(mode).arg(type)))
+                            QTest::newRow(qPrintable(
+                                QString("%1-%2-%3-%4-%5").arg(response).arg(curve).arg(time).arg(mode).arg(type)))
                                 << response << int(curve) << int(time) << mode << type;
     }
 
@@ -7839,9 +7867,11 @@ private slots:
         meter.setTime(Meter::timeName(static_cast<Meter::Time>(time)));
         meter.setMode(mode);
         const auto initial = meter.value().toDouble();
-        const double expected = type == Chart::MeterPlot::Crest ? source->crest :
-            source->rms + curve + time + (type == Chart::MeterPlot::Peak ? source->crest : 0) +
-            (mode == Chart::LevelObject::SPL ? 140 : 0);
+        const double expected = type == Chart::MeterPlot::Crest
+                                    ? source->crest
+                                    : source->rms + curve + time +
+                                          (type == Chart::MeterPlot::Peak ? source->crest : 0) +
+                                          (mode == Chart::LevelObject::SPL ? 140 : 0);
         QCOMPARE(initial, expected);
         source->rms -= 12;
         source->crest -= 2;

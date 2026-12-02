@@ -43,7 +43,8 @@
 #include "app/commandline.h"
 #endif
 
-namespace audio {
+namespace audio
+{
 
 QSharedPointer<Client> Client::m_instance = nullptr;
 
@@ -99,10 +100,8 @@ void Client::initPlugins()
     m_plugins.push_back(QSharedPointer<Plugin>(new AlsaPlugin()));
 #endif
 
-    for (auto &&plugin : m_plugins) {
-        connect(plugin.data(), &Plugin::deviceListChanged, this, [this]() {
-            refreshDeviceList();
-        });
+    for (auto&& plugin : m_plugins) {
+        connect(plugin.data(), &Plugin::deviceListChanged, this, [this]() { refreshDeviceList(); });
         connect(plugin.data(), &Plugin::inputGainChanged, this, &Client::inputGainChanged, Qt::QueuedConnection);
     }
     refreshDeviceList();
@@ -111,23 +110,19 @@ void Client::initPlugins()
 void Client::refreshDeviceList()
 {
     DeviceInfo::List list;
-    for (auto &&plugin : m_plugins) {
-        for (auto &device : plugin->getDeviceInfoList()) {
+    for (auto&& plugin : m_plugins) {
+        for (auto& device : plugin->getDeviceInfoList()) {
             list.push_back(device);
         }
     }
     m_deviceList = list;
-    std::sort(m_deviceList.begin(), m_deviceList.end(), [](auto a, auto b) {
-        return a.name() < b.name();
-    });
+    std::sort(m_deviceList.begin(), m_deviceList.end(), [](auto a, auto b) { return a.name() < b.name(); });
     emit deviceListChanged();
 }
 
-QSharedPointer<Plugin> Client::plugin(const QString &name) const
+QSharedPointer<Plugin> Client::plugin(const QString& name) const
 {
-    auto it = std::find_if(m_plugins.begin(), m_plugins.end(), [name](const auto & e) {
-        return e->name() == name;
-    });
+    auto it = std::find_if(m_plugins.begin(), m_plugins.end(), [name](const auto& e) { return e->name() == name; });
 
     if (it == m_plugins.end()) {
         qCritical() << "Plugin " << name << " not found";
@@ -141,9 +136,9 @@ DeviceInfo::List Client::getDeviceList() const
     return m_deviceList;
 }
 
-DeviceInfo::Id Client::defaultDeviceId(const Plugin::Direction &mode) const
+DeviceInfo::Id Client::defaultDeviceId(const Plugin::Direction& mode) const
 {
-    for (auto &plugin : m_plugins) {
+    for (auto& plugin : m_plugins) {
         auto device = plugin->defaultDeviceId(mode);
         if (!device.isEmpty()) {
             return device;
@@ -153,30 +148,25 @@ DeviceInfo::Id Client::defaultDeviceId(const Plugin::Direction &mode) const
     return DeviceInfo::Id();
 }
 
-bool Client::isDevicePresent(const DeviceInfo::Id &id) const
+bool Client::isDevicePresent(const DeviceInfo::Id& id) const
 {
-    auto it = std::find_if(m_deviceList.begin(), m_deviceList.end(), [&id](const auto & e) {
-        return e.id() == id;
-    });
+    auto it = std::find_if(m_deviceList.begin(), m_deviceList.end(), [&id](const auto& e) { return e.id() == id; });
     return it != m_deviceList.end();
 }
 
-QString Client::deviceName(const DeviceInfo::Id &id) const
+QString Client::deviceName(const DeviceInfo::Id& id) const
 {
-    auto it = std::find_if(m_deviceList.begin(), m_deviceList.end(), [&id](const auto & e) {
-        return e.id() == id;
-    });
+    auto it = std::find_if(m_deviceList.begin(), m_deviceList.end(), [&id](const auto& e) { return e.id() == id; });
     if (it != m_deviceList.end()) {
         return (*it).name();
     }
     return {};
 }
 
-DeviceInfo::Id Client::deviceIdByName(const QString &name, const Plugin::Direction direction) const
+DeviceInfo::Id Client::deviceIdByName(const QString& name, const Plugin::Direction direction) const
 {
-    auto it = std::find_if(m_deviceList.begin(), m_deviceList.end(), [&name, &direction](const auto & e) {
-        if (
-            (direction == Plugin::Input && e.inputChannels().count() > 0) ||
+    auto it = std::find_if(m_deviceList.begin(), m_deviceList.end(), [&name, &direction](const auto& e) {
+        if ((direction == Plugin::Input && e.inputChannels().count() > 0) ||
             (direction == Plugin::Output && e.outputChannels().count() > 0)) {
             return e.name() == name;
         }
@@ -188,7 +178,7 @@ DeviceInfo::Id Client::deviceIdByName(const QString &name, const Plugin::Directi
     return {};
 }
 
-Format Client::deviceOutputFormat(const DeviceInfo::Id &id) const
+Format Client::deviceOutputFormat(const DeviceInfo::Id& id) const
 {
     auto targetPlugin = pluginForDevice(id);
     if (!targetPlugin) {
@@ -197,11 +187,9 @@ Format Client::deviceOutputFormat(const DeviceInfo::Id &id) const
     return targetPlugin->deviceFormat(id, Plugin::Direction::Output);
 }
 
-QSharedPointer<Plugin> Client::pluginForDevice(const DeviceInfo::Id &id) const
+QSharedPointer<Plugin> Client::pluginForDevice(const DeviceInfo::Id& id) const
 {
-    auto it = std::find_if(m_deviceList.begin(), m_deviceList.end(), [id](const auto & e) {
-        return e.id() == id;
-    });
+    auto it = std::find_if(m_deviceList.begin(), m_deviceList.end(), [id](const auto& e) { return e.id() == id; });
 
     if (it == m_deviceList.end()) {
         qDebug() << "Audio device (" + id + ")not found";
@@ -211,26 +199,26 @@ QSharedPointer<Plugin> Client::pluginForDevice(const DeviceInfo::Id &id) const
     return plugin(it->pluginName());
 }
 
-Stream *Client::openOutput(const DeviceInfo::Id &id, QIODevice *source, const Format &format)
+Stream* Client::openOutput(const DeviceInfo::Id& id, QIODevice* source, const Format& format)
 {
     auto targetPlugin = pluginForDevice(id);
     if (!targetPlugin) {
         return nullptr;
     }
-    return m_outputs.open(id, source, format, [targetPlugin, id](QIODevice *endpoint, const Format &requested) {
+    return m_outputs.open(id, source, format, [targetPlugin, id](QIODevice* endpoint, const Format& requested) {
         return targetPlugin->open(id, Plugin::Direction::Output, requested, endpoint);
     });
 }
 
-bool Client::eventAudioOutputSupported(const DeviceInfo::Id &id) const
+bool Client::eventAudioOutputSupported(const DeviceInfo::Id& id) const
 {
-    return std::any_of(m_deviceList.cbegin(), m_deviceList.cend(), [&id](const auto &device) {
+    return std::any_of(m_deviceList.cbegin(), m_deviceList.cend(), [&id](const auto& device) {
         return device.id() == id && !device.outputChannels().isEmpty() &&
                (device.pluginName() == "CoreAudio" || device.pluginName() == "WASAPI");
     });
 }
 
-QString Client::outputDeviceKey(const DeviceInfo::Id &id) const
+QString Client::outputDeviceKey(const DeviceInfo::Id& id) const
 {
     if (!eventAudioOutputSupported(id))
         return {};
@@ -238,7 +226,7 @@ QString Client::outputDeviceKey(const DeviceInfo::Id &id) const
     return backend ? backend->deviceKey(id) : QString{};
 }
 
-Format Client::deviceInputFormat(const DeviceInfo::Id &id) const
+Format Client::deviceInputFormat(const DeviceInfo::Id& id) const
 {
     auto targetPlugin = pluginForDevice(id);
     if (!targetPlugin) {
@@ -247,11 +235,11 @@ Format Client::deviceInputFormat(const DeviceInfo::Id &id) const
     return targetPlugin->deviceFormat(id, Plugin::Direction::Input);
 }
 
-Stream *Client::openInput(const DeviceInfo::Id &id, InputDevice *source, const Format &format)
+Stream* Client::openInput(const DeviceInfo::Id& id, InputDevice* source, const Format& format)
 {
     m_inputStarted = true;
     if (m_inputOpener && workerInputSupported(id)) {
-        return m_inputs.open(id, source, format, [this, id](InputDevice *endpoint, const Format &requested) {
+        return m_inputs.open(id, source, format, [this, id](InputDevice* endpoint, const Format& requested) {
             return m_inputOpener(id, endpoint, requested);
         });
     }
@@ -259,34 +247,34 @@ Stream *Client::openInput(const DeviceInfo::Id &id, InputDevice *source, const F
     if (!targetPlugin) {
         return nullptr;
     }
-    return m_inputs.open(id, source, format, [targetPlugin, id](InputDevice *endpoint, const Format &requested) {
+    return m_inputs.open(id, source, format, [targetPlugin, id](InputDevice* endpoint, const Format& requested) {
         return targetPlugin->open(id, Plugin::Direction::Input, requested, endpoint);
     });
 }
 
-bool Client::workerInputSupported(const DeviceInfo::Id &id) const
+bool Client::workerInputSupported(const DeviceInfo::Id& id) const
 {
-    return std::any_of(m_deviceList.cbegin(), m_deviceList.cend(), [&id](const auto &device) {
+    return std::any_of(m_deviceList.cbegin(), m_deviceList.cend(), [&id](const auto& device) {
         return device.id() == id && !device.inputChannels().isEmpty() && device.pluginName() != "ASIO";
     });
 }
 
-QString Client::inputDeviceKey(const DeviceInfo::Id &id) const
+QString Client::inputDeviceKey(const DeviceInfo::Id& id) const
 {
     const auto backend = pluginForDevice(id);
     return backend ? backend->deviceKey(id) : QString{};
 }
 
-QJsonObject Client::inputGain(const DeviceInfo::Id &id, int channel) const
+QJsonObject Client::inputGain(const DeviceInfo::Id& id, int channel) const
 {
     const auto backend = pluginForDevice(id);
     return backend ? backend->inputGain(id, channel) : QJsonObject{};
 }
 
-DeviceInfo::Id Client::inputDeviceId(const QString &key) const
+DeviceInfo::Id Client::inputDeviceId(const QString& key) const
 {
     if (!key.isEmpty()) {
-        for (const auto &device : m_deviceList) {
+        for (const auto& device : m_deviceList) {
             if (device.inputChannels().isEmpty())
                 continue;
             const auto backend = plugin(device.pluginName());
@@ -298,7 +286,7 @@ DeviceInfo::Id Client::inputDeviceId(const QString &key) const
     return {};
 }
 
-bool Client::setInputOpener(const InputOpener &opener)
+bool Client::setInputOpener(const InputOpener& opener)
 {
     if (m_inputStarted || !opener) {
         qWarning("The input owner must be configured before opening any audio inputs.");

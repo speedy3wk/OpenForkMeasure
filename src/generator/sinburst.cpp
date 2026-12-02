@@ -19,12 +19,8 @@
 #include <QtMath>
 #include "sinburst.h"
 
-SinBurst::SinBurst(QObject *parent)
-    : OutputDevice{parent},
-      m_frequency(1000.f),
-      m_phase(0.0),
-      m_periods(0),
-      m_burst(true)
+SinBurst::SinBurst(QObject* parent)
+    : OutputDevice{parent}, m_frequency(1000.f), m_phase(0.0), m_periods(0), m_burst(true)
 {
     m_name = "SinBurst";
     connect(parent, SIGNAL(frequencyChanged(int)), this, SLOT(setFrequency(int)));
@@ -34,7 +30,7 @@ Sample SinBurst::sample()
 {
     if (!m_sampleRate || !std::isfinite(m_phase)) {
         m_phase = 0;
-        return { 0 };
+        return {0};
     }
     m_phase += (2.0 * M_PI * static_cast<double>(m_frequency) / m_sampleRate);
 
@@ -49,7 +45,7 @@ Sample SinBurst::sample()
     }
 
     const static float PI10 = M_PI / 10;
-    Sample output = { m_burst ? m_gain * static_cast<float>(std::sin(m_phase)) * std::sin(m_periods * PI10) / 2.f : 0.f };
+    Sample output = {m_burst ? m_gain * static_cast<float>(std::sin(m_phase)) * std::sin(m_periods * PI10) / 2.f : 0.f};
     return output;
 }
 

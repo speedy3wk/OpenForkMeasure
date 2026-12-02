@@ -38,18 +38,18 @@ class ClockFormat : public QObject
 public:
     static constexpr double unavailable = std::numeric_limits<double>::quiet_NaN();
 
-    explicit ClockFormat(QObject *parent = nullptr) : QObject(parent) {}
+    explicit ClockFormat(QObject* parent = nullptr) : QObject(parent) {}
 
     //! The zone of an IANA id; this computer's zone for an empty or unknown id.
-    static QTimeZone zone(const QByteArray &id);
+    static QTimeZone zone(const QByteArray& id);
     //! HH:mm, or HH:mm:ss with seconds; a time at midnight carries the date.
-    static QString text(qint64 epochSeconds, const QTimeZone &zone, bool seconds = true);
+    static QString text(qint64 epochSeconds, const QTimeZone& zone, bool seconds = true);
 
     //! Clock time of an elapsed time, in milliseconds since the epoch; NaN without an origin.
     Q_INVOKABLE double epochMs(double originMs, double seconds) const;
     //! Rows with startSeconds, utcStartMs and quality; NaN when no row has a trustworthy clock.
-    Q_INVOKABLE double origin(const QVariantList &rows) const;
-    Q_INVOKABLE QString text(double originMs, double seconds, const QString &zoneId, bool withSeconds = true) const;
+    Q_INVOKABLE double origin(const QVariantList& rows) const;
+    Q_INVOKABLE QString text(double originMs, double seconds, const QString& zoneId, bool withSeconds = true) const;
 };
 
 #endif // CLOCKFORMAT_H

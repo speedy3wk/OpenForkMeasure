@@ -42,81 +42,78 @@
 #include "levelseriesnode.h"
 #include "timelineseriesnode.h"
 
-namespace Chart {
-
-template<typename T> SeriesItem *itemNode(Plot *plot, const Shared::Source &source)
+namespace Chart
 {
-    auto s = new SeriesItem(source, plot, [](auto item) {
-        return new T(item);
-    });
+
+template <typename T> SeriesItem* itemNode(Plot* plot, const Shared::Source& source)
+{
+    auto s = new SeriesItem(source, plot, [](auto item) { return new T(item); });
     return s;
 }
 
-SeriesItem *RTAPlot::createSeriesFromSource(const Shared::Source &source)
+SeriesItem* RTAPlot::createSeriesFromSource(const Shared::Source& source)
 {
     return itemNode<RTASeriesNode>(this, source);
-    auto s = new SeriesItem(source, this, [](auto item) {
-        return new RTASeriesNode(item);
-    });
+    auto s = new SeriesItem(source, this, [](auto item) { return new RTASeriesNode(item); });
     return s;
 }
 
-SeriesItem *MagnitudePlot::createSeriesFromSource(const Shared::Source &source)
+SeriesItem* MagnitudePlot::createSeriesFromSource(const Shared::Source& source)
 {
     return itemNode<MagnitudeSeriesNode>(this, source);
 }
 
-SeriesItem *PhasePlot::createSeriesFromSource(const Shared::Source &source)
+SeriesItem* PhasePlot::createSeriesFromSource(const Shared::Source& source)
 {
     return itemNode<PhaseSeriesNode>(this, source);
 }
 
-SeriesItem *CoherencePlot::createSeriesFromSource(const Shared::Source &source)
+SeriesItem* CoherencePlot::createSeriesFromSource(const Shared::Source& source)
 {
     return itemNode<CoherenceSeriesNode>(this, source);
 }
 
-SeriesItem *GroupDelayPlot::createSeriesFromSource(const Shared::Source &source)
+SeriesItem* GroupDelayPlot::createSeriesFromSource(const Shared::Source& source)
 {
     return itemNode<GroupDelaySeriesNode>(this, source);
 }
 
-SeriesItem *PhaseDelayPlot::createSeriesFromSource(const Shared::Source &source)
+SeriesItem* PhaseDelayPlot::createSeriesFromSource(const Shared::Source& source)
 {
     return itemNode<PhaseDelaySeriesNode>(this, source);
 }
 
-SeriesItem *ImpulsePlot::createSeriesFromSource(const Shared::Source &source)
+SeriesItem* ImpulsePlot::createSeriesFromSource(const Shared::Source& source)
 {
     return itemNode<ImpulseSeriesNode>(this, source);
 }
 
-SeriesItem *StepPlot::createSeriesFromSource(const Shared::Source &source)
+SeriesItem* StepPlot::createSeriesFromSource(const Shared::Source& source)
 {
     return itemNode<StepSeriesNode>(this, source);
 }
 
-SeriesItem *SpectrogramPlot::createSeriesFromSource(const Shared::Source &source)
+SeriesItem* SpectrogramPlot::createSeriesFromSource(const Shared::Source& source)
 {
     return itemNode<SpectrogramSeriesNode>(this, source);
 }
 
-SeriesItem *CrestFactorPlot::createSeriesFromSource(const Shared::Source &source)
+SeriesItem* CrestFactorPlot::createSeriesFromSource(const Shared::Source& source)
 {
     return itemNode<CrestFactorSeriesNode>(this, source);
 }
 
-SeriesItem *NyquistPlot::createSeriesFromSource(const Shared::Source &source)
+SeriesItem* NyquistPlot::createSeriesFromSource(const Shared::Source& source)
 {
     return itemNode<NyquistSeriesNode>(this, source);
 }
 
-SeriesItem *LevelPlot::createSeriesFromSource(const Shared::Source &source)
+SeriesItem* LevelPlot::createSeriesFromSource(const Shared::Source& source)
 {
     return itemNode<LevelSeriesNode>(this, source);
 }
 
-SeriesItem *TimelinePlot::createSeriesFromSource(const Shared::Source &source)
+SeriesItem* TimelinePlot::createSeriesFromSource(const Shared::Source& source)
 {
     connectSource(source);
     return itemNode<TimelineSeriesNode>(this, source);

@@ -26,20 +26,23 @@
 #include <asio.h>
 #include <asiodrivers.h>
 
-namespace audio {
+namespace audio
+{
 
-namespace asioCallbacks {
+namespace asioCallbacks
+{
 void bufferSwitch(long doubleBufferIndex, ASIOBool directProcess);
 void sampleRateDidChange(ASIOSampleRate sRate);
-long asioMessage(long selector, long value, void *message, double *opt);
-ASIOTime *bufferSwitchTimeInfo(ASIOTime *params, long doubleBufferIndex, ASIOBool directProcess);
+long asioMessage(long selector, long value, void* message, double* opt);
+ASIOTime* bufferSwitchTimeInfo(ASIOTime* params, long doubleBufferIndex, ASIOBool directProcess);
 }
 
 class ASIOPlugin : public Plugin
 {
     Q_OBJECT
-    friend ASIOTime *asioCallbacks::bufferSwitchTimeInfo(ASIOTime *params, long doubleBufferIndex, ASIOBool directProcess);
-    friend long asioCallbacks::asioMessage(long selector, long value, void *message, double *opt);
+    friend ASIOTime* asioCallbacks::bufferSwitchTimeInfo(ASIOTime* params, long doubleBufferIndex,
+                                                         ASIOBool directProcess);
+    friend long asioCallbacks::asioMessage(long selector, long value, void* message, double* opt);
     friend void asioCallbacks::sampleRateDidChange(ASIOSampleRate sampleRate);
 
 public:
@@ -48,24 +51,24 @@ public:
 
     QString name() const override;
     DeviceInfo::List getDeviceInfoList() const override;
-    DeviceInfo::Id defaultDeviceId(const Direction &) const override;
+    DeviceInfo::Id defaultDeviceId(const Direction&) const override;
 
-    Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const override;
-    Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &, QIODevice *endpoint) override;
+    Format deviceFormat(const DeviceInfo::Id& id, const Direction& mode) const override;
+    Stream* open(const DeviceInfo::Id& id, const Direction& mode, const Format&, QIODevice* endpoint) override;
 
 signals:
-    void runInputProcessing(const QVector<float> &buffer, QPrivateSignal);
+    void runInputProcessing(const QVector<float>& buffer, QPrivateSignal);
 
 private:
     void loadDeviceList();
-    bool startDevice(const DeviceInfo::Id &id);
+    bool startDevice(const DeviceInfo::Id& id);
     void stopCurrentDevice();
     void stopAllStreams();
     void resetDriver();
-    DeviceInfo deviceInfo(const DeviceInfo::Id &id) const;
+    DeviceInfo deviceInfo(const DeviceInfo::Id& id) const;
 
-    ASIOTime *processBuffers(ASIOTime *params, long doubleBufferIndex, ASIOBool directProcess);
-    void processInputStreams(const QVector<float> &buffer);
+    ASIOTime* processBuffers(ASIOTime* params, long doubleBufferIndex, ASIOBool directProcess);
+    void processInputStreams(const QVector<float>& buffer);
     void processOutputStreams();
     void sampleRateDidChange(ASIOSampleRate sRate);
 
@@ -74,8 +77,8 @@ private:
     DeviceInfo::Id m_currentDevice;
     AsioDrivers m_drivers;
     DeviceInfo::List m_deviceList;
-    QHash<Stream *, std::function<void(void)>> m_outputCallbacks;
-    QHash<Stream *, std::function<void(const QVector<float> &)>> m_inputCallbacks;
+    QHash<Stream*, std::function<void(void)>> m_outputCallbacks;
+    QHash<Stream*, std::function<void(const QVector<float>&)>> m_inputCallbacks;
     QVector<ASIOBufferInfo> m_bufferInfo;
     QVector<ASIOChannelInfo> m_currentChannelInfo;
     QVector<AsioSampleFormat> m_channelFormats;

@@ -13,36 +13,40 @@
 #include <vector>
 
 
-
-namespace {
+namespace
+{
 
 constexpr quint32 Rate = 10;
 constexpr qint64 Epoch = 1735689600000;
 
-QJsonObject profile(const QJsonArray &rules)
+QJsonObject profile(const QJsonArray& rules)
 {
     return {{"id", "custom"}, {"revision", 2}, {"source", "test thresholds"}, {"assessmentRules", rules}};
 }
 
-QJsonObject rule(const QString &id, const QString &metric, double limit, const QString &comparison = "less-or-equal")
+QJsonObject rule(const QString& id, const QString& metric, double limit, const QString& comparison = "less-or-equal")
 {
     return {{"id", id}, {"metric", metric}, {"limitDb", limit}, {"comparison", comparison}};
 }
 
-audio::EventAudioConfiguration configuration(const QString &directory, const QJsonArray &rules)
+audio::EventAudioConfiguration configuration(const QString& directory, const QJsonArray& rules)
 {
-    return {directory, {QUuid::createUuid(), QUuid::createUuid(), Rate, 2.0},
-            QUuid::createUuid(), 0, profile(rules), {}};
+    return {directory, {QUuid::createUuid(), QUuid::createUuid(), Rate, 2.0}, QUuid::createUuid(), 0, profile(rules),
+            {}};
 }
 
-storage::EventAudioIdentity identity(const audio::EventAudioConfiguration &config)
+storage::EventAudioIdentity identity(const audio::EventAudioConfiguration& config)
 {
-    return {config.format.measurementId, config.format.measurementPointId, config.sourceId, config.channel,
-            config.format.sampleRate, config.format.pascalsPerFullScale,
+    return {config.format.measurementId,
+            config.format.measurementPointId,
+            config.sourceId,
+            config.channel,
+            config.format.sampleRate,
+            config.format.pascalsPerFullScale,
             storage::EventAudioArchive::profileDigest(config.profile)};
 }
 
-bool block(audio::EventAudioRecorder &recorder, quint64 &frame, quint32 count, float sample)
+bool block(audio::EventAudioRecorder& recorder, quint64& frame, quint32 count, float sample)
 {
     std::vector<float> samples(count, sample);
     math::EnergyInterval interval;
@@ -58,28 +62,27 @@ bool block(audio::EventAudioRecorder &recorder, quint64 &frame, quint32 count, f
     return recorder.consume(interval, samples.data());
 }
 
-bool second(audio::EventAudioRecorder &recorder, quint64 &frame, float sample)
+bool second(audio::EventAudioRecorder& recorder, quint64& frame, float sample)
 {
     return block(recorder, frame, Rate, sample);
 }
 
-QVector<QJsonObject> clips(const QString &directory)
+QVector<QJsonObject> clips(const QString& directory)
 {
     QVector<QJsonObject> result;
     const QDir root(directory);
-    for (const auto &name : root.entryList({"event-*.ofmea"}, QDir::Files, QDir::Name)) {
+    for (const auto& name : root.entryList({"event-*.ofmea"}, QDir::Files, QDir::Name)) {
         QFile file(root.filePath(name));
         if (file.open(QIODevice::ReadOnly))
             result.append(QJsonDocument::fromJson(file.readAll()).object());
     }
-    std::sort(result.begin(), result.end(), [](const auto &left, const auto &right) {
-        return left.value("firstSample").toString().toULongLong() <
-               right.value("firstSample").toString().toULongLong();
+    std::sort(result.begin(), result.end(), [](const auto& left, const auto& right) {
+        return left.value("firstSample").toString().toULongLong() < right.value("firstSample").toString().toULongLong();
     });
     return result;
 }
 
-QByteArray audioBytes(const QString &directory, const QJsonObject &clip)
+QByteArray audioBytes(const QString& directory, const QJsonObject& clip)
 {
     QFile file(QDir(directory).filePath(clip.value("audioFile").toString()));
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
@@ -95,9 +98,8 @@ private slots:
     void overlappingRulesAndRetriggersShareOneRawClip()
     {
         QTemporaryDir directory;
-        const auto config = configuration(directory.path(), {
-            rule("sampled", "sampledPeakCDb", 90),
-            rule("interpolated", "lcpeakInterpolatedEstimateDb", 90)});
+        const auto config = configuration(directory.path(), {rule("sampled", "sampledPeakCDb", 90),
+                                                             rule("interpolated", "lcpeakInterpolatedEstimateDb", 90)});
         auto budget = std::make_shared<audio::EventAudioBudget>(1024 * 1024);
         audio::EventAudioRecorder recorder(config, budget);
         QVERIFY2(recorder.prepare(), qPrintable(recorder.lastError()));
@@ -125,7 +127,7 @@ private slots:
         QCOMPARE(clip.value("measurementId").toString(), config.format.measurementId.toString(QUuid::WithoutBraces));
         const auto references = clip.value("triggerReferences").toArray();
         QCOMPARE(references.size(), 2);
-        for (const auto &value : references) {
+        for (const auto& value : references) {
             QCOMPARE(value.toObject().value("crossings").toInt(), 2);
             QVERIFY(value.toObject().value("decisionWithinAudio").toBool());
         }
@@ -153,7 +155,7 @@ private slots:
         const auto saved = clips(directory.path());
         QCOMPARE(saved.size(), 4);
         quint64 expectedFirst = 0;
-        for (const auto &clip : saved) {
+        for (const auto& clip : saved) {
             const auto first = clip.value("firstSample").toString().toULongLong();
             const auto end = clip.value("endSample").toString().toULongLong();
             QCOMPARE(first, expectedFirst);
@@ -169,10 +171,11 @@ private slots:
         QCOMPARE(saved.last().value("triggerReferences").toArray().first().toObject().value("crossings").toInt(), 1200);
         QVector<storage::EventAudioEvidence> evidence;
         QString error;
-        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
-                                            identity(config), evidence, error), qPrintable(error));
+        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(), identity(config),
+                                                     evidence, error),
+                 qPrintable(error));
         QCOMPARE(evidence.size(), saved.size());
-        for (const auto &event : evidence) {
+        for (const auto& event : evidence) {
             QCOMPARE(event.integrity, "verified");
             QVERIFY(event.linkProblem.isEmpty());
         }
@@ -203,14 +206,14 @@ private slots:
         QCOMPARE(saved.at(1).value("nextClipId"), saved.at(2).value("id"));
         QCOMPARE(saved.at(2).value("previousClipId"), saved.at(1).value("id"));
         QCOMPARE(saved.at(2).value("state").toString(), "partial");
-        for (const auto &clip : saved) {
+        for (const auto& clip : saved) {
             const auto bytes = audioBytes(directory.path(), clip);
-            const auto frames = clip.value("endSample").toString().toULongLong() -
-                                clip.value("firstSample").toString().toULongLong();
+            const auto frames =
+                clip.value("endSample").toString().toULongLong() - clip.value("firstSample").toString().toULongLong();
             QCOMPARE(bytes.size(), qsizetype(44 + frames * sizeof(float)));
         }
         quint64 metadataBytes = 0;
-        for (const auto &entry : QDir(directory.path()).entryInfoList({"event-*.ofmea"}, QDir::Files))
+        for (const auto& entry : QDir(directory.path()).entryInfoList({"event-*.ofmea"}, QDir::Files))
             metadataBytes += quint64(entry.size());
         QCOMPARE(budget->metadataUsed(), metadataBytes);
     }
@@ -246,10 +249,11 @@ private slots:
             QCOMPARE(reader.nextSample(false), i >= 360 && i < 370 ? 0.5f : 0.1f);
         QVector<storage::EventAudioEvidence> evidence;
         QString error;
-        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
-                                            identity(config), evidence, error), qPrintable(error));
+        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(), identity(config),
+                                                     evidence, error),
+                 qPrintable(error));
         QCOMPARE(evidence.size(), 2);
-        for (const auto &event : evidence) {
+        for (const auto& event : evidence) {
             QCOMPARE(event.integrity, "verified");
             QVERIFY(event.linkProblem.isEmpty());
             QCOMPARE(event.metadataDigest.size(), 32);
@@ -259,8 +263,8 @@ private slots:
     void delayedClockDecisionInClosedClipKeepsOneCopyOfAudio()
     {
         QTemporaryDir directory;
-        const auto config = configuration(directory.path(), {
-            rule("peak", "sampledPeakCDb", 90), rule("clock", "clock30mA", 95, "less-than")});
+        const auto config = configuration(
+            directory.path(), {rule("peak", "sampledPeakCDb", 90), rule("clock", "clock30mA", 95, "less-than")});
         audio::EventAudioRecorder recorder(config, std::make_shared<audio::EventAudioBudget>(1024 * 1024));
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
@@ -289,14 +293,15 @@ private slots:
         QCOMPARE(previousReferences.size(), 2);
         QCOMPARE(previousReferences.last().toObject().value("ruleId").toString(), "clock");
         QVERIFY(previousReferences.last().toObject().value("decisionWithinAudio").toBool());
-        QVERIFY(!saved.at(1).value("triggerReferences").toArray().first().toObject()
-                     .value("decisionWithinAudio").toBool());
+        QVERIFY(
+            !saved.at(1).value("triggerReferences").toArray().first().toObject().value("decisionWithinAudio").toBool());
         QVector<storage::EventAudioEvidence> evidence;
         QString error;
-        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
-                                            identity(config), evidence, error), qPrintable(error));
+        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(), identity(config),
+                                                     evidence, error),
+                 qPrintable(error));
         QCOMPARE(evidence.size(), 2);
-        for (const auto &event : evidence)
+        for (const auto& event : evidence)
             QVERIFY(event.linkProblem.isEmpty());
     }
 
@@ -311,8 +316,8 @@ private slots:
     {
         QFETCH(bool, successorClosed);
         QTemporaryDir directory;
-        const auto config = configuration(directory.path(), {
-            rule("peak", "sampledPeakCDb", 90), rule("clock", "clock30mA", 95, "less-than")});
+        const auto config = configuration(
+            directory.path(), {rule("peak", "sampledPeakCDb", 90), rule("clock", "clock30mA", 95, "less-than")});
         audio::EventAudioRecorder recorder(config, std::make_shared<audio::EventAudioBudget>(1024 * 1024));
         QVERIFY(recorder.prepare());
         quint64 frame = 0;
@@ -348,10 +353,11 @@ private slots:
         }
         QVector<storage::EventAudioEvidence> evidence;
         QString error;
-        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
-                                            identity(config), evidence, error), qPrintable(error));
+        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(), identity(config),
+                                                     evidence, error),
+                 qPrintable(error));
         QCOMPARE(evidence.size(), saved.size());
-        for (const auto &event : evidence)
+        for (const auto& event : evidence)
             QVERIFY(event.linkProblem.isEmpty());
     }
 
@@ -401,7 +407,7 @@ private slots:
         QCOMPARE(metadata.write(damagedMetadata), qint64(damagedMetadata.size()));
         metadata.close();
         QVERIFY(!storage::EventAudioArchive::inspect(root, identity(config), evidence, error,
-                                            storage::EventAudioArchive::Verification::MetadataOnly));
+                                                     storage::EventAudioArchive::Verification::MetadataOnly));
         QVERIFY(error.contains("metadata"));
         QVERIFY(metadata.open(QIODevice::WriteOnly | QIODevice::Truncate));
         QCOMPARE(metadata.write(originalMetadata), qint64(originalMetadata.size()));
@@ -410,8 +416,8 @@ private slots:
         wrong.measurementPointId = QUuid::createUuid();
         QVERIFY(!storage::EventAudioArchive::inspect(root, wrong, evidence, error));
         QVERIFY(error.contains("measurement"));
-        const auto unknown = QDir(root).filePath("event-" +
-            QUuid::createUuid().toString(QUuid::WithoutBraces) + ".wav");
+        const auto unknown =
+            QDir(root).filePath("event-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".wav");
         QFile orphan(unknown);
         QVERIFY(orphan.open(QIODevice::WriteOnly | QIODevice::NewOnly));
         orphan.close();
@@ -438,7 +444,8 @@ private slots:
         QVector<storage::EventAudioEvidence> evidence;
         QString error;
         QVERIFY2(storage::EventAudioArchive::inspect(root, identity(config), evidence, error,
-                                            storage::EventAudioArchive::Verification::MetadataOnly), qPrintable(error));
+                                                     storage::EventAudioArchive::Verification::MetadataOnly),
+                 qPrintable(error));
         QCOMPARE(evidence.size(), 2);
         QFile other(evidence.at(1).audioPath);
         QVERIFY(other.open(QIODevice::ReadWrite));
@@ -482,8 +489,7 @@ private slots:
         const auto saved = clips(directory.path());
         QCOMPARE(saved.size(), 1);
         QVERIFY(saved.first().value("clockUncertain").toBool());
-        QVERIFY(saved.first().value("triggerReferences").toArray().first().toObject()
-                    .value("clockUncertain").toBool());
+        QVERIFY(saved.first().value("triggerReferences").toArray().first().toObject().value("clockUncertain").toBool());
     }
 
     void budgetExhaustionKeepsPartialEvidenceAndIsExplicit()
@@ -577,8 +583,9 @@ private slots:
         QCOMPARE(saved.first().value("state").toString(), sustained ? "partial" : "complete");
         QVector<storage::EventAudioEvidence> evidence;
         QString error;
-        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(),
-                                            identity(config), evidence, error), qPrintable(error));
+        QVERIFY2(storage::EventAudioArchive::inspect(QFileInfo(directory.path()).canonicalFilePath(), identity(config),
+                                                     evidence, error),
+                 qPrintable(error));
         QCOMPARE(evidence.size(), 1);
         QVERIFY(evidence.first().linkProblem.isEmpty());
     }
@@ -632,8 +639,9 @@ private slots:
         QCOMPARE(saved.first().value("triggerSample").toString(), "18000");
         QCOMPARE(saved.first().value("endSample").toString(), "18100");
         QCOMPARE(saved.first().value("state").toString(), "complete");
-        QCOMPARE(saved.first().value("triggerReferences").toArray().first().toObject()
-                     .value("clockFirstSample").toString(), "0");
+        QCOMPARE(
+            saved.first().value("triggerReferences").toArray().first().toObject().value("clockFirstSample").toString(),
+            "0");
     }
 };
 

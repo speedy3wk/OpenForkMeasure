@@ -20,7 +20,8 @@
 
 #define NO_API_REVISION 1
 
-namespace Meta {
+namespace Meta
+{
 
 class Base
 {

@@ -17,21 +17,22 @@
  */
 #include "levelplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
 const std::map<LevelPlot::Type, QString> LevelPlot::m_typesMap = {
-    { LevelPlot::Type::RMS,   "RMS" },
-    { LevelPlot::Type::Leq,   "Leq" },
+    {LevelPlot::Type::RMS, "RMS"},
+    {LevelPlot::Type::Leq, "Leq"},
 };
 
-LevelPlot::LevelPlot(Settings *settings, QQuickItem *parent): XYPlot(settings, parent), LevelObject(), m_type(RMS)
+LevelPlot::LevelPlot(Settings* settings, QQuickItem* parent) : XYPlot(settings, parent), LevelObject(), m_type(RMS)
 {
     setFlag(QQuickItem::ItemHasContents);
 
-    m_x.configure(AxisType::Linear, -60.f,  0.f,  30);
+    m_x.configure(AxisType::Linear, -60.f, 0.f, 30);
     m_x.setCentralLabel(1);
 
-    m_y.configure(AxisType::Linear, 20.f, 140.f,  20);
+    m_y.configure(AxisType::Linear, 20.f, 140.f, 20);
     m_y.setCentralLabel(m_y.min() - 1.f);
     m_y.setReset(62.f, 140.f);
     m_y.reset();
@@ -49,9 +50,7 @@ LevelPlot::LevelPlot(Settings *settings, QQuickItem *parent): XYPlot(settings, p
     m_repaintTimer.start();
 
     // A pause toggle needs one render so the series can record/apply the pause offset.
-    connect(this, &LevelPlot::pauseChanged, this, [this]() {
-        update();
-    });
+    connect(this, &LevelPlot::pauseChanged, this, [this]() { update(); });
 
     connect(this, &LevelPlot::modeChanged, this, &LevelPlot::updateAxes);
     connect(this, &LevelPlot::typeChanged, this, [this]() {
@@ -62,7 +61,7 @@ LevelPlot::LevelPlot(Settings *settings, QQuickItem *parent): XYPlot(settings, p
     updateAxes();
 }
 
-void LevelPlot::setSettings(Settings *settings) noexcept
+void LevelPlot::setSettings(Settings* settings) noexcept
 {
     if (settings && (settings->value("type") == "Level")) {
         const auto savedTime = settings->value("time", timeName()).toString();
@@ -79,7 +78,6 @@ void LevelPlot::setSettings(Settings *settings) noexcept
         m_settings->reactValue<LevelPlot, Mode>("mode", this, &LevelPlot::modeChanged, mode());
         m_settings->reactValue<LevelPlot, QString>("curve", this, &LevelPlot::curveChanged, curveName());
         m_settings->reactValue<LevelPlot, QString>("time", this, &LevelPlot::timeChanged, timeName());
-
     }
 }
 
@@ -100,7 +98,7 @@ void LevelPlot::storeSettings() noexcept
 QStringList LevelPlot::getAvailableTypes() const
 {
     QStringList typeList;
-    for (const auto &type : m_typesMap) {
+    for (const auto& type : m_typesMap) {
         typeList << type.second;
     }
     return typeList;
@@ -128,7 +126,7 @@ QString LevelPlot::timeName() const
     return LevelObject::timeName();
 }
 
-void LevelPlot::setTime(const QString &time)
+void LevelPlot::setTime(const QString& time)
 {
     switch (m_type) {
     case Leq:
@@ -145,14 +143,14 @@ void LevelPlot::updateAxes()
 {
     switch (mode()) {
     case SPL:
-        m_y.configure(AxisType::Linear, 20.f, 140.f,  20);
+        m_y.configure(AxisType::Linear, 20.f, 140.f, 20);
         m_y.setCentralLabel(m_y.min() - 1.f);
         m_y.setReset(62.f, 140.f);
         m_y.reset();
         break;
 
     case DBFS:
-        m_y.configure(AxisType::Linear, -144.f, 0.f,  24);
+        m_y.configure(AxisType::Linear, -144.f, 0.f, 24);
         m_y.setCentralLabel(m_y.min() - 1.f);
         m_y.setReset(-140.f, 0.f);
         m_y.reset();
@@ -170,12 +168,13 @@ QString LevelPlot::typeName() const noexcept
 {
     try {
         return m_typesMap.at(m_type);
-    } catch (const std::out_of_range &) {}
+    } catch (const std::out_of_range&) {
+    }
 
     return "";
 }
 
-void LevelPlot::setType(const Type &newType)
+void LevelPlot::setType(const Type& newType)
 {
     if (m_type == newType)
         return;
@@ -184,15 +183,15 @@ void LevelPlot::setType(const Type &newType)
     emit timeChanged(timeName());
     if (m_type == Leq) {
         setMode(SPL);
-        m_x.configure(AxisType::Linear, -600.f,  0.f,  30);
+        m_x.configure(AxisType::Linear, -600.f, 0.f, 30);
     } else {
-        m_x.configure(AxisType::Linear, -60.f,  0.f,  30);
+        m_x.configure(AxisType::Linear, -60.f, 0.f, 30);
     }
 }
 
-void LevelPlot::setType(const QString &type)
+void LevelPlot::setType(const QString& type)
 {
-    for (const auto &entry : m_typesMap) {
+    for (const auto& entry : m_typesMap) {
         if (entry.second == type) {
             setType(entry.first);
             return;

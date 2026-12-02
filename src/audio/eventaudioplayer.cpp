@@ -28,8 +28,10 @@
 #include <thread>
 #include <vector>
 
-namespace audio {
-namespace {
+namespace audio
+{
+namespace
+{
 
 constexpr quint64 MinimumBufferFrames = 65536;
 constexpr int MaximumOutputChannels = 64;
@@ -42,7 +44,7 @@ quint64 bufferFrames(quint32 sampleRate)
     return std::max(MinimumBufferFrames, quint64(sampleRate) * 2);
 }
 
-float decodeSample(const char *data)
+float decodeSample(const char* data)
 {
     const auto bits = qFromLittleEndian<quint32>(data);
     float sample = 0;
@@ -51,7 +53,7 @@ float decodeSample(const char *data)
     return sample;
 }
 
-bool canonicalId(const QString &id)
+bool canonicalId(const QString& id)
 {
     const QUuid value(id);
     return !value.isNull() && value.toString(QUuid::WithoutBraces) == id;
@@ -59,8 +61,7 @@ bool canonicalId(const QString &id)
 
 } // namespace
 
-struct EventAudioPlayer::Prepared
-{
+struct EventAudioPlayer::Prepared {
     std::shared_ptr<QTemporaryDir> staging;
     QString audioPath;
     QByteArray initialSamples;
@@ -74,13 +75,11 @@ class BufferedEventClip final : public QIODevice
 public:
     enum Error { NoError, InvalidOutput, ReadFailure, Underrun };
 
-    BufferedEventClip(const QString &path, quint32 sampleRate, quint64 sampleCount,
-                      const QByteArray &initialSamples, int channelCount,
-                      const QVector<int> &channels, float gain,
-                      const std::shared_ptr<std::atomic<int>> &outputState)
-        : m_path(path), m_sampleRate(sampleRate), m_sampleCount(sampleCount),
-          m_channelCount(channelCount), m_channels(channels), m_gain(gain), m_outputState(outputState),
-          m_ring(std::size_t(bufferFrames(sampleRate)))
+    BufferedEventClip(const QString& path, quint32 sampleRate, quint64 sampleCount, const QByteArray& initialSamples,
+                      int channelCount, const QVector<int>& channels, float gain,
+                      const std::shared_ptr<std::atomic<int>>& outputState)
+        : m_path(path), m_sampleRate(sampleRate), m_sampleCount(sampleCount), m_channelCount(channelCount),
+          m_channels(channels), m_gain(gain), m_outputState(outputState), m_ring(std::size_t(bufferFrames(sampleRate)))
     {
         const auto initialFrames = quint64(initialSamples.size()) / sizeof(float);
         for (quint64 index = 0; index < initialFrames; ++index)
@@ -95,7 +94,7 @@ public:
             m_feeder.join();
     }
 
-    bool start(QString &error)
+    bool start(QString& error)
     {
         if (!open(QIODevice::ReadOnly | QIODevice::Unbuffered)) {
             error = QStringLiteral("Cannot initialize the event-audio output buffer.");
@@ -104,7 +103,7 @@ public:
         if (m_written.load(std::memory_order_relaxed) < m_sampleCount) {
             try {
                 m_feeder = std::thread([this]() { feed(); });
-            } catch (const std::system_error &failure) {
+            } catch (const std::system_error& failure) {
                 error = QStringLiteral("Cannot start the event-audio reader: %1")
                             .arg(QString::fromLocal8Bit(failure.what()));
                 close();
@@ -122,7 +121,7 @@ public:
     void setQueueDepth(size_t depth) { m_queueDepth = depth; }
 
 protected:
-    qint64 readData(char *data, qint64 length) override
+    qint64 readData(char* data, qint64 length) override
     {
         if (length <= 0)
             return 0;
@@ -135,8 +134,9 @@ protected:
         const auto frames = quint64(length / frameBytes);
         m_callbacks.fetch_add(1, std::memory_order_release);
         auto maximum = m_maxCallback.load(std::memory_order_relaxed);
-        while (frames > maximum && !m_maxCallback.compare_exchange_weak(
-                   maximum, frames, std::memory_order_release, std::memory_order_relaxed)) {}
+        while (frames > maximum && !m_maxCallback.compare_exchange_weak(maximum, frames, std::memory_order_release,
+                                                                        std::memory_order_relaxed)) {
+        }
         if (m_outputState->load(std::memory_order_acquire) != OutputArmed || error() != NoError)
             return length;
 
@@ -160,7 +160,7 @@ protected:
             } else {
                 m_silentFrames += frames - count;
                 const auto tail = std::max(quint64(m_sampleRate),
-                    quint64(m_queueDepth + 1) * m_maxCallback.load(std::memory_order_relaxed));
+                                           quint64(m_queueDepth + 1) * m_maxCallback.load(std::memory_order_relaxed));
                 if (m_silentFrames >= tail)
                     m_finished.store(true, std::memory_order_release);
             }
@@ -168,7 +168,7 @@ protected:
         return length;
     }
 
-    qint64 writeData(const char *, qint64) override { return -1; }
+    qint64 writeData(const char*, qint64) override { return -1; }
 
 private:
     void setError(Error error)
@@ -229,10 +229,9 @@ private:
     size_t m_queueDepth = 0;
 };
 
-EventAudioPlayer::EventAudioPlayer(workspace::Workspace *workspace, const QString &workerDirectory,
-                                   OutputServices services, QObject *parent)
-    : QObject(parent), m_workspace(workspace), m_workerDirectory(workerDirectory),
-      m_services(std::move(services))
+EventAudioPlayer::EventAudioPlayer(workspace::Workspace* workspace, const QString& workerDirectory,
+                                   OutputServices services, QObject* parent)
+    : QObject(parent), m_workspace(workspace), m_workerDirectory(workerDirectory), m_services(std::move(services))
 {
     m_monitor.setInterval(50);
     connect(&m_monitor, &QTimer::timeout, this, &EventAudioPlayer::monitorOutput);
@@ -241,9 +240,10 @@ EventAudioPlayer::EventAudioPlayer(workspace::Workspace *workspace, const QStrin
             if (!busy())
                 return;
             const auto measurements = m_workspace->measurements();
-            const auto current = std::find_if(measurements.cbegin(), measurements.cend(), [this](const QVariant &entry) {
-                return entry.toMap().value("id").toString() == m_measurementId;
-            });
+            const auto current =
+                std::find_if(measurements.cbegin(), measurements.cend(), [this](const QVariant& entry) {
+                    return entry.toMap().value("id").toString() == m_measurementId;
+                });
             if (current == measurements.cend() || current->toMap().value("state").toString() != m_measurementState ||
                 (m_measurementState == "recorded" &&
                  current->toMap().value("recordingEvidence").toMap() != m_recordingEvidence))
@@ -259,7 +259,10 @@ EventAudioPlayer::~EventAudioPlayer()
     closeOutput();
 }
 
-QString EventAudioPlayer::state() const { return m_state; }
+QString EventAudioPlayer::state() const
+{
+    return m_state;
+}
 EventAudioPlayerState::State EventAudioPlayer::stateValue() const
 {
     if (m_state == QStringLiteral("idle"))
@@ -274,13 +277,28 @@ EventAudioPlayerState::State EventAudioPlayer::stateValue() const
         return EventAudioPlayerState::Error;
     return EventAudioPlayerState::Unknown;
 }
-QString EventAudioPlayer::lastError() const { return m_lastError; }
-QString EventAudioPlayer::measurementId() const { return m_measurementId; }
-QString EventAudioPlayer::clipId() const { return m_clipId; }
-bool EventAudioPlayer::busy() const { return m_state == "preparing" || m_state == "stopping" || m_state == "playing"; }
-bool EventAudioPlayer::usesMeasurement(const QStringList &ids) const { return busy() && ids.contains(m_measurementId); }
+QString EventAudioPlayer::lastError() const
+{
+    return m_lastError;
+}
+QString EventAudioPlayer::measurementId() const
+{
+    return m_measurementId;
+}
+QString EventAudioPlayer::clipId() const
+{
+    return m_clipId;
+}
+bool EventAudioPlayer::busy() const
+{
+    return m_state == "preparing" || m_state == "stopping" || m_state == "playing";
+}
+bool EventAudioPlayer::usesMeasurement(const QStringList& ids) const
+{
+    return busy() && ids.contains(m_measurementId);
+}
 
-void EventAudioPlayer::setState(const QString &state)
+void EventAudioPlayer::setState(const QString& state)
 {
     if (m_state != state) {
         m_state = state;
@@ -288,7 +306,7 @@ void EventAudioPlayer::setState(const QString &state)
     }
 }
 
-bool EventAudioPlayer::fail(const QString &message)
+bool EventAudioPlayer::fail(const QString& message)
 {
     closeOutput();
     m_lastError = message;
@@ -303,12 +321,14 @@ QJsonArray EventAudioPlayer::outputDevices() const
     QVariantList result;
     if (!m_services.devices || !m_services.deviceKey)
         return {};
-    for (const auto &device : m_services.devices()) {
+    for (const auto& device : m_services.devices()) {
         if (device.id().isEmpty() || device.name().isEmpty() || device.outputChannels().isEmpty() ||
             device.outputChannels().size() > MaximumOutputChannels || m_services.deviceKey(device.id()).isEmpty())
             continue;
-        result.append(QVariantMap{{"id", device.id()}, {"name", device.name()},
-                                  {"backend", device.pluginName()}, {"channels", device.outputChannels()}});
+        result.append(QVariantMap{{"id", device.id()},
+                                  {"name", device.name()},
+                                  {"backend", device.pluginName()},
+                                  {"channels", device.outputChannels()}});
     }
     return QJsonArray::fromVariantList(result);
 }
@@ -318,7 +338,7 @@ bool EventAudioPlayer::selectedDeviceAvailable() const
     if (!m_services.devices || !m_services.deviceKey)
         return false;
     int matches = 0;
-    for (const auto &device : m_services.devices()) {
+    for (const auto& device : m_services.devices()) {
         if (device.id() != m_device.id())
             continue;
         ++matches;
@@ -329,9 +349,9 @@ bool EventAudioPlayer::selectedDeviceAvailable() const
     return matches == 1 && !m_deviceKey.isEmpty() && m_services.deviceKey(m_device.id()) == m_deviceKey;
 }
 
-bool EventAudioPlayer::play(const QString &measurementId, const QString &measurementPointId, const QString &clipId,
-                            const QString &deviceId, const QVariantList &channels,
-                            double volumeDb, bool headphonesConfirmed)
+bool EventAudioPlayer::play(const QString& measurementId, const QString& measurementPointId, const QString& clipId,
+                            const QString& deviceId, const QVariantList& channels, double volumeDb,
+                            bool headphonesConfirmed)
 {
     if (busy()) {
         m_lastError = tr("Stop the current event-audio review before starting another.");
@@ -341,19 +361,21 @@ bool EventAudioPlayer::play(const QString &measurementId, const QString &measure
     }
     m_lastError.clear();
     emit lastErrorChanged();
-    if (!m_workspace || !m_services.devices || !m_services.deviceKey || !m_services.format ||
-        !m_services.open || !m_services.playbackGuard || m_workerDirectory.isEmpty())
+    if (!m_workspace || !m_services.devices || !m_services.deviceKey || !m_services.format || !m_services.open ||
+        !m_services.playbackGuard || m_workerDirectory.isEmpty())
         return fail(tr("Local event-audio playback is unavailable."));
-    if (!canonicalId(measurementId) || !canonicalId(measurementPointId) || !canonicalId(clipId) ||
-        deviceId.isEmpty() || !headphonesConfirmed || !std::isfinite(volumeDb) ||
-        volumeDb < -60.0 || volumeDb > 0.0 || channels.isEmpty() || channels.size() > 2)
-        return fail(tr("Choose an event, explicitly confirm headphones, select one or two output channels and a playback level from -60 to 0 dB."));
+    if (!canonicalId(measurementId) || !canonicalId(measurementPointId) || !canonicalId(clipId) || deviceId.isEmpty() ||
+        !headphonesConfirmed || !std::isfinite(volumeDb) || volumeDb < -60.0 || volumeDb > 0.0 || channels.isEmpty() ||
+        channels.size() > 2)
+        return fail(tr(
+            "Choose an event, explicitly confirm headphones, select one or two output channels and a playback level from -60 to 0 dB."));
     QString guardError;
     if (!m_services.playbackGuard(guardError))
-        return fail(guardError.isEmpty() ? tr("A guided check or unconfirmed worker state prevents playback.") : guardError);
+        return fail(guardError.isEmpty() ? tr("A guided check or unconfirmed worker state prevents playback.")
+                                         : guardError);
 
     int matches = 0;
-    for (const auto &device : m_services.devices()) {
+    for (const auto& device : m_services.devices()) {
         if (device.id() == deviceId) {
             m_device = device;
             ++matches;
@@ -366,11 +388,11 @@ bool EventAudioPlayer::play(const QString &measurementId, const QString &measure
     if (m_deviceKey.isEmpty())
         return fail(tr("The selected output device has no verifiable identity."));
     m_channels.clear();
-    for (const auto &value : channels) {
+    for (const auto& value : channels) {
         bool ok = false;
         const auto number = value.toDouble(&ok);
-        if (!ok || !std::isfinite(number) || std::floor(number) != number ||
-            number < 0 || number >= m_device.outputChannels().size() || m_channels.contains(int(number)))
+        if (!ok || !std::isfinite(number) || std::floor(number) != number || number < 0 ||
+            number >= m_device.outputChannels().size() || m_channels.contains(int(number)))
             return fail(tr("Choose distinct channels belonging to the selected output."));
         m_channels.append(int(number));
     }
@@ -385,7 +407,7 @@ bool EventAudioPlayer::play(const QString &measurementId, const QString &measure
     m_clipId = clipId;
     m_measurementState = measurementState;
     m_recordingEvidence.clear();
-    for (const auto &entry : m_workspace->measurements())
+    for (const auto& entry : m_workspace->measurements())
         if (entry.toMap().value("id").toString() == measurementId)
             m_recordingEvidence = entry.toMap().value("recordingEvidence").toMap();
     m_gain = float(std::pow(10.0, volumeDb / 20.0));
@@ -394,7 +416,7 @@ bool EventAudioPlayer::play(const QString &measurementId, const QString &measure
     const auto generation = ++m_generation;
     auto promise = std::make_shared<QPromise<Prepared>>();
     promise->start();
-    auto *watcher = new QFutureWatcher<Prepared>(this);
+    auto* watcher = new QFutureWatcher<Prepared>(this);
     connect(watcher, &QFutureWatcher<Prepared>::finished, this, [this, watcher, generation]() {
         const auto prepared = watcher->result();
         watcher->deleteLater();
@@ -413,7 +435,7 @@ bool EventAudioPlayer::play(const QString &measurementId, const QString &measure
             finish();
             return;
         }
-        const auto event = std::find_if(events.cbegin(), events.cend(), [&](const storage::EventAudioEvidence &item) {
+        const auto event = std::find_if(events.cbegin(), events.cend(), [&](const storage::EventAudioEvidence& item) {
             return item.metadata.value("id").toString() == clipId;
         });
         if (event == events.cend()) {
@@ -433,8 +455,8 @@ bool EventAudioPlayer::play(const QString &measurementId, const QString &measure
         }
         prepared.staging = std::make_shared<QTemporaryDir>(QDir(root).filePath("ofm-event-review-XXXXXX"));
         if (!prepared.staging->isValid() ||
-            !QFile::setPermissions(prepared.staging->path(), QFileDevice::ReadOwner |
-                QFileDevice::WriteOwner | QFileDevice::ExeOwner)) {
+            !QFile::setPermissions(prepared.staging->path(),
+                                   QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner)) {
             prepared.error = tr("Cannot create a private event-audio review directory.");
             finish();
             return;
@@ -461,7 +483,8 @@ bool EventAudioPlayer::play(const QString &measurementId, const QString &measure
         prepared.sampleRate = quint32(rate);
         prepared.audioPath = QDir(prepared.staging->path()).filePath(event->metadata.value("audioFile").toString());
         QFile audio(prepared.audioPath);
-        const auto initialBytes = qint64(std::min(prepared.sampleCount, bufferFrames(prepared.sampleRate)) * sizeof(float));
+        const auto initialBytes =
+            qint64(std::min(prepared.sampleCount, bufferFrames(prepared.sampleRate)) * sizeof(float));
         if (!audio.open(QIODevice::ReadOnly) || !audio.seek(WavFile::Float32MonoHeaderBytes) ||
             (prepared.initialSamples = audio.read(initialBytes)).size() != initialBytes) {
             prepared.error = tr("Cannot buffer the verified event audio: %1").arg(audio.errorString());
@@ -473,7 +496,7 @@ bool EventAudioPlayer::play(const QString &measurementId, const QString &measure
     return true;
 }
 
-void EventAudioPlayer::finishPreparation(const Prepared &prepared, quint64 generation)
+void EventAudioPlayer::finishPreparation(const Prepared& prepared, quint64 generation)
 {
     if (generation != m_generation)
         return;
@@ -499,17 +522,17 @@ void EventAudioPlayer::finishPreparation(const Prepared &prepared, quint64 gener
         return;
     }
     if (!QDir().mkpath(m_workerDirectory) ||
-        !QFile::setPermissions(m_workerDirectory, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
-                                                  QFileDevice::ExeOwner)) {
+        !QFile::setPermissions(m_workerDirectory,
+                               QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner)) {
         fail(tr("Cannot secure the guided-check ownership directory."));
         return;
     }
     auto lock = std::make_unique<QLockFile>(worker::WorkerServer::checkPlaybackLockPath(m_workerDirectory));
     lock->setStaleLockTime(0);
     if (!lock->tryLock(0)) {
-        fail(lock->error() == QLockFile::LockFailedError ?
-             tr("A guided check or another event-audio review is active.") :
-             tr("Cannot establish exclusive ownership for event-audio review."));
+        fail(lock->error() == QLockFile::LockFailedError
+                 ? tr("A guided check or another event-audio review is active.")
+                 : tr("Cannot establish exclusive ownership for event-audio review."));
         return;
     }
     m_checkPlaybackLock = std::move(lock);
@@ -523,10 +546,10 @@ void EventAudioPlayer::finishPreparation(const Prepared &prepared, quint64 gener
     m_outputState = std::make_shared<std::atomic<int>>(OutputMuted);
     m_staging = prepared.staging;
     try {
-        m_buffer = std::make_unique<BufferedEventClip>(prepared.audioPath, prepared.sampleRate,
-            prepared.sampleCount, prepared.initialSamples, int(format.channelCount), m_channels, m_gain,
-            m_outputState);
-    } catch (const std::bad_alloc &) {
+        m_buffer = std::make_unique<BufferedEventClip>(prepared.audioPath, prepared.sampleRate, prepared.sampleCount,
+                                                       prepared.initialSamples, int(format.channelCount), m_channels,
+                                                       m_gain, m_outputState);
+    } catch (const std::bad_alloc&) {
         fail(tr("Cannot allocate the bounded event-audio buffer."));
         return;
     }
@@ -540,15 +563,17 @@ void EventAudioPlayer::finishPreparation(const Prepared &prepared, quint64 gener
         return;
     }
     const auto outputState = m_outputState;
-    connect(m_stream, &audio::Stream::sampleRateChanged, this, [outputState]() {
-        outputState->store(OutputInvalid, std::memory_order_release);
-    }, Qt::DirectConnection);
-    connect(m_stream, &audio::Stream::sampleRateChanged, this, [this, generation]() {
-        if (generation == m_generation && m_state == "playing")
-            fail(tr("The output sample rate changed; event-audio review stopped."));
-    }, Qt::QueuedConnection);
-    if (m_stream->format().sampleRate != format.sampleRate ||
-        m_stream->format().channelCount != format.channelCount ||
+    connect(
+        m_stream, &audio::Stream::sampleRateChanged, this,
+        [outputState]() { outputState->store(OutputInvalid, std::memory_order_release); }, Qt::DirectConnection);
+    connect(
+        m_stream, &audio::Stream::sampleRateChanged, this,
+        [this, generation]() {
+            if (generation == m_generation && m_state == "playing")
+                fail(tr("The output sample rate changed; event-audio review stopped."));
+        },
+        Qt::QueuedConnection);
+    if (m_stream->format().sampleRate != format.sampleRate || m_stream->format().channelCount != format.channelCount ||
         m_stream->depth() < 1 || m_stream->depth() > 16 || !selectedDeviceAvailable()) {
         fail(tr("The opened output does not match the confirmed device and sample format."));
         return;
@@ -598,8 +623,7 @@ void EventAudioPlayer::monitorOutput()
         m_callbackAge.restart();
     } else {
         const auto frames = std::min(m_buffer->maximumCallbackFrames(), quint64(m_sampleRate) * 40);
-        const auto interval = qint64(std::min<quint64>(
-            120000, frames * 3000 / m_sampleRate + 5000));
+        const auto interval = qint64(std::min<quint64>(120000, frames * 3000 / m_sampleRate + 5000));
         if (m_callbackAge.elapsed() > interval)
             fail(tr("The output device stopped requesting event-audio data."));
     }

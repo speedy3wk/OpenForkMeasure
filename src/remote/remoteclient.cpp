@@ -38,9 +38,10 @@
 #include <cmath>
 #include <utility>
 
-namespace remote {
+namespace remote
+{
 
-GeneratorSnapshot GeneratorSnapshot::fromVariantMap(const QVariantMap &generator)
+GeneratorSnapshot GeneratorSnapshot::fromVariantMap(const QVariantMap& generator)
 {
     GeneratorSnapshot result;
     result.available = generator.contains("enabled");
@@ -55,7 +56,7 @@ GeneratorSnapshot GeneratorSnapshot::fromVariantMap(const QVariantMap &generator
     result.endFrequency = generator.value("endFrequency").toInt();
     result.evenPolarity = generator.value("evenPolarity").toBool();
     result.deviceId = generator.value("deviceId").toString();
-    for (const auto &entry : generator.value("devices").toList()) {
+    for (const auto& entry : generator.value("devices").toList()) {
         const auto map = entry.toMap();
         GeneratorDevice device;
         device.id = map.value("id").toString();
@@ -63,7 +64,7 @@ GeneratorSnapshot GeneratorSnapshot::fromVariantMap(const QVariantMap &generator
         device.channels = map.value("channels").toStringList();
         result.devices.append(device);
     }
-    for (const auto &entry : generator.value("channels").toList())
+    for (const auto& entry : generator.value("channels").toList())
         result.channels.append(entry.toInt());
     return result;
 }
@@ -71,20 +72,27 @@ GeneratorSnapshot GeneratorSnapshot::fromVariantMap(const QVariantMap &generator
 QVariantMap GeneratorSnapshot::toVariantMap() const
 {
     QVariantList devices;
-    for (const auto &device : this->devices)
-        devices.append(QVariantMap{{"id", device.id}, {"name", device.name},
-                                   {"channels", device.channels}});
+    for (const auto& device : this->devices)
+        devices.append(QVariantMap{{"id", device.id}, {"name", device.name}, {"channels", device.channels}});
     QVariantList channels;
     for (const int channel : this->channels)
         channels.append(channel);
-    return {{"enabled", enabled}, {"controlEnabled", controlEnabled},
-            {"gain", gain}, {"frequency", frequency}, {"type", type}, {"types", types},
-            {"duration", duration}, {"startFrequency", startFrequency},
-            {"endFrequency", endFrequency}, {"evenPolarity", evenPolarity},
-            {"deviceId", deviceId}, {"devices", devices}, {"channels", channels}};
+    return {{"enabled", enabled},
+            {"controlEnabled", controlEnabled},
+            {"gain", gain},
+            {"frequency", frequency},
+            {"type", type},
+            {"types", types},
+            {"duration", duration},
+            {"startFrequency", startFrequency},
+            {"endFrequency", endFrequency},
+            {"evenPolarity", evenPolarity},
+            {"deviceId", deviceId},
+            {"devices", devices},
+            {"channels", channels}};
 }
 
-SourceDescription SourceDescription::fromVariantMap(const QVariantMap &source)
+SourceDescription SourceDescription::fromVariantMap(const QVariantMap& source)
 {
     SourceDescription result;
     result.rawMap = source;
@@ -101,7 +109,7 @@ SourceDescription SourceDescription::fromVariantMap(const QVariantMap &source)
     result.transformModes = source.value("transformModes").toStringList();
     result.windows = source.value("windows").toStringList();
     result.inputFilters = source.value("inputFilters").toStringList();
-    for (const auto &entry : source.value("orders").toList())
+    for (const auto& entry : source.value("orders").toList())
         result.orders.append(entry.toInt());
     result.inputs = source.value("inputs").toStringList();
     result.bands = QJsonArray::fromVariantList(source.value("bands").toList());
@@ -115,64 +123,61 @@ QJsonObject SourceDescription::data() const
     return QJsonObject::fromVariantMap(rawMap);
 }
 
-bool SourceDescription::operator==(const SourceDescription &other) const
+bool SourceDescription::operator==(const SourceDescription& other) const
 {
     return rawMap == other.rawMap;
 }
 
-WorkspaceSnapshot::WorkspaceSnapshot(QObject *parent)
-    : QObject(parent)
-{
-}
+WorkspaceSnapshot::WorkspaceSnapshot(QObject* parent) : QObject(parent) {}
 
-void WorkspaceSnapshot::updateFromVariantMap(const QVariantMap &snapshot)
+void WorkspaceSnapshot::updateFromVariantMap(const QVariantMap& snapshot)
 {
     m_protocolVersion = snapshot.value("protocolVersion").toInt();
 
     m_jobs.clear();
     const auto jobs = snapshot.value("jobs").toList();
     m_jobs.reserve(jobs.size());
-    for (const auto &entry : jobs)
+    for (const auto& entry : jobs)
         m_jobs.append(workspace::Job::fromVariantMap(entry.toMap()));
 
-    QHash<QString, workspace::Measurement *> existing;
+    QHash<QString, workspace::Measurement*> existing;
     existing.reserve(m_measurements.size());
-    for (auto *measurement : std::as_const(m_measurements))
+    for (auto* measurement : std::as_const(m_measurements))
         existing.insert(measurement->id(), measurement);
-    QList<workspace::Measurement *> nextMeasurements;
+    QList<workspace::Measurement*> nextMeasurements;
     const auto measurements = snapshot.value("measurements").toList();
     nextMeasurements.reserve(measurements.size());
-    for (const auto &entry : measurements) {
+    for (const auto& entry : measurements) {
         const auto map = entry.toMap();
-        auto *measurement = existing.take(map.value("id").toString());
+        auto* measurement = existing.take(map.value("id").toString());
         if (!measurement)
             measurement = new workspace::Measurement(this);
         measurement->updateFromVariantMap(map);
         nextMeasurements.append(measurement);
     }
-    for (auto *obsolete : std::as_const(existing))
+    for (auto* obsolete : std::as_const(existing))
         obsolete->deleteLater();
     m_measurements = std::move(nextMeasurements);
 
     m_profiles.clear();
     const auto profiles = snapshot.value("profiles").toList();
     m_profiles.reserve(profiles.size());
-    for (const auto &entry : profiles)
+    for (const auto& entry : profiles)
         m_profiles.append(workspace::Profile::fromVariantMap(entry.toMap()));
 
     m_reportLayouts.clear();
     const auto layouts = snapshot.value("reportLayouts").toList();
     m_reportLayouts.reserve(layouts.size());
-    for (const auto &entry : layouts) {
+    for (const auto& entry : layouts) {
         const auto map = entry.toMap();
-        m_reportLayouts.append({map.value("id").toString(), map.value("name").toString(),
-                                map.value("builtIn").toBool()});
+        m_reportLayouts.append(
+            {map.value("id").toString(), map.value("name").toString(), map.value("builtIn").toBool()});
     }
 
     m_metricCatalog.clear();
     const auto metrics = snapshot.value("metricCatalog").toList();
     m_metricCatalog.reserve(metrics.size());
-    for (const auto &entry : metrics) {
+    for (const auto& entry : metrics) {
         const auto map = entry.toMap();
         workspace::MetricCatalogEntry metric;
         metric.id = map.value("id").toString();
@@ -189,7 +194,7 @@ void WorkspaceSnapshot::updateFromVariantMap(const QVariantMap &snapshot)
         metric.observationBasis = map.value("observationBasis").toString();
         metric.windowConfiguration = map.value("windowConfiguration").toString();
         metric.assessmentBasis = map.value("assessmentBasis").toString();
-        for (const auto &value : map.value("windowOptionsMinutes").toList())
+        for (const auto& value : map.value("windowOptionsMinutes").toList())
             metric.windowOptionsMinutes.append(value.toInt());
         m_metricCatalog.append(metric);
     }
@@ -197,25 +202,24 @@ void WorkspaceSnapshot::updateFromVariantMap(const QVariantMap &snapshot)
     m_inputSources.clear();
     const auto inputSources = snapshot.value("inputSources").toList();
     m_inputSources.reserve(inputSources.size());
-    for (const auto &entry : inputSources) {
+    for (const auto& entry : inputSources) {
         const auto map = entry.toMap();
         workspace::InputSourceEntry source;
         source.uuid = map.value("uuid").toString();
         source.name = map.value("name").toString();
-        source.selectableInput = !map.contains("selectableInput") ||
-            map.value("selectableInput").toBool();
+        source.selectableInput = !map.contains("selectableInput") || map.value("selectableInput").toBool();
         m_inputSources.append(source);
     }
 
     m_analysisSources.clear();
     const auto analysisSources = snapshot.value("analysisSources").toList();
     m_analysisSources.reserve(analysisSources.size());
-    for (const auto &entry : analysisSources)
+    for (const auto& entry : analysisSources)
         m_analysisSources.append(SourceDescription::fromVariantMap(entry.toMap()));
     m_inputDevices.clear();
     const auto inputDevices = snapshot.value("inputDevices").toList();
     m_inputDevices.reserve(inputDevices.size());
-    for (const auto &entry : inputDevices) {
+    for (const auto& entry : inputDevices) {
         const auto map = entry.toMap();
         GeneratorDevice device;
         device.id = map.value("id").toString();
@@ -224,10 +228,10 @@ void WorkspaceSnapshot::updateFromVariantMap(const QVariantMap &snapshot)
         m_inputDevices.append(device);
     }
     m_sourceControls.clear();
-    for (const auto &entry : snapshot.value("sourceControls").toList())
+    for (const auto& entry : snapshot.value("sourceControls").toList())
         m_sourceControls.append(entry.toString());
     m_availableChartTypes.clear();
-    for (const auto &entry : snapshot.value("availableChartTypes").toList())
+    for (const auto& entry : snapshot.value("availableChartTypes").toList())
         m_availableChartTypes.append(entry.toString());
     m_recordings = workspace::Recordings::fromVariantMap(snapshot.value("recordings").toMap());
     m_workerStatus = workspace::WorkerStatus::fromVariantMap(snapshot.value("workerStatus").toMap());
@@ -244,11 +248,11 @@ void WorkspaceSnapshot::updateFromVariantMap(const QVariantMap &snapshot)
 QQmlListProperty<workspace::Measurement> WorkspaceSnapshot::measurements()
 {
     return {this, &m_measurements,
-            [](QQmlListProperty<workspace::Measurement> *list) {
-                return static_cast<QList<workspace::Measurement *> *>(list->data)->size();
+            [](QQmlListProperty<workspace::Measurement>* list) {
+                return static_cast<QList<workspace::Measurement*>*>(list->data)->size();
             },
-            [](QQmlListProperty<workspace::Measurement> *list, qsizetype index) {
-                return static_cast<QList<workspace::Measurement *> *>(list->data)->at(index);
+            [](QQmlListProperty<workspace::Measurement>* list, qsizetype index) {
+                return static_cast<QList<workspace::Measurement*>*>(list->data)->at(index);
             }};
 }
 
@@ -270,7 +274,8 @@ struct Client::ReportDownload {
     bool finished = false;
 };
 
-namespace {
+namespace
+{
 
 // reportStatus is polled after 300 ms, then every 1.5 times longer up to 2 s; three failed polls in a row
 // end the transfer.
@@ -279,7 +284,7 @@ constexpr int ReportPollFailureLimit = 3;
 constexpr int ReportHostMessageLimit = 400;
 
 // The host sends the readable names it chose: <base>.json, <base>.pdf and manifest.json.
-bool validReportFileEntry(const QJsonObject &file, const QString &expectedName)
+bool validReportFileEntry(const QJsonObject& file, const QString& expectedName)
 {
     const auto size = file.value("size").toDouble(-1);
     const auto hash = file.value("sha256").toString().toLatin1();
@@ -288,15 +293,15 @@ bool validReportFileEntry(const QJsonObject &file, const QString &expectedName)
            QByteArray::fromHex(hash).toHex() == hash;
 }
 
-bool validReportFiles(const QJsonArray &files, const QString &folder, QString &pdfName)
+bool validReportFiles(const QJsonArray& files, const QString& folder, QString& pdfName)
 {
     if (files.size() != 3 || !report::isSafeFileName(folder))
         return false;
     const auto snapshotName = files.at(0).toObject().value("name").toString();
     pdfName = files.at(1).toObject().value("name").toString();
     const auto base = snapshotName.chopped(qMin<qsizetype>(5, snapshotName.size()));
-    return report::isSafeFileName(snapshotName) && snapshotName.endsWith(".json") &&
-           snapshotName != "manifest.json" && pdfName == base + ".pdf" && report::isSafeFileName(pdfName) &&
+    return report::isSafeFileName(snapshotName) && snapshotName.endsWith(".json") && snapshotName != "manifest.json" &&
+           pdfName == base + ".pdf" && report::isSafeFileName(pdfName) &&
            validReportFileEntry(files.at(0).toObject(), snapshotName) &&
            validReportFileEntry(files.at(1).toObject(), pdfName) &&
            validReportFileEntry(files.at(2).toObject(), "manifest.json");
@@ -304,11 +309,9 @@ bool validReportFiles(const QJsonArray &files, const QString &folder, QString &p
 
 } // namespace
 
-Client::Client(Settings *settings, QObject *parent) : QObject(parent),
-    m_network(),
-    m_settings(settings),
-    m_timer(),
-    m_sourceList(nullptr), m_servers(), m_items(), m_onRequest(false), m_updateCounter(0), m_needUpdate()
+Client::Client(Settings* settings, QObject* parent)
+    : QObject(parent), m_network(), m_settings(settings), m_timer(), m_sourceList(nullptr), m_servers(), m_items(),
+      m_onRequest(false), m_updateCounter(0), m_needUpdate()
 {
     m_workspaceSnapshotView = new WorkspaceSnapshot(this);
     connect(this, &Client::workspaceSnapshotChanged, this,
@@ -345,7 +348,7 @@ Client::~Client()
     reset();
 }
 
-void Client::setSourceList(const std::shared_ptr<SourceList> &list)
+void Client::setSourceList(const std::shared_ptr<SourceList>& list)
 {
     m_sourceList = list;
 }
@@ -398,7 +401,7 @@ void Client::reset()
     stop();
 
     const auto items = m_items.values();
-    for (const auto &item : items) {
+    for (const auto& item : items) {
         if (item && m_sourceList)
             m_sourceList->removeItem(std::static_pointer_cast<Abstract::Source>(item), true);
     }
@@ -410,7 +413,7 @@ void Client::reset()
     }
 }
 
-void Client::setConnectionState(const QString &state, const QString &error)
+void Client::setConnectionState(const QString& state, const QString& error)
 {
     if (m_connectionState == state && m_lastError == error)
         return;
@@ -425,23 +428,21 @@ void Client::setConnectionState(const QString &state, const QString &error)
 QVariantList Client::hosts() const
 {
     QVariantList result;
-    for (auto *host : m_hosts)
-        result.append(QVariant::fromValue(static_cast<QObject *>(host)));
+    for (auto* host : m_hosts)
+        result.append(QVariant::fromValue(static_cast<QObject*>(host)));
     return result;
 }
 
 QQmlListProperty<Client> Client::hostEntries()
 {
     return {this, &m_hosts,
-            [](QQmlListProperty<Client> *list) {
-                return static_cast<QList<Client *> *>(list->data)->size();
-            },
-            [](QQmlListProperty<Client> *list, qsizetype index) {
-                return static_cast<QList<Client *> *>(list->data)->at(index);
+            [](QQmlListProperty<Client>* list) { return static_cast<QList<Client*>*>(list->data)->size(); },
+            [](QQmlListProperty<Client>* list, qsizetype index) {
+                return static_cast<QList<Client*>*>(list->data)->at(index);
             }};
 }
 
-bool Client::loadSavedHosts(const QString &directory)
+bool Client::loadSavedHosts(const QString& directory)
 {
     if (m_hostOwner || !m_hosts.isEmpty() || directory.isEmpty())
         return false;
@@ -463,21 +464,21 @@ bool Client::loadSavedHosts(const QString &directory)
         return false;
     }
     QSet<QString> endpoints;
-    for (const auto &value : entries) {
+    for (const auto& value : entries) {
         const auto entry = value.toObject();
         const auto host = entry.value("host").toString();
         const auto port = entry.value("port").toInt();
         PairingCode pairing;
         const auto endpoint = host.toCaseFolded() + QLatin1Char(':') + QString::number(port);
-        if (!value.isObject() || host.trimmed() != host || host.isEmpty() || host.size() > 255 ||
-            port < 1 || port > 65535 || endpoints.contains(endpoint) ||
+        if (!value.isObject() || host.trimmed() != host || host.isEmpty() || host.size() > 255 || port < 1 ||
+            port > 65535 || endpoints.contains(endpoint) ||
             !Identity::parsePairingCode(entry.value("code").toString(), pairing)) {
             setConnectionState("offline", tr("Saved remote pairings are invalid."));
             return false;
         }
         endpoints.insert(endpoint);
     }
-    for (const auto &value : entries) {
+    for (const auto& value : entries) {
         const auto entry = value.toObject();
         addHost(entry.value("host").toString(), entry.value("port").toInt(), entry.value("code").toString());
         m_hosts.last()->m_authenticatedPairing = true;
@@ -485,15 +486,15 @@ bool Client::loadSavedHosts(const QString &directory)
     return true;
 }
 
-bool Client::persistHosts(Client *excluded)
+bool Client::persistHosts(Client* excluded)
 {
     if (m_pairingDirectory.isEmpty())
         return true;
     QJsonArray entries;
-    for (const auto *peer : std::as_const(m_hosts)) {
+    for (const auto* peer : std::as_const(m_hosts)) {
         if (peer != excluded && peer->m_authenticatedPairing)
-            entries.append(QJsonObject{{"host", peer->m_peerAddress}, {"port", peer->m_peerPort},
-                                       {"code", peer->m_pairingCode}});
+            entries.append(
+                QJsonObject{{"host", peer->m_peerAddress}, {"port", peer->m_peerPort}, {"code", peer->m_pairingCode}});
     }
     QString error;
     if (!Identity::savePrivateFile(m_pairingDirectory, QStringLiteral("client-pairings.json"),
@@ -504,7 +505,7 @@ bool Client::persistHosts(Client *excluded)
     return true;
 }
 
-void Client::addHost(const QString &host, int port, const QString &pairingCode)
+void Client::addHost(const QString& host, int port, const QString& pairingCode)
 {
     PairingCode pairing;
     if (m_hostOwner || host.trimmed().isEmpty() || port < 1 || port > 65535 ||
@@ -512,7 +513,7 @@ void Client::addHost(const QString &host, int port, const QString &pairingCode)
         setConnectionState("offline", tr("Enter a host, port and valid pairing code."));
         return;
     }
-    for (auto *peer : std::as_const(m_hosts)) {
+    for (auto* peer : std::as_const(m_hosts)) {
         if (peer->m_peerAddress.compare(host.trimmed(), Qt::CaseInsensitive) == 0 && peer->m_peerPort == port) {
             if (peer->m_authenticatedPairing && peer->m_pairingCode != pairingCode.trimmed()) {
                 setConnectionState("offline", tr("Forget the saved pairing before pairing this host again."));
@@ -527,7 +528,7 @@ void Client::addHost(const QString &host, int port, const QString &pairingCode)
         setConnectionState("offline", tr("The maximum number of remote hosts is connected."));
         return;
     }
-    auto *peer = new Client(m_settings, this);
+    auto* peer = new Client(m_settings, this);
     peer->m_hostOwner = this;
     peer->setDiscoveryEnabled(false);
     peer->setSourceList(m_sourceList);
@@ -537,9 +538,9 @@ void Client::addHost(const QString &host, int port, const QString &pairingCode)
     peer->connectHost(host, port, pairingCode);
 }
 
-void Client::selectHost(QObject *host)
+void Client::selectHost(QObject* host)
 {
-    auto *peer = qobject_cast<Client *>(host);
+    auto* peer = qobject_cast<Client*>(host);
     if (peer && !m_hosts.contains(peer))
         return;
     if (m_selectedHost == peer)
@@ -548,9 +549,9 @@ void Client::selectHost(QObject *host)
     emit selectedHostChanged();
 }
 
-void Client::removeHost(QObject *host)
+void Client::removeHost(QObject* host)
 {
-    auto *peer = qobject_cast<Client *>(host);
+    auto* peer = qobject_cast<Client*>(host);
     if (!peer || !m_hosts.contains(peer) || !persistHosts(peer))
         return;
     m_hosts.removeOne(peer);
@@ -562,9 +563,9 @@ void Client::removeHost(QObject *host)
     emit hostsChanged();
 }
 
-void Client::disconnectHost(QObject *host)
+void Client::disconnectHost(QObject* host)
 {
-    auto *peer = qobject_cast<Client *>(host);
+    auto* peer = qobject_cast<Client*>(host);
     if (peer && m_hosts.contains(peer)) {
         peer->stop();
         peer->reset();
@@ -573,18 +574,17 @@ void Client::disconnectHost(QObject *host)
     }
 }
 
-void Client::reconnectHost(QObject *host)
+void Client::reconnectHost(QObject* host)
 {
-    auto *peer = qobject_cast<Client *>(host);
+    auto* peer = qobject_cast<Client*>(host);
     if (peer && m_hosts.contains(peer))
         peer->connectHost(peer->m_peerAddress, peer->m_peerPort, peer->m_pairingCode);
 }
 
-void Client::connectHost(const QString &host, int port, const QString &code)
+void Client::connectHost(const QString& host, int port, const QString& code)
 {
     PairingCode pairing;
-    if (host.trimmed().isEmpty() || port < 1 || port > 65535 ||
-        !Identity::parsePairingCode(code.trimmed(), pairing)) {
+    if (host.trimmed().isEmpty() || port < 1 || port > 65535 || !Identity::parsePairingCode(code.trimmed(), pairing)) {
         setConnectionState("offline", tr("Enter a host, port and valid pairing code."));
         return;
     }
@@ -608,9 +608,10 @@ void Client::connectHost(const QString &host, int port, const QString &code)
     }
     m_network.setPeerCredentials(pairing.fingerprint, pairing.secret);
     setConnectionState("connecting");
-    const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
-    Network::responseErrorCallbacks callbacks = {context,
-        [this, generation](const QByteArray &data) {
+    const auto context = std::shared_ptr<QObject>(this, [](QObject*) {});
+    Network::responseErrorCallbacks callbacks = {
+        context,
+        [this, generation](const QByteArray& data) {
             if (generation != m_connectionGeneration || !m_active)
                 return;
             const auto response = QJsonDocument::fromJson(data).object();
@@ -621,7 +622,7 @@ void Client::connectHost(const QString &host, int port, const QString &code)
                 return;
             }
             if (m_hostOwner) {
-                for (auto *other : std::as_const(m_hostOwner->m_hosts)) {
+                for (auto* other : std::as_const(m_hostOwner->m_hosts)) {
                     if (other != this && other->m_peerId == id) {
                         setConnectionState("offline", tr("This server is already connected as another host."));
                         return;
@@ -651,10 +652,8 @@ void Client::connectHost(const QString &host, int port, const QString &code)
                 return;
             setConnectionState("stale", tr("TLS pairing failed or the peer is unreachable."));
             m_retryTimer.start();
-        }
-    };
-    const auto request = QJsonDocument(QJsonObject{{"message", "hello"},
-                                                   {"protocolVersion", PROTOCOL_VERSION}})
+        }};
+    const auto request = QJsonDocument(QJsonObject{{"message", "hello"}, {"protocolVersion", PROTOCOL_VERSION}})
                              .toJson(QJsonDocument::Compact);
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
 }
@@ -665,11 +664,12 @@ void Client::requestWorkspace()
         return;
     m_workspaceRequest = true;
     const auto generation = m_connectionGeneration;
-    const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
+    const auto context = std::shared_ptr<QObject>(this, [](QObject*) {});
     QElapsedTimer requestAge;
     requestAge.start();
-    Network::responseErrorCallbacks callbacks {context,
-        [this, generation, requestAge](const QByteArray &data) {
+    Network::responseErrorCallbacks callbacks{
+        context,
+        [this, generation, requestAge](const QByteArray& data) {
             if (generation != m_connectionGeneration)
                 return;
             m_workspaceRequest = false;
@@ -690,13 +690,13 @@ void Client::requestWorkspace()
             setConnectionState("stale", tr("Connection lost; the server recording continues independently."));
             m_retryTimer.start();
         }};
-    const auto request = QJsonDocument(QJsonObject{{"message", "workspaceSnapshot"},
-                                                   {"protocolVersion", PROTOCOL_VERSION}})
-                             .toJson(QJsonDocument::Compact);
+    const auto request =
+        QJsonDocument(QJsonObject{{"message", "workspaceSnapshot"}, {"protocolVersion", PROTOCOL_VERSION}})
+            .toJson(QJsonDocument::Compact);
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
 }
 
-qint64 Client::recordingStatusAgeMs(const QString &measurementId) const
+qint64 Client::recordingStatusAgeMs(const QString& measurementId) const
 {
     if (m_connectionState != "connected" || !m_workspaceAge.isValid() ||
         m_workspaceSnapshot.value("workerState").toString() != "ready")
@@ -714,12 +714,13 @@ qint64 Client::recordingStatusAgeMs(const QString &measurementId) const
     return workerAge + requestAge;
 }
 
-QString Client::workspaceCommand(const QString &operation, const QVariantMap &arguments)
+QString Client::workspaceCommand(const QString& operation, const QVariantMap& arguments)
 {
     if (m_connectionState != "connected" || !m_workspaceSnapshot.value("controlEnabled").toBool())
         return {};
     const auto measurementId = operation == "startRecording" || operation == "stopRecording"
-        ? arguments.value("measurementId").toString() : QString();
+                                   ? arguments.value("measurementId").toString()
+                                   : QString();
     if (!measurementId.isEmpty() && m_recordingCommands.value(measurementId).toMap().value("busy").toBool())
         return {};
     if (operation == "stopRecording") {
@@ -729,15 +730,19 @@ QString Client::workspaceCommand(const QString &operation, const QVariantMap &ar
     }
     const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     if (!measurementId.isEmpty()) {
-        m_recordingCommands.insert(measurementId, QVariantMap{{"id", id}, {"operation", operation},
-            {"state", "sending"}, {"busy", true}, {"reviewable", false},
-            {"message", tr("Sending request...")}});
+        m_recordingCommands.insert(measurementId, QVariantMap{{"id", id},
+                                                              {"operation", operation},
+                                                              {"state", "sending"},
+                                                              {"busy", true},
+                                                              {"reviewable", false},
+                                                              {"message", tr("Sending request...")}});
         emit recordingCommandsChanged();
     }
     const auto generation = m_connectionGeneration;
-    const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
-    Network::responseErrorCallbacks callbacks {context,
-        [this, generation, id, operation, measurementId](const QByteArray &data) {
+    const auto context = std::shared_ptr<QObject>(this, [](QObject*) {});
+    Network::responseErrorCallbacks callbacks{
+        context,
+        [this, generation, id, operation, measurementId](const QByteArray& data) {
             if (generation != m_connectionGeneration) {
                 const QVariantMap result{{"state", "unknown"}, {"error", tr("Host changed before confirmation.")}};
                 finishRecordingCommand(measurementId, id, result);
@@ -748,7 +753,8 @@ QString Client::workspaceCommand(const QString &operation, const QVariantMap &ar
             if (response.value("message") != QJsonValue("workspaceCommandResult") ||
                 response.value("protocolVersion").toInt() != PROTOCOL_VERSION ||
                 response.value("commandId").toString() != id || response.value("operation").toString() != operation ||
-                !QStringList{"pending", "completed", "denied", "rejected"}.contains(response.value("state").toString())) {
+                !QStringList{"pending", "completed", "denied", "rejected"}.contains(
+                    response.value("state").toString())) {
                 const QVariantMap result{{"state", "unknown"}, {"error", tr("Invalid command response.")}};
                 finishRecordingCommand(measurementId, id, result);
                 emit workspaceCommandFinished(id, result);
@@ -761,14 +767,18 @@ QString Client::workspaceCommand(const QString &operation, const QVariantMap &ar
             requestWorkspace();
         },
         [this, id, measurementId]() {
-            const QVariantMap result{{"state", "unknown"},
+            const QVariantMap result{
+                {"state", "unknown"},
                 {"error", tr("Connection lost before confirmation; check the recording status before retrying.")}};
             finishRecordingCommand(measurementId, id, result);
             emit workspaceCommandFinished(id, result);
         }};
     const auto request = QJsonDocument(QJsonObject{{"message", "workspaceCommand"},
-        {"protocolVersion", PROTOCOL_VERSION}, {"commandId", id}, {"operation", operation},
-        {"arguments", QJsonObject::fromVariantMap(arguments)}}).toJson(QJsonDocument::Compact);
+                                                   {"protocolVersion", PROTOCOL_VERSION},
+                                                   {"commandId", id},
+                                                   {"operation", operation},
+                                                   {"arguments", QJsonObject::fromVariantMap(arguments)}})
+                             .toJson(QJsonDocument::Compact);
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
     return id;
 }
@@ -790,7 +800,7 @@ void Client::markRecordingCommandsUnknown()
         emit recordingCommandsChanged();
 }
 
-void Client::finishRecordingCommand(const QString &measurementId, const QString &id, const QVariantMap &response)
+void Client::finishRecordingCommand(const QString& measurementId, const QString& id, const QVariantMap& response)
 {
     auto command = m_recordingCommands.value(measurementId).toMap();
     const auto previousState = command.value("state").toString();
@@ -802,9 +812,12 @@ void Client::finishRecordingCommand(const QString &measurementId, const QString 
     command["state"] = state;
     command["busy"] = state == "pending" || state == "unknown";
     command["reviewable"] = false;
-    command["message"] = state == "pending" ? tr("Request queued; awaiting worker confirmation.") :
-        state == "unknown" ? (error.isEmpty() ? tr("Remote result unknown; check the recording status before retrying.") : error) :
-        error.isEmpty() ? state : error;
+    command["message"] =
+        state == "pending" ? tr("Request queued; awaiting worker confirmation.")
+        : state == "unknown"
+            ? (error.isEmpty() ? tr("Remote result unknown; check the recording status before retrying.") : error)
+        : error.isEmpty() ? state
+                          : error;
     m_recordingCommands.insert(measurementId, command);
     emit recordingCommandsChanged();
 }
@@ -813,7 +826,7 @@ void Client::reconcileRecordingCommands()
 {
     const auto recordings = m_workspaceSnapshot.value("recordings").toMap();
     QSet<QString> measurements;
-    for (const auto &measurement : m_workspaceSnapshot.value("measurements").toList())
+    for (const auto& measurement : m_workspaceSnapshot.value("measurements").toList())
         measurements.insert(measurement.toMap().value("id").toString());
     const bool workerReady = m_workspaceSnapshot.value("workerState").toString() == "ready";
     bool changed = false;
@@ -837,14 +850,17 @@ void Client::reconcileRecordingCommands()
         if (state == "pending" && !workerReady) {
             command["state"] = "unknown";
             command["reviewable"] = false;
-            command["message"] = tr("Worker connection lost before confirmation; check the recording status before retrying.");
-        } else if (workerReady && recordingAge >= 0 && recordingAge < 5000 && !workerState.isEmpty() && workerState != "starting" &&
-            (command.value("operation").toString() != "stopRecording" || workerState != "recording")) {
+            command["message"] =
+                tr("Worker connection lost before confirmation; check the recording status before retrying.");
+        } else if (workerReady && recordingAge >= 0 && recordingAge < 5000 && !workerState.isEmpty() &&
+                   workerState != "starting" &&
+                   (command.value("operation").toString() != "stopRecording" || workerState != "recording")) {
             command["state"] = "confirmed";
             command["busy"] = false;
             command["reviewable"] = false;
             command["message"] = tr("Worker status: %1").arg(workerState);
-        } else if (state == "pending" && workerReady && pending.isEmpty() && !recording.value("lastError").toString().isEmpty()) {
+        } else if (state == "pending" && workerReady && pending.isEmpty() &&
+                   !recording.value("lastError").toString().isEmpty()) {
             command["state"] = "failed";
             command["busy"] = false;
             command["message"] = recording.value("lastError").toString();
@@ -861,7 +877,7 @@ void Client::reconcileRecordingCommands()
         emit recordingCommandsChanged();
 }
 
-bool Client::acknowledgeUnknownRecordingCommand(const QString &measurementId)
+bool Client::acknowledgeUnknownRecordingCommand(const QString& measurementId)
 {
     auto command = m_recordingCommands.value(measurementId).toMap();
     if (command.value("state").toString() != "unknown" || !command.value("reviewable").toBool() ||
@@ -877,23 +893,24 @@ bool Client::acknowledgeUnknownRecordingCommand(const QString &measurementId)
     return true;
 }
 
-QString Client::recordingTimeline(const QString &measurementId, const QString &measurementPointId,
-                                  double fromSeconds, double toSeconds)
+QString Client::recordingTimeline(const QString& measurementId, const QString& measurementPointId, double fromSeconds,
+                                  double toSeconds)
 {
     if (m_connectionState != "connected" || QUuid(measurementId).isNull() || QUuid(measurementPointId).isNull() ||
-        !std::isfinite(fromSeconds) || !std::isfinite(toSeconds) ||
-        fromSeconds < 0 || toSeconds <= fromSeconds)
+        !std::isfinite(fromSeconds) || !std::isfinite(toSeconds) || fromSeconds < 0 || toSeconds <= fromSeconds)
         return {};
     const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const auto generation = m_connectionGeneration;
-    const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
-    Network::responseErrorCallbacks callbacks {context,
-        [this, generation, id, measurementId, measurementPointId](const QByteArray &data) {
+    const auto context = std::shared_ptr<QObject>(this, [](QObject*) {});
+    Network::responseErrorCallbacks callbacks{
+        context,
+        [this, generation, id, measurementId, measurementPointId](const QByteArray& data) {
             const auto response = QJsonDocument::fromJson(data).object();
             if (generation != m_connectionGeneration || response.value("message") != QJsonValue("timelineResult") ||
                 response.value("protocolVersion").toInt() != PROTOCOL_VERSION ||
                 response.value("requestId").toString() != id ||
-                response.value("measurementId").toString() != measurementId || response.value("measurementPointId").toString() != measurementPointId ||
+                response.value("measurementId").toString() != measurementId ||
+                response.value("measurementPointId").toString() != measurementPointId ||
                 !response.value("result").isObject()) {
                 emit recordingTimelineFinished(id, {{"error", tr("Invalid timeline response.")}});
                 return;
@@ -902,20 +919,24 @@ QString Client::recordingTimeline(const QString &measurementId, const QString &m
         },
         [this, id]() { emit recordingTimelineFinished(id, {{"error", tr("Timeline request failed.")}}); }};
     const auto request = QJsonDocument(QJsonObject{{"message", "recordingTimeline"},
-        {"protocolVersion", PROTOCOL_VERSION}, {"requestId", id}, {"measurementId", measurementId},
-        {"measurementPointId", measurementPointId}, {"fromSeconds", fromSeconds}, {"toSeconds", toSeconds}})
-        .toJson(QJsonDocument::Compact);
+                                                   {"protocolVersion", PROTOCOL_VERSION},
+                                                   {"requestId", id},
+                                                   {"measurementId", measurementId},
+                                                   {"measurementPointId", measurementPointId},
+                                                   {"fromSeconds", fromSeconds},
+                                                   {"toSeconds", toSeconds}})
+                             .toJson(QJsonDocument::Compact);
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
     return id;
 }
 
-QString Client::exportReport(const QString &measurementId, const QUrl &directory,
-                             const QString &language, bool recorded, const QString &layoutId)
+QString Client::exportReport(const QString& measurementId, const QUrl& directory, const QString& language,
+                             bool recorded, const QString& layoutId)
 {
     const QFileInfo target(directory.toLocalFile());
-    if (m_connectionState != "connected" || QUuid(measurementId).isNull() ||
-        !directory.isLocalFile() || directory.hasQuery() || directory.hasFragment() ||
-        !target.isAbsolute() || !target.isDir() || !report::isAvailableLanguage(language) || layoutId.isEmpty())
+    if (m_connectionState != "connected" || QUuid(measurementId).isNull() || !directory.isLocalFile() ||
+        directory.hasQuery() || directory.hasFragment() || !target.isAbsolute() || !target.isDir() ||
+        !report::isAvailableLanguage(language) || layoutId.isEmpty())
         return {};
     const auto download = std::make_shared<ReportDownload>();
     download->id = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -923,9 +944,10 @@ QString Client::exportReport(const QString &measurementId, const QUrl &directory
     download->targetPath = target.canonicalFilePath();
     download->waited.start();
     m_reportDownloads.insert(download->id, download);
-    const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
-    Network::responseErrorCallbacks callbacks {context,
-        [this, download](const QByteArray &data) {
+    const auto context = std::shared_ptr<QObject>(this, [](QObject*) {});
+    Network::responseErrorCallbacks callbacks{
+        context,
+        [this, download](const QByteArray& data) {
             const auto response = QJsonDocument::fromJson(data).object();
             const auto transferId = QUuid(response.value("transferId").toString());
             if (download->finished) {
@@ -945,14 +967,18 @@ QString Client::exportReport(const QString &measurementId, const QUrl &directory
             scheduleReportPoll(download);
         },
         [this, download]() { finishReport(download, tr("Report request failed or connection was lost.")); }};
-    const auto request = QJsonDocument(QJsonObject{{"message", "reportBegin"}, {"protocolVersion", PROTOCOL_VERSION},
-        {"measurementId", measurementId}, {"language", language}, {"recorded", recorded},
-        {"layoutId", layoutId}}).toJson(QJsonDocument::Compact);
+    const auto request = QJsonDocument(QJsonObject{{"message", "reportBegin"},
+                                                   {"protocolVersion", PROTOCOL_VERSION},
+                                                   {"measurementId", measurementId},
+                                                   {"language", language},
+                                                   {"recorded", recorded},
+                                                   {"layoutId", layoutId}})
+                             .toJson(QJsonDocument::Compact);
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
     return download->id;
 }
 
-bool Client::cancelReportExport(const QString &requestId)
+bool Client::cancelReportExport(const QString& requestId)
 {
     const auto download = m_reportDownloads.value(requestId);
     if (!download || download->finished)
@@ -961,14 +987,14 @@ bool Client::cancelReportExport(const QString &requestId)
     return true;
 }
 
-void Client::scheduleReportPoll(const std::shared_ptr<ReportDownload> &download)
+void Client::scheduleReportPoll(const std::shared_ptr<ReportDownload>& download)
 {
     QTimer::singleShot(download->pollDelayMs, this, [this, download]() { pollReport(download); });
     download->pollDelayMs = std::min(ReportPollMaxMs, download->pollDelayMs * 3 / 2);
 }
 
 // Asks the host whether the export of the transfer finished; a pending answer schedules the next poll.
-void Client::pollReport(const std::shared_ptr<ReportDownload> &download)
+void Client::pollReport(const std::shared_ptr<ReportDownload>& download)
 {
     if (download->finished)
         return;
@@ -976,9 +1002,10 @@ void Client::pollReport(const std::shared_ptr<ReportDownload> &download)
         return finishReport(download, tr("Connection lost during report transfer."));
     if (download->waited.hasExpired(m_reportWaitLimitMs))
         return finishReport(download, tr("The host did not finish the report in time."));
-    const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
-    Network::responseErrorCallbacks callbacks {context,
-        [this, download](const QByteArray &data) {
+    const auto context = std::shared_ptr<QObject>(this, [](QObject*) {});
+    Network::responseErrorCallbacks callbacks{
+        context,
+        [this, download](const QByteArray& data) {
             if (download->finished)
                 return;
             if (download->generation != m_connectionGeneration)
@@ -1007,12 +1034,14 @@ void Client::pollReport(const std::shared_ptr<ReportDownload> &download)
                 return finishReport(download, tr("Report request failed or connection was lost."));
             scheduleReportPoll(download);
         }};
-    const auto request = QJsonDocument(QJsonObject{{"message", "reportStatus"}, {"protocolVersion", PROTOCOL_VERSION},
-        {"transferId", download->transferId}}).toJson(QJsonDocument::Compact);
+    const auto request = QJsonDocument(QJsonObject{{"message", "reportStatus"},
+                                                   {"protocolVersion", PROTOCOL_VERSION},
+                                                   {"transferId", download->transferId}})
+                             .toJson(QJsonDocument::Compact);
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
 }
 
-void Client::startReportDownload(const std::shared_ptr<ReportDownload> &download, const QJsonObject &status)
+void Client::startReportDownload(const std::shared_ptr<ReportDownload>& download, const QJsonObject& status)
 {
     const auto reportId = QUuid(status.value("reportId").toString());
     const auto files = status.value("files").toArray();
@@ -1021,22 +1050,24 @@ void Client::startReportDownload(const std::shared_ptr<ReportDownload> &download
         return finishReport(download, tr("The server did not provide a valid report."));
     download->files = files;
     download->folder = report::claimUniqueDirectory(download->targetPath, folderName,
-        [](const QString &path) { return QDir().mkdir(path); });
+                                                    [](const QString& path) { return QDir().mkdir(path); });
     if (download->folder.isEmpty())
         return finishReport(download, tr("Cannot create the selected report directory."));
     requestReportChunk(download);
 }
 
-void Client::endReportTransfer(const QString &transferId)
+void Client::endReportTransfer(const QString& transferId)
 {
-    const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
-    Network::responseErrorCallbacks callbacks {context, [](const QByteArray &) {}, []() {}};
-    const auto request = QJsonDocument(QJsonObject{{"message", "reportEnd"}, {"protocolVersion", PROTOCOL_VERSION},
-        {"transferId", transferId}}).toJson(QJsonDocument::Compact);
+    const auto context = std::shared_ptr<QObject>(this, [](QObject*) {});
+    Network::responseErrorCallbacks callbacks{context, [](const QByteArray&) {}, []() {}};
+    const auto request =
+        QJsonDocument(
+            QJsonObject{{"message", "reportEnd"}, {"protocolVersion", PROTOCOL_VERSION}, {"transferId", transferId}})
+            .toJson(QJsonDocument::Compact);
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
 }
 
-void Client::finishReport(const std::shared_ptr<ReportDownload> &download, const QString &error)
+void Client::finishReport(const std::shared_ptr<ReportDownload>& download, const QString& error)
 {
     if (std::exchange(download->finished, true))
         return;
@@ -1046,12 +1077,15 @@ void Client::finishReport(const std::shared_ptr<ReportDownload> &download, const
         QDir(download->folder).removeRecursively();
     if (!download->transferId.isEmpty() && download->generation == m_connectionGeneration)
         endReportTransfer(download->transferId);
-    emit reportExportFinished(download->id, !error.isEmpty() ? QVariantMap{{"error", error}} :
-        QVariantMap{{"directory", QUrl::fromLocalFile(download->folder)},
-                    {"pdf", QUrl::fromLocalFile(QDir(download->folder).filePath(download->pdfName))}});
+    emit reportExportFinished(
+        download->id,
+        !error.isEmpty()
+            ? QVariantMap{{"error", error}}
+            : QVariantMap{{"directory", QUrl::fromLocalFile(download->folder)},
+                          {"pdf", QUrl::fromLocalFile(QDir(download->folder).filePath(download->pdfName))}});
 }
 
-void Client::requestReportChunk(const std::shared_ptr<ReportDownload> &download)
+void Client::requestReportChunk(const std::shared_ptr<ReportDownload>& download)
 {
     if (download->generation != m_connectionGeneration || m_connectionState != "connected")
         return finishReport(download, tr("Connection lost during report transfer."));
@@ -1068,9 +1102,10 @@ void Client::requestReportChunk(const std::shared_ptr<ReportDownload> &download)
             return finishReport(download, tr("Cannot write the report in the selected directory."));
     }
     const auto offset = download->offset;
-    const auto context = std::shared_ptr<QObject>(this, [](QObject *) {});
-    Network::responseErrorCallbacks callbacks {context,
-        [this, download, name, size, offset, metadata](const QByteArray &data) {
+    const auto context = std::shared_ptr<QObject>(this, [](QObject*) {});
+    Network::responseErrorCallbacks callbacks{
+        context,
+        [this, download, name, size, offset, metadata](const QByteArray& data) {
             if (download->generation != m_connectionGeneration)
                 return finishReport(download, tr("Host changed during report transfer."));
             const auto response = QJsonDocument::fromJson(data).object();
@@ -1099,8 +1134,12 @@ void Client::requestReportChunk(const std::shared_ptr<ReportDownload> &download)
             requestReportChunk(download);
         },
         [this, download]() { finishReport(download, tr("Report transfer failed or connection was lost.")); }};
-    const auto request = QJsonDocument(QJsonObject{{"message", "reportChunk"}, {"protocolVersion", PROTOCOL_VERSION},
-        {"transferId", download->transferId}, {"name", name}, {"offset", double(offset)}}).toJson(QJsonDocument::Compact);
+    const auto request = QJsonDocument(QJsonObject{{"message", "reportChunk"},
+                                                   {"protocolVersion", PROTOCOL_VERSION},
+                                                   {"transferId", download->transferId},
+                                                   {"name", name},
+                                                   {"offset", double(offset)}})
+                             .toJson(QJsonDocument::Compact);
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
 }
 
@@ -1108,7 +1147,7 @@ QStringList Client::generatorsList() const
 {
     QStringList list;
     list << "Local";
-    for (auto &&generator : m_generators) {
+    for (auto&& generator : m_generators) {
         if (generator) {
             list << generator->host();
         }
@@ -1116,11 +1155,11 @@ QStringList Client::generatorsList() const
     return list;
 }
 
-void Client::selectGenerator(const QString &name)
+void Client::selectGenerator(const QString& name)
 {
-    for (auto &&generator : m_generators) {
+    for (auto&& generator : m_generators) {
         if (generator && (generator->host() == name)) {
-            setControlledGenerator( generator );
+            setControlledGenerator(generator);
             return;
         }
     }
@@ -1132,14 +1171,14 @@ void Client::sendRequests()
     if (m_onRequest || !m_sourceList || m_connectionState != "connected") {
         return;
     }
-    for (const auto &item : m_items)
+    for (const auto& item : m_items)
         requestUpdate(item);
     auto guard = m_sourceList->lock();
     std::shared_ptr<Item> updateItem;
     UpdateKey minUpdate = READY_FOR_UPDATE;
     SourceKey minUpdateKey;
 
-    for (auto &key : m_needUpdate.keys()) {
+    for (auto& key : m_needUpdate.keys()) {
         auto item = m_items.value(key, nullptr);
         auto updateValue = m_needUpdate.value(key, READY_FOR_UPDATE);
 
@@ -1157,9 +1196,9 @@ void Client::sendRequests()
     }
 }
 
-void Client::sendCommand(const std::shared_ptr<Item> &item, QString command, QVariant arg)
+void Client::sendCommand(const std::shared_ptr<Item>& item, QString command, QVariant arg)
 {
-    Network::responseCallback onAnswer = [](const QByteArray &) {};
+    Network::responseCallback onAnswer = [](const QByteArray&) {};
 
     if (item) {
         QJsonObject object;
@@ -1181,7 +1220,7 @@ void Client::sendCommand(const std::shared_ptr<Item> &item, QString command, QVa
     }
 }
 
-void Client::appendItem(const QUuid &serverId, const QUuid &sourceId, const QString &objectName, const QString &host,
+void Client::appendItem(const QUuid& serverId, const QUuid& sourceId, const QString& objectName, const QString& host,
                         const QUuid groupId)
 {
     auto item = addItem(serverId, sourceId, objectName, host, groupId);
@@ -1189,8 +1228,8 @@ void Client::appendItem(const QUuid &serverId, const QUuid &sourceId, const QStr
     requestUpdate(item);
 }
 
-std::shared_ptr<Item> Client::addItem(const QUuid &serverId, const QUuid &sourceId, const QString &objectName,
-                                      const QString &host, const QUuid groupId)
+std::shared_ptr<Item> Client::addItem(const QUuid& serverId, const QUuid& sourceId, const QString& objectName,
+                                      const QString& host, const QUuid groupId)
 {
     std::shared_ptr<Item> item;
     if (objectName == "Input") {
@@ -1209,50 +1248,45 @@ std::shared_ptr<Item> Client::addItem(const QUuid &serverId, const QUuid &source
     connect(this, &Client::dataError, item.get(), &Item::dataError);
     connect(this, &Client::dataReceived, item.get(), &Item::dataReceived);
 
-    connect(item.get(), &Item::updateData,   this, [ = ]() {
-        requestUpdate( item );
-    });
-    connect(item.get(), &Item::localChanged, this, [ = ](QString propertyName) {
-        sendUpdate(item, propertyName);
-    });
-    connect(item.get(), &Item::sendCommand,  this, [ = ](QString name, QVariant arg) {
-        sendCommand(item, name, arg);
-    });
-    connect(item.get(), &Item::beforeDestroy, this, [ = ]() {
-        const SourceKey key{serverId, sourceId};
-        m_items.remove(key);
-        m_needUpdate.remove(key);
-    }, Qt::DirectConnection);
+    connect(item.get(), &Item::updateData, this, [=]() { requestUpdate(item); });
+    connect(item.get(), &Item::localChanged, this, [=](QString propertyName) { sendUpdate(item, propertyName); });
+    connect(item.get(), &Item::sendCommand, this, [=](QString name, QVariant arg) { sendCommand(item, name, arg); });
+    connect(
+        item.get(), &Item::beforeDestroy, this,
+        [=]() {
+            const SourceKey key{serverId, sourceId};
+            m_items.remove(key);
+            m_needUpdate.remove(key);
+        },
+        Qt::DirectConnection);
 
     item->connectProperties();
-    SourceList *targetSource = m_sourceList.get();
+    SourceList* targetSource = m_sourceList.get();
     if (!groupId.isNull()) {
         auto groupItem = std::dynamic_pointer_cast<remote::GroupItem>(m_items.value({serverId, groupId}, nullptr));
         if (groupItem) {
             targetSource = groupItem->sourceList();
         }
     }
-    targetSource->appendItem(Shared::Source{ item });
+    targetSource->appendItem(Shared::Source{item});
     m_items[{serverId, sourceId}] = item;
 
     return item;
 }
 
-template <typename ItemType>
-void Client::sendUpdate(const std::shared_ptr<ItemType> &item, QString propertyName)
+template <typename ItemType> void Client::sendUpdate(const std::shared_ptr<ItemType>& item, QString propertyName)
 {
-    Network::responseCallback onAnswer = [](const QByteArray &) {};
+    Network::responseCallback onAnswer = [](const QByteArray&) {};
 
     if (item) {
         requestSource(item, "update", onAnswer, {}, item->metaJsonObject(propertyName));
     }
 }
 
-void Client::processData(QHostAddress senderAddress, [[maybe_unused]] int senderPort, const QByteArray &data)
+void Client::processData(QHostAddress senderAddress, [[maybe_unused]] int senderPort, const QByteArray& data)
 {
     auto document = QJsonDocument::fromJson(data);
-    if (document.isNull() || !document.isObject() ||
-        document.object().value("api").toString() != "OpenForkMeasure" ||
+    if (document.isNull() || !document.isObject() || document.object().value("api").toString() != "OpenForkMeasure" ||
         document.object().value("protocolVersion").toInt() != PROTOCOL_VERSION) {
         return;
     }
@@ -1278,7 +1312,6 @@ void Client::processData(QHostAddress senderAddress, [[maybe_unused]] int sender
         if (document["sources"].isArray()) {
             auto sources = document["sources"].toArray();
             for (int i = 0; i < sources.count(); i++) {
-
                 auto sourceObject = sources[i].toObject();
                 auto sourceUuid = QUuid::fromString(sourceObject["uuid"].toString());
                 auto sourceObjectName = sourceObject["objectName"].toString();
@@ -1291,17 +1324,16 @@ void Client::processData(QHostAddress senderAddress, [[maybe_unused]] int sender
 
         auto generatorUuid = QUuid::fromString(document["generator"].toString());
         if (!generatorUuid.isNull()) {
-            if (m_generators.find(serverId) == m_generators.end() ) {
+            if (m_generators.find(serverId) == m_generators.end()) {
                 auto generator = std::make_shared<GeneratorRemote>(this);
                 generator->setServerId(serverId);
                 generator->setSourceId(generatorUuid);
                 generator->setHost(host);
 
-                connect(this, &Client::dataError,    generator.get(), &GeneratorRemote::dataError);
+                connect(this, &Client::dataError, generator.get(), &GeneratorRemote::dataError);
 
-                connect(generator.get(), &GeneratorRemote::localChanged, this, [ = ](QString propertyName) {
-                    sendUpdate(generator, propertyName);
-                });
+                connect(generator.get(), &GeneratorRemote::localChanged, this,
+                        [=](QString propertyName) { sendUpdate(generator, propertyName); });
 
                 generator->connectProperties();
                 m_generators[serverId] = generator;
@@ -1309,7 +1341,7 @@ void Client::processData(QHostAddress senderAddress, [[maybe_unused]] int sender
             } else {
                 m_generators[serverId]->setState(GeneratorRemote::AVAILABLE);
             }
-        } else if (m_generators.find(serverId) != m_generators.end() ) {
+        } else if (m_generators.find(serverId) != m_generators.end()) {
             m_generators.remove(serverId);
             emit generatorsListChanged();
         }
@@ -1358,13 +1390,13 @@ void Client::processData(QHostAddress senderAddress, [[maybe_unused]] int sender
     }
 
     if (document["message"].toString() == "generator_changed") {
-        if (m_generators.find(serverId) != m_generators.end() ) {
+        if (m_generators.find(serverId) != m_generators.end()) {
             requestGenearatorChanged(m_generators[serverId]);
         }
     }
 }
 
-void Client::requestUpdate(const std::shared_ptr<Item> &item)
+void Client::requestUpdate(const std::shared_ptr<Item>& item)
 {
     if (item && item->active()) {
         const SourceKey key{item->serverId(), item->sourceId()};
@@ -1374,10 +1406,10 @@ void Client::requestUpdate(const std::shared_ptr<Item> &item)
     }
 }
 
-void Client::requestChanged(const std::shared_ptr<Item> &item)
+void Client::requestChanged(const std::shared_ptr<Item>& item)
 {
     const auto generation = m_connectionGeneration;
-    Network::responseCallback onAnswer = [item, this, generation](const QByteArray & data) {
+    Network::responseCallback onAnswer = [item, this, generation](const QByteArray& data) {
         auto document = QJsonDocument::fromJson(data).object();
         if (generation != m_connectionGeneration || document.value("message") != QJsonValue("sourceSettings") ||
             document.value("protocolVersion").toInt() != PROTOCOL_VERSION ||
@@ -1387,23 +1419,21 @@ void Client::requestChanged(const std::shared_ptr<Item> &item)
         item->setOriginalActive(document["active"].toBool());
 
         auto metaObject = item->metaObject();
-        for (auto &field : document.keys()) {
-
+        for (auto& field : document.keys()) {
             if (field == "objectName" || field == "active") {
                 continue;
             }
 
             if (field == "sources") {
                 if (auto groupItem = std::dynamic_pointer_cast<GroupItem>(item)) {
-
-
                     auto sources = document["sources"].toArray();
                     for (int i = 0; i < sources.count(); i++) {
                         auto sourceObject = sources[i].toObject();
                         auto sourceUuid = QUuid::fromString(sourceObject["uuid"].toString());
                         auto sourceObjectName = sourceObject["objectName"].toString();
                         if (m_items.find({groupItem->serverId(), sourceUuid}) == m_items.end()) {
-                            emit newRemoteItem(groupItem->serverId(), sourceUuid, sourceObjectName, groupItem->host(), groupItem->sourceId());
+                            emit newRemoteItem(groupItem->serverId(), sourceUuid, sourceObjectName, groupItem->host(),
+                                               groupItem->sourceId());
                         }
                     }
                 }
@@ -1438,11 +1468,8 @@ void Client::requestChanged(const std::shared_ptr<Item> &item)
 
             case QMetaType::QColor: {
                 auto colorObject = document[field].toObject();
-                QColor color(
-                    colorObject["red"  ].toInt(0),
-                    colorObject["green"].toInt(0),
-                    colorObject["blue" ].toInt(0),
-                    colorObject["alpha"].toInt(1));
+                QColor color(colorObject["red"].toInt(0), colorObject["green"].toInt(0), colorObject["blue"].toInt(0),
+                             colorObject["alpha"].toInt(1));
                 property.write(item.get(), color);
                 break;
             }
@@ -1450,8 +1477,7 @@ void Client::requestChanged(const std::shared_ptr<Item> &item)
                 property.write(item.get(), document[field].toInt());
                 break;
             }
-            default:
-                ;
+            default:;
             }
         }
 
@@ -1460,15 +1486,14 @@ void Client::requestChanged(const std::shared_ptr<Item> &item)
     requestSource(item, "requestChanged", onAnswer, {});
 }
 
-void Client::requestGenearatorChanged(const SharedGeneratorRemote &genearator)
+void Client::requestGenearatorChanged(const SharedGeneratorRemote& genearator)
 {
-    Network::responseCallback onAnswer = [genearator](const QByteArray & data) {
+    Network::responseCallback onAnswer = [genearator](const QByteArray& data) {
         auto document = QJsonDocument::fromJson(data).object();
         genearator->setEventSilence(true);
 
         auto metaObject = genearator->metaObject();
-        for (auto &field : document.keys()) {
-
+        for (auto& field : document.keys()) {
             if (field == "objectName") {
                 continue;
             }
@@ -1502,11 +1527,8 @@ void Client::requestGenearatorChanged(const SharedGeneratorRemote &genearator)
 
             case QMetaType::QColor: {
                 auto colorObject = document[field].toObject();
-                QColor color(
-                    colorObject["red"  ].toInt(0),
-                    colorObject["green"].toInt(0),
-                    colorObject["blue" ].toInt(0),
-                    colorObject["alpha"].toInt(1));
+                QColor color(colorObject["red"].toInt(0), colorObject["green"].toInt(0), colorObject["blue"].toInt(0),
+                             colorObject["alpha"].toInt(1));
                 property.write(genearator.get(), color);
                 break;
             }
@@ -1514,8 +1536,7 @@ void Client::requestGenearatorChanged(const SharedGeneratorRemote &genearator)
                 property.write(genearator.get(), document[field].toInt());
                 break;
             }
-            default:
-                ;
+            default:;
             }
         }
 
@@ -1524,21 +1545,20 @@ void Client::requestGenearatorChanged(const SharedGeneratorRemote &genearator)
     requestSource(genearator, "requestChanged", onAnswer, {});
 }
 
-void Client::requestData(const std::shared_ptr<Item> &item)
+void Client::requestData(const std::shared_ptr<Item>& item)
 {
     if (!item) {
         return;
     }
     const SourceKey key{item->serverId(), item->sourceId()};
     const auto generation = m_connectionGeneration;
-    Network::responseCallback onAnswer = [this, key, item, generation](const QByteArray & data) {
+    Network::responseCallback onAnswer = [this, key, item, generation](const QByteArray& data) {
         if (generation != m_connectionGeneration)
             return;
         auto document = QJsonDocument::fromJson(data);
         if (document.isObject() && document["message"].toString() == "sourceData" &&
-            QUuid(document["uuid"].toString()) == item->sourceId() &&
-            document["ftdata"].isArray() && document["timeData"].isArray() &&
-            document["levels"].isObject()) {
+            QUuid(document["uuid"].toString()) == item->sourceId() && document["ftdata"].isArray() &&
+            document["timeData"].isArray() && document["levels"].isObject()) {
             auto frequencyData = document["ftdata"].toArray();
             auto timeData = document["timeData"].toArray();
             item->setLevels(document["levels"].toObject());
@@ -1549,9 +1569,9 @@ void Client::requestData(const std::shared_ptr<Item> &item)
                 inputSource->setTimeZoneId(document["timeZone"].toString().toUtf8());
                 const auto rate = document["sampleRate"].toDouble(-1);
                 const auto delta = document["estimatedDelta"].toDouble(std::numeric_limits<double>::quiet_NaN());
-                if (rate >= 0 && rate <= 10000000 && rate == std::floor(rate) &&
-                    std::isfinite(delta) && delta >= std::numeric_limits<int>::min() &&
-                    delta <= std::numeric_limits<int>::max() && delta == std::floor(delta)) {
+                if (rate >= 0 && rate <= 10000000 && rate == std::floor(rate) && std::isfinite(delta) &&
+                    delta >= std::numeric_limits<int>::min() && delta <= std::numeric_limits<int>::max() &&
+                    delta == std::floor(delta)) {
                     inputSource->setSampleRate(static_cast<unsigned>(rate));
                     inputSource->setTimeline(document["timeline"].toArray(), static_cast<unsigned>(rate));
                     inputSource->setEstimatedDelta(static_cast<long>(delta));
@@ -1579,9 +1599,9 @@ void Client::requestData(const std::shared_ptr<Item> &item)
 }
 
 template <typename ItemType>
-void Client::requestSource(const std::shared_ptr<ItemType> &item, const QString &message,
-                           Network::responseCallback callback,
-                           Network::errorCallback errorCallback, QJsonObject itemData)
+void Client::requestSource(const std::shared_ptr<ItemType>& item, const QString& message,
+                           Network::responseCallback callback, Network::errorCallback errorCallback,
+                           QJsonObject itemData)
 {
     if (item->serverId() != m_peerId || m_peerAddress.isEmpty() || m_peerPort <= 0) {
         if (errorCallback)
@@ -1602,13 +1622,11 @@ void Client::requestSource(const std::shared_ptr<ItemType> &item, const QString 
     auto data = document.toJson(QJsonDocument::JsonFormat::Compact);
     const auto serverId = item->serverId();
     const auto sourceId = item->sourceId();
-    Network::errorCallback onError = [this, serverId, sourceId]() {
-        emit dataError(serverId, sourceId, true);
-    };
+    Network::errorCallback onError = [this, serverId, sourceId]() { emit dataError(serverId, sourceId, true); };
 
     // The item context may outlive this client, so queued answers must not reach a destroyed client.
     const QPointer<Client> self(this);
-    Network::responseCallback guardedCallback = [self, callback](const QByteArray &answer) {
+    Network::responseCallback guardedCallback = [self, callback](const QByteArray& answer) {
         if (self && callback)
             callback(answer);
     };
@@ -1617,15 +1635,9 @@ void Client::requestSource(const std::shared_ptr<ItemType> &item, const QString 
             failure();
     };
     Network::responseErrorCallbacks callbacks = {item, guardedCallback, guardedError};
-    QMetaObject::invokeMethod(
-        &m_network,
-        "sendTCP",
-        Qt::QueuedConnection,
-        Q_ARG(QByteArray, std::move(data)),
-        Q_ARG(QString, m_peerAddress),
-        Q_ARG(quint16, static_cast<quint16>(m_peerPort)),
-        Q_ARG(remote::Network::responseErrorCallbacks, callbacks)
-    );
+    QMetaObject::invokeMethod(&m_network, "sendTCP", Qt::QueuedConnection, Q_ARG(QByteArray, std::move(data)),
+                              Q_ARG(QString, m_peerAddress), Q_ARG(quint16, static_cast<quint16>(m_peerPort)),
+                              Q_ARG(remote::Network::responseErrorCallbacks, callbacks));
 }
 
 SharedGeneratorRemote Client::controlledGenerator() const
@@ -1633,7 +1645,7 @@ SharedGeneratorRemote Client::controlledGenerator() const
     return m_controlledGenerator;
 }
 
-void Client::setControlledGenerator(const SharedGeneratorRemote &newControlledGenerator)
+void Client::setControlledGenerator(const SharedGeneratorRemote& newControlledGenerator)
 {
     if (m_controlledGenerator == newControlledGenerator)
         return;

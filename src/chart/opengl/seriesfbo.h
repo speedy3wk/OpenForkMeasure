@@ -21,19 +21,20 @@
 #include <QQuickFramebufferObject>
 #include "abstract/source.h"
 
-namespace Chart {
+namespace Chart
+{
 
-typedef std::function<QQuickFramebufferObject::Renderer* (void)> RendererCreator;
+typedef std::function<QQuickFramebufferObject::Renderer*(void)> RendererCreator;
 
 class SeriesFBO : public QQuickFramebufferObject
 {
     Q_OBJECT
 
 public:
-    explicit SeriesFBO(Shared::Source source, RendererCreator rc, QQuickItem *parent = nullptr);
+    explicit SeriesFBO(Shared::Source source, RendererCreator rc, QQuickItem* parent = nullptr);
     virtual ~SeriesFBO();
-    const Shared::Source &source() const noexcept;
-    QQuickFramebufferObject::Renderer *createRenderer() const override;
+    const Shared::Source& source() const noexcept;
+    QQuickFramebufferObject::Renderer* createRenderer() const override;
     void setZIndex(qreal index);
 
     bool highlighted() const noexcept;

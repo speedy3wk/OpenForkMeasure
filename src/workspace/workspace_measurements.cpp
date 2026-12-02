@@ -21,8 +21,10 @@
 #include <memory>
 #include <vector>
 
-namespace workspace {
-namespace {
+namespace workspace
+{
+namespace
+{
 
 QString newId()
 {
@@ -34,12 +36,12 @@ QString utcNow()
     return QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
 }
 
-QString json(const QJsonObject &object)
+QString json(const QJsonObject& object)
 {
     return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
 }
 
-bool readObject(const QVariant &value, QJsonObject &object)
+bool readObject(const QVariant& value, QJsonObject& object)
 {
     QJsonParseError error;
     const auto document = QJsonDocument::fromJson(value.toString().toUtf8(), &error);
@@ -51,29 +53,33 @@ bool readObject(const QVariant &value, QJsonObject &object)
 
 } // namespace
 
-namespace {
+namespace
+{
 
-QVariantMap measurementRange(const QJsonObject &profile, const QJsonObject &chain)
+QVariantMap measurementRange(const QJsonObject& profile, const QJsonObject& chain)
 {
     return assessment::measurementRange(profile, chain.value("audienceLocation").toObject(),
-                                        Workspace::preparedPressureScale(chain)).toVariantMap();
+                                        Workspace::preparedPressureScale(chain))
+        .toVariantMap();
 }
 
 } // namespace
 
-double Workspace::preparedPressureScale(const QJsonObject &chain)
+double Workspace::preparedPressureScale(const QJsonObject& chain)
 {
     const auto calibration = chain.value("acousticCalibration").toObject();
     if (calibration.value("pascalsPerFullScale").isDouble())
         return calibration.value("pascalsPerFullScale").toDouble();
     const auto gain = chain.value("sourceSnapshot").toObject().value("gain");
-    return gain.isDouble() && std::isfinite(gain.toDouble()) ?
-        math::Calibration::pressureScaleFromGainDb(gain.toDouble()) : 0.0;
+    return gain.isDouble() && std::isfinite(gain.toDouble())
+               ? math::Calibration::pressureScaleFromGainDb(gain.toDouble())
+               : 0.0;
 }
 
-namespace {
+namespace
+{
 
-QString readDisplayNames(QSqlDatabase &database, QMap<QString, QString> &displayNames)
+QString readDisplayNames(QSqlDatabase& database, QMap<QString, QString>& displayNames)
 {
     QSqlQuery names(database);
     if (!names.exec("SELECT payload FROM events WHERE kind='measurement-display-name' ORDER BY sequence"))
@@ -91,12 +97,12 @@ QString readDisplayNames(QSqlDatabase &database, QMap<QString, QString> &display
 }
 
 // Validates the check tables even when there are no measurements yet.
-QString validateMeasurementSchema(QSqlDatabase &database)
+QString validateMeasurementSchema(QSqlDatabase& database)
 {
     QSqlQuery schemaQuery(database);
-    for (const auto &statement : {
-             "SELECT id,measurement_id,job_point_id,snapshot FROM measurement_points LIMIT 0",
-             "SELECT id,measurement_point_id,recorded_utc,observation,supersedes_id,reason FROM field_checks LIMIT 0"}) {
+    for (const auto& statement :
+         {"SELECT id,measurement_id,job_point_id,snapshot FROM measurement_points LIMIT 0",
+          "SELECT id,measurement_point_id,recorded_utc,observation,supersedes_id,reason FROM field_checks LIMIT 0"}) {
         if (!schemaQuery.exec(statement))
             return Workspace::tr("The measurement schema is damaged: %1").arg(schemaQuery.lastError().text());
         schemaQuery.finish();
@@ -104,8 +110,8 @@ QString validateMeasurementSchema(QSqlDatabase &database)
     return {};
 }
 
-QString readFieldChecks(QSqlDatabase &database, const QVariant &measurementPointId, const QJsonArray &outdated,
-                        QVariantList &checks)
+QString readFieldChecks(QSqlDatabase& database, const QVariant& measurementPointId, const QJsonArray& outdated,
+                        QVariantList& checks)
 {
     QSqlQuery checksQuery(database);
     checksQuery.prepare("SELECT id,recorded_utc,observation "
@@ -117,18 +123,19 @@ QString readFieldChecks(QSqlDatabase &database, const QVariant &measurementPoint
         QJsonObject observation;
         if (!readObject(checksQuery.value(2), observation))
             return Workspace::tr("A measurement field-check observation is damaged.");
-        checks.append(QVariantMap{{"id", checksQuery.value(0)}, {"recordedUtc", checksQuery.value(1)},
-                                   {"observation", observation.toVariantMap()},
-                                   {"outdated", outdated.contains(checksQuery.value(0).toString())}});
+        checks.append(QVariantMap{{"id", checksQuery.value(0)},
+                                  {"recordedUtc", checksQuery.value(1)},
+                                  {"observation", observation.toVariantMap()},
+                                  {"outdated", outdated.contains(checksQuery.value(0).toString())}});
     }
     if (checksQuery.lastError().isValid())
         return Workspace::tr("Cannot finish reading field checks: %1").arg(checksQuery.lastError().text());
     return {};
 }
 
-bool hasCurrentCheck(const QVariantList &checks, const QString &phase)
+bool hasCurrentCheck(const QVariantList& checks, const QString& phase)
 {
-    for (const auto &check : checks) {
+    for (const auto& check : checks) {
         if (check.toMap().value("outdated").toBool())
             continue;
         if (check.toMap().value("observation").toMap().value("phase").toString() == phase)
@@ -137,11 +144,12 @@ bool hasCurrentCheck(const QVariantList &checks, const QString &phase)
     return false;
 }
 
-QString readMeasurementPoints(QSqlDatabase &database, const QVariant &measurementId, const QJsonObject &profile,
-                              QVariantList &points)
+QString readMeasurementPoints(QSqlDatabase& database, const QVariant& measurementId, const QJsonObject& profile,
+                              QVariantList& points)
 {
     QSqlQuery pointsQuery(database);
-    pointsQuery.prepare("SELECT id,job_point_id,snapshot FROM measurement_points WHERE measurement_id=? ORDER BY rowid");
+    pointsQuery.prepare(
+        "SELECT id,job_point_id,snapshot FROM measurement_points WHERE measurement_id=? ORDER BY rowid");
     pointsQuery.addBindValue(measurementId);
     if (!pointsQuery.exec())
         return Workspace::tr("Cannot read measurement chains: %1").arg(pointsQuery.lastError().text());
@@ -150,14 +158,16 @@ QString readMeasurementPoints(QSqlDatabase &database, const QVariant &measuremen
         if (!readObject(pointsQuery.value(2), snapshot))
             return Workspace::tr("A measurement's chain snapshot is damaged.");
         QVariantList checks;
-        const auto error = readFieldChecks(database, pointsQuery.value(0),
-                                           snapshot.value("outdatedCheckIds").toArray(), checks);
+        const auto error =
+            readFieldChecks(database, pointsQuery.value(0), snapshot.value("outdatedCheckIds").toArray(), checks);
         if (!error.isEmpty())
             return error;
         const bool pre = hasCurrentCheck(checks, "pre");
         const bool post = hasCurrentCheck(checks, "post");
-        points.append(QVariantMap{{"id", pointsQuery.value(0)}, {"jobPointId", pointsQuery.value(1)},
-                                  {"snapshot", snapshot.toVariantMap()}, {"checks", checks},
+        points.append(QVariantMap{{"id", pointsQuery.value(0)},
+                                  {"jobPointId", pointsQuery.value(1)},
+                                  {"snapshot", snapshot.toVariantMap()},
+                                  {"checks", checks},
                                   {"preCheckStatus", pre ? "unassessed" : "missing"},
                                   {"postCheckStatus", post ? "unassessed" : "missing"},
                                   {"measurementRange", measurementRange(profile, snapshot.value("chain").toObject())}});
@@ -167,34 +177,41 @@ QString readMeasurementPoints(QSqlDatabase &database, const QVariant &measuremen
     return {};
 }
 
-QVariantMap assembleMeasurement(const QSqlQuery &row, const QMap<QString, QString> &displayNames,
-                                const QJsonObject &profile, const QVariantList &points, bool requested,
-                                const QJsonObject &recorded)
+QVariantMap assembleMeasurement(const QSqlQuery& row, const QMap<QString, QString>& displayNames,
+                                const QJsonObject& profile, const QVariantList& points, bool requested,
+                                const QJsonObject& recorded)
 {
-    return {{"id", row.value(0)}, {"jobId", row.value(1)},
-            {"name", row.value(2)}, {"operatorName", row.value(3)},
+    return {{"id", row.value(0)},
+            {"jobId", row.value(1)},
+            {"name", row.value(2)},
+            {"operatorName", row.value(3)},
             {"displayName", displayNames.value(row.value(0).toString(), row.value(2).toString())},
-            {"createdUtc", row.value(4)}, {"profile", profile.toVariantMap()},
-            {"state", !recorded.isEmpty() ? QVariant("recorded") :
-                requested ? QVariant("recording-requested") : row.value(6)}, {"points", points},
+            {"createdUtc", row.value(4)},
+            {"profile", profile.toVariantMap()},
+            {"state", !recorded.isEmpty() ? QVariant("recorded")
+                      : requested         ? QVariant("recording-requested")
+                                          : row.value(6)},
+            {"points", points},
             {"recordingEvidence", recorded.toVariantMap()},
-            {"profileAssessment", (recorded.contains("profileAssessment") ?
-                recorded.value("profileAssessment").toObject() :
-                assessment::evaluate(profile, recorded.value("points").toArray())).toVariantMap()},
-            {"evidenceStatus", "unvalidated"}, {"recording", false}};
+            {"profileAssessment", (recorded.contains("profileAssessment")
+                                       ? recorded.value("profileAssessment").toObject()
+                                       : assessment::evaluate(profile, recorded.value("points").toArray()))
+                                      .toVariantMap()},
+            {"evidenceStatus", "unvalidated"},
+            {"recording", false}};
 }
 
 } // namespace
 
-bool Workspace::loadMeasurements(QVariantList &measurements, const QString &measurementId)
+bool Workspace::loadMeasurements(QVariantList& measurements, const QString& measurementId)
 {
     QMap<QString, QString> displayNames;
     if (const auto error = readDisplayNames(m_database, displayNames); !error.isEmpty())
         return fail(error);
     QSqlQuery measurementsQuery(m_database);
     measurementsQuery.prepare("SELECT id,job_id,name,operator,created_utc,profile,state FROM measurements " +
-                          (measurementId.isEmpty() ? QString() : QString("WHERE id=? ")) +
-                          "ORDER BY created_utc,rowid");
+                              (measurementId.isEmpty() ? QString() : QString("WHERE id=? ")) +
+                              "ORDER BY created_utc,rowid");
     if (!measurementId.isEmpty())
         measurementsQuery.addBindValue(measurementId);
     if (!measurementsQuery.exec())
@@ -223,7 +240,7 @@ bool Workspace::loadMeasurements(QVariantList &measurements, const QString &meas
     return true;
 }
 
-bool Workspace::prepareMeasurement(const QString &jobId, const QString &name, const QString &operatorName)
+bool Workspace::prepareMeasurement(const QString& jobId, const QString& name, const QString& operatorName)
 {
     clearError();
     if (!requireDraft(jobId))
@@ -236,17 +253,17 @@ bool Workspace::prepareMeasurement(const QString &jobId, const QString &name, co
     return reload();
 }
 
-void Workspace::setSourceSnapshotReader(const SourceSnapshotReader &reader)
+void Workspace::setSourceSnapshotReader(const SourceSnapshotReader& reader)
 {
     m_sourceSnapshotReader = reader;
 }
 
-void Workspace::setMeasurementDeletionGuard(const MeasurementDeletionGuard &guard)
+void Workspace::setMeasurementDeletionGuard(const MeasurementDeletionGuard& guard)
 {
     m_measurementDeletionGuard = guard;
 }
 
-bool Workspace::deleteMeasurement(const QString &measurementId)
+bool Workspace::deleteMeasurement(const QString& measurementId)
 {
     clearError();
     if (!m_ready || QUuid(measurementId).isNull())
@@ -259,7 +276,7 @@ bool Workspace::deleteMeasurement(const QString &measurementId)
     return deleteMeasurements(measurements);
 }
 
-bool Workspace::deleteJob(const QString &jobId)
+bool Workspace::deleteJob(const QString& jobId)
 {
     clearError();
     if (!m_ready || QUuid(jobId).isNull())
@@ -273,14 +290,13 @@ bool Workspace::deleteJob(const QString &jobId)
     QVariantList allMeasurements, measurements;
     if (!loadMeasurements(allMeasurements))
         return false;
-    for (const auto &value : allMeasurements)
+    for (const auto& value : allMeasurements)
         if (value.toMap().value("jobId").toString() == jobId)
             measurements.append(value);
     return deleteMeasurements(measurements, jobId);
 }
 
-struct Workspace::DeletionPlan
-{
+struct Workspace::DeletionPlan {
     QDir workspaceRoot;
     QStringList operationIds, roots, measurementIds;
     QHash<QString, QVariantMap> rootMeasurements;
@@ -290,20 +306,16 @@ struct Workspace::DeletionPlan
     std::vector<std::unique_ptr<QLockFile>> locks;
     QString error;
 
-    QString managedRecording(const QString &id) const
-    {
-        return workspaceRoot.filePath("worker/recordings/" + id);
-    }
+    QString managedRecording(const QString& id) const { return workspaceRoot.filePath("worker/recordings/" + id); }
 };
 
-struct Workspace::StagedDeletion
-{
+struct Workspace::StagedDeletion {
     QString suffix;
     QStringList staged, markers;
 };
 
-bool Workspace::collectCaptureRequests(const QVariantMap &measurement, const DeletionPlan &plan,
-                                       QStringList &operations, QStringList &roots)
+bool Workspace::collectCaptureRequests(const QVariantMap& measurement, const DeletionPlan& plan,
+                                       QStringList& operations, QStringList& roots)
 {
     const auto measurementId = measurement.value("id").toString();
     QSqlQuery captures(m_database);
@@ -330,9 +342,9 @@ bool Workspace::collectCaptureRequests(const QVariantMap &measurement, const Del
     return true;
 }
 
-bool Workspace::collectDeletionTargets(const QVariantList &measurements, DeletionPlan &plan)
+bool Workspace::collectDeletionTargets(const QVariantList& measurements, DeletionPlan& plan)
 {
-    for (const auto &value : measurements) {
+    for (const auto& value : measurements) {
         const auto measurement = value.toMap();
         const auto measurementId = measurement.value("id").toString();
         plan.measurementIds.append(measurementId);
@@ -342,8 +354,10 @@ bool Workspace::collectDeletionTargets(const QVariantList &measurements, Deletio
         // Stored directories are absolute; a copied or moved database must never delete
         // raw data owned by another workspace, so foreign paths fall back to this workspace.
         if (!evidenceDirectory.isEmpty())
-            measurementRoots.append(QDir::cleanPath(evidenceDirectory).startsWith(plan.workspaceRoot.absolutePath() + '/') ?
-                evidenceDirectory : plan.managedRecording(measurementId));
+            measurementRoots.append(
+                QDir::cleanPath(evidenceDirectory).startsWith(plan.workspaceRoot.absolutePath() + '/')
+                    ? evidenceDirectory
+                    : plan.managedRecording(measurementId));
         if (!collectCaptureRequests(measurement, plan, measurementOperations, measurementRoots))
             return false;
         if (!m_measurementDeletionGuard &&
@@ -352,13 +366,14 @@ bool Workspace::collectDeletionTargets(const QVariantList &measurements, Deletio
         if (measurement.value("state").toString() == "recording-requested") {
             measurementRoots.append(plan.managedRecording(measurementId));
         }
-        for (const auto &id : measurementOperations) {
+        for (const auto& id : measurementOperations) {
             if (plan.operationOwners.contains(id) && plan.operationOwners.value(id) != measurementId)
                 return fail(tr("Two measurements share a capture identifier. No files were deleted."));
             plan.operationOwners.insert(id, measurementId);
         }
-        for (const auto &root : measurementRoots) {
-            if (plan.rootMeasurements.contains(root) && plan.rootMeasurements.value(root).value("id").toString() != measurementId)
+        for (const auto& root : measurementRoots) {
+            if (plan.rootMeasurements.contains(root) &&
+                plan.rootMeasurements.value(root).value("id").toString() != measurementId)
                 return fail(tr("Two measurements share an archive directory. No files were deleted."));
             plan.rootMeasurements.insert(root, measurement);
         }
@@ -368,11 +383,11 @@ bool Workspace::collectDeletionTargets(const QVariantList &measurements, Deletio
     return true;
 }
 
-bool Workspace::verifyFrozenEventAudio(const QVariantMap &measurement, const QString &measurementPointId,
-                                       const QVector<storage::EventAudioEvidence> &eventAudio)
+bool Workspace::verifyFrozenEventAudio(const QVariantMap& measurement, const QString& measurementPointId,
+                                       const QVector<storage::EventAudioEvidence>& eventAudio)
 {
     QVariantMap frozenAudio;
-    for (const auto &recorded : measurement.value("recordingEvidence").toMap().value("points").toList()) {
+    for (const auto& recorded : measurement.value("recordingEvidence").toMap().value("points").toList()) {
         const auto recordedPoint = recorded.toMap();
         if (recordedPoint.value("id").toString() == measurementPointId)
             frozenAudio = recordedPoint.value("eventAudio").toMap();
@@ -380,7 +395,7 @@ bool Workspace::verifyFrozenEventAudio(const QVariantMap &measurement, const QSt
     if (!frozenAudio.contains("clips"))
         return true;
     QHash<QString, QString> frozenDigests;
-    for (const auto &clipValue : frozenAudio.value("clips").toList()) {
+    for (const auto& clipValue : frozenAudio.value("clips").toList()) {
         const auto clip = clipValue.toMap();
         const auto id = clip.value("id").toString();
         const auto digest = clip.value("metadataSha256").toString();
@@ -390,24 +405,24 @@ bool Workspace::verifyFrozenEventAudio(const QVariantMap &measurement, const QSt
     }
     if (frozenDigests.size() != eventAudio.size())
         return fail(tr("The event-audio inventory changed. No files were deleted."));
-    for (const auto &event : eventAudio)
+    for (const auto& event : eventAudio)
         if (frozenDigests.value(event.metadata.value("id").toString()) !=
             QString::fromLatin1(event.metadataDigest.toHex()))
             return fail(tr("Event metadata changed after verification. No files were deleted."));
     return true;
 }
 
-bool Workspace::collectPointArchiveFiles(const QDir &pointDirectory, QStringList &files)
+bool Workspace::collectPointArchiveFiles(const QDir& pointDirectory, QStringList& files)
 {
-    const auto entries = pointDirectory.entryInfoList(
-        {"????????????????????.ofmts", "source-start.ofmss", "source-closure.ofmsc", "field-check.ofmfc",
-         "location-spectrum.ofmls"},
-        QDir::Files | QDir::Hidden | QDir::System, QDir::Name);
-    for (const auto &entry : entries) {
+    const auto entries =
+        pointDirectory.entryInfoList({"????????????????????.ofmts", "source-start.ofmss", "source-closure.ofmsc",
+                                      "field-check.ofmfc", "location-spectrum.ofmls"},
+                                     QDir::Files | QDir::Hidden | QDir::System, QDir::Name);
+    for (const auto& entry : entries) {
         const auto basename = entry.completeBaseName();
-        if (entry.suffix() == "ofmts" &&
-            !std::all_of(basename.cbegin(), basename.cend(),
-                         [](const QChar character) { return character >= '0' && character <= '9'; }))
+        if (entry.suffix() == "ofmts" && !std::all_of(basename.cbegin(), basename.cend(), [](const QChar character) {
+                return character >= '0' && character <= '9';
+            }))
             continue;
         if (entry.isSymLink() || !entry.isFile())
             return fail(tr("Refusing to delete a symbolic or non-file archive entry."));
@@ -416,8 +431,8 @@ bool Workspace::collectPointArchiveFiles(const QDir &pointDirectory, QStringList
     return true;
 }
 
-bool Workspace::inspectDeletionPoint(const QVariantMap &measurement, const QVariantMap &preparedPoint,
-                                     const QFileInfo &root, bool managed, DeletionPlan &plan)
+bool Workspace::inspectDeletionPoint(const QVariantMap& measurement, const QVariantMap& preparedPoint,
+                                     const QFileInfo& root, bool managed, DeletionPlan& plan)
 {
     const QDir directory(root.absoluteFilePath());
     const auto measurementId = measurement.value("id").toString();
@@ -455,15 +470,15 @@ bool Workspace::inspectDeletionPoint(const QVariantMap &measurement, const QVari
     const auto sourceId = QUuid(preparedPoint.value("snapshot").toMap().value("sourceId").toString());
     if (!sourceId.isNull())
         identity.sourceId = sourceId;
-    identity.profileDigest = storage::EventAudioArchive::profileDigest(
-        QJsonObject::fromVariantMap(measurement.value("profile").toMap()));
+    identity.profileDigest =
+        storage::EventAudioArchive::profileDigest(QJsonObject::fromVariantMap(measurement.value("profile").toMap()));
     QVector<storage::EventAudioEvidence> eventAudio;
     if (!storage::EventAudioArchive::inspect(point.absoluteFilePath(), identity, eventAudio, plan.error,
-                                    storage::EventAudioArchive::Verification::MetadataOnly))
+                                             storage::EventAudioArchive::Verification::MetadataOnly))
         return fail(tr("Cannot verify event-audio ownership before deletion: %1").arg(plan.error));
     if (!verifyFrozenEventAudio(measurement, measurementPointId, eventAudio))
         return false;
-    for (const auto &event : eventAudio) {
+    for (const auto& event : eventAudio) {
         plan.files.append(event.metadataPath);
         if (!event.audioPath.isEmpty())
             plan.files.append(event.audioPath);
@@ -471,7 +486,7 @@ bool Workspace::inspectDeletionPoint(const QVariantMap &measurement, const QVari
     return true;
 }
 
-bool Workspace::inspectDeletionManifest(const QDir &directory, const QString &measurementId, DeletionPlan &plan)
+bool Workspace::inspectDeletionManifest(const QDir& directory, const QString& measurementId, DeletionPlan& plan)
 {
     const QFileInfo manifest(directory.filePath("measurement.json"));
     if (manifest.isSymLink())
@@ -489,9 +504,9 @@ bool Workspace::inspectDeletionManifest(const QDir &directory, const QString &me
     return true;
 }
 
-bool Workspace::inspectDeletionRoots(DeletionPlan &plan)
+bool Workspace::inspectDeletionRoots(DeletionPlan& plan)
 {
-    for (const auto &rootPath : plan.roots) {
+    for (const auto& rootPath : plan.roots) {
         const auto measurement = plan.rootMeasurements.value(rootPath);
         const auto measurementId = measurement.value("id").toString();
         const QFileInfo root(rootPath);
@@ -503,14 +518,15 @@ bool Workspace::inspectDeletionRoots(DeletionPlan &plan)
             return fail(tr("The recording directory changed. No files were deleted."));
         const QDir directory(root.absoluteFilePath());
         const bool managed = plan.operationIds.contains(root.fileName()) &&
-            root.absoluteFilePath() == plan.managedRecording(root.fileName());
+                             root.absoluteFilePath() == plan.managedRecording(root.fileName());
         if (managed) {
             const QFileInfo marker(directory.filePath("measurement-deleted.ofmd"));
             if (marker.exists() || marker.isSymLink())
-                return fail(tr("The recording already has a deletion marker. Restore its interrupted deletion before retrying."));
+                return fail(tr(
+                    "The recording already has a deletion marker. Restore its interrupted deletion before retrying."));
             plan.managedRoots.append(root.absoluteFilePath());
         }
-        for (const auto &value : measurement.value("points").toList())
+        for (const auto& value : measurement.value("points").toList())
             if (!inspectDeletionPoint(measurement, value.toMap(), root, managed, plan))
                 return false;
         if (!inspectDeletionManifest(directory, measurementId, plan))
@@ -519,13 +535,13 @@ bool Workspace::inspectDeletionRoots(DeletionPlan &plan)
     return true;
 }
 
-void Workspace::restoreStagedDeletion(const StagedDeletion &staged)
+void Workspace::restoreStagedDeletion(const StagedDeletion& staged)
 {
     QStringList failed;
-    for (const auto &path : staged.markers)
+    for (const auto& path : staged.markers)
         if (!QFile::remove(path))
             failed.append(path);
-    for (const auto &path : staged.staged)
+    for (const auto& path : staged.staged)
         if (!QFile::rename(path + staged.suffix, path))
             failed.append(path);
     if (!failed.isEmpty())
@@ -533,9 +549,9 @@ void Workspace::restoreStagedDeletion(const StagedDeletion &staged)
 }
 
 // Raw files are only renamed and marked here; they are removed after the database commit.
-bool Workspace::stageDeletion(const DeletionPlan &plan, StagedDeletion &staged)
+bool Workspace::stageDeletion(const DeletionPlan& plan, StagedDeletion& staged)
 {
-    for (const auto &path : plan.files) {
+    for (const auto& path : plan.files) {
         if (!QFile::rename(path, path + staged.suffix)) {
             fail(tr("Cannot prepare raw file deletion: %1").arg(path));
             restoreStagedDeletion(staged);
@@ -543,7 +559,7 @@ bool Workspace::stageDeletion(const DeletionPlan &plan, StagedDeletion &staged)
         }
         staged.staged.append(path);
     }
-    for (const auto &root : plan.managedRoots) {
+    for (const auto& root : plan.managedRoots) {
         const auto marker = QDir(root).filePath("measurement-deleted.ofmd");
         QSaveFile file(marker);
         file.setDirectWriteFallback(false);
@@ -558,7 +574,7 @@ bool Workspace::stageDeletion(const DeletionPlan &plan, StagedDeletion &staged)
     return true;
 }
 
-bool Workspace::verifyJobMeasurements(const QString &jobId, QStringList expected)
+bool Workspace::verifyJobMeasurements(const QString& jobId, QStringList expected)
 {
     QSqlQuery query(m_database);
     query.prepare("SELECT id FROM measurements WHERE job_id=? ORDER BY id");
@@ -576,7 +592,7 @@ bool Workspace::verifyJobMeasurements(const QString &jobId, QStringList expected
     return true;
 }
 
-bool Workspace::deleteJobRows(const QString &jobId, qsizetype measurementCount)
+bool Workspace::deleteJobRows(const QString& jobId, qsizetype measurementCount)
 {
     QSqlQuery query(m_database);
     query.prepare("DELETE FROM points WHERE job_id=?");
@@ -593,8 +609,7 @@ bool Workspace::deleteJobRows(const QString &jobId, qsizetype measurementCount)
 }
 
 // Runs inside the deletion transaction.
-bool Workspace::deleteMeasurementRows(const QVariantList &measurements, const QString &deletedJobId,
-                                      DeletionPlan &plan)
+bool Workspace::deleteMeasurementRows(const QVariantList& measurements, const QString& deletedJobId, DeletionPlan& plan)
 {
     if (!deletedJobId.isEmpty() && !verifyJobMeasurements(deletedJobId, plan.measurementIds))
         return false;
@@ -602,19 +617,20 @@ bool Workspace::deleteMeasurementRows(const QVariantList &measurements, const QS
         !m_measurementDeletionGuard(plan.operationIds, plan.error))
         return fail(plan.error.isEmpty() ? tr("The capture state changed during deletion.") : plan.error);
     QSqlQuery query(m_database);
-    for (const auto &value : measurements) {
+    for (const auto& value : measurements) {
         const auto measurement = value.toMap();
         const auto measurementId = measurement.value("id").toString();
-        for (const auto &statement : {
-             "DELETE FROM field_checks WHERE measurement_point_id IN (SELECT id FROM measurement_points WHERE measurement_id=?)",
-             "DELETE FROM measurement_points WHERE measurement_id=?",
-             "DELETE FROM measurements WHERE id=?"}) {
+        for (
+            const auto& statement :
+            {"DELETE FROM field_checks WHERE measurement_point_id IN (SELECT id FROM measurement_points WHERE measurement_id=?)",
+             "DELETE FROM measurement_points WHERE measurement_id=?", "DELETE FROM measurements WHERE id=?"}) {
             query.prepare(statement);
             query.addBindValue(measurementId);
             if (!query.exec())
                 return fail(tr("Cannot delete the measurement: %1").arg(query.lastError().text()));
         }
-        if (!appendEvent(measurement.value("jobId").toString(), "measurement-deleted", {{"measurementId", measurementId}}))
+        if (!appendEvent(measurement.value("jobId").toString(), "measurement-deleted",
+                         {{"measurementId", measurementId}}))
             return false;
     }
     // Hidden points live only as long as a measurement still references them.
@@ -624,7 +640,7 @@ bool Workspace::deleteMeasurementRows(const QVariantList &measurements, const QS
     return deletedJobId.isEmpty() || deleteJobRows(deletedJobId, measurements.size());
 }
 
-bool Workspace::deleteMeasurements(const QVariantList &measurements, const QString &deletedJobId)
+bool Workspace::deleteMeasurements(const QVariantList& measurements, const QString& deletedJobId)
 {
     DeletionPlan plan;
     plan.workspaceRoot = QDir(QFileInfo(m_databasePath).canonicalPath());
@@ -647,19 +663,20 @@ bool Workspace::deleteMeasurements(const QVariantList &measurements, const QStri
         return false;
     }
     QStringList remaining;
-    for (const auto &path : staged.staged)
+    for (const auto& path : staged.staged)
         if (!QFile::remove(path + staged.suffix))
             remaining.append(path + staged.suffix);
     if (!reload())
         return false;
     if (!remaining.isEmpty())
-        return fail((deletedJobId.isEmpty() ?
-            tr("The measurement was removed, but raw file cleanup failed: %1") :
-            tr("The job and its measurements were removed, but raw file cleanup failed: %1")).arg(remaining.join(", ")));
+        return fail((deletedJobId.isEmpty()
+                         ? tr("The measurement was removed, but raw file cleanup failed: %1")
+                         : tr("The job and its measurements were removed, but raw file cleanup failed: %1"))
+                        .arg(remaining.join(", ")));
     return true;
 }
 
-bool Workspace::renameMeasurement(const QString &measurementId, const QString &displayName)
+bool Workspace::renameMeasurement(const QString& measurementId, const QString& displayName)
 {
     clearError();
     if (!m_ready)
@@ -668,21 +685,21 @@ bool Workspace::renameMeasurement(const QString &measurementId, const QString &d
     if (name.isEmpty() || name.size() > 200)
         return fail(tr("Enter a measurement name containing 1-200 characters."));
     if (!transact([&]() {
-        QSqlQuery query(m_database);
-        query.prepare("SELECT job_id FROM measurements WHERE id=?");
-        query.addBindValue(measurementId);
-        if (!query.exec() || !query.next())
-            return fail(tr("Select an existing measurement to rename."));
-        const auto jobId = query.value(0).toString();
-        query.finish();
-        return appendEvent(jobId, "measurement-display-name",
-                           {{"measurementId", measurementId}, {"displayName", name}});
-    }))
+            QSqlQuery query(m_database);
+            query.prepare("SELECT job_id FROM measurements WHERE id=?");
+            query.addBindValue(measurementId);
+            if (!query.exec() || !query.next())
+                return fail(tr("Select an existing measurement to rename."));
+            const auto jobId = query.value(0).toString();
+            query.finish();
+            return appendEvent(jobId, "measurement-display-name",
+                               {{"measurementId", measurementId}, {"displayName", name}});
+        }))
         return false;
     return reload();
 }
 
-QVariantMap Workspace::recordingScaleSuggestion(const QString &measurementPointId)
+QVariantMap Workspace::recordingScaleSuggestion(const QString& measurementPointId)
 {
     clearError();
     if (!m_ready) {
@@ -703,13 +720,15 @@ QVariantMap Workspace::recordingScaleSuggestion(const QString &measurementPointI
         fail(tr("The prepared source has no finite calibration gain."));
         return {};
     }
-    const QString provenance = chain.value("acousticCalibration").toObject().value("pascalsPerFullScale").isDouble() ?
-        QStringLiteral("captured-calibration") : QStringLiteral("source-gain");
-    return {{"pascalsPerFullScale", scale}, {"provenance", provenance},
+    const QString provenance = chain.value("acousticCalibration").toObject().value("pascalsPerFullScale").isDouble()
+                                   ? QStringLiteral("captured-calibration")
+                                   : QStringLiteral("source-gain");
+    return {{"pascalsPerFullScale", scale},
+            {"provenance", provenance},
             {"gainDb", math::Calibration::gainDbFromPressureScale(scale)}};
 }
 
-QJsonObject Workspace::locationSnapshot(QJsonObject location, const QString &pointName)
+QJsonObject Workspace::locationSnapshot(QJsonObject location, const QString& pointName)
 {
     if (location.isEmpty() || location.value("enabled") == QJsonValue(false)) {
         location["enabled"] = false;
@@ -725,7 +744,7 @@ QJsonObject Workspace::locationSnapshot(QJsonObject location, const QString &poi
     return location;
 }
 
-void Workspace::followSource(QJsonObject &chain, const QJsonObject &source, const QString &pointName)
+void Workspace::followSource(QJsonObject& chain, const QJsonObject& source, const QString& pointName)
 {
     const auto previous = chain.value("sourceSnapshot").toObject();
     if (source.value("gain") != previous.value("gain"))
@@ -737,9 +756,10 @@ void Workspace::followSource(QJsonObject &chain, const QJsonObject &source, cons
         chain["audienceLocation"] = locationSnapshot({}, pointName);
 }
 
-namespace {
+namespace
+{
 
-QString readJobProfile(QSqlDatabase &database, const QString &jobId, QVariant &profile, QJsonObject &selectedProfile)
+QString readJobProfile(QSqlDatabase& database, const QString& jobId, QVariant& profile, QJsonObject& selectedProfile)
 {
     QSqlQuery job(database);
     job.prepare("SELECT profile FROM jobs WHERE id=?");
@@ -754,8 +774,7 @@ QString readJobProfile(QSqlDatabase &database, const QString &jobId, QVariant &p
 
 // A point keeps the source it was configured with. A source that no longer exists is
 // never replaced silently; the operator chooses a new input for the point.
-QString resolvePointSource(const Workspace::SourceSnapshotReader &reader, const QSqlQuery &points,
-                           QJsonObject &current)
+QString resolvePointSource(const Workspace::SourceSnapshotReader& reader, const QSqlQuery& points, QJsonObject& current)
 {
     QString error;
     if (reader(points.value(2).toString(), current, error))
@@ -765,8 +784,7 @@ QString resolvePointSource(const Workspace::SourceSnapshotReader &reader, const 
         .arg(points.value(1).toString());
 }
 
-QString storePointChain(QSqlDatabase &database, const QString &jobId, const QVariant &pointId,
-                        const QJsonObject &chain)
+QString storePointChain(QSqlDatabase& database, const QString& jobId, const QVariant& pointId, const QJsonObject& chain)
 {
     QSqlQuery update(database);
     update.prepare("UPDATE points SET chain=? WHERE id=? AND job_id=?");
@@ -778,9 +796,9 @@ QString storePointChain(QSqlDatabase &database, const QString &jobId, const QVar
     return {};
 }
 
-QString insertPreparedMeasurement(QSqlDatabase &database, const QString &jobId, const QString &name,
-                                  const QString &operatorName, const QString &id, const QVariant &profile,
-                                  const QVariantList &snapshots)
+QString insertPreparedMeasurement(QSqlDatabase& database, const QString& jobId, const QString& name,
+                                  const QString& operatorName, const QString& id, const QVariant& profile,
+                                  const QVariantList& snapshots)
 {
     QSqlQuery insert(database);
     insert.prepare("INSERT INTO measurements(id,job_id,name,operator,created_utc,profile,state) "
@@ -793,7 +811,7 @@ QString insertPreparedMeasurement(QSqlDatabase &database, const QString &jobId, 
     insert.addBindValue(profile);
     if (!insert.exec())
         return Workspace::tr("Cannot prepare measurement: %1").arg(insert.lastError().text());
-    for (const auto &entry : snapshots) {
+    for (const auto& entry : snapshots) {
         const auto snapshot = entry.toMap();
         insert.prepare("INSERT INTO measurement_points(id,measurement_id,job_point_id,snapshot) VALUES(?,?,?,?)");
         insert.addBindValue(newId());
@@ -808,8 +826,8 @@ QString insertPreparedMeasurement(QSqlDatabase &database, const QString &jobId, 
 
 } // namespace
 
-bool Workspace::insertPreparation(const QString &jobId, const QString &name, const QString &operatorName,
-                                  const QString &id)
+bool Workspace::insertPreparation(const QString& jobId, const QString& name, const QString& operatorName,
+                                  const QString& id)
 {
     if (!requireDraft(jobId))
         return false;
@@ -819,7 +837,8 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
         return fail(error);
 
     QSqlQuery points(m_database);
-    points.prepare("SELECT id,name,source_id,chain FROM points WHERE job_id=? AND deleted_utc IS NULL ORDER BY created_utc,id");
+    points.prepare(
+        "SELECT id,name,source_id,chain FROM points WHERE job_id=? AND deleted_utc IS NULL ORDER BY created_utc,id");
     points.addBindValue(jobId);
     if (!points.exec())
         return fail(tr("Cannot snapshot measurement points: %1").arg(points.lastError().text()));
@@ -831,8 +850,7 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
         if (m_sourceSnapshotReader) {
             QJsonObject current;
             const auto previous = chain.value("sourceSnapshot").toObject();
-            if (const auto error = resolvePointSource(m_sourceSnapshotReader, points, current);
-                !error.isEmpty())
+            if (const auto error = resolvePointSource(m_sourceSnapshotReader, points, current); !error.isEmpty())
                 return fail(error);
             if (current != previous) {
                 followSource(chain, current, points.value(1).toString());
@@ -845,8 +863,10 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
             if (!problem.isEmpty())
                 return fail(problem);
         }
-        snapshots.append(QVariantMap{{"jobPointId", points.value(0)}, {"name", points.value(1)},
-                                      {"sourceId", points.value(2)}, {"chain", chain.toVariantMap()}});
+        snapshots.append(QVariantMap{{"jobPointId", points.value(0)},
+                                     {"name", points.value(1)},
+                                     {"sourceId", points.value(2)},
+                                     {"chain", chain.toVariantMap()}});
     }
     if (points.lastError().isValid())
         return fail(tr("Cannot finish reading measurement points: %1").arg(points.lastError().text()));
@@ -858,30 +878,30 @@ bool Workspace::insertPreparation(const QString &jobId, const QString &name, con
     return appendEvent(jobId, "measurement-prepared", {{"measurementId", id}, {"operator", operatorName.trimmed()}});
 }
 
-bool Workspace::cancelPreparation(const QString &measurementId, const QString &reason)
+bool Workspace::cancelPreparation(const QString& measurementId, const QString& reason)
 {
     clearError();
     if (!m_ready)
         return fail(tr("The workspace is not ready."));
     if (!transact([&]() {
-        if (!requireUnrecordedPreparation(measurementId))
-            return false;
-        QSqlQuery query(m_database);
-        query.prepare("SELECT job_id,state FROM measurements WHERE id=?");
-        query.addBindValue(measurementId);
-        if (!query.exec())
-            return fail(tr("Cannot read measurement preparation: %1").arg(query.lastError().text()));
-        if (!query.next() || query.value(1).toString() != "preparing")
-            return fail(tr("Only an existing measurement preparation can be cancelled."));
-        const auto jobId = query.value(0).toString();
-        query.finish();
-        query.prepare("UPDATE measurements SET state='cancelled' WHERE id=? AND state='preparing'");
-        query.addBindValue(measurementId);
-        if (!query.exec() || query.numRowsAffected() != 1)
-            return fail(tr("Cannot cancel measurement preparation: %1").arg(query.lastError().text()));
-        return appendEvent(jobId, "measurement-preparation-cancelled",
-                           {{"measurementId", measurementId}, {"reason", reason.trimmed()}});
-    }))
+            if (!requireUnrecordedPreparation(measurementId))
+                return false;
+            QSqlQuery query(m_database);
+            query.prepare("SELECT job_id,state FROM measurements WHERE id=?");
+            query.addBindValue(measurementId);
+            if (!query.exec())
+                return fail(tr("Cannot read measurement preparation: %1").arg(query.lastError().text()));
+            if (!query.next() || query.value(1).toString() != "preparing")
+                return fail(tr("Only an existing measurement preparation can be cancelled."));
+            const auto jobId = query.value(0).toString();
+            query.finish();
+            query.prepare("UPDATE measurements SET state='cancelled' WHERE id=? AND state='preparing'");
+            query.addBindValue(measurementId);
+            if (!query.exec() || query.numRowsAffected() != 1)
+                return fail(tr("Cannot cancel measurement preparation: %1").arg(query.lastError().text()));
+            return appendEvent(jobId, "measurement-preparation-cancelled",
+                               {{"measurementId", measurementId}, {"reason", reason.trimmed()}});
+        }))
         return false;
     return reload();
 }

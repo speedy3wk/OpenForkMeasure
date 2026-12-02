@@ -20,7 +20,8 @@
 
 #include "frequencybasedplot.h"
 
-namespace Chart {
+namespace Chart
+{
 class SpectrogramPlot : public FrequencyBasedPlot
 {
     Q_OBJECT
@@ -34,8 +35,8 @@ class SpectrogramPlot : public FrequencyBasedPlot
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
 
 public:
-    SpectrogramPlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
-    void setSettings(Settings *settings) noexcept override;
+    SpectrogramPlot(Settings* settings, QQuickItem* parent = Q_NULLPTR);
+    void setSettings(Settings* settings) noexcept override;
     void storeSettings() noexcept override;
 
     int min() const;
@@ -65,7 +66,7 @@ signals:
     void activeChanged(bool);
 
 protected:
-    virtual SeriesItem *createSeriesFromSource(const Shared::Source &source) override;
+    virtual SeriesItem* createSeriesFromSource(const Shared::Source& source) override;
 
     int m_min, m_mid, m_max;
     int m_floor = -140;

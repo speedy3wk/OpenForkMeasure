@@ -23,11 +23,11 @@
 
 using namespace Chart;
 
-CursorHelper *Plot::s_cursorHelper = new CursorHelper();
+CursorHelper* Plot::s_cursorHelper = new CursorHelper();
 
-Plot::Plot(Settings *settings, QQuickItem *parent) :
-    QQuickItem(parent), m_seriesesItem(this, this), m_settings(settings), m_palette(this), m_rendererError(),
-    m_selectAppended(true)
+Plot::Plot(Settings* settings, QQuickItem* parent)
+    : QQuickItem(parent), m_seriesesItem(this, this), m_settings(settings), m_palette(this), m_rendererError(),
+      m_selectAppended(true)
 
 {
     setFlag(QQuickItem::ItemHasContents, true);
@@ -40,7 +40,7 @@ Plot::Plot(Settings *settings, QQuickItem *parent) :
     setHeight(parent->height());
 }
 
-void Plot::connectSources(SourceList *sourceList, bool selectExisting)
+void Plot::connectSources(SourceList* sourceList, bool selectExisting)
 {
     m_seriesesItem.connectSources(sourceList, selectExisting);
 }
@@ -70,7 +70,7 @@ void Plot::parentHeightChanged()
     setHeight(parentItem()->height());
 }
 
-CursorHelper *Plot::cursorHelper() const noexcept
+CursorHelper* Plot::cursorHelper() const noexcept
 {
     return s_cursorHelper;
 }
@@ -90,7 +90,7 @@ QList<QUuid> Plot::selected() const
     return m_selected;
 }
 
-void Plot::select(const QUuid &source)
+void Plot::select(const QUuid& source)
 {
     if (m_selected.contains(source))
         return;
@@ -98,7 +98,7 @@ void Plot::select(const QUuid &source)
     emit selectedChanged();
 }
 
-void Plot::setSelected(const QList<QUuid> &selected)
+void Plot::setSelected(const QList<QUuid>& selected)
 {
     if (m_selected != selected) {
         m_selected = selected;
@@ -107,7 +107,7 @@ void Plot::setSelected(const QList<QUuid> &selected)
     }
 }
 
-bool Plot::isSelected(const QUuid &source) const
+bool Plot::isSelected(const QUuid& source) const
 {
     if (source.isNull()) {
         return false;
@@ -128,9 +128,9 @@ void Plot::setRendererError(QString error)
     }
 }
 
-QSGNode *Plot::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
+QSGNode* Plot::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
 {
-    auto *node = static_cast<QSGSimpleRectNode *>(oldNode);
+    auto* node = static_cast<QSGSimpleRectNode*>(oldNode);
     if (!node) {
         node = new QSGSimpleRectNode();
     }
@@ -140,7 +140,7 @@ QSGNode *Plot::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     return node;
 }
 
-bool Plot::appendDataSource(const Shared::Source &source)
+bool Plot::appendDataSource(const Shared::Source& source)
 {
     if (!source) {
         return false;
@@ -152,28 +152,28 @@ bool Plot::appendDataSource(const Shared::Source &source)
     }
     return true;
 }
-void Plot::removeDataSource(const Shared::Source &source)
+void Plot::removeDataSource(const Shared::Source& source)
 {
     m_seriesesItem.removeDataSource(source);
     m_selected.removeAll(source.uuid());
     emit selectedChanged();
 }
-void Plot::setSourceZIndex(const QUuid &source, int index)
+void Plot::setSourceZIndex(const QUuid& source, int index)
 {
     m_seriesesItem.setSourceZIndex(source, index);
 }
 
-void Plot::setHighlighted(const QUuid &source)
+void Plot::setHighlighted(const QUuid& source)
 {
     m_seriesesItem.setHighlighted(source);
 }
 
-void Plot::setSettings(Settings *settings) noexcept
+void Plot::setSettings(Settings* settings) noexcept
 {
     m_settings = settings;
 }
 
-const Palette &Plot::palette() const noexcept
+const Palette& Plot::palette() const noexcept
 {
     return m_palette;
 }
@@ -185,8 +185,8 @@ void Plot::setDarkMode(bool darkMode) noexcept
 {
     return m_palette.setDarkMode(darkMode);
 }
-void Plot::setPaletteColors(const QColor &background, const QColor &text, const QColor &line,
-                           const QColor &centerLine, const QColor &cursorLine) noexcept
+void Plot::setPaletteColors(const QColor& background, const QColor& text, const QColor& line, const QColor& centerLine,
+                            const QColor& cursorLine) noexcept
 {
     m_palette.setColors(background, text, line, centerLine, cursorLine);
 }

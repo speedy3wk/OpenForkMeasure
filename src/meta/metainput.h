@@ -27,7 +27,8 @@
 #include <atomic>
 #include "abstract/source.h"
 
-namespace Meta {
+namespace Meta
+{
 
 class Input : public Base
 {
@@ -36,14 +37,14 @@ class Input : public Base
     //Q_PROPERTY(InputFilter inputFilter READ inputFilter WRITE setInputFilter NOTIFY inputFilterChanged)
 
 public:
-    enum AverageType {Off, LPF, FIFO};
+    enum AverageType { Off, LPF, FIFO };
     Q_ENUM(AverageType)
 
-    enum Mode {FFT10, FFT11, FFT12, FFT13, FFT14, FFT15, FFT16, LFT};
+    enum Mode { FFT10, FFT11, FFT12, FFT13, FFT14, FFT15, FFT16, LFT };
     Q_ENUM(Mode)
     Q_ENUM(Filter::Frequency)
 
-    enum InputFilter {Z, A, C, Notch, BP100, LP200};
+    enum InputFilter { Z, A, C, Notch, BP100, LP200 };
     Q_ENUM(InputFilter)
 
     Input();
@@ -62,7 +63,7 @@ public:
     void setOffset(float newOffset);
 
     Meta::Input::Mode mode() const;
-    void setMode(const Mode &mode);
+    void setMode(const Mode& mode);
     void setMode(QVariant mode);
     QString modeName() const;
 
@@ -73,18 +74,18 @@ public:
     void setReferenceChanel(unsigned int referenceChanel);
 
     Meta::Input::AverageType averageType() const;
-    void setAverageType(const AverageType &averageType);
+    void setAverageType(const AverageType& averageType);
     void setAverageType(QVariant type);
 
     unsigned int average() const;
     void setAverage(unsigned int average);
 
     WindowFunction::Type windowFunctionType() const;
-    void setWindowFunctionType(const WindowFunction::Type &windowFunctionType);
+    void setWindowFunctionType(const WindowFunction::Type& windowFunctionType);
     void setWindowFunctionType(QVariant type);
 
     Filter::Frequency filtersFrequency() const;
-    void setFiltersFrequency(const Filter::Frequency &filtersFrequency);
+    void setFiltersFrequency(const Filter::Frequency& filtersFrequency);
     void setFiltersFrequency(QVariant frequency);
 
     int delay() const;
@@ -101,16 +102,16 @@ public:
     Q_INVOKABLE virtual void resetAverage() noexcept = 0;
     Q_INVOKABLE virtual void applyAutoGain(const float reference) = 0;
 
-//virtual signals:
+    //virtual signals:
     virtual void polarityChanged(bool) = 0;
-    virtual void gainChanged(float)  = 0;
+    virtual void gainChanged(float) = 0;
     virtual void offsetChanged(float) = 0;
-    virtual void modeChanged(Meta::Input::Mode)  = 0;
-    virtual void averageChanged(unsigned int)  = 0;
-    virtual void dataChanelChanged(unsigned int)  = 0;
-    virtual void referenceChanelChanged(unsigned int)  = 0;
-    virtual void averageTypeChanged(Meta::Input::AverageType)  = 0;
-    virtual void windowFunctionTypeChanged(WindowFunction::Type)  = 0;
+    virtual void modeChanged(Meta::Input::Mode) = 0;
+    virtual void averageChanged(unsigned int) = 0;
+    virtual void dataChanelChanged(unsigned int) = 0;
+    virtual void referenceChanelChanged(unsigned int) = 0;
+    virtual void averageTypeChanged(Meta::Input::AverageType) = 0;
+    virtual void windowFunctionTypeChanged(WindowFunction::Type) = 0;
     virtual void filtersFrequencyChanged(Filter::Frequency) = 0;
     virtual void delayChanged(int) = 0;
     virtual void inputFilterChanged(Meta::Input::InputFilter) = 0;
@@ -137,7 +138,8 @@ protected:
 
 } // namespace meta
 
-namespace QmlInputOptions {
+namespace QmlInputOptions
+{
 Q_NAMESPACE
 QML_FOREIGN_NAMESPACE(Meta::Input)
 QML_NAMED_ELEMENT(InputOptions)

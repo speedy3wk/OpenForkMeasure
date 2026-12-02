@@ -17,13 +17,12 @@
  */
 #include "metastored.h"
 
-namespace Meta {
-
-Stored::Stored() : Base(),
-    m_notes(), m_polarity(false), m_inverse(false),
-    m_ignoreCoherence(false), m_gain(0), m_delay(0)
+namespace Meta
 {
 
+Stored::Stored()
+    : Base(), m_notes(), m_polarity(false), m_inverse(false), m_ignoreCoherence(false), m_gain(0), m_delay(0)
+{
 }
 
 QString Stored::notes() const
@@ -31,7 +30,7 @@ QString Stored::notes() const
     return m_notes;
 }
 
-void Stored::setNotes(const QString &notes)
+void Stored::setNotes(const QString& notes)
 {
     if (m_notes != notes) {
         m_notes = notes;

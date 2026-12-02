@@ -26,10 +26,11 @@
 #include <optional>
 #include <cmath>
 
-namespace Chart {
+namespace Chart
+{
 
-enum AxisType {Linear, Logarithmic};
-enum AxisDirection {Vertical, Horizontal};
+enum AxisType { Linear, Logarithmic };
+enum AxisDirection { Vertical, Horizontal };
 
 class Axis : public PaintedItem
 {
@@ -37,8 +38,8 @@ class Axis : public PaintedItem
     static std::vector<float> ISO_LABELS;
 
 public:
-    Axis(AxisDirection d, const Palette &palette, QQuickItem *parent = Q_NULLPTR);
-    void paint(QPainter *painter) noexcept override;
+    Axis(AxisDirection d, const Palette& palette, QQuickItem* parent = Q_NULLPTR);
+    void paint(QPainter* painter) noexcept override;
 
     float convert(float value, float size) const;
     float reverse(float value, float size, float max = NAN, float min = NAN) const noexcept;
@@ -68,14 +69,14 @@ public:
     void setISOLabels() noexcept;
     void autoLabels(unsigned int ticks);
     void setLabels(std::vector<float> labels) noexcept;
-    const std::vector<float> &labels() const noexcept { return m_labels; }
+    const std::vector<float>& labels() const noexcept { return m_labels; }
     void setTimeLabels(bool enabled) { m_timeLabels = enabled; }
     //! Labels time axes as wall-clock times: originEpochSeconds is the time of the axis value 0.
     //! A non-finite origin returns to elapsed-time labels.
-    void setClock(double originEpochSeconds, const QTimeZone &zone);
+    void setClock(double originEpochSeconds, const QTimeZone& zone);
     bool clockLabels() const noexcept { return std::isfinite(m_clockOrigin); }
     double clockOrigin() const noexcept { return m_clockOrigin; }
-    const QTimeZone &clockZone() const noexcept { return m_clockZone; }
+    const QTimeZone& clockZone() const noexcept { return m_clockZone; }
     //! m:ss below an hour, h:mm:ss above.
     static QString clockText(qint64 seconds);
 
@@ -95,7 +96,7 @@ public:
     float periodStart() const noexcept;
 
     QString unit() const;
-    void setUnit(const QString &unit);
+    void setUnit(const QString& unit);
 
     float helperValue() const;
     void setHelperValue(float helperValue);
@@ -114,13 +115,13 @@ signals:
 
 private:
     friend class AxisGrid;
-    void paintLayer(QPainter *painter, bool grid) noexcept;
-    float fromPeriodicValue(const float &value) const noexcept;
+    void paintLayer(QPainter* painter, bool grid) noexcept;
+    float fromPeriodicValue(const float& value) const noexcept;
 
-    QQuickPaintedItem *m_gridItem;
+    QQuickPaintedItem* m_gridItem;
     AxisType m_type = Linear;
     AxisDirection m_direction;
-    const Palette &m_palette;
+    const Palette& m_palette;
     std::vector<float> m_labels;
     float m_min, m_max, m_scale;
     float m_lowLimit, m_highLimit;

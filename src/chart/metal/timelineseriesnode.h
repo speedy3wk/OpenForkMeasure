@@ -21,7 +21,8 @@
 #include "xyseriesnode.h"
 #include "chart/timelineplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
 //! Draws the shown curves of a TimelinePlot, each in its own color.
 class TimelineSeriesNode : public XYSeriesNode
@@ -29,7 +30,7 @@ class TimelineSeriesNode : public XYSeriesNode
     Q_OBJECT
 
 public:
-    TimelineSeriesNode(QQuickItem *item);
+    TimelineSeriesNode(QQuickItem* item);
     ~TimelineSeriesNode();
 
 protected:
@@ -40,7 +41,7 @@ protected:
 
 private:
     //! MTLRenderPipelineState
-    void *m_pipeline = nullptr;
+    void* m_pipeline = nullptr;
     QVector<TimelineTrace> m_traces;
 };
 

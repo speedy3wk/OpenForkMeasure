@@ -23,29 +23,31 @@
 #include "abstract/source.h"
 #include "seriesnode.h"
 
-namespace Chart {
+namespace Chart
+{
 
 //! represents a single series in a plot as QQuickItem
 class SeriesItem : public QQuickItem
 {
     Q_OBJECT
 
-    using NodeConstructor = std::function<SeriesNode *(SeriesItem *)>;
+    using NodeConstructor = std::function<SeriesNode*(SeriesItem*)>;
+
 public:
-    explicit SeriesItem(const Shared::Source &source, QQuickItem *parent, NodeConstructor nodeConstructor);
-    const Shared::Source &source() const;
+    explicit SeriesItem(const Shared::Source& source, QQuickItem* parent, NodeConstructor nodeConstructor);
+    const Shared::Source& source() const;
 
     void setZIndex(int index);
     bool highlighted() const;
-    void setHighlighted(const bool &highlighted);
+    void setHighlighted(const bool& highlighted);
 
 signals:
     void preSourceDeleted();
     void updated();
 
 protected:
-    QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override;
-    void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
+    QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*) override;
+    void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
 
     Shared::Source m_source;
     bool m_highlighted;

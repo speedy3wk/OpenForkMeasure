@@ -31,7 +31,7 @@ class AutoSaver : public QObject
     const QString FILE_KEY = "filename";
 
 public:
-    explicit AutoSaver(Settings *settings, const std::shared_ptr<SourceList> &list);
+    explicit AutoSaver(Settings* settings, const std::shared_ptr<SourceList>& list);
     ~AutoSaver();
 
     QUrl fileName() const;
@@ -45,7 +45,7 @@ signals:
 private:
     void load();
 
-    Settings *m_settings;
+    Settings* m_settings;
     QTimer m_timer;
     QThread m_timerThread;
     std::shared_ptr<SourceList> m_sourceList;

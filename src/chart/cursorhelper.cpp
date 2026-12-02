@@ -19,11 +19,10 @@
 #include "cursorhelper.h"
 #include <QtMath>
 
-namespace Chart {
-
-CursorHelper::CursorHelper(QObject *parent) : QObject(parent)
+namespace Chart
 {
-}
+
+CursorHelper::CursorHelper(QObject* parent) : QObject(parent) {}
 
 qreal CursorHelper::value(QString key, QString axis) const noexcept
 {

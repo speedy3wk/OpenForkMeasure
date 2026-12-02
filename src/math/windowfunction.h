@@ -28,11 +28,11 @@ class WindowFunction : QObject
     Q_OBJECT
 
 public:
-    enum Type {Rectangular, Hann, Hamming, FlatTop, BlackmanHarris, HFT223D, Exponental};
+    enum Type { Rectangular, Hann, Hamming, FlatTop, BlackmanHarris, HFT223D, Exponental };
     Q_ENUM(Type)
     static const std::map<Type, QString> TypeMap;
 
-    explicit WindowFunction(Type type, QObject *parent = nullptr);
+    explicit WindowFunction(Type type, QObject* parent = nullptr);
 
     void setSize(unsigned int size);
     unsigned int size() const;
@@ -46,7 +46,7 @@ public:
     static QStringList getTypes();
 
     //! return gain of point k (corrcted with global wf gain data)
-    const float &get(unsigned int k) const;
+    const float& get(unsigned int k) const;
 
     //! static function return string name of type
     QString static name(Type type) noexcept;
@@ -64,5 +64,5 @@ private:
     //! calculate data for current type
     void calculate();
 };
-QDebug operator<<(QDebug dbg, const WindowFunction::Type &t);
+QDebug operator<<(QDebug dbg, const WindowFunction::Type& t);
 #endif // WINDOWFUNCTION_H

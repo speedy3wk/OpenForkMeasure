@@ -6,8 +6,10 @@
 #include <cmath>
 #include <limits>
 
-namespace Chart::Piano {
-namespace {
+namespace Chart::Piano
+{
+namespace
+{
 
 // Cent offsets from equal temperament per pitch class, normalised so that A
 // (pitch class 9) is zero: the reference pitch always tunes A. Every table
@@ -16,23 +18,17 @@ constexpr std::array<std::array<double, 12>, TemperamentCount> offsets{{
     // Equal
     {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0},
     // Just (5-limit)
-    {15.641, 27.373, 19.551, 31.283, 1.955, 13.686,
-     5.865, 17.596, 29.328, 0.0, 33.238, 3.910},
+    {15.641, 27.373, 19.551, 31.283, 1.955, 13.686, 5.865, 17.596, 29.328, 0.0, 33.238, 3.910},
     // Pythagorean (3-limit)
-    {-5.865, 7.820, -1.955, -11.730, 1.955, -7.820,
-     5.865, -3.910, 9.775, 0.0, -9.775, 3.910},
+    {-5.865, 7.820, -1.955, -11.730, 1.955, -7.820, 5.865, -3.910, 9.775, 0.0, -9.775, 3.910},
     // Meantone (quarter-comma)
-    {10.265, -13.686, 3.422, 20.530, -3.421, 13.687,
-     -10.265, 6.843, 23.951, 0.0, 17.108, -6.843},
+    {10.265, -13.686, 3.422, 20.530, -3.421, 13.687, -10.265, 6.843, 23.951, 0.0, 17.108, -6.843},
     // Werckmeister III
-    {11.730, 1.955, 3.910, 5.865, 1.955, 9.775,
-     0.0, 7.820, 3.910, 0.0, 7.820, 3.910},
+    {11.730, 1.955, 3.910, 5.865, 1.955, 9.775, 0.0, 7.820, 3.910, 0.0, 7.820, 3.910},
     // Kirnberger III
-    {10.265, 0.490, 3.422, 4.400, -3.421, 8.310,
-     0.489, 6.843, 2.445, 0.0, 6.356, -1.466},
+    {10.265, 0.490, 3.422, 4.400, -3.421, 8.310, 0.489, 6.843, 2.445, 0.0, 6.356, -1.466},
     // Young (well-tempered)
-    {10.300, 4.200, 5.900, 8.100, 2.000, 10.200,
-     2.200, 8.300, 6.300, 0.0, 6.400, 0.500},
+    {10.300, 4.200, 5.900, 8.100, 2.000, 10.200, 2.200, 8.300, 6.300, 0.0, 6.400, 0.500},
 }};
 
 int pitchClass(int note)
@@ -60,8 +56,7 @@ std::array<double, 12> temperamentOffsets(Temperament temperament)
 
 std::optional<Pitch> pitch(double frequency, double reference, Temperament temperament)
 {
-    if (!std::isfinite(frequency) || frequency <= 0 ||
-        !std::isfinite(reference) || reference <= 0)
+    if (!std::isfinite(frequency) || frequency <= 0 || !std::isfinite(reference) || reference <= 0)
         return std::nullopt;
 
     const double value = 69.0 + 12.0 * (std::log2(frequency) - std::log2(reference));
@@ -131,8 +126,7 @@ double bandEdge(int note, double reference, Temperament temperament)
 
 QString name(int note)
 {
-    static const char *names[] = {"C", "C#", "D", "D#", "E", "F",
-                                  "F#", "G", "G#", "A", "A#", "B"};
+    static const char* names[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
     int octave = note / 12;
     int index = note % 12;
     if (index < 0) {
@@ -153,8 +147,7 @@ QString label(double frequency, double reference, Temperament temperament)
         .arg(cents, 0, 'f', 1);
 }
 
-Bands collect(const Abstract::Data &data, double reference, int firstNote, int lastNote,
-              Temperament temperament)
+Bands collect(const Abstract::Data& data, double reference, int firstNote, int lastNote, Temperament temperament)
 {
     Bands result;
     result.firstNote = firstNote;
@@ -190,7 +183,7 @@ Bands collect(const Abstract::Data &data, double reference, int firstNote, int l
             continue;
 
         const auto edge = std::upper_bound(edges.cbegin(), edges.cend(), binFrequency);
-        auto &band = result.values[static_cast<std::size_t>(edge - edges.cbegin() - 1)];
+        auto& band = result.values[static_cast<std::size_t>(edge - edges.cbegin() - 1)];
         ++band.bins;
         const double mean = data.meanSquared(i);
         const double peak = data.peakSquared(i);
@@ -201,8 +194,7 @@ Bands collect(const Abstract::Data &data, double reference, int firstNote, int l
             if (!std::isfinite(band.meanSquared))
                 band.meanAvailable = false;
         }
-        if (!std::isfinite(peak) || peak < 0 ||
-            (peak == 0 && (!std::isfinite(mean) || mean > 0))) {
+        if (!std::isfinite(peak) || peak < 0 || (peak == 0 && (!std::isfinite(mean) || mean > 0))) {
             band.peakAvailable = false;
         } else {
             band.peakSquared = std::max(band.peakSquared, peak);

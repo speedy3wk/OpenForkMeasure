@@ -6,7 +6,8 @@
 #include <cmath>
 #include <limits>
 
-namespace math {
+namespace math
+{
 
 //! Display buckets of a timeline, shared by the live observation and the
 //! recording archive so both show the same measurement at the same resolution.
@@ -15,8 +16,7 @@ namespace math {
 //! never moves once it has been drawn: index = floor((sample - origin) / width).
 //! Only the width derivation differs between the two producers, because the
 //! archive shows a fixed range while the live observation keeps growing.
-struct TimelineBuckets
-{
+struct TimelineBuckets {
     //! Sample position of the first bucket's start.
     long double origin = 0;
     //! Width of one bucket in samples; at least one.
@@ -36,10 +36,7 @@ struct TimelineBuckets
     }
 
     //! First sample position of a bucket.
-    long double startOf(int bucket) const
-    {
-        return origin + width * std::clamp(bucket, 0, count - 1);
-    }
+    long double startOf(int bucket) const { return origin + width * std::clamp(bucket, 0, count - 1); }
 
     //! End of a bucket, exclusive; the last bucket is open ended, so callers
     //! clamp it to the range they read.

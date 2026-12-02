@@ -29,18 +29,13 @@ class Formatter : public QObject
 public:
     using QObject::QObject;
 
-    Q_INVOKABLE QString number(double value, int decimals,
-                               const QString &unit = QString(),
-                               const QString &localeName = QString()) const;
-    Q_INVOKABLE QString signedNumber(double value, int decimals,
-                                     const QString &unit = QString(),
-                                     const QString &localeName = QString()) const;
-    Q_INVOKABLE QString signedDb(double value, int decimals = 1,
-                                 const QString &localeName = QString()) const;
-    Q_INVOKABLE QString duration(double seconds, int decimals = 1,
-                                 const QString &localeName = QString()) const;
-    Q_INVOKABLE QString dateTime(const QDateTime &value,
-                                 const QString &localeName = QString()) const;
+    Q_INVOKABLE QString number(double value, int decimals, const QString& unit = QString(),
+                               const QString& localeName = QString()) const;
+    Q_INVOKABLE QString signedNumber(double value, int decimals, const QString& unit = QString(),
+                                     const QString& localeName = QString()) const;
+    Q_INVOKABLE QString signedDb(double value, int decimals = 1, const QString& localeName = QString()) const;
+    Q_INVOKABLE QString duration(double seconds, int decimals = 1, const QString& localeName = QString()) const;
+    Q_INVOKABLE QString dateTime(const QDateTime& value, const QString& localeName = QString()) const;
 };
 
 #endif

@@ -20,30 +20,30 @@
 
 #include "frequencybasedplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class CrestFactorPlot : public Chart::FrequencyBasedPlot
 {
     Q_OBJECT
     QML_NAMED_ELEMENT(CrestFactorPlot)
     QML_UNCREATABLE("Plots are created by VariableChart")
-    Q_PROPERTY(unsigned int pointsPerOctave READ pointsPerOctave WRITE setPointsPerOctave NOTIFY
-               pointsPerOctaveChanged)
+    Q_PROPERTY(unsigned int pointsPerOctave READ pointsPerOctave WRITE setPointsPerOctave NOTIFY pointsPerOctaveChanged)
 
 public:
-    CrestFactorPlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
+    CrestFactorPlot(Settings* settings, QQuickItem* parent = Q_NULLPTR);
 
     unsigned int pointsPerOctave() const;
     void setPointsPerOctave(unsigned int p);
 
-    virtual void setSettings(Settings *settings) noexcept override;
+    virtual void setSettings(Settings* settings) noexcept override;
     virtual void storeSettings() noexcept override;
 
 signals:
     void pointsPerOctaveChanged(unsigned int);
 
 protected:
-    virtual SeriesItem *createSeriesFromSource(const Shared::Source &source) override;
+    virtual SeriesItem* createSeriesFromSource(const Shared::Source& source) override;
 };
 
 } // namespace chart

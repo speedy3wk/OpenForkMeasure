@@ -3,9 +3,10 @@
 #include <QCoreApplication>
 #include <QRegularExpression>
 
-namespace assessment {
+namespace assessment
+{
 
-const char *sourceText(Text text)
+const char* sourceText(Text text)
 {
     switch (text) {
     case Text::RecordingNotWholeInput:
@@ -23,15 +24,19 @@ const char *sourceText(Text text)
     case Text::NoCompleteRollingWindow:
         return QT_TRANSLATE_NOOP("report", "The recording has no complete valid %1-minute window.");
     case Text::ClippedLowerBound:
-        return QT_TRANSLATE_NOOP("report", "The input clipped, so this level is a lower bound and compliance cannot be confirmed.");
+        return QT_TRANSLATE_NOOP(
+            "report", "The input clipped, so this level is a lower bound and compliance cannot be confirmed.");
     case Text::ClippedOverLimit:
-        return QT_TRANSLATE_NOOP("report", "The input clipped. The true level is at least this high and already exceeds the limit.");
+        return QT_TRANSLATE_NOOP(
+            "report", "The input clipped. The true level is at least this high and already exceeds the limit.");
     case Text::ClippedLevelsLowerBounds:
-        return QT_TRANSLATE_NOOP("report", "The input clipped. Levels are lower bounds; compliance cannot be confirmed.");
+        return QT_TRANSLATE_NOOP("report",
+                                 "The input clipped. Levels are lower bounds; compliance cannot be confirmed.");
     case Text::CompleteWindowOverLimit:
         return QT_TRANSLATE_NOOP("report", "A complete 30-minute window exceeded the limit.");
     case Text::ObservedEnergyOverLimit:
-        return QT_TRANSLATE_NOOP("report", "The energy observed in a 30-minute window already exceeds the limit for the whole window.");
+        return QT_TRANSLATE_NOOP(
+            "report", "The energy observed in a 30-minute window already exceeds the limit for the whole window.");
     case Text::RunningWindowAtRisk:
         return QT_TRANSLATE_NOOP("report", "At the current level the running 30-minute window ends above the limit.");
     case Text::RunningWindowProvisional:
@@ -47,9 +52,12 @@ const char *sourceText(Text text)
     case Text::DoseUnavailable:
         return QT_TRANSLATE_NOOP("report", "The integrated noise dose is unavailable for this recording.");
     case Text::AttenuationNotSupplied:
-        return QT_TRANSLATE_NOOP("report", "This exposure limit includes hearing-protector attenuation, which was not supplied.");
+        return QT_TRANSLATE_NOOP("report",
+                                 "This exposure limit includes hearing-protector attenuation, which was not supplied.");
     case Text::ClockWindowCoverage:
-        return QT_TRANSLATE_NOOP("report", "Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.");
+        return QT_TRANSLATE_NOOP(
+            "report",
+            "Over-limit needs a complete window above the limit or observed energy that alone exceeds it for the whole 30 minutes. A running window is provisional; the remaining budget is the average level the rest of the window may still have.");
     case Text::ProfileRevisionMismatch:
         return QT_TRANSLATE_NOOP("report", "The selected measurement profile does not match a supported revision.");
     case Text::ProfileRevisionUnknown:
@@ -65,21 +73,27 @@ const char *sourceText(Text text)
     case Text::CustomRuleInvalid:
         return QT_TRANSLATE_NOOP("report", "Invalid custom rule.");
     case Text::CustomRuleFields:
-        return QT_TRANSLATE_NOOP("report", "Custom rules require unique IDs, a supported metric, finite limitDb and a supported comparison.");
+        return QT_TRANSLATE_NOOP(
+            "report",
+            "Custom rules require unique IDs, a supported metric, finite limitDb and a supported comparison.");
     case Text::RollingWindowLength:
-        return QT_TRANSLATE_NOOP("report", "Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).");
+        return QT_TRANSLATE_NOOP(
+            "report", "Rolling Leq rules require a supported window length (1, 5, 10, 15, 30, 60 or 120 minutes).");
     case Text::LocationEnabledNotBoolean:
         return QT_TRANSLATE_NOOP("report", "Location correction enabled must be a boolean.");
     case Text::LocationNotDocumented:
-        return QT_TRANSLATE_NOOP("report", "Document the microphone location, the audience reference location and the correction method.");
+        return QT_TRANSLATE_NOOP(
+            "report", "Document the microphone location, the audience reference location and the correction method.");
     case Text::LocationMethodMissing:
         return QT_TRANSLATE_NOOP("report", "Select a direct measurement or a documented transfer correction.");
     case Text::DirectMeasurementCoincident:
-        return QT_TRANSLATE_NOOP("report", "Direct measurements require coincident microphone and audience locations with zero correction.");
+        return QT_TRANSLATE_NOOP(
+            "report", "Direct measurements require coincident microphone and audience locations with zero correction.");
     case Text::TransferNotDescribed:
         return QT_TRANSLATE_NOOP("report", "Describe how the third-octave transfer was determined.");
     case Text::TransferBandsInvalid:
-        return QT_TRANSLATE_NOOP("report", "The measured transfer needs finite third-octave bands between -60 and +60 dB.");
+        return QT_TRANSLATE_NOOP("report",
+                                 "The measured transfer needs finite third-octave bands between -60 and +60 dB.");
     case Text::NoRecordedPoints:
         return QT_TRANSLATE_NOOP("report", "No recorded points.");
     case Text::PointsNotAssessable:
@@ -87,23 +101,34 @@ const char *sourceText(Text text)
     case Text::PointValuesUnavailable:
         return QT_TRANSLATE_NOOP("report", "One or more values are unavailable for the recording.");
     case Text::AudienceScope:
-        return QT_TRANSLATE_NOOP("report", "Measured level limits at the documented audience locations. Equipment suitability and operator duties are documented separately.");
+        return QT_TRANSLATE_NOOP(
+            "report",
+            "Measured level limits at the documented audience locations. Equipment suitability and operator duties are documented separately.");
     case Text::AudienceDurationBasis:
-        return QT_TRANSLATE_NOOP("report", "Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage.");
+        return QT_TRANSLATE_NOOP(
+            "report", "Observed sample exposure only; no assumed silence, gap filling or unrecorded event coverage.");
     case Text::OccupationalScope:
-        return QT_TRANSLATE_NOOP("report", "Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Exceedances are definitive; results below a limit cover only the recorded period.");
+        return QT_TRANSLATE_NOOP(
+            "report",
+            "Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Exceedances are definitive; results below a limit cover only the recorded period.");
     case Text::OccupationalScopeEu:
-        return QT_TRANSLATE_NOOP("report", "Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Action values are compared to unattenuated levels; exposure limits requiring hearing-protector attenuation are not assessable without attenuation data.");
+        return QT_TRANSLATE_NOOP(
+            "report",
+            "Area noise level at the microphone position during the recorded period; not a personal exposure measurement. Action values are compared to unattenuated levels; exposure limits requiring hearing-protector attenuation are not assessable without attenuation data.");
     case Text::OccupationalDurationBasis:
-        return QT_TRANSLATE_NOOP("report", "Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.");
+        return QT_TRANSLATE_NOOP(
+            "report",
+            "Recorded samples only; no shift extrapolation. The unrecorded remainder of the shift is not assessed.");
     case Text::CustomScope:
         return QT_TRANSLATE_NOOP("report", "Saved custom thresholds; no regulatory compliance claim.");
     case Text::UnsupportedScope:
         return QT_TRANSLATE_NOOP("report", "Unsupported or unavailable measurement profile.");
     case Text::CustomDurationBasis:
-        return QT_TRANSLATE_NOOP("report", "Actual recorded samples only; no gap filling, shift extrapolation or point summation.");
+        return QT_TRANSLATE_NOOP(
+            "report", "Actual recorded samples only; no gap filling, shift extrapolation or point summation.");
     case Text::Lex8hScope:
-        return QT_TRANSLATE_NOOP("report", "Eight-hour-normalized contribution of this recording, not established daily personal exposure.");
+        return QT_TRANSLATE_NOOP(
+            "report", "Eight-hour-normalized contribution of this recording, not established daily personal exposure.");
     case Text::MetricSampledPeakC:
         return QT_TRANSLATE_NOOP("report", "LC sampled peak");
     case Text::MetricFastMaximumA:
@@ -128,10 +153,10 @@ const char *sourceText(Text text)
     return "";
 }
 
-QString sentence(Text text, const QStringList &arguments)
+QString sentence(Text text, const QStringList& arguments)
 {
     auto result = QString::fromUtf8(sourceText(text));
-    for (const auto &argument : arguments)
+    for (const auto& argument : arguments)
         result = result.arg(argument);
     return result;
 }
@@ -144,10 +169,10 @@ QStringList sourceTexts()
     return texts;
 }
 
-std::optional<StoredText> parseText(const QString &stored)
+std::optional<StoredText> parseText(const QString& stored)
 {
     for (int i = 0; i < static_cast<int>(Text::Count); ++i) {
-        const auto *source = sourceText(static_cast<Text>(i));
+        const auto* source = sourceText(static_cast<Text>(i));
         const auto pattern = QString::fromUtf8(source);
         if (!pattern.contains(QLatin1Char('%'))) {
             if (pattern == stored)
@@ -161,8 +186,8 @@ std::optional<StoredText> parseText(const QString &stored)
         auto matches = placeholder.globalMatch(pattern);
         while (matches.hasNext()) {
             const auto match = matches.next();
-            expression += QRegularExpression::escape(pattern.mid(end, match.capturedStart() - end)) +
-                QStringLiteral("(.+)");
+            expression +=
+                QRegularExpression::escape(pattern.mid(end, match.capturedStart() - end)) + QStringLiteral("(.+)");
             end = match.capturedEnd();
         }
         expression += QRegularExpression::escape(pattern.mid(end)) + QLatin1Char('$');

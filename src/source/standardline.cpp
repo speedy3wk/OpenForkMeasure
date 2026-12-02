@@ -18,15 +18,15 @@
 #include "standardline.h"
 #include "math/equalloudnesscontour.h"
 
-const std::map<StandardLine::Mode, QString>StandardLine::m_modeMap = {
-    {StandardLine::ELC,         "ELC"},
+const std::map<StandardLine::Mode, QString> StandardLine::m_modeMap = {
+    {StandardLine::ELC, "ELC"},
     {StandardLine::WEIGHTING_A, "Weighting A"},
     {StandardLine::WEIGHTING_B, "Weighting B"},
     {StandardLine::WEIGHTING_C, "Weighting C"},
-    {StandardLine::FLAT,        "Flat"},
+    {StandardLine::FLAT, "Flat"},
 };
 
-StandardLine::StandardLine(QObject *parent) : Abstract::Source(parent), m_mode(ELC), m_loudness(80.f)
+StandardLine::StandardLine(QObject* parent) : Abstract::Source(parent), m_mode(ELC), m_loudness(80.f)
 {
     setObjectName("StandardLine");
     setActive(true);
@@ -51,14 +51,14 @@ Shared::Source StandardLine::clone() const
 QJsonObject StandardLine::toJSON() const noexcept
 {
     auto object = Abstract::Source::toJSON();
-    object["mode"]      = mode();
-    object["loudness"]  = loudness();
+    object["mode"] = mode();
+    object["loudness"] = loudness();
     object["transformMode"] = transformMode();
 
     return object;
 }
 
-void StandardLine::fromJSON(QJsonObject data, const SourceList *) noexcept
+void StandardLine::fromJSON(QJsonObject data, const SourceList*) noexcept
 {
     setMode(data["mode"].toInt(mode()));
     const int transform = data["transformMode"].toInt(transformMode());
@@ -111,14 +111,14 @@ void StandardLine::createELC()
     setFrequencyDomainSize(static_cast<unsigned int>(size));
     setTimeDomainSize(0);
     for (size_t i = 0; i < size; ++i) {
-        m_ftdata[i].frequency   = Math::EqualLoudnessContour::frequency(i);
-        m_ftdata[i].phase       = -INFINITY;
-        m_ftdata[i].module      = -INFINITY;
-        m_ftdata[i].coherence   = 1.f;
+        m_ftdata[i].frequency = Math::EqualLoudnessContour::frequency(i);
+        m_ftdata[i].phase = -INFINITY;
+        m_ftdata[i].module = -INFINITY;
+        m_ftdata[i].coherence = 1.f;
 
         auto Lp = Math::EqualLoudnessContour::loudness(i, loudness());
 
-        m_ftdata[i].module    = powf(10, (Lp - 140/*dB*/) / 20);
+        m_ftdata[i].module = powf(10, (Lp - 140 /*dB*/) / 20);
         m_ftdata[i].magnitude = powf(10, (Lp - loudness()) / 20);
     }
 }
@@ -138,43 +138,27 @@ void StandardLine::createWeighting()
     for (size_t i = 0; i < frequencyDomainSize(); ++i) {
         auto f = std::pow(10, 0.1 * (i + 10));
 
-        m_ftdata[i].frequency   = f;
-        m_ftdata[i].phase       = -INFINITY;
-        m_ftdata[i].module      = -INFINITY;
-        m_ftdata[i].coherence   = 1.f;
+        m_ftdata[i].frequency = f;
+        m_ftdata[i].phase = -INFINITY;
+        m_ftdata[i].module = -INFINITY;
+        m_ftdata[i].coherence = 1.f;
 
         switch (m_mode) {
         case WEIGHTING_A:
-            m_ftdata[i].magnitude = pow(10, 1.997 / 20) * (
-                                        f4 * f4 * f * f * f * f /
-                                        (
-                                            (f * f + f1 * f1) *
-                                            std::sqrt(f * f + f2 * f2) *
-                                            std::sqrt(f * f + f3 * f3) *
-                                            (f * f + f4 * f4)
-                                        )
-                                    );
+            m_ftdata[i].magnitude =
+                pow(10, 1.997 / 20) *
+                (f4 * f4 * f * f * f * f /
+                 ((f * f + f1 * f1) * std::sqrt(f * f + f2 * f2) * std::sqrt(f * f + f3 * f3) * (f * f + f4 * f4)));
             break;
 
         case WEIGHTING_B:
-            m_ftdata[i].magnitude = pow(10, 0.1696 / 20) * (
-                                        f4 * f4 * f * f * f /
-                                        (
-                                            (f * f + f1 * f1) *
-                                            std::sqrt(f * f + f5 * f5) *
-                                            (f * f + f4 * f4)
-                                        )
-                                    );
+            m_ftdata[i].magnitude =
+                pow(10, 0.1696 / 20) *
+                (f4 * f4 * f * f * f / ((f * f + f1 * f1) * std::sqrt(f * f + f5 * f5) * (f * f + f4 * f4)));
             break;
 
         case WEIGHTING_C:
-            m_ftdata[i].magnitude = pow(10, 0.0619 / 20) * (
-                                        f4 * f4 * f * f /
-                                        (
-                                            (f * f + f1 * f1) *
-                                            (f * f + f4 * f4)
-                                        )
-                                    );
+            m_ftdata[i].magnitude = pow(10, 0.0619 / 20) * (f4 * f4 * f * f / ((f * f + f1 * f1) * (f * f + f4 * f4)));
             break;
 
         case ELC:
@@ -201,8 +185,8 @@ void StandardLine::createFlat()
             m_dataFT.setSize(pow(2, M::m_FFTsizes.at(transformMode())));
             setTimeDomainSize(pow(2, M::m_FFTsizes.at(transformMode())));
         }
-    } catch (std::exception &e) {
-        qDebug() << __FILE__ << ":" << __LINE__  << e.what();
+    } catch (std::exception& e) {
+        qDebug() << __FILE__ << ":" << __LINE__ << e.what();
         setTimeDomainSize(0);
         setFrequencyDomainSize(0);
         return;
@@ -214,12 +198,12 @@ void StandardLine::createFlat()
     setFrequencyDomainSize(static_cast<unsigned int>(frequencyList.size()));
 
     unsigned int i = 0;
-    for (auto &frequency : frequencyList) {
-        m_ftdata[i].frequency   = frequency;
-        m_ftdata[i].module      = 1.f;
-        m_ftdata[i].coherence   = 1.f;
-        m_ftdata[i].magnitude   = 1.f;
-        m_ftdata[i].phase       = {1.f, 0.f};
+    for (auto& frequency : frequencyList) {
+        m_ftdata[i].frequency = frequency;
+        m_ftdata[i].module = 1.f;
+        m_ftdata[i].coherence = 1.f;
+        m_ftdata[i].magnitude = 1.f;
+        m_ftdata[i].phase = {1.f, 0.f};
         ++i;
     }
 
@@ -232,9 +216,8 @@ void StandardLine::createFlat()
         }
 
         m_impulseData[j].value = (t == 0 ? 1.f : 0.f);
-        m_impulseData[j].time  = t * kt;
+        m_impulseData[j].time = t * kt;
     }
-
 }
 
 Meta::Input::Mode StandardLine::transformMode() const
@@ -242,7 +225,7 @@ Meta::Input::Mode StandardLine::transformMode() const
     return m_transformMode;
 }
 
-void StandardLine::setTransformMode(const Meta::Input::Mode &newTransformMode)
+void StandardLine::setTransformMode(const Meta::Input::Mode& newTransformMode)
 {
     if (m_transformMode == newTransformMode)
         return;
@@ -260,19 +243,19 @@ StandardLine::Mode StandardLine::mode() const
     return m_mode;
 }
 
-void StandardLine::setMode(const int &mode)
+void StandardLine::setMode(const int& mode)
 {
     setMode(static_cast<Mode>(mode));
 }
 
-void StandardLine::setMode(const Mode &mode)
+void StandardLine::setMode(const Mode& mode)
 {
     if (m_mode != mode) {
         m_mode = mode;
         try {
             setName(m_modeMap.at(m_mode));
-        } catch (std::exception &e) {
-            qDebug() << __FILE__ << ":" << __LINE__  << e.what();
+        } catch (std::exception& e) {
+            qDebug() << __FILE__ << ":" << __LINE__ << e.what();
         }
 
         update();
@@ -283,7 +266,7 @@ void StandardLine::setMode(const Mode &mode)
 QStringList StandardLine::getAvailableModes() const
 {
     QStringList typeList;
-    for (const auto &type : m_modeMap) {
+    for (const auto& type : m_modeMap) {
         typeList << type.second;
     }
     return typeList;

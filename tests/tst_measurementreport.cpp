@@ -45,17 +45,20 @@ static void setTemplatesEnabled(bool enabled)
     }
 }
 
-namespace {
+namespace
+{
 
 QVariantMap chain()
 {
-    return {{"microphone", "Mic <test> & \"serial\""}, {"interface", "Interface / 456"},
-            {"calibrator", "Calibrator / 789"}, {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChanel", 1}}}};
+    return {{"microphone", "Mic <test> & \"serial\""},
+            {"interface", "Interface / 456"},
+            {"calibrator", "Calibrator / 789"},
+            {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChanel", 1}}}};
 }
 
 using exportedreport::defaultLayout;
 
-QByteArray readFile(const QString &path)
+QByteArray readFile(const QString& path)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
@@ -67,13 +70,17 @@ QVariantMap observation()
 {
     QTest::qWait(5);
     return {{"operatorName", "Operator {{title}} <b>literal</b>"},
-            {"calibrator", chain().value("calibrator")}, {"evidenceReference", "Protocol / first"},
+            {"calibrator", chain().value("calibrator")},
+            {"evidenceReference", "Protocol / first"},
             {"observedUtc", QDateTime::currentDateTimeUtc().addMSecs(-2).toString(Qt::ISODateWithMs)},
-            {"referenceDb", 94.0}, {"measuredDb", 94.2}, {"frequencyHz", 1000.0},
-            {"durationSeconds", 0.001}, {"stabilityDb", 0.05}};
+            {"referenceDb", 94.0},
+            {"measuredDb", 94.2},
+            {"frequencyHz", 1000.0},
+            {"durationSeconds", 0.001},
+            {"stabilityDb", 0.05}};
 }
 
-void withDatabase(const QString &path, const std::function<void(QSqlDatabase &)> &action)
+void withDatabase(const QString& path, const std::function<void(QSqlDatabase&)>& action)
 {
     const auto connection = QUuid::createUuid().toString();
     {
@@ -86,7 +93,7 @@ void withDatabase(const QString &path, const std::function<void(QSqlDatabase &)>
     QSqlDatabase::removeDatabase(connection);
 }
 
-QString prepare(workspace::Workspace &workspace)
+QString prepare(workspace::Workspace& workspace)
 {
     if (!workspace.initialize() || !workspace.createJob("Job {{points}} <script>literal</script>", "custom"))
         return {};
@@ -99,22 +106,22 @@ QString prepare(workspace::Workspace &workspace)
 
 // Golden fixtures in tests/data/report: <name>.snapshot.json is the frozen snapshot, <name>.html the expected report.
 struct GoldenFixture {
-    const char *name;
+    const char* name;
     int pdfPages;
 };
 
-constexpr GoldenFixture GoldenFixtures[]{
-    {"audience-recorded-en", 7}, {"audience-recorded-de", 4}, {"occupational-recorded-en", 3},
-    {"occupational-recorded-de", 3}, {"audience-clipping-en", 4}, {"audience-prepared-en", 2},
-    {"occupational-cancelled-de", 2}, {"minimal-en", 2}};
+constexpr GoldenFixture GoldenFixtures[]{{"audience-recorded-en", 7},      {"audience-recorded-de", 4},
+                                         {"occupational-recorded-en", 3},  {"occupational-recorded-de", 3},
+                                         {"audience-clipping-en", 4},      {"audience-prepared-en", 2},
+                                         {"occupational-cancelled-de", 2}, {"minimal-en", 2}};
 
-QString goldenPath(const QString &name, const QString &suffix)
+QString goldenPath(const QString& name, const QString& suffix)
 {
     return QDir(QStringLiteral(TEST_DATA_DIR)).filePath("report/" + name + suffix);
 }
 
 // The chart is rasterized with the platform's fonts; it is replaced by a placeholder after checking it decodes.
-bool normalizeCharts(QString &html, int &charts, QString &error)
+bool normalizeCharts(QString& html, int& charts, QString& error)
 {
     static const QRegularExpression chart("data:image/png;base64,([A-Za-z0-9+/=]+)");
     QString normalized;
@@ -135,19 +142,23 @@ bool normalizeCharts(QString &html, int &charts, QString &error)
     return true;
 }
 
-QString firstDifference(const QString &expected, const QString &actual)
+QString firstDifference(const QString& expected, const QString& actual)
 {
     const auto expectedLines = expected.split('\n');
     const auto actualLines = actual.split('\n');
     const auto shared = std::min(expectedLines.size(), actualLines.size());
     for (qsizetype i = 0; i < shared; ++i)
         if (expectedLines[i] != actualLines[i])
-            return QString("line %1:\n  expected: %2\n  actual:   %3").arg(i + 1)
+            return QString("line %1:\n  expected: %2\n  actual:   %3")
+                .arg(i + 1)
                 .arg(expectedLines[i].left(400), actualLines[i].left(400));
-    return QString("line %1: expected %2 lines, got %3").arg(shared + 1).arg(expectedLines.size()).arg(actualLines.size());
+    return QString("line %1: expected %2 lines, got %3")
+        .arg(shared + 1)
+        .arg(expectedLines.size())
+        .arg(actualLines.size());
 }
 
-bool loadGoldenSnapshot(const QString &name, QJsonObject &snapshot, QByteArray &digest, QString &error)
+bool loadGoldenSnapshot(const QString& name, QJsonObject& snapshot, QByteArray& digest, QString& error)
 {
     const auto bytes = readFile(goldenPath(name, ".snapshot.json"));
     QJsonParseError parseError;
@@ -167,7 +178,7 @@ struct Catalog {
     QStringList unfinished;
 };
 
-bool readCatalog(const QString &path, Catalog &catalog, QString &error)
+bool readCatalog(const QString& path, Catalog& catalog, QString& error)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
@@ -204,7 +215,7 @@ QString lupdatePath()
     return QFileInfo::exists(installed) ? installed : QStandardPaths::findExecutable("lupdate");
 }
 
-bool runProcess(const QString &program, const QStringList &arguments, QString &error)
+bool runProcess(const QString& program, const QStringList& arguments, QString& error)
 {
     QProcess process;
     process.start(program, arguments);
@@ -216,18 +227,17 @@ bool runProcess(const QString &program, const QStringList &arguments, QString &e
 }
 
 // Reads the messages lupdate extracts from `sources` (C++ files, among them the generated ones) for German.
-bool extractGermanMessages(const QStringList &sources, const QString &directory, Catalog &catalog, QString &error)
+bool extractGermanMessages(const QStringList& sources, const QString& directory, Catalog& catalog, QString& error)
 {
     const auto extracted = QDir(directory).filePath("extracted_de.ts");
-    QStringList arguments{"-no-obsolete", "-locations", "none", "-source-language", "en",
-                          "-target-language", "de", "-silent"};
+    QStringList arguments{"-no-obsolete", "-locations",       "none", "-source-language",
+                          "en",           "-target-language", "de",   "-silent"};
     arguments << sources << "-ts" << extracted;
     return runProcess(lupdatePath(), arguments, error) && readCatalog(extracted, catalog, error);
 }
 
 // The keys of `expected` and `committed` that the other one lacks, plus the unfinished messages of `committed`.
-void compareCatalogs(const Catalog &expected, const Catalog &committed, const QString &name,
-                     QStringList &problems)
+void compareCatalogs(const Catalog& expected, const Catalog& committed, const QString& name, QStringList& problems)
 {
     const auto sourceKeys = expected.messages.keys(), catalogKeys = committed.messages.keys();
     QStringList missing, obsolete;
@@ -243,7 +253,7 @@ void compareCatalogs(const Catalog &expected, const Catalog &committed, const QS
         problems << "Untranslated in " + name + ": " + committed.unfinished.join(" | ");
 }
 
-QString leadingWhitespace(const QString &text)
+QString leadingWhitespace(const QString& text)
 {
     qsizetype n = 0;
     while (n < text.size() && text.at(n).isSpace())
@@ -251,7 +261,7 @@ QString leadingWhitespace(const QString &text)
     return text.left(n);
 }
 
-QString trailingWhitespace(const QString &text)
+QString trailingWhitespace(const QString& text)
 {
     qsizetype n = 0;
     while (n < text.size() && text.at(text.size() - 1 - n).isSpace())
@@ -259,7 +269,7 @@ QString trailingWhitespace(const QString &text)
     return text.right(n);
 }
 
-QStringList placeholders(const QString &text)
+QStringList placeholders(const QString& text)
 {
     static const QRegularExpression placeholder("%(?:[1-9]|n)");
     QStringList found;
@@ -272,7 +282,7 @@ QStringList placeholders(const QString &text)
 
 // The finished translations of `catalog` that have other %1..%9/%n placeholders or other leading or
 // trailing whitespace than their source text (the same checks as scripts/check-translation-catalog.py).
-void translationProblems(const Catalog &catalog, const QString &name, QStringList &problems)
+void translationProblems(const Catalog& catalog, const QString& name, QStringList& problems)
 {
     for (auto it = catalog.messages.cbegin(); it != catalog.messages.cend(); ++it) {
         if (it.value().isEmpty() || catalog.unfinished.contains(it.key()))
@@ -281,20 +291,25 @@ void translationProblems(const Catalog &catalog, const QString &name, QStringLis
         const auto label = name + ": " + it.key().left(80);
         if (placeholders(source) != placeholders(it.value()))
             problems << label + ": placeholders differ";
-        if (leadingWhitespace(source) != leadingWhitespace(it.value())
-            || trailingWhitespace(source) != trailingWhitespace(it.value()))
+        if (leadingWhitespace(source) != leadingWhitespace(it.value()) ||
+            trailingWhitespace(source) != trailingWhitespace(it.value()))
             problems << label + ": leading or trailing whitespace differs";
     }
 }
 
 // The characters of `text` that one of the four styles of the report font has no glyph for, as "U+2192 (style)".
-QStringList charactersWithoutGlyph(const QString &text)
+QStringList charactersWithoutGlyph(const QString& text)
 {
-    static const struct { const char *name; QFont::Weight weight; bool italic; } styles[]{
-        {"Regular", QFont::Normal, false}, {"Bold", QFont::Bold, false},
-        {"Italic", QFont::Normal, true}, {"Bold Italic", QFont::Bold, true}};
+    static const struct {
+        const char* name;
+        QFont::Weight weight;
+        bool italic;
+    } styles[]{{"Regular", QFont::Normal, false},
+               {"Bold", QFont::Bold, false},
+               {"Italic", QFont::Normal, true},
+               {"Bold Italic", QFont::Bold, true}};
     QStringList missing;
-    for (const auto &style : styles) {
+    for (const auto& style : styles) {
         QFont font(report::reportFontFamily());
         font.setWeight(style.weight);
         font.setItalic(style.italic);
@@ -306,15 +321,17 @@ QStringList charactersWithoutGlyph(const QString &text)
                 continue;
             seen.insert(character);
             if (!raw.supportsCharacter(character))
-                missing << QString("U+%1 '%2' (%3)").arg(uint(character), 4, 16, QChar('0')).arg(QString::fromUcs4(&character, 1))
-                    .arg(QLatin1StringView(style.name));
+                missing << QString("U+%1 '%2' (%3)")
+                               .arg(uint(character), 4, 16, QChar('0'))
+                               .arg(QString::fromUcs4(&character, 1))
+                               .arg(QLatin1StringView(style.name));
         }
     }
     return missing;
 }
 
 // The source and translation texts of every message of a Qt Linguist catalog.
-bool readCatalogTexts(const QString &path, QStringList &texts, QString &error)
+bool readCatalogTexts(const QString& path, QStringList& texts, QString& error)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
@@ -336,11 +353,11 @@ bool readCatalogTexts(const QString &path, QStringList &texts, QString &error)
 QStringList builtInRuleLabels()
 {
     QSet<QString> labels;
-    for (const auto &entry : assessment::profileCatalog()) {
+    for (const auto& entry : assessment::profileCatalog()) {
         const auto profile = entry.toObject();
         if (profile.value("id") == "custom")
             continue;
-        for (const auto &rule : profile.value("assessmentRules").toArray())
+        for (const auto& rule : profile.value("assessmentRules").toArray())
             labels.insert(rule.toObject().value("label").toString());
     }
     auto sorted = labels.values();
@@ -357,26 +374,32 @@ bool isSymbolLabel(QString label)
 
 // A recorded audience measurement with one point, the given rules of its assessment and the given evidence of
 // the point; the report reads everything else from these.
-QJsonObject recordedSnapshot(const QString &language, const QJsonObject &evidencePoint, const QJsonArray &rules,
-                             const QJsonObject &evidence = {})
+QJsonObject recordedSnapshot(const QString& language, const QJsonObject& evidencePoint, const QJsonArray& rules,
+                             const QJsonObject& evidence = {})
 {
-    const QJsonObject profile{{"name", "Audience test"}, {"kind", "audience"}, {"revision", 3},
-                              {"source", "Fixture source"}, {"scope", "Audience test scope"}, {"assessmentRules", rules}};
+    const QJsonObject profile{
+        {"name", "Audience test"},        {"kind", "audience"},      {"revision", 3}, {"source", "Fixture source"},
+        {"scope", "Audience test scope"}, {"assessmentRules", rules}};
     const QJsonObject assessment{{"status", "under-limit"},
-        {"points", QJsonArray{QJsonObject{{"id", "point"}, {"rules", rules}}}}};
+                                 {"points", QJsonArray{QJsonObject{{"id", "point"}, {"rules", rules}}}}};
     auto recording = evidence;
     recording.insert("points", QJsonArray{evidencePoint});
-    return {{"language", language}, {"measurementDataAvailable", true}, {"reportId", "report-test"},
-            {"measurement", QJsonObject{{"profile", profile}, {"profileAssessment", assessment},
-                {"points", QJsonArray{QJsonObject{{"id", "point"}, {"snapshot", QJsonObject{{"name", "FOH"}}}}}},
-                {"recordingEvidence", recording}}}};
+    return {
+        {"language", language},
+        {"measurementDataAvailable", true},
+        {"reportId", "report-test"},
+        {"measurement",
+         QJsonObject{{"profile", profile},
+                     {"profileAssessment", assessment},
+                     {"points", QJsonArray{QJsonObject{{"id", "point"}, {"snapshot", QJsonObject{{"name", "FOH"}}}}}},
+                     {"recordingEvidence", recording}}}};
 }
 
 void addGoldenRows()
 {
     QTest::addColumn<QString>("name");
     QTest::addColumn<int>("pdfPages");
-    for (const auto &fixture : GoldenFixtures)
+    for (const auto& fixture : GoldenFixtures)
         QTest::newRow(fixture.name) << QString::fromLatin1(fixture.name) << fixture.pdfPages;
 }
 
@@ -391,8 +414,8 @@ private slots:
     {
         QTest::addColumn<QString>("language");
         QTest::addColumn<QString>("profileId");
-        for (const auto &language : {QString("en"), QString("de")})
-            for (const auto &id : {QString("niosh-98-126"), QString("osha-1910-95"), QString("eu-2003-10-ec")})
+        for (const auto& language : {QString("en"), QString("de")})
+            for (const auto& id : {QString("niosh-98-126"), QString("osha-1910-95"), QString("eu-2003-10-ec")})
                 QTest::newRow(qPrintable(language + "-" + id)) << language << id;
     }
 
@@ -401,25 +424,35 @@ private slots:
         QFETCH(QString, language);
         QFETCH(QString, profileId);
         QJsonObject profile;
-        for (const auto &entry : assessment::profileCatalog())
+        for (const auto& entry : assessment::profileCatalog())
             if (entry.toObject().value("id") == profileId)
                 profile = entry.toObject();
         QVERIFY(!profile.isEmpty());
-        const QJsonObject point{{"id", "point"}, {"inputComplete", true}, {"durationSeconds", 28800},
-            {"leqADb", 85.0}, {"lcpeakInterpolatedEstimateDb", 120.0},
-            {"clippedSamples", "0"}, {"invalidSamples", "0"}, {"missingSamples", "0"},
+        const QJsonObject point{
+            {"id", "point"},
+            {"inputComplete", true},
+            {"durationSeconds", 28800},
+            {"leqADb", 85.0},
+            {"lcpeakInterpolatedEstimateDb", 120.0},
+            {"clippedSamples", "0"},
+            {"invalidSamples", "0"},
+            {"missingSamples", "0"},
             {"noiseDosePercent", QJsonObject{{"niosh", 100.0}, {"oshaPel", 0.0}, {"oshaHca", 50.0}}}};
         const auto assessment = assessment::evaluate(profile, {point});
         const QJsonObject preparedPoint{{"id", "point"}, {"snapshot", QJsonObject{{"name", "Microphone"}}}};
-        const QJsonObject measurement{{"profile", profile}, {"profileAssessment", assessment},
-            {"points", QJsonArray{preparedPoint}},
-            {"recordingEvidence", QJsonObject{{"points", QJsonArray{point}}}}};
-        const QJsonObject snapshot{{"language", language}, {"measurementDataAvailable", true}, {"measurement", measurement}};
+        const QJsonObject measurement{{"profile", profile},
+                                      {"profileAssessment", assessment},
+                                      {"points", QJsonArray{preparedPoint}},
+                                      {"recordingEvidence", QJsonObject{{"points", QJsonArray{point}}}}};
+        const QJsonObject snapshot{
+            {"language", language}, {"measurementDataAvailable", true}, {"measurement", measurement}};
         QString html, error;
         QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
         QVERIFY(html.contains(language == "de" ? "Rechtsstatus" : "Legal status"));
-        QVERIFY(html.contains(language == "de" ? "keine personenbezogene Expositionsmessung" : "not a personal exposure measurement"));
-        QVERIFY(html.contains(language == "de" ? "nicht aufgezeichnete Schichtrest" : "unrecorded remainder of the shift"));
+        QVERIFY(html.contains(language == "de" ? "keine personenbezogene Expositionsmessung"
+                                               : "not a personal exposure measurement"));
+        QVERIFY(
+            html.contains(language == "de" ? "nicht aufgezeichnete Schichtrest" : "unrecorded remainder of the shift"));
         if (profileId == "eu-2003-10-ec")
             QVERIFY(html.contains(language == "de" ? "Dämmwirkung" : "hearing-protector attenuation"));
         else {
@@ -440,71 +473,140 @@ private slots:
         QFETCH(QString, language);
         QJsonArray rows;
         for (int i = 0; i < 12; ++i)
-            rows.append(QJsonObject{{"startSeconds", i * 10}, {"endSeconds", (i + 1) * 10},
-                {"inputClean", i != 5}, {"leqADb", i == 5 ? QJsonValue() : QJsonValue(90 + i % 4)},
-                {"leqCDb", 100.0}, {"lcpeakInterpolatedEstimateDb", 120.0}});
-        const QJsonObject data{{"id", "point-1"}, {"leqADb", 91.2}, {"leqCDb", 100.0}, {"leqZDb", 101.0},
-            {"durationSeconds", 120.0}, {"missingSamples", "0"}, {"clippedSamples", "0"},
-            {"invalidSamples", "0"}, {"uncertainIntervals", "0"},
-            {"lcpeakInterpolatedEstimateDb", 120.0}, {"sampleRate", 48000}, {"pascalsPerFullScale", 1.0},
-            {"lcpeakPeakUtc", "2026-11-03T10:01:30.000Z"}, {"measurementTimeZone", "Europe/Berlin"},
-            {"profileLevels", QJsonObject{
-                {"clock30mA", QJsonObject{{"maximumCompleteStartUtc", "2026-11-03T09:30:00.000Z"},
-                                          {"maximumCompleteEndUtc", "2026-11-03T10:00:00.000Z"}}},
-                {"rolling10mA", QJsonObject{{"maximumStartUtc", "2026-11-03T10:00:00.000Z"},
-                                            {"maximumEndUtc", "2026-11-03T10:02:00.000Z"}}}}},
-            {"inputGain", QJsonObject{{"start", QJsonObject{{"device", 2.0}}}, {"end", QJsonObject{{"device", 8.0}}},
-                {"changes", QJsonArray{QJsonObject{{"utc", "2026-11-03T10:01:00.000Z"},
-                    {"from", QJsonObject{{"device", 2.0}}}, {"to", QJsonObject{{"device", 8.0}}}}}},
-                {"omittedChanges", 3}}},
-            {"halfHourLeqA", QJsonArray{
-                QJsonObject{{"startLocal", "13:00"}, {"endLocal", "13:30"}, {"recordedSamples", "5760000"},
-                    {"expectedSamples", "86400000"}, {"complete", false}, {"leqADb", QJsonValue()}},
-                QJsonObject{{"startLocal", "13:30"}, {"endLocal", "14:00"}, {"recordedSamples", "86400000"},
-                    {"expectedSamples", "86400000"}, {"complete", true}, {"leqADb", "-inf"}, {"completeC", true},
-                    {"leqCDb", 101.5}, {"lcpeakDb", 128.4}, {"lcpeakUtc", "2026-11-03T10:01:00.000Z"},
-                    {"clippedSamples", "48000"}}}}};
-        const QJsonObject profile{{"name", "Audience test"}, {"kind", "audience"}, {"revision", 3},
-            {"source", "Fixture source"}, {"scope", "Audience test scope"},
-            {"assessmentRules", QJsonArray{QJsonObject{{"metric", "clock30mC"}}}}};
+            rows.append(QJsonObject{{"startSeconds", i * 10},
+                                    {"endSeconds", (i + 1) * 10},
+                                    {"inputClean", i != 5},
+                                    {"leqADb", i == 5 ? QJsonValue() : QJsonValue(90 + i % 4)},
+                                    {"leqCDb", 100.0},
+                                    {"lcpeakInterpolatedEstimateDb", 120.0}});
+        const QJsonObject data{
+            {"id", "point-1"},
+            {"leqADb", 91.2},
+            {"leqCDb", 100.0},
+            {"leqZDb", 101.0},
+            {"durationSeconds", 120.0},
+            {"missingSamples", "0"},
+            {"clippedSamples", "0"},
+            {"invalidSamples", "0"},
+            {"uncertainIntervals", "0"},
+            {"lcpeakInterpolatedEstimateDb", 120.0},
+            {"sampleRate", 48000},
+            {"pascalsPerFullScale", 1.0},
+            {"lcpeakPeakUtc", "2026-11-03T10:01:30.000Z"},
+            {"measurementTimeZone", "Europe/Berlin"},
+            {"profileLevels",
+             QJsonObject{{"clock30mA", QJsonObject{{"maximumCompleteStartUtc", "2026-11-03T09:30:00.000Z"},
+                                                   {"maximumCompleteEndUtc", "2026-11-03T10:00:00.000Z"}}},
+                         {"rolling10mA", QJsonObject{{"maximumStartUtc", "2026-11-03T10:00:00.000Z"},
+                                                     {"maximumEndUtc", "2026-11-03T10:02:00.000Z"}}}}},
+            {"inputGain", QJsonObject{{"start", QJsonObject{{"device", 2.0}}},
+                                      {"end", QJsonObject{{"device", 8.0}}},
+                                      {"changes", QJsonArray{QJsonObject{{"utc", "2026-11-03T10:01:00.000Z"},
+                                                                         {"from", QJsonObject{{"device", 2.0}}},
+                                                                         {"to", QJsonObject{{"device", 8.0}}}}}},
+                                      {"omittedChanges", 3}}},
+            {"halfHourLeqA", QJsonArray{QJsonObject{{"startLocal", "13:00"},
+                                                    {"endLocal", "13:30"},
+                                                    {"recordedSamples", "5760000"},
+                                                    {"expectedSamples", "86400000"},
+                                                    {"complete", false},
+                                                    {"leqADb", QJsonValue()}},
+                                        QJsonObject{{"startLocal", "13:30"},
+                                                    {"endLocal", "14:00"},
+                                                    {"recordedSamples", "86400000"},
+                                                    {"expectedSamples", "86400000"},
+                                                    {"complete", true},
+                                                    {"leqADb", "-inf"},
+                                                    {"completeC", true},
+                                                    {"leqCDb", 101.5},
+                                                    {"lcpeakDb", 128.4},
+                                                    {"lcpeakUtc", "2026-11-03T10:01:00.000Z"},
+                                                    {"clippedSamples", "48000"}}}}};
+        const QJsonObject profile{{"name", "Audience test"},
+                                  {"kind", "audience"},
+                                  {"revision", 3},
+                                  {"source", "Fixture source"},
+                                  {"scope", "Audience test scope"},
+                                  {"assessmentRules", QJsonArray{QJsonObject{{"metric", "clock30mC"}}}}};
         QJsonArray bands;
         for (const auto frequency : math::LocationCorrection::BandFrequencies)
             bands.append(QJsonObject{{"frequencyHz", frequency}, {"transferDb", 0.0}, {"monitorDb", -60.0}});
-        const QJsonObject location{{"measurementLocation", "FOH"}, {"referenceLocation", "Front row"},
-            {"bands", bands}, {"curveDb", QJsonObject{{"A", 3.5}, {"C", -2.0}}},
-            {"method", "transfer"}, {"evidence", "Comparison measurement"}};
-        const QJsonObject point{{"id", "point-1"}, {"snapshot", QJsonObject{{"name", "FOH <literal>"},
-            {"chain", QJsonObject{{"microphone", "Test mic"}, {"interface", "Test interface"},
-                {"calibrator", "Test calibrator"}, {"audienceLocation", location},
-                {"sourceSnapshot", QJsonObject{{"secretTestKey", "Not for PDF"}}}}}}}};
+        const QJsonObject location{{"measurementLocation", "FOH"},
+                                   {"referenceLocation", "Front row"},
+                                   {"bands", bands},
+                                   {"curveDb", QJsonObject{{"A", 3.5}, {"C", -2.0}}},
+                                   {"method", "transfer"},
+                                   {"evidence", "Comparison measurement"}};
+        const QJsonObject point{
+            {"id", "point-1"},
+            {"snapshot",
+             QJsonObject{{"name", "FOH <literal>"},
+                         {"chain", QJsonObject{{"microphone", "Test mic"},
+                                               {"interface", "Test interface"},
+                                               {"calibrator", "Test calibrator"},
+                                               {"audienceLocation", location},
+                                               {"sourceSnapshot", QJsonObject{{"secretTestKey", "Not for PDF"}}}}}}}};
         auto secondPoint = point;
         secondPoint["id"] = "point-2";
-        const QJsonObject assessment{{"status", "over-limit"}, {"points", QJsonArray{QJsonObject{
-            {"id", "point-1"}, {"rules", QJsonArray{QJsonObject{{"metric", "clock30mA"},
-                {"observedDb", 100.2}, {"limitDb", 99}, {"unit", "dB(A)"}, {"status", "over-limit"},
-                {"assessedWindow", "complete"}},
-                QJsonObject{{"metric", "clock30mC"}, {"observedDb", 118.4}, {"limitDb", 118}, {"unit", "dB(C)"},
-                {"status", "over-limit"}, {"assessedWindow", "observed-energy"}, {"provisional", true},
-                {"window", QJsonObject{{"currentObservedSeconds", 720.0}}}},
-                QJsonObject{{"metric", "rollingLeqADb"}, {"windowMinutes", 10},
-                {"observedDb", 97.0}, {"limitDb", 100}, {"unit", "dB(A)"}, {"status", "under-limit"}}}}}}}};
-        const QJsonObject snapshot{{"language", language}, {"reportId", "report-test"},
-            {"createdUtc", "2026-11-03T12:00:00.000Z"}, {"measurementDataAvailable", true},
+        const QJsonObject assessment{
+            {"status", "over-limit"},
+            {"points", QJsonArray{QJsonObject{
+                           {"id", "point-1"},
+                           {"rules", QJsonArray{QJsonObject{{"metric", "clock30mA"},
+                                                            {"observedDb", 100.2},
+                                                            {"limitDb", 99},
+                                                            {"unit", "dB(A)"},
+                                                            {"status", "over-limit"},
+                                                            {"assessedWindow", "complete"}},
+                                                QJsonObject{{"metric", "clock30mC"},
+                                                            {"observedDb", 118.4},
+                                                            {"limitDb", 118},
+                                                            {"unit", "dB(C)"},
+                                                            {"status", "over-limit"},
+                                                            {"assessedWindow", "observed-energy"},
+                                                            {"provisional", true},
+                                                            {"window", QJsonObject{{"currentObservedSeconds", 720.0}}}},
+                                                QJsonObject{{"metric", "rollingLeqADb"},
+                                                            {"windowMinutes", 10},
+                                                            {"observedDb", 97.0},
+                                                            {"limitDb", 100},
+                                                            {"unit", "dB(A)"},
+                                                            {"status", "under-limit"}}}}}}}};
+        const QJsonObject snapshot{
+            {"language", language},
+            {"reportId", "report-test"},
+            {"createdUtc", "2026-11-03T12:00:00.000Z"},
+            {"measurementDataAvailable", true},
             {"job", QJsonObject{{"name", "Event summary"}, {"venue", "Town hall"}, {"client", "Culture office"}}},
-            {"measurement", QJsonObject{{"id", "measurement-test"}, {"name", "Evening show"}, {"operatorName", "Operator"},
-                {"profile", profile}, {"points", QJsonArray{point, secondPoint}}, {"profileAssessment", assessment},
-                {"recordingEvidence", QJsonObject{{"startedUtc", "2026-11-03T10:00:00.000Z"},
-                    {"endedUtc", "2026-11-03T10:02:00.000Z"}, {"points", QJsonArray{data}}}}}},
-            {"reportTimelines", QJsonArray{QJsonObject{{"id", "point-1"}, {"available", true},
-                {"bucketSeconds", 10}, {"rows", rows}, {"clipping", QJsonArray{QJsonObject{{"startSeconds", 65.0},
-                    {"endSeconds", 66.5}, {"clippedSamples", "37"}}}}}}},
+            {"measurement", QJsonObject{{"id", "measurement-test"},
+                                        {"name", "Evening show"},
+                                        {"operatorName", "Operator"},
+                                        {"profile", profile},
+                                        {"points", QJsonArray{point, secondPoint}},
+                                        {"profileAssessment", assessment},
+                                        {"recordingEvidence", QJsonObject{{"startedUtc", "2026-11-03T10:00:00.000Z"},
+                                                                          {"endedUtc", "2026-11-03T10:02:00.000Z"},
+                                                                          {"points", QJsonArray{data}}}}}},
+            {"reportTimelines",
+             QJsonArray{QJsonObject{
+                 {"id", "point-1"},
+                 {"available", true},
+                 {"bucketSeconds", 10},
+                 {"rows", rows},
+                 {"clipping",
+                  QJsonArray{QJsonObject{{"startSeconds", 65.0}, {"endSeconds", 66.5}, {"clippedSamples", "37"}}}}}}},
             {"journal", QJsonArray{QJsonObject{{"payload", QJsonObject{{"rawPayload", "Not for PDF"}}}},
-                QJsonObject{{"kind", "captured-pre-check-documented"}, {"utc", "2026-11-03T09:55:00.000Z"},
-                    {"payload", QJsonObject{{"measurementPointId", "point-1"}}}},
-                QJsonObject{{"kind", "acoustic-gain-adjusted"}, {"utc", "2026-11-03T09:56:00.000Z"},
-                    {"payload", QJsonObject{{"measurementPointId", "point-1"}, {"oldGainDb", 2.0}, {"newGainDb", 8.0}}}}}}};
+                                   QJsonObject{{"kind", "captured-pre-check-documented"},
+                                               {"utc", "2026-11-03T09:55:00.000Z"},
+                                               {"payload", QJsonObject{{"measurementPointId", "point-1"}}}},
+                                   QJsonObject{{"kind", "acoustic-gain-adjusted"},
+                                               {"utc", "2026-11-03T09:56:00.000Z"},
+                                               {"payload", QJsonObject{{"measurementPointId", "point-1"},
+                                                                       {"oldGainDb", 2.0},
+                                                                       {"newGainDb", 8.0}}}}}}};
         QString html, error;
-        QVERIFY2(report::measurementReportHtml(snapshot, "fixture-sha256", defaultLayout(), html, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, "fixture-sha256", defaultLayout(), html, error),
+                 qPrintable(error));
         QVERIFY(html.contains(language == "de" ? "GRENZWERT ÜBERSCHRITTEN" : "LIMIT EXCEEDED"));
         // Venue and client, the events in time order and the annex behind the profile section.
         QVERIFY(html.contains("Town hall") && html.contains("Culture office"));
@@ -545,15 +647,17 @@ private slots:
         QVERIFY(html.contains("fixture-sha256"));
         QVERIFY(!html.contains(language == "de" ? "Prüfungen dokumentieren erfasste" : "Checks document measured"));
         QVERIFY(!html.contains(language == "de" ? "Konformitätszertifikat" : "compliance certificate"));
-        QVERIFY(html.contains(language == "de" ? "Die Eingangslautstärke wurde während der Aufzeichnung geändert." :
-                                                 "The input volume changed during the recording."));
+        QVERIFY(html.contains(language == "de" ? "Die Eingangslautstärke wurde während der Aufzeichnung geändert."
+                                               : "The input volume changed during the recording."));
         QVERIFY(html.contains(language == "de" ? "<td>2,0 dB</td><td>8,0 dB</td>" : "<td>2.0 dB</td><td>8.0 dB</td>"));
-        QVERIFY(html.contains(language == "de" ? "Weitere Änderungen (nicht aufgeführt)" : "Further changes (not listed)"));
+        QVERIFY(
+            html.contains(language == "de" ? "Weitere Änderungen (nicht aufgeführt)" : "Further changes (not listed)"));
         QByteArray pdf;
         QBuffer buffer(&pdf);
         QVERIFY(buffer.open(QIODevice::WriteOnly));
         int pages = 0;
-        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, "fixture-sha256", defaultLayout(), pages, error), qPrintable(error));
+        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, "fixture-sha256", defaultLayout(), pages, error),
+                 qPrintable(error));
         QVERIFY2(pages >= 3 && pages <= 9, qPrintable(QString::number(pages)));
         QVERIFY(pdf.startsWith("%PDF-"));
         const auto output = qEnvironmentVariable("OPENFORKMEASURE_TEST_REPORTS");
@@ -564,9 +668,12 @@ private slots:
         }
         auto silent = snapshot;
         auto timeline = silent.value("reportTimelines").toArray().first().toObject();
-        timeline.insert("rows", QJsonArray{QJsonObject{{"startSeconds", 0}, {"endSeconds", 10},
-            {"inputClean", true}, {"leqADb", "-inf"}, {"leqCDb", "-inf"},
-            {"lcpeakInterpolatedEstimateDb", "-inf"}}});
+        timeline.insert("rows", QJsonArray{QJsonObject{{"startSeconds", 0},
+                                                       {"endSeconds", 10},
+                                                       {"inputClean", true},
+                                                       {"leqADb", "-inf"},
+                                                       {"leqCDb", "-inf"},
+                                                       {"lcpeakInterpolatedEstimateDb", "-inf"}}});
         silent.insert("reportTimelines", QJsonArray{timeline});
         QVERIFY2(report::measurementReportHtml(silent, {}, defaultLayout(), html, error), qPrintable(error));
         QVERIFY(!html.contains("data:image/png;base64,"));
@@ -577,12 +684,15 @@ private slots:
         auto recording = measurement.value("recordingEvidence").toObject();
         auto steadyData = data;
         steadyData.insert("inputGain", QJsonObject{{"start", QJsonObject{{"device", 2.0}}},
-            {"end", QJsonObject{{"device", 2.0}}}, {"changes", QJsonArray{}}, {"omittedChanges", 0}});
+                                                   {"end", QJsonObject{{"device", 2.0}}},
+                                                   {"changes", QJsonArray{}},
+                                                   {"omittedChanges", 0}});
         recording.insert("points", QJsonArray{steadyData});
         measurement.insert("recordingEvidence", recording);
         steady.insert("measurement", measurement);
         QVERIFY2(report::measurementReportHtml(steady, {}, defaultLayout(), html, error), qPrintable(error));
-        QVERIFY(html.contains(language == "de" ? "während der Aufzeichnung unverändert" : "unchanged during the recording"));
+        QVERIFY(html.contains(language == "de" ? "während der Aufzeichnung unverändert"
+                                               : "unchanged during the recording"));
         QVERIFY(!html.contains(language == "de" ? "Die Eingangslautstärke wurde" : "The input volume changed"));
     }
 
@@ -624,7 +734,8 @@ private slots:
         QBuffer buffer(&pdf);
         QVERIFY(buffer.open(QIODevice::WriteOnly));
         int pages = 0;
-        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error), qPrintable(error));
+        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error),
+                 qPrintable(error));
         QVERIFY(pdf.startsWith("%PDF-"));
         QVERIFY(pdf.contains("%%EOF"));
         const auto output = qEnvironmentVariable("OPENFORKMEASURE_TEST_REPORTS");
@@ -643,12 +754,13 @@ private slots:
         QCOMPARE(family, QStringLiteral("Roboto"));
         QVERIFY(QFontDatabase::families().contains(family));
         const auto styles = QFontDatabase::styles(family);
-        for (const auto &style : {"Regular", "Bold", "Italic", "Bold Italic"})
+        for (const auto& style : {"Regular", "Bold", "Italic", "Bold Italic"})
             QVERIFY2(styles.contains(style), style);
         QCOMPARE(QFontInfo(QFont(family, 10)).family(), family);
 
         QString threadFamily;
-        std::unique_ptr<QThread> thread(QThread::create([&threadFamily]() { threadFamily = report::reportFontFamily(); }));
+        std::unique_ptr<QThread> thread(
+            QThread::create([&threadFamily]() { threadFamily = report::reportFontFamily(); }));
         thread->start();
         QVERIFY(thread->wait(10000));
         QCOMPARE(threadFamily, family);
@@ -663,7 +775,8 @@ private slots:
         QBuffer buffer(&pdf);
         QVERIFY(buffer.open(QIODevice::WriteOnly));
         int pages = 0;
-        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error), qPrintable(error));
+        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error),
+                 qPrintable(error));
         QVERIFY(pdf.contains("+Roboto-Regular"));
         QVERIFY(pdf.contains("+Roboto-Bold"));
         QVERIFY(!pdf.contains("Helvetica"));
@@ -672,7 +785,7 @@ private slots:
     void germanReportsHaveNoMissingTranslations_data()
     {
         QTest::addColumn<QString>("name");
-        for (const auto &fixture : GoldenFixtures)
+        for (const auto& fixture : GoldenFixtures)
             if (QString(fixture.name).endsWith("-de"))
                 QTest::newRow(fixture.name) << QString::fromLatin1(fixture.name);
     }
@@ -685,11 +798,13 @@ private slots:
         QString html, error;
         QVERIFY2(loadGoldenSnapshot(name, snapshot, digest, error), qPrintable(error));
         QStringList missing;
-        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing),
+                 qPrintable(error));
         QBuffer buffer(&pdf);
         QVERIFY(buffer.open(QIODevice::WriteOnly));
         int pages = 0;
-        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error, &missing), qPrintable(error));
+        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error, &missing),
+                 qPrintable(error));
         // A free-text fixture value that is no assessment sentence; the report shows it unchanged.
         missing.removeAll("No usable duration text");
         QVERIFY2(missing.isEmpty(), qPrintable("Missing translations: " + missing.join(" | ")));
@@ -699,12 +814,13 @@ private slots:
     {
         QTest::addColumn<QString>("language");
         QTest::addColumn<QString>("name");
-        for (const auto &language : report::availableLanguages()) {
+        for (const auto& language : report::availableLanguages()) {
             if (language == "en")
                 continue;
-            for (const auto &fixture : GoldenFixtures)
+            for (const auto& fixture : GoldenFixtures)
                 if (QString(fixture.name).endsWith("-de"))
-                    QTest::newRow(qPrintable(language + "/" + fixture.name)) << language << QString::fromLatin1(fixture.name);
+                    QTest::newRow(qPrintable(language + "/" + fixture.name))
+                        << language << QString::fromLatin1(fixture.name);
         }
     }
 
@@ -718,7 +834,8 @@ private slots:
         QVERIFY2(loadGoldenSnapshot(name, snapshot, digest, error), qPrintable(error));
         snapshot["language"] = language;
         QStringList missing;
-        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing),
+                 qPrintable(error));
         missing.removeAll("No usable duration text");
         QVERIFY2(missing.isEmpty(), qPrintable("Missing translations: " + missing.join(" | ")));
     }
@@ -728,10 +845,10 @@ private slots:
     {
         QTest::addColumn<QString>("language");
         QTest::addColumn<QString>("name");
-        for (const auto &fixture : GoldenFixtures) {
+        for (const auto& fixture : GoldenFixtures) {
             const QString name = QString::fromLatin1(fixture.name);
             if (name.endsWith("-de")) {
-                for (const auto &language : report::availableLanguages())
+                for (const auto& language : report::availableLanguages())
                     QTest::newRow(qPrintable(language + "/" + name)) << language << name;
             } else {
                 QTest::newRow(fixture.name) << QStringLiteral("en") << name;
@@ -752,8 +869,9 @@ private slots:
         QTextDocument document;
         document.setHtml(html);
         const auto missing = charactersWithoutGlyph(document.toPlainText());
-        QVERIFY2(missing.isEmpty(), qPrintable(QString("Language %1, report %2: no glyph in %3 for %4")
-                                                   .arg(language, name, report::reportFontFamily(), missing.join(", "))));
+        QVERIFY2(missing.isEmpty(),
+                 qPrintable(QString("Language %1, report %2: no glyph in %3 for %4")
+                                .arg(language, name, report::reportFontFamily(), missing.join(", "))));
     }
 
     // Every source and translation text of every report and profile catalog is drawable with the report font.
@@ -763,12 +881,12 @@ private slots:
                                .entryList({"report_*.ts", "profile_*.ts"}, QDir::Files, QDir::Name);
         QVERIFY(files.size() >= 4);
         QStringList problems;
-        for (const auto &file : files) {
+        for (const auto& file : files) {
             QStringList texts;
             QString error;
             QVERIFY2(readCatalogTexts(QDir(QStringLiteral(REPORT_CATALOG_DIR)).filePath(file), texts, error),
                      qPrintable(error));
-            for (const auto &text : std::as_const(texts)) {
+            for (const auto& text : std::as_const(texts)) {
                 const auto missing = charactersWithoutGlyph(text);
                 if (!missing.isEmpty())
                     problems << QString("%1: no glyph for %2 in \"%3\"").arg(file, missing.join(", "), text.left(80));
@@ -780,11 +898,11 @@ private slots:
     void assessmentReasonsAreTranslatedInEveryShippedLanguage()
     {
         const auto reasons = assessment::sourceTexts();
-        for (const auto &language : report::availableLanguages()) {
+        for (const auto& language : report::availableLanguages()) {
             if (language == "en")
                 continue;
             const report::Translator translator(language);
-            for (const auto &reason : reasons)
+            for (const auto& reason : reasons)
                 QVERIFY2(translator.translate("report", reason.toUtf8().constData()) != reason,
                          qPrintable(language + ": " + reason));
             QVERIFY2(translator.missing().isEmpty(), qPrintable(language));
@@ -796,7 +914,7 @@ private slots:
         const auto reasons = assessment::sourceTexts();
         QVERIFY(reasons.size() > 40);
         const report::Translator german("de");
-        for (const auto &reason : reasons)
+        for (const auto& reason : reasons)
             QVERIFY2(german.translate("report", reason.toUtf8().constData()) != reason, qPrintable(reason));
         QVERIFY(german.missing().isEmpty());
         const report::Translator english("en");
@@ -807,35 +925,44 @@ private slots:
     // A sentence with a placeholder is stored with its value and translated as the registered source text.
     void assessmentSentencesWithValuesAreRenderedTranslated()
     {
-        const QJsonObject definition{{"id", "custom"}, {"name", "Operator limits"}, {"revision", 2},
-            {"source", "Operator threshold"}, {"assessmentRules", QJsonArray{QJsonObject{{"id", "rule"},
-                {"metric", "rollingLeqADb"}, {"windowMinutes", 15}, {"limitDb", 90}, {"comparison", "less-or-equal"}}}}};
-        QJsonObject withoutWindow{{"id", "point-1"}, {"inputComplete", true}, {"durationSeconds", 600.0},
-            {"leqADb", 80.0}, {"clippedSamples", "0"}, {"invalidSamples", "0"}, {"missingSamples", "0"}};
+        const QJsonObject definition{{"id", "custom"},
+                                     {"name", "Operator limits"},
+                                     {"revision", 2},
+                                     {"source", "Operator threshold"},
+                                     {"assessmentRules", QJsonArray{QJsonObject{{"id", "rule"},
+                                                                                {"metric", "rollingLeqADb"},
+                                                                                {"windowMinutes", 15},
+                                                                                {"limitDb", 90},
+                                                                                {"comparison", "less-or-equal"}}}}};
+        QJsonObject withoutWindow{{"id", "point-1"},      {"inputComplete", true}, {"durationSeconds", 600.0},
+                                  {"leqADb", 80.0},       {"clippedSamples", "0"}, {"invalidSamples", "0"},
+                                  {"missingSamples", "0"}};
         auto withoutMaximum = withoutWindow;
         withoutMaximum["id"] = "point-2";
         withoutMaximum["profileLevels"] = QJsonObject{{"rolling15mA", QJsonObject{{"valid", false}}}};
         const QJsonArray recorded{withoutWindow, withoutMaximum};
         const auto result = assessment::evaluate(definition, recorded);
-        const QJsonObject measurement{{"profile", definition}, {"profileAssessment", result},
+        const QJsonObject measurement{
+            {"profile", definition},
+            {"profileAssessment", result},
             {"points", QJsonArray{QJsonObject{{"id", "point-1"}, {"snapshot", QJsonObject{{"name", "A"}}}},
                                   QJsonObject{{"id", "point-2"}, {"snapshot", QJsonObject{{"name", "B"}}}}}},
             {"recordingEvidence", QJsonObject{{"points", recorded}}}};
         const auto unavailable = assessment::Text::RollingWindowUnavailable;
         const auto noWindow = assessment::Text::NoCompleteRollingWindow;
-        for (const auto &language : report::availableLanguages()) {
-            QJsonObject snapshot{{"language", language}, {"measurementDataAvailable", true},
-                                 {"measurement", measurement}};
+        for (const auto& language : report::availableLanguages()) {
+            QJsonObject snapshot{
+                {"language", language}, {"measurementDataAvailable", true}, {"measurement", measurement}};
             QString html, error;
             QStringList missing;
             QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error, &missing),
                      qPrintable(error));
             const report::Translator translator(language);
-            const auto escaped = [](const QString &text) { return text.toHtmlEscaped(); };
+            const auto escaped = [](const QString& text) { return text.toHtmlEscaped(); };
             QVERIFY2(html.contains(escaped(translator.translate("report", assessment::sourceText(unavailable)))),
                      qPrintable(language));
-            QVERIFY2(html.contains(escaped(translator.translate("report", assessment::sourceText(noWindow))
-                                               .arg("15"))), qPrintable(language));
+            QVERIFY2(html.contains(escaped(translator.translate("report", assessment::sourceText(noWindow)).arg("15"))),
+                     qPrintable(language));
             QVERIFY2(!html.contains("%1"), qPrintable(language));
             QVERIFY2(missing.isEmpty(), qPrintable(language + ": " + missing.join(" | ")));
         }
@@ -845,17 +972,17 @@ private slots:
     {
         const report::Translator german("de");
         int texts = 0;
-        for (const auto &entry : assessment::profileCatalog()) {
+        for (const auto& entry : assessment::profileCatalog()) {
             const auto profile = entry.toObject();
             if (profile.value("id") == "custom")
                 continue;
             QStringList profileTexts;
-            for (const auto *key : {"name", "scope", "basis", "legalStatus"})
+            for (const auto* key : {"name", "scope", "basis", "legalStatus"})
                 if (profile.contains(key))
                     profileTexts << profile.value(key).toString();
-            for (const auto &instruction : profile.value("instructions").toArray())
+            for (const auto& instruction : profile.value("instructions").toArray())
                 profileTexts << instruction.toString();
-            for (const auto &text : std::as_const(profileTexts)) {
+            for (const auto& text : std::as_const(profileTexts)) {
                 const auto translated = german.translate("profile", text.toUtf8().constData());
                 QVERIFY2(!translated.isEmpty(), qPrintable(text));
                 ++texts;
@@ -875,9 +1002,9 @@ private slots:
         const auto labels = builtInRuleLabels();
         QVERIFY(labels.size() >= 26);
         QCOMPARE(report::availableLanguages().size(), 8);
-        for (const auto &language : report::availableLanguages()) {
+        for (const auto& language : report::availableLanguages()) {
             const report::Translator translator(language);
-            for (const auto &label : labels) {
+            for (const auto& label : labels) {
                 const auto translated = translator.translate("profile", label.toUtf8().constData());
                 QVERIFY2(!translated.isEmpty(), qPrintable(language + ": " + label));
                 if (language != "en" && !isSymbolLabel(label))
@@ -891,7 +1018,7 @@ private slots:
     void builtInRuleLabelsRenderTranslated_data()
     {
         QTest::addColumn<QString>("language");
-        for (const auto &language : report::availableLanguages())
+        for (const auto& language : report::availableLanguages())
             QTest::newRow(qPrintable(language)) << language;
     }
 
@@ -903,9 +1030,13 @@ private slots:
         QString html, error;
         QVERIFY2(loadGoldenSnapshot("audience-recorded-de", snapshot, digest, error), qPrintable(error));
         QJsonArray rules;
-        for (const auto &label : builtInRuleLabels())
-            rules.append(QJsonObject{{"metric", "leqADb"}, {"label", label}, {"observedDb", 90.0}, {"limitDb", 100},
-                                     {"unit", "dB(A)"}, {"status", "under-limit"}});
+        for (const auto& label : builtInRuleLabels())
+            rules.append(QJsonObject{{"metric", "leqADb"},
+                                     {"label", label},
+                                     {"observedDb", 90.0},
+                                     {"limitDb", 100},
+                                     {"unit", "dB(A)"},
+                                     {"status", "under-limit"}});
         auto measurement = snapshot.value("measurement").toObject();
         auto assessment = measurement.value("profileAssessment").toObject();
         auto points = assessment.value("points").toArray();
@@ -917,11 +1048,12 @@ private slots:
         snapshot["measurement"] = measurement;
         snapshot["language"] = language;
         QStringList missing;
-        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing),
+                 qPrintable(error));
         missing.removeAll("No usable duration text");
         QVERIFY2(missing.isEmpty(), qPrintable("Missing translations: " + missing.join(" | ")));
         const report::Translator translator(language);
-        for (const auto &label : builtInRuleLabels())
+        for (const auto& label : builtInRuleLabels())
             QVERIFY2(html.contains("<b>" + translator.translate("profile", label.toUtf8().constData()).toHtmlEscaped()),
                      qPrintable(language + ": " + label));
     }
@@ -934,9 +1066,13 @@ private slots:
         QString html, error;
         QVERIFY2(loadGoldenSnapshot("audience-recorded-de", snapshot, digest, error), qPrintable(error));
         QJsonArray rules;
-        for (const auto *label : {"Eigene Regel", "LC sampled peak", "Max LAeq,15 min (sliding)", "LAeq 30 min"})
-            rules.append(QJsonObject{{"metric", "leqADb"}, {"label", label}, {"observedDb", 90.0}, {"limitDb", 100},
-                                     {"unit", "dB(A)"}, {"status", "under-limit"}});
+        for (const auto* label : {"Eigene Regel", "LC sampled peak", "Max LAeq,15 min (sliding)", "LAeq 30 min"})
+            rules.append(QJsonObject{{"metric", "leqADb"},
+                                     {"label", label},
+                                     {"observedDb", 90.0},
+                                     {"limitDb", 100},
+                                     {"unit", "dB(A)"},
+                                     {"status", "under-limit"}});
         auto measurement = snapshot.value("measurement").toObject();
         auto profile = measurement.value("profile").toObject();
         profile["id"] = "custom";
@@ -950,11 +1086,12 @@ private slots:
         measurement["profileAssessment"] = assessment;
         snapshot["measurement"] = measurement;
         QStringList missing;
-        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing),
+                 qPrintable(error));
         missing.removeAll("No usable duration text");
         QVERIFY2(missing.isEmpty(), qPrintable("Missing translations: " + missing.join(" | ")));
-        for (const auto *text : {"<b>Eigene Regel", "<b>LC-Spitzenwert (abgetastet)", "<b>Max LAeq,15 min (gleitend)",
-                                 "<b>LAeq 30 min"})
+        for (const auto* text :
+             {"<b>Eigene Regel", "<b>LC-Spitzenwert (abgetastet)", "<b>Max LAeq,15 min (gleitend)", "<b>LAeq 30 min"})
             QVERIFY2(html.contains(text), text);
     }
 
@@ -976,9 +1113,10 @@ private slots:
         measurement["profile"] = profile;
         snapshot["measurement"] = measurement;
         QStringList missing;
-        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing), qPrintable(error));
-        for (const auto *text : {"Eigenes Profil &lt;A&amp;B&gt;", "Own scope", "Own basis", "Own legal status",
-                                 "Own instruction"})
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing),
+                 qPrintable(error));
+        for (const auto* text :
+             {"Eigenes Profil &lt;A&amp;B&gt;", "Own scope", "Own basis", "Own legal status", "Own instruction"})
             QVERIFY2(html.contains(text), text);
         QVERIFY2(missing.isEmpty(), qPrintable(missing.join(" | ")));
 
@@ -988,14 +1126,15 @@ private slots:
         measurement["profile"] = profile;
         snapshot["measurement"] = measurement;
         missing.clear();
-        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), html, error, &missing),
+                 qPrintable(error));
         QCOMPARE(missing, QStringList{"Not in the profile catalog"});
     }
 
     void catalogDigestCoversTheLoadedCatalogs()
     {
         QCryptographicHash hash(QCryptographicHash::Sha256);
-        for (const auto *name : {":/i18n/report_de.qm", ":/i18n/profile_de.qm"}) {
+        for (const auto* name : {":/i18n/report_de.qm", ":/i18n/profile_de.qm"}) {
             const auto bytes = readFile(name);
             QVERIFY2(!bytes.isEmpty(), name);
             hash.addData(bytes);
@@ -1019,7 +1158,7 @@ private slots:
         QVERIFY(languages.contains("en"));
         QVERIFY(languages.contains("de"));
         QVERIFY(!languages.contains("xx"));
-        for (const auto &language : languages)
+        for (const auto& language : languages)
             if (language != "en")
                 QVERIFY2(QFile::exists(":/i18n/profile_" + language + ".qm"), qPrintable(language));
         QVERIFY(report::isAvailableLanguage("de"));
@@ -1029,7 +1168,7 @@ private slots:
         QCOMPARE(choices.size(), languages.size());
         QCOMPARE(choices.first().toMap().value("code").toString(), languages.first());
         QCOMPARE(choices.first().toMap().value("name").toString(), QString("Deutsch"));
-        const auto english = std::find_if(choices.cbegin(), choices.cend(), [](const QVariant &choice) {
+        const auto english = std::find_if(choices.cbegin(), choices.cend(), [](const QVariant& choice) {
             return choice.toMap().value("code").toString() == "en";
         });
         QVERIFY(english != choices.cend());
@@ -1050,15 +1189,14 @@ private slots:
         const QDir directory(QStringLiteral(REPORT_CATALOG_DIR));
         const auto available = report::availableLanguages();
         int catalogs = 0;
-        for (const auto &name : directory.entryList({"report_*.ts"})) {
+        for (const auto& name : directory.entryList({"report_*.ts"})) {
             const auto language = name.mid(7, name.size() - 10);
             Catalog report, profile;
             QString error;
             QVERIFY2(readCatalog(directory.filePath(name), report, error), qPrintable(error));
-            QVERIFY2(readCatalog(directory.filePath("profile_" + language + ".ts"), profile, error),
-                     qPrintable(error));
-            const bool complete = !report.messages.isEmpty() && report.unfinished.isEmpty()
-                                  && !profile.messages.isEmpty() && profile.unfinished.isEmpty();
+            QVERIFY2(readCatalog(directory.filePath("profile_" + language + ".ts"), profile, error), qPrintable(error));
+            const bool complete = !report.messages.isEmpty() && report.unfinished.isEmpty() &&
+                                  !profile.messages.isEmpty() && profile.unfinished.isEmpty();
             QCOMPARE(available.contains(language), complete);
             ++catalogs;
         }
@@ -1069,10 +1207,10 @@ private slots:
     {
         const QDir directory(QStringLiteral(REPORT_CATALOG_DIR));
         QStringList problems;
-        for (const auto &language : report::availableLanguages()) {
+        for (const auto& language : report::availableLanguages()) {
             if (language == "en")
                 continue;
-            for (const auto &kind : {QString("report"), QString("profile")}) {
+            for (const auto& kind : {QString("report"), QString("profile")}) {
                 const auto name = kind + "_" + language + ".ts";
                 Catalog catalog;
                 QString error;
@@ -1090,18 +1228,19 @@ private slots:
     {
         // The skeletons of the languages that are not translated yet list every source text, too.
         const QDir directory(QStringLiteral(REPORT_CATALOG_DIR));
-        for (const auto &kind : {QString("report"), QString("profile")}) {
+        for (const auto& kind : {QString("report"), QString("profile")}) {
             Catalog german;
             QString error;
             QVERIFY2(readCatalog(directory.filePath(kind + "_de.ts"), german, error), qPrintable(error));
-            for (const auto &name : directory.entryList({kind + "_??.ts"})) {
+            for (const auto& name : directory.entryList({kind + "_??.ts"})) {
                 Catalog other;
                 QVERIFY2(readCatalog(directory.filePath(name), other, error), qPrintable(error));
                 QStringList problems;
                 compareCatalogs(german, other, name, problems);
-                problems.erase(std::remove_if(problems.begin(), problems.end(),
-                                              [](const QString &problem) { return problem.startsWith("Untranslated"); }),
-                               problems.end());
+                problems.erase(
+                    std::remove_if(problems.begin(), problems.end(),
+                                   [](const QString& problem) { return problem.startsWith("Untranslated"); }),
+                    problems.end());
                 QVERIFY2(problems.isEmpty(), qPrintable(problems.join("\n")));
             }
         }
@@ -1116,14 +1255,16 @@ private slots:
         // The texts of the templates reach lupdate through the script that the update_translations target runs.
         const auto templateTexts = QDir(directory.path()).filePath("report_template_strings.cpp");
         QString error;
-        QVERIFY2(runProcess(QStringLiteral(REPORT_CMAKE_COMMAND),
-                            {"-DTEMPLATE_DIR=" REPORT_TEMPLATE_DIR, "-DOUTPUT=" + templateTexts, "-P",
-                             REPORT_EXTRACT_SCRIPT}, error), qPrintable(error));
+        QVERIFY2(runProcess(
+                     QStringLiteral(REPORT_CMAKE_COMMAND),
+                     {"-DTEMPLATE_DIR=" REPORT_TEMPLATE_DIR, "-DOUTPUT=" + templateTexts, "-P", REPORT_EXTRACT_SCRIPT},
+                     error),
+                 qPrintable(error));
         QVERIFY(QFileInfo::exists(templateTexts));
 
         QStringList sources;
         const QDir sourceDirectory(QStringLiteral(REPORT_SOURCE_DIR));
-        for (const auto &file : sourceDirectory.entryList({"*.cpp", "*.h"}, QDir::Files))
+        for (const auto& file : sourceDirectory.entryList({"*.cpp", "*.h"}, QDir::Files))
             sources << sourceDirectory.filePath(file);
         sources << templateTexts << QStringLiteral(ASSESSMENT_TEXT_SOURCE);
         Catalog expected, committed;
@@ -1146,9 +1287,11 @@ private slots:
         // The texts of catalog.json reach lupdate through the script that the update_translations target runs.
         const auto profileTexts = QDir(directory.path()).filePath("profile_catalog_strings.cpp");
         QString error;
-        QVERIFY2(runProcess(QStringLiteral(REPORT_CMAKE_COMMAND),
-                            {"-DCATALOG=" PROFILE_CATALOG_JSON, "-DOUTPUT=" + profileTexts, "-P",
-                             PROFILE_EXTRACT_SCRIPT}, error), qPrintable(error));
+        QVERIFY2(
+            runProcess(QStringLiteral(REPORT_CMAKE_COMMAND),
+                       {"-DCATALOG=" PROFILE_CATALOG_JSON, "-DOUTPUT=" + profileTexts, "-P", PROFILE_EXTRACT_SCRIPT},
+                       error),
+            qPrintable(error));
         Catalog expected, committed;
         QVERIFY2(extractGermanMessages({profileTexts}, directory.path(), expected, error), qPrintable(error));
         QVERIFY2(readCatalog(QDir(QStringLiteral(REPORT_CATALOG_DIR)).filePath("profile_de.ts"), committed, error),
@@ -1159,19 +1302,19 @@ private slots:
         QVERIFY2(problems.isEmpty(), qPrintable(problems.join("\n")));
         // Every text of every built-in profile is among the messages.
         const auto catalog = assessment::profileCatalog();
-        for (const auto &entry : catalog) {
+        for (const auto& entry : catalog) {
             const auto profile = entry.toObject();
             if (profile.value("id") == "custom")
                 continue;
             QStringList texts;
-            for (const auto *key : {"name", "scope", "basis", "legalStatus"})
+            for (const auto* key : {"name", "scope", "basis", "legalStatus"})
                 if (profile.contains(key))
                     texts << profile.value(key).toString();
-            for (const auto &instruction : profile.value("instructions").toArray())
+            for (const auto& instruction : profile.value("instructions").toArray())
                 texts << instruction.toString();
-            for (const auto &rule : profile.value("assessmentRules").toArray())
+            for (const auto& rule : profile.value("assessmentRules").toArray())
                 texts << rule.toObject().value("label").toString();
-            for (const auto &text : texts)
+            for (const auto& text : texts)
                 QVERIFY2(committed.messages.contains("profile/" + text),
                          qPrintable(profile.value("id").toString() + ": " + text));
         }
@@ -1208,7 +1351,7 @@ private slots:
             QStringList partials;
             QString error;
             QVERIFY2(engine.partialReferences(name, partials, error), qPrintable(error));
-            for (const auto &partial : partials) {
+            for (const auto& partial : partials) {
                 QVERIFY2(names.contains(partial), qPrintable(name + " includes the missing partial " + partial));
                 pending.append(partial);
             }
@@ -1225,7 +1368,7 @@ private slots:
         auto files = directory.entryList({"*.html"}, QDir::Files);
         files.sort(Qt::CaseSensitive);
         QCryptographicHash hash(QCryptographicHash::Sha256);
-        for (const auto &file : files)
+        for (const auto& file : files)
             hash.addData(readFile(directory.filePath(file)));
         QCOMPARE(report::templateSetDigest(), hash.result().toHex());
         QCOMPARE(report::templateNames().size(), files.size());
@@ -1251,13 +1394,25 @@ private slots:
         const auto measurementPointId = point.value("id").toString();
         QVERIFY2(testsupport::recordCapturedPreCheck(workspace, measurementPointId, directory.path(), observation()),
                  qPrintable(workspace.lastError()));
-        const auto originalId = workspace.measurements().last().toMap().value("points").toList().first().toMap()
-                                    .value("checks").toList().first().toMap().value("id").toString();
+        const auto originalId = workspace.measurements()
+                                    .last()
+                                    .toMap()
+                                    .value("points")
+                                    .toList()
+                                    .first()
+                                    .toMap()
+                                    .value("checks")
+                                    .toList()
+                                    .first()
+                                    .toMap()
+                                    .value("id")
+                                    .toString();
         // A separate measurement's journal and operator declarations must not leak into this export.
         const auto jobId = workspace.jobs().last().toMap().value("id").toString();
         QVERIFY(workspace.prepareMeasurement(jobId, "Other measurement / private", "Other operator"));
         QVERIFY(workspace.updateJobDetails(jobId, "Town hall", "Culture office"));
-        const auto report = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), language);
+        const auto report =
+            workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), language);
         QVERIFY2(!report.isEmpty(), qPrintable(workspace.lastError()));
         QVERIFY(report.value("pages").toInt() > 1);
         const auto exportedPath = report.value("directory").toUrl().toLocalFile();
@@ -1274,10 +1429,17 @@ private slots:
         QCOMPARE(snapshot.value("measurementDataAvailable").toBool(), false);
         QCOMPARE(snapshot.value("originalArchivesIncluded").toBool(), false);
         QCOMPARE(snapshot.value("measurement").toObject().value("id").toString(), measurementId);
-        const auto checks = snapshot.value("measurement").toObject().value("points").toArray().first().toObject().value("checks").toArray();
+        const auto checks = snapshot.value("measurement")
+                                .toObject()
+                                .value("points")
+                                .toArray()
+                                .first()
+                                .toObject()
+                                .value("checks")
+                                .toArray();
         QCOMPARE(checks.size(), 1);
         QCOMPARE(checks.first().toObject().value("id").toString(), originalId);
-        for (const auto &event : snapshot.value("journal").toArray())
+        for (const auto& event : snapshot.value("journal").toArray())
             QCOMPARE(event.toObject().value("payload").toObject().value("measurementId").toString(), measurementId);
         QVERIFY(!snapshotBytes.contains("Other measurement / private"));
         const auto manifest = QJsonDocument::fromJson(readFile(QDir(exportedPath).filePath("manifest.json"))).object();
@@ -1297,7 +1459,7 @@ private slots:
         QCOMPARE(rendering.value("templateSet").toString(), report::templateSetId());
         QCOMPARE(rendering.value("templateSha256").toString().toLatin1(), report::templateSetDigest());
         QCOMPARE(manifest.value("files").toArray().size(), 2);
-        for (const auto &value : manifest.value("files").toArray()) {
+        for (const auto& value : manifest.value("files").toArray()) {
             const auto entry = value.toObject();
             const auto bytes = readFile(QDir(exportedPath).filePath(entry.value("path").toString()));
             QVERIFY(!bytes.isEmpty());
@@ -1324,9 +1486,11 @@ private slots:
         QVERIFY(document.toPlainText().contains("Operator {{title}} <b>literal</b>"));
         QVERIFY(document.toPlainText().contains(QString::fromLatin1(digest)));
         // Later changes create another report, never rewrite the published snapshot.
-        QVERIFY2(testsupport::recordCapturedPreCheck(workspace, measurementPointId, directory.path(), observation(), 0.003f),
-                 qPrintable(workspace.lastError()));
-        const auto second = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), language);
+        QVERIFY2(
+            testsupport::recordCapturedPreCheck(workspace, measurementPointId, directory.path(), observation(), 0.003f),
+            qPrintable(workspace.lastError()));
+        const auto second =
+            workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), language);
         QVERIFY(!second.isEmpty());
         QVERIFY(second.value("reportId") != report.value("reportId"));
         QCOMPARE(readFile(exportedreport::snapshotPath(exportedPath)), snapshotBytes);
@@ -1340,8 +1504,7 @@ private slots:
         auto adjustedPointSnapshot = adjustedPoint.value("snapshot").toObject();
         auto adjustedChain = adjustedPointSnapshot.value("chain").toObject();
         adjustedChain["acousticCalibration"] = QJsonObject{
-            {"pascalsPerFullScale", 2.0},
-            {"checkId", "<original-check>"}, {"capturedDigest", QString(64, 'a')}};
+            {"pascalsPerFullScale", 2.0}, {"checkId", "<original-check>"}, {"capturedDigest", QString(64, 'a')}};
         adjustedPointSnapshot["chain"] = adjustedChain;
         adjustedPoint["snapshot"] = adjustedPointSnapshot;
         adjustedPoints[0] = adjustedPoint;
@@ -1349,9 +1512,10 @@ private slots:
         adjustedSnapshot["measurement"] = adjustedMeasurement;
         QString adjustedHtml;
         QVERIFY(report::measurementReportHtml(adjustedSnapshot, {}, defaultLayout(), adjustedHtml, error));
-        QVERIFY(adjustedHtml.contains(language == "de" ? "Expliziter akustischer Verstärkungsabgleich" :
-                                                       "Explicit acoustic gain adjustment"));
-        QVERIFY(adjustedHtml.contains(language == "de" ? "Schalldruck bei Vollaussteuerung" : "Pressure at full scale"));
+        QVERIFY(adjustedHtml.contains(language == "de" ? "Expliziter akustischer Verstärkungsabgleich"
+                                                       : "Explicit acoustic gain adjustment"));
+        QVERIFY(
+            adjustedHtml.contains(language == "de" ? "Schalldruck bei Vollaussteuerung" : "Pressure at full scale"));
         QVERIFY(!adjustedHtml.contains("&lt;original-check&gt;"));
         QVERIFY(adjustedHtml.contains(QString(64, 'a')));
         // Optional local artefacts for independent PDF text/visual validation.
@@ -1372,7 +1536,7 @@ private slots:
         QCOMPARE(layout.id(), QString("default"));
         QCOMPARE(layout.name(), QString("Default"));
         QStringList ids;
-        for (const auto &section : layout.sections()) {
+        for (const auto& section : layout.sections()) {
             QVERIFY(section.enabled);
             ids.append(section.id);
         }
@@ -1381,7 +1545,7 @@ private slots:
         QCOMPARE(report::ReportLayout::requiredSectionIds(), QStringList({"metadata", "summary", "integrity"}));
         QCOMPARE(report::ReportLayout::pointParts(),
                  QStringList({"chain", "checks", "results", "inputGain", "quality", "history", "clipping", "clock"}));
-        for (const auto &part : report::ReportLayout::pointParts())
+        for (const auto& part : report::ReportLayout::pointParts())
             QVERIFY(layout.pointPartEnabled(part));
         const QByteArray canonical =
             R"({"id":"default","name":"Default","options":{"historySeconds":10,"points":{"chain":true,"checks":true,)"
@@ -1408,7 +1572,8 @@ private slots:
                               << "5.0 dB over limit";
         QTest::newRow("warning") << "warning" << "banner-warning" << "WARNING LEVEL REACHED" << "Tightest margin"
                                  << "2.0 dB under limit";
-        QTest::newRow("under") << "under-limit" << "banner-under" << "BELOW LIMITS IN RECORDED DATA" << "Tightest margin"
+        QTest::newRow("under") << "under-limit" << "banner-under" << "BELOW LIMITS IN RECORDED DATA"
+                               << "Tightest margin"
                                << "2.0 dB under limit";
         QTest::newRow("unavailable") << "not-assessable" << "banner-unavailable" << "ASSESSMENT UNAVAILABLE"
                                      << "Highest observed value" << "<b>140.0</b>";
@@ -1422,11 +1587,18 @@ private slots:
         QFETCH(QString, label);
         QFETCH(QString, value);
         const QJsonObject point{{"id", "point"}, {"durationSeconds", 60}};
-        const QJsonArray rules{
-            QJsonObject{{"metric", "leqADb"}, {"label", "Near"}, {"observedDb", 97.0}, {"limitDb", 99}, {"unit", "dB(A)"},
-                        {"status", status == "over-limit" ? "warning" : status}},
-            QJsonObject{{"metric", "lcpeakInterpolatedEstimateDb"}, {"label", "Peak"}, {"observedDb", 140.0},
-                        {"limitDb", 135}, {"unit", "dB(C)"}, {"status", status == "over-limit" ? "over-limit" : status}}};
+        const QJsonArray rules{QJsonObject{{"metric", "leqADb"},
+                                           {"label", "Near"},
+                                           {"observedDb", 97.0},
+                                           {"limitDb", 99},
+                                           {"unit", "dB(A)"},
+                                           {"status", status == "over-limit" ? "warning" : status}},
+                               QJsonObject{{"metric", "lcpeakInterpolatedEstimateDb"},
+                                           {"label", "Peak"},
+                                           {"observedDb", 140.0},
+                                           {"limitDb", 135},
+                                           {"unit", "dB(C)"},
+                                           {"status", status == "over-limit" ? "over-limit" : status}}};
         auto snapshot = recordedSnapshot("en", point, rules);
         auto measurement = snapshot.value("measurement").toObject();
         auto assessment = measurement.value("profileAssessment").toObject();
@@ -1448,12 +1620,15 @@ private slots:
     // The evidence bar is complete only with both checks, a steady input volume and no overload.
     void evidenceBarNeedsEveryCheck()
     {
-        const auto check = [](const char *phase) {
+        const auto check = [](const char* phase) {
             return QJsonObject{{"observation", QJsonObject{{"phase", phase}}}};
         };
-        QJsonObject point{{"id", "point"}, {"durationSeconds", 60}, {"clippedSamples", "0"},
-            {"inputGain", QJsonObject{{"start", QJsonObject{{"device", 2.0}}}, {"end", QJsonObject{{"device", 2.0}}},
-                                      {"changes", QJsonArray{}}}}};
+        QJsonObject point{{"id", "point"},
+                          {"durationSeconds", 60},
+                          {"clippedSamples", "0"},
+                          {"inputGain", QJsonObject{{"start", QJsonObject{{"device", 2.0}}},
+                                                    {"end", QJsonObject{{"device", 2.0}}},
+                                                    {"changes", QJsonArray{}}}}};
         auto snapshot = recordedSnapshot("en", point, {});
         QString html, error;
         QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
@@ -1487,13 +1662,16 @@ private slots:
         const auto window = [](bool complete) {
             return QJsonObject{{"startUtc", "2026-11-03T10:00:00.000Z"}, {"complete", complete}};
         };
-        const auto check = [](const char *phase) {
+        const auto check = [](const char* phase) {
             return QJsonObject{{"observation", QJsonObject{{"phase", phase}}}};
         };
-        QJsonObject point{{"id", "point"}, {"durationSeconds", 60}, {"clippedSamples", "0"},
-            {"inputGain", QJsonObject{{"start", QJsonObject{{"device", 2.0}}}, {"end", QJsonObject{{"device", 2.0}}},
-                                      {"changes", QJsonArray{}}}}};
-        const auto render = [&](const QJsonArray &windows) {
+        QJsonObject point{{"id", "point"},
+                          {"durationSeconds", 60},
+                          {"clippedSamples", "0"},
+                          {"inputGain", QJsonObject{{"start", QJsonObject{{"device", 2.0}}},
+                                                    {"end", QJsonObject{{"device", 2.0}}},
+                                                    {"changes", QJsonArray{}}}}};
+        const auto render = [&](const QJsonArray& windows) {
             auto evidence = point;
             evidence["halfHourLeqA"] = windows;
             auto snapshot = recordedSnapshot("en", evidence, {});
@@ -1505,7 +1683,9 @@ private slots:
             measurement["points"] = points;
             snapshot["measurement"] = measurement;
             QString html, error;
-            [&] { QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error)); }();
+            [&] {
+                QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
+            }();
             return html;
         };
         const auto partial = render({window(false), window(false)});
@@ -1521,24 +1701,40 @@ private slots:
     void levelTableGroupsIntervalsByWindow()
     {
         const auto row = [](int second, double leq, double peak) {
-            return QJsonObject{{"startSeconds", second}, {"endSeconds", second + 10}, {"recordedSeconds", 10.0},
-                {"startUtc", QString("2026-11-03T10:00:%1.000Z").arg(second % 60, 2, 10, QChar('0'))},
-                {"inputClean", true}, {"clockKnown", true}, {"leqADb", leq}, {"leqCDb", leq + 5}, {"leqZDb", leq + 6},
-                {"lcpeakInterpolatedEstimateDb", peak}};
+            return QJsonObject{{"startSeconds", second},
+                               {"endSeconds", second + 10},
+                               {"recordedSeconds", 10.0},
+                               {"startUtc", QString("2026-11-03T10:00:%1.000Z").arg(second % 60, 2, 10, QChar('0'))},
+                               {"inputClean", true},
+                               {"clockKnown", true},
+                               {"leqADb", leq},
+                               {"leqCDb", leq + 5},
+                               {"leqZDb", leq + 6},
+                               {"lcpeakInterpolatedEstimateDb", peak}};
         };
         const QJsonArray rules{
             QJsonObject{{"metric", "clock30mA"}, {"limitDb", 99}, {"unit", "dB(A)"}},
             QJsonObject{{"metric", "lcpeakInterpolatedEstimateDb"}, {"limitDb", 135}, {"unit", "dB(C)"}}};
-        const QJsonObject point{{"id", "point"}, {"durationSeconds", 60}, {"measurementTimeZone", "UTC"},
-            {"sampleRate", 48000},
-            {"halfHourLeqA", QJsonArray{QJsonObject{{"startUtc", "2026-11-03T10:00:00.000Z"},
-                {"endUtc", "2026-11-03T10:30:00.000Z"}, {"recordedSamples", "1920000"}, {"expectedSamples", "86400000"},
-                {"complete", false}, {"observedLeqADb", 90.0}, {"lcpeakDb", 140.0},
-                {"lcpeakUtc", "2026-11-03T10:00:10.000Z"}, {"clippedSamples", "0"}}}}};
+        const QJsonObject point{{"id", "point"},
+                                {"durationSeconds", 60},
+                                {"measurementTimeZone", "UTC"},
+                                {"sampleRate", 48000},
+                                {"halfHourLeqA", QJsonArray{QJsonObject{{"startUtc", "2026-11-03T10:00:00.000Z"},
+                                                                        {"endUtc", "2026-11-03T10:30:00.000Z"},
+                                                                        {"recordedSamples", "1920000"},
+                                                                        {"expectedSamples", "86400000"},
+                                                                        {"complete", false},
+                                                                        {"observedLeqADb", 90.0},
+                                                                        {"lcpeakDb", 140.0},
+                                                                        {"lcpeakUtc", "2026-11-03T10:00:10.000Z"},
+                                                                        {"clippedSamples", "0"}}}}};
         auto snapshot = recordedSnapshot("en", point, rules);
-        snapshot["reportTimelines"] = QJsonArray{QJsonObject{{"id", "point"}, {"available", true}, {"bucketSeconds", 10},
-            {"rows", QJsonArray{row(0, 90.0, 120.0), row(10, 90.0, 140.0), row(40, 100.0, 110.0)}},
-            {"clipping", QJsonArray{}}}};
+        snapshot["reportTimelines"] = QJsonArray{
+            QJsonObject{{"id", "point"},
+                        {"available", true},
+                        {"bucketSeconds", 10},
+                        {"rows", QJsonArray{row(0, 90.0, 120.0), row(10, 90.0, 140.0), row(40, 100.0, 110.0)}},
+                        {"clipping", QJsonArray{}}}};
         QString html, error;
         QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
         QVERIFY(html.contains("Window 1 | 10:00:00 - 10:30:00 | recorded from 10:00:00"));
@@ -1555,13 +1751,24 @@ private slots:
     void aLevelNextToItsLimitShowsMoreDecimals()
     {
         const QJsonObject point{{"id", "point"}, {"durationSeconds", 60}};
-        const QJsonArray rules{
-            QJsonObject{{"metric", "leqADb"}, {"label", "Near"}, {"observedDb", 99.04}, {"limitDb", 99},
-                        {"unit", "dB(A)"}, {"status", "over-limit"}},
-            QJsonObject{{"metric", "leqCDb"}, {"label", "Equal"}, {"observedDb", 99.0}, {"limitDb", 99},
-                        {"unit", "dB(C)"}, {"status", "under-limit"}},
-            QJsonObject{{"metric", "leqZDb"}, {"label", "Far"}, {"observedDb", 90.0}, {"limitDb", 99},
-                        {"unit", "dB(Z)"}, {"status", "under-limit"}}};
+        const QJsonArray rules{QJsonObject{{"metric", "leqADb"},
+                                           {"label", "Near"},
+                                           {"observedDb", 99.04},
+                                           {"limitDb", 99},
+                                           {"unit", "dB(A)"},
+                                           {"status", "over-limit"}},
+                               QJsonObject{{"metric", "leqCDb"},
+                                           {"label", "Equal"},
+                                           {"observedDb", 99.0},
+                                           {"limitDb", 99},
+                                           {"unit", "dB(C)"},
+                                           {"status", "under-limit"}},
+                               QJsonObject{{"metric", "leqZDb"},
+                                           {"label", "Far"},
+                                           {"observedDb", 90.0},
+                                           {"limitDb", 99},
+                                           {"unit", "dB(Z)"},
+                                           {"status", "under-limit"}}};
         QString html, error;
         QVERIFY2(report::measurementReportHtml(recordedSnapshot("en", point, rules), {}, defaultLayout(), html, error),
                  qPrintable(error));
@@ -1587,24 +1794,38 @@ private slots:
         QFETCH(QString, language);
         QFETCH(QString, text);
         const QJsonObject point{{"id", "point"}, {"durationSeconds", 60}, {"measurementTimeZone", "UTC"}};
-        const QJsonArray rules{
-            QJsonObject{{"metric", "rollingLeqADb"}, {"windowMinutes", 15}, {"observedDb", 90.0}, {"limitDb", 100},
-                        {"unit", "dB(A)"}, {"status", "under-limit"}},
-            QJsonObject{{"metric", "lcpeakInterpolatedEstimateDb"}, {"observedDb", 120.0}, {"limitDb", 135},
-                        {"unit", "dB(C)"}, {"status", "under-limit"}},
-            QJsonObject{{"metric", "fastMaximumADb"}, {"observedDb", 100.0}, {"limitDb", 115},
-                        {"unit", "dB(A)"}, {"status", "under-limit"}},
-            QJsonObject{{"metric", "leqADb"}, {"observedDb", 90.0}, {"limitDb", 99},
-                        {"unit", "dB(A)"}, {"status", "under-limit"}}};
+        const QJsonArray rules{QJsonObject{{"metric", "rollingLeqADb"},
+                                           {"windowMinutes", 15},
+                                           {"observedDb", 90.0},
+                                           {"limitDb", 100},
+                                           {"unit", "dB(A)"},
+                                           {"status", "under-limit"}},
+                               QJsonObject{{"metric", "lcpeakInterpolatedEstimateDb"},
+                                           {"observedDb", 120.0},
+                                           {"limitDb", 135},
+                                           {"unit", "dB(C)"},
+                                           {"status", "under-limit"}},
+                               QJsonObject{{"metric", "fastMaximumADb"},
+                                           {"observedDb", 100.0},
+                                           {"limitDb", 115},
+                                           {"unit", "dB(A)"},
+                                           {"status", "under-limit"}},
+                               QJsonObject{{"metric", "leqADb"},
+                                           {"observedDb", 90.0},
+                                           {"limitDb", 99},
+                                           {"unit", "dB(A)"},
+                                           {"status", "under-limit"}}};
         QString html, error;
-        QVERIFY2(report::measurementReportHtml(recordedSnapshot(language, point, rules), {}, defaultLayout(), html, error),
-                 qPrintable(error));
+        QVERIFY2(
+            report::measurementReportHtml(recordedSnapshot(language, point, rules), {}, defaultLayout(), html, error),
+            qPrintable(error));
         // Three of the four metrics have a time in the result table, and so has the peak line at the point.
         QCOMPARE(html.count("<span class=\"muted\">" + text + "</span>"), 4);
         auto timed = point;
         timed.insert("fastMaximumAUtc", "2026-11-03T10:00:30.000Z");
-        QVERIFY2(report::measurementReportHtml(recordedSnapshot(language, timed, rules), {}, defaultLayout(), html, error),
-                 qPrintable(error));
+        QVERIFY2(
+            report::measurementReportHtml(recordedSnapshot(language, timed, rules), {}, defaultLayout(), html, error),
+            qPrintable(error));
         QCOMPARE(html.count("<span class=\"muted\">" + text + "</span>"), 3);
         QVERIFY(html.contains("10:00:30"));
     }
@@ -1612,17 +1833,24 @@ private slots:
     // A time carries its date when the recording runs over midnight of its time zone.
     void timesCarryTheDateWhenTheRecordingCrossesMidnight()
     {
-        const QJsonObject point{{"id", "point"}, {"durationSeconds", 3600}, {"measurementTimeZone", "Europe/Berlin"},
+        const QJsonObject point{{"id", "point"},
+                                {"durationSeconds", 3600},
+                                {"measurementTimeZone", "Europe/Berlin"},
                                 {"lcpeakPeakUtc", "2026-11-03T23:15:00.000Z"}};
-        const QJsonArray rules{QJsonObject{{"metric", "lcpeakInterpolatedEstimateDb"}, {"observedDb", 120.0},
-                                           {"limitDb", 135}, {"unit", "dB(C)"}, {"status", "under-limit"}}};
+        const QJsonArray rules{QJsonObject{{"metric", "lcpeakInterpolatedEstimateDb"},
+                                           {"observedDb", 120.0},
+                                           {"limitDb", 135},
+                                           {"unit", "dB(C)"},
+                                           {"status", "under-limit"}}};
         QString html, error;
         QJsonObject evidence{{"startedUtc", "2026-11-03T22:30:00.000Z"}, {"endedUtc", "2026-11-03T23:30:00.000Z"}};
-        QVERIFY2(report::measurementReportHtml(recordedSnapshot("en", point, rules, evidence), {}, defaultLayout(), html, error),
+        QVERIFY2(report::measurementReportHtml(recordedSnapshot("en", point, rules, evidence), {}, defaultLayout(),
+                                               html, error),
                  qPrintable(error));
         QVERIFY(html.contains("11/4/26 00:15:00"));
         evidence = {{"startedUtc", "2026-11-03T20:30:00.000Z"}, {"endedUtc", "2026-11-03T21:30:00.000Z"}};
-        QVERIFY2(report::measurementReportHtml(recordedSnapshot("en", point, rules, evidence), {}, defaultLayout(), html, error),
+        QVERIFY2(report::measurementReportHtml(recordedSnapshot("en", point, rules, evidence), {}, defaultLayout(),
+                                               html, error),
                  qPrintable(error));
         QVERIFY(html.contains("00:15:00"));
         QVERIFY(!html.contains("11/4/26"));
@@ -1631,27 +1859,44 @@ private slots:
     // The operator's notes, the age of the calibration and the range of the chain are part of a point.
     void notesCalibrationAgeAndRangeAreReported()
     {
-        const QJsonObject limits{{"metric", "lcpeakInterpolatedEstimateDb"}, {"observedDb", 120.0}, {"limitDb", 135},
-                                 {"unit", "dB(C)"}, {"status", "under-limit"}, {"label", "LCpeak"}};
-        for (const auto &scale : {2.0, 400.0}) {
-            auto point = QJsonObject{{"id", "point"}, {"durationSeconds", 60}, {"measurementTimeZone", "UTC"},
-                                     {"pascalsPerFullScale", scale}, {"sampleRate", 48000}};
+        const QJsonObject limits{{"metric", "lcpeakInterpolatedEstimateDb"},
+                                 {"observedDb", 120.0},
+                                 {"limitDb", 135},
+                                 {"unit", "dB(C)"},
+                                 {"status", "under-limit"},
+                                 {"label", "LCpeak"}};
+        for (const auto& scale : {2.0, 400.0}) {
+            auto point = QJsonObject{{"id", "point"},
+                                     {"durationSeconds", 60},
+                                     {"measurementTimeZone", "UTC"},
+                                     {"pascalsPerFullScale", scale},
+                                     {"sampleRate", 48000}};
             auto snapshot = recordedSnapshot("en", point, {limits}, {{"startedUtc", "2026-11-03T12:00:00.000Z"}});
-            snapshot.insert("journal", QJsonArray{
-                QJsonObject{{"kind", "operator-annotation-recorded"}, {"utc", "2026-11-03T12:10:00.000Z"},
-                            {"payload", QJsonObject{{"measurementPointId", "point"}, {"author", "Ann"},
-                                                    {"category", "Stage"}, {"text", "Guitar swap"}}}},
-                QJsonObject{{"kind", "operator-annotation-recorded"}, {"utc", "2026-11-03T12:20:00.000Z"},
-                            {"payload", QJsonObject{{"measurementPointId", "other"}, {"author", "Bob"},
-                                                    {"category", "Stage"}, {"text", "Other point"}}}}});
+            snapshot.insert("journal", QJsonArray{QJsonObject{{"kind", "operator-annotation-recorded"},
+                                                              {"utc", "2026-11-03T12:10:00.000Z"},
+                                                              {"payload", QJsonObject{{"measurementPointId", "point"},
+                                                                                      {"author", "Ann"},
+                                                                                      {"category", "Stage"},
+                                                                                      {"text", "Guitar swap"}}}},
+                                                  QJsonObject{{"kind", "operator-annotation-recorded"},
+                                                              {"utc", "2026-11-03T12:20:00.000Z"},
+                                                              {"payload", QJsonObject{{"measurementPointId", "other"},
+                                                                                      {"author", "Bob"},
+                                                                                      {"category", "Stage"},
+                                                                                      {"text", "Other point"}}}}});
             auto measurement = snapshot.value("measurement").toObject();
             auto prepared = measurement.value("points").toArray().first().toObject();
             auto setup = prepared.value("snapshot").toObject();
-            setup.insert("chain", QJsonObject{{"microphone", "Mic"}, {"acousticCalibration", QJsonObject{
-                {"checkId", "check"}, {"pascalsPerFullScale", scale}, {"capturedDigest", "abc"}}}});
+            setup.insert("chain", QJsonObject{{"microphone", "Mic"},
+                                              {"acousticCalibration", QJsonObject{{"checkId", "check"},
+                                                                                  {"pascalsPerFullScale", scale},
+                                                                                  {"capturedDigest", "abc"}}}});
             prepared.insert("snapshot", setup);
-            prepared.insert("checks", QJsonArray{QJsonObject{{"id", "check"}, {"observation", QJsonObject{
-                {"observedUtc", "2026-11-03T09:45:00.000Z"}, {"phase", "pre"}}}}});
+            prepared.insert(
+                "checks",
+                QJsonArray{QJsonObject{
+                    {"id", "check"},
+                    {"observation", QJsonObject{{"observedUtc", "2026-11-03T09:45:00.000Z"}, {"phase", "pre"}}}}});
             measurement.insert("points", QJsonArray{prepared});
             snapshot.insert("measurement", measurement);
             QString html, error;
@@ -1663,7 +1908,8 @@ private slots:
             QVERIFY(html.contains("2:15:00 h"));
             // 2 Pa at full scale clips below the 135 dB(C) limit, 400 Pa does not.
             if (scale < 10)
-                QVERIFY(html.contains("The full-scale level is too low for these limits; peaks above it clip: LCpeak:"));
+                QVERIFY(
+                    html.contains("The full-scale level is too low for these limits; peaks above it clip: LCpeak:"));
             else
                 QVERIFY(html.contains("The full-scale level covers every limit of the profile."));
         }
@@ -1708,7 +1954,8 @@ private slots:
         QVERIFY(buffer.open(QIODevice::WriteOnly));
         int pages = 0;
         QStringList sections;
-        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error, nullptr, &sections),
+        QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error, nullptr,
+                                                   &sections),
                  qPrintable(error));
         QCOMPARE(sections.size(), pages);
         QCOMPARE(sections.first(), QString("Overview"));
@@ -1726,14 +1973,15 @@ private slots:
         QByteArray digest;
         QString error;
         QVERIFY2(loadGoldenSnapshot("audience-clipping-en", snapshot, digest, error), qPrintable(error));
-        for (const auto &language : {QString("en"), QString("de")}) {
+        for (const auto& language : {QString("en"), QString("de")}) {
             snapshot["language"] = language;
             QByteArray pdf;
             QBuffer buffer(&pdf);
             QVERIFY(buffer.open(QIODevice::WriteOnly));
             int pages = 0;
             QStringList sections;
-            QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error, nullptr, &sections),
+            QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, defaultLayout(), pages, error, nullptr,
+                                                       &sections),
                      qPrintable(error));
             QCOMPARE(sections.size(), pages);
             const auto point = sections.first();
@@ -1749,9 +1997,14 @@ private slots:
         const auto timeline = [](bool problem) {
             QJsonArray rows;
             for (int i = 0; i < 6; ++i)
-                rows.append(QJsonObject{{"startSeconds", i * 10}, {"endSeconds", (i + 1) * 10}, {"recordedSeconds", 10},
-                    {"inputClean", !(problem && i == 3)}, {"leqADb", 60.0}, {"leqCDb", 62.0}, {"leqZDb", 64.0},
-                    {"lcpeakInterpolatedEstimateDb", 80.0}});
+                rows.append(QJsonObject{{"startSeconds", i * 10},
+                                        {"endSeconds", (i + 1) * 10},
+                                        {"recordedSeconds", 10},
+                                        {"inputClean", !(problem && i == 3)},
+                                        {"leqADb", 60.0},
+                                        {"leqCDb", 62.0},
+                                        {"leqZDb", 64.0},
+                                        {"lcpeakInterpolatedEstimateDb", 80.0}});
             return QJsonArray{QJsonObject{{"id", "point"}, {"available", true}, {"bucketSeconds", 10}, {"rows", rows}}};
         };
         const QJsonObject point{{"id", "point"}, {"durationSeconds", 60}, {"leqADb", 60.0}};
@@ -1785,10 +2038,17 @@ private slots:
     {
         const QJsonObject point{{"id", "point"}, {"durationSeconds", 60}};
         auto snapshot = recordedSnapshot("en", point, {});
-        snapshot["reportTimelines"] = QJsonArray{QJsonObject{{"id", "point"}, {"available", true}, {"bucketSeconds", 10},
-            {"rows", QJsonArray{QJsonObject{{"startSeconds", 0}, {"endSeconds", 10}, {"inputClean", true},
-                {"leqADb", 90.0}, {"leqCDb", 95.0}, {"lcpeakInterpolatedEstimateDb", 110.0}}}},
-            {"clipping", QJsonArray{}}}};
+        snapshot["reportTimelines"] =
+            QJsonArray{QJsonObject{{"id", "point"},
+                                   {"available", true},
+                                   {"bucketSeconds", 10},
+                                   {"rows", QJsonArray{QJsonObject{{"startSeconds", 0},
+                                                                   {"endSeconds", 10},
+                                                                   {"inputClean", true},
+                                                                   {"leqADb", 90.0},
+                                                                   {"leqCDb", 95.0},
+                                                                   {"lcpeakInterpolatedEstimateDb", 110.0}}}},
+                                   {"clipping", QJsonArray{}}}};
         QString html, error;
         QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
         const auto annexAt = html.indexOf("Level table /");
@@ -1810,13 +2070,18 @@ private slots:
     {
         QJsonArray overloads;
         for (int i = 0; i < 12; ++i)
-            overloads.append(QJsonObject{{"startSeconds", 10.0 * (i + 1)}, {"endSeconds", 10.0 * (i + 1) + 1},
-                                         {"clippedSamples", "5"}});
+            overloads.append(QJsonObject{
+                {"startSeconds", 10.0 * (i + 1)}, {"endSeconds", 10.0 * (i + 1) + 1}, {"clippedSamples", "5"}});
         const QJsonObject point{{"id", "point"}, {"durationSeconds", 300}, {"uncertainIntervals", "2"}};
-        auto snapshot = recordedSnapshot("en", point, {}, QJsonObject{{"startedUtc", "2026-11-03T10:00:00.000Z"},
-            {"endedUtc", "2026-11-03T10:05:00.000Z"}, {"measurementTimeZone", "UTC"}});
-        snapshot["reportTimelines"] = QJsonArray{QJsonObject{{"id", "point"}, {"available", true}, {"bucketSeconds", 10},
-            {"rows", QJsonArray{}}, {"clipping", overloads}}};
+        auto snapshot = recordedSnapshot("en", point, {},
+                                         QJsonObject{{"startedUtc", "2026-11-03T10:00:00.000Z"},
+                                                     {"endedUtc", "2026-11-03T10:05:00.000Z"},
+                                                     {"measurementTimeZone", "UTC"}});
+        snapshot["reportTimelines"] = QJsonArray{QJsonObject{{"id", "point"},
+                                                             {"available", true},
+                                                             {"bucketSeconds", 10},
+                                                             {"rows", QJsonArray{}},
+                                                             {"clipping", overloads}}};
         QString html, error;
         QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
         QCOMPARE(html.count("Input overload, 5 clipped samples"), 10);
@@ -1840,11 +2105,14 @@ private slots:
         report::ReportLayout layout;
         QVERIFY2(report::ReportLayout::parse(json, layout, error), qPrintable(error));
         QVERIFY(!layout.signature());
-        QVERIFY2(report::measurementReportHtml(recordedSnapshot("en", point, {}), {}, layout, html, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(recordedSnapshot("en", point, {}), {}, layout, html, error),
+                 qPrintable(error));
         QVERIFY(!html.contains("Confirmation"));
         QVERIFY(html.contains("End of report"));
-        QVERIFY(!report::ReportLayout::parse(QByteArray(R"({"schema":1,"id":"bad","name":"Bad","sections":[{"id":"metadata"},)"
-            R"({"id":"summary"},{"id":"integrity"}],"options":{"signature":"yes"}})"), layout, error));
+        QVERIFY(!report::ReportLayout::parse(
+            QByteArray(R"({"schema":1,"id":"bad","name":"Bad","sections":[{"id":"metadata"},)"
+                       R"({"id":"summary"},{"id":"integrity"}],"options":{"signature":"yes"}})"),
+            layout, error));
     }
 
     // The preferred length of a history bin is part of the layout and is validated.
@@ -1869,7 +2137,9 @@ private slots:
         QFETCH(int, seconds);
         const QString options = value.isEmpty() ? QString() : QString(R"(,"options":{"historySeconds":%1})").arg(value);
         const auto json = QString(R"({"schema":1,"id":"bins","name":"Bins","sections":[{"id":"metadata"},)"
-                                  R"({"id":"summary"},{"id":"integrity"}]%1})").arg(options).toUtf8();
+                                  R"({"id":"summary"},{"id":"integrity"}]%1})")
+                              .arg(options)
+                              .toUtf8();
         report::ReportLayout layout;
         QString error;
         QCOMPARE(report::ReportLayout::parse(json, layout, error), valid);
@@ -1883,7 +2153,8 @@ private slots:
 
     void layoutCanonicalFormDoesNotDependOnTheInputFormatting()
     {
-        const QByteArray loose = R"({ "sections": [ {"id":"integrity"}, {"id":"summary","enabled":true}, {"id":"metadata"} ],
+        const QByteArray loose =
+            R"({ "sections": [ {"id":"integrity"}, {"id":"summary","enabled":true}, {"id":"metadata"} ],
             "name": "  Short  ", "options": {"points": {"history": false}}, "id": "short-1", "schema": 1 })";
         report::ReportLayout layout, again;
         QString error;
@@ -1892,11 +2163,13 @@ private slots:
         QVERIFY(!layout.pointPartEnabled("history"));
         QVERIFY(layout.pointPartEnabled("results"));
         QCOMPARE(layout.sections().first().id, QString("integrity"));
-        QCOMPARE(layout.canonicalJson(),
-                 QByteArray(R"({"id":"short-1","name":"Short","options":{"historySeconds":10,"points":{"chain":true,"checks":true,)"
-                            R"("clipping":true,"clock":true,"history":false,"inputGain":true,"quality":true,)"
-                            R"("results":true},"signature":true},"schema":1,"sections":[{"enabled":true,"id":"integrity"},)"
-                            R"({"enabled":true,"id":"summary"},{"enabled":true,"id":"metadata"}]})"));
+        QCOMPARE(
+            layout.canonicalJson(),
+            QByteArray(
+                R"({"id":"short-1","name":"Short","options":{"historySeconds":10,"points":{"chain":true,"checks":true,)"
+                R"("clipping":true,"clock":true,"history":false,"inputGain":true,"quality":true,)"
+                R"("results":true},"signature":true},"schema":1,"sections":[{"enabled":true,"id":"integrity"},)"
+                R"({"enabled":true,"id":"summary"},{"enabled":true,"id":"metadata"}]})"));
         QVERIFY2(report::ReportLayout::parse(layout.canonicalJson(), again, error), qPrintable(error));
         QCOMPARE(again.canonicalJson(), layout.canonicalJson());
         QCOMPARE(again.sha256(), layout.sha256());
@@ -1909,7 +2182,7 @@ private slots:
         QTest::addColumn<QString>("message");
         const auto head = QString(R"("schema":1,"id":"x","name":"X")");
         const auto required = QString(R"({"id":"metadata"},{"id":"summary"},{"id":"integrity"})");
-        const auto with = [&](const QString &sections, const QString &more = {}) {
+        const auto with = [&](const QString& sections, const QString& more = {}) {
             return "{" + head + R"(,"sections":[)" + sections + "]" + (more.isEmpty() ? QString() : "," + more) + "}";
         };
         QTest::newRow("not json") << QString("{") << "not valid JSON";
@@ -1934,31 +2207,34 @@ private slots:
                                        << "name must be 1-200 characters";
         QTest::newRow("no sections") << QString("{" + head + "}") << "sections must be a non-empty list";
         QTest::newRow("empty sections") << with({}) << "sections must be a non-empty list";
-        QTest::newRow("sections not a list") << QString("{" + head + R"(,"sections":{}})") << "sections must be a non-empty list";
+        QTest::newRow("sections not a list")
+            << QString("{" + head + R"(,"sections":{}})") << "sections must be a non-empty list";
         QTest::newRow("section not an object") << with(R"("metadata")") << "Section #1 must be an object";
         QTest::newRow("section without id") << with(R"({"enabled":true})") << "Section #1 has no id";
         QTest::newRow("section id not text") << with(required + R"(,{"id":4})") << "The id of section #4 must be text";
         QTest::newRow("unknown section") << with(required + R"(,{"id":"footer"})") << R"(Unknown section "footer")";
-        QTest::newRow("duplicate section") << with(required + R"(,{"id":"summary"})") << R"(Duplicate section "summary")";
+        QTest::newRow("duplicate section")
+            << with(required + R"(,{"id":"summary"})") << R"(Duplicate section "summary")";
         QTest::newRow("enabled not boolean") << with(required + R"(,{"id":"points","enabled":"yes"})")
                                              << R"(Section "points": enabled must be true or false)";
-        QTest::newRow("unknown section key") << with(required + R"(,{"id":"points","title":"T"})")
-                                             << R"(Unknown key "title" in section "points")";
-        QTest::newRow("metadata missing") << with(R"({"id":"summary"},{"id":"integrity"})")
-                                          << R"(Required section "metadata" is missing)";
+        QTest::newRow("unknown section key")
+            << with(required + R"(,{"id":"points","title":"T"})") << R"(Unknown key "title" in section "points")";
+        QTest::newRow("metadata missing")
+            << with(R"({"id":"summary"},{"id":"integrity"})") << R"(Required section "metadata" is missing)";
         QTest::newRow("summary missing") << with(R"({"id":"metadata"},{"id":"integrity"})")
                                          << R"(Required section "summary" is missing)";
-        QTest::newRow("integrity missing") << with(R"({"id":"metadata"},{"id":"summary"})")
-                                           << R"(Required section "integrity" is missing)";
-        QTest::newRow("integrity disabled") << with(R"({"id":"metadata"},{"id":"summary"},{"id":"integrity","enabled":false})")
-                                            << R"(Required section "integrity" cannot be disabled)";
+        QTest::newRow("integrity missing")
+            << with(R"({"id":"metadata"},{"id":"summary"})") << R"(Required section "integrity" is missing)";
+        QTest::newRow("integrity disabled")
+            << with(R"({"id":"metadata"},{"id":"summary"},{"id":"integrity","enabled":false})")
+            << R"(Required section "integrity" cannot be disabled)";
         QTest::newRow("options not an object") << with(required, R"("options":[])") << "options must be an object";
-        QTest::newRow("unknown option group") << with(required, R"("options":{"page":{}})")
-                                              << R"(Unknown key "page" in the report layout options)";
-        QTest::newRow("point options not an object") << with(required, R"("options":{"points":true})")
-                                                     << "point options must be an object";
-        QTest::newRow("unknown point part") << with(required, R"("options":{"points":{"footer":true}})")
-                                            << R"(Unknown point part "footer")";
+        QTest::newRow("unknown option group")
+            << with(required, R"("options":{"page":{}})") << R"(Unknown key "page" in the report layout options)";
+        QTest::newRow("point options not an object")
+            << with(required, R"("options":{"points":true})") << "point options must be an object";
+        QTest::newRow("unknown point part")
+            << with(required, R"("options":{"points":{"footer":true}})") << R"(Unknown point part "footer")";
         QTest::newRow("point part not boolean") << with(required, R"("options":{"points":{"history":1}})")
                                                 << R"(Point part "history" must be true or false)";
         QTest::newRow("results disabled") << with(required, R"("options":{"points":{"results":false}})")
@@ -1986,12 +2262,20 @@ private slots:
         QString error;
         QVERIFY2(loadGoldenSnapshot("audience-recorded-en", snapshot, digest, error), qPrintable(error));
         QString defaultHtml;
-        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), defaultHtml, error), qPrintable(error));
-        const QStringList markers{"Event / job", ">Points<", "Measurement chain", "Calibrator checks",
-                                  "Levels of the whole recording", "Recording quality", "Level history",
-                                  "Clock-aligned 30-minute windows", "Input volume (system)",
-                                  "Measurement profile &amp; responsibilities", "Export &amp; traceability"};
-        for (const auto &marker : markers)
+        QVERIFY2(report::measurementReportHtml(snapshot, digest, defaultLayout(), defaultHtml, error),
+                 qPrintable(error));
+        const QStringList markers{"Event / job",
+                                  ">Points<",
+                                  "Measurement chain",
+                                  "Calibrator checks",
+                                  "Levels of the whole recording",
+                                  "Recording quality",
+                                  "Level history",
+                                  "Clock-aligned 30-minute windows",
+                                  "Input volume (system)",
+                                  "Measurement profile &amp; responsibilities",
+                                  "Export &amp; traceability"};
+        for (const auto& marker : markers)
             QVERIFY2(defaultHtml.contains(marker), qPrintable(marker));
         QVERIFY(defaultHtml.indexOf(">Points<") < defaultHtml.indexOf("Measurement chain"));
 
@@ -2002,11 +2286,10 @@ private slots:
         QVERIFY2(report::ReportLayout::parse(custom, layout, error), qPrintable(error));
         QString html;
         QVERIFY2(report::measurementReportHtml(snapshot, digest, layout, html, error), qPrintable(error));
-        for (const auto &marker : {"Event / job", ">Points<", "Measurement chain",
-                                   "Levels of the whole recording", "Recording quality",
-                                   "Export &amp; traceability"})
+        for (const auto& marker : {"Event / job", ">Points<", "Measurement chain", "Levels of the whole recording",
+                                   "Recording quality", "Export &amp; traceability"})
             QVERIFY2(html.contains(marker), marker);
-        for (const auto &marker : {"Calibrator checks", "Level history", "Clock-aligned half-hour",
+        for (const auto& marker : {"Calibrator checks", "Level history", "Clock-aligned half-hour",
                                    "Input volume (system)", "Measurement profile &amp; responsibilities"})
             QVERIFY2(!html.contains(marker), marker);
         const auto positions = QList<qsizetype>{html.indexOf("Event / job"), html.indexOf("Measurement chain"),
@@ -2019,8 +2302,9 @@ private slots:
         QVERIFY(buffer.open(QIODevice::WriteOnly) && defaultBuffer.open(QIODevice::WriteOnly));
         int pages = 0, defaultPages = 0;
         QVERIFY2(report::writeMeasurementReportPdf(buffer, snapshot, digest, layout, pages, error), qPrintable(error));
-        QVERIFY2(report::writeMeasurementReportPdf(defaultBuffer, snapshot, digest, defaultLayout(), defaultPages, error),
-                 qPrintable(error));
+        QVERIFY2(
+            report::writeMeasurementReportPdf(defaultBuffer, snapshot, digest, defaultLayout(), defaultPages, error),
+            qPrintable(error));
         QVERIFY(pdf.startsWith("%PDF-"));
         QVERIFY(pages > 0);
         QVERIFY(pages < defaultPages);
@@ -2038,7 +2322,8 @@ private slots:
         QVERIFY2(report::ReportLayout::parse(
                      R"({"schema":1,"id":"quiet","name":"Quiet","sections":[{"id":"metadata"},{"id":"summary"},
                          {"id":"points"},{"id":"integrity"}],"options":{"points":{"clipping":false}}})",
-                     layout, error), qPrintable(error));
+                     layout, error),
+                 qPrintable(error));
         QVERIFY2(report::measurementReportHtml(snapshot, digest, layout, hidden, error), qPrintable(error));
         QVERIFY(hidden.contains("Level history"));
         QVERIFY(!hidden.contains("<h3>Overloads</h3>"));
@@ -2052,7 +2337,8 @@ private slots:
         QVERIFY(!measurementId.isEmpty());
         const auto target = QUrl::fromLocalFile(directory.path());
         const auto layoutId = workspace.saveReportLayout(
-            {{"name", "Short"}, {"schema", 1},
+            {{"name", "Short"},
+             {"schema", 1},
              {"sections", QVariantList{QVariantMap{{"id", "integrity"}}, QVariantMap{{"id", "summary"}},
                                        QVariantMap{{"id", "metadata"}}, QVariantMap{{"id", "points"}}}},
              {"options", QVariantMap{{"points", QVariantMap{{"chain", false}}}}}});
@@ -2073,7 +2359,8 @@ private slots:
         // The snapshot, the manifest's layout and the templates reproduce the exported report.
         report::ReportLayout layout;
         QString error, html;
-        QVERIFY2(report::ReportLayout::fromJson(rendering.value("layout").toObject(), layout, error), qPrintable(error));
+        QVERIFY2(report::ReportLayout::fromJson(rendering.value("layout").toObject(), layout, error),
+                 qPrintable(error));
         QCOMPARE(QString::fromLatin1(layout.sha256()), rendering.value("layoutSha256").toString());
         const auto snapshotBytes = readFile(exportedreport::snapshotPath(folder));
         QVERIFY2(report::measurementReportHtml(QJsonDocument::fromJson(snapshotBytes).object(),
@@ -2085,8 +2372,10 @@ private slots:
 
         const auto explicitDefault = workspace.exportMeasurementReport(measurementId, target, "en", "default");
         QVERIFY2(!explicitDefault.isEmpty(), qPrintable(workspace.lastError()));
-        const auto defaultManifest = QJsonDocument::fromJson(
-            readFile(QDir(explicitDefault.value("directory").toUrl().toLocalFile()).filePath("manifest.json"))).object();
+        const auto defaultManifest =
+            QJsonDocument::fromJson(
+                readFile(QDir(explicitDefault.value("directory").toUrl().toLocalFile()).filePath("manifest.json")))
+                .object();
         QCOMPARE(defaultManifest.value("rendering").toObject().value("layoutId").toString(), QString("default"));
     }
 
@@ -2094,8 +2383,10 @@ private slots:
     {
         QTest::addColumn<QString>("input");
         QTest::addColumn<QString>("expected");
-        QTest::newRow("umlauts are kept") << QString::fromUtf8("Müller Größe Ärger") << QString::fromUtf8("Müller-Größe-Ärger");
-        QTest::newRow("decomposed umlaut is normalized") << QString::fromUtf8("Mu\u0308ller") << QString::fromUtf8("Müller");
+        QTest::newRow("umlauts are kept")
+            << QString::fromUtf8("Müller Größe Ärger") << QString::fromUtf8("Müller-Größe-Ärger");
+        QTest::newRow("decomposed umlaut is normalized")
+            << QString::fromUtf8("Mu\u0308ller") << QString::fromUtf8("Müller");
         QTest::newRow("separators") << QString("a/b\\c:d*e?f\"g<h>i|j") << QString("a-b-c-d-e-f-g-h-i-j");
         QTest::newRow("whitespace runs") << QString("  a \t\n b  ") << QString("a-b");
         QTest::newRow("only dots") << QString("...") << QString("report");
@@ -2108,7 +2399,9 @@ private slots:
         QTest::newRow("not reserved") << QString("COM10") << QString("COM10");
         QTest::newRow("empty") << QString() << QString("report");
         QTest::newRow("only punctuation") << QString("///") << QString("report");
-        QTest::newRow("control characters") << QString("a\x01\x02" "b") << QString("a-b");
+        QTest::newRow("control characters") << QString("a\x01\x02"
+                                                       "b")
+                                            << QString("a-b");
         QTest::newRow("long ascii") << QString(300, 'a') << QString(80, 'a');
         QTest::newRow("long umlauts") << QString(100, QChar(0x00E4)) << QString(40, QChar(0x00E4));
     }
@@ -2126,7 +2419,7 @@ private slots:
 
     void unsafeFileNamesAreRejected()
     {
-        for (const auto *name : {"", "..", "../escape.json", "a/b.json", "a\\b", ".hidden", "trailing.", "NUL", "a b"})
+        for (const auto* name : {"", "..", "../escape.json", "a/b.json", "a\\b", ".hidden", "trailing.", "NUL", "a b"})
             QVERIFY2(!report::isSafeFileName(name), name);
         QVERIFY(report::isSafeFileName("manifest.json"));
         QVERIFY(report::isSafeFileName(QString::fromUtf8("Büro_Messung_20261124-1155Z.pdf")));
@@ -2134,12 +2427,11 @@ private slots:
 
     void reportBaseNameUsesUtcTimestamp()
     {
-        const auto base = [](const QString &created) {
-            return report::reportBaseName("Hall / A", "FOH", created);
-        };
+        const auto base = [](const QString& created) { return report::reportBaseName("Hall / A", "FOH", created); };
         QCOMPARE(base("2026-11-24T11:55:30.123Z"), QString("Hall-A_FOH_20261124-1155Z"));
         QCOMPARE(base("2026-11-24T13:55:30.123+02:00"), QString("Hall-A_FOH_20261124-1155Z"));
-        QCOMPARE(report::reportBaseName("", "  ", "2026-01-02T03:04:05.000Z"), QString("report_measurement_20260102-0304Z"));
+        QCOMPARE(report::reportBaseName("", "  ", "2026-01-02T03:04:05.000Z"),
+                 QString("report_measurement_20260102-0304Z"));
     }
 
     void claimedDirectoriesNeverOverwrite()
@@ -2152,7 +2444,7 @@ private slots:
         QFile marker(QDir(directory.path()).filePath("staging/marker"));
         QVERIFY(marker.open(QIODevice::WriteOnly));
         marker.close();
-        const auto claimed = report::claimUniqueDirectory(directory.path(), "existing", [&](const QString &path) {
+        const auto claimed = report::claimUniqueDirectory(directory.path(), "existing", [&](const QString& path) {
             return QDir().rename(QDir(directory.path()).filePath("staging"), path);
         });
         QCOMPARE(claimed, QDir(directory.path()).filePath("existing-3"));
@@ -2183,7 +2475,7 @@ private slots:
         QCOMPARE(snapshot.value("reportId").toString(), first.value("reportId").toString());
         const auto manifest = QJsonDocument::fromJson(readFile(QDir(folder).filePath("manifest.json"))).object();
         QStringList listed;
-        for (const auto &file : manifest.value("files").toArray())
+        for (const auto& file : manifest.value("files").toArray())
             listed.append(file.toObject().value("path").toString());
         QCOMPARE(listed, QStringList({base + ".json", base + ".pdf"}));
         QCOMPARE(QDir(target).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 1);
@@ -2194,9 +2486,11 @@ private slots:
         const auto second = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(target), "en");
         QVERIFY2(!second.isEmpty(), qPrintable(workspace.lastError()));
         const auto secondFolder = second.value("directory").toUrl().toLocalFile();
-        const auto secondSnapshot = QJsonDocument::fromJson(readFile(exportedreport::snapshotPath(secondFolder))).object();
-        const auto secondBase = report::reportBaseName("Job {{points}} <script>literal</script>",
-            "Individual measurement", secondSnapshot.value("createdUtc").toString());
+        const auto secondSnapshot =
+            QJsonDocument::fromJson(readFile(exportedreport::snapshotPath(secondFolder))).object();
+        const auto secondBase =
+            report::reportBaseName("Job {{points}} <script>literal</script>", "Individual measurement",
+                                   secondSnapshot.value("createdUtc").toString());
         QCOMPARE(QFileInfo(secondFolder).fileName(), secondBase == base ? base + "-2" : secondBase);
         QVERIFY(QFileInfo::exists(folder));
         QVERIFY(first.value("reportId") != second.value("reportId"));
@@ -2209,7 +2503,7 @@ private slots:
         QTemporaryDir directory;
         const auto target = QUrl::fromLocalFile(directory.path());
         QSemaphore gate;
-        std::atomic<QThread *> stagingThread{nullptr};
+        std::atomic<QThread*> stagingThread{nullptr};
         std::atomic<bool> staged{false};
         std::unique_ptr<QThread> releaser;
         {
@@ -2228,7 +2522,10 @@ private slots:
             QCOMPARE(stagingThread.load()->priority(), QThread::LowPriority);
             QVERIFY(workspace.reportExportRunning());
             // The destructor blocks this thread until the staging task is over.
-            releaser.reset(QThread::create([&gate]() { QThread::msleep(200); gate.release(); }));
+            releaser.reset(QThread::create([&gate]() {
+                QThread::msleep(200);
+                gate.release();
+            }));
             releaser->start();
         }
         QVERIFY(releaser->wait(10000));
@@ -2263,7 +2560,7 @@ private slots:
         QCOMPARE(exportedreport::folders(directory.path()).size(), 1);
         QVERIFY(QDir(directory.path()).entryList({".ofm-report-*"}, QDir::Dirs | QDir::Hidden).isEmpty());
         int journaled = 0;
-        withDatabase(databasePath, [&](QSqlDatabase &database) {
+        withDatabase(databasePath, [&](QSqlDatabase& database) {
             QSqlQuery query(database);
             QVERIFY(query.exec("SELECT payload FROM events WHERE kind='measurement-report-exported'"));
             while (query.next()) {
@@ -2286,7 +2583,8 @@ private slots:
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
         QSignalSpy finished(&workspace, &workspace::Workspace::reportExportFinished);
-        QVERIFY(!workspace.exportReportAsync(measurementId, QUrl::fromLocalFile(directory.path()), "en", false).isEmpty());
+        QVERIFY(
+            !workspace.exportReportAsync(measurementId, QUrl::fromLocalFile(directory.path()), "en", false).isEmpty());
         QVERIFY(workspace.cancelPreparation(measurementId, "Cancelled during export"));
         QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
         QVERIFY(finished.first().at(1).toMap().value("error").toString().contains("changed during the report export"));
@@ -2296,7 +2594,6 @@ private slots:
 
     void capturedChecksPreserveUnavailableValues()
     {
-        
         QTemporaryDir directory;
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         const auto measurementId = prepare(workspace);
@@ -2306,10 +2603,13 @@ private slots:
         const auto archivePath = directory.filePath("capture");
         const auto observed = QDateTime::currentDateTimeUtc();
         {
-            storage::TimeSeriesArchive archive(archivePath, {QUuid(measurementId), QUuid(measurementPointId), 48000, 2.0});
+            storage::TimeSeriesArchive archive(archivePath,
+                                               {QUuid(measurementId), QUuid(measurementPointId), 48000, 2.0});
             QVERIFY(archive.open());
-            const storage::SourceArchiveStart start{QUuid(point.value("snapshot").toMap().value("sourceId").toString()),
-                QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap()), 2, 1, math::FieldCheckConfiguration{}};
+            const storage::SourceArchiveStart start{
+                QUuid(point.value("snapshot").toMap().value("sourceId").toString()),
+                QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap()), 2, 1,
+                math::FieldCheckConfiguration{}};
             QVERIFY(archive.recordSourceStart(start));
             const float sample = 1.0f;
             math::FieldCheckAccumulator accumulator(48000, 2.0, *start.fieldCheck);
@@ -2334,15 +2634,31 @@ private slots:
         documentation.insert("confirmedForThisMeasurement", true);
         const auto preview = workspace.inspectCapturedPreCheck(measurementPointId, archivePath);
         QVERIFY(!preview.isEmpty());
-        QVERIFY(workspace.recordCapturedPreCheck(measurementPointId, archivePath, preview.value("digest").toString(), documentation));
-        const auto exported = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en");
+        QVERIFY(workspace.recordCapturedPreCheck(measurementPointId, archivePath, preview.value("digest").toString(),
+                                                 documentation));
+        const auto exported =
+            workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en");
         QVERIFY2(!exported.isEmpty(), qPrintable(workspace.lastError()));
-        const auto snapshot = QJsonDocument::fromJson(readFile(exportedreport::snapshotPath(exported.value("directory").toUrl().toLocalFile()))).object();
-        const auto retained = snapshot.value("measurement").toObject().value("points").toArray().first().toObject()
-                                  .value("checks").toArray().first().toObject().value("observation").toObject();
+        const auto snapshot =
+            QJsonDocument::fromJson(
+                readFile(exportedreport::snapshotPath(exported.value("directory").toUrl().toLocalFile())))
+                .object();
+        const auto retained = snapshot.value("measurement")
+                                  .toObject()
+                                  .value("points")
+                                  .toArray()
+                                  .first()
+                                  .toObject()
+                                  .value("checks")
+                                  .toArray()
+                                  .first()
+                                  .toObject()
+                                  .value("observation")
+                                  .toObject();
         QCOMPARE(retained.value("evidence").toObject().toVariantMap(), preview.value("evidence").toMap());
         QString html, error;
-        QVERIFY(report::measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), defaultLayout(), html, error));
+        QVERIFY(report::measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), defaultLayout(),
+                                              html, error));
         QTextDocument document;
         document.setHtml(html);
         const auto plain = document.toPlainText();
@@ -2376,8 +2692,7 @@ private slots:
         const auto updated = workspace.jobs().last().toMap().value("points").toList().first().toMap();
         QCOMPARE(updated.value("id").toString(), jobPointId);
         QCOMPARE(updated.value("name").toString(), QString("Front row"));
-        QCOMPARE(updated.value("sourceId").toString(),
-                 QUuid(newSourceId).toString(QUuid::WithoutBraces));
+        QCOMPARE(updated.value("sourceId").toString(), QUuid(newSourceId).toString(QUuid::WithoutBraces));
         QCOMPARE(updated.value("chain").toMap().value("microphone").toString(), QString("Other mic"));
 
         // An incomplete chain is rejected and leaves the point untouched.
@@ -2401,8 +2716,8 @@ private slots:
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
         const auto job = workspace.jobs().last().toMap().value("id").toString();
-        const auto jobPointId = workspace.jobs().last().toMap().value("points").toList().first().toMap()
-                                 .value("id").toString();
+        const auto jobPointId =
+            workspace.jobs().last().toMap().value("points").toList().first().toMap().value("id").toString();
         QVERIFY(!workspace.deletePoint(job, jobPointId));
         QVERIFY(workspace.lastError().contains("unrecorded measurement"));
         QCOMPARE(workspace.jobs().last().toMap().value("points").toList().size(), 1);
@@ -2414,13 +2729,12 @@ private slots:
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
-        workspace.setRecordingSourceResolver([](const QString &, const QJsonObject &, QJsonObject &, QString &) {
-            return true;
-        });
+        workspace.setRecordingSourceResolver(
+            [](const QString&, const QJsonObject&, QJsonObject&, QString&) { return true; });
         bool exists = false;
         QStringList activated;
         bool canStart = false;
-        workspace.setSourceSnapshotReader([&](const QString &, QJsonObject &snapshot, QString &error) {
+        workspace.setSourceSnapshotReader([&](const QString&, QJsonObject& snapshot, QString& error) {
             if (!exists) {
                 error = "gone";
                 return false;
@@ -2428,7 +2742,7 @@ private slots:
             snapshot = QJsonObject{{"gain", 0}};
             return true;
         });
-        workspace.setSourceActivator([&](const QString &id, QString &error) {
+        workspace.setSourceActivator([&](const QString& id, QString& error) {
             activated.append(id);
             if (!canStart)
                 error = "no device";
@@ -2453,8 +2767,8 @@ private slots:
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
         const auto job = workspace.jobs().last().toMap().value("id").toString();
-        const auto jobPointId = workspace.jobs().last().toMap().value("points").toList().first().toMap()
-                                 .value("id").toString();
+        const auto jobPointId =
+            workspace.jobs().last().toMap().value("points").toList().first().toMap().value("id").toString();
         const auto newSourceId = QUuid::createUuid().toString();
         auto edited = chain();
         edited["sourceSnapshot"] = QVariantMap{{"name", "Replacement"}, {"gain", 0}};
@@ -2462,8 +2776,15 @@ private slots:
         const auto point = workspace.measurements().last().toMap().value("points").toList().first().toMap();
         QCOMPARE(point.value("snapshot").toMap().value("sourceId").toString(),
                  QUuid(newSourceId).toString(QUuid::WithoutBraces));
-        QCOMPARE(point.value("snapshot").toMap().value("chain").toMap().value("sourceSnapshot").toMap()
-                     .value("name").toString(), QString("Replacement"));
+        QCOMPARE(point.value("snapshot")
+                     .toMap()
+                     .value("chain")
+                     .toMap()
+                     .value("sourceSnapshot")
+                     .toMap()
+                     .value("name")
+                     .toString(),
+                 QString("Replacement"));
     }
 
     void pointOfACancelledPreparationCanBeDeleted()
@@ -2473,16 +2794,17 @@ private slots:
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
         const auto job = workspace.jobs().last().toMap().value("id").toString();
-        const auto jobPointId = workspace.jobs().last().toMap().value("points").toList().first().toMap()
-                                 .value("id").toString();
+        const auto jobPointId =
+            workspace.jobs().last().toMap().value("points").toList().first().toMap().value("id").toString();
         QVERIFY(workspace.cancelPreparation(measurementId, "Test"));
         QVERIFY2(workspace.deletePoint(job, jobPointId), qPrintable(workspace.lastError()));
         QVERIFY(workspace.jobs().last().toMap().value("points").toList().isEmpty());
         // The cancelled measurement keeps its own snapshot of the deleted point.
         const auto measurement = workspace.measurements().last().toMap();
         QCOMPARE(measurement.value("points").toList().size(), 1);
-        QCOMPARE(measurement.value("points").toList().first().toMap().value("snapshot").toMap()
-                     .value("name").toString(), QString("FOH"));
+        QCOMPARE(
+            measurement.value("points").toList().first().toMap().value("snapshot").toMap().value("name").toString(),
+            QString("FOH"));
         // A new point can reuse the name, and preparing sees only the new one.
         QVERIFY2(workspace.addPoint(job, "FOH", QUuid::createUuid().toString(), chain()),
                  qPrintable(workspace.lastError()));
@@ -2499,11 +2821,10 @@ private slots:
         const auto job = workspace.jobs().last().toMap().value("id").toString();
         QVERIFY2(workspace.addPoint(job, "FOH", QUuid::createUuid().toString(), chain()),
                  qPrintable(workspace.lastError()));
-        workspace.setSourceSnapshotReader(
-            [](const QString &, QJsonObject &, QString &error) {
-                error = "The configured input source is unavailable.";
-                return false;
-            });
+        workspace.setSourceSnapshotReader([](const QString&, QJsonObject&, QString& error) {
+            error = "The configured input source is unavailable.";
+            return false;
+        });
         QVERIFY(!workspace.prepareMeasurement(job, "Measurement", "Operator"));
         QVERIFY(workspace.lastError().contains("“FOH” is no longer available"));
         QVERIFY(workspace.lastError().contains("Choose an input"));
@@ -2516,11 +2837,16 @@ private slots:
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
         QVERIFY(workspace.cancelPreparation(measurementId, "Cancelled <test>"));
-        const auto exported = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en");
+        const auto exported =
+            workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en");
         QVERIFY2(!exported.isEmpty(), qPrintable(workspace.lastError()));
-        const auto snapshot = QJsonDocument::fromJson(readFile(exportedreport::snapshotPath(exported.value("directory").toUrl().toLocalFile()))).object();
+        const auto snapshot =
+            QJsonDocument::fromJson(
+                readFile(exportedreport::snapshotPath(exported.value("directory").toUrl().toLocalFile())))
+                .object();
         QString html, error;
-        QVERIFY(report::measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), defaultLayout(), html, error));
+        QVERIFY(report::measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), defaultLayout(),
+                                              html, error));
         QVERIFY(html.contains("Pre-check") && html.contains("? missing"));
         QVERIFY(html.contains("CANCELLED / NO RECORDING"));
         QVERIFY(html.contains("Cancelled &lt;test&gt;"));
@@ -2531,8 +2857,9 @@ private slots:
     void invalidExports_data()
     {
         QTest::addColumn<QString>("scenario");
-        for (const auto *name : {"not-ready", "missing-measurement", "empty-measurement", "language", "remote",
-                                 "relative", "missing-directory", "file", "journal-failure", "damaged-event", "unknown-check"})
+        for (const auto* name :
+             {"not-ready", "missing-measurement", "empty-measurement", "language", "remote", "relative",
+              "missing-directory", "file", "journal-failure", "damaged-event", "unknown-check"})
             QTest::newRow(name) << QString::fromLatin1(name);
     }
 
@@ -2545,14 +2872,20 @@ private slots:
         workspace::Workspace workspace(databasePath);
         auto measurementId = scenario == "not-ready" ? QString("not-ready") : prepare(workspace);
         auto target = QUrl::fromLocalFile(destination.path());
-        if (scenario == "missing-measurement") measurementId = QUuid::createUuid().toString();
-        if (scenario == "empty-measurement") measurementId.clear();
-        if (scenario == "remote") target = QUrl("https://example.invalid/export");
-        if (scenario == "relative") target = QUrl("relative");
-        if (scenario == "missing-directory") target = QUrl::fromLocalFile(directory.filePath("does-not-exist"));
-        if (scenario == "file") target = QUrl::fromLocalFile(databasePath);
+        if (scenario == "missing-measurement")
+            measurementId = QUuid::createUuid().toString();
+        if (scenario == "empty-measurement")
+            measurementId.clear();
+        if (scenario == "remote")
+            target = QUrl("https://example.invalid/export");
+        if (scenario == "relative")
+            target = QUrl("relative");
+        if (scenario == "missing-directory")
+            target = QUrl::fromLocalFile(directory.filePath("does-not-exist"));
+        if (scenario == "file")
+            target = QUrl::fromLocalFile(databasePath);
         if (scenario == "journal-failure" || scenario == "damaged-event" || scenario == "unknown-check") {
-            withDatabase(databasePath, [&](QSqlDatabase &database) {
+            withDatabase(databasePath, [&](QSqlDatabase& database) {
                 QSqlQuery query(database);
                 if (scenario == "journal-failure")
                     QVERIFY(query.exec("CREATE TRIGGER reject_report BEFORE INSERT ON events "
@@ -2561,14 +2894,17 @@ private slots:
                 if (scenario == "damaged-event")
                     QVERIFY(query.exec("UPDATE events SET payload='broken' WHERE kind='measurement-prepared'"));
                 if (scenario == "unknown-check") {
-                    query.prepare("INSERT INTO field_checks VALUES('unknown',?,?,'{\"kind\":\"future-kind\"}',NULL,'')");
-                    query.addBindValue(workspace.measurements().last().toMap().value("points").toList().first().toMap().value("id"));
+                    query.prepare(
+                        "INSERT INTO field_checks VALUES('unknown',?,?,'{\"kind\":\"future-kind\"}',NULL,'')");
+                    query.addBindValue(
+                        workspace.measurements().last().toMap().value("points").toList().first().toMap().value("id"));
                     query.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
                     QVERIFY(query.exec());
                 }
             });
         }
-        QVERIFY(workspace.exportMeasurementReport(measurementId, target, scenario == "language" ? "xx" : "en").isEmpty());
+        QVERIFY(
+            workspace.exportMeasurementReport(measurementId, target, scenario == "language" ? "xx" : "en").isEmpty());
         QVERIFY(!workspace.lastError().isEmpty());
         QCOMPARE(QDir(destination.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot).size(), 0);
     }

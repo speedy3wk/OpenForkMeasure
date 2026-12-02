@@ -20,36 +20,30 @@
 
 using namespace Chart;
 
-SeriesFBO::SeriesFBO(Shared::Source source, RendererCreator rc, QQuickItem *parent):
-    QQuickFramebufferObject(parent),
-    m_rendererCreator(std::move(rc)),
-    m_source(source), m_highlighted(false)
+SeriesFBO::SeriesFBO(Shared::Source source, RendererCreator rc, QQuickItem* parent)
+    : QQuickFramebufferObject(parent), m_rendererCreator(std::move(rc)), m_source(source), m_highlighted(false)
 {
     setFlag(QQuickItem::ItemHasContents);
     connect(source.get(), SIGNAL(colorChanged(QColor)), SLOT(update()));
-    connect(source.get(), SIGNAL(readyRead()),          SLOT(update()));
-    connect(source.get(), SIGNAL(activeChanged()),      SLOT(update()));
+    connect(source.get(), SIGNAL(readyRead()), SLOT(update()));
+    connect(source.get(), SIGNAL(activeChanged()), SLOT(update()));
 }
 
-SeriesFBO::~SeriesFBO() {
+SeriesFBO::~SeriesFBO() {}
 
-}
-
-const Shared::Source &SeriesFBO::source() const noexcept
+const Shared::Source& SeriesFBO::source() const noexcept
 {
     return m_source;
 }
 
-QQuickFramebufferObject::Renderer *SeriesFBO::createRenderer() const
+QQuickFramebufferObject::Renderer* SeriesFBO::createRenderer() const
 {
-    SeriesRenderer *renderer = static_cast<SeriesRenderer *>(m_rendererCreator());
-    auto connection = connect(this, &SeriesFBO::preSourceDeleted, this, [renderer]() {
-        renderer->synchronize(nullptr);
-    }, Qt::DirectConnection);
+    SeriesRenderer* renderer = static_cast<SeriesRenderer*>(m_rendererCreator());
+    auto connection = connect(
+        this, &SeriesFBO::preSourceDeleted, this, [renderer]() { renderer->synchronize(nullptr); },
+        Qt::DirectConnection);
 
-    renderer->setOnDelete([connection]() {
-        disconnect(connection);
-    });
+    renderer->setOnDelete([connection]() { disconnect(connection); });
 
     return renderer;
 }

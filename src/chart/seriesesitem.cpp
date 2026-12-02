@@ -22,9 +22,10 @@
 #include "source/group.h"
 #include "remote/items/groupitem.h"
 
-namespace Chart {
+namespace Chart
+{
 
-SeriesesItem::SeriesesItem(QQuickItem *parent, Plot *plot) : QQuickItem(parent), m_plot(plot)
+SeriesesItem::SeriesesItem(QQuickItem* parent, Plot* plot) : QQuickItem(parent), m_plot(plot)
 {
     setFlag(QQuickItem::ItemHasContents, true);
     connect(parent, &QQuickItem::widthChanged, this, &SeriesesItem::parentWidthChanged);
@@ -38,7 +39,7 @@ SeriesesItem::~SeriesesItem()
     clear();
 }
 
-void SeriesesItem::connectSources(SourceList *sourceList, bool selectExisting)
+void SeriesesItem::connectSources(SourceList* sourceList, bool selectExisting)
 {
     if (!sourceList) {
         return;
@@ -57,7 +58,7 @@ void SeriesesItem::connectSources(SourceList *sourceList, bool selectExisting)
         auto selected = m_sources->selectedUuid();
         m_plot->setHighlighted(selected);
 
-        connect(m_sources, &SourceList::postItemAppended, this, [this](const Shared::Source &source) {
+        connect(m_sources, &SourceList::postItemAppended, this, [this](const Shared::Source& source) {
             // A synchronous group move must not auto-select the re-appended source or its children.
             const bool moving = rootSeriesesItem()->m_pendingRemovals.remove(source.uuid());
             appendDataSource(source, !moving);
@@ -70,17 +71,20 @@ void SeriesesItem::connectSources(SourceList *sourceList, bool selectExisting)
         });
 
         connect(m_sources, &SourceList::postItemRemoved, this, [this]() {
-            auto *root = rootSeriesesItem();
-            QMetaObject::invokeMethod(root, [root]() {
-                root->m_pendingRemovals.clear();
-                if (!root->m_plot || !root->m_sources)
-                    return;
-                auto selected = root->m_plot->selected();
-                selected.erase(std::remove_if(selected.begin(), selected.end(), [root](const QUuid &id) {
-                    return !root->m_sources->getByUUid(id);
-                }), selected.end());
-                root->m_plot->setSelected(selected);
-            }, Qt::QueuedConnection);
+            auto* root = rootSeriesesItem();
+            QMetaObject::invokeMethod(
+                root,
+                [root]() {
+                    root->m_pendingRemovals.clear();
+                    if (!root->m_plot || !root->m_sources)
+                        return;
+                    auto selected = root->m_plot->selected();
+                    selected.erase(std::remove_if(selected.begin(), selected.end(),
+                                                  [root](const QUuid& id) { return !root->m_sources->getByUUid(id); }),
+                                   selected.end());
+                    root->m_plot->setSelected(selected);
+                },
+                Qt::QueuedConnection);
         });
 
         connect(sourceList, &SourceList::postItemMoved, this, &SeriesesItem::updateZOrders);
@@ -97,8 +101,8 @@ void SeriesesItem::connectSources(SourceList *sourceList, bool selectExisting)
     }
 }
 
-template<typename GroupType>
-SeriesesItem *SeriesesItem::constructFromGroup(const std::shared_ptr<GroupType> &group, bool selectExisting)
+template <typename GroupType>
+SeriesesItem* SeriesesItem::constructFromGroup(const std::shared_ptr<GroupType>& group, bool selectExisting)
 {
     if (!group) {
         return nullptr;
@@ -108,12 +112,12 @@ SeriesesItem *SeriesesItem::constructFromGroup(const std::shared_ptr<GroupType> 
     groupItem->connectSources(group->sourceList(), selectExisting);
     groupItem->setGroupUuid(group->uuid());
 
-    connect(group.get(), &Abstract::Source::beforeDestroy, groupItem, [ = ](auto) {
+    connect(group.get(), &Abstract::Source::beforeDestroy, groupItem, [=](auto) {
         groupItem->clear();
         groupItem->deleteLater();
     });
 
-    connect(group.get(), &::Abstract::Source::activeChanged, groupItem, [ = ]() {
+    connect(group.get(), &::Abstract::Source::activeChanged, groupItem, [=]() {
         groupItem->setVisible(group->active());
         groupItem->update();
     });
@@ -121,9 +125,9 @@ SeriesesItem *SeriesesItem::constructFromGroup(const std::shared_ptr<GroupType> 
     return groupItem;
 }
 
-QSGNode *SeriesesItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
+QSGNode* SeriesesItem::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData*)
 {
-    auto *node = static_cast<QSGSimpleRectNode *>(oldNode);
+    auto* node = static_cast<QSGSimpleRectNode*>(oldNode);
     if (!node) {
         node = new QSGSimpleRectNode();
     }
@@ -139,26 +143,26 @@ void SeriesesItem::disconnectFromParent()
 
 void SeriesesItem::clear()
 {
-    for (auto &&series : m_serieses) {
+    for (auto&& series : m_serieses) {
         emit series->preSourceDeleted();
         series->deleteLater();
     }
     m_serieses.clear();
 
-    for (auto &child : childItems()) {
-        if (auto child_serieses = dynamic_cast<SeriesesItem *>(child)) {
+    for (auto& child : childItems()) {
+        if (auto child_serieses = dynamic_cast<SeriesesItem*>(child)) {
             child_serieses->clear();
             child_serieses->deleteLater();
         }
     }
 }
 
-bool SeriesesItem::appendDataSource(const Shared::Source &source, bool select)
+bool SeriesesItem::appendDataSource(const Shared::Source& source, bool select)
 {
     if (!source || !m_plot) {
         return false;
     }
-    auto it = std::find_if(m_serieses.begin(), m_serieses.end(), [ &source ](auto e) {
+    auto it = std::find_if(m_serieses.begin(), m_serieses.end(), [&source](auto e) {
         if (e) {
             return (e->source().uuid() == source.uuid());
         }
@@ -168,7 +172,7 @@ bool SeriesesItem::appendDataSource(const Shared::Source &source, bool select)
         return false;
     }
 
-    QQuickItem *item = nullptr;
+    QQuickItem* item = nullptr;
     bool isGroup = true;
     if (auto group = std::dynamic_pointer_cast<Source::Group>(source)) {
         item = constructFromGroup(group, select);
@@ -176,13 +180,13 @@ bool SeriesesItem::appendDataSource(const Shared::Source &source, bool select)
         item = constructFromGroup(group, select);
     } else {
         isGroup = false;
-        auto *sourceItem = m_plot->createSeriesFromSource(source);
+        auto* sourceItem = m_plot->createSeriesFromSource(source);
         if (!sourceItem) {
             return false;
         }
         sourceItem->setParentItem(this);
         m_serieses.append(sourceItem);
-        item = static_cast<QQuickItem *>(sourceItem);
+        item = static_cast<QQuickItem*>(sourceItem);
     }
 
     applyWidthForSeries(item);
@@ -196,17 +200,17 @@ bool SeriesesItem::appendDataSource(const Shared::Source &source, bool select)
     return true;
 }
 
-SeriesesItem *SeriesesItem::rootSeriesesItem()
+SeriesesItem* SeriesesItem::rootSeriesesItem()
 {
-    auto *root = this;
-    while (auto *parent = qobject_cast<SeriesesItem *>(root->parentItem()))
+    auto* root = this;
+    while (auto* parent = qobject_cast<SeriesesItem*>(root->parentItem()))
         root = parent;
     return root;
 }
 
-void SeriesesItem::removeDataSource(const Shared::Source &source)
+void SeriesesItem::removeDataSource(const Shared::Source& source)
 {
-    foreach (auto *series, m_serieses) {
+    foreach (auto* series, m_serieses) {
         if (series->source() == source) {
             emit series->preSourceDeleted();
             series->deleteLater();
@@ -217,8 +221,8 @@ void SeriesesItem::removeDataSource(const Shared::Source &source)
         }
     }
 
-    for (auto &child : childItems()) {
-        if (auto child_serieses = dynamic_cast<SeriesesItem *>(child)) {
+    for (auto& child : childItems()) {
+        if (auto child_serieses = dynamic_cast<SeriesesItem*>(child)) {
             if (source && child_serieses->groupUuid() == source->uuid()) {
                 child_serieses->clear();
                 child_serieses->deleteLater();
@@ -227,9 +231,9 @@ void SeriesesItem::removeDataSource(const Shared::Source &source)
     }
 }
 
-void SeriesesItem::setSourceZIndex(const QUuid &source, int index)
+void SeriesesItem::setSourceZIndex(const QUuid& source, int index)
 {
-    foreach (SeriesItem *series, m_serieses) {
+    foreach (SeriesItem* series, m_serieses) {
         if (series->source() && series->source()->uuid() == source) {
             series->setZIndex(index + 10);
             return;
@@ -237,9 +241,9 @@ void SeriesesItem::setSourceZIndex(const QUuid &source, int index)
     }
 }
 
-void SeriesesItem::setHighlighted(const QUuid &source)
+void SeriesesItem::setHighlighted(const QUuid& source)
 {
-    foreach (SeriesItem *series, m_serieses) {
+    foreach (SeriesItem* series, m_serieses) {
         series->setHighlighted((series->source() && series->source()->uuid() == source));
     }
 }
@@ -248,14 +252,14 @@ QList<Shared::Source> SeriesesItem::sources() const
 {
     QList<Shared::Source> result;
     result.reserve(m_serieses.size());
-    for (const auto *series : m_serieses) {
+    for (const auto* series : m_serieses) {
         if (series)
             result.append(series->source());
     }
     return result;
 }
 
-Plot *SeriesesItem::plot() const
+Plot* SeriesesItem::plot() const
 {
     return m_plot;
 }
@@ -266,7 +270,7 @@ void SeriesesItem::parentWidthChanged()
         return;
     }
     setWidth(parentItem()->width());
-    for (auto &&series : m_serieses) {
+    for (auto&& series : m_serieses) {
         applyWidthForSeries(series);
     }
 }
@@ -277,34 +281,34 @@ void SeriesesItem::parentHeightChanged()
         return;
     }
     setHeight(parentItem()->height());
-    for (auto &&series : m_serieses) {
+    for (auto&& series : m_serieses) {
         applyHeightForSeries(series);
     }
 }
 
-void SeriesesItem::applyWidthForSeries(QQuickItem *s)
+void SeriesesItem::applyWidthForSeries(QQuickItem* s)
 {
     if (!parentItem() || !m_plot)
         return;
 
-    qreal     x = m_plot->m_padding.left;
+    qreal x = m_plot->m_padding.left;
     qreal width = m_plot->width() - m_plot->m_padding.left - m_plot->m_padding.right;
-    if (dynamic_cast<SeriesesItem *>(parentItem())) {
-        x      = 0;
+    if (dynamic_cast<SeriesesItem*>(parentItem())) {
+        x = 0;
     }
     s->setX(x);
     s->setWidth(width);
 }
 
-void SeriesesItem::applyHeightForSeries(QQuickItem *s)
+void SeriesesItem::applyHeightForSeries(QQuickItem* s)
 {
     if (!parentItem() || !m_plot)
         return;
 
-    qreal y      = m_plot->m_padding.top;
+    qreal y = m_plot->m_padding.top;
     qreal height = m_plot->height() - m_plot->m_padding.top - m_plot->m_padding.bottom;
-    if (dynamic_cast<SeriesesItem *>(parentItem())) {
-        y       = 0;
+    if (dynamic_cast<SeriesesItem*>(parentItem())) {
+        y = 0;
     }
     s->setY(y);
     s->setHeight(height);
@@ -315,7 +319,7 @@ QUuid SeriesesItem::groupUuid() const
     return m_groupUuid;
 }
 
-void SeriesesItem::setGroupUuid(const QUuid &newUuid)
+void SeriesesItem::setGroupUuid(const QUuid& newUuid)
 {
     m_groupUuid = newUuid;
 }
@@ -324,11 +328,11 @@ void SeriesesItem::update()
 {
     QQuickItem::update();
 
-    foreach (SeriesItem *series, m_serieses) {
+    foreach (SeriesItem* series, m_serieses) {
         series->update();
     }
-    for (auto &child : childItems()) {
-        if (auto serieses = dynamic_cast<SeriesesItem *>(child)) {
+    for (auto& child : childItems()) {
+        if (auto serieses = dynamic_cast<SeriesesItem*>(child)) {
             serieses->update();
         }
     }
@@ -337,10 +341,10 @@ void SeriesesItem::update()
 void SeriesesItem::updateZOrders()
 {
     if (!m_plot || !m_sources) {
-        return ;
+        return;
     }
     auto total = m_sources->count();
-    for (auto &&source : *m_sources) {
+    for (auto&& source : *m_sources) {
         if (source) {
             auto z = total - m_sources->indexOf(source);
             setSourceZIndex(source->uuid(), z);

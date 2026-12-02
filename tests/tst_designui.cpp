@@ -45,11 +45,11 @@ void DesignUiTest::interactiveControlsHaveFocusAndAccessibility()
     QVERIFY2(object, qPrintable(component.errorString()));
 
     QVERIFY(object->property("activeFocusOnTab").toBool());
-    auto *item = qobject_cast<QQuickItem *>(object.get());
+    auto* item = qobject_cast<QQuickItem*>(object.get());
     QVERIFY(item);
     QVERIFY(item->implicitHeight() >= 0);
 
-    auto *accessible = QAccessible::queryAccessibleInterface(object.get());
+    auto* accessible = QAccessible::queryAccessibleInterface(object.get());
     QVERIFY(accessible);
     QCOMPARE(accessible->role(), role);
 }
@@ -67,13 +67,14 @@ void DesignUiTest::compactControlsAlignAndGrowWithText()
             Design.DoubleSpinBox { objectName: "compactSpin"; value: 0.05 }
             Design.Button { objectName: "standardButton"; text: "Normalize" }
         }
-    )", QUrl());
+    )",
+                      QUrl());
     std::unique_ptr<QObject> window(component.create());
     QVERIFY2(window, qPrintable(component.errorString()));
-    auto *button = window->findChild<QQuickItem *>("compactButton");
-    auto *combo = window->findChild<QQuickItem *>("compactCombo");
-    auto *spin = window->findChild<QQuickItem *>("compactSpin");
-    auto *standard = window->findChild<QQuickItem *>("standardButton");
+    auto* button = window->findChild<QQuickItem*>("compactButton");
+    auto* combo = window->findChild<QQuickItem*>("compactCombo");
+    auto* spin = window->findChild<QQuickItem*>("compactSpin");
+    auto* standard = window->findChild<QQuickItem*>("standardButton");
     QVERIFY(button && combo && spin && standard);
     QTRY_COMPARE(button->implicitHeight(), combo->implicitHeight());
     QTRY_COMPARE(button->implicitHeight(), spin->implicitHeight());
@@ -83,7 +84,7 @@ void DesignUiTest::compactControlsAlignAndGrowWithText()
     auto font = window->property("font").value<QFont>();
     font.setPointSize(30);
     QVERIFY(window->setProperty("font", font));
-    for (auto *item : {button, combo, spin})
+    for (auto* item : {button, combo, spin})
         QTRY_VERIFY(item->implicitHeight() > compactHeight);
 }
 
@@ -100,12 +101,13 @@ void DesignUiTest::checkboxIndicatorFollowsThemeOutsideAppWindow()
             Binding { target: Design.Theme; property: "dark"; value: fixture.dark }
             Design.CheckBox { objectName: "check"; checked: true }
         }
-    )", QUrl());
+    )",
+                      QUrl());
     std::unique_ptr<QObject> root(component.create());
     QVERIFY2(root, qPrintable(component.errorString()));
-    auto *check = root->findChild<QQuickItem *>("check");
+    auto* check = root->findChild<QQuickItem*>("check");
     QVERIFY(check);
-    auto *indicator = check->property("indicator").value<QQuickItem *>();
+    auto* indicator = check->property("indicator").value<QQuickItem*>();
     QVERIFY(indicator);
     QVERIFY(indicator->property("color").value<QColor>().lightnessF() > 0.75);
     QVERIFY(root->setProperty("dark", true));

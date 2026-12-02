@@ -6,11 +6,13 @@
 #include <optional>
 #include <vector>
 
-namespace Abstract {
+namespace Abstract
+{
 struct Data;
 }
 
-namespace Chart::Piano {
+namespace Chart::Piano
+{
 
 struct Pitch {
     int note;
@@ -47,8 +49,7 @@ enum class Temperament {
 constexpr int TemperamentCount = 7;
 
 std::array<double, 12> temperamentOffsets(Temperament temperament);
-std::optional<Pitch> pitch(double frequency, double reference,
-                           Temperament temperament = Temperament::Equal);
+std::optional<Pitch> pitch(double frequency, double reference, Temperament temperament = Temperament::Equal);
 double frequency(int note, double reference, Temperament temperament = Temperament::Equal);
 // Fractional notes address the space between two keys, e.g. a key edge at
 // note - 0.5. The offset is interpolated between the neighbouring notes.
@@ -58,7 +59,7 @@ double frequency(double note, double reference, Temperament temperament = Temper
 double bandEdge(int note, double reference, Temperament temperament = Temperament::Equal);
 QString name(int note);
 QString label(double frequency, double reference, Temperament temperament = Temperament::Equal);
-Bands collect(const Abstract::Data &data, double reference, int firstNote, int lastNote,
+Bands collect(const Abstract::Data& data, double reference, int firstNote, int lastNote,
               Temperament temperament = Temperament::Equal);
 
 }

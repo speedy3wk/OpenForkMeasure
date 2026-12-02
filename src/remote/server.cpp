@@ -45,21 +45,23 @@
 #include <QSet>
 #include <optional>
 
-namespace remote {
+namespace remote
+{
 audio::DeviceInfo::List Server::devices() const
 {
     return m_deviceListProvider ? m_deviceListProvider() : audio::Client::getInstance()->getDeviceList();
 }
 
-namespace {
+namespace
+{
 
-bool safeSourceLink(const Shared::Source &target, const Shared::Source &candidate)
+bool safeSourceLink(const Shared::Source& target, const Shared::Source& candidate)
 {
     if (!candidate)
         return true;
     constexpr int maxGraphSteps = 8192;
     QVector<QPair<Shared::Source, bool>> pending{{candidate, false}};
-    QSet<const Abstract::Source *> visiting, visited;
+    QSet<const Abstract::Source*> visiting, visited;
     int steps = 0;
     while (!pending.isEmpty()) {
         if (++steps > maxGraphSteps)
@@ -80,7 +82,7 @@ bool safeSourceLink(const Shared::Source &target, const Shared::Source &candidat
         visiting.insert(node.get());
         pending.append({node, true});
         if (const auto composite = std::dynamic_pointer_cast<Union>(node)) {
-            for (const auto &input : composite->sources()) {
+            for (const auto& input : composite->sources()) {
                 if (pending.size() >= maxGraphSteps)
                     return false;
                 pending.append({input, false});
@@ -100,7 +102,7 @@ bool safeSourceLink(const Shared::Source &target, const Shared::Source &candidat
                 return false;
             const auto node = unions.takeLast();
             if (const auto composite = std::dynamic_pointer_cast<Union>(node)) {
-                for (const auto &input : composite->sources()) {
+                for (const auto& input : composite->sources()) {
                     if (++steps > maxGraphSteps)
                         return false;
                     if (std::dynamic_pointer_cast<Union>(input)) {
@@ -115,11 +117,11 @@ bool safeSourceLink(const Shared::Source &target, const Shared::Source &candidat
     return true;
 }
 
-QJsonValue withoutLocalPaths(const QJsonValue &value)
+QJsonValue withoutLocalPaths(const QJsonValue& value)
 {
     if (value.isArray()) {
         QJsonArray cleaned;
-        for (const auto &entry : value.toArray())
+        for (const auto& entry : value.toArray())
             cleaned.append(withoutLocalPaths(entry));
         return cleaned;
     }
@@ -143,21 +145,26 @@ QJsonValue encodeLevel(double value)
     return std::isfinite(value) ? QJsonValue(value) : QJsonValue(QJsonValue::Null);
 }
 
-QJsonObject liveLevels(const InputSource &inputSource)
+QJsonObject liveLevels(const InputSource& inputSource)
 {
     QJsonObject curves;
     for (const auto curve : Weighting::allCurves) {
         QJsonObject windows;
-        for (const auto &time : math::Leq::availableTimes()) {
+        for (const auto& time : math::Leq::availableTimes()) {
             const auto value = inputSource.liveLeq(curve, time);
-            windows.insert(time, QJsonObject{
-                {"db", encodeLevel(value.db)}, {"seconds", value.seconds}, {"complete", value.complete},
-                {"windowStartUtcMs", value.windowStartUtcMs}, {"windowEndUtcMs", value.windowEndUtcMs},
-                {"sampleUtcMs", value.sampleUtcMs}, {"minimumEndDb", encodeLevel(value.minimumEndDb)},
-                {"projectedEndDb", encodeLevel(value.projectedEndDb)}, {"windowDb", encodeLevel(value.windowDb)},
-                {"windowSeconds", value.windowSeconds}, {"windowCovered", value.windowCovered},
-                {"windowValid", value.windowValid}, {"windowComplete", value.windowComplete}
-            });
+            windows.insert(time, QJsonObject{{"db", encodeLevel(value.db)},
+                                             {"seconds", value.seconds},
+                                             {"complete", value.complete},
+                                             {"windowStartUtcMs", value.windowStartUtcMs},
+                                             {"windowEndUtcMs", value.windowEndUtcMs},
+                                             {"sampleUtcMs", value.sampleUtcMs},
+                                             {"minimumEndDb", encodeLevel(value.minimumEndDb)},
+                                             {"projectedEndDb", encodeLevel(value.projectedEndDb)},
+                                             {"windowDb", encodeLevel(value.windowDb)},
+                                             {"windowSeconds", value.windowSeconds},
+                                             {"windowCovered", value.windowCovered},
+                                             {"windowValid", value.windowValid},
+                                             {"windowComplete", value.windowComplete}});
         }
         curves.insert(Weighting::curveName(curve), windows);
     }
@@ -166,7 +173,7 @@ QJsonObject liveLevels(const InputSource &inputSource)
 
 // The source timeline is the same interval the recording archive stores, so a
 // remote view can draw the level history without a second format.
-QJsonArray liveTimeline(const InputSource &inputSource)
+QJsonArray liveTimeline(const InputSource& inputSource)
 {
     QJsonArray intervals;
     const auto timeline = inputSource.timelineSnapshot();
@@ -174,28 +181,30 @@ QJsonArray liveTimeline(const InputSource &inputSource)
         return intervals;
     const bool curves = timeline->curves.size() == timeline->intervals.size();
     for (std::size_t i = 0; i < timeline->intervals.size(); ++i) {
-        const auto &interval = timeline->intervals[i];
-        intervals.append(curves ?
-            common::timelineIntervalToJson(interval, timeline->sampleRate, timeline->curves[i]) :
-            common::timelineIntervalToJson(interval, timeline->sampleRate));
+        const auto& interval = timeline->intervals[i];
+        intervals.append(curves ? common::timelineIntervalToJson(interval, timeline->sampleRate, timeline->curves[i])
+                                : common::timelineIntervalToJson(interval, timeline->sampleRate));
     }
     return intervals;
 }
 
-QJsonObject liveLeqWindows(const InputSource &inputSource)
+QJsonObject liveLeqWindows(const InputSource& inputSource)
 {
     QJsonObject curves;
     for (const auto curve : Weighting::allCurves) {
         QJsonObject windows;
         for (const auto minutes : math::Leq::supportedWindowMinutes) {
             const auto value = inputSource.liveLeqWindow(curve, minutes);
-            windows.insert(QString::number(minutes), QJsonObject{
-                {"windowStartUtcMs", value.windowStartUtcMs}, {"windowEndUtcMs", value.windowEndUtcMs},
-                {"sampleUtcMs", value.sampleUtcMs}, {"minimumEndDb", encodeLevel(value.minimumEndDb)},
-                {"projectedEndDb", encodeLevel(value.projectedEndDb)}, {"windowDb", encodeLevel(value.windowDb)},
-                {"windowSeconds", value.windowSeconds}, {"windowCovered", value.windowCovered},
-                {"windowValid", value.windowValid}, {"windowComplete", value.windowComplete}
-            });
+            windows.insert(QString::number(minutes), QJsonObject{{"windowStartUtcMs", value.windowStartUtcMs},
+                                                                 {"windowEndUtcMs", value.windowEndUtcMs},
+                                                                 {"sampleUtcMs", value.sampleUtcMs},
+                                                                 {"minimumEndDb", encodeLevel(value.minimumEndDb)},
+                                                                 {"projectedEndDb", encodeLevel(value.projectedEndDb)},
+                                                                 {"windowDb", encodeLevel(value.windowDb)},
+                                                                 {"windowSeconds", value.windowSeconds},
+                                                                 {"windowCovered", value.windowCovered},
+                                                                 {"windowValid", value.windowValid},
+                                                                 {"windowComplete", value.windowComplete}});
         }
         curves.insert(Weighting::curveName(curve), windows);
     }
@@ -204,18 +213,18 @@ QJsonObject liveLeqWindows(const InputSource &inputSource)
 
 }
 
-Server::Server(std::shared_ptr<Generator> generator, QObject *parent) : QObject(parent),
-    m_uuid(QUuid::createUuid()), m_network(), m_sourceList(nullptr),
-    m_generator(generator), m_generatorEnable(false)
+Server::Server(std::shared_ptr<Generator> generator, QObject* parent)
+    : QObject(parent), m_uuid(QUuid::createUuid()), m_network(), m_sourceList(nullptr), m_generator(generator),
+      m_generatorEnable(false)
 {
     m_timer.setInterval(TIMER_INTERVAL);
     connect(&m_timer, &QTimer::timeout, this, &Server::sendHello);
 
-    m_network.setTcpCallback([this] (const QHostAddress && address, const QByteArray && data) -> QByteArray {
+    m_network.setTcpCallback([this](const QHostAddress&& address, const QByteArray&& data) -> QByteArray {
         return tcpCallback(std::move(address), std::move(data));
     });
 
-    for (int i = 0 ; m_generator && i < m_generator->metaObject()->propertyCount(); ++i) {
+    for (int i = 0; m_generator && i < m_generator->metaObject()->propertyCount(); ++i) {
         auto property = m_generator->metaObject()->property(i);
         auto signal = property.notifySignal();
         auto revision = property.revision();
@@ -232,7 +241,7 @@ Server::~Server()
     stop();
 }
 
-void Server::setSourceList(const std::shared_ptr<SourceList> &list)
+void Server::setSourceList(const std::shared_ptr<SourceList>& list)
 {
     m_sourceList = list;
     if (!m_sourceList) {
@@ -241,33 +250,32 @@ void Server::setSourceList(const std::shared_ptr<SourceList> &list)
     connectSourceList(list.get());
 }
 
-void Server::setWorkspaceServices(workspace::Workspace *workspace, worker::WorkerClient *worker)
+void Server::setWorkspaceServices(workspace::Workspace* workspace, worker::WorkerClient* worker)
 {
     QObject::disconnect(m_reportExportConnection);
     m_workspace = workspace;
     m_worker = worker;
     m_defaultJobEnsured = false;
     if (m_workspace)
-        m_reportExportConnection = connect(m_workspace, &workspace::Workspace::reportExportFinished, this,
-                                           &Server::reportExportFinished);
+        m_reportExportConnection =
+            connect(m_workspace, &workspace::Workspace::reportExportFinished, this, &Server::reportExportFinished);
 }
 
-void Server::connectSourceList(SourceList *list, const Shared::Source &group)
+void Server::connectSourceList(SourceList* list, const Shared::Source& group)
 {
     QJsonObject groupJson;
     if (group) {
         groupJson["group"] = group.uuid().toString();
     }
 
-    auto onAdded = [this, group, groupJson](const Shared::Source & source) {
-
+    auto onAdded = [this, group, groupJson](const Shared::Source& source) {
         if (!source || std::dynamic_pointer_cast<remote::Item>(source)) {
-            return ;
+            return;
         }
 
         sourceNotify(source, "added", groupJson);
 
-        for (int i = 0 ; i < source->metaObject()->propertyCount(); ++i) {
+        for (int i = 0; i < source->metaObject()->propertyCount(); ++i) {
             auto property = source->metaObject()->property(i);
             auto signal = property.notifySignal();
             auto revision = property.revision();
@@ -283,7 +291,7 @@ void Server::connectSourceList(SourceList *list, const Shared::Source &group)
         }
     };
 
-    for (const auto &source : *list) {
+    for (const auto& source : *list) {
         onAdded(source);
     }
 
@@ -334,8 +342,9 @@ bool Server::start()
         !Identity::parsePairingCode(m_pairingCode, pairing) ||
         !m_network.configureServer(certificate, privateKey, pairing.secret, m_listenPort) ||
         !m_network.startTCPServer()) {
-        m_error = !error.isEmpty() ? error : m_network.lastError().isEmpty() ?
-                  tr("Could not create secure pairing credentials.") : m_network.lastError();
+        m_error = !error.isEmpty()                  ? error
+                  : m_network.lastError().isEmpty() ? tr("Could not create secure pairing credentials.")
+                                                    : m_network.lastError();
         m_pairingCode.clear();
         emit lastErrorChanged();
         emit pairingCodeChanged();
@@ -384,7 +393,7 @@ void Server::stop()
     m_timer.stop();
     m_network.stopTCPServer();
     if (m_worker) {
-        for (const auto &measurement : std::as_const(m_observedMeasurements))
+        for (const auto& measurement : std::as_const(m_observedMeasurements))
             m_worker->releaseRecording(measurement, QStringLiteral("remote-server"));
     }
     m_observedMeasurements.clear();
@@ -446,25 +455,25 @@ QString Server::lastConnected() const
 void Server::sendSouceNotify()
 {
     auto sender = QObject::sender();
-    if (!sender) return;
+    if (!sender)
+        return;
 
     auto metaObject = sender->metaObject();
-    if (!metaObject) return;
+    if (!metaObject)
+        return;
 
     QString signalName = metaObject->method(QObject::senderSignalIndex()).name();
 
-    auto source = dynamic_cast<Abstract::Source *>(QObject::sender());
+    auto source = dynamic_cast<Abstract::Source*>(QObject::sender());
     if (source && m_sourceList) {
         auto shared = m_sourceList->getByUUid(source->uuid());
         sourceNotify(shared, "changed");
     }
 }
 
-void Server::sendGeneratorNotify()
-{
-}
+void Server::sendGeneratorNotify() {}
 
-void Server::setLastConnected(const QString &lastConnected)
+void Server::setLastConnected(const QString& lastConnected)
 {
     if (m_lastConnected != lastConnected) {
         m_lastConnected = lastConnected;
@@ -472,8 +481,8 @@ void Server::setLastConnected(const QString &lastConnected)
     }
 }
 
-QHash<QUuid, Server::ReportTransfer>::iterator Server::releaseReportTransfer(
-    QHash<QUuid, ReportTransfer>::iterator transfer)
+QHash<QUuid, Server::ReportTransfer>::iterator
+Server::releaseReportTransfer(QHash<QUuid, ReportTransfer>::iterator transfer)
 {
     if (transfer->state == ReportTransfer::State::Pending) {
         transfer->released = true;
@@ -495,38 +504,39 @@ void Server::clearExpiredReports(bool all)
     }
 }
 
-namespace {
+namespace
+{
 
 constexpr qint64 maxReportFileSize = 16 * 1024 * 1024;
 constexpr qint64 reportChunkSize = 64 * 1024;
 
-QByteArray reportReply(const QJsonObject &object)
+QByteArray reportReply(const QJsonObject& object)
 {
     return QJsonDocument(object).toJson(QJsonDocument::Compact);
 }
 
-QByteArray reportErrorReply(const QString &text)
+QByteArray reportErrorReply(const QString& text)
 {
     return reportReply({{"message", "error"}, {"string", text}});
 }
 
-bool describeReportFiles(const QString &directory, const QStringList &names, QJsonArray &files)
+bool describeReportFiles(const QString& directory, const QStringList& names, QJsonArray& files)
 {
-    for (const auto &name : names) {
+    for (const auto& name : names) {
         QFile file(QDir(directory).filePath(name));
         QCryptographicHash hash(QCryptographicHash::Sha256);
         if (!file.open(QIODevice::ReadOnly) || file.size() < 0 || file.size() > maxReportFileSize ||
             !hash.addData(&file))
             return false;
-        files.append(QJsonObject{{"name", name}, {"size", double(file.size())},
-                                 {"sha256", QString::fromLatin1(hash.result().toHex())}});
+        files.append(QJsonObject{
+            {"name", name}, {"size", double(file.size())}, {"sha256", QString::fromLatin1(hash.result().toHex())}});
     }
     return true;
 }
 
 } // namespace
 
-QString Server::reportBeginProblem(const QJsonObject &message)
+QString Server::reportBeginProblem(const QJsonObject& message)
 {
     if (!m_workspace || (!m_workspace->ready() && !m_workspace->initialize()))
         return tr("Workspace unavailable.");
@@ -545,27 +555,25 @@ QString Server::reportBeginProblem(const QJsonObject &message)
     return {};
 }
 
-QString Server::startReportExport(const QJsonObject &message, QString &error)
+QString Server::startReportExport(const QJsonObject& message, QString& error)
 {
     const auto measurementId = message.value("measurementId").toString();
     const auto language = message.value("language").toString();
-    const auto root = m_reportDirectory.isEmpty()
-        ? QDir(workingfolder::dataDirectory()).filePath("remote-reports")
-        : m_reportDirectory;
+    const auto root = m_reportDirectory.isEmpty() ? QDir(workingfolder::dataDirectory()).filePath("remote-reports")
+                                                  : m_reportDirectory;
     if (!QDir().mkpath(root)) {
         error = tr("Cannot create report storage.");
         return {};
     }
     const auto target = QUrl::fromLocalFile(QFileInfo(root).absoluteFilePath());
-    const auto requestId = m_workspace->exportReportAsync(measurementId, target, language,
-                                                          message.value("recorded").toBool(), {},
-                                                          message.value("layoutId").toString());
+    const auto requestId = m_workspace->exportReportAsync(
+        measurementId, target, language, message.value("recorded").toBool(), {}, message.value("layoutId").toString());
     if (requestId.isEmpty())
         error = m_workspace->lastError();
     return requestId;
 }
 
-QByteArray Server::reportBeginReply(const QJsonObject &message)
+QByteArray Server::reportBeginReply(const QJsonObject& message)
 {
     const auto problem = reportBeginProblem(message);
     if (!problem.isEmpty())
@@ -579,13 +587,15 @@ QByteArray Server::reportBeginReply(const QJsonObject &message)
     transfer.requestId = requestId;
     transfer.expiresAt = QDateTime::currentMSecsSinceEpoch() + m_reportLifetimeMs;
     m_reportTransfers.insert(transferId, transfer);
-    return reportReply({{"message", "reportBegin"}, {"protocolVersion", PROTOCOL_VERSION},
-                        {"transferId", transferId.toString(QUuid::WithoutBraces)}, {"state", "pending"}});
+    return reportReply({{"message", "reportBegin"},
+                        {"protocolVersion", PROTOCOL_VERSION},
+                        {"transferId", transferId.toString(QUuid::WithoutBraces)},
+                        {"state", "pending"}});
 }
 
 // Answers the Workspace's reply of a started export: the transfer becomes Ready with the files of the
 // published folder, or Failed. The folder of a transfer the peer already ended is removed.
-void Server::reportExportFinished(const QString &requestId, const QVariantMap &result)
+void Server::reportExportFinished(const QString& requestId, const QVariantMap& result)
 {
     auto it = m_reportTransfers.begin();
     while (it != m_reportTransfers.end() && it->requestId != requestId)
@@ -627,10 +637,11 @@ void Server::reportExportFinished(const QString &requestId, const QVariantMap &r
     it->expiresAt = QDateTime::currentMSecsSinceEpoch() + m_reportLifetimeMs;
 }
 
-QByteArray Server::reportStatusReply(const QUuid &transferId, ReportTransfer &transfer)
+QByteArray Server::reportStatusReply(const QUuid& transferId, ReportTransfer& transfer)
 {
     transfer.expiresAt = QDateTime::currentMSecsSinceEpoch() + m_reportLifetimeMs;
-    QJsonObject reply{{"message", "reportStatus"}, {"protocolVersion", PROTOCOL_VERSION},
+    QJsonObject reply{{"message", "reportStatus"},
+                      {"protocolVersion", PROTOCOL_VERSION},
                       {"transferId", transferId.toString(QUuid::WithoutBraces)}};
     switch (transfer.state) {
     case ReportTransfer::State::Pending:
@@ -650,8 +661,8 @@ QByteArray Server::reportStatusReply(const QUuid &transferId, ReportTransfer &tr
     return reportReply(reply);
 }
 
-QByteArray Server::reportChunkReply(const QJsonObject &message, const QString &kind, const QUuid &transferId,
-                                    ReportTransfer &transfer)
+QByteArray Server::reportChunkReply(const QJsonObject& message, const QString& kind, const QUuid& transferId,
+                                    ReportTransfer& transfer)
 {
     const auto name = message.value("name").toString();
     const auto offsetValue = message.value("offset");
@@ -660,12 +671,12 @@ QByteArray Server::reportChunkReply(const QJsonObject &message, const QString &k
         return reportErrorReply(tr("Invalid report chunk."));
     const auto offset = static_cast<qint64>(rawOffset);
     QJsonObject fileInfo;
-    for (const auto &entry : transfer.files) {
+    for (const auto& entry : transfer.files) {
         if (entry.toObject().value("name").toString() == name)
             fileInfo = entry.toObject();
     }
-    if (kind != "reportChunk" || fileInfo.isEmpty() ||
-        rawOffset != double(offset) || offset >= qint64(fileInfo.value("size").toDouble()))
+    if (kind != "reportChunk" || fileInfo.isEmpty() || rawOffset != double(offset) ||
+        offset >= qint64(fileInfo.value("size").toDouble()))
         return reportErrorReply(tr("Invalid report chunk."));
     QFile file(QDir(transfer.directory).filePath(name));
     if (!file.open(QIODevice::ReadOnly) || !file.seek(offset))
@@ -674,12 +685,15 @@ QByteArray Server::reportChunkReply(const QJsonObject &message, const QString &k
     if (bytes.isEmpty())
         return reportErrorReply(tr("The original report is incomplete."));
     transfer.expiresAt = QDateTime::currentMSecsSinceEpoch() + m_reportLifetimeMs;
-    return reportReply({{"message", "reportChunk"}, {"protocolVersion", PROTOCOL_VERSION},
-                        {"transferId", transferId.toString(QUuid::WithoutBraces)}, {"name", name},
-                        {"offset", double(offset)}, {"data", QString::fromLatin1(bytes.toBase64())}});
+    return reportReply({{"message", "reportChunk"},
+                        {"protocolVersion", PROTOCOL_VERSION},
+                        {"transferId", transferId.toString(QUuid::WithoutBraces)},
+                        {"name", name},
+                        {"offset", double(offset)},
+                        {"data", QString::fromLatin1(bytes.toBase64())}});
 }
 
-QByteArray Server::reportRequest(const QJsonObject &message)
+QByteArray Server::reportRequest(const QJsonObject& message)
 {
     const auto kind = message.value("message").toString();
     clearExpiredReports();
@@ -700,7 +714,7 @@ QByteArray Server::reportRequest(const QJsonObject &message)
     return reportChunkReply(message, kind, transferId, it.value());
 }
 
-void Server::releaseStoppedChecks(const QString &measurementPointId, const QString &phase, const QString &keepId)
+void Server::releaseStoppedChecks(const QString& measurementPointId, const QString& phase, const QString& keepId)
 {
     for (auto it = m_acousticChecks.begin(); it != m_acousticChecks.end();) {
         const auto recording = m_worker->recordingFor(it.key());
@@ -716,47 +730,50 @@ void Server::releaseStoppedChecks(const QString &measurementPointId, const QStri
     }
 }
 
-namespace {
+namespace
+{
 
-QString argString(const QJsonObject &args, const char *key)
+QString argString(const QJsonObject& args, const char* key)
 {
     return args.value(QLatin1String(key)).toString();
 }
 
-bool confirmed(const QJsonObject &args)
+bool confirmed(const QJsonObject& args)
 {
     return args.value("confirmed") == QJsonValue(true);
 }
 
-bool integerIn(const QJsonValue &value, qsizetype low, qsizetype high)
+bool integerIn(const QJsonValue& value, qsizetype low, qsizetype high)
 {
-    return value.isDouble() && value.toDouble() == double(value.toInt()) &&
-           value.toInt() >= low && value.toInt() <= high;
+    return value.isDouble() && value.toDouble() == double(value.toInt()) && value.toInt() >= low &&
+           value.toInt() <= high;
 }
 
-bool realIn(const QJsonValue &value, double low, double high)
+bool realIn(const QJsonValue& value, double low, double high)
 {
-    return value.isDouble() && std::isfinite(value.toDouble()) &&
-           value.toDouble() >= low && value.toDouble() <= high;
+    return value.isDouble() && std::isfinite(value.toDouble()) && value.toDouble() >= low && value.toDouble() <= high;
 }
 
-QByteArray commandReply(const QUuid &id, const QString &operation, const QString &state,
-                        const QString &error = {}, const QVariantMap &result = {})
+QByteArray commandReply(const QUuid& id, const QString& operation, const QString& state, const QString& error = {},
+                        const QVariantMap& result = {})
 {
     return QJsonDocument(QJsonObject{{"message", "workspaceCommandResult"},
-        {"protocolVersion", PROTOCOL_VERSION}, {"commandId", id.toString(QUuid::WithoutBraces)},
-        {"operation", operation}, {"state", state}, {"error", error},
-        {"result", withoutLocalPaths(QJsonObject::fromVariantMap(result))}})
+                                     {"protocolVersion", PROTOCOL_VERSION},
+                                     {"commandId", id.toString(QUuid::WithoutBraces)},
+                                     {"operation", operation},
+                                     {"state", state},
+                                     {"error", error},
+                                     {"result", withoutLocalPaths(QJsonObject::fromVariantMap(result))}})
         .toJson(QJsonDocument::Compact);
 }
 
-bool linkableSource(const Shared::Source &target, const Shared::Source &candidate)
+bool linkableSource(const Shared::Source& target, const Shared::Source& candidate)
 {
     return candidate && !std::dynamic_pointer_cast<remote::Item>(candidate) &&
            !std::dynamic_pointer_cast<Source::Group>(candidate) && safeSourceLink(target, candidate);
 }
 
-std::optional<bool> applyCommonSetting(const Shared::Source &target, const QString &field, const QJsonValue &value)
+std::optional<bool> applyCommonSetting(const Shared::Source& target, const QString& field, const QJsonValue& value)
 {
     if (field == "name" && value.isString() && !value.toString().trimmed().isEmpty() &&
         value.toString().size() <= 200) {
@@ -778,7 +795,7 @@ std::optional<bool> applyCommonSetting(const Shared::Source &target, const QStri
     return std::nullopt;
 }
 
-std::optional<bool> applyStoredSetting(const Shared::Source &target, const QString &field, const QJsonValue &value)
+std::optional<bool> applyStoredSetting(const Shared::Source& target, const QString& field, const QJsonValue& value)
 {
     const auto stored = std::dynamic_pointer_cast<Stored>(target);
     if (!stored)
@@ -800,15 +817,14 @@ std::optional<bool> applyStoredSetting(const Shared::Source &target, const QStri
     return true;
 }
 
-std::optional<bool> applyFilterSetting(const Shared::Source &target, const QString &field, const QJsonValue &value)
+std::optional<bool> applyFilterSetting(const Shared::Source& target, const QString& field, const QJsonValue& value)
 {
     const auto filter = std::dynamic_pointer_cast<FilterSource>(target);
     if (!filter)
         return std::nullopt;
     if (field == "type" && integerIn(value, 0, filter->getAvailableTypes().size() - 1))
         filter->setType(static_cast<Meta::Filter::Type>(value.toInt()));
-    else if (field == "mode" && !filter->limited() &&
-             integerIn(value, 0, filter->getAvailableModes().size() - 1))
+    else if (field == "mode" && !filter->limited() && integerIn(value, 0, filter->getAvailableModes().size() - 1))
         filter->setMode(static_cast<Meta::Input::Mode>(value.toInt()));
     else if (field == "order" && integerIn(value, 1, 10) && filter->getAvailableOrders().contains(value.toInt()))
         filter->setOrder(value.toInt());
@@ -829,8 +845,8 @@ std::optional<bool> applyFilterSetting(const Shared::Source &target, const QStri
     return true;
 }
 
-std::optional<bool> applyUnionParameter(const std::shared_ptr<Union> &composite, const QString &field,
-                                        const QJsonValue &value)
+std::optional<bool> applyUnionParameter(const std::shared_ptr<Union>& composite, const QString& field,
+                                        const QJsonValue& value)
 {
     if (field == "operation" && integerIn(value, 0, 6)) {
         composite->setOperation(static_cast<Union::Operation>(value.toInt()));
@@ -848,8 +864,8 @@ std::optional<bool> applyUnionParameter(const std::shared_ptr<Union> &composite,
     return true;
 }
 
-std::optional<bool> applyWindowingParameter(const std::shared_ptr<Windowing> &window, const QString &field,
-                                            const QJsonValue &value)
+std::optional<bool> applyWindowingParameter(const std::shared_ptr<Windowing>& window, const QString& field,
+                                            const QJsonValue& value)
 {
     if (field == "domain" && integerIn(value, 0, 1))
         window->setDomain(static_cast<Meta::Windowing::SourceDomain>(value.toInt()));
@@ -870,15 +886,14 @@ std::optional<bool> applyWindowingParameter(const std::shared_ptr<Windowing> &wi
     return true;
 }
 
-std::optional<bool> applyStandardSetting(const Shared::Source &target, const QString &field, const QJsonValue &value)
+std::optional<bool> applyStandardSetting(const Shared::Source& target, const QString& field, const QJsonValue& value)
 {
     const auto standard = std::dynamic_pointer_cast<StandardLine>(target);
     if (!standard)
         return std::nullopt;
     if (field == "mode" && integerIn(value, 0, standard->getAvailableModes().size() - 1))
         standard->setMode(value.toInt());
-    else if (field == "transformMode" &&
-             integerIn(value, 0, standard->getAvailableTransformModes().size() - 1))
+    else if (field == "transformMode" && integerIn(value, 0, standard->getAvailableTransformModes().size() - 1))
         standard->setTransformMode(static_cast<Meta::Input::Mode>(value.toInt()));
     else if (field == "loudness" && realIn(value, 20, 100))
         standard->setLoudness(float(value.toDouble()));
@@ -887,7 +902,7 @@ std::optional<bool> applyStandardSetting(const Shared::Source &target, const QSt
     return true;
 }
 
-std::optional<bool> applyEqualizerSetting(const Shared::Source &target, const QString &field, const QJsonValue &value)
+std::optional<bool> applyEqualizerSetting(const Shared::Source& target, const QString& field, const QJsonValue& value)
 {
     const auto equalizer = std::dynamic_pointer_cast<Source::Equalizer>(target);
     if (!equalizer)
@@ -901,21 +916,19 @@ std::optional<bool> applyEqualizerSetting(const Shared::Source &target, const QS
     return true;
 }
 
-std::optional<bool> applySampleRateSetting(const Shared::Source &target, const QString &field,
-                                           const QJsonValue &value)
+std::optional<bool> applySampleRateSetting(const Shared::Source& target, const QString& field, const QJsonValue& value)
 {
     const bool hasSampleRate = std::dynamic_pointer_cast<FilterSource>(target) ||
                                std::dynamic_pointer_cast<StandardLine>(target) ||
                                std::dynamic_pointer_cast<Source::Equalizer>(target);
     if (!hasSampleRate || field != "sampleRate" || !integerIn(value, 44100, 192000) ||
-        !(value.toInt() == 44100 || value.toInt() == 48000 || value.toInt() == 96000 ||
-          value.toInt() == 192000))
+        !(value.toInt() == 44100 || value.toInt() == 48000 || value.toInt() == 96000 || value.toInt() == 192000))
         return std::nullopt;
     target->setSampleRate(value.toInt());
     return true;
 }
 
-bool applyInputParameter(InputSource &source, const QString &field, const QJsonValue &value)
+bool applyInputParameter(InputSource& source, const QString& field, const QJsonValue& value)
 {
     if (field == "polarity" && value.isBool()) {
         source.setPolarity(value.toBool());
@@ -938,8 +951,7 @@ bool applyInputParameter(InputSource &source, const QString &field, const QJsonV
         source.setFiltersFrequency(QVariant(value.toInt()));
     } else if (field == "window" && integerIn(value, 0, source.getAvailableWindowTypes().size() - 1)) {
         source.setWindowFunctionType(QVariant(value.toInt()));
-    } else if (field == "inputFilter" &&
-               integerIn(value, 0, source.getAvailableInputFilters().size() - 1)) {
+    } else if (field == "inputFilter" && integerIn(value, 0, source.getAvailableInputFilters().size() - 1)) {
         source.setInputFilter(QVariant(value.toInt()));
     } else if (field == "calibration" && value.isBool() && (!value.toBool() || source.calibrationLoaded())) {
         source.setCalibration(value.toBool());
@@ -957,42 +969,70 @@ bool applyInputParameter(InputSource &source, const QString &field, const QJsonV
     return true;
 }
 
-QJsonArray deviceChannelsJson(const audio::DeviceInfo::List &devices, bool input)
+QJsonArray deviceChannelsJson(const audio::DeviceInfo::List& devices, bool input)
 {
     QJsonArray described;
-    for (const auto &device : devices) {
+    for (const auto& device : devices) {
         const auto channels = input ? device.inputChannels() : device.outputChannels();
         if (!channels.isEmpty())
-            described.append(QJsonObject{{"id", device.id()}, {"name", device.name()},
-                {"channels", QJsonArray::fromStringList(channels)}});
+            described.append(QJsonObject{
+                {"id", device.id()}, {"name", device.name()}, {"channels", QJsonArray::fromStringList(channels)}});
     }
     return described;
 }
 
-QJsonObject describeInputSource(const std::shared_ptr<InputSource> &inputSource)
+QJsonObject describeInputSource(const std::shared_ptr<InputSource>& inputSource)
 {
     return QJsonObject{{"uuid", inputSource->uuid().toString(QUuid::WithoutBraces)},
-        {"name", inputSource->name()}, {"color", inputSource->color().name(QColor::HexArgb)},
-        {"kind", "input"},
-        {"active", inputSource->active()}, {"gain", inputSource->gain()}, {"offset", inputSource->offset()},
-        {"polarity", inputSource->polarity()}, {"delay", inputSource->delay()},
-        {"average", int(inputSource->average())}, {"averageType", int(inputSource->averageType())},
-        {"mode", int(inputSource->mode())}, {"levelResponse", int(inputSource->levelResponse())},
-        {"filtersFrequency", int(inputSource->filtersFrequency())},
-        {"window", int(inputSource->windowFunctionType())}, {"inputFilter", int(inputSource->inputFilter())},
-        {"modes", QJsonArray::fromStringList(inputSource->getAvailableModes())},
-        {"windows", QJsonArray::fromStringList(inputSource->getAvailableWindowTypes())},
-        {"inputFilters", QJsonArray::fromStringList(inputSource->getAvailableInputFilters())},
-        {"deviceId", inputSource->deviceId()}, {"dataChanel", int(inputSource->dataChanel())},
-        {"referenceChanel", int(inputSource->referenceChanel())},
-        {"calibration", inputSource->calibration()}, {"calibrationLoaded", inputSource->calibrationLoaded()},
-        {"controls", QJsonArray{"name", "color", "active", "polarity", "gain", "offset", "delay",
-            "average", "averageType", "levelResponse", "filtersFrequency", "mode", "window", "inputFilter",
-            "deviceId", "dataChanel", "referenceChanel", "calibration", "resetAverage", "autoGain94", "store"}},
-        {"calibrationFileControl", false}, {"archiveFileControl", false}};
+                       {"name", inputSource->name()},
+                       {"color", inputSource->color().name(QColor::HexArgb)},
+                       {"kind", "input"},
+                       {"active", inputSource->active()},
+                       {"gain", inputSource->gain()},
+                       {"offset", inputSource->offset()},
+                       {"polarity", inputSource->polarity()},
+                       {"delay", inputSource->delay()},
+                       {"average", int(inputSource->average())},
+                       {"averageType", int(inputSource->averageType())},
+                       {"mode", int(inputSource->mode())},
+                       {"levelResponse", int(inputSource->levelResponse())},
+                       {"filtersFrequency", int(inputSource->filtersFrequency())},
+                       {"window", int(inputSource->windowFunctionType())},
+                       {"inputFilter", int(inputSource->inputFilter())},
+                       {"modes", QJsonArray::fromStringList(inputSource->getAvailableModes())},
+                       {"windows", QJsonArray::fromStringList(inputSource->getAvailableWindowTypes())},
+                       {"inputFilters", QJsonArray::fromStringList(inputSource->getAvailableInputFilters())},
+                       {"deviceId", inputSource->deviceId()},
+                       {"dataChanel", int(inputSource->dataChanel())},
+                       {"referenceChanel", int(inputSource->referenceChanel())},
+                       {"calibration", inputSource->calibration()},
+                       {"calibrationLoaded", inputSource->calibrationLoaded()},
+                       {"controls", QJsonArray{"name",
+                                               "color",
+                                               "active",
+                                               "polarity",
+                                               "gain",
+                                               "offset",
+                                               "delay",
+                                               "average",
+                                               "averageType",
+                                               "levelResponse",
+                                               "filtersFrequency",
+                                               "mode",
+                                               "window",
+                                               "inputFilter",
+                                               "deviceId",
+                                               "dataChanel",
+                                               "referenceChanel",
+                                               "calibration",
+                                               "resetAverage",
+                                               "autoGain94",
+                                               "store"}},
+                       {"calibrationFileControl", false},
+                       {"archiveFileControl", false}};
 }
 
-void describeStoredSource(QJsonObject &description, const std::shared_ptr<Stored> &stored)
+void describeStoredSource(QJsonObject& description, const std::shared_ptr<Stored>& stored)
 {
     description["kind"] = "stored";
     description["gain"] = stored->gain();
@@ -1001,11 +1041,11 @@ void describeStoredSource(QJsonObject &description, const std::shared_ptr<Stored
     description["polarity"] = stored->polarity();
     description["inverse"] = stored->inverse();
     description["ignoreCoherence"] = stored->ignoreCoherence();
-    description["controls"] = QJsonArray{"name", "color", "active", "gain", "delay", "notes",
-                                          "polarity", "inverse", "ignoreCoherence"};
+    description["controls"] =
+        QJsonArray{"name", "color", "active", "gain", "delay", "notes", "polarity", "inverse", "ignoreCoherence"};
 }
 
-void describeFilterSource(QJsonObject &description, const std::shared_ptr<FilterSource> &filter)
+void describeFilterSource(QJsonObject& description, const std::shared_ptr<FilterSource>& filter)
 {
     description["kind"] = "filter";
     description["type"] = int(filter->type());
@@ -1028,11 +1068,12 @@ void describeFilterSource(QJsonObject &description, const std::shared_ptr<Filter
     description["limited"] = filter->limited();
     description["qAvailable"] = filter->isQAvailable();
     description["gainAvailable"] = filter->isGainAvailable();
-    description["controls"] = QJsonArray{"name", "color", "active", "type", "mode", "order",
-        "cornerFrequency", "gain", "q", "delay", "polarity", "autoName", "sampleRate", "store"};
+    description["controls"] =
+        QJsonArray{"name", "color", "active", "type",     "mode",     "order",      "cornerFrequency",
+                   "gain", "q",     "delay",  "polarity", "autoName", "sampleRate", "store"};
 }
 
-void describeUnionSource(QJsonObject &description, const std::shared_ptr<Union> &composite)
+void describeUnionSource(QJsonObject& description, const std::shared_ptr<Union>& composite)
 {
     description["kind"] = "union";
     description["operation"] = int(composite->operation());
@@ -1043,11 +1084,11 @@ void describeUnionSource(QJsonObject &description, const std::shared_ptr<Union> 
     for (int i = 0; i < composite->count(); ++i)
         inputs.append(composite->getSourceId(i).toString(QUuid::WithoutBraces));
     description["inputs"] = inputs;
-    description["controls"] = QJsonArray{"name", "color", "active", "operation", "type",
-                                          "count", "autoName", "input", "store"};
+    description["controls"] =
+        QJsonArray{"name", "color", "active", "operation", "type", "count", "autoName", "input", "store"};
 }
 
-void describeWindowingSource(QJsonObject &description, const std::shared_ptr<Windowing> &window)
+void describeWindowingSource(QJsonObject& description, const std::shared_ptr<Windowing>& window)
 {
     description["kind"] = "windowing";
     description["domain"] = int(window->domain());
@@ -1060,11 +1101,11 @@ void describeWindowingSource(QJsonObject &description, const std::shared_ptr<Win
     description["minFrequency"] = window->minFrequency();
     description["maxFrequency"] = window->maxFrequency();
     description["input"] = window->sourceId().toString(QUuid::WithoutBraces);
-    description["controls"] = QJsonArray{"name", "color", "active", "domain", "mode", "window",
-        "wide", "offset", "minFrequency", "maxFrequency", "input", "store"};
+    description["controls"] = QJsonArray{"name", "color",  "active",       "domain",       "mode",  "window",
+                                         "wide", "offset", "minFrequency", "maxFrequency", "input", "store"};
 }
 
-void describeStandardSource(QJsonObject &description, const std::shared_ptr<StandardLine> &standard)
+void describeStandardSource(QJsonObject& description, const std::shared_ptr<StandardLine>& standard)
 {
     description["kind"] = "standard";
     description["mode"] = int(standard->mode());
@@ -1073,11 +1114,10 @@ void describeStandardSource(QJsonObject &description, const std::shared_ptr<Stan
     description["transformModes"] = QJsonArray::fromStringList(standard->getAvailableTransformModes());
     description["loudness"] = standard->loudness();
     description["sampleRate"] = int(standard->sampleRate());
-    description["controls"] = QJsonArray{"name", "color", "active", "mode", "transformMode",
-                                          "loudness", "sampleRate"};
+    description["controls"] = QJsonArray{"name", "color", "active", "mode", "transformMode", "loudness", "sampleRate"};
 }
 
-void describeEqualizerSource(QJsonObject &description, const std::shared_ptr<Source::Equalizer> &equalizer)
+void describeEqualizerSource(QJsonObject& description, const std::shared_ptr<Source::Equalizer>& equalizer)
 {
     description["kind"] = "equalizer";
     description["mode"] = int(equalizer->mode());
@@ -1087,30 +1127,40 @@ void describeEqualizerSource(QJsonObject &description, const std::shared_ptr<Sou
     QJsonArray bands;
     for (unsigned i = 0; i < equalizer->size(); ++i) {
         const auto band = std::dynamic_pointer_cast<FilterSource>(equalizer->sourceList()->get_ref(i));
-        if (!band) continue;
+        if (!band)
+            continue;
         QJsonArray bandOrders;
         for (const int order : band->getAvailableOrders())
             bandOrders.append(order);
-        bands.append(QJsonObject{{"name", band->name()}, {"color", band->color().name(QColor::HexArgb)},
-            {"active", band->active()}, {"type", int(band->type())},
-            {"types", QJsonArray::fromStringList(band->getAvailableTypes())},
-            {"order", int(band->order())}, {"orders", bandOrders},
-            {"cornerFrequency", band->cornerFrequency()}, {"gain", band->gain()}, {"q", band->q()},
-            {"gainAvailable", band->isGainAvailable()}, {"qAvailable", band->isQAvailable()},
-            {"autoName", band->autoName()}});
+        bands.append(QJsonObject{{"name", band->name()},
+                                 {"color", band->color().name(QColor::HexArgb)},
+                                 {"active", band->active()},
+                                 {"type", int(band->type())},
+                                 {"types", QJsonArray::fromStringList(band->getAvailableTypes())},
+                                 {"order", int(band->order())},
+                                 {"orders", bandOrders},
+                                 {"cornerFrequency", band->cornerFrequency()},
+                                 {"gain", band->gain()},
+                                 {"q", band->q()},
+                                 {"gainAvailable", band->isGainAvailable()},
+                                 {"qAvailable", band->isQAvailable()},
+                                 {"autoName", band->autoName()}});
     }
     description["bands"] = bands;
     description["controls"] = QJsonArray{"name", "color", "active", "mode", "size", "sampleRate", "band"};
 }
 
-QJsonObject describeSource(const Shared::Source &source)
+QJsonObject describeSource(const Shared::Source& source)
 {
     if (auto inputSource = std::dynamic_pointer_cast<InputSource>(source))
         return describeInputSource(inputSource);
     QJsonObject description{{"uuid", source->uuid().toString(QUuid::WithoutBraces)},
-        {"name", source->name()}, {"color", source->color().name(QColor::HexArgb)},
-        {"active", source->active()}, {"kind", "basic"},
-        {"controls", QJsonArray{"name", "color", "active"}}, {"archiveFileControl", false}};
+                            {"name", source->name()},
+                            {"color", source->color().name(QColor::HexArgb)},
+                            {"active", source->active()},
+                            {"kind", "basic"},
+                            {"controls", QJsonArray{"name", "color", "active"}},
+                            {"archiveFileControl", false}};
     if (auto stored = std::dynamic_pointer_cast<Stored>(source))
         describeStoredSource(description, stored);
     else if (auto filter = std::dynamic_pointer_cast<FilterSource>(source))
@@ -1126,9 +1176,9 @@ QJsonObject describeSource(const Shared::Source &source)
     return description;
 }
 
-void collectSourceDescriptions(SourceList *list, QJsonArray &inputSources, QJsonArray &analysisSources)
+void collectSourceDescriptions(SourceList* list, QJsonArray& inputSources, QJsonArray& analysisSources)
 {
-    for (const auto &source : *list) {
+    for (const auto& source : *list) {
         if (!source || std::dynamic_pointer_cast<remote::Item>(source))
             continue;
         auto description = describeSource(source);
@@ -1141,74 +1191,72 @@ void collectSourceDescriptions(SourceList *list, QJsonArray &inputSources, QJson
     }
 }
 
-QJsonObject apiMessage(const QString &message)
+QJsonObject apiMessage(const QString& message)
 {
     QJsonObject object;
-    object["api"]     = "OpenForkMeasure";
+    object["api"] = "OpenForkMeasure";
     object["version"] = APP_GIT_VERSION;
     object["protocolVersion"] = PROTOCOL_VERSION;
     object["message"] = message;
     return object;
 }
 
-void addSourceProperties(QJsonObject &object, QObject *target, const Shared::Source &source)
+void addSourceProperties(QJsonObject& object, QObject* target, const Shared::Source& source)
 {
-    for (int i = 0 ; i < target->metaObject()->propertyCount(); ++i) {
+    for (int i = 0; i < target->metaObject()->propertyCount(); ++i) {
         auto property = target->metaObject()->property(i);
 
         switch (metaTypeId(property)) {
-
         case QMetaType::Bool:
-            object[property.name()]  = property.read(target).toBool();
+            object[property.name()] = property.read(target).toBool();
             break;
 
         case QMetaType::UInt:
         case QMetaType::Int:
         case QMetaType::Long:
-            object[property.name()]  = property.read(target).toInt();
+            object[property.name()] = property.read(target).toInt();
             break;
 
         case QMetaType::Float:
-            object[property.name()]  = property.read(target).toFloat();
+            object[property.name()] = property.read(target).toFloat();
             break;
 
         case QMetaType::Double:
-            object[property.name()]  = property.read(target).toDouble();
+            object[property.name()] = property.read(target).toDouble();
             break;
 
         case QMetaType::QString:
-            object[property.name()]  = property.read(target).toString();
+            object[property.name()] = property.read(target).toString();
             break;
 
         case QMetaType::QColor: {
             QJsonObject color;
             if (source) {
-                color["red"]     = source->color().red();
-                color["green"]   = source->color().green();
-                color["blue"]    = source->color().blue();
-                color["alpha"]   = source->color().alpha();
+                color["red"] = source->color().red();
+                color["green"] = source->color().green();
+                color["blue"] = source->color().blue();
+                color["alpha"] = source->color().alpha();
             }
-            object[property.name()]  = color;
+            object[property.name()] = color;
             break;
         }
         case QMetaType::User: {
             object[property.name()] = property.read(target).toInt();
         }
-        default:
-            ;
+        default:;
         }
     }
 }
 
-QByteArray sourceSettingsReply(const QUuid &sourceId, QObject *target, const Shared::Source &source)
+QByteArray sourceSettingsReply(const QUuid& sourceId, QObject* target, const Shared::Source& source)
 {
     auto object = apiMessage("sourceSettings");
-    object["uuid"]    = sourceId.toString();
+    object["uuid"] = sourceId.toString();
     addSourceProperties(object, target, source);
 
     if (auto group = std::dynamic_pointer_cast<Source::Group>(source)) {
-        QJsonArray subSources {};
-        for (const auto &subSource : *group->sourceList()) {
+        QJsonArray subSources{};
+        for (const auto& subSource : *group->sourceList()) {
             if (source && !std::dynamic_pointer_cast<remote::Item>(subSource)) {
                 QJsonObject subSourceObject;
                 subSourceObject["uuid"] = subSource->uuid().toString();
@@ -1222,10 +1270,10 @@ QByteArray sourceSettingsReply(const QUuid &sourceId, QObject *target, const Sha
     return QJsonDocument(std::move(object)).toJson(QJsonDocument::JsonFormat::Compact);
 }
 
-QByteArray sourceDataReply(const Shared::Source &source)
+QByteArray sourceDataReply(const Shared::Source& source)
 {
     auto object = apiMessage("sourceData");
-    object["uuid"]    = source->uuid().toString();
+    object["uuid"] = source->uuid().toString();
     object["levels"] = source->levels();
     if (const auto inputSource = std::dynamic_pointer_cast<InputSource>(source)) {
         object["liveObservation"] = inputSource->liveObservation();
@@ -1241,11 +1289,11 @@ QByteArray sourceDataReply(const Shared::Source &source)
     QJsonArray ftcell = {0, 0, 0, 0, 0, 0, 0};
     source->lock();
     for (unsigned int i = 0; i < source->frequencyDomainSize(); ++i) {
-        ftcell[0] = static_cast<double>(source->frequency(i)  );
-        ftcell[1] = static_cast<double>(source->module(i)     );
+        ftcell[0] = static_cast<double>(source->frequency(i));
+        ftcell[1] = static_cast<double>(source->module(i));
         ftcell[2] = static_cast<double>(source->magnitudeRaw(i));
         ftcell[3] = static_cast<double>(source->phase(i).arg());
-        ftcell[4] = static_cast<double>(source->coherence(i)  );
+        ftcell[4] = static_cast<double>(source->coherence(i));
         ftcell[5] = static_cast<double>(source->peakSquared(i));
         ftcell[6] = static_cast<double>(source->meanSquared(i));
 
@@ -1270,26 +1318,25 @@ QByteArray sourceDataReply(const Shared::Source &source)
 QByteArray sourceNotFoundReply()
 {
     auto object = apiMessage("error");
-    object["string"]  = "source not found";
+    object["string"] = "source not found";
     return QJsonDocument(std::move(object)).toJson(QJsonDocument::JsonFormat::Compact);
 }
 
-QByteArray errorReply(const QString &text)
+QByteArray errorReply(const QString& text)
 {
     return QJsonDocument(QJsonObject{{"message", "error"}, {"string", text}}).toJson(QJsonDocument::Compact);
 }
 
 } // namespace
 
-struct Server::CommandOutcome
-{
+struct Server::CommandOutcome {
     bool ok = false;
     bool pending = false;
     QVariantMap result;
     QString error;
 };
 
-QString Server::generatorChangeBlocker(const QJsonObject &args) const
+QString Server::generatorChangeBlocker(const QJsonObject& args) const
 {
     if (!m_generatorEnable || !m_generator)
         return tr("The server has not granted generator control.");
@@ -1304,10 +1351,10 @@ QString Server::generatorChangeBlocker(const QJsonObject &args) const
     return {};
 }
 
-void Server::setGeneratorDevice(const QString &deviceId, CommandOutcome &out)
+void Server::setGeneratorDevice(const QString& deviceId, CommandOutcome& out)
 {
     bool found = false;
-    for (const auto &device : devices())
+    for (const auto& device : devices())
         found |= device.id() == deviceId && !device.outputChannels().isEmpty();
     if (!found) {
         out.error = tr("Select an available host output device.");
@@ -1317,18 +1364,18 @@ void Server::setGeneratorDevice(const QString &deviceId, CommandOutcome &out)
     out.ok = out.pending = true;
 }
 
-void Server::setGeneratorChannels(const QJsonArray &requested, CommandOutcome &out)
+void Server::setGeneratorChannels(const QJsonArray& requested, CommandOutcome& out)
 {
     QStringList names;
-    for (const auto &device : devices())
+    for (const auto& device : devices())
         if (device.id() == m_generator->deviceId() && !device.outputChannels().isEmpty())
             names = device.outputChannels();
     QSet<int> channels;
     bool valid = !names.isEmpty() && requested.size() <= names.size();
-    for (const auto &channel : requested) {
+    for (const auto& channel : requested) {
         const int index = channel.toInt(-1);
-        if (!channel.isDouble() || channel.toDouble() != index || index < 0 ||
-            index >= names.size() || channels.contains(index))
+        if (!channel.isDouble() || channel.toDouble() != index || index < 0 || index >= names.size() ||
+            channels.contains(index))
             valid = false;
         channels.insert(index);
     }
@@ -1340,13 +1387,13 @@ void Server::setGeneratorChannels(const QJsonArray &requested, CommandOutcome &o
     out.ok = out.pending = true;
 }
 
-void Server::setGeneratorSweep(const QJsonObject &sweep, CommandOutcome &out)
+void Server::setGeneratorSweep(const QJsonObject& sweep, CommandOutcome& out)
 {
     const auto start = sweep.value("start");
     const auto end = sweep.value("end");
     if (!(start.isDouble() && end.isDouble() && start.toDouble() == double(start.toInt()) &&
-          end.toDouble() == double(end.toInt()) && start.toInt() >= 20 &&
-          end.toInt() <= 20000 && start.toInt() < end.toInt())) {
+          end.toDouble() == double(end.toInt()) && start.toInt() >= 20 && end.toInt() <= 20000 &&
+          start.toInt() < end.toInt())) {
         out.error = tr("Invalid sweep frequency range.");
         return;
     }
@@ -1355,7 +1402,7 @@ void Server::setGeneratorSweep(const QJsonObject &sweep, CommandOutcome &out)
     out.ok = out.pending = true;
 }
 
-bool Server::applyGeneratorValue(const QString &field, const QJsonValue &value)
+bool Server::applyGeneratorValue(const QString& field, const QJsonValue& value)
 {
     if (field == "enabled" && value.isBool())
         m_generator->setEnabled(value.toBool());
@@ -1374,7 +1421,7 @@ bool Server::applyGeneratorValue(const QString &field, const QJsonValue &value)
     return true;
 }
 
-void Server::commandSetGenerator(const QJsonObject &args, CommandOutcome &out)
+void Server::commandSetGenerator(const QJsonObject& args, CommandOutcome& out)
 {
     out.error = generatorChangeBlocker(args);
     if (!out.error.isEmpty())
@@ -1393,7 +1440,7 @@ void Server::commandSetGenerator(const QJsonObject &args, CommandOutcome &out)
         out.error = tr("Invalid or unsupported generator setting.");
 }
 
-Shared::Source Server::sourceSettingTarget(const QJsonObject &args, const QUuid &sourceId) const
+Shared::Source Server::sourceSettingTarget(const QJsonObject& args, const QUuid& sourceId) const
 {
     auto target = m_sourceList->getByUUid(sourceId);
     if (!args.contains("bandIndex"))
@@ -1402,27 +1449,27 @@ Shared::Source Server::sourceSettingTarget(const QJsonObject &args, const QUuid 
     const auto band = args.value("bandIndex");
     const auto bandIndex = band.toInt(-1);
     const QSet<QString> fields{"name", "color", "active", "type", "order", "cornerFrequency", "gain", "q", "autoName"};
-    if (!parent || !band.isDouble() || band.toDouble() != double(bandIndex) ||
-        bandIndex < 0 || bandIndex >= int(parent->size()) || !fields.contains(argString(args, "field")))
+    if (!parent || !band.isDouble() || band.toDouble() != double(bandIndex) || bandIndex < 0 ||
+        bandIndex >= int(parent->size()) || !fields.contains(argString(args, "field")))
         return {};
     return parent->sourceList()->get_ref(bandIndex);
 }
 
-bool Server::frozenByPreparation(const QUuid &sourceId) const
+bool Server::frozenByPreparation(const QUuid& sourceId) const
 {
     bool frozen = false;
-    for (const auto &entry : m_workspace->measurements()) {
+    for (const auto& entry : m_workspace->measurements()) {
         const auto measurement = entry.toMap();
         if (measurement.value("state").toString() != "preparing" &&
             measurement.value("state").toString() != "recording-requested")
             continue;
-        for (const auto &point : measurement.value("points").toList())
+        for (const auto& point : measurement.value("points").toList())
             frozen |= QUuid(point.toMap().value("snapshot").toMap().value("sourceId").toString()) == sourceId;
     }
     return frozen;
 }
 
-QString Server::sourceChangeBlocker(const QJsonObject &args, const Shared::Source &target, bool frozen) const
+QString Server::sourceChangeBlocker(const QJsonObject& args, const Shared::Source& target, bool frozen) const
 {
     const auto statusTime = QDateTime::fromString(m_worker->lastUpdateUtc(), Qt::ISODateWithMs);
     if (!target || std::dynamic_pointer_cast<remote::Item>(target))
@@ -1438,7 +1485,7 @@ QString Server::sourceChangeBlocker(const QJsonObject &args, const Shared::Sourc
     return {};
 }
 
-bool Server::storeSourceCopy(Abstract::Source &source)
+bool Server::storeSourceCopy(Abstract::Source& source)
 {
     const auto saved = source.store();
     if (!saved)
@@ -1448,8 +1495,8 @@ bool Server::storeSourceCopy(Abstract::Source &source)
     return true;
 }
 
-std::optional<bool> Server::applyUnionSetting(const Shared::Source &target, const QString &field,
-                                              const QJsonValue &value, CommandOutcome &out)
+std::optional<bool> Server::applyUnionSetting(const Shared::Source& target, const QString& field,
+                                              const QJsonValue& value, CommandOutcome& out)
 {
     const auto composite = std::dynamic_pointer_cast<Union>(target);
     if (!composite)
@@ -1472,8 +1519,8 @@ std::optional<bool> Server::applyUnionSetting(const Shared::Source &target, cons
     return linked;
 }
 
-std::optional<bool> Server::applyWindowingSetting(const Shared::Source &target, const QString &field,
-                                                  const QJsonValue &value, CommandOutcome &out)
+std::optional<bool> Server::applyWindowingSetting(const Shared::Source& target, const QString& field,
+                                                  const QJsonValue& value, CommandOutcome& out)
 {
     const auto window = std::dynamic_pointer_cast<Windowing>(target);
     if (!window)
@@ -1491,22 +1538,22 @@ std::optional<bool> Server::applyWindowingSetting(const Shared::Source &target, 
     return linked;
 }
 
-bool Server::applyInputSetting(const std::shared_ptr<InputSource> &source, const QString &field,
-                               const QJsonValue &value)
+bool Server::applyInputSetting(const std::shared_ptr<InputSource>& source, const QString& field,
+                               const QJsonValue& value)
 {
     if (applyInputParameter(*source, field, value))
         return true;
     if (field == "store" && value.isNull())
         return storeSourceCopy(*source);
     if (field == "deviceId" && value.isString()) {
-        for (const auto &device : devices()) {
+        for (const auto& device : devices()) {
             if (device.id() == value.toString() && !device.inputChannels().isEmpty()) {
                 source->setDeviceId(device.id());
                 return source->deviceId() == device.id();
             }
         }
     } else if ((field == "dataChanel" || field == "referenceChanel") && value.isDouble()) {
-        for (const auto &device : devices()) {
+        for (const auto& device : devices()) {
             if (device.id() == source->deviceId() && integerIn(value, 0, device.inputChannels().size())) {
                 if (field == "dataChanel")
                     source->setDataChanel(value.toInt());
@@ -1519,18 +1566,25 @@ bool Server::applyInputSetting(const std::shared_ptr<InputSource> &source, const
     return false;
 }
 
-void Server::applySourceSetting(const Shared::Source &target, const QString &field, const QJsonValue &value,
-                                CommandOutcome &out)
+void Server::applySourceSetting(const Shared::Source& target, const QString& field, const QJsonValue& value,
+                                CommandOutcome& out)
 {
     const auto source = std::dynamic_pointer_cast<InputSource>(target);
     std::optional<bool> handled = applyCommonSetting(target, field, value);
-    if (!handled) handled = applyStoredSetting(target, field, value);
-    if (!handled) handled = applyFilterSetting(target, field, value);
-    if (!handled) handled = applyUnionSetting(target, field, value, out);
-    if (!handled) handled = applyWindowingSetting(target, field, value, out);
-    if (!handled) handled = applyStandardSetting(target, field, value);
-    if (!handled) handled = applyEqualizerSetting(target, field, value);
-    if (!handled) handled = applySampleRateSetting(target, field, value);
+    if (!handled)
+        handled = applyStoredSetting(target, field, value);
+    if (!handled)
+        handled = applyFilterSetting(target, field, value);
+    if (!handled)
+        handled = applyUnionSetting(target, field, value, out);
+    if (!handled)
+        handled = applyWindowingSetting(target, field, value, out);
+    if (!handled)
+        handled = applyStandardSetting(target, field, value);
+    if (!handled)
+        handled = applyEqualizerSetting(target, field, value);
+    if (!handled)
+        handled = applySampleRateSetting(target, field, value);
     if (!handled && field == "store" && value.isNull() &&
         (std::dynamic_pointer_cast<FilterSource>(target) || std::dynamic_pointer_cast<Windowing>(target) ||
          std::dynamic_pointer_cast<Union>(target)))
@@ -1542,12 +1596,13 @@ void Server::applySourceSetting(const Shared::Source &target, const QString &fie
     else
         out.ok = applyInputSetting(source, field, value);
     if (!out.ok && out.error.isEmpty())
-        out.error = ((field == "gain" || field == "autoGain94") && source && !source->configurationError().isEmpty()) ?
-            source->configurationError() :
-            tr("Invalid or unavailable source setting. Calibration files and archives must be managed locally on the host.");
+        out.error =
+            ((field == "gain" || field == "autoGain94") && source && !source->configurationError().isEmpty())
+                ? source->configurationError()
+                : tr("Invalid or unavailable source setting. Calibration files and archives must be managed locally on the host.");
 }
 
-void Server::commandSetSource(const QJsonObject &args, CommandOutcome &out)
+void Server::commandSetSource(const QJsonObject& args, CommandOutcome& out)
 {
     const auto sourceId = QUuid(argString(args, "sourceId"));
     const auto target = sourceSettingTarget(args, sourceId);
@@ -1559,34 +1614,35 @@ void Server::commandSetSource(const QJsonObject &args, CommandOutcome &out)
         applySourceSetting(target, field, value, out);
 }
 
-void Server::commandCreateJob(const QJsonObject &args, CommandOutcome &out)
+void Server::commandCreateJob(const QJsonObject& args, CommandOutcome& out)
 {
     QSet<QString> existing;
-    for (const auto &job : m_workspace->jobs())
+    for (const auto& job : m_workspace->jobs())
         existing.insert(job.toMap().value("id").toString());
-    out.ok = m_workspace->createJob(argString(args, "name"), argString(args, "profileId"),
-        args.value("assessmentRules").toArray().toVariantList(), argString(args, "rationale"));
+    out.ok =
+        m_workspace->createJob(argString(args, "name"), argString(args, "profileId"),
+                               args.value("assessmentRules").toArray().toVariantList(), argString(args, "rationale"));
     if (!out.ok)
         return;
-    for (const auto &job : m_workspace->jobs()) {
+    for (const auto& job : m_workspace->jobs()) {
         const auto id = job.toMap().value("id").toString();
         if (!existing.contains(id))
             out.result.insert("jobId", id);
     }
 }
 
-void Server::commandSaveProfile(const QJsonObject &args, CommandOutcome &out)
+void Server::commandSaveProfile(const QJsonObject& args, CommandOutcome& out)
 {
     if (!args.value("assessmentRules").isArray() || !args.value("name").isString() ||
-        !args.value("rationale").isString() ||
-        (args.contains("profileId") && !args.value("profileId").isString()))
+        !args.value("rationale").isString() || (args.contains("profileId") && !args.value("profileId").isString()))
         out.error = tr("Invalid saved profile settings.");
     else
-        out.ok = m_workspace->saveProfile(argString(args, "name"), args.value("assessmentRules").toArray().toVariantList(),
-                                          argString(args, "rationale"), argString(args, "profileId"));
+        out.ok =
+            m_workspace->saveProfile(argString(args, "name"), args.value("assessmentRules").toArray().toVariantList(),
+                                     argString(args, "rationale"), argString(args, "profileId"));
 }
 
-void Server::commandAddPoint(const QJsonObject &args, CommandOutcome &out)
+void Server::commandAddPoint(const QJsonObject& args, CommandOutcome& out)
 {
     const auto sourceId = QUuid(argString(args, "sourceId"));
     const auto source = std::dynamic_pointer_cast<InputSource>(m_sourceList->getByUUid(sourceId));
@@ -1601,24 +1657,24 @@ void Server::commandAddPoint(const QJsonObject &args, CommandOutcome &out)
                                    sourceId.toString(QUuid::WithoutBraces), chain);
 }
 
-void Server::commandPrepareMeasurement(const QJsonObject &args, CommandOutcome &out)
+void Server::commandPrepareMeasurement(const QJsonObject& args, CommandOutcome& out)
 {
     QSet<QString> existing;
-    for (const auto &measurement : m_workspace->measurements())
+    for (const auto& measurement : m_workspace->measurements())
         existing.insert(measurement.toMap().value("id").toString());
     out.ok = m_workspace->prepareMeasurement(argString(args, "jobId"), argString(args, "name"),
                                              argString(args, "operatorName"));
     if (!out.ok)
         return;
-    for (const auto &measurement : m_workspace->measurements()) {
+    for (const auto& measurement : m_workspace->measurements()) {
         const auto id = measurement.toMap().value("id").toString();
         if (!existing.contains(id))
             out.result.insert("measurementId", id);
     }
 }
 
-void Server::startCheckRecording(const QVariantMap &request, const QString &measurementPointId,
-                                 const QString &phase, CommandOutcome &out)
+void Server::startCheckRecording(const QVariantMap& request, const QString& measurementPointId, const QString& phase,
+                                 CommandOutcome& out)
 {
     const auto checkId = request.value("measurementId").toString();
     out.ok = m_worker->startRecording(request);
@@ -1633,14 +1689,14 @@ void Server::startCheckRecording(const QVariantMap &request, const QString &meas
     out.pending = true;
 }
 
-void Server::forgetCheck(const QString &checkId)
+void Server::forgetCheck(const QString& checkId)
 {
     m_acousticChecks.remove(checkId);
     m_worker->releaseRecording(checkId, QStringLiteral("remote-server"));
     m_observedMeasurements.remove(checkId);
 }
 
-void Server::commandCaptureCheck(const QJsonObject &args, CommandOutcome &out)
+void Server::commandCaptureCheck(const QJsonObject& args, CommandOutcome& out)
 {
     const auto measurementPointId = argString(args, "measurementPointId");
     const auto phase = argString(args, "phase");
@@ -1660,22 +1716,23 @@ void Server::commandCaptureCheck(const QJsonObject &args, CommandOutcome &out)
                             it.value().value("phase").toString() == phase;
     if (alreadyRequested) {
         out.error = tr("A check for this point and phase is already pending.");
-    } else if (!args.value("referenceDb").isDouble() || !args.value("frequencyHz").isDouble() ||
-               !duration.isDouble() || duration.toDouble() != double(duration.toInt())) {
+    } else if (!args.value("referenceDb").isDouble() || !args.value("frequencyHz").isDouble() || !duration.isDouble() ||
+               duration.toDouble() != double(duration.toInt())) {
         out.error = tr("Invalid acoustic check parameters.");
     } else {
-        const auto request = m_workspace->prepareAcousticCheck(measurementPointId, phase,
-            args.value("referenceDb").toDouble(), args.value("frequencyHz").toDouble(), duration.toInt());
+        const auto request =
+            m_workspace->prepareAcousticCheck(measurementPointId, phase, args.value("referenceDb").toDouble(),
+                                              args.value("frequencyHz").toDouble(), duration.toInt());
         if (!request.isEmpty())
             startCheckRecording(request, measurementPointId, phase, out);
     }
 }
 
-QString Server::latestCheckId(const QString &measurementPointId) const
+QString Server::latestCheckId(const QString& measurementPointId) const
 {
     QString documentedCheck;
-    for (const auto &measurement : m_workspace->measurements())
-        for (const auto &point : measurement.toMap().value("points").toList()) {
+    for (const auto& measurement : m_workspace->measurements())
+        for (const auto& point : measurement.toMap().value("points").toList()) {
             const auto prepared = point.toMap();
             if (prepared.value("id").toString() == measurementPointId) {
                 const auto checks = prepared.value("checks").toList();
@@ -1686,8 +1743,8 @@ QString Server::latestCheckId(const QString &measurementPointId) const
     return documentedCheck;
 }
 
-void Server::recordCapturedCheck(const QJsonObject &args, const QString &checkId, const QString &directory,
-                                 bool post, CommandOutcome &out)
+void Server::recordCapturedCheck(const QJsonObject& args, const QString& checkId, const QString& directory, bool post,
+                                 CommandOutcome& out)
 {
     const auto measurementPointId = argString(args, "measurementPointId");
     out.ok = m_workspace->recordGuidedCheck(measurementPointId, directory, argString(args, "expectedDigest"), post);
@@ -1707,7 +1764,7 @@ void Server::recordCapturedCheck(const QJsonObject &args, const QString &checkId
         forgetCheck(checkId);
 }
 
-void Server::commandCapturedCheck(const QString &operation, const QJsonObject &args, CommandOutcome &out)
+void Server::commandCapturedCheck(const QString& operation, const QJsonObject& args, CommandOutcome& out)
 {
     const auto checkId = argString(args, "captureId");
     const auto check = m_acousticChecks.value(checkId);
@@ -1729,7 +1786,7 @@ void Server::commandCapturedCheck(const QString &operation, const QJsonObject &a
     }
 }
 
-void Server::commandCaptureLocation(const QJsonObject &args, CommandOutcome &out)
+void Server::commandCaptureLocation(const QJsonObject& args, CommandOutcome& out)
 {
     const auto measurementPointId = argString(args, "measurementPointId");
     releaseStoppedChecks(measurementPointId, "location", argString(args, "baselineId"));
@@ -1739,66 +1796,67 @@ void Server::commandCaptureLocation(const QJsonObject &args, CommandOutcome &out
         out.error = tr("A ready worker and a valid comparison duration are required.");
         return;
     }
-    const auto request = m_workspace->prepareLocationCheck(measurementPointId, argString(args, "position"),
-        argString(args, "locationName"), args.value("durationSeconds").toInt(),
-        args.value("signalSettings").toObject().toVariantMap(), argString(args, "baselineId"));
+    const auto request = m_workspace->prepareLocationCheck(
+        measurementPointId, argString(args, "position"), argString(args, "locationName"),
+        args.value("durationSeconds").toInt(), args.value("signalSettings").toObject().toVariantMap(),
+        argString(args, "baselineId"));
     if (!request.isEmpty())
         startCheckRecording(request, measurementPointId, "location", out);
 }
 
-bool Server::locationCapturesReady(const QStringList &captureIds, const QString &measurementPointId) const
+bool Server::locationCapturesReady(const QStringList& captureIds, const QString& measurementPointId) const
 {
     bool valid = true;
-    for (const auto &id : captureIds) {
+    for (const auto& id : captureIds) {
         const auto check = m_acousticChecks.value(id);
         const auto recording = m_worker->recordingFor(id);
         valid &= check.value("measurementPointId").toString() == measurementPointId &&
-            check.value("phase").toString() == "location" &&
-            recording.value("fresh").toBool() && recording.value("state").toString() == "stopped";
+                 check.value("phase").toString() == "location" && recording.value("fresh").toBool() &&
+                 recording.value("state").toString() == "stopped";
     }
     return valid;
 }
 
-void Server::commandLocationCheck(const QString &operation, const QJsonObject &args, CommandOutcome &out)
+void Server::commandLocationCheck(const QString& operation, const QJsonObject& args, CommandOutcome& out)
 {
     const auto measurementPointId = argString(args, "measurementPointId");
-    const auto ids = operation == "inspectLocation" ? QStringList{argString(args, "captureId")} :
-        QStringList{argString(args, "baselineId"), argString(args, "targetId")};
+    const auto ids = operation == "inspectLocation"
+                         ? QStringList{argString(args, "captureId")}
+                         : QStringList{argString(args, "baselineId"), argString(args, "targetId")};
     if (!locationCapturesReady(ids, measurementPointId)) {
         out.error = tr("Completed, verified location captures for this measurement are required.");
         return;
     }
-    out.result = operation == "inspectLocation" ?
-        m_workspace->inspectLocationCheck(measurementPointId, argString(args, "captureId")) :
-        m_workspace->applyCapturedLocation(measurementPointId, argString(args, "baselineId"),
-                                           argString(args, "targetId"), confirmed(args));
+    out.result = operation == "inspectLocation"
+                     ? m_workspace->inspectLocationCheck(measurementPointId, argString(args, "captureId"))
+                     : m_workspace->applyCapturedLocation(measurementPointId, argString(args, "baselineId"),
+                                                          argString(args, "targetId"), confirmed(args));
     out.ok = !out.result.isEmpty();
     if (out.ok && operation == "applyLocation")
-        for (const auto &id : ids)
+        for (const auto& id : ids)
             forgetCheck(id);
 }
 
-void Server::commandPrepareRecording(const QJsonObject &args, CommandOutcome &out)
+void Server::commandPrepareRecording(const QJsonObject& args, CommandOutcome& out)
 {
     const auto enabled = args.value("eventAudioEnabled");
     const auto budget = args.value("eventAudioBudgetBytes");
-    const bool invalidBudget = args.contains("eventAudioBudgetBytes") &&
-        (!budget.isDouble() || !std::isfinite(budget.toDouble()) ||
-         std::floor(budget.toDouble()) != budget.toDouble() ||
-         budget.toDouble() < 48 || budget.toDouble() > 9007199254740991.0);
+    const bool invalidBudget =
+        args.contains("eventAudioBudgetBytes") && (!budget.isDouble() || !std::isfinite(budget.toDouble()) ||
+                                                   std::floor(budget.toDouble()) != budget.toDouble() ||
+                                                   budget.toDouble() < 48 || budget.toDouble() > 9007199254740991.0);
     if ((args.contains("eventAudioEnabled") && !enabled.isBool()) || invalidBudget ||
         (enabled == QJsonValue(true) && !args.contains("eventAudioBudgetBytes"))) {
         out.error = tr("Invalid event-audio recording options.");
         return;
     }
-    out.result = m_workspace->prepareRecording(argString(args, "measurementId"),
-        args.value("confirmedUnvalidated") == QJsonValue(true),
-        enabled == QJsonValue(true),
-        budget.isDouble() ? qint64(budget.toDouble()) : 1073741824LL);
+    out.result = m_workspace->prepareRecording(
+        argString(args, "measurementId"), args.value("confirmedUnvalidated") == QJsonValue(true),
+        enabled == QJsonValue(true), budget.isDouble() ? qint64(budget.toDouble()) : 1073741824LL);
     out.ok = !out.result.isEmpty();
 }
 
-void Server::commandStartRecording(const QJsonObject &args, CommandOutcome &out)
+void Server::commandStartRecording(const QJsonObject& args, CommandOutcome& out)
 {
     QVariantMap request;
     const auto measurementId = argString(args, "measurementId");
@@ -1814,7 +1872,7 @@ void Server::commandStartRecording(const QJsonObject &args, CommandOutcome &out)
     }
 }
 
-void Server::commandStopRecording(const QJsonObject &args, CommandOutcome &out)
+void Server::commandStopRecording(const QJsonObject& args, CommandOutcome& out)
 {
     const auto measurementId = argString(args, "measurementId");
     const auto recording = m_worker->recordingFor(measurementId);
@@ -1832,12 +1890,11 @@ void Server::commandStopRecording(const QJsonObject &args, CommandOutcome &out)
     }
 }
 
-void Server::commandImportRecordedMeasurement(const QJsonObject &args, CommandOutcome &out)
+void Server::commandImportRecordedMeasurement(const QJsonObject& args, CommandOutcome& out)
 {
     const auto measurementId = argString(args, "measurementId");
     const auto recording = m_worker->recordingFor(measurementId);
-    if (!recording.value("fresh").toBool() ||
-        recording.value("measurementId").toString() != measurementId ||
+    if (!recording.value("fresh").toBool() || recording.value("measurementId").toString() != measurementId ||
         !QStringList{"stopped", "incomplete", "interrupted"}.contains(recording.value("state").toString()) ||
         recording.value("directory").toString().isEmpty())
         out.error = tr("A fresh, ended server recording is required.");
@@ -1845,7 +1902,7 @@ void Server::commandImportRecordedMeasurement(const QJsonObject &args, CommandOu
         out.ok = m_workspace->importRecordedMeasurement(measurementId, recording.value("directory").toString());
 }
 
-void Server::commandSetLocationEnabled(const QJsonObject &args, CommandOutcome &out)
+void Server::commandSetLocationEnabled(const QJsonObject& args, CommandOutcome& out)
 {
     if (!args.value("enabled").isBool()) {
         out.error = tr("Select whether to enable the measured correction.");
@@ -1855,7 +1912,7 @@ void Server::commandSetLocationEnabled(const QJsonObject &args, CommandOutcome &
     out.ok = !out.result.isEmpty();
 }
 
-void Server::runWorkspaceOperation(const QString &operation, const QJsonObject &args, CommandOutcome &out)
+void Server::runWorkspaceOperation(const QString& operation, const QJsonObject& args, CommandOutcome& out)
 {
     if (operation == "setGenerator") {
         commandSetGenerator(args, out);
@@ -1866,10 +1923,12 @@ void Server::runWorkspaceOperation(const QString &operation, const QJsonObject &
     } else if (operation == "renameJob") {
         out.ok = m_workspace->renameJob(argString(args, "jobId"), argString(args, "name"));
     } else if (operation == "updateJobDetails") {
-        out.ok = m_workspace->updateJobDetails(argString(args, "jobId"), argString(args, "venue"), argString(args, "client"));
+        out.ok = m_workspace->updateJobDetails(argString(args, "jobId"), argString(args, "venue"),
+                                               argString(args, "client"));
     } else if (operation == "updateJobProfile") {
         out.ok = m_workspace->updateJobProfile(argString(args, "jobId"), argString(args, "profileId"),
-            args.value("assessmentRules").toArray().toVariantList(), argString(args, "rationale"));
+                                               args.value("assessmentRules").toArray().toVariantList(),
+                                               argString(args, "rationale"));
     } else if (operation == "saveProfile") {
         commandSaveProfile(args, out);
     } else if (operation == "deleteProfile") {
@@ -1912,7 +1971,7 @@ void Server::runWorkspaceOperation(const QString &operation, const QJsonObject &
     }
 }
 
-void Server::rememberCommandResult(const QUuid &id, const QByteArray &request, const QByteArray &response)
+void Server::rememberCommandResult(const QUuid& id, const QByteArray& request, const QByteArray& response)
 {
     m_commandResults.insert(id, {request, response});
     m_commandOrder.append(id);
@@ -1920,7 +1979,7 @@ void Server::rememberCommandResult(const QUuid &id, const QByteArray &request, c
         m_commandResults.remove(m_commandOrder.takeFirst());
 }
 
-QByteArray Server::workspaceCommand(const QJsonObject &message)
+QByteArray Server::workspaceCommand(const QJsonObject& message)
 {
     const auto id = QUuid(message.value("commandId").toString());
     const auto operation = message.value("operation").toString();
@@ -1928,14 +1987,14 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
     const auto encoded = QJsonDocument(message).toJson(QJsonDocument::Compact);
     if (!m_controlEnabled)
         return commandReply(id, operation, "denied", tr("The server has not granted remote control."));
-    if (id.isNull() || operation.size() > 64 || !message.value("arguments").isObject() ||
-        encoded.size() > 65536)
+    if (id.isNull() || operation.size() > 64 || !message.value("arguments").isObject() || encoded.size() > 65536)
         return commandReply(id, operation, "rejected", tr("Invalid command."));
     if (m_commandResults.contains(id)) {
         const auto previous = m_commandResults.value(id);
-        return previous.first == encoded ? previous.second :
-            commandReply(id, operation, "rejected",
-                         tr("Command identifier was already used for a different request."));
+        return previous.first == encoded
+                   ? previous.second
+                   : commandReply(id, operation, "rejected",
+                                  tr("Command identifier was already used for a different request."));
     }
     if (operation == "deleteJob" || operation == "deleteMeasurement")
         return commandReply(id, operation, "denied",
@@ -1952,8 +2011,8 @@ QByteArray Server::workspaceCommand(const QJsonObject &message)
         runWorkspaceOperation(operation, args, out);
         if (!out.ok && out.error.isEmpty())
             out.error = m_workspace->lastError();
-        response = commandReply(id, operation, out.ok ? (out.pending ? "pending" : "completed") : "rejected",
-                                out.error, out.result);
+        response = commandReply(id, operation, out.ok ? (out.pending ? "pending" : "completed") : "rejected", out.error,
+                                out.result);
     }
     rememberCommandResult(id, encoded, response);
     return response;
@@ -1971,7 +2030,7 @@ QByteArray Server::prepareWorkspaceSnapshot()
     return {};
 }
 
-QByteArray Server::recordingTimelineReply(const QJsonObject &request)
+QByteArray Server::recordingTimelineReply(const QJsonObject& request)
 {
     const auto id = request.value("requestId").toString();
     const auto measurementId = request.value("measurementId").toString();
@@ -1979,14 +2038,18 @@ QByteArray Server::recordingTimelineReply(const QJsonObject &request)
     const auto from = request.value("fromSeconds");
     const auto to = request.value("toSeconds");
     if (!m_workspace || QUuid(id).isNull() || QUuid(measurementId).isNull() || QUuid(measurementPointId).isNull() ||
-        !from.isDouble() || !to.isDouble() || from.toDouble() < 0 ||
-        to.toDouble() <= from.toDouble() || to.toDouble() > 366 * 24 * 60 * 60)
+        !from.isDouble() || !to.isDouble() || from.toDouble() < 0 || to.toDouble() <= from.toDouble() ||
+        to.toDouble() > 366 * 24 * 60 * 60)
         return {};
-    const auto result = m_workspace->recordingTimeline(measurementId, measurementPointId,
-                                                        from.toDouble(), to.toDouble(), 360);
-    return QJsonDocument(QJsonObject{{"message", "timelineResult"}, {"protocolVersion", PROTOCOL_VERSION},
-        {"requestId", id}, {"measurementId", measurementId}, {"measurementPointId", measurementPointId},
-        {"result", withoutLocalPaths(QJsonObject::fromVariantMap(result))}}).toJson(QJsonDocument::Compact);
+    const auto result =
+        m_workspace->recordingTimeline(measurementId, measurementPointId, from.toDouble(), to.toDouble(), 360);
+    return QJsonDocument(QJsonObject{{"message", "timelineResult"},
+                                     {"protocolVersion", PROTOCOL_VERSION},
+                                     {"requestId", id},
+                                     {"measurementId", measurementId},
+                                     {"measurementPointId", measurementPointId},
+                                     {"result", withoutLocalPaths(QJsonObject::fromVariantMap(result))}})
+        .toJson(QJsonDocument::Compact);
 }
 
 QSet<QString> Server::syncObservedRecordings()
@@ -1998,7 +2061,7 @@ QSet<QString> Server::syncObservedRecordings()
         if (!m_observedMeasurements.contains(it.key()))
             m_worker->observeRecording(it.key(), QStringLiteral("remote-server"));
     }
-    for (const auto &value : m_workspace->measurements()) {
+    for (const auto& value : m_workspace->measurements()) {
         const auto measurement = value.toMap();
         knownMeasurements.insert(measurement.value("id").toString());
         if (measurement.value("state").toString() == "recording-requested") {
@@ -2010,7 +2073,7 @@ QSet<QString> Server::syncObservedRecordings()
             }
         }
     }
-    for (const auto &id : std::as_const(m_observedMeasurements)) {
+    for (const auto& id : std::as_const(m_observedMeasurements)) {
         if (!wanted.contains(id))
             m_worker->releaseRecording(id, QStringLiteral("remote-server"));
     }
@@ -2018,7 +2081,7 @@ QSet<QString> Server::syncObservedRecordings()
     return knownMeasurements;
 }
 
-QVariantMap Server::recordingSnapshots(const QSet<QString> &knownMeasurements) const
+QVariantMap Server::recordingSnapshots(const QSet<QString>& knownMeasurements) const
 {
     auto recordings = m_worker->recordings();
     for (auto it = recordings.begin(); it != recordings.end(); ++it) {
@@ -2026,31 +2089,36 @@ QVariantMap Server::recordingSnapshots(const QSet<QString> &knownMeasurements) c
         recording.remove("directory");
         recording["statusAgeMs"] = m_worker->recordingAgeMs(it.key());
         if (knownMeasurements.contains(it.key()))
-            recording["assessment"] = m_workspace->assessRecording(it.key(), recording.value("points").toList(),
+            recording["assessment"] = m_workspace->assessRecording(
+                it.key(), recording.value("points").toList(),
                 recording.value("fresh").toBool() && recording.value("state").toString() == "recording");
         it.value() = recording;
     }
     return recordings;
 }
 
-QJsonObject Server::generatorSnapshot(const QJsonArray &outputDevices) const
+QJsonObject Server::generatorSnapshot(const QJsonArray& outputDevices) const
 {
     if (!m_generator)
         return {};
     QVariantList channels;
     for (const int channel : m_generator->channels())
         channels.append(channel);
-    return QJsonObject{
-        {"controlEnabled", m_controlEnabled && m_generatorEnable},
-        {"enabled", m_generator->getEnabled()},
-        {"gain", m_generator->gain()}, {"frequency", m_generator->frequency()},
-        {"type", m_generator->getType()}, {"types", QJsonArray::fromStringList(m_generator->getAvailableTypes())},
-        {"duration", m_generator->duration()}, {"startFrequency", m_generator->startFrequency()},
-        {"endFrequency", m_generator->endFrequency()}, {"evenPolarity", m_generator->evenPolarity()},
-        {"deviceId", m_generator->deviceId()}, {"devices", outputDevices},
-        {"controls", QJsonArray{"enabled", "gain", "type", "frequency", "sweep", "duration",
-                                "evenPolarity", "deviceId", "channels"}},
-        {"channels", QJsonArray::fromVariantList(channels)}};
+    return QJsonObject{{"controlEnabled", m_controlEnabled && m_generatorEnable},
+                       {"enabled", m_generator->getEnabled()},
+                       {"gain", m_generator->gain()},
+                       {"frequency", m_generator->frequency()},
+                       {"type", m_generator->getType()},
+                       {"types", QJsonArray::fromStringList(m_generator->getAvailableTypes())},
+                       {"duration", m_generator->duration()},
+                       {"startFrequency", m_generator->startFrequency()},
+                       {"endFrequency", m_generator->endFrequency()},
+                       {"evenPolarity", m_generator->evenPolarity()},
+                       {"deviceId", m_generator->deviceId()},
+                       {"devices", outputDevices},
+                       {"controls", QJsonArray{"enabled", "gain", "type", "frequency", "sweep", "duration",
+                                               "evenPolarity", "deviceId", "channels"}},
+                       {"channels", QJsonArray::fromVariantList(channels)}};
 }
 
 // Every layout of the host with its definition, so a remote client can list and read them.
@@ -2071,28 +2139,47 @@ QByteArray Server::workspaceSnapshotReply()
     QVariantMap checks;
     for (auto it = m_acousticChecks.cbegin(); it != m_acousticChecks.cend(); ++it)
         checks.insert(it.key(), it.value());
-    const QJsonObject snapshot{
-        {"message", "workspaceSnapshot"}, {"protocolVersion", PROTOCOL_VERSION},
-        {"jobs", QJsonArray::fromVariantList(m_workspace->jobs())},
-        {"measurements", QJsonArray::fromVariantList(m_workspace->measurements())},
-        {"profiles", QJsonArray::fromVariantList(m_workspace->profiles())},
-        {"reportLayouts", reportLayoutsJson()},
-        {"metricCatalog", QJsonArray::fromVariantList(m_workspace->metricCatalog())},
-        {"profileTemplatesAvailable", true},
-        {"guidedCaptureWorkflows", true}, {"eventAudioRecordingAvailable", true},
-        {"inputSources", inputSources},
-        {"analysisSources", analysisSources},
-        {"inputDevices", inputDevices},
-        {"sourceControls", QJsonArray{"name", "color", "active", "polarity", "gain", "offset", "delay",
-            "average", "averageType", "levelResponse", "filtersFrequency", "mode", "window", "inputFilter",
-            "deviceId", "dataChanel", "referenceChanel", "calibration", "resetAverage", "autoGain94", "store"}},
-        {"recordings", QJsonObject::fromVariantMap(recordings)},
-        {"workerStatus", QJsonObject::fromVariantMap(m_worker->status())},
-        {"workerState", m_worker->connectionState()}, {"lastUpdateUtc", m_worker->lastUpdateUtc()},
-        {"controlEnabled", m_controlEnabled},
-        {"generator", generatorSnapshot(outputDevices)},
-        {"acousticChecks", QJsonObject::fromVariantMap(checks)}
-    };
+    const QJsonObject snapshot{{"message", "workspaceSnapshot"},
+                               {"protocolVersion", PROTOCOL_VERSION},
+                               {"jobs", QJsonArray::fromVariantList(m_workspace->jobs())},
+                               {"measurements", QJsonArray::fromVariantList(m_workspace->measurements())},
+                               {"profiles", QJsonArray::fromVariantList(m_workspace->profiles())},
+                               {"reportLayouts", reportLayoutsJson()},
+                               {"metricCatalog", QJsonArray::fromVariantList(m_workspace->metricCatalog())},
+                               {"profileTemplatesAvailable", true},
+                               {"guidedCaptureWorkflows", true},
+                               {"eventAudioRecordingAvailable", true},
+                               {"inputSources", inputSources},
+                               {"analysisSources", analysisSources},
+                               {"inputDevices", inputDevices},
+                               {"sourceControls", QJsonArray{"name",
+                                                             "color",
+                                                             "active",
+                                                             "polarity",
+                                                             "gain",
+                                                             "offset",
+                                                             "delay",
+                                                             "average",
+                                                             "averageType",
+                                                             "levelResponse",
+                                                             "filtersFrequency",
+                                                             "mode",
+                                                             "window",
+                                                             "inputFilter",
+                                                             "deviceId",
+                                                             "dataChanel",
+                                                             "referenceChanel",
+                                                             "calibration",
+                                                             "resetAverage",
+                                                             "autoGain94",
+                                                             "store"}},
+                               {"recordings", QJsonObject::fromVariantMap(recordings)},
+                               {"workerStatus", QJsonObject::fromVariantMap(m_worker->status())},
+                               {"workerState", m_worker->connectionState()},
+                               {"lastUpdateUtc", m_worker->lastUpdateUtc()},
+                               {"controlEnabled", m_controlEnabled},
+                               {"generator", generatorSnapshot(outputDevices)},
+                               {"acousticChecks", QJsonObject::fromVariantMap(checks)}};
     return QJsonDocument(withoutLocalPaths(snapshot).toObject()).toJson(QJsonDocument::Compact);
 }
 
@@ -2102,25 +2189,24 @@ QByteArray Server::helloReply()
     object["port"] = m_network.port();
     object["controlEnabled"] = m_controlEnabled;
     QJsonArray sources;
-    for (const auto &source : *m_sourceList) {
+    for (const auto& source : *m_sourceList) {
         if (source && !std::dynamic_pointer_cast<remote::Item>(source))
-            sources.append(QJsonObject{{"uuid", source->uuid().toString()},
-                                       {"objectName", source->objectName()}});
+            sources.append(QJsonObject{{"uuid", source->uuid().toString()}, {"objectName", source->objectName()}});
     }
     object["sources"] = sources;
     object["generator"] = QString();
     return QJsonDocument(object).toJson(QJsonDocument::Compact);
 }
 
-QByteArray Server::sourceRequest(const QString &message, const QJsonObject &request)
+QByteArray Server::sourceRequest(const QString& message, const QJsonObject& request)
 {
     auto sourceId = QUuid::fromString(request.value("uuid").toString());
     auto source = m_sourceList->getByUUid(sourceId);
-    QObject *targetQObject = nullptr;
+    QObject* targetQObject = nullptr;
     if (source) {
         targetQObject = source.get();
-    } else if (m_generator && request.value("objectName").toString() == "GeneratorRemote" && sourceId == m_generator->uuid()
-               && generatorEnable()) {
+    } else if (m_generator && request.value("objectName").toString() == "GeneratorRemote" &&
+               sourceId == m_generator->uuid() && generatorEnable()) {
         targetQObject = m_generator.get();
     }
     setLastConnected(request.value("name").toString());
@@ -2134,7 +2220,7 @@ QByteArray Server::sourceRequest(const QString &message, const QJsonObject &requ
     return {};
 }
 
-QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, const QByteArray &&data)
+QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress&& address, const QByteArray&& data)
 {
     auto document = QJsonDocument::fromJson(data);
     if (document.isNull() || !document.isObject() ||
@@ -2154,8 +2240,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
             return unavailable;
     }
     auto guard = m_sourceList->lock();
-    if (message == "reportBegin" || message == "reportStatus" || message == "reportChunk" ||
-        message == "reportEnd")
+    if (message == "reportBegin" || message == "reportStatus" || message == "reportChunk" || message == "reportEnd")
         return reportRequest(document.object());
     if (message == "recordingTimeline")
         return recordingTimelineReply(document.object());
@@ -2168,7 +2253,7 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress &&address, co
     return sourceRequest(message, document.object());
 }
 
-QJsonObject Server::prepareMessage(const QString &message) const
+QJsonObject Server::prepareMessage(const QString& message) const
 {
     QJsonObject object;
     object["api"] = "OpenForkMeasure";
@@ -2181,21 +2266,17 @@ QJsonObject Server::prepareMessage(const QString &message) const
     return object;
 }
 
-void Server::sourceNotify(const Shared::Source &source, const QString &message, const QJsonValue &data)
+void Server::sourceNotify(const Shared::Source& source, const QString& message, const QJsonValue& data)
 {
     Q_UNUSED(source)
     Q_UNUSED(message)
     Q_UNUSED(data)
 }
 
-void Server::sendMulticast(const QByteArray &data)
+void Server::sendMulticast(const QByteArray& data)
 {
-    QMetaObject::invokeMethod(
-        &m_network,
-        "sendUDP",
-        Qt::QueuedConnection,
-        Q_ARG(QByteArray, std::move(data)),
-        Q_ARG(QString, m_network.MULTICAST_IP));
+    QMetaObject::invokeMethod(&m_network, "sendUDP", Qt::QueuedConnection, Q_ARG(QByteArray, std::move(data)),
+                              Q_ARG(QString, m_network.MULTICAST_IP));
 }
 
 void Server::sendHello()
@@ -2205,12 +2286,7 @@ void Server::sendHello()
     object["multicast"] = m_network.MULTICAST_IP;
     QJsonDocument document(std::move(object));
     QByteArray data = document.toJson(QJsonDocument::JsonFormat::Compact);
-    QMetaObject::invokeMethod(
-        &m_network,
-        "sendUDP",
-        Qt::QueuedConnection,
-        Q_ARG(QByteArray, std::move(data))
-    );
+    QMetaObject::invokeMethod(&m_network, "sendUDP", Qt::QueuedConnection, Q_ARG(QByteArray, std::move(data)));
 }
 
 } // namespace remote

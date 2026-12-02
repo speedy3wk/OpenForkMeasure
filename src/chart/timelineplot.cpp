@@ -32,9 +32,11 @@
 #include <iterator>
 #include <vector>
 
-namespace Chart {
+namespace Chart
+{
 
-namespace {
+namespace
+{
 
 // Axis::autoLabels spreads ticks over the configured limits, which stay wide so
 // the timeline can be panned; the labels must follow the visible range instead.
@@ -59,51 +61,50 @@ std::vector<float> visibleLabels(float min, float max, std::initializer_list<dou
     }
     while (span / step > maxSteps)
         step *= 2;
-    for (double value = std::ceil((double(min) + shift) / step) * step - shift;
-         value <= double(max) + step * 1e-6; value += step)
+    for (double value = std::ceil((double(min) + shift) / step) * step - shift; value <= double(max) + step * 1e-6;
+         value += step)
         labels.push_back(float(value));
     return labels;
 }
 
-void updateTimeLabels(Axis &axis)
+void updateTimeLabels(Axis& axis)
 {
     double shift = 0;
     if (axis.clockLabels()) {
         const double middle = axis.clockOrigin() + (double(axis.min()) + double(axis.max())) / 2;
-        const auto zoneOffset = axis.clockZone().offsetFromUtc(
-            QDateTime::fromSecsSinceEpoch(qint64(std::llround(middle)), QTimeZone::UTC));
+        const auto zoneOffset =
+            axis.clockZone().offsetFromUtc(QDateTime::fromSecsSinceEpoch(qint64(std::llround(middle)), QTimeZone::UTC));
         shift = axis.clockOrigin() + zoneOffset;
     }
-    axis.setLabels(visibleLabels(axis.min(), axis.max(),
-                                 {1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600,
-                                  7200, 10800, 21600, 43200, 86400}, shift));
+    axis.setLabels(visibleLabels(
+        axis.min(), axis.max(),
+        {1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400}, shift));
 }
 
 //! Wall-clock time of the elapsed second 0 in ms since the epoch, from the first interval with
 //! a trustworthy clock; NaN without one.
-double clockOriginMs(const math::EnergyTimeline &timeline)
+double clockOriginMs(const math::EnergyTimeline& timeline)
 {
     if (timeline.sampleRate == 0)
         return ClockFormat::unavailable;
-    for (const auto &interval : timeline.intervals) {
+    for (const auto& interval : timeline.intervals) {
         if (interval.utcStartMs > 0 && !(interval.quality & math::EnergyInterval::ClockUncertain))
             return double(interval.utcStartMs) - double(interval.firstSample) * 1000.0 / timeline.sampleRate;
     }
     return ClockFormat::unavailable;
 }
 
-void updateLevelLabels(Axis &axis)
+void updateLevelLabels(Axis& axis)
 {
     axis.setLabels(visibleLabels(axis.min(), axis.max(), {1, 2, 5, 10, 20, 50}));
 }
 
 
-struct CurveInfo
-{
-    const char *id;
-    const char *metric;
-    const char *doseId;
-    QRgb color; // 0: the source color
+struct CurveInfo {
+    const char* id;
+    const char* metric;
+    const char* doseId;
+    QRgb color;  // 0: the source color
     char family; // 'A', 'C', 'D' (C - A) or 0 (unweighted)
     bool running;
 };
@@ -126,7 +127,7 @@ constexpr CurveInfo curveInfo[TimelineCurveCount] = {
     {"TwaNr15", "twaDb", "nr15", 0xFF4DD0E1, 0, true},
 };
 
-constexpr bool sameText(const char *a, const char *b)
+constexpr bool sameText(const char* a, const char* b)
 {
     while (*a && *a == *b) {
         ++a;
@@ -151,14 +152,22 @@ constexpr std::size_t curveValue(int curve)
 {
     using Value = math::TimelineCurveValues;
     switch (curve) {
-    case ClockA: return Value::ClockA;
-    case ClockC: return Value::ClockC;
-    case PeakC: return Value::PeakC;
-    case SlowMaximumA: return Value::SlowMaximumA;
-    case FastMaximumA: return Value::FastMaximumA;
-    case Lex8h: return Value::Lex8hA;
-    case Lae: return Value::LaeA;
-    default: return curve >= TwaFirst ? Value::TwaFirst + std::size_t(curve - TwaFirst) : 0;
+    case ClockA:
+        return Value::ClockA;
+    case ClockC:
+        return Value::ClockC;
+    case PeakC:
+        return Value::PeakC;
+    case SlowMaximumA:
+        return Value::SlowMaximumA;
+    case FastMaximumA:
+        return Value::FastMaximumA;
+    case Lex8h:
+        return Value::Lex8hA;
+    case Lae:
+        return Value::LaeA;
+    default:
+        return curve >= TwaFirst ? Value::TwaFirst + std::size_t(curve - TwaFirst) : 0;
     }
 }
 
@@ -167,7 +176,7 @@ bool clockCurve(int curve)
     return curve == ClockA || curve == ClockC;
 }
 
-double number(const QVariant &value)
+double number(const QVariant& value)
 {
     bool ok = false;
     const double result = value.toDouble(&ok);
@@ -181,7 +190,7 @@ QString dbText(double value)
 
 } // namespace
 
-TimelineDecorations::TimelineDecorations(TimelinePlot *plot) : PaintedItem(plot), m_plot(plot)
+TimelineDecorations::TimelineDecorations(TimelinePlot* plot) : PaintedItem(plot), m_plot(plot)
 {
     // Above the grid, below the series.
     setZ(0.5);
@@ -192,7 +201,7 @@ TimelineDecorations::TimelineDecorations(TimelinePlot *plot) : PaintedItem(plot)
     connect(plot, &Plot::updated, this, [this] { update(); });
 }
 
-void TimelineDecorations::paint(QPainter *painter)
+void TimelineDecorations::paint(QPainter* painter)
 {
     const QRectF area(padding.left, padding.top, pwidth(), pheight());
     if (area.width() <= 0 || area.height() <= 0)
@@ -217,10 +226,10 @@ void TimelineDecorations::paint(QPainter *painter)
     std::array<double, TimelineCurveCount> fillLimit{};
     fillLimit.fill(std::numeric_limits<double>::quiet_NaN());
     const auto limits = m_plot->limits();
-    for (const auto &limit : limits) {
+    for (const auto& limit : limits) {
         if (limit.secondary || !m_plot->curveDrawn(limit.curve))
             continue;
-        auto &lowest = fillLimit[std::size_t(limit.curve)];
+        auto& lowest = fillLimit[std::size_t(limit.curve)];
         if (!std::isfinite(lowest) || limit.limitDb < lowest)
             lowest = limit.limitDb;
     }
@@ -235,7 +244,7 @@ void TimelineDecorations::paint(QPainter *painter)
         painter->fillRect(band, QBrush(hatchColor, Qt::BDiagPattern));
     };
 
-    for (const auto &source : m_plot->visibleSources()) {
+    for (const auto& source : m_plot->visibleSources()) {
         const auto points = m_plot->timelinePoints(source.get());
         if (points.isEmpty())
             continue;
@@ -243,7 +252,7 @@ void TimelineDecorations::paint(QPainter *painter)
         double previousBlock = std::numeric_limits<double>::quiet_NaN();
         QPen boundaryPen(boundaryColor, 1);
         boundaryPen.setStyle(Qt::DotLine);
-        for (const auto &point : points) {
+        for (const auto& point : points) {
             if (point.gapBefore && point.startSeconds > previousEnd)
                 bandAt(previousEnd, point.startSeconds);
             if (point.invalid)
@@ -263,17 +272,17 @@ void TimelineDecorations::paint(QPainter *painter)
         if (!m_plot->showExceedance())
             continue;
         const auto traces = m_plot->timelineTraces(points, source->color());
-        for (const auto &trace : traces) {
+        for (const auto& trace : traces) {
             const double limit = fillLimit[std::size_t(trace.curve)];
             if (!std::isfinite(limit))
                 continue;
             const qreal limitY = m_plot->v2y(limit);
             QPainterPath exceedance;
-            for (const auto &run : trace.runs) {
+            for (const auto& run : trace.runs) {
                 // Keep the paths bounded to the view so long timelines stay cheap.
                 QPolygonF visible;
                 for (qsizetype i = 0; i < run.size(); ++i) {
-                    const auto &point = run[i];
+                    const auto& point = run[i];
                     const bool before = i + 1 < run.size() && run[i + 1].x() < xMin;
                     const bool after = i > 0 && run[i - 1].x() > xMax;
                     if (before || after)
@@ -284,7 +293,7 @@ void TimelineDecorations::paint(QPainter *painter)
                     continue;
                 QPainterPath path;
                 path.moveTo(visible.front().x(), limitY);
-                for (const auto &point : std::as_const(visible))
+                for (const auto& point : std::as_const(visible))
                     path.lineTo(point);
                 path.lineTo(visible.back().x(), limitY);
                 path.closeSubpath();
@@ -293,9 +302,9 @@ void TimelineDecorations::paint(QPainter *painter)
             if (exceedance.isEmpty())
                 continue;
             painter->save();
-            painter->setClipRect(QRectF(area.left(), area.top(), area.width(),
-                                        std::clamp(limitY - area.top(), 0.0, area.height())),
-                                 Qt::IntersectClip);
+            painter->setClipRect(
+                QRectF(area.left(), area.top(), area.width(), std::clamp(limitY - area.top(), 0.0, area.height())),
+                Qt::IntersectClip);
             painter->fillPath(exceedance, fill);
             painter->restore();
         }
@@ -307,15 +316,15 @@ void TimelineDecorations::paint(QPainter *painter)
     const QFontMetricsF metrics(font);
     const auto firstSource = m_plot->visibleSources().value(0);
     const QColor sourceColor = firstSource ? firstSource->color() : m_plot->palette().textColor();
-    for (const auto &limit : limits) {
+    for (const auto& limit : limits) {
         if (!m_plot->curveDrawn(limit.curve))
             continue;
         const qreal y = m_plot->v2y(limit.limitDb);
         if (y < area.top() || y > area.bottom())
             continue;
         // Level curves keep the familiar limit color; others draw in their own color.
-        QColor color = limit.curve == LeqA || limit.curve == LeqC ? m_plot->limitColor() :
-                       m_plot->curveColor(limit.curve, sourceColor);
+        QColor color = limit.curve == LeqA || limit.curve == LeqC ? m_plot->limitColor()
+                                                                  : m_plot->curveColor(limit.curve, sourceColor);
         color.setAlphaF(1.f);
         QPen pen(color, limit.secondary ? 1.0 : 1.5);
         pen.setStyle(limit.secondary ? Qt::DotLine : Qt::DashLine);
@@ -329,8 +338,8 @@ void TimelineDecorations::paint(QPainter *painter)
     const auto provision = m_plot->provisionRule();
     if (!provision.isEmpty()) {
         const int curve = TimelinePlot::ruleCurve(provision);
-        const double remaining = number(provision.value(QStringLiteral("window")).toMap()
-                                            .value(QStringLiteral("currentRemainingSeconds")));
+        const double remaining =
+            number(provision.value(QStringLiteral("window")).toMap().value(QStringLiteral("currentRemainingSeconds")));
         const double budget = number(provision.value(QStringLiteral("remainingBudgetDb")));
         QStringList parts{provision.value(QStringLiteral("label")).toString()};
         if (parts.front().isEmpty())
@@ -342,8 +351,7 @@ void TimelineDecorations::paint(QPainter *painter)
         else if (std::isfinite(remaining))
             parts << TimelinePlot::tr("no budget left");
         const QString text = parts.join(QStringLiteral(" · "));
-        const QRectF box(area.left() + 6, area.top() + 6, metrics.horizontalAdvance(text) + 12,
-                         metrics.height() + 8);
+        const QRectF box(area.left() + 6, area.top() + 6, metrics.horizontalAdvance(text) + 12, metrics.height() + 8);
         QColor background = m_plot->palette().backgroundColor();
         background.setAlphaF(0.85f);
         QColor border = m_plot->curveColor(curve, sourceColor);
@@ -356,8 +364,7 @@ void TimelineDecorations::paint(QPainter *painter)
     }
 }
 
-TimelinePlot::TimelinePlot(Settings *settings, QQuickItem *parent) : XYPlot(settings, parent),
-    m_decorations(this)
+TimelinePlot::TimelinePlot(Settings* settings, QQuickItem* parent) : XYPlot(settings, parent), m_decorations(this)
 {
     m_x.configure(AxisType::Linear, 0.f, 1.e9f, 6);
     m_x.setMax(1.f);
@@ -380,7 +387,7 @@ TimelinePlot::TimelinePlot(Settings *settings, QQuickItem *parent) : XYPlot(sett
     updateCurveEntries();
 }
 
-void TimelinePlot::setLimitColor(const QColor &color)
+void TimelinePlot::setLimitColor(const QColor& color)
 {
     if (m_limitColor == color)
         return;
@@ -400,7 +407,7 @@ void TimelinePlot::setShowExceedance(bool enabled)
     m_decorations.update();
 }
 
-void TimelinePlot::setExceedanceColor(const QColor &color)
+void TimelinePlot::setExceedanceColor(const QColor& color)
 {
     if (m_exceedanceColor == color)
         return;
@@ -435,7 +442,7 @@ void TimelinePlot::resetAxis()
 QList<Shared::Source> TimelinePlot::visibleSources() const
 {
     QList<Shared::Source> result;
-    for (const auto &source : m_seriesesItem.sources())
+    for (const auto& source : m_seriesesItem.sources())
         if (source && source->active() && isSelected(source->uuid()))
             result.append(source);
     return result;
@@ -445,7 +452,7 @@ QList<Shared::Source> TimelinePlot::visibleSources() const
 double TimelinePlot::liveOriginMs() const
 {
     double origin = ClockFormat::unavailable;
-    for (const auto &source : visibleSources()) {
+    for (const auto& source : visibleSources()) {
         if (!source->liveInputTimeline())
             continue;
         const double sourceOrigin = clockOriginMs(*source->timelineSnapshot());
@@ -456,7 +463,7 @@ double TimelinePlot::liveOriginMs() const
 }
 
 //! Live inputs count from their own start; a later one is shifted onto the earliest one's clock.
-double TimelinePlot::sourceOffsetSeconds(const Abstract::Source *source) const
+double TimelinePlot::sourceOffsetSeconds(const Abstract::Source* source) const
 {
     if (!source || !source->liveInputTimeline())
         return 0;
@@ -474,8 +481,8 @@ QString TimelinePlot::timeText(double seconds) const
     const auto elapsed = Axis::clockText(static_cast<qint64>(std::llround(std::max(seconds, 0.0))));
     if (!m_x.clockLabels())
         return elapsed;
-    const auto clock = ClockFormat::text(static_cast<qint64>(std::llround(m_x.clockOrigin() + seconds)),
-                                         m_x.clockZone());
+    const auto clock =
+        ClockFormat::text(static_cast<qint64>(std::llround(m_x.clockOrigin() + seconds)), m_x.clockZone());
     return clock + QStringLiteral(" (+") + elapsed + QLatin1Char(')');
 }
 
@@ -497,7 +504,7 @@ void TimelinePlot::updateClock()
     bool shared = true;
     bool first = true;
     const double liveOrigin = liveOriginMs();
-    for (const auto &source : visibleSources()) {
+    for (const auto& source : visibleSources()) {
         const auto sourceOrigin = clockOriginMs(*source->timelineSnapshot());
         // Sources count from their own start; only a common clock can label them together.
         const double effectiveOrigin = source->liveInputTimeline() ? liveOrigin : sourceOrigin;
@@ -514,8 +521,8 @@ void TimelinePlot::updateClock()
     }
     const bool available = shared && !first;
     const double span = double(m_x.max()) - double(m_x.min());
-    const bool active = available && (m_timeAxis == Clock ||
-                                      (m_timeAxis == Automatic && (!live || span >= liveClockSpanSeconds)));
+    const bool active =
+        available && (m_timeAxis == Clock || (m_timeAxis == Automatic && (!live || span >= liveClockSpanSeconds)));
     const bool changed = available != m_clockAvailable || active != m_clockActive;
     m_clockAvailable = available;
     m_clockActive = active;
@@ -528,24 +535,34 @@ void TimelinePlot::updateClock()
 QString TimelinePlot::curveName(int curve)
 {
     switch (curve) {
-    case LeqA: return tr("LAeq");
-    case LeqC: return tr("LCeq");
-    case DifferenceCA: return tr("LCeq − LAeq");
-    case ClockA: return tr("LAeq 30 min");
-    case ClockC: return tr("LCeq 30 min");
-    case PeakC: return tr("LCpeak");
-    case SlowMaximumA: return tr("LAS max");
-    case FastMaximumA: return tr("LAF max");
-    case Lex8h: return tr("LEX,8h");
-    case Lae: return tr("LAE");
+    case LeqA:
+        return tr("LAeq");
+    case LeqC:
+        return tr("LCeq");
+    case DifferenceCA:
+        return tr("LCeq − LAeq");
+    case ClockA:
+        return tr("LAeq 30 min");
+    case ClockC:
+        return tr("LCeq 30 min");
+    case PeakC:
+        return tr("LCpeak");
+    case SlowMaximumA:
+        return tr("LAS max");
+    case FastMaximumA:
+        return tr("LAF max");
+    case Lex8h:
+        return tr("LEX,8h");
+    case Lae:
+        return tr("LAE");
     default:
-        return curve >= TwaFirst && curve < TimelineCurveCount ?
-            tr("TWA %1").arg(QString::fromLatin1(math::occupationalDoses[std::size_t(curve - TwaFirst)].label)) :
-            QString();
+        return curve >= TwaFirst && curve < TimelineCurveCount
+                   ? tr("TWA %1").arg(QString::fromLatin1(math::occupationalDoses[std::size_t(curve - TwaFirst)].label))
+                   : QString();
     }
 }
 
-int TimelinePlot::ruleCurve(const QVariantMap &rule)
+int TimelinePlot::ruleCurve(const QVariantMap& rule)
 {
     const auto metric = rule.value(QStringLiteral("metric")).toString();
     if (metric == QLatin1StringView("rollingLeqADb"))
@@ -554,7 +571,7 @@ int TimelinePlot::ruleCurve(const QVariantMap &rule)
         return LeqC;
     const auto dose = rule.value(QStringLiteral("doseId")).toString();
     for (int curve = 0; curve < TimelineCurveCount; ++curve) {
-        const auto &info = curveInfo[curve];
+        const auto& info = curveInfo[curve];
         if (info.metric && metric == QLatin1StringView(info.metric) &&
             (!info.doseId || dose == QLatin1StringView(info.doseId)))
             return curve;
@@ -567,7 +584,7 @@ bool TimelinePlot::runningCurve(int curve)
     return curve >= 0 && curve < TimelineCurveCount && curveInfo[curve].running;
 }
 
-QColor TimelinePlot::curveColor(int curve, const QColor &sourceColor) const
+QColor TimelinePlot::curveColor(int curve, const QColor& sourceColor) const
 {
     if (curve < 0 || curve >= TimelineCurveCount)
         return {};
@@ -586,10 +603,14 @@ double TimelinePlot::curveCorrection(int curve) const
     if (curve < 0 || curve >= TimelineCurveCount)
         return 0;
     switch (curveInfo[curve].family) {
-    case 'A': return m_correctionDb.value(int(Weighting::A));
-    case 'C': return m_correctionDb.value(int(Weighting::C));
-    case 'D': return m_correctionDb.value(int(Weighting::C)) - m_correctionDb.value(int(Weighting::A));
-    default: return 0;
+    case 'A':
+        return m_correctionDb.value(int(Weighting::A));
+    case 'C':
+        return m_correctionDb.value(int(Weighting::C));
+    case 'D':
+        return m_correctionDb.value(int(Weighting::C)) - m_correctionDb.value(int(Weighting::A));
+    default:
+        return 0;
     }
 }
 
@@ -632,7 +653,7 @@ std::array<bool, TimelineCurveCount> TimelinePlot::profileCurves() const
     std::array<bool, TimelineCurveCount> shown{};
     shown[LeqA] = true;
     bool rules = false;
-    for (const auto &value : m_rules) {
+    for (const auto& value : m_rules) {
         const int curve = ruleCurve(value.toMap());
         if (curve >= 0) {
             shown[std::size_t(curve)] = true;
@@ -647,7 +668,7 @@ std::array<bool, TimelineCurveCount> TimelinePlot::profileCurves() const
 QString TimelinePlot::profileKey() const
 {
     QStringList metrics;
-    for (const auto &value : m_rules) {
+    for (const auto& value : m_rules) {
         const auto rule = value.toMap();
         if (ruleCurve(rule) >= 0)
             metrics << QString::fromLatin1(curveInfo[ruleCurve(rule)].id);
@@ -659,8 +680,8 @@ QString TimelinePlot::profileKey() const
 
 void TimelinePlot::loadCurves()
 {
-    m_storedCurves = m_settings ? m_settings->value(QStringLiteral("curves_") + m_profileKey, QString())
-                                      .toString() : QString();
+    m_storedCurves =
+        m_settings ? m_settings->value(QStringLiteral("curves_") + m_profileKey, QString()).toString() : QString();
     if (m_storedCurves.isEmpty()) {
         m_shown = profileCurves();
         return;
@@ -675,33 +696,34 @@ QList<workspace::ProfileRule> TimelinePlot::ruleEntries() const
 {
     QList<workspace::ProfileRule> result;
     result.reserve(m_rules.size());
-    for (const auto &entry : m_rules)
+    for (const auto& entry : m_rules)
         result.append(workspace::ProfileRule::fromVariantMap(entry.toMap()));
     return result;
 }
 
-void TimelinePlot::setRuleEntries(const QList<workspace::ProfileRule> &rules)
+void TimelinePlot::setRuleEntries(const QList<workspace::ProfileRule>& rules)
 {
     QVariantList result;
     result.reserve(rules.size());
-    for (const auto &rule : rules)
+    for (const auto& rule : rules)
         result.append(rule.toVariantMap());
     setRules(result);
 }
 
-void TimelinePlot::setRules(const QVariantList &rules)
+void TimelinePlot::setRules(const QVariantList& rules)
 {
     if (m_rules == rules)
         return;
     m_rules = rules;
     m_limits.clear();
-    for (const auto &value : std::as_const(m_rules)) {
+    for (const auto& value : std::as_const(m_rules)) {
         const auto rule = value.toMap();
         const int curve = ruleCurve(rule);
         if (curve < 0)
             continue;
-        const QString label = rule.value(QStringLiteral("label")).toString().isEmpty() ?
-            curveName(curve) : rule.value(QStringLiteral("label")).toString();
+        const QString label = rule.value(QStringLiteral("label")).toString().isEmpty()
+                                  ? curveName(curve)
+                                  : rule.value(QStringLiteral("label")).toString();
         const double limit = number(rule.value(QStringLiteral("limitDb")));
         if (std::isfinite(limit))
             m_limits.append({curve, limit, rule.value(QStringLiteral("action")).toBool(), label});
@@ -720,7 +742,7 @@ void TimelinePlot::setRules(const QVariantList &rules)
 
 QVariantMap TimelinePlot::provisionRule() const
 {
-    for (const auto &value : m_rules) {
+    for (const auto& value : m_rules) {
         const auto rule = value.toMap();
         if (clockCurve(ruleCurve(rule)) && curveDrawn(ruleCurve(rule)) &&
             rule.value(QStringLiteral("provisional")).toBool())
@@ -734,17 +756,17 @@ std::array<bool, TimelineCurveCount> TimelinePlot::availableCurves() const
 {
     std::array<bool, TimelineCurveCount> result{};
     result[LeqA] = result[LeqC] = result[DifferenceCA] = true;
-    for (const auto &source : visibleSources()) {
+    for (const auto& source : visibleSources()) {
         const auto snapshot = source->timelineSnapshot();
         if (snapshot->curves.size() != snapshot->intervals.size())
             continue;
         for (int curve = ClockA; curve < TimelineCurveCount; ++curve) {
             const auto value = curveValue(curve);
-            result[std::size_t(curve)] = result[std::size_t(curve)] ||
-                std::any_of(snapshot->curves.crbegin(), snapshot->curves.crend(),
-                            [value](const math::TimelineCurveValues &entry) {
-                                return !std::isnan(entry.values[value]);
-                            });
+            result[std::size_t(curve)] =
+                result[std::size_t(curve)] || std::any_of(snapshot->curves.crbegin(), snapshot->curves.crend(),
+                                                          [value](const math::TimelineCurveValues& entry) {
+                                                              return !std::isnan(entry.values[value]);
+                                                          });
         }
     }
     return result;
@@ -753,7 +775,7 @@ std::array<bool, TimelineCurveCount> TimelinePlot::availableCurves() const
 void TimelinePlot::updateCurveEntries()
 {
     m_available = availableCurves();
-    const auto &available = m_available;
+    const auto& available = m_available;
     const auto firstSource = visibleSources().value(0);
     const QColor sourceColor = firstSource ? firstSource->color() : palette().textColor();
     QList<TimelineCurveEntry> entries;
@@ -767,7 +789,7 @@ void TimelinePlot::updateCurveEntries()
         entry.shown = curveShown(curve);
         entry.running = runningCurve(curve);
         QStringList limits;
-        for (const auto &limit : std::as_const(m_limits))
+        for (const auto& limit : std::as_const(m_limits))
             if (limit.curve == curve && !limit.secondary)
                 limits << dbText(limit.limitDb);
         if (!limits.isEmpty())
@@ -791,7 +813,7 @@ void TimelinePlot::updateCurves()
     update();
 }
 
-QString TimelinePlot::readoutText(qreal x, qreal y, const QColor &foreground) const
+QString TimelinePlot::readoutText(qreal x, qreal y, const QColor& foreground) const
 {
     const double seconds = x2v(x);
     QStringList lines{QString::number(y2v(y), 'f', 2) + QLatin1Char(' ') + yLabel(), timeText(seconds)};
@@ -799,28 +821,27 @@ QString TimelinePlot::readoutText(qreal x, qreal y, const QColor &foreground) co
         return lines.join(QStringLiteral("<br>"));
     const auto sources = visibleSources();
     const bool several = sources.size() > 1;
-    for (const auto &source : sources) {
+    for (const auto& source : sources) {
         const auto snapshot = source->timelineSnapshot();
         const auto sampleRate = snapshot->sampleRate;
-        const auto &intervals = snapshot->intervals;
+        const auto& intervals = snapshot->intervals;
         if (sampleRate == 0 || intervals.empty())
             continue;
         const double sample = (seconds - sourceOffsetSeconds(source.get())) * sampleRate;
         if (sample < double(intervals.front().firstSample) ||
             sample >= double(intervals.back().firstSample + intervals.back().sampleCount))
             continue;
-        const auto next = std::upper_bound(intervals.begin(), intervals.end(), sample,
-                                           [](double value, const math::EnergyInterval &interval) {
-                                               return value < double(interval.firstSample);
-                                           });
+        const auto next = std::upper_bound(
+            intervals.begin(), intervals.end(), sample,
+            [](double value, const math::EnergyInterval& interval) { return value < double(interval.firstSample); });
         const auto index = std::size_t(std::distance(intervals.begin(), next)) - 1;
-        const auto &interval = intervals[index];
+        const auto& interval = intervals[index];
         const bool inside = sample < double(interval.firstSample + interval.sampleCount);
-        const auto previousEnd = index == 0 ? interval.firstSample :
-            intervals[index - 1].firstSample + intervals[index - 1].sampleCount;
+        const auto previousEnd =
+            index == 0 ? interval.firstSample : intervals[index - 1].firstSample + intervals[index - 1].sampleCount;
         const bool haveCurves = snapshot->curves.size() == intervals.size();
-        const auto point = pointFromInterval(interval, haveCurves ? &snapshot->curves[index] : nullptr,
-                                             sampleRate, previousEnd);
+        const auto point =
+            pointFromInterval(interval, haveCurves ? &snapshot->curves[index] : nullptr, sampleRate, previousEnd);
         QStringList values;
         if (!inside || point.invalid) {
             values << tr("gap");
@@ -849,8 +870,7 @@ QString TimelinePlot::readoutText(qreal x, qreal y, const QColor &foreground) co
         for (qsizetype i = 0; i < values.size(); i += 3)
             rows << values.mid(i, 3).join(QStringLiteral("  "));
         lines << QStringLiteral("<font color=\"%1\">%2%3</font>")
-                     .arg((several ? source->color() : foreground).name(), prefix,
-                          rows.join(QStringLiteral("<br>")));
+                     .arg((several ? source->color() : foreground).name(), prefix, rows.join(QStringLiteral("<br>")));
     }
     return lines.join(QStringLiteral("<br>"));
 }
@@ -859,7 +879,7 @@ void TimelinePlot::updateLegend()
 {
     QList<TimelineLegendEntry> sources;
     double interval = 0;
-    for (const auto &source : visibleSources()) {
+    for (const auto& source : visibleSources()) {
         sources.append({source->name(), source->color()});
         if (interval == 0) {
             const auto snapshot = source->timelineSnapshot();
@@ -867,7 +887,7 @@ void TimelinePlot::updateLegend()
                 continue;
             // The last intervals may be partial; the longest recent one is the raster.
             quint64 longest = 0;
-            const auto &intervals = snapshot->intervals;
+            const auto& intervals = snapshot->intervals;
             const auto count = std::min<std::size_t>(intervals.size(), 16);
             for (auto it = intervals.end() - qsizetype(count); it != intervals.end(); ++it)
                 longest = std::max(longest, it->sampleCount);
@@ -925,7 +945,7 @@ void TimelinePlot::setViewport(double fromSeconds, double toSeconds)
     m_x.setMax(float(toSeconds));
 }
 
-void TimelinePlot::setLocationCorrection(const QVariantMap &location)
+void TimelinePlot::setLocationCorrection(const QVariantMap& location)
 {
     const auto correction = math::LocationCorrection::fromJson(QJsonObject::fromVariantMap(location));
     m_locationCorrection = location;
@@ -945,7 +965,7 @@ QString TimelinePlot::unavailableReason() const
     return m_unavailableReason;
 }
 
-QVector<TimelinePoint> TimelinePlot::timelinePoints(const Abstract::Source *source) const
+QVector<TimelinePoint> TimelinePlot::timelinePoints(const Abstract::Source* source) const
 {
     if (!source)
         return {};
@@ -954,7 +974,7 @@ QVector<TimelinePoint> TimelinePlot::timelinePoints(const Abstract::Source *sour
     const auto sampleRate = snapshot->sampleRate;
     if (sampleRate == 0)
         return {};
-    const auto &intervals = snapshot->intervals;
+    const auto& intervals = snapshot->intervals;
     if (intervals.empty())
         return {};
     const bool haveCurves = snapshot->curves.size() == intervals.size();
@@ -963,13 +983,13 @@ QVector<TimelinePoint> TimelinePlot::timelinePoints(const Abstract::Source *sour
     points.reserve(qsizetype(intervals.size()));
     quint64 previousEnd = intervals.front().firstSample;
     for (std::size_t i = 0; i < intervals.size(); ++i) {
-        const auto &interval = intervals[i];
-        points.append(pointFromInterval(interval, haveCurves ? &snapshot->curves[i] : nullptr,
-                                        sampleRate, previousEnd));
+        const auto& interval = intervals[i];
+        points.append(
+            pointFromInterval(interval, haveCurves ? &snapshot->curves[i] : nullptr, sampleRate, previousEnd));
         previousEnd = interval.firstSample + interval.sampleCount;
     }
     if (const double offset = sourceOffsetSeconds(source); offset != 0) {
-        for (auto &point : points) {
+        for (auto& point : points) {
             point.startSeconds += offset;
             point.endSeconds += offset;
             point.curveSeconds += offset;
@@ -979,19 +999,18 @@ QVector<TimelinePoint> TimelinePlot::timelinePoints(const Abstract::Source *sour
     return points;
 }
 
-TimelinePoint TimelinePlot::pointFromInterval(const math::EnergyInterval &interval,
-                                              const math::TimelineCurveValues *curves,
-                                              unsigned int sampleRate, quint64 previousEnd) const
+TimelinePoint TimelinePlot::pointFromInterval(const math::EnergyInterval& interval,
+                                              const math::TimelineCurveValues* curves, unsigned int sampleRate,
+                                              quint64 previousEnd) const
 {
     TimelinePoint point;
     point.startSeconds = double(interval.firstSample) / sampleRate;
     point.endSeconds = double(interval.firstSample + interval.sampleCount) / sampleRate;
-    point.gapBefore = (interval.quality & math::EnergyInterval::GapBefore) != 0 ||
-                      interval.firstSample != previousEnd;
+    point.gapBefore = (interval.quality & math::EnergyInterval::GapBefore) != 0 || interval.firstSample != previousEnd;
     point.invalid = interval.sampleCount == 0 || interval.invalidSampleCount != 0 ||
                     (!interval.a.available && !interval.c.available);
     if (interval.sampleCount != 0 && interval.invalidSampleCount == 0) {
-        const auto level = [&](const math::WeightedInterval &weighted) {
+        const auto level = [&](const math::WeightedInterval& weighted) {
             if (!weighted.available)
                 return std::numeric_limits<double>::quiet_NaN();
             return 10.0 * std::log10(weighted.sumSquaredFullScale / interval.sampleCount) +
@@ -1003,7 +1022,7 @@ TimelinePoint TimelinePlot::pointFromInterval(const math::EnergyInterval &interv
     }
     if (curves) {
         using Value = math::TimelineCurveValues;
-        const auto &values = curves->values;
+        const auto& values = curves->values;
         point.curveSeconds = curves->seconds;
         point.clockStartSeconds = values[Value::ClockStartSeconds];
         for (int curve = ClockA; curve < TimelineCurveCount; ++curve)
@@ -1014,15 +1033,15 @@ TimelinePoint TimelinePlot::pointFromInterval(const math::EnergyInterval &interv
     return point;
 }
 
-QVector<TimelineTrace> TimelinePlot::timelineTraces(const Abstract::Source *source) const
+QVector<TimelineTrace> TimelinePlot::timelineTraces(const Abstract::Source* source) const
 {
     if (!source)
         return {};
     return timelineTraces(timelinePoints(source), source->color());
 }
 
-QVector<TimelineTrace> TimelinePlot::timelineTraces(const QVector<TimelinePoint> &points,
-                                                    const QColor &sourceColor) const
+QVector<TimelineTrace> TimelinePlot::timelineTraces(const QVector<TimelinePoint>& points,
+                                                    const QColor& sourceColor) const
 {
     QVector<TimelineTrace> traces;
     if (points.isEmpty())
@@ -1045,7 +1064,7 @@ QVector<TimelineTrace> TimelinePlot::timelineTraces(const QVector<TimelinePoint>
                 trace.runs.append(run);
             run.clear();
         };
-        for (const auto &point : points) {
+        for (const auto& point : points) {
             if (point.gapBefore)
                 closeRun();
             const double value = point.values[std::size_t(curve)] + correction;
@@ -1059,8 +1078,8 @@ QVector<TimelineTrace> TimelinePlot::timelineTraces(const QVector<TimelinePoint>
             if (!std::isfinite(x))
                 continue;
             // Each raster window starts its own running value.
-            const bool sameBlock = point.clockStartSeconds == block ||
-                                   (std::isnan(point.clockStartSeconds) && std::isnan(block));
+            const bool sameBlock =
+                point.clockStartSeconds == block || (std::isnan(point.clockStartSeconds) && std::isnan(block));
             if (clock && !sameBlock) {
                 closeRun();
                 block = point.clockStartSeconds;
@@ -1074,7 +1093,7 @@ QVector<TimelineTrace> TimelinePlot::timelineTraces(const QVector<TimelinePoint>
     return traces;
 }
 
-void TimelinePlot::setUnavailableReason(const QString &reason)
+void TimelinePlot::setUnavailableReason(const QString& reason)
 {
     if (m_unavailableReason == reason)
         return;
@@ -1082,26 +1101,28 @@ void TimelinePlot::setUnavailableReason(const QString &reason)
     emit unavailableReasonChanged();
 }
 
-void TimelinePlot::setSettings(Settings *settings) noexcept
+void TimelinePlot::setSettings(Settings* settings) noexcept
 {
     XYPlot::setSettings(settings);
     if (!m_settings)
         return;
-    setAutoRange(m_settings->reactValue<TimelinePlot, bool>("autoRange", this,
-                   &TimelinePlot::autoRangeChanged, true).toBool());
-    setAutoScale(m_settings->reactValue<TimelinePlot, bool>("autoScale", this,
-                   &TimelinePlot::autoScaleChanged, true).toBool());
-    const auto storedAxis = m_settings->reactValue<TimelinePlot, int>("timeAxis", this,
-                                &TimelinePlot::timeAxisChanged, int(Automatic)).toInt();
+    setAutoRange(
+        m_settings->reactValue<TimelinePlot, bool>("autoRange", this, &TimelinePlot::autoRangeChanged, true).toBool());
+    setAutoScale(
+        m_settings->reactValue<TimelinePlot, bool>("autoScale", this, &TimelinePlot::autoScaleChanged, true).toBool());
+    const auto storedAxis =
+        m_settings->reactValue<TimelinePlot, int>("timeAxis", this, &TimelinePlot::timeAxisChanged, int(Automatic))
+            .toInt();
     setTimeAxis(storedAxis >= Automatic && storedAxis <= Relative ? TimeAxisMode(storedAxis) : Automatic);
     m_profileKey = profileKey();
     loadCurves();
-    setShowExceedance(m_settings->reactValue<TimelinePlot, bool>("showExceedance", this,
-                        &TimelinePlot::showExceedanceChanged, true).toBool());
+    setShowExceedance(
+        m_settings->reactValue<TimelinePlot, bool>("showExceedance", this, &TimelinePlot::showExceedanceChanged, true)
+            .toBool());
     setExceedanceColor(QColor(m_settings->value("exceedanceColor", QString()).toString()));
     connect(this, &TimelinePlot::exceedanceColorChanged, m_settings, [this] {
-        m_settings->setValue("exceedanceColor", m_exceedanceColor.isValid() ?
-                                                    m_exceedanceColor.name(QColor::HexArgb) : QString());
+        m_settings->setValue("exceedanceColor",
+                             m_exceedanceColor.isValid() ? m_exceedanceColor.name(QColor::HexArgb) : QString());
     });
     updateCurves();
 }
@@ -1116,22 +1137,18 @@ void TimelinePlot::storeSettings() noexcept
     m_settings->setValue("timeAxis", int(m_timeAxis));
     m_settings->setValue(QStringLiteral("curves_") + m_profileKey, m_storedCurves);
     m_settings->setValue("showExceedance", showExceedance());
-    m_settings->setValue("exceedanceColor", m_exceedanceColor.isValid() ?
-                                                m_exceedanceColor.name(QColor::HexArgb) : QString());
+    m_settings->setValue("exceedanceColor",
+                         m_exceedanceColor.isValid() ? m_exceedanceColor.name(QColor::HexArgb) : QString());
 }
 
-void TimelinePlot::connectSource(const Shared::Source &source)
+void TimelinePlot::connectSource(const Shared::Source& source)
 {
     if (!source)
         return;
-    connect(source.get(), &Abstract::Source::readyRead, this, &TimelinePlot::updateAxes,
-            Qt::UniqueConnection);
-    connect(source.get(), &Abstract::Source::activeChanged, this, &TimelinePlot::updateAxes,
-            Qt::UniqueConnection);
-    connect(source.get(), &Abstract::Source::nameChanged, this, &TimelinePlot::updateLegend,
-            Qt::UniqueConnection);
-    connect(source.get(), &Abstract::Source::colorChanged, this, &TimelinePlot::updateLegend,
-            Qt::UniqueConnection);
+    connect(source.get(), &Abstract::Source::readyRead, this, &TimelinePlot::updateAxes, Qt::UniqueConnection);
+    connect(source.get(), &Abstract::Source::activeChanged, this, &TimelinePlot::updateAxes, Qt::UniqueConnection);
+    connect(source.get(), &Abstract::Source::nameChanged, this, &TimelinePlot::updateLegend, Qt::UniqueConnection);
+    connect(source.get(), &Abstract::Source::colorChanged, this, &TimelinePlot::updateLegend, Qt::UniqueConnection);
 }
 
 void TimelinePlot::updateAxes()
@@ -1143,16 +1160,16 @@ void TimelinePlot::updateAxes()
     double end = -std::numeric_limits<double>::infinity();
     double low = std::numeric_limits<double>::infinity();
     double high = -std::numeric_limits<double>::infinity();
-    for (const auto &source : visibleSources()) {
+    for (const auto& source : visibleSources()) {
         const auto points = timelinePoints(source.get());
-        for (const auto &point : points) {
+        for (const auto& point : points) {
             start = std::min(start, point.startSeconds);
             end = std::max(end, point.endSeconds);
         }
         const auto traces = timelineTraces(points, source->color());
-        for (const auto &trace : traces) {
-            for (const auto &run : trace.runs) {
-                for (const auto &point : run) {
+        for (const auto& trace : traces) {
+            for (const auto& run : trace.runs) {
+                for (const auto& point : run) {
                     low = std::min(low, point.y());
                     high = std::max(high, point.y());
                 }
@@ -1165,7 +1182,7 @@ void TimelinePlot::updateAxes()
     } else if (end <= start) {
         end = start + 1;
     }
-    for (const auto &limit : std::as_const(m_limits)) {
+    for (const auto& limit : std::as_const(m_limits)) {
         if (!curveDrawn(limit.curve))
             continue;
         low = std::min(low, limit.limitDb);

@@ -28,11 +28,11 @@ class OutputDevice : public QIODevice
     Q_OBJECT
 
 public:
-    OutputDevice(QObject *parent);
+    OutputDevice(QObject* parent);
     virtual ~OutputDevice();
 
-    qint64 writeData(const char *data, qint64 len) override;
-    qint64 readData(char *data, qint64 maxlen) override;
+    qint64 writeData(const char* data, qint64 len) override;
+    qint64 readData(char* data, qint64 maxlen) override;
     virtual Sample sample();
     QString name() const;
 

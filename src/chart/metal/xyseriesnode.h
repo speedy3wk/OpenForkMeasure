@@ -20,31 +20,29 @@
 
 #include "seriesnode.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class XYSeriesNode : public SeriesNode
 {
     Q_OBJECT
 
 public:
-    XYSeriesNode(QQuickItem *item);
+    XYSeriesNode(QQuickItem* item);
     virtual ~XYSeriesNode();
 
 protected:
     virtual void updateMatrix() = 0;
     void synchronizeMatrix();
 
-    void *initLine(QString vertexProgramName = "logLineVertex");
-    float *vertexBuffer(unsigned int maxBufferSize);
-    void encodeLine(void *pipeline, unsigned int verticiesCount);
-    float coherenceSpline(const bool &coherence, const float &threshold, const float data[4], const float &t) const;
-    void addLinePoint(float *vertex_ptr,
-                      unsigned int &i, unsigned int &verticiesCount, const float &x, const float &y,
-                      const float &dX, const float &dY, const float &d);
-    void addLineSegment(float *vertex_ptr, unsigned int &i, unsigned int &verticiesCount,
-                        const float &fromX, const float &fromY,
-                        const float &toX, const float &toY,
-                        const float &fromC, const float &toC);
+    void* initLine(QString vertexProgramName = "logLineVertex");
+    float* vertexBuffer(unsigned int maxBufferSize);
+    void encodeLine(void* pipeline, unsigned int verticiesCount);
+    float coherenceSpline(const bool& coherence, const float& threshold, const float data[4], const float& t) const;
+    void addLinePoint(float* vertex_ptr, unsigned int& i, unsigned int& verticiesCount, const float& x, const float& y,
+                      const float& dX, const float& dY, const float& d);
+    void addLineSegment(float* vertex_ptr, unsigned int& i, unsigned int& verticiesCount, const float& fromX,
+                        const float& fromY, const float& toX, const float& toY, const float& fromC, const float& toC);
 
     //! max point count for spliting each spline segment
     static const unsigned int MAX_LINE_SPLIT = 40;

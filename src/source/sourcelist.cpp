@@ -38,30 +38,28 @@
 #include "remote/items/groupitem.h"
 #include "union.h"
 
-namespace {
-
-bool locallyStorable(const Shared::Source &source)
+namespace
 {
-    return std::dynamic_pointer_cast<InputSource>(source) ||
-           std::dynamic_pointer_cast<Union>(source) ||
-           std::dynamic_pointer_cast<FilterSource>(source) ||
-           std::dynamic_pointer_cast<Windowing>(source);
+
+bool locallyStorable(const Shared::Source& source)
+{
+    return std::dynamic_pointer_cast<InputSource>(source) || std::dynamic_pointer_cast<Union>(source) ||
+           std::dynamic_pointer_cast<FilterSource>(source) || std::dynamic_pointer_cast<Windowing>(source);
 }
 
-bool safeForBulkRemoval(const Shared::Source &source)
+bool safeForBulkRemoval(const Shared::Source& source)
 {
-    if (std::dynamic_pointer_cast<InputSource>(source) ||
-        (source && source->objectName().startsWith("Remote")))
+    if (std::dynamic_pointer_cast<InputSource>(source) || (source && source->objectName().startsWith("Remote")))
         return false;
     if (auto group = std::dynamic_pointer_cast<Source::Group>(source)) {
-        for (const auto &child : group->sourceList()->items())
+        for (const auto& child : group->sourceList()->items())
             if (!safeForBulkRemoval(child))
                 return false;
     }
     return bool(source);
 }
 
-QJsonDocument readSourceJsonDocument(const QUrl &fileName) noexcept
+QJsonDocument readSourceJsonDocument(const QUrl& fileName) noexcept
 {
     QFile loadFile(fileName.toLocalFile());
     if (!loadFile.open(QIODevice::ReadOnly)) {
@@ -82,10 +80,10 @@ QJsonDocument readSourceJsonDocument(const QUrl &fileName) noexcept
 // - StandardLine without "transformMode" keeps StandardLine::fromJSON's FFT14 default
 // - Fork-only InputSource keys (locationCorrection, levelResponse, lastCalibration) and
 //   "analysis" trace flags are optional and take their defaults when absent.
-QJsonArray mapOsmSourceList(const QJsonArray &list) noexcept
+QJsonArray mapOsmSourceList(const QJsonArray& list) noexcept
 {
     QJsonArray mapped;
-    for (const auto &entry : list) {
+    for (const auto& entry : list) {
         if (!entry.isObject()) {
             mapped.append(entry);
             continue;
@@ -106,7 +104,7 @@ QJsonArray mapOsmSourceList(const QJsonArray &list) noexcept
     return mapped;
 }
 
-QJsonDocument mapOsmDocument(const QJsonDocument &document, const QUrl &fileName) noexcept
+QJsonDocument mapOsmDocument(const QJsonDocument& document, const QUrl& fileName) noexcept
 {
     if (QFileInfo(fileName.toLocalFile()).suffix().compare(QLatin1String("osm"), Qt::CaseInsensitive) != 0)
         return document;
@@ -122,31 +120,27 @@ QJsonDocument mapOsmDocument(const QJsonDocument &document, const QUrl &fileName
 
 }
 
-SourceList::SourceList(QObject *parent, bool appendInput) :
-    QObject(parent),
-    m_items(0), m_checked(),
-    m_colorIndex(3),
-    m_selected(-1),
-    m_appendInput(appendInput),
-    m_mutex()
+SourceList::SourceList(QObject* parent, bool appendInput)
+    : QObject(parent), m_items(0), m_checked(), m_colorIndex(3), m_selected(-1), m_appendInput(appendInput), m_mutex()
 {
-    qRegisterMetaType<SourceList *>("SourceList*");
+    qRegisterMetaType<SourceList*>("SourceList*");
     m_items.reserve(64);
 
     if (appendInput) {
         add<InputSource>();
     }
 }
-SourceList *SourceList::clone(QObject *parent, QUuid filter, bool unrollGroups) const
+SourceList* SourceList::clone(QObject* parent, QUuid filter, bool unrollGroups) const
 {
-    SourceList *list = new SourceList(parent, false);
+    SourceList* list = new SourceList(parent, false);
     list->appendItemsFrom(this, filter, unrollGroups);
 
     return list;
 }
 
-namespace {
-SourceList *groupSources(const Shared::Source &item)
+namespace
+{
+SourceList* groupSources(const Shared::Source& item)
 {
     if (const auto group = std::dynamic_pointer_cast<Source::Group>(item))
         return group->sourceList();
@@ -156,12 +150,12 @@ SourceList *groupSources(const Shared::Source &item)
 }
 }
 
-void SourceList::appendClonedItem(const SourceList *list, const Shared::Source &item, QUuid filter, bool unrollGroups)
+void SourceList::appendClonedItem(const SourceList* list, const Shared::Source& item, QUuid filter, bool unrollGroups)
 {
     if (!item || item.uuid() == filter)
         return;
     if (unrollGroups) {
-        if (const auto *children = groupSources(item)) {
+        if (const auto* children = groupSources(item)) {
             appendItemsFrom(children, filter, true);
             return;
         }
@@ -170,14 +164,14 @@ void SourceList::appendClonedItem(const SourceList *list, const Shared::Source &
     setTraceFlags(item.uuid(), list->traceFlags(item.uuid()));
 }
 
-void SourceList::removeClonedItem(const Shared::Source &item, QUuid filter, bool unrollGroups)
+void SourceList::removeClonedItem(const Shared::Source& item, QUuid filter, bool unrollGroups)
 {
     if (!item || item.uuid() == filter)
         return;
     if (unrollGroups) {
-        if (const auto *children = groupSources(item)) {
+        if (const auto* children = groupSources(item)) {
             disconnect(children, nullptr, this, nullptr);
-            for (const auto &child : children->items())
+            for (const auto& child : children->items())
                 removeClonedItem(child, filter, true);
             return;
         }
@@ -185,15 +179,15 @@ void SourceList::removeClonedItem(const Shared::Source &item, QUuid filter, bool
     removeItem(item, false);
 }
 
-void SourceList::appendItemsFrom(const SourceList *list, QUuid filter, bool unrollGroups)
+void SourceList::appendItemsFrom(const SourceList* list, QUuid filter, bool unrollGroups)
 {
-    for (const auto &item : list->items())
+    for (const auto& item : list->items())
         appendClonedItem(list, item, filter, unrollGroups);
 
     connect(list, &SourceList::preItemRemoved, this, [this, list, filter, unrollGroups](QUuid uuid) {
         removeClonedItem(list->getByUUid(uuid), filter, unrollGroups);
     });
-    connect(list, &SourceList::postItemAppended, this, [this, list, filter, unrollGroups](const Shared::Source &item) {
+    connect(list, &SourceList::postItemAppended, this, [this, list, filter, unrollGroups](const Shared::Source& item) {
         appendClonedItem(list, item, filter, unrollGroups);
     });
     connect(list, &SourceList::traceMetadataChanged, this, [this, list](QUuid id) {
@@ -232,7 +226,7 @@ QUuid SourceList::firstSource() const noexcept
     return first ? first->uuid() : QUuid();
 }
 
-const QVector<Shared::Source> &SourceList::items() const
+const QVector<Shared::Source>& SourceList::items() const
 {
     return m_items;
 }
@@ -257,7 +251,7 @@ int SourceList::count() const noexcept
 {
     return static_cast<int>(m_items.size());
 }
-const Shared::Source &SourceList::get_ref(int i) const noexcept
+const Shared::Source& SourceList::get_ref(int i) const noexcept
 {
     if (i < 0 || i >= m_items.size()) {
         static Shared::Source s;
@@ -279,11 +273,11 @@ Shared::Source SourceList::get(int i) const noexcept
 
 std::lock_guard<std::mutex> SourceList::lock() const
 {
-    return std::lock_guard<std::mutex> {m_mutex};
+    return std::lock_guard<std::mutex>{m_mutex};
 }
 Shared::Source SourceList::getByUUid(QUuid id) const noexcept
 {
-    for (auto &item : m_items) {
+    for (auto& item : m_items) {
         if (item && item->uuid() == id) {
             return item;
         }
@@ -308,7 +302,7 @@ Shared::Source SourceList::getByUUid(QUuid id) const noexcept
 int SourceList::getIndexByUUid(QUuid id) const noexcept
 {
     int index = 0;
-    for (auto &item : m_items) {
+    for (auto& item : m_items) {
         if (item && item->uuid() == id) {
             return index;
         }
@@ -400,7 +394,7 @@ bool SourceList::move(int from, int to) noexcept
 bool SourceList::moveToGroup(QUuid targetId, QUuid groupId)
 {
     Shared::Source sharedTarget = getByUUid(targetId);
-    Shared::Source sharedGroup  = getByUUid(groupId);
+    Shared::Source sharedGroup = getByUUid(groupId);
 
     if (sharedTarget && sharedTarget != sharedGroup)
         if (auto group = std::dynamic_pointer_cast<Source::Group>(sharedGroup))
@@ -409,7 +403,7 @@ bool SourceList::moveToGroup(QUuid targetId, QUuid groupId)
     return failTrace(tr("The source or destination group is unavailable."));
 }
 
-bool SourceList::moveItemTo(QUuid id, SourceList *destination)
+bool SourceList::moveItemTo(QUuid id, SourceList* destination)
 {
     clearTraceError();
     const int index = getIndexByUUid(id);
@@ -435,7 +429,7 @@ bool SourceList::moveItemTo(QUuid id, SourceList *destination)
     return true;
 }
 
-SourceList *SourceList::groupList(int index) const
+SourceList* SourceList::groupList(int index) const
 {
     const auto group = std::dynamic_pointer_cast<Source::Group>(get(index));
     return group ? group->sourceList() : nullptr;
@@ -443,19 +437,19 @@ SourceList *SourceList::groupList(int index) const
 
 bool SourceList::acceptsTraces() const
 {
-    return !qobject_cast<Source::Equalizer *>(parent()) && !isRemote();
+    return !qobject_cast<Source::Equalizer*>(parent()) && !isRemote();
 }
 
 bool SourceList::isRemote() const
 {
-    return qobject_cast<remote::GroupItem *>(parent());
+    return qobject_cast<remote::GroupItem*>(parent());
 }
 
-bool SourceList::containsList(const SourceList *list) const
+bool SourceList::containsList(const SourceList* list) const
 {
     if (this == list)
         return true;
-    for (const auto &item : m_items) {
+    for (const auto& item : m_items) {
         if (auto group = std::dynamic_pointer_cast<Source::Group>(item)) {
             if (group->sourceList()->containsList(list))
                 return true;
@@ -475,7 +469,7 @@ QString SourceList::traceError() const
     return m_traceError;
 }
 
-bool SourceList::failTrace(const QString &message)
+bool SourceList::failTrace(const QString& message)
 {
     qWarning().noquote() << "Analysis traces:" << message;
     if (m_traceError != message) {
@@ -525,7 +519,7 @@ bool SourceList::traceFavorite(QUuid id) const
 
 bool SourceList::containsProtectedTrace() const
 {
-    for (const auto &item : m_items)
+    for (const auto& item : m_items)
         if (item && !canRemoveTrace(item.uuid()))
             return true;
     return false;
@@ -546,12 +540,12 @@ bool SourceList::canRemoveTrace(QUuid id) const
     return bool(item);
 }
 
-bool SourceList::selectedAnalysisTraces(const QStringList &ids, QVector<Shared::Source> &selected)
+bool SourceList::selectedAnalysisTraces(const QStringList& ids, QVector<Shared::Source>& selected)
 {
     if (ids.isEmpty())
         return failTrace(tr("Select at least one trace."));
     QSet<QUuid> seen;
-    for (const auto &value : ids) {
+    for (const auto& value : ids) {
         const QUuid id(value);
         const int index = getIndexByUUid(id);
         if (id.isNull() || index < 0 || seen.contains(id) || !get(index))
@@ -562,58 +556,58 @@ bool SourceList::selectedAnalysisTraces(const QStringList &ids, QVector<Shared::
     return true;
 }
 
-bool SourceList::setAnalysisTraceFlag(const QStringList &ids, unsigned flag, bool enabled)
+bool SourceList::setAnalysisTraceFlag(const QStringList& ids, unsigned flag, bool enabled)
 {
     clearTraceError();
     QVector<Shared::Source> selected;
     if (!selectedAnalysisTraces(ids, selected))
         return false;
-    if (qobject_cast<remote::GroupItem *>(parent()))
+    if (qobject_cast<remote::GroupItem*>(parent()))
         return failTrace(tr("Remote trace flags cannot be saved in the local project."));
-    for (const auto &item : selected)
+    for (const auto& item : selected)
         if (item->objectName().startsWith("Remote"))
             return failTrace(tr("Remote trace flags cannot be saved in the local project."));
-    for (const auto &item : selected) {
+    for (const auto& item : selected) {
         const auto flags = traceFlags(item.uuid());
         setTraceFlags(item.uuid(), enabled ? flags | flag : flags & ~flag);
     }
     return true;
 }
 
-bool SourceList::setTraceProtected(const QStringList &ids, bool enabled)
+bool SourceList::setTraceProtected(const QStringList& ids, bool enabled)
 {
     return setAnalysisTraceFlag(ids, ProtectedTrace, enabled);
 }
 
-bool SourceList::setTraceFavorite(const QStringList &ids, bool enabled)
+bool SourceList::setTraceFavorite(const QStringList& ids, bool enabled)
 {
     return setAnalysisTraceFlag(ids, FavoriteTrace, enabled);
 }
 
-bool SourceList::removeAnalysisTraces(const QStringList &ids)
+bool SourceList::removeAnalysisTraces(const QStringList& ids)
 {
     clearTraceError();
     QVector<Shared::Source> selected;
     if (!selectedAnalysisTraces(ids, selected))
         return false;
-    for (const auto &item : selected) {
+    for (const auto& item : selected) {
         if (!canRemoveTrace(item.uuid()))
             return failTrace(tr("A selected trace or a trace in its group is protected."));
         if (!safeForBulkRemoval(item))
             return failTrace(tr("Live and remote measurements cannot be deleted with a bulk action."));
     }
-    for (const auto &item : selected)
+    for (const auto& item : selected)
         removeItem(item);
     return true;
 }
 
-SourceList *SourceList::originFor(QUuid id)
+SourceList* SourceList::originFor(QUuid id)
 {
     if (getIndexByUUid(id) >= 0)
         return this;
-    for (const auto &item : m_items) {
+    for (const auto& item : m_items) {
         if (auto group = std::dynamic_pointer_cast<Source::Group>(item)) {
-            if (auto *origin = group->sourceList()->originFor(id))
+            if (auto* origin = group->sourceList()->originFor(id))
                 return origin;
         } else if (auto equalizer = std::dynamic_pointer_cast<Source::Equalizer>(item)) {
             if (equalizer->sourceList()->getIndexByUUid(id) >= 0)
@@ -623,12 +617,12 @@ SourceList *SourceList::originFor(QUuid id)
     return nullptr;
 }
 
-bool SourceList::storeInOrigin(const Shared::Source &item)
+bool SourceList::storeInOrigin(const Shared::Source& item)
 {
     clearTraceError();
     if (!item || !locallyStorable(item))
         return failTrace(tr("This source cannot be stored as a local trace."));
-    auto *origin = originFor(item.uuid());
+    auto* origin = originFor(item.uuid());
     if (!origin)
         return failTrace(tr("The source's analysis group is no longer available."));
     const auto stored = item->store();
@@ -639,32 +633,32 @@ bool SourceList::storeInOrigin(const Shared::Source &item)
     return true;
 }
 
-bool SourceList::storeAnalysisTraces(const QStringList &ids)
+bool SourceList::storeAnalysisTraces(const QStringList& ids)
 {
     clearTraceError();
     QVector<Shared::Source> selected;
     if (!selectedAnalysisTraces(ids, selected))
         return false;
-    if (qobject_cast<Source::Equalizer *>(parent()) || qobject_cast<remote::GroupItem *>(parent()))
+    if (qobject_cast<Source::Equalizer*>(parent()) || qobject_cast<remote::GroupItem*>(parent()))
         return failTrace(tr("Store these sources individually from their properties."));
-    for (const auto &item : selected)
+    for (const auto& item : selected)
         if (!locallyStorable(item))
             return failTrace(tr("A selected source cannot be stored as a local trace."));
     QVector<Shared::Source> stored;
-    for (const auto &item : selected) {
+    for (const auto& item : selected) {
         auto copy = item->store();
         if (!copy)
             return failTrace(tr("A selected source could not be stored."));
         stored.append(copy);
     }
-    for (const auto &copy : stored) {
+    for (const auto& copy : stored) {
         copy->setActive(true);
         appendItem(copy, true);
     }
     return true;
 }
 
-bool SourceList::groupAnalysisTraces(const QStringList &ids)
+bool SourceList::groupAnalysisTraces(const QStringList& ids)
 {
     clearTraceError();
     QVector<Shared::Source> selected;
@@ -672,17 +666,16 @@ bool SourceList::groupAnalysisTraces(const QStringList &ids)
         return false;
     if (!acceptsTraces())
         return failTrace(tr("Groups can only be added to a local analysis group."));
-    for (const auto &item : selected)
+    for (const auto& item : selected)
         if (item->objectName().startsWith("Remote"))
             return failTrace(tr("Remote sources cannot be moved locally."));
-    std::sort(selected.begin(), selected.end(), [this](const auto &a, const auto &b) {
-        return indexOf(a) < indexOf(b);
-    });
+    std::sort(selected.begin(), selected.end(),
+              [this](const auto& a, const auto& b) { return indexOf(a) < indexOf(b); });
     const int position = selected.isEmpty() ? -1 : indexOf(selected.first());
     auto group = std::dynamic_pointer_cast<Source::Group>(add<Source::Group>());
     if (!group)
         return failTrace(tr("The group could not be created."));
-    for (const auto &item : selected)
+    for (const auto& item : selected)
         if (!moveItemTo(item.uuid(), group->sourceList()))
             return false;
     const int groupIndex = indexOf(group->uuid());
@@ -691,13 +684,13 @@ bool SourceList::groupAnalysisTraces(const QStringList &ids)
     return true;
 }
 
-bool SourceList::averageAnalysisTraces(const QStringList &ids, int type)
+bool SourceList::averageAnalysisTraces(const QStringList& ids, int type)
 {
     clearTraceError();
     QVector<Shared::Source> selected;
     if (!selectedAnalysisTraces(ids, selected))
         return false;
-    if (qobject_cast<Source::Equalizer *>(parent()) || qobject_cast<remote::GroupItem *>(parent()))
+    if (qobject_cast<Source::Equalizer*>(parent()) || qobject_cast<remote::GroupItem*>(parent()))
         return failTrace(tr("An average can only be added to a local analysis group."));
     if (type < Union::Vector || type > Union::Power)
         return failTrace(tr("Choose a valid averaging method."));
@@ -717,14 +710,14 @@ bool SourceList::averageAnalysisTraces(const QStringList &ids, int type)
     return true;
 }
 
-int SourceList::indexOf(const Shared::Source &item) const noexcept
+int SourceList::indexOf(const Shared::Source& item) const noexcept
 {
     return static_cast<int>(m_items.indexOf(item));
 }
 
-int SourceList::indexOf(const QUuid &id) const noexcept
+int SourceList::indexOf(const QUuid& id) const noexcept
 {
-    for (auto &e : m_items) {
+    for (auto& e : m_items) {
         if (e) {
             if (e->uuid() == id) {
                 return static_cast<int>(m_items.indexOf(e));
@@ -739,7 +732,7 @@ QJsonArray SourceList::toJSON() const noexcept
 {
     QJsonArray data;
     for (int i = 0; i < m_items.size(); ++i) {
-        auto &item = m_items.at(i);
+        auto& item = m_items.at(i);
         if (!item) {
             continue;
         }
@@ -748,30 +741,32 @@ QJsonArray SourceList::toJSON() const noexcept
         itemJson["data"] = item->toJSON();
         const auto flags = traceFlags(item.uuid());
         if (flags)
-            itemJson["analysis"] = QJsonObject{{"protected", bool(flags & ProtectedTrace)},
-                                               {"favorite", bool(flags & FavoriteTrace)}};
+            itemJson["analysis"] =
+                QJsonObject{{"protected", bool(flags & ProtectedTrace)}, {"favorite", bool(flags & FavoriteTrace)}};
         data.append(itemJson);
     }
     return data;
 }
 
-void SourceList::fromJSON(const QJsonArray &list, const SourceList *topList) noexcept
+void SourceList::fromJSON(const QJsonArray& list, const SourceList* topList) noexcept
 {
-    enum LoadType {InputType, StoredType, UnionType, StandardLineType, FilterType, WindowingType, GroupType, EqualizerType};
-    static std::map<QString, LoadType> typeMap = {
-        {"Input",        InputType},
-        {"Stored",       StoredType},
-        {"Union",        UnionType},
-        {"StandardLine", StandardLineType},
-        {"Filter",       FilterType},
-        {"Windowing",    WindowingType},
-        {"Group",        GroupType},
-        {"Equalizer",    EqualizerType}
+    enum LoadType {
+        InputType,
+        StoredType,
+        UnionType,
+        StandardLineType,
+        FilterType,
+        WindowingType,
+        GroupType,
+        EqualizerType
     };
+    static std::map<QString, LoadType> typeMap = {
+        {"Input", InputType},   {"Stored", StoredType},       {"Union", UnionType}, {"StandardLine", StandardLineType},
+        {"Filter", FilterType}, {"Windowing", WindowingType}, {"Group", GroupType}, {"Equalizer", EqualizerType}};
 
     clean();
 
-    for (const auto &item : list) {
+    for (const auto& item : list) {
         auto object = item.toObject();
 
         if (typeMap.find(object["type"].toString()) == typeMap.end())
@@ -835,7 +830,7 @@ void SourceList::fromJSON(const QJsonArray &list, const SourceList *topList) noe
     }
 }
 
-bool SourceList::save(const QUrl &fileName) const noexcept
+bool SourceList::save(const QUrl& fileName) const noexcept
 {
     QString addSuffix = "";
 
@@ -867,19 +862,16 @@ bool SourceList::save(const QUrl &fileName) const noexcept
 
     return false;
 }
-bool SourceList::load(const QUrl &fileName) noexcept
+bool SourceList::load(const QUrl& fileName) noexcept
 {
     QJsonDocument loadedDocument = readSourceJsonDocument(fileName);
     if (loadedDocument.isNull())
         return false;
     loadedDocument = mapOsmDocument(loadedDocument, fileName);
 
-    enum LoadType {ListType, StoredType, EqualizerType};
+    enum LoadType { ListType, StoredType, EqualizerType };
     static std::map<QString, LoadType> typeMap = {
-        {"sourcelsist", ListType},
-        {"stored",      StoredType},
-        {"Equalizer",   EqualizerType}
-    };
+        {"sourcelsist", ListType}, {"stored", StoredType}, {"Equalizer", EqualizerType}};
 
     const QString rootType = loadedDocument["type"].toString();
     if (typeMap.find(rootType) != typeMap.end()) {
@@ -898,7 +890,7 @@ bool SourceList::load(const QUrl &fileName) noexcept
     return false;
 }
 
-bool SourceList::importSourceFile(const QUrl &fileName) noexcept
+bool SourceList::importSourceFile(const QUrl& fileName) noexcept
 {
     QJsonDocument loadedDocument = readSourceJsonDocument(fileName);
     if (loadedDocument.isNull())
@@ -935,7 +927,7 @@ bool SourceList::importSourceFile(const QUrl &fileName) noexcept
     return false;
 }
 
-bool SourceList::import(const QUrl &fileName, int type)
+bool SourceList::import(const QUrl& fileName, int type)
 {
     if (type == -1) {
         QFileInfo info(fileName.toLocalFile());
@@ -980,7 +972,7 @@ bool SourceList::import(const QUrl &fileName, int type)
     return false;
 }
 
-bool SourceList::importFile(const QUrl &fileName, const QString &separator, bool splitWhitespace)
+bool SourceList::importFile(const QUrl& fileName, const QString& separator, bool splitWhitespace)
 {
     QFile file(fileName.toLocalFile());
     if (!file.open(QIODevice::ReadOnly)) {
@@ -1001,8 +993,7 @@ bool SourceList::importFile(const QUrl &fileName, const QString &separator, bool
 
     while (file.readLine(line, 1024) > 0) {
         QString qLine(line);
-        auto list = splitWhitespace ? qLine.trimmed().split(whitespace, Qt::SkipEmptyParts)
-                                    : qLine.split(separator);
+        auto list = splitWhitespace ? qLine.trimmed().split(whitespace, Qt::SkipEmptyParts) : qLine.split(separator);
         fOk = mOk = false;
 
         if (list.size() > 1) {
@@ -1021,29 +1012,21 @@ bool SourceList::importFile(const QUrl &fileName, const QString &separator, bool
                     coherence = 1;
                 }
 
-                d.push_back({
-                    frequency,
-                    magnitude,
-                    magnitude,
-                    phase,
-                    coherence,
-                    magnitude,
-                    NAN
-                });
+                d.push_back({frequency, magnitude, magnitude, phase, coherence, magnitude, NAN});
             }
         }
     }
 
     bool absolute_scale = maxMagnitude > 30;
-    for (auto &row : d) {
-        row.module    = std::pow(10.f, (row.module    + (absolute_scale ? 0 : 70) - 140) / 20.f);
-        row.magnitude = std::pow(10.f, (row.magnitude - (absolute_scale ? maxMagnitude : 0)      ) / 20.f);
+    for (auto& row : d) {
+        row.module = std::pow(10.f, (row.module + (absolute_scale ? 0 : 70) - 140) / 20.f);
+        row.magnitude = std::pow(10.f, (row.magnitude - (absolute_scale ? maxMagnitude : 0)) / 20.f);
     }
     s->setFrequencyDomainData(std::move(d));
     s->setName(fileName.fileName());
     s->setNotes(notes);
     s->setActive(true);
-    Shared::Source shared{ s };
+    Shared::Source shared{s};
     appendItem(shared, true);
     return true;
 }
@@ -1053,16 +1036,16 @@ QList<QUuid> SourceList::checked() const
     return m_checked;
 }
 
-void SourceList::setChecked(const QList<QUuid> &checked)
+void SourceList::setChecked(const QList<QUuid>& checked)
 {
     m_checked.clear();
-    for (auto &uuid : checked) {
+    for (auto& uuid : checked) {
         if (getIndexByUUid(uuid) > -1) {
             check(uuid);
         }
     }
 }
-bool SourceList::importImpulse(const QUrl &fileName, QString separator)
+bool SourceList::importImpulse(const QUrl& fileName, QString separator)
 {
     QFile file(fileName.toLocalFile());
     if (!file.open(QIODevice::ReadOnly)) {
@@ -1086,11 +1069,7 @@ bool SourceList::importImpulse(const QUrl &fileName, QString separator)
             time = list[0].replace(",", ".").toFloat();
             value = list[1].replace("*", "0").replace(",", ".").toFloat();
 
-            d.push_back({
-                time,
-                value
-            });
-
+            d.push_back({time, value});
         }
     }
 
@@ -1098,10 +1077,10 @@ bool SourceList::importImpulse(const QUrl &fileName, QString separator)
     s->setName(fileName.fileName());
     s->setNotes(notes);
     s->setActive(true);
-    appendItem(Shared::Source{ s }, true);
+    appendItem(Shared::Source{s}, true);
     return true;
 }
-bool SourceList::importWav(const QUrl &fileName)
+bool SourceList::importWav(const QUrl& fileName)
 {
     WavFile wav;
     if (!wav.load(fileName.toLocalFile())) {
@@ -1119,10 +1098,7 @@ bool SourceList::importWav(const QUrl &fileName)
 
     value = wav.nextSample(false, &finished);
     while (!finished) {
-        d.push_back({
-            time,
-            value
-        });
+        d.push_back({time, value});
 
         if (maxValue < std::abs(value)) {
             maxValue = std::abs(value);
@@ -1132,7 +1108,7 @@ bool SourceList::importWav(const QUrl &fileName)
         time += dt;
     }
 
-    for (auto &row : d) {
+    for (auto& row : d) {
         row.time = row.time - offset;
     }
 
@@ -1142,7 +1118,7 @@ bool SourceList::importWav(const QUrl &fileName)
     s->setName(fileName.fileName());
     s->setNotes(notes);
     s->setActive(true);
-    Shared::Source shared{ s };
+    Shared::Source shared{s};
     appendItem(shared, true);
     return true;
 }
@@ -1180,7 +1156,7 @@ QColor SourceList::highlightColor() const
             return item->color();
         }
     }
-    return QColor{ "black" };
+    return QColor{"black"};
 }
 
 void SourceList::check(const QUuid item)
@@ -1197,7 +1173,7 @@ void SourceList::uncheck(const QUuid item)
 
 void SourceList::checkAll()
 {
-    for (auto &item : m_items) {
+    for (auto& item : m_items) {
         if (item) {
             check(item->uuid());
         }
@@ -1209,7 +1185,7 @@ void SourceList::uncheckAll()
     m_checked.clear();
 }
 
-bool SourceList::isChecked(const QUuid &item) const noexcept
+bool SourceList::isChecked(const QUuid& item) const noexcept
 {
     if (item.isNull()) {
         return false;
@@ -1230,31 +1206,31 @@ QUuid SourceList::firstChecked() const noexcept
     return m_checked.at(0);
 }
 
-bool SourceList::loadList(const QJsonDocument &document, const QUrl &fileName) noexcept
+bool SourceList::loadList(const QJsonDocument& document, const QUrl& fileName) noexcept
 {
-    fromJSON( document["list"].toArray(), this );
+    fromJSON(document["list"].toArray(), this);
     setSelected(document["selected"].toInt(-1));
 
     emit loaded(fileName);
     return true;
 }
 
-template<typename T> bool SourceList::loadObject(const QJsonObject &data, const SourceList *topList)
+template <typename T> bool SourceList::loadObject(const QJsonObject& data, const SourceList* topList)
 {
     if (data.isEmpty())
         return false;
 
     auto s = std::make_shared<T>();
     s->fromJSON(data, topList);
-    Shared::Source shared{ s };
+    Shared::Source shared{s};
     appendItem(shared, false);
     nextColor();
     return true;
 }
 
-template<typename T, typename... Ts> Shared::Source SourceList::add(Ts... args)
+template <typename T, typename... Ts> Shared::Source SourceList::add(Ts... args)
 {
-    Shared::Source t{ std::make_shared<T>(&args...) };
+    Shared::Source t{std::make_shared<T>(&args...)};
     appendItem(t, true);
     return t;
 }
@@ -1284,7 +1260,7 @@ Shared::Source SourceList::addEqualizer()
 
 Shared::Source SourceList::addGroup()
 {
-    auto shared_group =  add<Source::Group>();
+    auto shared_group = add<Source::Group>();
     if (auto group = std::dynamic_pointer_cast<Source::Group>(shared_group)) {
         auto addInto = selected();
         if (addInto && !std::dynamic_pointer_cast<Source::Group>(addInto))
@@ -1308,7 +1284,7 @@ int SourceList::appendAll()
     return 0;
 }
 
-void SourceList::appendItem(const Shared::Source &item, bool autocolor)
+void SourceList::appendItem(const Shared::Source& item, bool autocolor)
 {
     if (!item || getByUUid(item->uuid())) {
         return;
@@ -1325,27 +1301,22 @@ void SourceList::appendItem(const Shared::Source &item, bool autocolor)
     emit countChanged();
 }
 
-void SourceList::watchItem(const Shared::Source &item)
+void SourceList::watchItem(const Shared::Source& item)
 {
     if (!item)
         return;
     const QUuid id = item->uuid();
-    m_itemConnections.insert(id, {
-        connect(item.get(), &Abstract::Source::nameChanged, this, [this, id]() {
-            emit itemNameChanged(id);
-        }),
-        connect(item.get(), &Abstract::Source::colorChanged, this, [this, id]() {
-            emit itemColorChanged(id);
-        })
-    });
+    m_itemConnections.insert(
+        id, {connect(item.get(), &Abstract::Source::nameChanged, this, [this, id]() { emit itemNameChanged(id); }),
+             connect(item.get(), &Abstract::Source::colorChanged, this, [this, id]() { emit itemColorChanged(id); })});
 }
 
-void SourceList::unwatchItem(const Shared::Source &item)
+void SourceList::unwatchItem(const Shared::Source& item)
 {
     if (!item)
         return;
     const auto connections = m_itemConnections.take(item->uuid());
-    for (const auto &connection : connections)
+    for (const auto& connection : connections)
         disconnect(connection);
 }
 
@@ -1354,7 +1325,7 @@ void SourceList::takeItem(Shared::Source item)
     appendItem(item, false);
 }
 
-void SourceList::removeItem(const Shared::Source &item, bool deleteItem)
+void SourceList::removeItem(const Shared::Source& item, bool deleteItem)
 {
     if (!item) {
         return;
@@ -1389,13 +1360,13 @@ void SourceList::removeItem(const Shared::Source &item, bool deleteItem)
         emit countChanged();
 }
 
-void SourceList::removeItem(const QUuid &uuid, bool deleteItem)
+void SourceList::removeItem(const QUuid& uuid, bool deleteItem)
 {
     if (auto s = getByUUid(uuid)) {
         removeItem(s, deleteItem);
     }
 }
-void SourceList::cloneItem(const Shared::Source &item)
+void SourceList::cloneItem(const Shared::Source& item)
 {
     if (item) {
         auto newItem = item->clone();
@@ -1405,17 +1376,13 @@ void SourceList::cloneItem(const Shared::Source &item)
     }
 }
 
-void SourceList::storeItem(const Shared::Source &item)
+void SourceList::storeItem(const Shared::Source& item)
 {
     if (!item) {
         return;
     }
     Shared::Source newItem;
-    QMetaObject::invokeMethod(
-        item.get(),
-        "store",
-        Qt::DirectConnection,
-        Q_RETURN_ARG(Shared::Source, newItem));
+    QMetaObject::invokeMethod(item.get(), "store", Qt::DirectConnection, Q_RETURN_ARG(Shared::Source, newItem));
 
     if (newItem) {
         newItem->setActive(true);

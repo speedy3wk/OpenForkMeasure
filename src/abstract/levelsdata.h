@@ -27,16 +27,17 @@
 
 #include "math/meter.h"
 
-namespace Abstract {
+namespace Abstract
+{
 
 //! Level statistics over the observed period, as shown by the level meters.
 enum class LevelStatistic {
-    Maximum,            //!< highest Fast/Slow level since start
-    SampledPeak,        //!< highest sample magnitude since start
-    InterpolatedPeak,   //!< sampled peak refined between samples
-    Leq,                //!< equivalent level since start
-    LeqMaximum,         //!< highest full rolling Leq window
-    RasterMaximum       //!< highest clock-aligned Leq window
+    Maximum,          //!< highest Fast/Slow level since start
+    SampledPeak,      //!< highest sample magnitude since start
+    InterpolatedPeak, //!< sampled peak refined between samples
+    Leq,              //!< equivalent level since start
+    LeqMaximum,       //!< highest full rolling Leq window
+    RasterMaximum     //!< highest clock-aligned Leq window
 };
 
 struct StatisticReading {
@@ -52,14 +53,13 @@ struct StatisticReading {
 };
 
 struct LevelsData {
-
     struct Key {
         Weighting::Curve curve;
         Meter::Time time;
 
-        bool operator==(const Key &other) const;
+        bool operator==(const Key& other) const;
         struct Hash {
-            std::size_t operator()(const Key &k) const;
+            std::size_t operator()(const Key& k) const;
         };
     };
 
@@ -70,11 +70,11 @@ struct LevelsData {
     key_map::iterator begin();
     key_map::iterator end();
 
-    key_map     m_data;
-    key_map     m_peaks;
+    key_map m_data;
+    key_map m_peaks;
     std::map<Weighting::Curve, std::map<QString, float>> m_sampleLeq;
     std::map<Weighting::Curve, std::map<QString, StatisticReading>> m_statistics;
-    float       m_referenceLevel;
+    float m_referenceLevel;
 };
 
 } // namespace Abstract

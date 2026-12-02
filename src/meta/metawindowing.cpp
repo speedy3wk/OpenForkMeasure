@@ -18,48 +18,32 @@
 
 #include "metawindowing.h"
 
-namespace Meta {
+namespace Meta
+{
 
-const std::map<Windowing::Mode, QString>Windowing::m_modeMap = {
-    {Windowing::Mode::FFT8,  "FFT 8"},
-    {Windowing::Mode::FFT9,  "FFT 9"},
-    {Windowing::Mode::FFT10, "FFT 10"},
-    {Windowing::Mode::FFT11, "FFT 11"},
-    {Windowing::Mode::FFT12, "FFT 12"},
-    {Windowing::Mode::FFT13, "FFT 13"},
-    {Windowing::Mode::FFT14, "FFT 14"},
-    {Windowing::Mode::FFT15, "FFT 15"},
-    {Windowing::Mode::FFT16, "FFT 16"},
-    {Windowing::Mode::LTW1,  "LTW1"},
-    {Windowing::Mode::LTW2,  "LTW2"},
-    {Windowing::Mode::LTW3,  "LTW3"},
+const std::map<Windowing::Mode, QString> Windowing::m_modeMap = {
+    {Windowing::Mode::FFT8, "FFT 8"},   {Windowing::Mode::FFT9, "FFT 9"},   {Windowing::Mode::FFT10, "FFT 10"},
+    {Windowing::Mode::FFT11, "FFT 11"}, {Windowing::Mode::FFT12, "FFT 12"}, {Windowing::Mode::FFT13, "FFT 13"},
+    {Windowing::Mode::FFT14, "FFT 14"}, {Windowing::Mode::FFT15, "FFT 15"}, {Windowing::Mode::FFT16, "FFT 16"},
+    {Windowing::Mode::LTW1, "LTW1"},    {Windowing::Mode::LTW2, "LTW2"},    {Windowing::Mode::LTW3, "LTW3"},
 };
-const std::map<Windowing::Mode, int>Windowing::m_FFTsizes = {
-    {Windowing::Mode::FFT8,   8},
-    {Windowing::Mode::FFT9,   9},
-    {Windowing::Mode::FFT10, 10},
-    {Windowing::Mode::FFT11, 11},
-    {Windowing::Mode::FFT12, 12},
-    {Windowing::Mode::FFT13, 13},
-    {Windowing::Mode::FFT14, 14},
-    {Windowing::Mode::FFT15, 15},
-    {Windowing::Mode::FFT16, 16},
-    {Windowing::Mode::LTW1,  16},
-    {Windowing::Mode::LTW2,  16},
-    {Windowing::Mode::LTW3,  16},
+const std::map<Windowing::Mode, int> Windowing::m_FFTsizes = {
+    {Windowing::Mode::FFT8, 8},   {Windowing::Mode::FFT9, 9},   {Windowing::Mode::FFT10, 10},
+    {Windowing::Mode::FFT11, 11}, {Windowing::Mode::FFT12, 12}, {Windowing::Mode::FFT13, 13},
+    {Windowing::Mode::FFT14, 14}, {Windowing::Mode::FFT15, 15}, {Windowing::Mode::FFT16, 16},
+    {Windowing::Mode::LTW1, 16},  {Windowing::Mode::LTW2, 16},  {Windowing::Mode::LTW3, 16},
 };
 
-Windowing::Windowing() : m_wide(1), m_offset(0),
-    m_minFrequency(20), m_maxFrequency(20000),
-    m_mode(FFT10), m_domain(SourceDomain::Time),
-    m_windowFunctionType(WindowFunction::Type::Hann)
+Windowing::Windowing()
+    : m_wide(1), m_offset(0), m_minFrequency(20), m_maxFrequency(20000), m_mode(FFT10), m_domain(SourceDomain::Time),
+      m_windowFunctionType(WindowFunction::Type::Hann)
 {
 }
 
 QStringList Windowing::getAvailableModes()
 {
     QStringList typeList;
-    for (const auto &type : m_modeMap) {
+    for (const auto& type : m_modeMap) {
         typeList << type.second;
     }
     return typeList;
@@ -70,17 +54,17 @@ QStringList Windowing::getAvailableWindowTypes()
     return WindowFunction::getTypes();
 }
 
-const WindowFunction::Type &Windowing::windowFunctionType() const
+const WindowFunction::Type& Windowing::windowFunctionType() const
 {
     return m_windowFunctionType;
 }
 
-void Windowing::setWindowFunctionType(const QVariant &newWindowFunctionType)
+void Windowing::setWindowFunctionType(const QVariant& newWindowFunctionType)
 {
     setWindowFunctionType(newWindowFunctionType.value<WindowFunction::Type>());
 }
 
-void Windowing::setWindowFunctionType(const WindowFunction::Type &newWindowFunctionType)
+void Windowing::setWindowFunctionType(const WindowFunction::Type& newWindowFunctionType)
 {
     if (m_windowFunctionType == newWindowFunctionType)
         return;
@@ -156,12 +140,12 @@ void Windowing::setMode(QVariant newMode)
     setMode(newMode.value<Mode>());
 }
 
-const QString &Windowing::tipName() const
+const QString& Windowing::tipName() const
 {
     return m_tipName;
 }
 
-void Windowing::setTipName(const QString &newTipName)
+void Windowing::setTipName(const QString& newTipName)
 {
     if (m_tipName == newTipName)
         return;

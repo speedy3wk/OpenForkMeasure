@@ -25,11 +25,8 @@ class SinSweep : public OutputDevice
     Q_OBJECT
 
 public:
-    explicit SinSweep(GeneratorThread *parent);
-    float startFrequency() const
-    {
-        return m_start;
-    }
+    explicit SinSweep(GeneratorThread* parent);
+    float startFrequency() const { return m_start; }
 
 public slots:
     void setStart(int start);

@@ -26,11 +26,11 @@ class MLSPlus : public OutputDevice
     Q_OBJECT
 
 public:
-    explicit MLSPlus(QObject *parent = nullptr);
+    explicit MLSPlus(QObject* parent = nullptr);
     Sample sample() override;
 
 private:
-    std::array<bool, 17>  m_state;
+    std::array<bool, 17> m_state;
 };
 
 #endif // MLSPLUS_H

@@ -18,11 +18,10 @@
 #include "levelobject.h"
 #include <QDebug>
 
-namespace Chart {
-
-LevelObject::LevelObject() : m_curve(Weighting::A), m_time(Meter::Slow), m_mode(SPL), m_pause(false)
+namespace Chart
 {
-}
+
+LevelObject::LevelObject() : m_curve(Weighting::A), m_time(Meter::Slow), m_mode(SPL), m_pause(false) {}
 
 QStringList LevelObject::getAvailableCurves() const
 {
@@ -44,7 +43,7 @@ QString LevelObject::curveName() const
     return Weighting::curveName(m_curve);
 }
 
-void LevelObject::setCurve(const QString &curve)
+void LevelObject::setCurve(const QString& curve)
 {
     auto newCurve = Weighting::curveByName(curve);
     if (newCurve != m_curve) {
@@ -63,7 +62,7 @@ QString LevelObject::timeName() const
     return Meter::timeName(m_time);
 }
 
-void LevelObject::setTime(const QString &time)
+void LevelObject::setTime(const QString& time)
 {
     auto newTime = Meter::timeByName(time);
     if (newTime != m_time) {
@@ -77,23 +76,21 @@ LevelObject::Mode LevelObject::mode() const
     return m_mode;
 }
 
-const std::unordered_map<LevelObject::Mode, QString>LevelObject::m_modeMap = {
-    {LevelObject::DBFS,  "dBfs"},
-    {LevelObject::SPL,   "SPL"}
-};
+const std::unordered_map<LevelObject::Mode, QString> LevelObject::m_modeMap = {{LevelObject::DBFS, "dBfs"},
+                                                                               {LevelObject::SPL, "SPL"}};
 
 QString LevelObject::modeName() const
 {
     try {
         return m_modeMap.at(m_mode);
-    } catch (std::exception &e) {
-        qDebug() << __FILE__ << ":" << __LINE__  << e.what();
+    } catch (std::exception& e) {
+        qDebug() << __FILE__ << ":" << __LINE__ << e.what();
     }
     Q_ASSERT(false);
     return "";
 }
 
-void LevelObject::setMode(const Mode &mode)
+void LevelObject::setMode(const Mode& mode)
 {
     if (m_mode != mode) {
         m_mode = mode;
@@ -101,7 +98,7 @@ void LevelObject::setMode(const Mode &mode)
     }
 }
 
-void LevelObject::setMode(const int &mode)
+void LevelObject::setMode(const int& mode)
 {
     setMode(static_cast<Mode>(mode));
 }
@@ -114,7 +111,6 @@ bool LevelObject::pause() const
 void LevelObject::setPause(bool pause)
 {
     if (m_pause != pause) {
-
         m_pause = pause;
         emit pauseChanged(m_pause);
     }

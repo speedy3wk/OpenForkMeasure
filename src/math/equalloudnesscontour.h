@@ -21,7 +21,8 @@
 
 #include <vector>
 
-namespace Math {
+namespace Math
+{
 
 class EqualLoudnessContour
 {

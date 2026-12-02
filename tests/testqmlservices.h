@@ -20,14 +20,10 @@ class TestQmlServices
 {
 public:
     TestQmlServices()
-        : sources(std::make_shared<SourceList>(nullptr, false)),
-          generator(settings.getGroup("generator")),
-          targetTrace(settings.getGroup("targettrace")),
-          workspace(directory.filePath("workspace.sqlite")),
-          worker(directory.filePath("worker"), {}, {}),
-          eventAudioPlayer(&workspace, directory.filePath("worker"), {}),
-          autoSaver(settings.getGroup("autosaver"), sources),
-          remoteClient(settings.getGroup("remoteClient")),
+        : sources(std::make_shared<SourceList>(nullptr, false)), generator(settings.getGroup("generator")),
+          targetTrace(settings.getGroup("targettrace")), workspace(directory.filePath("workspace.sqlite")),
+          worker(directory.filePath("worker"), {}, {}), eventAudioPlayer(&workspace, directory.filePath("worker"), {}),
+          autoSaver(settings.getGroup("autosaver"), sources), remoteClient(settings.getGroup("remoteClient")),
           remoteGenerator(std::make_shared<Generator>(settings.getGroup("remoteGenerator"))),
           remoteServer(remoteGenerator)
     {
@@ -53,7 +49,7 @@ public:
 
 inline void provideTestQmlServices()
 {
-    static auto *services = new TestQmlServices;
+    static auto* services = new TestQmlServices;
     qmlservices::provide(&services->settings);
     qmlservices::provide(services->sources.get());
     qmlservices::provide(&services->generator);
@@ -68,9 +64,9 @@ inline void provideTestQmlServices()
 
 // Main.qml binds Theme.dark to the appearance setting; tests that load
 // components without it set the theme directly.
-inline void provideTestTheme(QQmlEngine &engine, bool dark)
+inline void provideTestTheme(QQmlEngine& engine, bool dark)
 {
-    auto *theme = engine.singletonInstance<QObject *>("OpenForkMeasure.Design", "Theme");
+    auto* theme = engine.singletonInstance<QObject*>("OpenForkMeasure.Design", "Theme");
     if (theme)
         theme->setProperty("dark", dark);
 }

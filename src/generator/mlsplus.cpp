@@ -17,8 +17,7 @@
  */
 #include "mlsplus.h"
 
-MLSPlus::MLSPlus(QObject *parent)
-    : OutputDevice{parent}, m_state{}
+MLSPlus::MLSPlus(QObject* parent) : OutputDevice{parent}, m_state{}
 {
     m_name = "MLS+";
     std::fill(m_state.begin(), m_state.end(), false);
@@ -30,7 +29,7 @@ Sample MLSPlus::sample()
     static std::size_t counter = 0;
     if (++counter == 65'536) {
         counter = 0;
-        return { 0 };
+        return {0};
     }
     /*
      * W. Stahnke.
@@ -39,7 +38,7 @@ Sample MLSPlus::sample()
      *
      * @url https://www.ams.org/journals/mcom/1973-27-124/S0025-5718-1973-0327722-7/S0025-5718-1973-0327722-7.pdf
      */
-    bool input  = m_state[16];
+    bool input = m_state[16];
     m_state[16] = m_state[15];
     m_state[15] = m_state[14];
     m_state[14] = m_state[13];
@@ -47,18 +46,18 @@ Sample MLSPlus::sample()
     m_state[12] = m_state[11];
     m_state[11] = m_state[10];
     m_state[10] = m_state[9];
-    m_state[9]  = m_state[8];
-    m_state[8]  = m_state[7];
-    m_state[7]  = m_state[6];
-    m_state[6]  = m_state[5];
-    m_state[5]  = m_state[4] != input;
-    m_state[4]  = m_state[3];
-    m_state[3]  = m_state[2] != input;
-    m_state[2]  = m_state[1] != input;
-    m_state[1]  = m_state[0];
-    m_state[0]  = input;
+    m_state[9] = m_state[8];
+    m_state[8] = m_state[7];
+    m_state[7] = m_state[6];
+    m_state[6] = m_state[5];
+    m_state[5] = m_state[4] != input;
+    m_state[4] = m_state[3];
+    m_state[3] = m_state[2] != input;
+    m_state[2] = m_state[1] != input;
+    m_state[1] = m_state[0];
+    m_state[0] = input;
 
-    Sample s = { m_state[16] ? 1.f : -1.f };
+    Sample s = {m_state[16] ? 1.f : -1.f};
 
     // -18dB to align rms level with pink noise
     s.f *= m_gain / 8;

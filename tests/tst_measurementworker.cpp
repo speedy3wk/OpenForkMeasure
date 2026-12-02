@@ -10,11 +10,10 @@
 #include "worker/workerserver.h"
 
 
-
-namespace {
-
-struct WorkerProcess
+namespace
 {
+
+struct WorkerProcess {
     QTemporaryDir directory;
     QProcess process;
 
@@ -24,10 +23,7 @@ struct WorkerProcess
         QLocalServer::removeServer(worker::WorkerServer::endpointName(directory.path()));
     }
 
-    void start()
-    {
-        process.start(QCoreApplication::applicationFilePath(), {"--fixture-worker", directory.path()});
-    }
+    void start() { process.start(QCoreApplication::applicationFilePath(), {"--fixture-worker", directory.path()}); }
 
     void stop()
     {
@@ -49,7 +45,7 @@ struct WorkerProcess
     }
 };
 
-QJsonObject exchange(QLocalSocket &socket, const QJsonObject &request)
+QJsonObject exchange(QLocalSocket& socket, const QJsonObject& request)
 {
     const auto bytes = QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n';
     if (socket.write(bytes) != bytes.size())
@@ -61,13 +57,13 @@ QJsonObject exchange(QLocalSocket &socket, const QJsonObject &request)
     return QJsonDocument::fromJson(socket.readLine()).object();
 }
 
-QJsonObject authenticate(QLocalSocket &socket, const QByteArray &token)
+QJsonObject authenticate(QLocalSocket& socket, const QByteArray& token)
 {
-    return exchange(socket, {{"protocol", 1}, {"id", "auth"}, {"method", "authenticate"},
-                             {"token", QString::fromLatin1(token)}});
+    return exchange(
+        socket, {{"protocol", 1}, {"id", "auth"}, {"method", "authenticate"}, {"token", QString::fromLatin1(token)}});
 }
 
-QJsonObject request(QLocalSocket &socket, const QString &method)
+QJsonObject request(QLocalSocket& socket, const QString& method)
 {
     return exchange(socket, {{"protocol", 1}, {"id", method}, {"method", method}});
 }
@@ -100,7 +96,7 @@ private slots:
 #ifdef Q_OS_UNIX
         const auto permissions = QFile::permissions(worker::WorkerServer::keyPath(worker.directory.path()));
         QVERIFY(!(permissions & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ReadOther |
-                                  QFileDevice::WriteOther)));
+                                 QFileDevice::WriteOther)));
 #endif
         QVERIFY(request(socket, "shutdown").value("result").toObject().value("stopping").toBool());
         QVERIFY(worker.process.waitForFinished());
@@ -189,10 +185,10 @@ private slots:
         QTest::addColumn<QByteArray>("bytes");
         QTest::addColumn<QString>("code");
         QTest::newRow("invalid-json") << QByteArray("not json\n") << QString("invalid-json");
-        QTest::newRow("wrong-version")
-            << QByteArray("{\"protocol\":2,\"id\":\"test\",\"method\":\"status\"}\n") << QString("invalid-envelope");
-        QTest::newRow("oversized")
-            << QByteArray(worker::WorkerServer::MaximumRequestBytes + 1, 'x') << QString("request-too-large");
+        QTest::newRow("wrong-version") << QByteArray("{\"protocol\":2,\"id\":\"test\",\"method\":\"status\"}\n")
+                                       << QString("invalid-envelope");
+        QTest::newRow("oversized") << QByteArray(worker::WorkerServer::MaximumRequestBytes + 1, 'x')
+                                   << QString("request-too-large");
     }
 
     void malformedUnsupportedAndOversizedRequestsAreRejected()
@@ -281,9 +277,12 @@ private slots:
         QLocalSocket socket;
         socket.connectToServer(worker::WorkerServer::endpointName(worker.directory.path()));
         QVERIFY(socket.waitForConnected());
-        const auto authentication = QJsonDocument(QJsonObject{
-            {"protocol", 1}, {"id", "fragmented-auth"}, {"method", "authenticate"},
-            {"token", QString::fromLatin1(worker.token())}}).toJson(QJsonDocument::Compact) + '\n';
+        const auto authentication = QJsonDocument(QJsonObject{{"protocol", 1},
+                                                              {"id", "fragmented-auth"},
+                                                              {"method", "authenticate"},
+                                                              {"token", QString::fromLatin1(worker.token())}})
+                                        .toJson(QJsonDocument::Compact) +
+                                    '\n';
         const auto split = authentication.size() / 2;
         QCOMPARE(socket.write(authentication.first(split)), split);
         socket.flush();
@@ -295,9 +294,8 @@ private slots:
         const auto auth = QJsonDocument::fromJson(socket.readLine()).object();
         QCOMPARE(auth.value("id").toString(), "fragmented-auth");
         QVERIFY(auth.contains("result"));
-        const QByteArray pipelined =
-            "{\"protocol\":1,\"id\":\"first\",\"method\":\"status\"}\n"
-            "{\"protocol\":1,\"id\":\"second\",\"method\":\"status\"}\n";
+        const QByteArray pipelined = "{\"protocol\":1,\"id\":\"first\",\"method\":\"status\"}\n"
+                                     "{\"protocol\":1,\"id\":\"second\",\"method\":\"status\"}\n";
         QCOMPARE(socket.write(pipelined), pipelined.size());
         socket.flush();
         if (!socket.canReadLine())
@@ -342,7 +340,7 @@ private slots:
     }
 };
 
-int main(int argc, char **argv)
+int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
     if (app.arguments().size() == 3 && app.arguments().at(1) == "--fixture-worker") {

@@ -23,8 +23,10 @@
 #include <vector>
 #include <time.h>
 
-namespace audio {
-namespace {
+namespace audio
+{
+namespace
+{
 
 constexpr auto AudioClass = "io/github/speedy3wk/openforkmeasure/AndroidAudio";
 constexpr auto ServiceClass = "io/github/speedy3wk/openforkmeasure/MeasurementService";
@@ -37,13 +39,11 @@ constexpr auto IoTimeoutNs = 100000000LL;
 constexpr auto StallTimeout = std::chrono::seconds(2);
 constexpr auto RecordingStartupTimeout = std::chrono::seconds(3);
 
-void JNICALL nativeDevicesChanged(JNIEnv *, jclass, jlong handle)
+void JNICALL nativeDevicesChanged(JNIEnv*, jclass, jlong handle)
 {
-    auto *plugin = reinterpret_cast<AndroidOboePlugin *>(quintptr(handle));
+    auto* plugin = reinterpret_cast<AndroidOboePlugin*>(quintptr(handle));
     if (plugin) {
-        QMetaObject::invokeMethod(plugin, [plugin]() {
-            emit plugin->deviceListChanged();
-        }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(plugin, [plugin]() { emit plugin->deviceListChanged(); }, Qt::QueuedConnection);
     }
 }
 
@@ -59,8 +59,7 @@ QStringList channelNames(int count)
 int64_t clockTimeNs(clockid_t clock)
 {
     timespec value{};
-    if (clock_gettime(clock, &value) != 0 || value.tv_sec < 0 || value.tv_nsec < 0 ||
-        value.tv_nsec >= 1000000000 ||
+    if (clock_gettime(clock, &value) != 0 || value.tv_sec < 0 || value.tv_nsec < 0 || value.tv_nsec >= 1000000000 ||
         value.tv_sec > (std::numeric_limits<int64_t>::max() - value.tv_nsec) / 1000000000)
         return 0;
     return int64_t(value.tv_sec) * 1000000000 + value.tv_nsec;
@@ -85,7 +84,7 @@ void releaseCapture()
     QJniObject::callStaticMethod<void>(ServiceClass, "releaseCapture", "()V");
 }
 
-void closeNative(const std::shared_ptr<oboe::AudioStream> &stream)
+void closeNative(const std::shared_ptr<oboe::AudioStream>& stream)
 {
     if (!stream)
         return;
@@ -97,9 +96,9 @@ void closeNative(const std::shared_ptr<oboe::AudioStream> &stream)
 struct OboeStreamState {
     std::shared_ptr<oboe::AudioStream> native;
     QJniObject android;
-    QIODevice *endpoint = nullptr;
-    Stream *stream = nullptr;
-    QThread *thread = nullptr;
+    QIODevice* endpoint = nullptr;
+    Stream* stream = nullptr;
+    QThread* thread = nullptr;
     Plugin::Direction direction = Plugin::Input;
     int32_t deviceId = 0;
     int32_t sessionId = 0;
@@ -111,10 +110,10 @@ struct OboeStreamState {
     std::atomic<bool> stopping{false};
 };
 
-void runOboe(OboeStreamState &state)
+void runOboe(OboeStreamState& state)
 {
     QJniEnvironment environment;
-    auto *input = state.direction == Plugin::Input ? qobject_cast<InputDevice *>(state.endpoint) : nullptr;
+    auto* input = state.direction == Plugin::Input ? qobject_cast<InputDevice*>(state.endpoint) : nullptr;
     const auto frameBytes = qint64(state.channels) * qint64(sizeof(float));
     auto lastProgress = std::chrono::steady_clock::now();
     const auto started = lastProgress;
@@ -135,8 +134,7 @@ void runOboe(OboeStreamState &state)
         }
 
         if (state.direction == Plugin::Input) {
-            const auto recordingStatus = state.android.callMethod<jint>(
-                "recordingStatus", "(I)I", state.sessionId);
+            const auto recordingStatus = state.android.callMethod<jint>("recordingStatus", "(I)I", state.sessionId);
             if (recordingStatus < 0 || recordingStatus > 2) {
                 qWarning("Android returned an invalid microphone capture status.");
                 failed = true;
@@ -169,8 +167,7 @@ void runOboe(OboeStreamState &state)
                     failed = true;
                     break;
                 }
-                const auto currentStatus = state.android.callMethod<jint>(
-                    "recordingStatus", "(I)I", state.sessionId);
+                const auto currentStatus = state.android.callMethod<jint>("recordingStatus", "(I)I", state.sessionId);
                 if (currentStatus < 0 || currentStatus > 2) {
                     qWarning("Android returned an invalid microphone capture status.");
                     failed = true;
@@ -203,16 +200,15 @@ void runOboe(OboeStreamState &state)
                 std::optional<AndroidFrameTimestamp> timestamp;
                 const auto nativeTimestamp = state.native->getTimestamp(CLOCK_MONOTONIC);
                 if (nativeTimestamp) {
-                    timestamp = AndroidFrameTimestamp{nativeTimestamp.value().position,
-                                                      nativeTimestamp.value().timestamp};
+                    timestamp =
+                        AndroidFrameTimestamp{nativeTimestamp.value().position, nativeTimestamp.value().timestamp};
                 }
                 const auto firstFrame = state.native->getFramesRead() - frames;
-                const auto timing = clock.map(firstFrame, state.sampleRate, timestamp,
-                                              observeClocks(), discontinuity);
-                const auto *bytes = reinterpret_cast<const char *>(state.buffer.data());
+                const auto timing = clock.map(firstFrame, state.sampleRate, timestamp, observeClocks(), discontinuity);
+                const auto* bytes = reinterpret_cast<const char*>(state.buffer.data());
                 const auto size = qint64(frames) * frameBytes;
-                const auto written = input ? input->writePacket(bytes, size, timing)
-                                           : state.endpoint->write(bytes, size);
+                const auto written =
+                    input ? input->writePacket(bytes, size, timing) : state.endpoint->write(bytes, size);
                 if (written != size) {
                     qWarning("Cannot deliver an Android audio input packet.");
                     failed = true;
@@ -222,7 +218,7 @@ void runOboe(OboeStreamState &state)
         } else {
             if (pending == 0) {
                 std::fill(state.buffer.begin(), state.buffer.end(), 0.f);
-                const auto read = state.endpoint->read(reinterpret_cast<char *>(state.buffer.data()),
+                const auto read = state.endpoint->read(reinterpret_cast<char*>(state.buffer.data()),
                                                        qint64(state.transferFrames) * frameBytes);
                 if (read < 0 || read % frameBytes != 0) {
                     qWarning("Cannot read a complete Android audio output packet.");
@@ -232,8 +228,8 @@ void runOboe(OboeStreamState &state)
                 pending = state.transferFrames;
                 offset = 0;
             }
-            const auto result = state.native->write(
-                state.buffer.data() + std::size_t(offset) * state.channels, pending, IoTimeoutNs);
+            const auto result =
+                state.native->write(state.buffer.data() + std::size_t(offset) * state.channels, pending, IoTimeoutNs);
             if (!result) {
                 if (result.error() != oboe::Result::ErrorTimeout) {
                     qWarning() << "Android audio output failed:" << oboe::convertToText(result.error());
@@ -256,9 +252,7 @@ void runOboe(OboeStreamState &state)
     }
 
     if (failed && !state.stopping.load(std::memory_order_acquire)) {
-        QMetaObject::invokeMethod(state.stream, [stream = state.stream]() {
-            stream->close();
-        }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(state.stream, [stream = state.stream]() { stream->close(); }, Qt::QueuedConnection);
     }
 }
 
@@ -267,10 +261,8 @@ void runOboe(OboeStreamState &state)
 AndroidOboePlugin::AndroidOboePlugin()
 {
     QJniEnvironment environment;
-    const JNINativeMethod methods[] = {
-        {const_cast<char *>("nativeDevicesChanged"), const_cast<char *>("(J)V"),
-         reinterpret_cast<void *>(nativeDevicesChanged)}
-    };
+    const JNINativeMethod methods[] = {{const_cast<char*>("nativeDevicesChanged"), const_cast<char*>("(J)V"),
+                                        reinterpret_cast<void*>(nativeDevicesChanged)}};
     if (!environment.registerNativeMethods(AudioClass, methods, 1)) {
         qCritical("Cannot register the Android audio device callback.");
         return;
@@ -288,9 +280,9 @@ AndroidOboePlugin::AndroidOboePlugin()
     }
     if (QNativeInterface::QAndroidApplication::isActivityContext()) {
         QMicrophonePermission microphone;
-        auto *application = QCoreApplication::instance();
+        auto* application = QCoreApplication::instance();
         if (application->checkPermission(microphone) == Qt::PermissionStatus::Undetermined) {
-            application->requestPermission(microphone, this, [this](const QPermission &permission) {
+            application->requestPermission(microphone, this, [this](const QPermission& permission) {
                 if (permission.status() != Qt::PermissionStatus::Granted)
                     qWarning("Android microphone permission was denied.");
                 emit deviceListChanged();
@@ -329,12 +321,11 @@ DeviceInfo::List AndroidOboePlugin::getDeviceInfoList() const
     }
 
     const auto entries = document.array();
-    const auto unprocessedSupported =
-        m_android.callMethod<jboolean>("supportsUnprocessed", "()Z");
+    const auto unprocessedSupported = m_android.callMethod<jboolean>("supportsUnprocessed", "()Z");
     QMap<QString, int> nameCounts;
-    for (const auto &value : entries)
+    for (const auto& value : entries)
         ++nameCounts[value.toObject().value("name").toString().trimmed()];
-    for (const auto &value : entries) {
+    for (const auto& value : entries) {
         const auto device = value.toObject();
         const auto id = device.value("id").toInt();
         const auto channels = device.value("channels").toInt();
@@ -372,35 +363,32 @@ DeviceInfo::List AndroidOboePlugin::getDeviceInfoList() const
     return m_list;
 }
 
-DeviceInfo::Id AndroidOboePlugin::defaultDeviceId(const Direction &mode) const
+DeviceInfo::Id AndroidOboePlugin::defaultDeviceId(const Direction& mode) const
 {
     std::lock_guard<std::mutex> guard(m_listMutex);
     return m_default.value(mode);
 }
 
-Format AndroidOboePlugin::deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const
+Format AndroidOboePlugin::deviceFormat(const DeviceInfo::Id& id, const Direction& mode) const
 {
     std::lock_guard<std::mutex> guard(m_listMutex);
-    const auto device = std::find_if(m_list.cbegin(), m_list.cend(), [&id](const DeviceInfo &info) {
-        return info.id() == id;
-    });
+    const auto device =
+        std::find_if(m_list.cbegin(), m_list.cend(), [&id](const DeviceInfo& info) { return info.id() == id; });
     if (device == m_list.cend())
         return {};
     Format result;
     result.sampleRate = device->defaultSampleRate();
-    result.channelCount = unsigned(mode == Input ? device->inputChannels().size() :
-                                                  device->outputChannels().size());
+    result.channelCount = unsigned(mode == Input ? device->inputChannels().size() : device->outputChannels().size());
     return result;
 }
 
-Stream *AndroidOboePlugin::open(const DeviceInfo::Id &id, const Direction &mode, const Format &format,
-                                QIODevice *endpoint)
+Stream* AndroidOboePlugin::open(const DeviceInfo::Id& id, const Direction& mode, const Format& format,
+                                QIODevice* endpoint)
 {
     bool validId = false;
     const auto deviceId = id.startsWith(QStringLiteral("android:")) ? id.mid(8).toInt(&validId) : 0;
     if (!m_android.isValid() || !validId || deviceId <= 0 || !endpoint || !format.isValid() ||
-        format.channelCount > MaximumChannels ||
-        format.sampleRate > unsigned(std::numeric_limits<int32_t>::max())) {
+        format.channelCount > MaximumChannels || format.sampleRate > unsigned(std::numeric_limits<int32_t>::max())) {
         qWarning("Cannot open Android audio: invalid device, format or endpoint.");
         return nullptr;
     }
@@ -440,11 +428,10 @@ Stream *AndroidOboePlugin::open(const DeviceInfo::Id &id, const Direction &mode,
             releaseCapture();
     });
     if (native->getAudioApi() != oboe::AudioApi::AAudio || native->getDeviceId() != deviceId ||
-        native->getFormat() != oboe::AudioFormat::Float ||
-        native->getChannelCount() != int32_t(format.channelCount) ||
+        native->getFormat() != oboe::AudioFormat::Float || native->getChannelCount() != int32_t(format.channelCount) ||
         native->getSampleRate() != int32_t(format.sampleRate) ||
-        (mode == Input && (native->getInputPreset() != oboe::InputPreset::Unprocessed ||
-                           int32_t(native->getSessionId()) <= 0))) {
+        (mode == Input &&
+         (native->getInputPreset() != oboe::InputPreset::Unprocessed || int32_t(native->getSessionId()) <= 0))) {
         qWarning() << "Android audio device did not honor the requested route, format or capture preset:" << id;
         return nullptr;
     }
@@ -455,8 +442,7 @@ Stream *AndroidOboePlugin::open(const DeviceInfo::Id &id, const Direction &mode,
             return nullptr;
         }
         endpointOpened = true;
-    } else if ((mode == Input && !endpoint->isWritable()) ||
-               (mode == Output && !endpoint->isReadable())) {
+    } else if ((mode == Input && !endpoint->isWritable()) || (mode == Output && !endpoint->isReadable())) {
         qWarning("The Android audio endpoint has the wrong direction.");
         return nullptr;
     }
@@ -483,26 +469,29 @@ Stream *AndroidOboePlugin::open(const DeviceInfo::Id &id, const Direction &mode,
     state->channels = format.channelCount;
     state->sampleRate = format.sampleRate;
     state->captureRetained = captureRetained;
-    state->transferFrames = std::clamp(native->getFramesPerBurst() * 2, MinimumTransferFrames,
-                                       int(MaximumInputFramesPerPacket));
+    state->transferFrames =
+        std::clamp(native->getFramesPerBurst() * 2, MinimumTransferFrames, int(MaximumInputFramesPerPacket));
     state->buffer.resize(std::size_t(state->transferFrames) * state->channels);
-    auto *stream = new Stream(format);
+    auto* stream = new Stream(format);
     state->stream = stream;
     state->thread = QThread::create([state]() { runOboe(*state); });
     state->thread->setObjectName("Android audio " + id);
-    connect(stream, &Stream::closeMe, this, [state, endpoint, stream]() {
-        state->stopping.store(true, std::memory_order_release);
-        state->thread->wait();
-        delete state->thread;
-        state->thread = nullptr;
-        closeNative(state->native);
-        state->native.reset();
-        if (endpoint->isOpen())
-            endpoint->close();
-        if (state->captureRetained)
-            releaseCapture();
-        stream->deleteLater();
-    }, Qt::DirectConnection);
+    connect(
+        stream, &Stream::closeMe, this,
+        [state, endpoint, stream]() {
+            state->stopping.store(true, std::memory_order_release);
+            state->thread->wait();
+            delete state->thread;
+            state->thread = nullptr;
+            closeNative(state->native);
+            state->native.reset();
+            if (endpoint->isOpen())
+                endpoint->close();
+            if (state->captureRetained)
+                releaseCapture();
+            stream->deleteLater();
+        },
+        Qt::DirectConnection);
     connect(this, &AndroidOboePlugin::stopStreams, stream, &Stream::close, Qt::DirectConnection);
     cleanup.dismiss();
     state->thread->start();

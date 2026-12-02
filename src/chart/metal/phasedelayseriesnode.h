@@ -21,14 +21,15 @@
 #include "xyseriesnode.h"
 #include "../frequencybasedserieshelper.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class PhaseDelaySeriesNode : public XYSeriesNode, public FrequencyBasedSeriesHelper
 {
     Q_OBJECT
 
 public:
-    PhaseDelaySeriesNode(QQuickItem *item);
+    PhaseDelaySeriesNode(QQuickItem* item);
     ~PhaseDelaySeriesNode();
 
 
@@ -37,7 +38,7 @@ protected:
     void synchronizeSeries() override;
     void renderSeries() override;
     void updateMatrix() override;
-    const Shared::Source &source() const override;
+    const Shared::Source& source() const override;
 
 private:
     unsigned int m_pointsPerOctave;
@@ -45,7 +46,7 @@ private:
     bool m_coherence;
 
     //! MTLRenderPipelineState
-    void *m_pipeline;
+    void* m_pipeline;
 };
 
 } // namespace chart

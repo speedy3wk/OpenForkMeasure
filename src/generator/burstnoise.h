@@ -24,7 +24,7 @@
 class BurstNoise : public OutputDevice
 {
 public:
-    explicit BurstNoise(QObject *parent = nullptr);
+    explicit BurstNoise(QObject* parent = nullptr);
 
 private:
     Sample sample() override;

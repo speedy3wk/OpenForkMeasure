@@ -17,46 +17,25 @@
  */
 #include "metainput.h"
 
-namespace Meta {
+namespace Meta
+{
 
-const std::map<Input::Mode, QString>Input::m_modeMap = {
-    {Input::FFT10, "10"},
-    {Input::FFT11, "11"},
-    {Input::FFT12, "12"},
-    {Input::FFT13, "13"},
-    {Input::FFT14, "14"},
-    {Input::FFT15, "15"},
-    {Input::FFT16, "16"},
-    {Input::LFT,   "LTW"}
+const std::map<Input::Mode, QString> Input::m_modeMap = {
+    {Input::FFT10, "10"}, {Input::FFT11, "11"}, {Input::FFT12, "12"}, {Input::FFT13, "13"},
+    {Input::FFT14, "14"}, {Input::FFT15, "15"}, {Input::FFT16, "16"}, {Input::LFT, "LTW"}};
+const std::map<Input::InputFilter, QString> Input::m_inputFilterMap = {
+    {Input::InputFilter::Z, "Z"},           {Input::InputFilter::A, "A"},
+    {Input::InputFilter::C, "C"},           {Input::InputFilter::Notch, "Notch"},
+    {Input::InputFilter::BP100, "BPF 100"}, {Input::InputFilter::LP200, "LPF 200"},
 };
-const std::map<Input::InputFilter, QString>Input::m_inputFilterMap = {
-    {Input::InputFilter::Z,     "Z"},
-    {Input::InputFilter::A,     "A"},
-    {Input::InputFilter::C,     "C"},
-    {Input::InputFilter::Notch, "Notch"},
-    {Input::InputFilter::BP100, "BPF 100"},
-    {Input::InputFilter::LP200, "LPF 200"},
-};
-const std::map<Input::Mode, int>Input::m_FFTsizes = {
-    {Input::FFT10, 10},
-    {Input::FFT11, 11},
-    {Input::FFT12, 12},
-    {Input::FFT13, 13},
-    {Input::FFT14, 14},
-    {Input::FFT15, 15},
-    {Input::FFT16, 16}
-};
+const std::map<Input::Mode, int> Input::m_FFTsizes = {{Input::FFT10, 10}, {Input::FFT11, 11}, {Input::FFT12, 12},
+                                                      {Input::FFT13, 13}, {Input::FFT14, 14}, {Input::FFT15, 15},
+                                                      {Input::FFT16, 16}};
 
-Input::Input() : Base(),
-    m_polarity(false),
-    m_gain(1.f), m_offset(1.f),
-    m_dataChanel(0), m_referenceChanel(1), m_delay(0),
-    m_average(1),
-    m_mode(FFT14),
-    m_inputFilter(InputFilter::Z),
-    m_averageType(AverageType::LPF),
-    m_filtersFrequency(Filter::Frequency::FourthHz),
-    m_windowFunctionType(WindowFunction::Type::Hann)
+Input::Input()
+    : Base(), m_polarity(false), m_gain(1.f), m_offset(1.f), m_dataChanel(0), m_referenceChanel(1), m_delay(0),
+      m_average(1), m_mode(FFT14), m_inputFilter(InputFilter::Z), m_averageType(AverageType::LPF),
+      m_filtersFrequency(Filter::Frequency::FourthHz), m_windowFunctionType(WindowFunction::Type::Hann)
 {
     qRegisterMetaType<Filter::Frequency>();
     qRegisterMetaType<Meta::Input::Mode>();
@@ -122,7 +101,8 @@ void Input::setGain(float gain)
 
 float Input::offset() const
 {
-    return 20 * std::log10(m_offset);;
+    return 20 * std::log10(m_offset);
+    ;
 }
 
 void Input::setOffset(float newOffset)
@@ -137,7 +117,7 @@ void Input::setOffset(float newOffset)
 QStringList Input::getAvailableModes()
 {
     QStringList typeList;
-    for (const auto &type : m_modeMap) {
+    for (const auto& type : m_modeMap) {
         typeList << type.second;
     }
     return typeList;
@@ -151,7 +131,7 @@ QStringList Input::getAvailableWindowTypes()
 QStringList Input::getAvailableInputFilters()
 {
     QStringList typeList;
-    for (const auto &type : m_inputFilterMap) {
+    for (const auto& type : m_inputFilterMap) {
         typeList << type.second;
     }
     return typeList;
@@ -162,7 +142,7 @@ Input::Mode Input::mode() const
     return m_mode;
 }
 
-void Input::setMode(const Mode &mode)
+void Input::setMode(const Mode& mode)
 {
     if (m_mode != mode) {
         m_mode = mode;
@@ -179,8 +159,8 @@ QString Input::modeName() const
 {
     try {
         return m_modeMap.at(mode());
-    } catch (std::exception &e) {
-        qDebug() << __FILE__ << ":" << __LINE__  << e.what();
+    } catch (std::exception& e) {
+        qDebug() << __FILE__ << ":" << __LINE__ << e.what();
     }
     Q_ASSERT(false);
     return "";
@@ -217,7 +197,7 @@ Input::AverageType Input::averageType() const
     return m_averageType;
 }
 
-void Input::setAverageType(const AverageType &averageType)
+void Input::setAverageType(const AverageType& averageType)
 {
     if (m_averageType != averageType) {
         m_averageType = averageType;
@@ -248,7 +228,7 @@ WindowFunction::Type Input::windowFunctionType() const
     return m_windowFunctionType;
 }
 
-void Input::setWindowFunctionType(const WindowFunction::Type &windowFunctionType)
+void Input::setWindowFunctionType(const WindowFunction::Type& windowFunctionType)
 {
     if (m_windowFunctionType != windowFunctionType) {
         m_windowFunctionType = windowFunctionType;
@@ -266,7 +246,7 @@ Filter::Frequency Input::filtersFrequency() const
     return m_filtersFrequency;
 }
 
-void Input::setFiltersFrequency(const Filter::Frequency &filtersFrequency)
+void Input::setFiltersFrequency(const Filter::Frequency& filtersFrequency)
 {
     if (m_filtersFrequency != filtersFrequency) {
         m_filtersFrequency = filtersFrequency;

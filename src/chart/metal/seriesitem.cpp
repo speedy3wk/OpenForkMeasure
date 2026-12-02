@@ -19,21 +19,21 @@
 #include "../plot.h"
 #include <QQuickWindow>
 
-namespace Chart {
+namespace Chart
+{
 
-SeriesItem::SeriesItem(const Shared::Source &source, QQuickItem *parent,
-                       NodeConstructor nodeConstructor) : QQuickItem(parent),
-    m_source(source), m_highlighted(false), m_nodeConstructor(nodeConstructor)
+SeriesItem::SeriesItem(const Shared::Source& source, QQuickItem* parent, NodeConstructor nodeConstructor)
+    : QQuickItem(parent), m_source(source), m_highlighted(false), m_nodeConstructor(nodeConstructor)
 {
     setFlag(QQuickItem::ItemHasContents, true);
     setSize(parent->size());
 
-    connect(source.get(), SIGNAL(colorChanged(QColor)),  SLOT(update()));
-    connect(source.get(), SIGNAL(readyRead()),     SLOT(update()));
+    connect(source.get(), SIGNAL(colorChanged(QColor)), SLOT(update()));
+    connect(source.get(), SIGNAL(readyRead()), SLOT(update()));
     connect(source.get(), SIGNAL(activeChanged()), SLOT(update()));
 }
 
-const Shared::Source &SeriesItem::source() const
+const Shared::Source& SeriesItem::source() const
 {
     return m_source;
 }
@@ -48,7 +48,7 @@ bool SeriesItem::highlighted() const
     return m_highlighted;
 }
 
-void SeriesItem::setHighlighted(const bool &highlighted)
+void SeriesItem::setHighlighted(const bool& highlighted)
 {
     if (m_highlighted != highlighted) {
         m_highlighted = highlighted;
@@ -56,16 +56,16 @@ void SeriesItem::setHighlighted(const bool &highlighted)
     }
 }
 
-QSGNode *SeriesItem::updatePaintNode(QSGNode *oldNode, QQuickItem::UpdatePaintNodeData *)
+QSGNode* SeriesItem::updatePaintNode(QSGNode* oldNode, QQuickItem::UpdatePaintNodeData*)
 {
     const auto api = window()->rendererInterface()->graphicsApi();
     if (api != QSGRendererInterface::MetalRhi && api != QSGRendererInterface::OpenGLRhi) {
         delete oldNode;
-        if (auto *currentPlot = qobject_cast<Plot *>(parentItem()))
+        if (auto* currentPlot = qobject_cast<Plot*>(parentItem()))
             currentPlot->setRendererError(tr("This Qt Quick graphics backend is unsupported."));
         return nullptr;
     }
-    SeriesNode *node = static_cast<SeriesNode *>(oldNode);
+    SeriesNode* node = static_cast<SeriesNode*>(oldNode);
     if (!node) {
         if (width() <= 0 || height() <= 0) {
             return nullptr;
@@ -76,7 +76,7 @@ QSGNode *SeriesItem::updatePaintNode(QSGNode *oldNode, QQuickItem::UpdatePaintNo
     return node;
 }
 
-void SeriesItem::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry)
+void SeriesItem::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry)
 {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size()) {

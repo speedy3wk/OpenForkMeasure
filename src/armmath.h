@@ -21,7 +21,7 @@
 #include "arm_neon.h"
 
 #ifdef Q_PROCESSOR_ARM
-#define GNU_ALIGN  __attribute__((aligned(16)))
+#define GNU_ALIGN __attribute__((aligned(16)))
 #elif defined(__GNUC__)
 #define GNU_ALIGN __attribute__((force_align_arg_pointer))
 #else
@@ -32,15 +32,12 @@
 
 using v4sf = float32x4_t;
 
-__attribute__((aligned(16))) inline v4sf _mm_set1_ps(const float &v)
+__attribute__((aligned(16))) inline v4sf _mm_set1_ps(const float& v)
 {
     return vdupq_n_f32(v);
 };
 
-__attribute__((aligned(16))) inline v4sf _mm_set_ps(const float &v3,
-                                                    const float &v2,
-                                                    const float &v1,
-                                                    const float &v0)
+__attribute__((aligned(16))) inline v4sf _mm_set_ps(const float& v3, const float& v2, const float& v1, const float& v0)
 {
     v4sf r = vdupq_n_f32(0);
     r = vsetq_lane_f32(v0, r, 0);
@@ -50,50 +47,50 @@ __attribute__((aligned(16))) inline v4sf _mm_set_ps(const float &v3,
     return r;
 }
 
-__attribute__((aligned(16))) inline v4sf _mm_mul_ps(const v4sf &left, const v4sf &right)
+__attribute__((aligned(16))) inline v4sf _mm_mul_ps(const v4sf& left, const v4sf& right)
 {
     return vmulq_f32(left, right);
 }
 
-__attribute__((aligned(16))) inline v4sf _mm_div_ps(const v4sf &left, const v4sf &right)
+__attribute__((aligned(16))) inline v4sf _mm_div_ps(const v4sf& left, const v4sf& right)
 {
     return vdivq_f32(left, right);
 }
 
-__attribute__((aligned(16))) inline v4sf _mm_add_ps(const v4sf &left, const v4sf &right)
+__attribute__((aligned(16))) inline v4sf _mm_add_ps(const v4sf& left, const v4sf& right)
 {
     return vaddq_f32(left, right);
 }
 
-__attribute__((aligned(16))) inline void _mm_store_ps(float *dest, v4sf &source)
+__attribute__((aligned(16))) inline void _mm_store_ps(float* dest, v4sf& source)
 {
     vst1q_f32(dest, source);
 }
 
-__attribute__((aligned(16))) inline v4sf _mm_sub_ps(const v4sf &left, const v4sf &right)
+__attribute__((aligned(16))) inline v4sf _mm_sub_ps(const v4sf& left, const v4sf& right)
 {
     return vsubq_f32(left, right);
 }
 
-__attribute__((aligned(16))) inline v4sf _mm_rsqrt_ps(const v4sf &left)
+__attribute__((aligned(16))) inline v4sf _mm_rsqrt_ps(const v4sf& left)
 {
     return vrsqrteq_f32(left);
 }
 
-__attribute__((aligned(16))) inline v4sf _mm_load_ps( float *source )
+__attribute__((aligned(16))) inline v4sf _mm_load_ps(float* source)
 {
     return _mm_set_ps(source[3], source[2], source[1], source[0]);
 }
 
 
-#define _mm_shuffle_ps(a, b, imm8) \
-__extension__({ \
-                float32x4_t ret;                                                   \
-                ret = vmovq_n_f32(   vgetq_lane_f32(a,  (imm8)       & (0x3)));     \
-                ret = vsetq_lane_f32(vgetq_lane_f32(a, ((imm8) >> 2) & 0x3), ret, 1);                                                       \
-                ret = vsetq_lane_f32(vgetq_lane_f32(b, ((imm8) >> 4) & 0x3), ret, 2);                                                       \
-                ret = vsetq_lane_f32(vgetq_lane_f32(b, ((imm8) >> 6) & 0x3), ret, 3);                                                                    \
-              })
+#define _mm_shuffle_ps(a, b, imm8)                                                                                     \
+    __extension__({                                                                                                    \
+        float32x4_t ret;                                                                                               \
+        ret = vmovq_n_f32(vgetq_lane_f32(a, (imm8) & (0x3)));                                                          \
+        ret = vsetq_lane_f32(vgetq_lane_f32(a, ((imm8) >> 2) & 0x3), ret, 1);                                          \
+        ret = vsetq_lane_f32(vgetq_lane_f32(b, ((imm8) >> 4) & 0x3), ret, 2);                                          \
+        ret = vsetq_lane_f32(vgetq_lane_f32(b, ((imm8) >> 6) & 0x3), ret, 3);                                          \
+    })
 /*
 //STD version for testing:
 #include <array>

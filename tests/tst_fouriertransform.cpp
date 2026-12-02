@@ -7,7 +7,8 @@
 
 #include "math/fouriertransform.h"
 
-namespace {
+namespace
+{
 
 constexpr unsigned int SAMPLE_RATE = 48000;
 constexpr unsigned int LOG_SIZE = 1 << 16;
@@ -34,8 +35,8 @@ class ReferenceLog
 {
 public:
     ReferenceLog(WindowFunction::Type windowType, FourierTransform::Norm norm, FourierTransform::Align align,
-                 unsigned int denominator) :
-        m_window(windowType), m_align(align), m_inA(LOG_SIZE, 0.f), m_inB(LOG_SIZE, 0.f)
+                 unsigned int denominator)
+        : m_window(windowType), m_align(align), m_inA(LOG_SIZE, 0.f), m_inB(LOG_SIZE, 0.f)
     {
         Complex w;
         const int ppo = 24, octaves = 11;
@@ -46,9 +47,9 @@ public:
         float frequency;
         m_basis.resize(ppo * octaves);
         for (unsigned int i = 0; i < m_basis.size(); ++i) {
-            N      = startWindow * pow(wFactor, i);
+            N = startWindow * pow(wFactor, i);
             offset = startOffset * pow(wFactor * fFactor, i);
-            frequency =  static_cast<float>(offset) / (N);
+            frequency = static_cast<float>(offset) / (N);
 
             m_basis[i].N = N / denominator;
             m_basis[i].w.resize(m_basis[i].N);
@@ -56,10 +57,10 @@ public:
             for (unsigned int j = 0; j < m_basis[i].N; ++j) {
                 gain += m_window.pointGain(j, m_basis[i].N) / m_basis[i].N;
             }
-            auto normValue = (norm == FourierTransform::Sqrt ? m_basis[i].N : float(1.f) );
+            auto normValue = (norm == FourierTransform::Sqrt ? m_basis[i].N : float(1.f));
             float phase = (align == FourierTransform::Center ? -(m_basis[i].N / 2.f) : 0);
             for (unsigned int j = 0; j < m_basis[i].N; ++j, ++phase) {
-                w.polar(-2.f  * M_PI * phase * frequency);
+                w.polar(-2.f * M_PI * phase * frequency);
                 w *= m_window.pointGain(j, m_basis[i].N) / (normValue * gain);
                 m_basis[i].w[j] = _mm_set_ps(w.imag, w.real, w.imag, w.real);
             }
@@ -96,9 +97,10 @@ public:
                 pointer += LOG_SIZE;
             }
             for (unsigned int j = 0; j < m_basis[i].N; ++j, ++pointer) {
-                if (pointer >= static_cast<int>(LOG_SIZE)) pointer -= LOG_SIZE;
-                t    = _mm_set_ps(m_inA[pointer], m_inA[pointer], m_inB[pointer], m_inB[pointer]);
-                m    = _mm_mul_ps(t, m_basis[i].w[j]);
+                if (pointer >= static_cast<int>(LOG_SIZE))
+                    pointer -= LOG_SIZE;
+                t = _mm_set_ps(m_inA[pointer], m_inA[pointer], m_inB[pointer], m_inB[pointer]);
+                m = _mm_mul_ps(t, m_basis[i].w[j]);
                 data = _mm_add_ps(data, m);
             }
             _mm_store_ps(stored, data);
@@ -129,7 +131,7 @@ std::uint32_t bits(float value)
     return result;
 }
 
-void prepareLog(FourierTransform &transform, WindowFunction::Type windowType, FourierTransform::Norm norm,
+void prepareLog(FourierTransform& transform, WindowFunction::Type windowType, FourierTransform::Norm norm,
                 FourierTransform::Align align, unsigned int denominator)
 {
     transform.setSampleRate(SAMPLE_RATE);
@@ -161,18 +163,18 @@ void FourierTransformTest::logMatchesReferenceBitExactly_data()
     QTest::addColumn<int>("align");
     QTest::addColumn<unsigned int>("denominator");
 
-    const std::pair<WindowFunction::Type, const char *> windows[] = {
+    const std::pair<WindowFunction::Type, const char*> windows[] = {
         {WindowFunction::Hann, "hann"}, {WindowFunction::BlackmanHarris, "blackman-harris"}};
-    const std::pair<FourierTransform::Norm, const char *> norms[] = {
-        {FourierTransform::Sqrt, "sqrt"}, {FourierTransform::Lin, "lin"}};
-    const std::pair<FourierTransform::Align, const char *> aligns[] = {
-        {FourierTransform::Right, "right"}, {FourierTransform::Center, "center"}};
-    for (const auto &window : windows) {
-        for (const auto &norm : norms) {
-            for (const auto &align : aligns) {
+    const std::pair<FourierTransform::Norm, const char*> norms[] = {{FourierTransform::Sqrt, "sqrt"},
+                                                                    {FourierTransform::Lin, "lin"}};
+    const std::pair<FourierTransform::Align, const char*> aligns[] = {{FourierTransform::Right, "right"},
+                                                                      {FourierTransform::Center, "center"}};
+    for (const auto& window : windows) {
+        for (const auto& norm : norms) {
+            for (const auto& align : aligns) {
                 for (unsigned int denominator : {1u, 10u, 25u}) {
                     QTest::addRow("%s/%s/%s/1:%u", window.second, norm.second, align.second, denominator)
-                            << int(window.first) << int(norm.first) << int(align.first) << denominator;
+                        << int(window.first) << int(norm.first) << int(align.first) << denominator;
                 }
             }
         }
@@ -207,8 +209,8 @@ void FourierTransformTest::logMatchesReferenceBitExactly()
         const Spectrum expected = reference.transform();
         for (unsigned int i = 0; i < expected.a.size(); ++i) {
             const Complex a = transform.af(i), b = transform.bf(i);
-            if (bits(a.real) != bits(expected.a[i].real) || bits(a.imag) != bits(expected.a[i].imag)
-                    || bits(b.real) != bits(expected.b[i].real) || bits(b.imag) != bits(expected.b[i].imag)) {
+            if (bits(a.real) != bits(expected.a[i].real) || bits(a.imag) != bits(expected.a[i].imag) ||
+                bits(b.real) != bits(expected.b[i].real) || bits(b.imag) != bits(expected.b[i].imag)) {
                 QFAIL(qPrintable(QStringLiteral("bin %1 differs after pointer %2").arg(i).arg(transform.pointer())));
             }
         }
@@ -231,13 +233,14 @@ void FourierTransformTest::logBenchmark()
     QFETCH(unsigned int, denominator);
 
     FourierTransform transform;
-    prepareLog(transform, WindowFunction::Hann, FourierTransform::Sqrt,
-               static_cast<FourierTransform::Align>(align), denominator);
+    prepareLog(transform, WindowFunction::Hann, FourierTransform::Sqrt, static_cast<FourierTransform::Align>(align),
+               denominator);
     SignalGenerator generator;
     for (unsigned int s = 0; s < LOG_SIZE + 4321u; ++s) {
         transform.add(generator.next(), generator.next());
     }
-    QBENCHMARK {
+    QBENCHMARK
+    {
         transform.log();
     }
 }

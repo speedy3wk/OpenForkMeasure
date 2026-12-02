@@ -17,9 +17,7 @@
  */
 #include "sinnoise.h"
 
-SinNoise::SinNoise(QObject *parent) : OutputDevice(parent),
-    m_frequency(1000.f),
-    m_phase(0.0)
+SinNoise::SinNoise(QObject* parent) : OutputDevice(parent), m_frequency(1000.f), m_phase(0.0)
 {
     m_name = "Sin";
     connect(parent, SIGNAL(frequencyChanged(int)), this, SLOT(setFrequency(int)));
@@ -29,14 +27,14 @@ Sample SinNoise::sample()
 {
     if (!m_sampleRate || !std::isfinite(m_phase)) {
         m_phase = 0;
-        return { 0 };
+        return {0};
     }
     m_phase += (2.0 * M_PI * static_cast<double>(m_frequency) / m_sampleRate);
 
     if (m_phase >= 2.0 * M_PI)
         m_phase -= 2.0 * M_PI;
 
-    Sample output = {m_gain *static_cast<float>(sin(m_phase))};
+    Sample output = {m_gain * static_cast<float>(sin(m_phase))};
     return output;
 }
 void SinNoise::setFrequency(int f)

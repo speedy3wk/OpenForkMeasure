@@ -22,29 +22,25 @@
 
 #include "app/application.h"
 
-namespace app {
+namespace app
+{
 
-enum class ParseResult {
-    Run,
-    Help,
-    Error
-};
+enum class ParseResult { Run, Help, Error };
 
 //! Parses the application arguments into startup options. `error` is set for
 //! ParseResult::Error and `help` holds the usage text for ParseResult::Help.
-ParseResult parseCommandLine(const QStringList &arguments, Options &options,
-                             QString &error, QString &help);
+ParseResult parseCommandLine(const QStringList& arguments, Options& options, QString& error, QString& help);
 
 //! True when the arguments start the headless server. Qt parses `-headless` like
 //! `--headless`, so both spellings count.
-bool isHeadlessInvocation(const QStringList &arguments);
+bool isHeadlessInvocation(const QStringList& arguments);
 
 //! True when no window is needed: headless, help or version. Evaluated before the
 //! application object exists, so the platform and graphics backend can be chosen.
-bool isWindowlessInvocation(const QStringList &arguments);
+bool isWindowlessInvocation(const QStringList& arguments);
 
 //! True when the arguments select the internal measurement worker entry point.
-bool isMeasurementWorkerInvocation(const QStringList &arguments);
+bool isMeasurementWorkerInvocation(const QStringList& arguments);
 
 } // namespace app
 

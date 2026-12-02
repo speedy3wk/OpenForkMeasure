@@ -15,16 +15,18 @@
 #include <cmath>
 #include <limits>
 
-namespace storage {
-namespace {
+namespace storage
+{
+namespace
+{
 
-bool canonicalId(const QString &id)
+bool canonicalId(const QString& id)
 {
     const QUuid value(id);
     return !value.isNull() && value.toString(QUuid::WithoutBraces) == id;
 }
 
-bool unsignedField(const QJsonObject &object, const char *name, quint64 &value)
+bool unsignedField(const QJsonObject& object, const char* name, quint64& value)
 {
     const auto field = object.value(QLatin1String(name));
     if (!field.isString())
@@ -35,7 +37,7 @@ bool unsignedField(const QJsonObject &object, const char *name, quint64 &value)
     return ok && text == QString::number(value);
 }
 
-bool sha256(const QJsonValue &value, QByteArray &digest)
+bool sha256(const QJsonValue& value, QByteArray& digest)
 {
     const auto text = value.toString().toLatin1();
     if (!value.isString() || text.size() != 64)
@@ -47,7 +49,7 @@ bool sha256(const QJsonValue &value, QByteArray &digest)
     return digest.size() == 32;
 }
 
-bool integerField(const QJsonValue &value, int minimum, int maximum, int &result)
+bool integerField(const QJsonValue& value, int minimum, int maximum, int& result)
 {
     if (!value.isDouble())
         return false;
@@ -55,17 +57,17 @@ bool integerField(const QJsonValue &value, int minimum, int maximum, int &result
     return result >= minimum && result <= maximum && value == QJsonValue(result);
 }
 
-bool levelField(const QJsonValue &value)
+bool levelField(const QJsonValue& value)
 {
     return (value.isDouble() && std::isfinite(value.toDouble())) || value == QJsonValue("-inf");
 }
 
-bool validReferences(const QJsonArray &references, quint64 first, quint64 end, quint32 sampleRate)
+bool validReferences(const QJsonArray& references, quint64 first, quint64 end, quint32 sampleRate)
 {
     if (references.isEmpty())
         return false;
     QSet<QString> ruleIds;
-    for (const auto &entry : references) {
+    for (const auto& entry : references) {
         const auto reference = entry.toObject();
         const auto ruleId = reference.value("ruleId").toString();
         quint64 firstDecision = 0, lastDecision = 0, resolution = 0;
@@ -103,18 +105,17 @@ bool validReferences(const QJsonArray &references, quint64 first, quint64 end, q
 
 } // namespace
 
-QByteArray EventAudioArchive::profileDigest(const QJsonObject &profile)
+QByteArray EventAudioArchive::profileDigest(const QJsonObject& profile)
 {
-    return QCryptographicHash::hash(QJsonDocument(profile).toJson(QJsonDocument::Compact),
-                                    QCryptographicHash::Sha256);
+    return QCryptographicHash::hash(QJsonDocument(profile).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256);
 }
 
-bool EventAudioArchive::inspect(const QString &directory, const EventAudioIdentity &identity,
-                                QVector<EventAudioEvidence> &events, QString &error, Verification verification)
+bool EventAudioArchive::inspect(const QString& directory, const EventAudioIdentity& identity,
+                                QVector<EventAudioEvidence>& events, QString& error, Verification verification)
 {
     events.clear();
     error.clear();
-    const auto reject = [&](const QString &message) {
+    const auto reject = [&](const QString& message) {
         events.clear();
         error = message;
         return false;
@@ -124,19 +125,20 @@ bool EventAudioArchive::inspect(const QString &directory, const EventAudioIdenti
         root.isSymLink() || !root.isDir() || root.canonicalFilePath() != root.absoluteFilePath())
         return reject(QStringLiteral("Event audio requires an identified, unlinked local archive directory."));
     const QDir point(root.absoluteFilePath());
-    const auto files = point.entryInfoList({"event-*.ofmea", "event-*.wav"},
-        QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
+    const auto files =
+        point.entryInfoList({"event-*.ofmea", "event-*.wav"},
+                            QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
     QSet<QString> audioFiles;
-    for (const auto &file : files) {
+    for (const auto& file : files) {
         if (file.isSymLink() || !file.isFile())
-            return reject(QStringLiteral("An event-audio entry is symbolic or is not a regular file: %1")
-                              .arg(file.fileName()));
+            return reject(
+                QStringLiteral("An event-audio entry is symbolic or is not a regular file: %1").arg(file.fileName()));
         if (file.suffix() == "wav")
             audioFiles.insert(file.fileName());
     }
 
     QHash<QString, qsizetype> indices;
-    for (const auto &entry : files) {
+    for (const auto& entry : files) {
         if (entry.suffix() != "ofmea")
             continue;
         QFile file(entry.absoluteFilePath());
@@ -174,14 +176,12 @@ bool EventAudioArchive::inspect(const QString &directory, const EventAudioIdenti
              metadata.value("pascalsPerFullScale").toDouble() != *identity.pascalsPerFullScale) ||
             !sha256(metadata.value("profileSnapshotSha256"), profileHash) ||
             (!identity.profileDigest.isEmpty() && profileHash != identity.profileDigest) ||
-            metadata.value("encoding") != "mono-float32le-raw" ||
-            audioName != QStringLiteral("event-%1.wav").arg(id) ||
+            metadata.value("encoding") != "mono-float32le-raw" || audioName != QStringLiteral("event-%1.wav").arg(id) ||
             !metadata.value("audioCreated").isBool() || !metadata.value("clockUncertain").isBool() ||
             !QStringList{"writing", "complete", "partial", "failed"}.contains(state) ||
             !metadata.value("previousClipId").isString() || !metadata.value("nextClipId").isString() ||
             (!previous.isEmpty() && (!canonicalId(previous) || previous == id)) ||
-            (!next.isEmpty() && (!canonicalId(next) || next == id)) ||
-            !metadata.value("triggerReferences").isArray() ||
+            (!next.isEmpty() && (!canonicalId(next) || next == id)) || !metadata.value("triggerReferences").isArray() ||
             !unsignedField(metadata, "firstSample", first) || !unsignedField(metadata, "endSample", end) ||
             !unsignedField(metadata, "triggerSample", trigger) ||
             !unsignedField(metadata, "requestedPreRollFrames", requestedPre) ||
@@ -189,8 +189,7 @@ bool EventAudioArchive::inspect(const QString &directory, const EventAudioIdenti
             !unsignedField(metadata, "requestedPostRollFrames", requestedPost) ||
             !unsignedField(metadata, "maximumClipFrames", maximum) ||
             !unsignedField(metadata, "invalidSamples", invalid) ||
-            !unsignedField(metadata, "clippedSamples", clipped) ||
-            end < first || end - first > maximum ||
+            !unsignedField(metadata, "clippedSamples", clipped) || end < first || end - first > maximum ||
             requestedPre != quint64(sampleRate) * PreRollSeconds ||
             requestedPost != quint64(sampleRate) * PostRollSeconds ||
             maximum != quint64(sampleRate) * MaximumClipSeconds ||
@@ -205,7 +204,8 @@ bool EventAudioArchive::inspect(const QString &directory, const EventAudioIdenti
         const bool owned = metadata.value("audioCreated").toBool();
         const bool exists = audioFiles.contains(audioName);
         if (!owned && exists)
-            return reject(QStringLiteral("Event-audio ownership is unproven; the file was retained: %1").arg(audioName));
+            return reject(
+                QStringLiteral("Event-audio ownership is unproven; the file was retained: %1").arg(audioName));
         if ((state == "complete" || state == "partial") && (!owned || !exists))
             return reject(QStringLiteral("A finalized event clip is missing its owned audio: %1").arg(audioName));
         EventAudioEvidence evidence;
@@ -235,19 +235,17 @@ bool EventAudioArchive::inspect(const QString &directory, const EventAudioIdenti
     }
     if (!audioFiles.isEmpty())
         return reject(QStringLiteral("Unidentified event audio was retained: %1").arg(*audioFiles.cbegin()));
-    for (auto &event : events) {
+    for (auto& event : events) {
         const auto id = event.metadata.value("id").toString();
         const auto previous = event.metadata.value("previousClipId").toString();
         const auto next = event.metadata.value("nextClipId").toString();
         if (!previous.isEmpty()) {
-            if (!indices.contains(previous) ||
-                events.at(indices.value(previous)).metadata.value("nextClipId") != id ||
+            if (!indices.contains(previous) || events.at(indices.value(previous)).metadata.value("nextClipId") != id ||
                 events.at(indices.value(previous)).metadata.value("endSample") != event.metadata.value("firstSample"))
                 event.linkProblem = QStringLiteral("The previous event clip is missing or not contiguous.");
         }
         if (!next.isEmpty()) {
-            if (!indices.contains(next) ||
-                events.at(indices.value(next)).metadata.value("previousClipId") != id ||
+            if (!indices.contains(next) || events.at(indices.value(next)).metadata.value("previousClipId") != id ||
                 events.at(indices.value(next)).metadata.value("firstSample") != event.metadata.value("endSample"))
                 event.linkProblem = QStringLiteral("The next event clip is missing or not contiguous.");
         }
@@ -255,8 +253,8 @@ bool EventAudioArchive::inspect(const QString &directory, const EventAudioIdenti
     return true;
 }
 
-bool EventAudioArchive::inspectInventory(const EventAudioInventory &inventory,
-                                         QVector<EventAudioEvidence> &events, QString &error)
+bool EventAudioArchive::inspectInventory(const EventAudioInventory& inventory, QVector<EventAudioEvidence>& events,
+                                         QString& error)
 {
     if (!inspect(inventory.directory, inventory.identity, events, error, Verification::MetadataOnly))
         return false;
@@ -266,7 +264,7 @@ bool EventAudioArchive::inspectInventory(const EventAudioInventory &inventory,
             error = QStringLiteral("The event-audio inventory changed after import.");
             return false;
         }
-        for (const auto &event : events) {
+        for (const auto& event : events) {
             if (inventory.frozenDigests.value(event.metadata.value("id").toString()) != event.metadataDigest) {
                 events.clear();
                 error = QStringLiteral("Event metadata changed after import.");
@@ -277,7 +275,7 @@ bool EventAudioArchive::inspectInventory(const EventAudioInventory &inventory,
     return true;
 }
 
-bool EventAudioArchive::verifyClip(EventAudioEvidence &event, QString &error)
+bool EventAudioArchive::verifyClip(EventAudioEvidence& event, QString& error)
 {
     error.clear();
     if (event.integrity == "verified")
@@ -289,8 +287,7 @@ bool EventAudioArchive::verifyClip(EventAudioEvidence &event, QString &error)
     const auto metadataUnchanged = [&]() {
         const QFileInfo metadataInfo(event.metadataPath);
         const QFileInfo audioInfo(event.audioPath);
-        if (metadataInfo.isSymLink() || !metadataInfo.isFile() ||
-            audioInfo.isSymLink() || !audioInfo.isFile() ||
+        if (metadataInfo.isSymLink() || !metadataInfo.isFile() || audioInfo.isSymLink() || !audioInfo.isFile() ||
             metadataInfo.canonicalFilePath() != metadataInfo.absoluteFilePath() ||
             audioInfo.canonicalFilePath() != audioInfo.absoluteFilePath())
             return false;
@@ -300,23 +297,20 @@ bool EventAudioArchive::verifyClip(EventAudioEvidence &event, QString &error)
         const auto bytes = metadata.readAll();
         QJsonParseError parseError;
         const auto document = QJsonDocument::fromJson(bytes, &parseError);
-        return metadata.error() == QFileDevice::NoError &&
-               parseError.error == QJsonParseError::NoError && document.isObject() &&
-               document.object() == event.metadata &&
+        return metadata.error() == QFileDevice::NoError && parseError.error == QJsonParseError::NoError &&
+               document.isObject() && document.object() == event.metadata &&
                QCryptographicHash::hash(bytes, QCryptographicHash::Sha256) == event.metadataDigest;
     };
     if ((state != "complete" && state != "partial") || event.metadataDigest.size() != 32 ||
         !integerField(event.metadata.value("sampleRate"), 1, std::numeric_limits<qint32>::max() / 4, rate) ||
-        !unsignedField(event.metadata, "firstSample", first) ||
-        !unsignedField(event.metadata, "endSample", end) || end < first ||
-        !sha256(event.metadata.value("samplesSha256"), digest) || !metadataUnchanged()) {
+        !unsignedField(event.metadata, "firstSample", first) || !unsignedField(event.metadata, "endSample", end) ||
+        end < first || !sha256(event.metadata.value("samplesSha256"), digest) || !metadataUnchanged()) {
         error = QStringLiteral("The finalized event metadata or audio changed before verification.");
         return false;
     }
     QString wavError;
     if (!WavFile::verifyFloat32Mono(event.audioPath, rate, end - first, digest, wavError)) {
-        error = QStringLiteral("Cannot verify event audio %1: %2")
-                    .arg(QFileInfo(event.audioPath).fileName(), wavError);
+        error = QStringLiteral("Cannot verify event audio %1: %2").arg(QFileInfo(event.audioPath).fileName(), wavError);
         return false;
     }
     if (!metadataUnchanged()) {
@@ -327,8 +321,8 @@ bool EventAudioArchive::verifyClip(EventAudioEvidence &event, QString &error)
     return true;
 }
 
-bool EventAudioArchive::copyVerifiedClip(const EventAudioEvidence &event, const QString &directory,
-                                        QJsonArray &files, QString &error)
+bool EventAudioArchive::copyVerifiedClip(const EventAudioEvidence& event, const QString& directory, QJsonArray& files,
+                                         QString& error)
 {
     files = {};
     error.clear();
@@ -342,9 +336,8 @@ bool EventAudioArchive::copyVerifiedClip(const EventAudioEvidence &event, const 
         target.canonicalFilePath() != target.absoluteFilePath() || !canonicalId(id) ||
         (state != "complete" && state != "partial") || event.metadataDigest.size() != 32 ||
         !integerField(event.metadata.value("sampleRate"), 1, std::numeric_limits<qint32>::max() / 4, rate) ||
-        !unsignedField(event.metadata, "firstSample", first) ||
-        !unsignedField(event.metadata, "endSample", end) || end < first ||
-        end - first > quint64(rate) * MaximumClipSeconds ||
+        !unsignedField(event.metadata, "firstSample", first) || !unsignedField(event.metadata, "endSample", end) ||
+        end < first || end - first > quint64(rate) * MaximumClipSeconds ||
         !sha256(event.metadata.value("samplesSha256"), sampleDigest)) {
         error = QStringLiteral("A finalized event clip and an unlinked local destination are required.");
         return false;
@@ -402,8 +395,8 @@ bool EventAudioArchive::copyVerifiedClip(const EventAudioEvidence &event, const 
         copied += quint64(read);
     }
     if (input.read(buffer.data(), 1) != 0 || input.error() != QFileDevice::NoError || !output.flush()) {
-        error = QStringLiteral("Cannot finish copying event audio: %1 / %2")
-                    .arg(input.errorString(), output.errorString());
+        error =
+            QStringLiteral("Cannot finish copying event audio: %1 / %2").arg(input.errorString(), output.errorString());
         return false;
     }
     output.close();
@@ -427,17 +420,19 @@ bool EventAudioArchive::copyVerifiedClip(const EventAudioEvidence &event, const 
         error = QStringLiteral("Event metadata changed while copying.");
         return false;
     }
-    files.append(QJsonObject{{"path", metadataName}, {"bytes", QString::number(metadataBytes.size())},
+    files.append(QJsonObject{{"path", metadataName},
+                             {"bytes", QString::number(metadataBytes.size())},
                              {"sha256", QString::fromLatin1(event.metadataDigest.toHex())}});
-    files.append(QJsonObject{{"path", audioName}, {"bytes", QString::number(expectedBytes)},
+    files.append(QJsonObject{{"path", audioName},
+                             {"bytes", QString::number(expectedBytes)},
                              {"sha256", QString::fromLatin1(audioHash.result().toHex())}});
     return true;
 }
 
-QJsonArray EventAudioArchive::describe(const QVector<EventAudioEvidence> &events)
+QJsonArray EventAudioArchive::describe(const QVector<EventAudioEvidence>& events)
 {
     QJsonArray result;
-    for (const auto &event : events) {
+    for (const auto& event : events) {
         auto item = event.metadata;
         item["metadataSha256"] = QString::fromLatin1(event.metadataDigest.toHex());
         item["integrity"] = event.integrity;

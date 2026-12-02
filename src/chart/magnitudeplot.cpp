@@ -22,24 +22,25 @@
 
 using namespace Chart;
 
-MagnitudePlot::MagnitudePlot(Settings *settings, QQuickItem *parent) :
-    FrequencyBasedPlot(settings, parent), m_invert(false), m_mode(Linear), m_sensor(2.6)
+MagnitudePlot::MagnitudePlot(Settings* settings, QQuickItem* parent)
+    : FrequencyBasedPlot(settings, parent), m_invert(false), m_mode(Linear), m_sensor(2.6)
 {
     setMode(dB);
     setFlag(QQuickItem::ItemHasContents);
     m_targetTrace = new TargetTraceItem(m_palette, this);
 }
-void MagnitudePlot::setSettings(Settings *settings) noexcept
+void MagnitudePlot::setSettings(Settings* settings) noexcept
 {
     if (settings && (settings->value("type") == "Magnitude")) {
         FrequencyBasedPlot::setSettings(settings);
 
-        setInvert(m_settings->reactValue<MagnitudePlot, bool>(
-                      "invert", this, &MagnitudePlot::invertChanged, m_invert).toBool());
-        setMode(m_settings->reactValue<MagnitudePlot, MagnitudePlot::Mode>(
-                    "mode", this, &MagnitudePlot::modeChanged, m_mode).toInt());
-        setSensor(m_settings->reactValue<MagnitudePlot, float>(
-                      "sensor", this, &MagnitudePlot::sensorChanged, m_sensor).toFloat());
+        setInvert(m_settings->reactValue<MagnitudePlot, bool>("invert", this, &MagnitudePlot::invertChanged, m_invert)
+                      .toBool());
+        setMode(m_settings
+                    ->reactValue<MagnitudePlot, MagnitudePlot::Mode>("mode", this, &MagnitudePlot::modeChanged, m_mode)
+                    .toInt());
+        setSensor(m_settings->reactValue<MagnitudePlot, float>("sensor", this, &MagnitudePlot::sensorChanged, m_sensor)
+                      .toFloat());
     }
 }
 void MagnitudePlot::storeSettings() noexcept
@@ -71,28 +72,28 @@ MagnitudePlot::Mode MagnitudePlot::mode() const
     return m_mode;
 }
 
-void MagnitudePlot::setMode(const MagnitudePlot::Mode &mode)
+void MagnitudePlot::setMode(const MagnitudePlot::Mode& mode)
 {
     if (m_mode != mode) {
         m_mode = mode;
 
         switch (m_mode) {
         case dB:
-            m_y.configure(AxisType::Linear, -36.f, 36.f,  25);
+            m_y.configure(AxisType::Linear, -36.f, 36.f, 25);
             m_y.setReset(-18.f, 18.f);
             m_y.reset();
             m_y.setUnit("dB");
             break;
 
         case Linear:
-            m_y.configure(AxisType::Linear, 0.f, 200.f,  20);
+            m_y.configure(AxisType::Linear, 0.f, 200.f, 20);
             m_y.setReset(0.f, 100.f);
             m_y.reset();
             m_y.setUnit("");
             break;
 
         case Impedance:
-            m_y.configure(AxisType::Linear, -10.f, 200.f,  21);
+            m_y.configure(AxisType::Linear, -10.f, 200.f, 21);
             m_y.setReset(-10.f, 100.f);
             m_y.reset();
             m_y.setUnit("Ohm");
@@ -103,7 +104,7 @@ void MagnitudePlot::setMode(const MagnitudePlot::Mode &mode)
     }
 }
 
-void MagnitudePlot::setMode(const int &mode)
+void MagnitudePlot::setMode(const int& mode)
 {
     setMode(static_cast<Mode>(mode));
 }
@@ -122,19 +123,13 @@ void MagnitudePlot::setSensor(float sensor)
     }
 }
 
-MagnitudePlot::TargetTraceItem::TargetTraceItem(const Palette &palette, QQuickItem *parent) : PaintedItem(parent),
-    m_palette(palette)
+MagnitudePlot::TargetTraceItem::TargetTraceItem(const Palette& palette, QQuickItem* parent)
+    : PaintedItem(parent), m_palette(palette)
 {
-    connect(parent, &QQuickItem::widthChanged, this, [this, parent]() {
-        setWidth(parent->width());
-    });
-    connect(parent, &QQuickItem::heightChanged, this, [this, parent]() {
-        setHeight(parent->height());
-    });
-    auto updateSlot = [this] () {
-        update();
-    };
-    connect(reinterpret_cast<Plot *>(parent), &Plot::updated, this, updateSlot);
+    connect(parent, &QQuickItem::widthChanged, this, [this, parent]() { setWidth(parent->width()); });
+    connect(parent, &QQuickItem::heightChanged, this, [this, parent]() { setHeight(parent->height()); });
+    auto updateSlot = [this]() { update(); };
+    connect(reinterpret_cast<Plot*>(parent), &Plot::updated, this, updateSlot);
     connect(TargetTrace::getInstance(), &TargetTrace::changed, this, updateSlot);
     connect(TargetTrace::getInstance(), &TargetTrace::showChanged, this, updateSlot);
     connect(TargetTrace::getInstance(), &TargetTrace::activeChanged, this, updateSlot);
@@ -143,7 +138,7 @@ MagnitudePlot::TargetTraceItem::TargetTraceItem(const Palette &palette, QQuickIt
     setZ(1);
 }
 
-void MagnitudePlot::TargetTraceItem::paint(QPainter *painter) noexcept
+void MagnitudePlot::TargetTraceItem::paint(QPainter* painter) noexcept
 {
     auto target = TargetTrace::getInstance();
     if (!target->show() || !target->active() || !painter) {
@@ -151,7 +146,7 @@ void MagnitudePlot::TargetTraceItem::paint(QPainter *painter) noexcept
     }
     std::lock_guard<std::mutex> guard(target->mutex());
 
-    auto plot = static_cast<MagnitudePlot *>(parent());
+    auto plot = static_cast<MagnitudePlot*>(parent());
     auto yOffset = heightf() - padding.bottom;
     auto offset = QPointF(0, target->width() / 2);
     QPen linePen(m_palette.lineColor(), 1);
@@ -160,24 +155,21 @@ void MagnitudePlot::TargetTraceItem::paint(QPainter *painter) noexcept
     painter->setPen(linePen);
     painter->setBrush(color);
 
-    auto convert = [this, plot, &yOffset] (const QPointF & values) {
-        return QPointF(
-                   plot->xAxis()->convert(values.x(), pwidth()) + padding.left,
-                   yOffset - plot->yAxis()->convert(values.y(), pheight())
-               );
+    auto convert = [this, plot, &yOffset](const QPointF& values) {
+        return QPointF(plot->xAxis()->convert(values.x(), pwidth()) + padding.left,
+                       yOffset - plot->yAxis()->convert(values.y(), pheight()));
     };
 
     try {
         QPainterPath path;
 
         bool first = true;
-        auto &points = target->points();
-        for (auto &point : points ) {
+        auto& points = target->points();
+        for (auto& point : points) {
             if (first) {
-                path.moveTo(convert(point  + offset));
+                path.moveTo(convert(point + offset));
                 first = false;
             } else {
-
                 path.lineTo(convert(point + offset));
             }
         }
@@ -185,7 +177,8 @@ void MagnitudePlot::TargetTraceItem::paint(QPainter *painter) noexcept
         for (auto it = points.crbegin(); it < points.crend(); ++it) {
             path.lineTo(convert(*it - offset));
         }
-        path.lineTo(convert(points[0]  + offset));
+        path.lineTo(convert(points[0] + offset));
         painter->drawPath(path);
-    } catch (const std::invalid_argument &) {}
+    } catch (const std::invalid_argument&) {
+    }
 }

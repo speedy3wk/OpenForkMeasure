@@ -20,7 +20,8 @@
 
 #include "biquad.h"
 
-namespace math {
+namespace math
+{
 
 class LowPassFilter : public math::BiQuad
 {
@@ -29,7 +30,7 @@ public:
     virtual ~LowPassFilter() = default;
 
     void setFrequency(float newFrequency);
-    void setSampleRate(const unsigned &newSampleRate);
+    void setSampleRate(const unsigned& newSampleRate);
 
     void calculate();
 

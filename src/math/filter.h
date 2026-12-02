@@ -18,11 +18,11 @@
 
 #pragma once
 
-namespace math {
+namespace math
+{
 
 struct Filter {
     Filter() {}
-    virtual float operator ()(const float &value) = 0;
-
+    virtual float operator()(const float& value) = 0;
 };
 }

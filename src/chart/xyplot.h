@@ -20,7 +20,8 @@
 
 #include "plot.h"
 
-namespace Chart {
+namespace Chart
+{
 class XYPlot : public Plot
 {
     Q_OBJECT
@@ -31,9 +32,9 @@ class XYPlot : public Plot
     Q_PROPERTY(float ymin READ ymin() WRITE setYMin() NOTIFY yminChanged)
     Q_PROPERTY(float ymax READ ymax() WRITE setYMax() NOTIFY ymaxChanged)
 
-    Q_PROPERTY(float xLowLimit  READ xLowLimit() NOTIFY xLimitsChanged)
+    Q_PROPERTY(float xLowLimit READ xLowLimit() NOTIFY xLimitsChanged)
     Q_PROPERTY(float xHighLimit READ xHighLimit() NOTIFY xLimitsChanged)
-    Q_PROPERTY(float yLowLimit  READ yLowLimit() NOTIFY yLimitsChanged)
+    Q_PROPERTY(float yLowLimit READ yLowLimit() NOTIFY yLimitsChanged)
     Q_PROPERTY(float yHighLimit READ yHighLimit() NOTIFY yLimitsChanged)
 
     Q_PROPERTY(float xScale READ xScale() CONSTANT)
@@ -42,48 +43,18 @@ class XYPlot : public Plot
 protected:
     Axis m_x, m_y;
 
-    float xLowLimit()  const
-    {
-        return m_x.lowLimit();
-    }
-    float xHighLimit() const
-    {
-        return m_x.highLimit();
-    }
-    float yLowLimit()  const
-    {
-        return m_y.lowLimit();
-    }
-    float yHighLimit() const
-    {
-        return m_y.highLimit();
-    }
+    float xLowLimit() const { return m_x.lowLimit(); }
+    float xHighLimit() const { return m_x.highLimit(); }
+    float yLowLimit() const { return m_y.lowLimit(); }
+    float yHighLimit() const { return m_y.highLimit(); }
 
-    float xmin() const
-    {
-        return m_x.min();
-    }
-    float xmax() const
-    {
-        return m_x.max();
-    }
-    float ymin() const
-    {
-        return m_y.min();
-    }
-    float ymax() const
-    {
-        return m_y.max();
-    }
+    float xmin() const { return m_x.min(); }
+    float xmax() const { return m_x.max(); }
+    float ymin() const { return m_y.min(); }
+    float ymax() const { return m_y.max(); }
 
-    float xScale() const
-    {
-        return m_x.scale();
-    }
-    float yScale() const
-    {
-        return m_y.scale();
-    }
+    float xScale() const { return m_x.scale(); }
+    float yScale() const { return m_y.scale(); }
 
     void setXMin(float v);
     void setXMax(float v);
@@ -91,16 +62,10 @@ protected:
     void setYMax(float v);
 
 public:
-    XYPlot(Settings *settings, QQuickItem *parent);
+    XYPlot(Settings* settings, QQuickItem* parent);
 
-    Axis *xAxis()
-    {
-        return &m_x;
-    }
-    Axis *yAxis()
-    {
-        return &m_y;
-    }
+    Axis* xAxis() { return &m_x; }
+    Axis* yAxis() { return &m_y; }
 
     Q_INVOKABLE virtual void setHelper(qreal x, qreal y) noexcept override;
     Q_INVOKABLE virtual void unsetHelper() noexcept override;
@@ -114,9 +79,9 @@ public:
 
     QString xLabel() const override;
     QString yLabel() const override;
-    virtual void setSettings(Settings *settings) noexcept override;
+    virtual void setSettings(Settings* settings) noexcept override;
     virtual void storeSettings() noexcept override;
-    virtual void inheritSettings(const Plot *source) override;
+    virtual void inheritSettings(const Plot* source) override;
 
 signals:
     void xminChanged(float);

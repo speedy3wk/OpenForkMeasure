@@ -18,18 +18,17 @@
 
 class QLockFile;
 
-namespace storage {
-
-struct TimeSeriesFormat
+namespace storage
 {
+
+struct TimeSeriesFormat {
     QUuid measurementId;
     QUuid measurementPointId;
     quint32 sampleRate = 0;
     double pascalsPerFullScale = 0;
 };
 
-struct TimeSeriesChunk
-{
+struct TimeSeriesChunk {
     quint16 schemaVersion = 0;
     TimeSeriesFormat format;
     quint64 sequence = 0;
@@ -38,8 +37,7 @@ struct TimeSeriesChunk
     QVector<math::EnergyInterval> intervals;
 };
 
-struct CompletedClockWindow
-{
+struct CompletedClockWindow {
     qint64 startUtcMs = 0;
     quint64 firstSample = 0;
     quint64 endSample = 0;
@@ -47,8 +45,7 @@ struct CompletedClockWindow
     std::optional<double> leqCDb;
 };
 
-struct WeightedRecovery
-{
+struct WeightedRecovery {
     bool complete = true;
     bool interrupted = false;
     quint64 sampleCount = 0;
@@ -69,8 +66,7 @@ struct WeightedRecovery
     double energyCompensation = 0;
 };
 
-struct TimeSeriesRecovery
-{
+struct TimeSeriesRecovery {
     quint64 chunkCount = 0;
     quint64 nextSample = 0;
     quint64 missingSamples = 0;
@@ -91,8 +87,7 @@ struct TimeSeriesRecovery
     math::DosePercents doseCompensation{};
 };
 
-struct SourceArchiveStart
-{
+struct SourceArchiveStart {
     QUuid sourceId;
     QJsonObject sourceSnapshot;
     quint32 channelCount = 0;
@@ -100,8 +95,7 @@ struct SourceArchiveStart
     std::optional<math::FieldCheckConfiguration> fieldCheck;
 };
 
-struct SourceArchiveClosure
-{
+struct SourceArchiveClosure {
     enum class Reason { Stopped = 1, SourceChanged = 2, InvalidInput = 3, CounterOverflow = 4 };
 
     QUuid sourceId;
@@ -123,27 +117,27 @@ public:
     //! Most rows of a report timeline; longer recordings use longer buckets (10 s up to six hours).
     static constexpr double ReportTimelineMaximumRows = 2160;
 
-    TimeSeriesArchive(const QString &directory, const TimeSeriesFormat &format);
+    TimeSeriesArchive(const QString& directory, const TimeSeriesFormat& format);
     ~TimeSeriesArchive();
-    TimeSeriesArchive(const TimeSeriesArchive &) = delete;
-    TimeSeriesArchive &operator=(const TimeSeriesArchive &) = delete;
+    TimeSeriesArchive(const TimeSeriesArchive&) = delete;
+    TimeSeriesArchive& operator=(const TimeSeriesArchive&) = delete;
 
     bool open();
-    bool recordSourceStart(const SourceArchiveStart &start);
+    bool recordSourceStart(const SourceArchiveStart& start);
     std::optional<SourceArchiveStart> sourceStart() const;
     // Completion notifications describe every newly committed valid clock
     // window, including multiple windows in one chunk. Configure profileLevels
     // with the captured time zone before requesting them.
-    bool append(const QVector<math::EnergyInterval> &intervals,
-                QVector<CompletedClockWindow> *completedClockWindows = nullptr);
-    bool finalize(const SourceArchiveClosure &closure);
+    bool append(const QVector<math::EnergyInterval>& intervals,
+                QVector<CompletedClockWindow>* completedClockWindows = nullptr);
+    bool finalize(const SourceArchiveClosure& closure);
     std::optional<SourceArchiveClosure> closure() const;
-    bool recordFieldCheck(const math::FieldCheckResult &result);
+    bool recordFieldCheck(const math::FieldCheckResult& result);
     std::optional<math::FieldCheckResult> fieldCheck() const;
     QJsonObject fieldCheckEvidence() const;
     FieldCheckState fieldCheckState() const;
     //! Third-octave bands of a location capture, stored beside the field check.
-    bool recordLocationSpectrum(const QVector<math::LocationBand> &bands);
+    bool recordLocationSpectrum(const QVector<math::LocationBand>& bands);
     QVector<math::LocationBand> locationSpectrum() const;
     QJsonObject locationSpectrumEvidence() const;
     bool inputComplete() const;
@@ -157,7 +151,7 @@ public:
     TimeSeriesRecovery recovery() const;
     QJsonObject levelMetrics(bool requireClosure = false) const;
     // The clock-aligned 30-minute windows: A and C level, C peak with its time, clipped samples and coverage.
-    bool halfHourLeqA(const QTimeZone &timeZone, QJsonArray &windows, QString &error,
+    bool halfHourLeqA(const QTimeZone& timeZone, QJsonArray& windows, QString& error,
                       bool timeZoneCaptured = true) const;
     // Archive-interval-end metrics, not per-sample rolling maxima. A fractional
     // trailing boundary includes the whole overlapping interval without scaling
@@ -176,11 +170,11 @@ public:
     // over the whole 30 minutes: certain lower bounds of the block level, also
     // for partial blocks. currentRemainingSeconds runs to the block end.
     // A missing/unfrozen zone invalidates clock metrics, not rolling metrics.
-    bool profileLevels(const QTimeZone &timeZone, QJsonObject &result, QString &error,
+    bool profileLevels(const QTimeZone& timeZone, QJsonObject& result, QString& error,
                        bool timeZoneCaptured = true) const;
     // Overview bins of at least preferredBucketSeconds (but at least 10 s and at most about 720 bins); a short
     // recording keeps about 120 bins so its chart stays detailed.
-    bool reportTimeline(QJsonObject &result, QString &error, quint64 preferredBucketSeconds = 0) const;
+    bool reportTimeline(QJsonObject& result, QString& error, quint64 preferredBucketSeconds = 0) const;
     // Read-only finalized-archive query. Requires finite 0 <= from < to and
     // 1..720 buckets; no negative "latest" sentinel. Empty coverage succeeds.
     // Boundaries are clipped to the requested range. Overlapping intervals'
@@ -198,18 +192,17 @@ public:
     // callers do not need a separate open()/recovery pass.
     // Rows carry "curves": running recording values at the end of the last whole
     // interval ending in the bucket (clock windows need the captured zone).
-    static bool timeline(const QString &directory, double fromSeconds, double toSeconds,
-                         int maxBuckets, QJsonArray &rows, QString &error,
-                         const QByteArray &expectedDigest = {}, const QTimeZone &timeZone = {},
-                         bool timeZoneCaptured = false);
+    static bool timeline(const QString& directory, double fromSeconds, double toSeconds, int maxBuckets,
+                         QJsonArray& rows, QString& error, const QByteArray& expectedDigest = {},
+                         const QTimeZone& timeZone = {}, bool timeZoneCaptured = false);
     // Committed-only incremental cache: <=360 five-second buckets, covering
     // at most the latest 30 minutes (the oldest partial bucket may be omitted).
     // Same row schema as timeline(); rereads chunks only when the zone changes.
-    QJsonArray liveTimeline(const QTimeZone &timeZone = {}, bool timeZoneCaptured = false) const;
+    QJsonArray liveTimeline(const QTimeZone& timeZone = {}, bool timeZoneCaptured = false) const;
 
     // Committed clipping occurrences in recording order. Clipped intervals closer
     // than one second are merged; each row carries its first and last affected time.
-    static bool clippingEvents(const QString &directory, QJsonArray &events, QString &error);
+    static bool clippingEvents(const QString& directory, QJsonArray& events, QString& error);
     // Incremental cursor for repeated scans of the same append-only directory.
     // Chunks consumed by an earlier pass were verified then and are trusted
     // afterwards; each pass reads and checksum-verifies only new chunks, so a
@@ -227,14 +220,14 @@ public:
         quint64 openClipped = 0;
         qint64 openUtcStartMs = 0;
     };
-    static bool scanClippingEvents(const QString &directory, ClippingScan &scan, QString &error);
+    static bool scanClippingEvents(const QString& directory, ClippingScan& scan, QString& error);
 
-    static bool readChunk(const QString &path, TimeSeriesChunk &chunk, QString &error);
+    static bool readChunk(const QString& path, TimeSeriesChunk& chunk, QString& error);
     // Checks the fixed ownership envelope, not the schema-dependent measurement data.
-    static bool readChunkIdentity(const QString &path, TimeSeriesFormat &format, QString &error);
+    static bool readChunkIdentity(const QString& path, TimeSeriesFormat& format, QString& error);
 
 private:
-    bool fail(const QString &message);
+    bool fail(const QString& message);
     bool recover();
     bool recoverClosure();
     bool recoverSourceStart();
@@ -242,10 +235,10 @@ private:
     bool recoverLocationSpectrum();
     struct ProfileState;
     struct TimelineState;
-    static bool consumeInterval(const math::EnergyInterval &interval, const TimeSeriesFormat &format,
-                                const QTimeZone &timeZone, TimeSeriesRecovery &state, ProfileState &profile,
-                                math::TimelineCurveValues &values, QString &error);
-    bool rebuildProfile(const QByteArray &zone, bool captured, QString &error) const;
+    static bool consumeInterval(const math::EnergyInterval& interval, const TimeSeriesFormat& format,
+                                const QTimeZone& timeZone, TimeSeriesRecovery& state, ProfileState& profile,
+                                math::TimelineCurveValues& values, QString& error);
+    bool rebuildProfile(const QByteArray& zone, bool captured, QString& error) const;
 
     QString m_directory;
     TimeSeriesFormat m_format;

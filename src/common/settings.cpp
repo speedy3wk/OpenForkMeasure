@@ -20,34 +20,31 @@
 
 #include <QDebug>
 
-QSettings *Settings::m_settings = nullptr;
+QSettings* Settings::m_settings = nullptr;
 
-namespace {
+namespace
+{
 
-bool validSettingsPath(const QString &path)
+bool validSettingsPath(const QString& path)
 {
     return !path.isEmpty() && !path.startsWith('/') && !path.endsWith('/') &&
-           !path.split('/').contains(QStringLiteral("..")) &&
-           !path.split('/').contains(QString());
+           !path.split('/').contains(QStringLiteral("..")) && !path.split('/').contains(QString());
 }
 
 }
 
-Settings::Settings(const QString &group, QObject *parent) : QObject(parent), m_group(group)
+Settings::Settings(const QString& group, QObject* parent) : QObject(parent), m_group(group)
 {
     if (!m_settings) {
-        Settings::m_settings = new QSettings(
-            workingfolder::settingsFilePath(),
-            QSettings::IniFormat
-        );
+        Settings::m_settings = new QSettings(workingfolder::settingsFilePath(), QSettings::IniFormat);
     }
 }
-void Settings::setValue(const QString &key, const QVariant &value)
+void Settings::setValue(const QString& key, const QVariant& value)
 {
     group_guard guard(m_group);
     m_settings->setValue(key, value);
 }
-QVariant Settings::value(const QString &key, const QVariant &defaultValue)
+QVariant Settings::value(const QString& key, const QVariant& defaultValue)
 {
     group_guard guard(m_group);
     QVariant value = m_settings->value(key);
@@ -57,22 +54,22 @@ QVariant Settings::value(const QString &key, const QVariant &defaultValue)
     }
     return value;
 }
-Settings *Settings::getGroup(const QString &groupName)
+Settings* Settings::getGroup(const QString& groupName)
 {
     return new Settings(groupName, this);
 }
 
-Settings *Settings::getSubGroup(const QString &groupName)
+Settings* Settings::getSubGroup(const QString& groupName)
 {
     return getGroup(m_group + groupName);
 }
 
-QString Settings::scopedGroup(const QString &groupName) const
+QString Settings::scopedGroup(const QString& groupName) const
 {
     return m_group.isEmpty() ? groupName : m_group + '/' + groupName;
 }
 
-Settings *Settings::getScopedGroup(const QString &groupName, QObject *owner)
+Settings* Settings::getScopedGroup(const QString& groupName, QObject* owner)
 {
     if (!validSettingsPath(groupName) || !owner) {
         qWarning() << "Invalid settings group or owner:" << groupName;
@@ -81,7 +78,7 @@ Settings *Settings::getScopedGroup(const QString &groupName, QObject *owner)
     return new Settings(scopedGroup(groupName), owner);
 }
 
-QVariantMap Settings::groupValues(const QString &groupName) const
+QVariantMap Settings::groupValues(const QString& groupName) const
 {
     QVariantMap values;
     if (!validSettingsPath(groupName)) {
@@ -89,12 +86,12 @@ QVariantMap Settings::groupValues(const QString &groupName) const
         return values;
     }
     group_guard guard(scopedGroup(groupName));
-    for (const auto &key : m_settings->allKeys())
+    for (const auto& key : m_settings->allKeys())
         values.insert(key, m_settings->value(key));
     return values;
 }
 
-bool Settings::replaceGroups(const QMap<QString, QVariantMap> &groups)
+bool Settings::replaceGroups(const QMap<QString, QVariantMap>& groups)
 {
     for (auto group = groups.cbegin(); group != groups.cend(); ++group) {
         if (!validSettingsPath(group.key())) {
@@ -113,7 +110,7 @@ bool Settings::replaceGroups(const QMap<QString, QVariantMap> &groups)
     for (auto group = groups.cbegin(); group != groups.cend(); ++group)
         previous.insert(group.key(), groupValues(group.key()));
 
-    const auto writeGroups = [this](const QMap<QString, QVariantMap> &data) {
+    const auto writeGroups = [this](const QMap<QString, QVariantMap>& data) {
         for (auto group = data.cbegin(); group != data.cend(); ++group) {
             group_guard guard(scopedGroup(group.key()));
             m_settings->remove(QString());
@@ -131,7 +128,7 @@ bool Settings::replaceGroups(const QMap<QString, QVariantMap> &groups)
     return false;
 }
 
-bool Settings::setPersistentValue(const QString &key, const QVariant &value)
+bool Settings::setPersistentValue(const QString& key, const QVariant& value)
 {
     if (!validSettingsPath(key)) {
         qWarning() << "Invalid settings key:" << key;
@@ -160,7 +157,7 @@ bool Settings::setPersistentValue(const QString &key, const QVariant &value)
     return false;
 }
 
-bool Settings::removeTree(const QString &groupName)
+bool Settings::removeTree(const QString& groupName)
 {
     if (!validSettingsPath(groupName)) {
         qWarning() << "Invalid settings group:" << groupName;

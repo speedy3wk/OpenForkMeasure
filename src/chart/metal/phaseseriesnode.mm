@@ -19,15 +19,15 @@
 #include "../phaseplot.h"
 #include <Metal/Metal.h>
 
-namespace Chart {
+namespace Chart
+{
 
 #define id_cast(T, t) static_cast<id<T>>(t)
 
-PhaseSeriesNode::PhaseSeriesNode(QQuickItem *item) : XYSeriesNode(item),
-    m_pointsPerOctave(0), m_coherenceThreshold(0), m_coherence(false),
-    m_rotate(0), m_pipeline(nullptr)
+PhaseSeriesNode::PhaseSeriesNode(QQuickItem* item)
+    : XYSeriesNode(item), m_pointsPerOctave(0), m_coherenceThreshold(0), m_coherence(false), m_rotate(0),
+      m_pipeline(nullptr)
 {
-
 }
 
 PhaseSeriesNode::~PhaseSeriesNode()
@@ -43,11 +43,11 @@ void PhaseSeriesNode::initRender()
 void PhaseSeriesNode::synchronizeSeries()
 {
     synchronizeMatrix();
-    if (auto *phasePlot = dynamic_cast<PhasePlot *>(plot())) {
+    if (auto* phasePlot = dynamic_cast<PhasePlot*>(plot())) {
         m_pointsPerOctave = phasePlot->pointsPerOctave();
         m_coherence = phasePlot->coherence();
         constexpr float pk = static_cast<float>(-M_PI / 180.0);
-        m_rotate = phasePlot->rotate() *  pk;
+        m_rotate = phasePlot->rotate() * pk;
         m_coherenceThreshold = phasePlot->coherenceThreshold();
     }
 }
@@ -60,7 +60,7 @@ void PhaseSeriesNode::renderSeries()
     }
 
     unsigned int maxBufferSize = m_pointsPerOctave * PPO_BUFFER_MUL, j = 0, verticiesCount = 0;
-    float *vertex_ptr = vertexBuffer(maxBufferSize);
+    float* vertex_ptr = vertexBuffer(maxBufferSize);
 
     Complex value(0);
     float coherence = 0.f;
@@ -69,14 +69,12 @@ void PhaseSeriesNode::renderSeries()
     xadd = -1.0f * logf(m_xMin);
     xmul = width() / logf(m_xMax / m_xMin);
 
-    auto accumulate = [&value, &coherence, this] (const unsigned int &i) {
+    auto accumulate = [&value, &coherence, this](const unsigned int& i) {
         value += m_source->phase(i);
         coherence += m_source->coherence(i);
     };
-    auto beforeSpline = [this] (const auto * value, auto, const auto & count) {
-        return value->rotate(m_rotate) / count;
-    };
-    auto collected = [ & ] (const float & f1, const float & f2, const Complex ac[4], const float c[4]) {
+    auto beforeSpline = [this](const auto* value, auto, const auto& count) { return value->rotate(m_rotate) / count; };
+    auto collected = [&](const float& f1, const float& f2, const Complex ac[4], const float c[4]) {
         float fx1 = (logf(f1) + xadd) * xmul;
         float fx2 = (logf(f2) + xadd) * xmul;
         auto points = std::min(MAX_LINE_SPLITF, std::abs(std::round(fx2 - fx1)));
@@ -105,10 +103,7 @@ void PhaseSeriesNode::renderSeries()
                 }
             }
 
-            addLineSegment(vertex_ptr, j, verticiesCount,
-                           x1, alpha,
-                           x2, beta,
-                           c1, c2);
+            addLineSegment(vertex_ptr, j, verticiesCount, x1, alpha, x2, beta, c1, c2);
         }
 
         value = 0.f;
@@ -123,11 +118,11 @@ void PhaseSeriesNode::updateMatrix()
 {
     m_matrix = {};
     m_matrix.ortho(0, 1, m_yMin, m_yMax, -1, 1);
-    m_matrix.scale(1  / logf(m_xMax / m_xMin), 1.0f, 1.0f);
+    m_matrix.scale(1 / logf(m_xMax / m_xMin), 1.0f, 1.0f);
     m_matrix.translate(-1 * logf(m_xMin), 0);
 }
 
-const Shared::Source &PhaseSeriesNode::source() const
+const Shared::Source& PhaseSeriesNode::source() const
 {
     return m_source;
 }

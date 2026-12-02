@@ -23,13 +23,13 @@
 #include <vector>
 #include "common/atomic.h"
 
-namespace math {
+namespace math
+{
 
 struct integration_tree {
-
     integration_tree(std::size_t size, std::size_t depth);
-    integration_tree(const integration_tree &) = delete;
-    integration_tree &operator=(const integration_tree &) = delete;
+    integration_tree(const integration_tree&) = delete;
+    integration_tree& operator=(const integration_tree&) = delete;
 
     double value() const;
     double lastValue(std::size_t count) const;
@@ -42,9 +42,9 @@ struct integration_tree {
 private:
     struct node {
         node();
-        node(node *left, node *right);
+        node(node* left, node* right);
 
-        void setBound(node *left, node *right);
+        void setBound(node* left, node* right);
 
         double value() const;
         void set_value(double value);
@@ -53,9 +53,9 @@ private:
 
     private:
         Atomic<double> m_value = 0;
-        node *m_left  = nullptr;
-        node *m_right = nullptr;
-        node *m_top   = nullptr;
+        node* m_left = nullptr;
+        node* m_right = nullptr;
+        node* m_top = nullptr;
     };
 
     Atomic<std::size_t> m_size = 0;

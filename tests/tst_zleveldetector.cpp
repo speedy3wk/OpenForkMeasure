@@ -26,14 +26,14 @@ private slots:
         Meter slow(Weighting::Z, Meter::Slow, Meter::Exponential);
         slow.setSampleRate(rate);
         std::vector<math::NoiseDose> reference;
-        for (const auto &dose : math::occupationalDoses)
+        for (const auto& dose : math::occupationalDoses)
             reference.emplace_back(dose.settings);
         std::vector<float> samples(rate * 4);
         for (std::size_t i = 0; i < samples.size(); ++i) {
             samples[i] = float((i < rate ? 0.04 : 0.8) * std::sin(i * 2 * std::acos(-1.0) * 1000 / rate));
             slow.addWeighted(filter(samples[i]));
             const auto las = math::EnergyAccumulator::levelFromMeanSquare(slow.value(), 2.0);
-            for (auto &dose : reference)
+            for (auto& dose : reference)
                 dose.add(las, 1.0 / rate);
         }
         whole.addSamples(samples.data(), samples.size());
@@ -119,7 +119,7 @@ private slots:
         QTest::addColumn<double>("referenceDb");
         QTest::addColumn<double>("toleranceDb");
         for (auto rate : {44100u, 48000u, 96000u}) {
-            const auto name = [rate](const char *signal) { return qPrintable(QString("%1-%2").arg(rate).arg(signal)); };
+            const auto name = [rate](const char* signal) { return qPrintable(QString("%1-%2").arg(rate).arg(signal)); };
             QTest::newRow(name("cycle-31.5Hz")) << rate << 31.5 << 1.0 << 1.0 << 2.5 << 2.0;
             QTest::newRow(name("cycle-500Hz")) << rate << 500.0 << 1.0 << 1.0 << 3.5 << 1.0;
             QTest::newRow(name("cycle-8kHz")) << rate << 8000.0 << 1.0 << 1.0 << 3.4 << 2.0;
@@ -221,8 +221,8 @@ private slots:
         // Mean squares 1, 2, 3, 4 per second; C carries twice the energy.
         for (quint64 second = 0; second < 4; ++second)
             set.add(second * rate, rate, double(second + 1) * rate, 2.0 * double(second + 1) * rate, false, false);
-        const auto *a = set.find(3, false);
-        const auto *c = set.find(3, true);
+        const auto* a = set.find(3, false);
+        const auto* c = set.find(3, true);
         QVERIFY(a && c);
         QVERIFY(a->full && a->exact && a->currentFull());
         QCOMPARE(a->meanSquare(), 3.0);
@@ -240,7 +240,7 @@ private slots:
         math::RollingLeqSet enclosing(rate, {{2, false}});
         enclosing.add(0, 1500, 1500.0, 1500.0, false, false);
         enclosing.add(1500, 1500, 3000.0, 3000.0, false, false);
-        const auto *window = enclosing.find(2, false);
+        const auto* window = enclosing.find(2, false);
         QVERIFY(window->full && !window->exact);
         QCOMPARE(window->meanSquare(), 1.5);
         QVERIFY(!window->maximumFullExact);
@@ -352,9 +352,7 @@ private slots:
         QVERIFY(result.valid);
         QCOMPARE(result.energy.peakDb, 0.0);
         QCOMPARE(result.energy.clippedSampleCount, std::size_t(1));
-        const auto maximum = [](double tau) {
-            return 10.0 * std::log10(-std::expm1(-1.0 / (rate * tau)));
-        };
+        const auto maximum = [](double tau) { return 10.0 * std::log10(-std::expm1(-1.0 / (rate * tau))); };
         QVERIFY(std::abs(result.fastMaximumDb - maximum(0.125)) < 1.0e-12);
         QVERIFY(std::abs(result.slowMaximumDb - maximum(1.0)) < 1.0e-12);
         QVERIFY(result.fastDb < result.fastMaximumDb);
@@ -478,8 +476,7 @@ private slots:
 
     void extremeFiniteCalibrationAndSamplesDoNotOverflow()
     {
-        for (const auto calibration : {std::numeric_limits<double>::denorm_min(),
-                                      std::numeric_limits<double>::max()}) {
+        for (const auto calibration : {std::numeric_limits<double>::denorm_min(), std::numeric_limits<double>::max()}) {
             math::ZLevelDetector detector(48000, calibration);
             const float sample = std::numeric_limits<float>::max();
             detector.addSamples(&sample, 1);

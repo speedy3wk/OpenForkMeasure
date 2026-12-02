@@ -21,27 +21,28 @@
 #include <QObject>
 #include <QColor>
 
-namespace Chart {
+namespace Chart
+{
 
-class Palette: public QObject
+class Palette : public QObject
 {
     Q_OBJECT
 
 public:
-    Palette(QObject *parent);
-    const bool &darkMode()const noexcept;
+    Palette(QObject* parent);
+    const bool& darkMode() const noexcept;
     void setDarkMode(bool darkMode) noexcept;
-    void setColors(const QColor &background, const QColor &text, const QColor &line,
-                   const QColor &centerLine, const QColor &cursorLine) noexcept;
+    void setColors(const QColor& background, const QColor& text, const QColor& line, const QColor& centerLine,
+                   const QColor& cursorLine) noexcept;
     void setAxisFontSize(int pixelSize) noexcept;
 
-    const QColor &lineColor() const noexcept;
-    const QColor &centerLineColor() const noexcept;
-    const QColor &textColor() const noexcept;
-    const QColor &backgroundColor() const noexcept;
-    const QColor &cursorLineColor() const noexcept;
+    const QColor& lineColor() const noexcept;
+    const QColor& centerLineColor() const noexcept;
+    const QColor& textColor() const noexcept;
+    const QColor& backgroundColor() const noexcept;
+    const QColor& cursorLineColor() const noexcept;
 
-    const float &lineWidth(const bool &highlighted) const noexcept;
+    const float& lineWidth(const bool& highlighted) const noexcept;
     int axisFontSize() const noexcept;
 
 signals:

@@ -29,7 +29,8 @@
 #include "frequencybasedseriesrenderer.h"
 #include "../spectrogramhistory.h"
 
-namespace Chart {
+namespace Chart
+{
 class SpectrogramSeriesRenderer : public FrequencyBasedSeriesRenderer
 {
 public:
@@ -37,7 +38,7 @@ public:
     ~SpectrogramSeriesRenderer() override;
     void init() override;
     void renderSeries() override;
-    void synchronize(QQuickFramebufferObject *item) override;
+    void synchronize(QQuickFramebufferObject* item) override;
 
 protected:
     virtual void updateMatrix() override;

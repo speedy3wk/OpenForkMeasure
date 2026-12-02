@@ -21,13 +21,14 @@
 #include "xyseriesnode.h"
 #include "../frequencybasedserieshelper.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class NyquistSeriesNode : public Chart::XYSeriesNode, public FrequencyBasedSeriesHelper
 {
     Q_OBJECT
 public:
-    NyquistSeriesNode(QQuickItem *item);
+    NyquistSeriesNode(QQuickItem* item);
     ~NyquistSeriesNode();
 
 protected:
@@ -35,7 +36,7 @@ protected:
     void synchronizeSeries() override;
     void renderSeries() override;
     void updateMatrix() override;
-    const Shared::Source &source() const override;
+    const Shared::Source& source() const override;
 
 private:
     unsigned int m_pointsPerOctave;
@@ -43,7 +44,7 @@ private:
     bool m_coherence;
 
     //! MTLRenderPipelineState
-    void *m_pipeline;
+    void* m_pipeline;
 };
 
 } // namespace chart

@@ -37,16 +37,16 @@ class QQmlEngine;
 
 // Application services owned by the host and exposed to QML as typed singletons.
 // Each QML engine resolves the instance provided before the singleton is first used.
-namespace qmlservices {
+namespace qmlservices
+{
 
-template <typename T>
-class Instance
+template <typename T> class Instance
 {
 public:
-    static void set(T *instance) { s_instance = instance; }
-    static T *create(QJSEngine *engine)
+    static void set(T* instance) { s_instance = instance; }
+    static T* create(QJSEngine* engine)
     {
-        T *instance = s_instance.data();
+        T* instance = s_instance.data();
         if (instance) {
             Q_ASSERT(engine->thread() == instance->thread());
             QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
@@ -58,34 +58,31 @@ private:
     static inline QPointer<T> s_instance;
 };
 
-template <typename T>
-void provide(T *instance)
+template <typename T> void provide(T* instance)
 {
     Instance<T>::set(instance);
 }
 
 } // namespace qmlservices
 
-struct ApplicationSettingsSingleton
-{
+struct ApplicationSettingsSingleton {
     Q_GADGET
     QML_FOREIGN(Settings)
     QML_SINGLETON
     QML_NAMED_ELEMENT(ApplicationSettings)
 
 public:
-    static Settings *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<Settings>::create(engine); }
+    static Settings* create(QQmlEngine*, QJSEngine* engine) { return qmlservices::Instance<Settings>::create(engine); }
 };
 
-struct FormatterSingleton
-{
+struct FormatterSingleton {
     Q_GADGET
     QML_FOREIGN(Formatter)
     QML_SINGLETON
     QML_NAMED_ELEMENT(Formatter)
 
 public:
-    static Formatter *create(QQmlEngine *, QJSEngine *engine)
+    static Formatter* create(QQmlEngine*, QJSEngine* engine)
     {
         static Formatter formatter;
         Q_ASSERT(engine->thread() == formatter.thread());
@@ -94,114 +91,134 @@ public:
     }
 };
 
-struct ApplicationAppearanceSingleton
-{
+struct ApplicationAppearanceSingleton {
     Q_GADGET
     QML_FOREIGN(Appearance)
     QML_SINGLETON
     QML_NAMED_ELEMENT(ApplicationAppearance)
 
 public:
-    static Appearance *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<Appearance>::create(engine); }
+    static Appearance* create(QQmlEngine*, QJSEngine* engine)
+    {
+        return qmlservices::Instance<Appearance>::create(engine);
+    }
 };
 
-struct SourcesSingleton
-{
+struct SourcesSingleton {
     Q_GADGET
     QML_FOREIGN(SourceList)
     QML_SINGLETON
     QML_NAMED_ELEMENT(Sources)
 
 public:
-    static SourceList *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<SourceList>::create(engine); }
+    static SourceList* create(QQmlEngine*, QJSEngine* engine)
+    {
+        return qmlservices::Instance<SourceList>::create(engine);
+    }
 };
 
-struct GeneratorModelSingleton
-{
+struct GeneratorModelSingleton {
     Q_GADGET
     QML_FOREIGN(Generator)
     QML_SINGLETON
     QML_NAMED_ELEMENT(GeneratorModel)
 
 public:
-    static Generator *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<Generator>::create(engine); }
+    static Generator* create(QQmlEngine*, QJSEngine* engine)
+    {
+        return qmlservices::Instance<Generator>::create(engine);
+    }
 };
 
-struct TargetTraceModelSingleton
-{
+struct TargetTraceModelSingleton {
     Q_GADGET
     QML_FOREIGN(TargetTrace)
     QML_SINGLETON
     QML_NAMED_ELEMENT(TargetTraceModel)
 
 public:
-    static TargetTrace *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<TargetTrace>::create(engine); }
+    static TargetTrace* create(QQmlEngine*, QJSEngine* engine)
+    {
+        return qmlservices::Instance<TargetTrace>::create(engine);
+    }
 };
 
-struct MeasurementWorkspaceSingleton
-{
+struct MeasurementWorkspaceSingleton {
     Q_GADGET
     QML_FOREIGN(workspace::Workspace)
     QML_SINGLETON
     QML_NAMED_ELEMENT(MeasurementWorkspace)
 
 public:
-    static workspace::Workspace *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<workspace::Workspace>::create(engine); }
+    static workspace::Workspace* create(QQmlEngine*, QJSEngine* engine)
+    {
+        return qmlservices::Instance<workspace::Workspace>::create(engine);
+    }
 };
 
-struct MeasurementWorkerSingleton
-{
+struct MeasurementWorkerSingleton {
     Q_GADGET
     QML_FOREIGN(worker::WorkerClient)
     QML_SINGLETON
     QML_NAMED_ELEMENT(MeasurementWorker)
 
 public:
-    static worker::WorkerClient *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<worker::WorkerClient>::create(engine); }
+    static worker::WorkerClient* create(QQmlEngine*, QJSEngine* engine)
+    {
+        return qmlservices::Instance<worker::WorkerClient>::create(engine);
+    }
 };
 
-struct EventAudioPlayerSingleton
-{
+struct EventAudioPlayerSingleton {
     Q_GADGET
     QML_FOREIGN(audio::EventAudioPlayer)
     QML_SINGLETON
     QML_NAMED_ELEMENT(EventAudioPlayer)
 
 public:
-    static audio::EventAudioPlayer *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<audio::EventAudioPlayer>::create(engine); }
+    static audio::EventAudioPlayer* create(QQmlEngine*, QJSEngine* engine)
+    {
+        return qmlservices::Instance<audio::EventAudioPlayer>::create(engine);
+    }
 };
 
-struct AutoSaverSingleton
-{
+struct AutoSaverSingleton {
     Q_GADGET
     QML_FOREIGN(AutoSaver)
     QML_SINGLETON
     QML_NAMED_ELEMENT(AutoSaver)
 
 public:
-    static AutoSaver *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<AutoSaver>::create(engine); }
+    static AutoSaver* create(QQmlEngine*, QJSEngine* engine)
+    {
+        return qmlservices::Instance<AutoSaver>::create(engine);
+    }
 };
 
-struct RemoteServerSingleton
-{
+struct RemoteServerSingleton {
     Q_GADGET
     QML_FOREIGN(remote::Server)
     QML_SINGLETON
     QML_NAMED_ELEMENT(RemoteServer)
 
 public:
-    static remote::Server *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<remote::Server>::create(engine); }
+    static remote::Server* create(QQmlEngine*, QJSEngine* engine)
+    {
+        return qmlservices::Instance<remote::Server>::create(engine);
+    }
 };
 
-struct RemoteClientSingleton
-{
+struct RemoteClientSingleton {
     Q_GADGET
     QML_FOREIGN(remote::Client)
     QML_SINGLETON
     QML_NAMED_ELEMENT(RemoteClient)
 
 public:
-    static remote::Client *create(QQmlEngine *, QJSEngine *engine) { return qmlservices::Instance<remote::Client>::create(engine); }
+    static remote::Client* create(QQmlEngine*, QJSEngine* engine)
+    {
+        return qmlservices::Instance<remote::Client>::create(engine);
+    }
 };
 
 #endif // QMLSERVICES_H

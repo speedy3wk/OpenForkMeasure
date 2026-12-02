@@ -11,7 +11,8 @@
 #include "common/workingfolder.h"
 #include "testisolation.h"
 
-namespace {
+namespace
+{
 
 class CommandLineTest : public QObject
 {
@@ -42,9 +43,9 @@ private slots:
     {
         app::Options options;
         QString error, help;
-        const QStringList arguments{"OpenForkMeasure", "--headless", "--remote-port", "49010",
-                                    "--remote-control", "--remote-generator", "--print-pairing-code",
-                                    "--data-dir", "/tmp/ofm-data"};
+        const QStringList arguments{"OpenForkMeasure",  "--headless",         "--remote-port",        "49010",
+                                    "--remote-control", "--remote-generator", "--print-pairing-code", "--data-dir",
+                                    "/tmp/ofm-data"};
         QCOMPARE(app::parseCommandLine(arguments, options, error, help), app::ParseResult::Run);
         QVERIFY(error.isEmpty());
         QVERIFY(options.headless);
@@ -57,7 +58,7 @@ private slots:
 
     void rejectsOutOfRangePort()
     {
-        for (const auto &port : {QStringLiteral("0"), QStringLiteral("65536"), QStringLiteral("abc")}) {
+        for (const auto& port : {QStringLiteral("0"), QStringLiteral("65536"), QStringLiteral("abc")}) {
             app::Options options;
             QString error, help;
             QCOMPARE(app::parseCommandLine({"OpenForkMeasure", "--remote-port", port}, options, error, help),
@@ -88,12 +89,10 @@ private slots:
     {
         app::Options options;
         QString error, help;
-        QCOMPARE(app::parseCommandLine({"OpenForkMeasure", "--help"}, options, error, help),
-                 app::ParseResult::Help);
+        QCOMPARE(app::parseCommandLine({"OpenForkMeasure", "--help"}, options, error, help), app::ParseResult::Help);
         QVERIFY(help.contains("--headless"));
 
-        QCOMPARE(app::parseCommandLine({"OpenForkMeasure", "--version"}, options, error, help),
-                 app::ParseResult::Help);
+        QCOMPARE(app::parseCommandLine({"OpenForkMeasure", "--version"}, options, error, help), app::ParseResult::Help);
         QCOMPARE(help, QStringLiteral("1.2.3"));
     }
 
@@ -106,11 +105,10 @@ private slots:
 
     void rejectsServerOptionsWithoutHeadless()
     {
-        for (const auto &option : {QStringLiteral("--remote-control"), QStringLiteral("--print-pairing-code")}) {
+        for (const auto& option : {QStringLiteral("--remote-control"), QStringLiteral("--print-pairing-code")}) {
             app::Options options;
             QString error, help;
-            QCOMPARE(app::parseCommandLine({"OpenForkMeasure", option}, options, error, help),
-                     app::ParseResult::Error);
+            QCOMPARE(app::parseCommandLine({"OpenForkMeasure", option}, options, error, help), app::ParseResult::Error);
             QVERIFY2(error.contains("--headless"), qPrintable(error));
         }
         // The port and data directory also configure the windowed application.
@@ -123,7 +121,7 @@ private slots:
     void windowlessInvocationAcceptsBothDashForms()
     {
         // Qt parses -headless like --headless, so the display and graphics decision must too.
-        for (const auto &argument : {"--headless", "-headless", "--help", "-help", "-h", "--version", "-version", "-v"})
+        for (const auto& argument : {"--headless", "-headless", "--help", "-help", "-h", "--version", "-version", "-v"})
             QVERIFY2(app::isWindowlessInvocation({"OpenForkMeasure", argument}), argument);
         QVERIFY(app::isHeadlessInvocation({"OpenForkMeasure", "-headless"}));
         QVERIFY(app::isHeadlessInvocation({"OpenForkMeasure", "--remote-port", "49010", "--headless"}));

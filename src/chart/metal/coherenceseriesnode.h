@@ -22,14 +22,15 @@
 #include "../frequencybasedserieshelper.h"
 #include "../coherenceplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class CoherenceSeriesNode : public XYSeriesNode, public FrequencyBasedSeriesHelper
 {
     Q_OBJECT
 
 public:
-    CoherenceSeriesNode(QQuickItem *item);
+    CoherenceSeriesNode(QQuickItem* item);
     ~CoherenceSeriesNode();
 
 protected:
@@ -37,14 +38,14 @@ protected:
     void synchronizeSeries() override;
     void renderSeries() override;
     void updateMatrix() override;
-    const Shared::Source &source() const override;
+    const Shared::Source& source() const override;
 
 private:
     unsigned int m_pointsPerOctave;
     CoherencePlot::Type m_type;
 
     //! MTLRenderPipelineState
-    void *m_pipeline;
+    void* m_pipeline;
 };
 
 } // namespace chart

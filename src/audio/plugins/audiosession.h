@@ -22,15 +22,16 @@
 #include <atomic>
 #include <memory>
 
-namespace audio {
+namespace audio
+{
 
 class AudioSessionPlugin : public Plugin
 {
     Q_OBJECT
-    friend void audioInterruptHandler(void *userData, unsigned int state, bool shouldResume);
-    friend void backgroundModeHandler(void *userData, const bool &background);
-    friend void routeChangedHandler(void *userData);
-    friend void mediaServicesResetHandler(void *userData);
+    friend void audioInterruptHandler(void* userData, unsigned int state, bool shouldResume);
+    friend void backgroundModeHandler(void* userData, const bool& background);
+    friend void routeChangedHandler(void* userData);
+    friend void mediaServicesResetHandler(void* userData);
     const static DeviceInfo::Id OUTPUT_DEVICE_ID;
     const static DeviceInfo::Id INPUT_DEVICE_ID;
 
@@ -40,10 +41,10 @@ public:
 
     QString name() const override;
     DeviceInfo::List getDeviceInfoList() const override;
-    DeviceInfo::Id defaultDeviceId(const Direction &mode) const override;
+    DeviceInfo::Id defaultDeviceId(const Direction& mode) const override;
 
-    Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const override;
-    Stream *open(const DeviceInfo::Id &, const Direction &mode, const Format &format, QIODevice *endpoint) override;
+    Format deviceFormat(const DeviceInfo::Id& id, const Direction& mode) const override;
+    Stream* open(const DeviceInfo::Id&, const Direction& mode, const Format& format, QIODevice* endpoint) override;
 
     bool inInterrupt() const;
     bool inBackground() const;

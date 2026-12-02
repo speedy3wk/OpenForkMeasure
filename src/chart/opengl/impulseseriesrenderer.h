@@ -21,14 +21,15 @@
 #include "xyseriesrenderer.h"
 #include "../impulseplot.h"
 
-namespace Chart {
+namespace Chart
+{
 class ImpulseSeriesRenderer : public XYSeriesRenderer
 {
 public:
     ImpulseSeriesRenderer();
     void init() override;
     void renderSeries() override;
-    virtual void synchronize(QQuickFramebufferObject *item) override;
+    virtual void synchronize(QQuickFramebufferObject* item) override;
 
 protected:
     virtual void updateMatrix() override;

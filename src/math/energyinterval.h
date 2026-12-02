@@ -8,11 +8,11 @@
 
 #include "math/dose.h"
 
-namespace math {
+namespace math
+{
 
 // Weighted energy of one interval for a single weighting curve.
-struct WeightedInterval
-{
+struct WeightedInterval {
     bool available = false;
     double sumSquaredFullScale = 0;
     double peakFullScale = 0;
@@ -27,8 +27,7 @@ struct WeightedInterval
 
 // Energy of one interval, shared by the live analysis timeline and the
 // recording archive so both describe the same measurement the same way.
-struct EnergyInterval
-{
+struct EnergyInterval {
     enum Quality : quint32 {
         GapBefore = 1,
         ClockUncertain = 2,
@@ -60,19 +59,30 @@ struct EnergyInterval
 // Assessment quantities of a recording at the end of the last whole interval
 // in a display bucket: running values over the recording so far, except the
 // bucket's own LCpeak. NaN where a value is unavailable; levels in dB SPL.
-struct TimelineCurveValues
-{
+struct TimelineCurveValues {
     //! Rolling Leq windows of the running values, in minutes (math::Leq::supportedWindowMinutes).
     static constexpr std::array<unsigned int, 7> rollingMinutes{{1, 5, 10, 15, 30, 60, 120}};
     enum Value : std::size_t {
-        ClockA, ClockC, ClockStartSeconds, SlowMaximumA, FastMaximumA, Lex8hA, LaeA,
+        ClockA,
+        ClockC,
+        ClockStartSeconds,
+        SlowMaximumA,
+        FastMaximumA,
+        Lex8hA,
+        LaeA,
         // Time-weighted levels at the end of the interval.
-        FastA, SlowA, FastC, SlowC,
+        FastA,
+        SlowA,
+        FastC,
+        SlowC,
         // Rolling Leq of a full valid window ending there, one entry per rollingMinutes: A, then C.
-        RollingAFirst, RollingCFirst = RollingAFirst + rollingMinutes.size(),
+        RollingAFirst,
+        RollingCFirst = RollingAFirst + rollingMinutes.size(),
         // One TWA and one dose per entry of math::occupationalDoses, in table order.
-        TwaFirst = RollingCFirst + rollingMinutes.size(), DoseFirst = TwaFirst + math::occupationalDoseCount,
-        PeakC = DoseFirst + math::occupationalDoseCount, Count
+        TwaFirst = RollingCFirst + rollingMinutes.size(),
+        DoseFirst = TwaFirst + math::occupationalDoseCount,
+        PeakC = DoseFirst + math::occupationalDoseCount,
+        Count
     };
     static constexpr double unavailable = std::numeric_limits<double>::quiet_NaN();
 
@@ -95,8 +105,7 @@ struct TimelineCurveValues
     }
 };
 
-struct EnergyTimeline
-{
+struct EnergyTimeline {
     unsigned int sampleRate = 0;
     std::deque<EnergyInterval> intervals;
     //! Empty, or one entry per interval when the producer supplies curve values.

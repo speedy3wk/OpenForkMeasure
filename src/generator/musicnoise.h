@@ -27,7 +27,7 @@ class MusicNoise : public OutputDevice
     Q_OBJECT
 
 public:
-    explicit MusicNoise(QObject *parent = nullptr);
+    explicit MusicNoise(QObject* parent = nullptr);
     Sample sample() final;
 
 private:

@@ -23,7 +23,8 @@
 #include <QTimer>
 #include <array>
 
-namespace remote {
+namespace remote
+{
 
 class TCPReceiver : public QObject
 {
@@ -34,12 +35,12 @@ public:
     static constexpr qsizetype MAX_FRAME_SIZE = 32 * 1024 * 1024;
 
     //! To run receiver in the socket's thread use setSocket after moving socket to a new thread
-    explicit TCPReceiver(QTcpSocket *socket = nullptr);
+    explicit TCPReceiver(QTcpSocket* socket = nullptr);
 
-    void setSocket(QTcpSocket *socket = nullptr);
-    const QByteArray &data() const noexcept;
+    void setSocket(QTcpSocket* socket = nullptr);
+    const QByteArray& data() const noexcept;
 
-    static std::array<char, 4> makeHeader(const QByteArray &data);
+    static std::array<char, 4> makeHeader(const QByteArray& data);
 
 public slots:
     virtual void socketReadyRead();
@@ -54,7 +55,7 @@ private:
     qsizetype m_headerSize = 0;
     qint32 m_expectedSize = -1;
     QByteArray m_data;
-    QTcpSocket *socket() const noexcept;
+    QTcpSocket* socket() const noexcept;
     QTimer m_timer;
 };
 

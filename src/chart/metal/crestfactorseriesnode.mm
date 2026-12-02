@@ -18,12 +18,12 @@
 #include "crestfactorseriesnode.h"
 #include <Metal/Metal.h>
 
-namespace Chart {
-
-CrestFactorSeriesNode::CrestFactorSeriesNode(QQuickItem *item) : XYSeriesNode(item),
-    m_pointsPerOctave(0), m_pipeline(nullptr)
+namespace Chart
 {
 
+CrestFactorSeriesNode::CrestFactorSeriesNode(QQuickItem* item)
+    : XYSeriesNode(item), m_pointsPerOctave(0), m_pipeline(nullptr)
+{
 }
 
 CrestFactorSeriesNode::~CrestFactorSeriesNode()
@@ -39,7 +39,7 @@ void CrestFactorSeriesNode::initRender()
 void CrestFactorSeriesNode::synchronizeSeries()
 {
     synchronizeMatrix();
-    if (auto *crestFactorPlot = dynamic_cast<CrestFactorPlot *>(plot())) {
+    if (auto* crestFactorPlot = dynamic_cast<CrestFactorPlot*>(plot())) {
         m_pointsPerOctave = crestFactorPlot->pointsPerOctave();
     }
 }
@@ -48,11 +48,11 @@ void CrestFactorSeriesNode::updateMatrix()
 {
     m_matrix = {};
     m_matrix.ortho(0, 1, m_yMin, m_yMax, -1, 1);
-    m_matrix.scale(1  / logf(m_xMax / m_xMin), 1.0f, 1.0f);
+    m_matrix.scale(1 / logf(m_xMax / m_xMin), 1.0f, 1.0f);
     m_matrix.translate(-1 * logf(m_xMin), 0);
 }
 
-const Shared::Source &CrestFactorSeriesNode::source() const
+const Shared::Source& CrestFactorSeriesNode::source() const
 {
     return m_source;
 }
@@ -65,17 +65,14 @@ void CrestFactorSeriesNode::renderSeries()
     }
 
     unsigned int maxBufferSize = m_pointsPerOctave * PPO_BUFFER_MUL, j = 0, verticiesCount = 0;
-    float *vertex_ptr = vertexBuffer(maxBufferSize);
+    float* vertex_ptr = vertexBuffer(maxBufferSize);
     float value = 0.f, coherence = 0.f;
     float xadd, xmul;
     xadd = -1.0f * logf(m_xMin);
     xmul = width() / logf(m_xMax / m_xMin);
 
-    auto accumulate = [this, &value] (const unsigned int &i) {
-        value += m_source->crestFactor(i);
-    };
-    auto collected = [ &] (const float & f1, const float & f2, const float * ac, const float *) {
-
+    auto accumulate = [this, &value](const unsigned int& i) { value += m_source->crestFactor(i); };
+    auto collected = [&](const float& f1, const float& f2, const float* ac, const float*) {
         float fx1 = (logf(f1) + xadd) * xmul;
         float fx2 = (logf(f2) + xadd) * xmul;
         auto points = std::min(MAX_LINE_SPLITF, std::abs(std::round(fx2 - fx1)));
@@ -92,10 +89,7 @@ void CrestFactorSeriesNode::renderSeries()
             auto x2 = f1 * std::pow(f2 / f1, t);
             auto v2 = ac[0] + ac[1] * t + ac[2] * t * t + ac[3] * t * t * t;
 
-            addLineSegment(vertex_ptr, j, verticiesCount,
-                           x1, v1,
-                           x2, v2,
-                           1.f, 1.f);
+            addLineSegment(vertex_ptr, j, verticiesCount, x1, v1, x2, v2, 1.f, 1.f);
         }
 
         value = 0.f;

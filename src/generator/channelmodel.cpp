@@ -18,13 +18,12 @@
 #include "channelmodel.h"
 #include <algorithm>
 
-GeneratorChannelModel::GeneratorChannelModel(QObject *parent) : QAbstractListModel(parent),
-    m_data(), m_noneTitle("None"), m_allTitle("All"), m_generator(nullptr)
+GeneratorChannelModel::GeneratorChannelModel(QObject* parent)
+    : QAbstractListModel(parent), m_data(), m_noneTitle("None"), m_allTitle("All"), m_generator(nullptr)
 {
-
 }
 
-int GeneratorChannelModel::rowCount(const QModelIndex &parent) const
+int GeneratorChannelModel::rowCount(const QModelIndex& parent) const
 {
     if (parent.isValid())
         return 0;
@@ -32,7 +31,7 @@ int GeneratorChannelModel::rowCount(const QModelIndex &parent) const
     return static_cast<int>(m_data.size());
 }
 
-QVariant GeneratorChannelModel::data(const QModelIndex &index, int role) const
+QVariant GeneratorChannelModel::data(const QModelIndex& index, int role) const
 {
     if (!index.isValid() || m_data.empty()) {
         return QVariant();
@@ -43,7 +42,7 @@ QVariant GeneratorChannelModel::data(const QModelIndex &index, int role) const
         return QVariant();
     }
 
-    auto &row = m_data[i];
+    auto& row = m_data[i];
     QVariant r = {};
 
     switch (role) {
@@ -73,14 +72,14 @@ QVariant GeneratorChannelModel::data(const QModelIndex &index, int role) const
         }
         break;
 
-//    case ColorRole:
-//        r.setValue(std::get<2>(row));
-//        break;
+        //    case ColorRole:
+        //        r.setValue(std::get<2>(row));
+        //        break;
     }
     return r;
 }
 
-Qt::ItemFlags GeneratorChannelModel::flags(const QModelIndex &index) const
+Qt::ItemFlags GeneratorChannelModel::flags(const QModelIndex& index) const
 {
     if (!index.isValid())
         return Qt::NoItemFlags;
@@ -91,9 +90,9 @@ Qt::ItemFlags GeneratorChannelModel::flags(const QModelIndex &index) const
 QHash<int, QByteArray> GeneratorChannelModel::roleNames() const
 {
     QHash<int, QByteArray> names;
-    names[NameRole]     = "name";
-    names[TitleRole]    = "title";
-    names[CheckedRole]  = "checked";
+    names[NameRole] = "name";
+    names[TitleRole] = "title";
+    names[CheckedRole] = "checked";
     names[CheckedAbleRole] = "checkable";
     //names[ColorRole]    = "color";
     return names;
@@ -104,7 +103,7 @@ QStringList GeneratorChannelModel::list() const
     return m_list;
 }
 
-void GeneratorChannelModel::setList(const QStringList &data)
+void GeneratorChannelModel::setList(const QStringList& data)
 {
     const auto previous = checked();
     beginResetModel();
@@ -118,7 +117,7 @@ void GeneratorChannelModel::setList(const QStringList &data)
     const QSet<int> channels = m_generator ? m_generator->channels() : QSet<int>();
 
     int index = 0;
-    for (auto &name : data) {
+    for (auto& name : data) {
         m_data.push_back({name, channels.contains(index), index});
         ++index;
     }
@@ -129,19 +128,20 @@ void GeneratorChannelModel::setList(const QStringList &data)
         emit checkedChanged();
 }
 
-Generator *GeneratorChannelModel::generator() const
+Generator* GeneratorChannelModel::generator() const
 {
     return m_generator;
 }
 
-void GeneratorChannelModel::setGenerator(Generator *generator)
+void GeneratorChannelModel::setGenerator(Generator* generator)
 {
     if (m_generator == generator)
         return;
     disconnect(m_channelsConnection);
     m_generator = generator;
     if (m_generator)
-        m_channelsConnection = connect(m_generator, &Generator::channelsChanged, this, &GeneratorChannelModel::syncChannels);
+        m_channelsConnection =
+            connect(m_generator, &Generator::channelsChanged, this, &GeneratorChannelModel::syncChannels);
     syncChannels();
     emit generatorChanged();
 }
@@ -150,7 +150,7 @@ void GeneratorChannelModel::syncChannels()
 {
     const auto channels = m_generator ? m_generator->channels() : QSet<int>();
     bool changed = false;
-    for (auto &row : m_data) {
+    for (auto& row : m_data) {
         const auto channel = std::get<2>(row);
         if (channel < 0)
             continue;
@@ -166,7 +166,7 @@ void GeneratorChannelModel::syncChannels()
     }
 }
 
-void GeneratorChannelModel::check(const int &index, const bool &checked) noexcept
+void GeneratorChannelModel::check(const int& index, const bool& checked) noexcept
 {
     if (index == m_allIndex) {
         checkAll(true);
@@ -185,9 +185,8 @@ int GeneratorChannelModel::checkedCount() const
     if (m_data.size() < 2) {
         return 0;
     }
-    return std::accumulate(m_data.cbegin() + 2, m_data.cend(), 0, [](auto a, auto b) -> int {
-        return a + std::get<1>(b);
-    });
+    return std::accumulate(m_data.cbegin() + 2, m_data.cend(), 0,
+                           [](auto a, auto b) -> int { return a + std::get<1>(b); });
 }
 
 QStringList GeneratorChannelModel::checked() const
@@ -210,7 +209,7 @@ QSet<int> GeneratorChannelModel::checkedIndexes() const
     if (m_data.size() < 2) {
         return list;
     }
-    return std::accumulate(m_data.cbegin() + 2, m_data.cend(), list, [ = ](auto a, auto b) {
+    return std::accumulate(m_data.cbegin() + 2, m_data.cend(), list, [=](auto a, auto b) {
         if (std::get<1>(b)) {
             return a << std::get<2>(b);
         }
@@ -218,12 +217,10 @@ QSet<int> GeneratorChannelModel::checkedIndexes() const
     });
 }
 
-void GeneratorChannelModel::checkAll(const bool &checked)
+void GeneratorChannelModel::checkAll(const bool& checked)
 {
     if (m_data.size() < 2) {
-        return ;
+        return;
     }
-    std::for_each(m_data.begin() + 2, m_data.end(), [checked](auto & element) {
-        std::get<1>(element) = checked;
-    });
+    std::for_each(m_data.begin() + 2, m_data.end(), [checked](auto& element) { std::get<1>(element) = checked; });
 }

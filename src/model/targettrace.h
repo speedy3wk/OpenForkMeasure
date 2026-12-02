@@ -37,8 +37,8 @@ class TargetTrace : public QObject
     Q_PROPERTY(unsigned preset READ preset WRITE setPreset NOTIFY presetChanged)
 
 public:
-    explicit TargetTrace(Settings *settings = nullptr, QObject *parent = nullptr);
-    static TargetTrace *getInstance();
+    explicit TargetTrace(Settings* settings = nullptr, QObject* parent = nullptr);
+    static TargetTrace* getInstance();
 
     bool active() const;
     void setActive(bool active);
@@ -51,10 +51,10 @@ public:
     Q_INVOKABLE void setGain(unsigned int i, qreal value);
 
     qreal width() const;
-    void setWidth(const qreal &width);
+    void setWidth(const qreal& width);
 
     QColor color() const;
-    void setColor(const QColor &color);
+    void setColor(const QColor& color);
 
     bool show() const;
     void setShow(bool show);
@@ -62,15 +62,15 @@ public:
     qreal offset() const;
     void setOffset(qreal newOffset);
 
-    const std::vector<QPointF> &points() const;
+    const std::vector<QPointF>& points() const;
 
-    static const QList<std::pair<QString, std::vector<QPointF>>>    m_presets;
+    static const QList<std::pair<QString, std::vector<QPointF>>> m_presets;
     QStringList getAvailablePresets() const;
 
     unsigned preset() const;
     void setPreset(unsigned newPreset);
 
-    std::mutex &mutex();
+    std::mutex& mutex();
 
 signals:
     void changed();
@@ -92,12 +92,11 @@ private:
     qreal m_offset = 72.0;
     QColor m_color = "#8BC34A";
 
-    std::vector<QPointF>    m_points;
+    std::vector<QPointF> m_points;
     unsigned m_preset;
 
-    Settings *m_settings = nullptr;
-    static TargetTrace *m_instance;
-
+    Settings* m_settings = nullptr;
+    static TargetTrace* m_instance;
 };
 
 #endif // TARGETTRACE_H

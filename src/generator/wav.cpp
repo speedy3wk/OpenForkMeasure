@@ -18,7 +18,7 @@
 #include "wav.h"
 #include <QtMath>
 
-Wav::Wav(QObject *parent) : OutputDevice(parent)
+Wav::Wav(QObject* parent) : OutputDevice(parent)
 {
     m_name = "Wav";
 }

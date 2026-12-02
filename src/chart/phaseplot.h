@@ -20,7 +20,8 @@
 
 #include "frequencybasedplot.h"
 
-namespace Chart {
+namespace Chart
+{
 class PhasePlot : public FrequencyBasedPlot
 {
     Q_OBJECT
@@ -32,12 +33,12 @@ class PhasePlot : public FrequencyBasedPlot
     Q_PROPERTY(bool positivePeriod READ positivePeriod WRITE setPositivePeriod NOTIFY positivePeriodChanged)
 
 public:
-    PhasePlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
+    PhasePlot(Settings* settings, QQuickItem* parent = Q_NULLPTR);
 
     int rotate() const noexcept;
     void setRotate(int r) noexcept;
 
-    virtual void setSettings(Settings *settings) noexcept override;
+    virtual void setSettings(Settings* settings) noexcept override;
     virtual void storeSettings() noexcept override;
 
     int range() const noexcept;
@@ -56,7 +57,7 @@ signals:
     void positivePeriodChanged(bool);
 
 protected:
-    virtual SeriesItem *createSeriesFromSource(const Shared::Source &source) override;
+    virtual SeriesItem* createSeriesFromSource(const Shared::Source& source) override;
     bool applyYGesture(qreal base, qreal move, qreal scale);
 
     int m_center, m_range;

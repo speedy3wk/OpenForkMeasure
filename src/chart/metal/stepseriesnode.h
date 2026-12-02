@@ -20,13 +20,14 @@
 
 #include "xyseriesnode.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class StepSeriesNode : public XYSeriesNode
 {
     Q_OBJECT
 public:
-    StepSeriesNode(QQuickItem *item);
+    StepSeriesNode(QQuickItem* item);
     ~StepSeriesNode();
 
 protected:
@@ -39,7 +40,7 @@ private:
     float m_zero;
 
     //! MTLRenderPipelineState
-    void *m_pipeline;
+    void* m_pipeline;
 };
 
 } // namespace chart

@@ -23,7 +23,8 @@
 #include "source/sourcelist.h"
 #include "meta/metaequalizer.h"
 
-namespace Source {
+namespace Source
+{
 
 class Equalizer : public Abstract::Source, public Meta::Equalizer
 {
@@ -33,22 +34,22 @@ class Equalizer : public Abstract::Source, public Meta::Equalizer
     Q_PROPERTY(QStringList modes READ getAvailableModes CONSTANT)
     Q_PROPERTY(unsigned size READ size WRITE setSize NOTIFY sizeChanged)
     Q_PROPERTY(Meta::Input::Mode mode READ mode WRITE setMode NOTIFY modeChanged)
-    Q_PROPERTY(SourceList *sourceList READ sourceList CONSTANT FINAL)
+    Q_PROPERTY(SourceList* sourceList READ sourceList CONSTANT FINAL)
 
 public:
-    explicit Equalizer(QObject *parent = nullptr);
+    explicit Equalizer(QObject* parent = nullptr);
     ~Equalizer();
 
     Shared::Source clone() const override;
     Q_INVOKABLE QJsonObject toJSON() const noexcept override;
-    void fromJSON(QJsonObject data, const SourceList * = nullptr) noexcept override;
+    void fromJSON(QJsonObject data, const SourceList* = nullptr) noexcept override;
 
-    unsigned        size() const override;
-    void            setSize(unsigned newSize) override;
+    unsigned size() const override;
+    void setSize(unsigned newSize) override;
 
-    SourceList     *sourceList() override;
+    SourceList* sourceList() override;
 
-    Q_INVOKABLE bool save(const QUrl &fileName) const noexcept;
+    Q_INVOKABLE bool save(const QUrl& fileName) const noexcept;
 
 signals:
     void modeChanged(Meta::Input::Mode) override;
@@ -60,8 +61,8 @@ private slots:
     void doUpdate();
 
 private:
-    void calc(const Shared::Source &primary) noexcept;
-    void postFilterAppended(const Shared::Source &source);
+    void calc(const Shared::Source& primary) noexcept;
+    void postFilterAppended(const Shared::Source& source);
 
     std::shared_ptr<SourceList> m_filterList;
     QTimer m_timer;

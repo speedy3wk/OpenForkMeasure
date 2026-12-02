@@ -4,49 +4,51 @@
 #include "worker/workerclient.h"
 #include "remote/remoteclient.h"
 
-namespace workspace {
+namespace workspace
+{
 
-bool WorkspaceProxy::startRecording(const QString &measurementId)
+bool WorkspaceProxy::startRecording(const QString& measurementId)
 {
     // The local request is built from the workspace; the remote host builds its
     // own from the same measurement id, so only the id crosses the wire.
-    return runCommand(QStringLiteral("startRecording"), {{"measurementId", measurementId}, {"confirmed", true}},
-                      [this, measurementId]() {
-                          QVariantMap request;
-                          if (!m_workspace) {
-                              setError(tr("The measurement workspace is unavailable."));
-                              return false;
-                          }
-                          if (!m_workspace->validateRecordingRequest(measurementId, request))
-                              return false;
-                          return m_worker && m_worker->startRecording(request);
-                      }, false, LocalBackend::Worker);
+    return runCommand(
+        QStringLiteral("startRecording"), {{"measurementId", measurementId}, {"confirmed", true}},
+        [this, measurementId]() {
+            QVariantMap request;
+            if (!m_workspace) {
+                setError(tr("The measurement workspace is unavailable."));
+                return false;
+            }
+            if (!m_workspace->validateRecordingRequest(measurementId, request))
+                return false;
+            return m_worker && m_worker->startRecording(request);
+        },
+        false, LocalBackend::Worker);
 }
 
-bool WorkspaceProxy::startRecordingRequest(const QVariantMap &request)
+bool WorkspaceProxy::startRecordingRequest(const QVariantMap& request)
 {
     const auto measurementId = request.value("measurementId").toString();
-    return runCommand(QStringLiteral("startRecording"),
-                      {{"measurementId", measurementId}, {"confirmed", true}},
-                      [this, request]() { return m_worker && m_worker->startRecording(request); },
-                      false, LocalBackend::Worker);
+    return runCommand(
+        QStringLiteral("startRecording"), {{"measurementId", measurementId}, {"confirmed", true}},
+        [this, request]() { return m_worker && m_worker->startRecording(request); }, false, LocalBackend::Worker);
 }
 
-bool WorkspaceProxy::stopRecording(const QString &measurementId)
+bool WorkspaceProxy::stopRecording(const QString& measurementId)
 {
-    return runCommand(QStringLiteral("stopRecording"), {{"measurementId", measurementId}, {"confirmed", true}},
-                      [this, measurementId]() {
-                          return m_worker && m_worker->stopRecording(measurementId);
-                      }, false, LocalBackend::Worker);
+    return runCommand(
+        QStringLiteral("stopRecording"), {{"measurementId", measurementId}, {"confirmed", true}},
+        [this, measurementId]() { return m_worker && m_worker->stopRecording(measurementId); }, false,
+        LocalBackend::Worker);
 }
 
-void WorkspaceProxy::observeRecording(const QString &measurementId, const QString &observerId)
+void WorkspaceProxy::observeRecording(const QString& measurementId, const QString& observerId)
 {
     if (!m_remoteHost && m_worker && m_worker->observeRecording(measurementId, observerId))
         m_localObservations[measurementId].insert(observerId);
 }
 
-void WorkspaceProxy::releaseRecording(const QString &measurementId, const QString &observerId)
+void WorkspaceProxy::releaseRecording(const QString& measurementId, const QString& observerId)
 {
     auto observations = m_localObservations.find(measurementId);
     if (observations == m_localObservations.end() || !observations->remove(observerId))
@@ -63,7 +65,7 @@ void WorkspaceProxy::clearLocalObservations()
     if (!m_worker)
         return;
     for (auto it = observations.cbegin(); it != observations.cend(); ++it)
-        for (const auto &observerId : it.value())
+        for (const auto& observerId : it.value())
             m_worker->releaseRecording(it.key(), observerId);
 }
 
@@ -81,26 +83,26 @@ void WorkspaceProxy::connectWorker()
     m_worker->connectToWorker(true);
 }
 
-QVariant WorkspaceProxy::recordingFor(const QString &measurementId) const
+QVariant WorkspaceProxy::recordingFor(const QString& measurementId) const
 {
     if (m_remoteHost)
         return recordings().value(measurementId).toMap();
     return m_worker ? m_worker->recordingFor(measurementId) : QVariantMap();
 }
 
-qint64 WorkspaceProxy::recordingAgeMs(const QString &measurementId) const
+qint64 WorkspaceProxy::recordingAgeMs(const QString& measurementId) const
 {
     if (m_remoteHost)
         return m_remoteHost->recordingStatusAgeMs(measurementId);
     return m_worker ? m_worker->recordingAgeMs(measurementId) : -1;
 }
 
-bool WorkspaceProxy::acknowledgeUnknownRecordingCommand(const QString &measurementId)
+bool WorkspaceProxy::acknowledgeUnknownRecordingCommand(const QString& measurementId)
 {
     return m_remoteHost && m_remoteHost->acknowledgeUnknownRecordingCommand(measurementId);
 }
 
-bool WorkspaceProxy::sourceMayBeRecording(const QString &sourceId) const
+bool WorkspaceProxy::sourceMayBeRecording(const QString& sourceId) const
 {
     if (m_remoteHost) {
         const auto snapshot = m_remoteHost->workspaceSnapshot();
@@ -115,16 +117,18 @@ bool WorkspaceProxy::sourceMayBeRecording(const QString &sourceId) const
     return m_worker && m_worker->sourceMayBeRecording(sourceId);
 }
 
-bool WorkspaceProxy::deleteJob(const QString &jobId)
+bool WorkspaceProxy::deleteJob(const QString& jobId)
 {
-    return runCommand(QStringLiteral("deleteJob"), {{"jobId", jobId}},
-                      [this, jobId]() { return m_workspace->deleteJob(jobId); }, true);
+    return runCommand(
+        QStringLiteral("deleteJob"), {{"jobId", jobId}}, [this, jobId]() { return m_workspace->deleteJob(jobId); },
+        true);
 }
 
-bool WorkspaceProxy::deleteMeasurement(const QString &measurementId)
+bool WorkspaceProxy::deleteMeasurement(const QString& measurementId)
 {
-    return runCommand(QStringLiteral("deleteMeasurement"), {{"measurementId", measurementId}},
-                      [this, measurementId]() { return m_workspace->deleteMeasurement(measurementId); }, true);
+    return runCommand(
+        QStringLiteral("deleteMeasurement"), {{"measurementId", measurementId}},
+        [this, measurementId]() { return m_workspace->deleteMeasurement(measurementId); }, true);
 }
 
 } // namespace workspace

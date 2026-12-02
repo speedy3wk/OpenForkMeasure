@@ -18,10 +18,12 @@
 #include "inputitem.h"
 #include "common/timelineintervaljson.h"
 
-namespace remote {
+namespace remote
+{
 
-namespace {
-double decodeLevel(const QJsonValue &value)
+namespace
+{
+double decodeLevel(const QJsonValue& value)
 {
     if (value.isDouble())
         return value.toDouble();
@@ -31,23 +33,22 @@ double decodeLevel(const QJsonValue &value)
 }
 }
 
-InputItem::InputItem(QObject *parent) : Item(parent), Meta::Input(),
-    m_estimated(0), m_estimatedDelta(0)
+InputItem::InputItem(QObject* parent) : Item(parent), Meta::Input(), m_estimated(0), m_estimatedDelta(0)
 {
     setObjectName("RemoteInput");
     setSampleRate(0);
 }
 
-void InputItem::setLiveLeq(const QJsonObject &values)
+void InputItem::setLiveLeq(const QJsonObject& values)
 {
     m_liveLeq = values;
 }
 
-void InputItem::setTimeline(const QJsonArray &intervals, unsigned int rate)
+void InputItem::setTimeline(const QJsonArray& intervals, unsigned int rate)
 {
     auto next = std::make_shared<math::EnergyTimeline>();
     next->sampleRate = rate ? rate : sampleRate();
-    for (const auto &entry : intervals) {
+    for (const auto& entry : intervals) {
         QString error;
         if (!common::appendTimelineIntervalFromJson(entry.toObject(), *next, error)) {
             qWarning() << "Invalid remote measurement timeline:" << error;
@@ -56,8 +57,8 @@ void InputItem::setTimeline(const QJsonArray &intervals, unsigned int rate)
             break;
         }
     }
-    std::atomic_store_explicit(&m_timeline,
-        std::shared_ptr<const math::EnergyTimeline>(std::move(next)), std::memory_order_release);
+    std::atomic_store_explicit(&m_timeline, std::shared_ptr<const math::EnergyTimeline>(std::move(next)),
+                               std::memory_order_release);
 }
 
 std::shared_ptr<const math::EnergyTimeline> InputItem::timelineSnapshot() const
@@ -65,7 +66,7 @@ std::shared_ptr<const math::EnergyTimeline> InputItem::timelineSnapshot() const
     return std::atomic_load_explicit(&m_timeline, std::memory_order_acquire);
 }
 
-math::Leq::LiveValue InputItem::liveLeq(Weighting::Curve curve, const QString &time) const
+math::Leq::LiveValue InputItem::liveLeq(Weighting::Curve curve, const QString& time) const
 {
     const auto value = m_liveLeq.value(Weighting::curveName(curve)).toObject().value(time).toObject();
     math::Leq::LiveValue result;
@@ -87,8 +88,8 @@ math::Leq::LiveValue InputItem::liveLeq(Weighting::Curve curve, const QString &t
 
 math::Leq::LiveValue InputItem::liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const
 {
-    const auto value = m_liveLeqWindows.value(Weighting::curveName(curve)).toObject()
-                       .value(QString::number(minutes)).toObject();
+    const auto value =
+        m_liveLeqWindows.value(Weighting::curveName(curve)).toObject().value(QString::number(minutes)).toObject();
     math::Leq::LiveValue result;
     result.windowStartUtcMs = value.value("windowStartUtcMs").toInteger();
     result.windowEndUtcMs = value.value("windowEndUtcMs").toInteger();
@@ -133,7 +134,7 @@ void InputItem::resetAverage() noexcept
 Shared::Source InputItem::store()
 {
     emit sendCommand("store");
-    return { nullptr };
+    return {nullptr};
 }
 
 void InputItem::applyAutoGain(const float reference)

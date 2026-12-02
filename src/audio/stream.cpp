@@ -17,9 +17,10 @@
  */
 #include "stream.h"
 
-namespace audio {
+namespace audio
+{
 
-Stream::Stream(const Format &format) : QObject(), m_active(true), m_depth(2)
+Stream::Stream(const Format& format) : QObject(), m_active(true), m_depth(2)
 {
     m_format = format;
 }
@@ -52,7 +53,7 @@ size_t Stream::depth() const
     return m_depth;
 }
 
-void Stream::setDepth(const size_t &depth)
+void Stream::setDepth(const size_t& depth)
 {
     m_depth = depth;
 }

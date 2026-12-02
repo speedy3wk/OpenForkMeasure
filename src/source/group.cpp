@@ -19,13 +19,12 @@
 #include <QJsonArray>
 #include "group.h"
 
-namespace Source {
-
-Group::Group(QObject *parent)
-    : Abstract::Source{parent},
-      m_sourceList(this, false)
+namespace Source
 {
-    qRegisterMetaType<::Source::Group *>("Source::Group*");
+
+Group::Group(QObject* parent) : Abstract::Source{parent}, m_sourceList(this, false)
+{
+    qRegisterMetaType<::Source::Group*>("Source::Group*");
     setObjectName("Group");
     setName("Group");
     setActive(true);
@@ -44,12 +43,12 @@ QJsonObject Group::toJSON() const noexcept
 {
     auto object = Abstract::Source::toJSON();
 
-    object["list"]      = m_sourceList.toJSON();
+    object["list"] = m_sourceList.toJSON();
 
     return object;
 }
 
-void Group::fromJSON(QJsonObject data, const SourceList *list) noexcept
+void Group::fromJSON(QJsonObject data, const SourceList* list) noexcept
 {
     Abstract::Source::fromJSON(data, list);
 
@@ -70,12 +69,12 @@ Shared::Source Group::clone() const
     return std::static_pointer_cast<Abstract::Source>(cloned);
 }
 
-void Group::add(const Shared::Source &source)
+void Group::add(const Shared::Source& source)
 {
     m_sourceList.appendItem(source);
 }
 
-Shared::Source Group::pop(const QUuid &uuid)
+Shared::Source Group::pop(const QUuid& uuid)
 {
     auto source = m_sourceList.getByUUid(uuid);
     if (source) {
@@ -84,7 +83,7 @@ Shared::Source Group::pop(const QUuid &uuid)
     return source;
 }
 
-void Group::remove(const QUuid &uuid, bool deleteItem)
+void Group::remove(const QUuid& uuid, bool deleteItem)
 {
     m_sourceList.removeItem(uuid, deleteItem);
 }
@@ -94,7 +93,7 @@ unsigned int Group::size() const
     return m_sourceList.size();
 }
 
-SourceList *Group::sourceList()
+SourceList* Group::sourceList()
 {
     return &m_sourceList;
 }

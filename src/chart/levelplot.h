@@ -26,15 +26,13 @@
 
 #include <QTimer>
 
-namespace Chart {
+namespace Chart
+{
 
 class LevelPlot : public XYPlot, public LevelObject
 {
 public:
-    enum Type {
-        RMS     = 0x00,
-        Leq     = 0x05
-    };
+    enum Type { RMS = 0x00, Leq = 0x05 };
     Q_OBJECT
     QML_NAMED_ELEMENT(LevelPlot)
     QML_UNCREATABLE("Plots are created by VariableChart")
@@ -51,20 +49,20 @@ public:
     Q_PROPERTY(bool pause READ pause WRITE setPause NOTIFY pauseChanged)
 
 public:
-    LevelPlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
-    void setSettings(Settings *settings) noexcept override;
+    LevelPlot(Settings* settings, QQuickItem* parent = Q_NULLPTR);
+    void setSettings(Settings* settings) noexcept override;
     void storeSettings() noexcept override;
 
     QStringList getAvailableTypes() const;
     QStringList getAvailableTimes() const override;
 
     QString timeName() const override;
-    void setTime(const QString &time) override;
+    void setTime(const QString& time) override;
 
     Type type() const;
     QString typeName() const noexcept;
-    void setType(const Type &newType);
-    void setType(const QString &type);
+    void setType(const Type& newType);
+    void setType(const QString& type);
 
 signals:
     void curveChanged(QString) override;
@@ -75,7 +73,7 @@ signals:
     void typeChanged();
 
 protected:
-    virtual SeriesItem *createSeriesFromSource(const Shared::Source &source) override;
+    virtual SeriesItem* createSeriesFromSource(const Shared::Source& source) override;
 
 private slots:
     void updateAxes();

@@ -31,10 +31,10 @@ class Notifier : public QObject
     QML_SINGLETON
 
 public:
-    static Notifier *getInstance();
-    static Notifier *create(QQmlEngine *qmlEngine, QJSEngine *jsEngine);
+    static Notifier* getInstance();
+    static Notifier* create(QQmlEngine* qmlEngine, QJSEngine* jsEngine);
 
-    Q_INVOKABLE void showError(const QString &text);
+    Q_INVOKABLE void showError(const QString& text);
 
 signals:
     void newMessage(QString title, QString text);
@@ -43,7 +43,7 @@ signals:
 private:
     // A public default constructor would bypass the QML singleton factory.
     explicit Notifier();
-    static Notifier *m_instance;
+    static Notifier* m_instance;
 };
 
 #endif // NOTIFIER_H

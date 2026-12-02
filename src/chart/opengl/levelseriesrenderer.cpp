@@ -20,9 +20,10 @@
 #include "inputsource.h"
 #include <cmath>
 
-namespace Chart {
+namespace Chart
+{
 
-LevelSeriesRenderer::LevelSeriesRenderer(): XYSeriesRenderer(false, false), m_clock(), m_history(0)
+LevelSeriesRenderer::LevelSeriesRenderer() : XYSeriesRenderer(false, false), m_clock(), m_history(0)
 {
     m_clock.start();
     m_nextSampleMs = m_clock.elapsed();
@@ -51,7 +52,6 @@ void LevelSeriesRenderer::resetHistory()
 
 void LevelSeriesRenderer::init()
 {
-
     if (m_openGL33CoreFunctions) {
         m_program.addShaderFromSourceFile(QOpenGLShader::Vertex, ":/pos.vert");
         m_program.addShaderFromSourceFile(QOpenGLShader::Geometry, ":/line.geom");
@@ -61,40 +61,33 @@ void LevelSeriesRenderer::init()
         m_program.addShaderFromSourceFile(QOpenGLShader::Fragment, ":/opengl2/color.frag");
     }
     if (!m_program.link()) {
-        emit Notifier::getInstance()->newMessage("LevelSeriesRenderer", m_program.log());
+        emit Notifier::getInstance() -> newMessage("LevelSeriesRenderer", m_program.log());
     }
 
     if (m_openGL33CoreFunctions) {
-        m_colorUniform  = m_program.uniformLocation("m_color");
+        m_colorUniform = m_program.uniformLocation("m_color");
         m_matrixUniform = m_program.uniformLocation("matrix");
-        m_widthUniform  = m_program.uniformLocation("width");
+        m_widthUniform = m_program.uniformLocation("width");
         m_screenUniform = m_program.uniformLocation("screen");
     } else {
         m_positionAttribute = m_program.attributeLocation("position");
-        m_colorUniform  = m_program.attributeLocation("color");
+        m_colorUniform = m_program.attributeLocation("color");
         m_matrixUniform = m_program.uniformLocation("matrix");
     }
 }
 
 
-void LevelSeriesRenderer::synchronize(QQuickFramebufferObject *item)
+void LevelSeriesRenderer::synchronize(QQuickFramebufferObject* item)
 {
     XYSeriesRenderer::synchronize(item);
     if (!m_source)
         return;
 
-    if (auto *plot = dynamic_cast<LevelPlot *>(m_item ? m_item->parent() : nullptr)) {
+    if (auto* plot = dynamic_cast<LevelPlot*>(m_item ? m_item->parent() : nullptr)) {
         const auto response = m_source->property("levelResponse").toInt();
 
-        if (
-            m_curve != plot->curve() ||
-            m_time != plot->time() ||
-            m_mode != plot->mode() ||
-            m_type != plot->type() ||
-            m_timeName != plot->timeName() ||
-            m_response != response
-        ) {
-
+        if (m_curve != plot->curve() || m_time != plot->time() || m_mode != plot->mode() || m_type != plot->type() ||
+            m_timeName != plot->timeName() || m_response != response) {
             m_curve = plot->curve();
             m_time = plot->time();
             m_mode = plot->mode();
@@ -160,16 +153,17 @@ void LevelSeriesRenderer::renderSeries()
                 if (m_mode == LevelPlot::SPL) {
                     level += LevelPlot::SPL_OFFSET + m_source->splCorrection(m_curve);
                 }
-                m_history.push_back( {now, level});
+                m_history.push_back({now, level});
                 break;
             }
             case LevelPlot::Type::Leq: {
                 if (m_response != Meter::Exponential)
                     m_leq.addOneSecondValue(m_source->level(m_curve, Meter::Time::Fast));
-                const float level = (m_response == Meter::Exponential ? m_sampleLeq :
-                    m_source->currentLeq(m_curve, m_timeName, m_leq).db) + LevelPlot::SPL_OFFSET +
-                    m_source->splCorrection(m_curve);
-                m_history.push_back( {now, level});
+                const float level =
+                    (m_response == Meter::Exponential ? m_sampleLeq
+                                                      : m_source->currentLeq(m_curve, m_timeName, m_leq).db) +
+                    LevelPlot::SPL_OFFSET + m_source->splCorrection(m_curve);
+                m_history.push_back({now, level});
                 break;
             }
             }
@@ -181,8 +175,8 @@ void LevelSeriesRenderer::renderSeries()
     }
 
     unsigned int maxBufferSize =
-        MAX_HISTORY_SIZE * (m_openGL33CoreFunctions ? 4 : VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE),
-        verticiesCount = 0;
+                     MAX_HISTORY_SIZE * (m_openGL33CoreFunctions ? 4 : VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE),
+                 verticiesCount = 0;
 
     if (m_vertices.size() != maxBufferSize) {
         m_vertices.resize(maxBufferSize);
@@ -208,8 +202,7 @@ void LevelSeriesRenderer::renderSeries()
         level = point->value;
 
         if (m_openGL33CoreFunctions) {
-            if (std::isfinite(lastPoint.time) && (lastPoint.time - time) > maxGap &&
-                j + 4 <= m_vertices.size()) {
+            if (std::isfinite(lastPoint.time) && (lastPoint.time - time) > maxGap && j + 4 <= m_vertices.size()) {
                 // Break the strip instead of bridging a gap with a straight line.
                 m_vertices[j] = time;
                 m_vertices[j + 1] = NAN;
@@ -228,10 +221,7 @@ void LevelSeriesRenderer::renderSeries()
         } else {
             if (std::isfinite(lastPoint.time) && std::isfinite(level) && std::isfinite(lastPoint.value) &&
                 (lastPoint.time - time) <= maxGap) {
-                addLineSegment(j, verticiesCount,
-                               lastPoint.time, lastPoint.value,
-                               time, level,
-                               1, 1);
+                addLineSegment(j, verticiesCount, lastPoint.time, lastPoint.value, time, level, 1, 1);
             }
             lastPoint.time = time;
             lastPoint.value = level;
@@ -250,11 +240,13 @@ void LevelSeriesRenderer::renderSeries()
         m_openGL33CoreFunctions->glBindVertexArray(m_vertexArrayId);
         m_openGL33CoreFunctions->glBindBuffer(GL_ARRAY_BUFFER, m_vertexBufferId);
         if (m_refreshBuffers) {
-            m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr, GL_DYNAMIC_DRAW);
+            m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * maxBufferSize, nullptr,
+                                                  GL_DYNAMIC_DRAW);
             m_openGL33CoreFunctions->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(0));
+                                                           reinterpret_cast<const void*>(0));
         }
-        m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 2 * sizeof(GLfloat) * verticiesCount, m_vertices.data());
+        m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 2 * sizeof(GLfloat) * verticiesCount,
+                                                 m_vertices.data());
 
         m_openGL33CoreFunctions->glEnableVertexAttribArray(0);
         unsigned int start = 0;

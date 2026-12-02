@@ -20,12 +20,13 @@
 
 #include <QDebug>
 
-namespace audio {
+namespace audio
+{
 
 struct Format {
     Format() = default;
-    Format(const Format &other) = default;
-    Format &operator=(const Format &other) = default;
+    Format(const Format& other) = default;
+    Format& operator=(const Format& other) = default;
     bool isValid() const;
 
     unsigned int sampleRate = 0;
@@ -34,6 +35,6 @@ struct Format {
 
 } // namespace audio
 
-QDebug operator<<(QDebug dbg, const audio::Format &f);
+QDebug operator<<(QDebug dbg, const audio::Format& f);
 
 #endif // AUDIO_FORMAT_H

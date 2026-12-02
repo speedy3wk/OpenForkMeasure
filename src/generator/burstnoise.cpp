@@ -17,8 +17,7 @@
  */
 #include "burstnoise.h"
 
-BurstNoise::BurstNoise(QObject *parent)
-    : OutputDevice(parent), m_state(0), m_generator()
+BurstNoise::BurstNoise(QObject* parent) : OutputDevice(parent), m_state(0), m_generator()
 {
     m_name = "Burst";
 }
@@ -30,4 +29,3 @@ Sample BurstNoise::sample()
     Sample s = {m_gain * m_state};
     return s;
 }
-

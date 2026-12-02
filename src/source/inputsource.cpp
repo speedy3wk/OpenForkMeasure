@@ -35,17 +35,12 @@
 #include "math/timelinebuckets.h"
 #include "assessment/assessment.h"
 
-InputSource::InputSource(QObject *parent, bool startActive) : Abstract::Source(parent), Meta::Input(),
-    m_timer(nullptr), m_timerThread(nullptr),
-    m_input(this),
-    m_deviceId(audio::Client::defaultInputDeviceId()),
-    m_audioStream(nullptr),
-    m_currentMode(Mode::FFT10),
-    m_resetDelay(false), m_workingDelay(0), m_delayFinderCounter(0),
-    m_estimatedDelay(0),
-    m_error(false),
-    m_data(65536), m_reference(65536), m_loopBuffer(65536),
-    m_enableCalibration(false), m_calibrationLoaded(false), m_calibrationList(), m_calibrationGain()
+InputSource::InputSource(QObject* parent, bool startActive)
+    : Abstract::Source(parent), Meta::Input(), m_timer(nullptr), m_timerThread(nullptr), m_input(this),
+      m_deviceId(audio::Client::defaultInputDeviceId()), m_audioStream(nullptr), m_currentMode(Mode::FFT10),
+      m_resetDelay(false), m_workingDelay(0), m_delayFinderCounter(0), m_estimatedDelay(0), m_error(false),
+      m_data(65536), m_reference(65536), m_loopBuffer(65536), m_enableCalibration(false), m_calibrationLoaded(false),
+      m_calibrationList(), m_calibrationGain()
 {
     setName("Input");
     setObjectName(name());
@@ -67,7 +62,7 @@ InputSource::InputSource(QObject *parent, bool startActive) : Abstract::Source(p
     m_deconvLPFs.resize(timeDomainSize());
     m_deconvAvg.setSize(timeDomainSize());
     m_deconvAvg.reset();
-    m_coherence.setDepth(21);//Filter::BesselLPF<float>::ORDER);
+    m_coherence.setDepth(21); //Filter::BesselLPF<float>::ORDER);
 
     m_timer.setInterval(TIMER_INTERVAL);
     m_timer.moveToThread(&m_timerThread);
@@ -79,9 +74,7 @@ InputSource::InputSource(QObject *parent, bool startActive) : Abstract::Source(p
     connect(GeneratorThread::getInstance(), &GeneratorThread::enabledChanged, this, &InputSource::resetLoopBuffer,
             Qt::DirectConnection);
 
-    auto refreshDelays = [this]() {
-        m_resetDelay = true;
-    };
+    auto refreshDelays = [this]() { m_resetDelay = true; };
     connect(this, &InputSource::dataChanelChanged, &m_timer, refreshDelays);
     connect(this, &InputSource::referenceChanelChanged, &m_timer, refreshDelays);
     connect(this, &InputSource::deviceIdChanged, &m_timer, refreshDelays);
@@ -90,24 +83,30 @@ InputSource::InputSource(QObject *parent, bool startActive) : Abstract::Source(p
     connect(this, &InputSource::windowFunctionTypeChanged, this, &InputSource::updateWindowFunction);
     connect(this, &InputSource::filtersFrequencyChanged, this, &InputSource::updateFilterFrequency);
     connect(this, &InputSource::inputFilterChanged, this, &InputSource::applyInputFilters);
-    connect(this, &InputSource::levelResponseChanged, this, [this](Meter::Response response) {
-        {
-            std::lock_guard<std::mutex> guard(m_dataMutex);
-            m_levelMeters.setResponse(response);
-        }
-        emit levelChanged();
-        emit referenceLevelChanged();
-    }, Qt::DirectConnection);
+    connect(
+        this, &InputSource::levelResponseChanged, this,
+        [this](Meter::Response response) {
+            {
+                std::lock_guard<std::mutex> guard(m_dataMutex);
+                m_levelMeters.setResponse(response);
+            }
+            emit levelChanged();
+            emit referenceLevelChanged();
+        },
+        Qt::DirectConnection);
     const auto resetWeightedLevels = [this]() {
         if (levelResponse() == Meter::Exponential) {
             std::lock_guard<std::mutex> guard(m_dataMutex);
             m_levelMeters.reset();
         }
     };
-    connect(this, &InputSource::gainChanged, this, [this]() {
-        std::lock_guard<std::mutex> guard(m_dataMutex);
-        m_levelMeters.setGain(m_gain);
-    }, Qt::DirectConnection);
+    connect(
+        this, &InputSource::gainChanged, this,
+        [this]() {
+            std::lock_guard<std::mutex> guard(m_dataMutex);
+            m_levelMeters.setGain(m_gain);
+        },
+        Qt::DirectConnection);
     m_levelMeters.setGain(m_gain);
     m_levelMeters.setResponse(levelResponse());
     connect(this, &InputSource::dataChanelChanged, this, resetWeightedLevels, Qt::DirectConnection);
@@ -120,13 +119,14 @@ InputSource::InputSource(QObject *parent, bool startActive) : Abstract::Source(p
     connect(this, &InputSource::dataChanelChanged, this, resetRawInput, Qt::DirectConnection);
     connect(this, &InputSource::deviceIdChanged, this, resetRawInput, Qt::DirectConnection);
 
-    connect(audio::Client::getInstance().data(), &audio::Client::inputGainChanged, this, &InputSource::refreshInputGain);
+    connect(audio::Client::getInstance().data(), &audio::Client::inputGainChanged, this,
+            &InputSource::refreshInputGain);
     connect(this, &InputSource::deviceIdChanged, this, &InputSource::refreshInputGain);
     connect(this, &InputSource::dataChanelChanged, this, &InputSource::refreshInputGain);
     refreshInputGain();
     connect(this, &InputSource::inputGainChanged, this, &InputSource::calibrationStateChanged);
-    connect(audio::Client::getInstance().data(), &audio::Client::deviceListChanged,
-            this, &InputSource::calibrationStateChanged);
+    connect(audio::Client::getInstance().data(), &audio::Client::deviceListChanged, this,
+            &InputSource::calibrationStateChanged);
     connect(this, &InputSource::dataChanelChanged, this, &InputSource::calibrationStateChanged);
     connect(this, &InputSource::gainChanged, this, &InputSource::calibrationStateChanged);
     connect(this, &InputSource::deviceIdChanged, this, &InputSource::calibrationStateChanged);
@@ -153,23 +153,23 @@ InputSource::~InputSource()
 QJsonObject InputSource::toJSON() const noexcept
 {
     auto data = Abstract::Source::toJSON();
-    data["delay"]           = static_cast<int>(delay());
-    data["gain"]            = gain();
-    data["offset"]          = offset();
+    data["delay"] = static_cast<int>(delay());
+    data["gain"] = gain();
+    data["offset"] = offset();
     const auto location = locationCorrection();
     if (!location.isEmpty())
         data["locationCorrection"] = QJsonObject::fromVariantMap(location);
-    data["averageType"]     = averageType();
-    data["average"]         = static_cast<int>(average());
+    data["averageType"] = averageType();
+    data["average"] = static_cast<int>(average());
     data["filtersFrequency"] = static_cast<int>(filtersFrequency());
-    data["window.type"]     = m_windowFunctionType;
-    data["dataChanel"]      = static_cast<int>(dataChanel());
+    data["window.type"] = m_windowFunctionType;
+    data["dataChanel"] = static_cast<int>(dataChanel());
     data["referenceChanel"] = static_cast<int>(referenceChanel());
-    data["polarity"]        = polarity();
-    data["deviceName"]      = deviceName();
-    data["mode"]            = mode();
-    data["inputFilters"]    = static_cast<int>(inputFilter());
-    data["levelResponse"]   = static_cast<int>(levelResponse());
+    data["polarity"] = polarity();
+    data["deviceName"] = deviceName();
+    data["mode"] = mode();
+    data["inputFilters"] = static_cast<int>(inputFilter());
+    data["levelResponse"] = static_cast<int>(levelResponse());
     if (!m_lastCalibration.isEmpty())
         data["lastCalibration"] = m_lastCalibration;
 
@@ -177,7 +177,7 @@ QJsonObject InputSource::toJSON() const noexcept
     calibration["enabled"] = m_enableCalibration;
 
     QJsonArray calibrationListJson;
-    for (const auto &calibrationPoint : m_calibrationList) {
+    for (const auto& calibrationPoint : m_calibrationList) {
         QJsonArray calibrationRowJson{};
         calibrationRowJson.append(static_cast<double>(calibrationPoint.frequency));
         calibrationRowJson.append(static_cast<double>(calibrationPoint.gainDb));
@@ -190,31 +190,31 @@ QJsonObject InputSource::toJSON() const noexcept
     data["calibration"] = calibration;
     return data;
 }
-void InputSource::fromJSON(QJsonObject data, const SourceList *list) noexcept
+void InputSource::fromJSON(QJsonObject data, const SourceList* list) noexcept
 {
     Abstract::Source::fromJSON(data, list);
 
-    auto castUInt = [](const QJsonValue & value, unsigned int defaultValue = 0) {
+    auto castUInt = [](const QJsonValue& value, unsigned int defaultValue = 0) {
         return static_cast<unsigned int>(value.toInt(static_cast<int>(defaultValue)));
     };
 
-    setGain(                      data["gain"].toDouble(    gain()));
-    setOffset(                    data["offset"].toDouble(  offset()));
+    setGain(data["gain"].toDouble(gain()));
+    setOffset(data["offset"].toDouble(offset()));
     setLocationCorrection(data.value("locationCorrection").toObject().toVariantMap());
-    setDelay(            castUInt(data["delay"           ], delay()));
-    setAverage(          castUInt(data["average"         ], average()));
-    setDataChanel(       castUInt(data["dataChanel"      ], dataChanel()));
-    setReferenceChanel(  castUInt(data["referenceChanel" ], referenceChanel()));
+    setDelay(castUInt(data["delay"], delay()));
+    setAverage(castUInt(data["average"], average()));
+    setDataChanel(castUInt(data["dataChanel"], dataChanel()));
+    setReferenceChanel(castUInt(data["referenceChanel"], referenceChanel()));
 
-    setMode(             data["mode"             ].toInt(mode()));
-    setAverageType(      data["averageType"      ].toInt(averageType()));
-    setFiltersFrequency( data["filtersFrequency" ].toInt(filtersFrequency()));
-    setWindowFunctionType(data["window.type"     ].toInt(m_windowFunctionType));
-    setPolarity(         data["polarity"         ].toBool(polarity()));
-    selectDevice(        data["deviceName"       ].toString(deviceName()));
-    setInputFilter(      data["inputFilters"     ].toInt(inputFilter()));
-    setLevelResponse(data.contains("levelResponse") ? data.value("levelResponse").toVariant() :
-                     QVariant::fromValue(Meter::Exponential));
+    setMode(data["mode"].toInt(mode()));
+    setAverageType(data["averageType"].toInt(averageType()));
+    setFiltersFrequency(data["filtersFrequency"].toInt(filtersFrequency()));
+    setWindowFunctionType(data["window.type"].toInt(m_windowFunctionType));
+    setPolarity(data["polarity"].toBool(polarity()));
+    selectDevice(data["deviceName"].toString(deviceName()));
+    setInputFilter(data["inputFilters"].toInt(inputFilter()));
+    setLevelResponse(data.contains("levelResponse") ? data.value("levelResponse").toVariant()
+                                                    : QVariant::fromValue(Meter::Exponential));
     setLastCalibration(data.value("lastCalibration").toObject());
 
     QJsonObject calibration = data["calibration"].toObject();
@@ -223,10 +223,9 @@ void InputSource::fromJSON(QJsonObject data, const SourceList *list) noexcept
         m_calibrationList.clear();
         for (auto calibrationRowRef : calibrationListJson) {
             auto calibrationRowJson = calibrationRowRef.toArray();
-            float
-            frequency   = static_cast<float>(calibrationRowJson[0].toDouble(0.0)),
-            gain        = static_cast<float>(calibrationRowJson[1].toDouble(0.0)),
-            phase       = static_cast<float>(calibrationRowJson[2].toDouble(0.0));
+            float frequency = static_cast<float>(calibrationRowJson[0].toDouble(0.0)),
+                  gain = static_cast<float>(calibrationRowJson[1].toDouble(0.0)),
+                  phase = static_cast<float>(calibrationRowJson[2].toDouble(0.0));
             m_calibrationList.append({frequency, gain, phase});
         }
 
@@ -238,7 +237,7 @@ void InputSource::fromJSON(QJsonObject data, const SourceList *list) noexcept
     }
 }
 
-void InputSource::setConfigurationGuard(const std::function<QString()> &guard)
+void InputSource::setConfigurationGuard(const std::function<QString()>& guard)
 {
     m_configurationGuard = guard;
 }
@@ -279,8 +278,8 @@ void InputSource::setGain(float gain)
 
 bool InputSource::applyPressureScale(double pascalsPerFullScale)
 {
-    const auto gain = pascalsPerFullScale > 0 ? math::Calibration::gainDbFromPressureScale(pascalsPerFullScale) :
-                                                std::numeric_limits<double>::quiet_NaN();
+    const auto gain = pascalsPerFullScale > 0 ? math::Calibration::gainDbFromPressureScale(pascalsPerFullScale)
+                                              : std::numeric_limits<double>::quiet_NaN();
     setGain(static_cast<float>(gain));
     return m_configurationError.isEmpty() && qFuzzyCompare(static_cast<float>(gain), this->gain());
 }
@@ -318,8 +317,7 @@ void InputSource::setLevelResponse(QVariant response)
 {
     bool ok = false;
     const auto value = response.toInt(&ok);
-    if (ok && response.toDouble() == value && response.metaType().id() != QMetaType::Bool &&
-        value == levelResponse())
+    if (ok && response.toDouble() == value && response.metaType().id() != QMetaType::Bool && value == levelResponse())
         return;
     if (configurationChangeAllowed())
         Meta::Input::setLevelResponse(response);
@@ -332,7 +330,7 @@ QJsonObject InputSource::calibrationChain() const
     return calibrationchain::of(toJSON(), int(format.isValid() ? format.sampleRate : sampleRate()), m_inputGain);
 }
 
-void InputSource::setLastCalibration(const QJsonObject &record)
+void InputSource::setLastCalibration(const QJsonObject& record)
 {
     if (record == m_lastCalibration)
         return;
@@ -340,7 +338,7 @@ void InputSource::setLastCalibration(const QJsonObject &record)
     emit calibrationStateChanged();
 }
 
-void InputSource::recordCalibration(const QString &captureId)
+void InputSource::recordCalibration(const QString& captureId)
 {
     refreshInputGain();
     QJsonObject record{{"chain", calibrationChain()},
@@ -382,17 +380,17 @@ workspace::LocationCorrection InputSource::locationCorrectionValue() const
     return workspace::LocationCorrection::fromVariantMap(locationCorrection());
 }
 
-void InputSource::setLocationCorrection(const QVariantMap &location)
+void InputSource::setLocationCorrection(const QVariantMap& location)
 {
     applyLocationCorrection(location);
 }
 
-void InputSource::setLocationCorrectionValue(const workspace::LocationCorrection &location)
+void InputSource::setLocationCorrectionValue(const workspace::LocationCorrection& location)
 {
     setLocationCorrection(location.toVariantMap());
 }
 
-bool InputSource::applyLocationCorrection(const QVariantMap &location)
+bool InputSource::applyLocationCorrection(const QVariantMap& location)
 {
     if (location == locationCorrection()) {
         if (!m_configurationError.isEmpty()) {
@@ -403,8 +401,8 @@ bool InputSource::applyLocationCorrection(const QVariantMap &location)
     }
     if (!configurationChangeAllowed())
         return false;
-    const auto problem = location.isEmpty() ? QString() :
-        assessment::validateAudienceLocation(QJsonObject::fromVariantMap(location));
+    const auto problem =
+        location.isEmpty() ? QString() : assessment::validateAudienceLocation(QJsonObject::fromVariantMap(location));
     if (!problem.isEmpty()) {
         m_configurationError = problem;
         emit configurationErrorChanged();
@@ -442,40 +440,42 @@ float InputSource::referenceLevel() const
 {
     return m_levelMeters.m_reference.dB();
 }
-float InputSource::sampleLeq(Weighting::Curve curve, const QString &time) const
+float InputSource::sampleLeq(Weighting::Curve curve, const QString& time) const
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     const auto it = m_levelMeters.m_leq.find(curve);
-    return levelResponse() == Meter::Exponential && it != m_levelMeters.m_leq.end() ?
-        it->second.sampleValue(time) : std::numeric_limits<float>::quiet_NaN();
+    return levelResponse() == Meter::Exponential && it != m_levelMeters.m_leq.end()
+               ? it->second.sampleValue(time)
+               : std::numeric_limits<float>::quiet_NaN();
 }
-math::Leq::LiveValue InputSource::liveLeq(Weighting::Curve curve, const QString &time) const
+math::Leq::LiveValue InputSource::liveLeq(Weighting::Curve curve, const QString& time) const
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     const auto it = m_levelMeters.m_leq.find(curve);
-    return active() && levelResponse() == Meter::Exponential && it != m_levelMeters.m_leq.end() ?
-        it->second.livePreview(time) : math::Leq::LiveValue{};
+    return active() && levelResponse() == Meter::Exponential && it != m_levelMeters.m_leq.end()
+               ? it->second.livePreview(time)
+               : math::Leq::LiveValue{};
 }
 
 math::Leq::LiveValue InputSource::liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     const auto it = m_levelMeters.m_leq.find(curve);
-    return active() && levelResponse() == Meter::Exponential && it != m_levelMeters.m_leq.end() ?
-        it->second.liveWindow(minutes) : math::Leq::LiveValue{};
+    return active() && levelResponse() == Meter::Exponential && it != m_levelMeters.m_leq.end()
+               ? it->second.liveWindow(minutes)
+               : math::Leq::LiveValue{};
 }
 
-::Abstract::StatisticReading InputSource::levelStatistic(::Abstract::LevelStatistic statistic,
-                                                        Weighting::Curve curve, Meter::Time time,
-                                                        unsigned int minutes) const
+::Abstract::StatisticReading InputSource::levelStatistic(::Abstract::LevelStatistic statistic, Weighting::Curve curve,
+                                                         Meter::Time time, unsigned int minutes) const
 {
     using ::Abstract::LevelStatistic;
     std::lock_guard<std::mutex> guard(m_dataMutex);
     const auto it = m_levelMeters.m_leq.find(curve);
     if (!active() || levelResponse() != Meter::Exponential || it == m_levelMeters.m_leq.end())
         return {};
-    const auto &leq = it->second;
-    const auto fromLeq = [](const math::Leq::Statistic &value) {
+    const auto& leq = it->second;
+    const auto fromLeq = [](const math::Leq::Statistic& value) {
         ::Abstract::StatisticReading result;
         result.value = value.db;
         result.observedSeconds = value.seconds;
@@ -517,9 +517,9 @@ bool InputSource::canResetLevelStatistics() const
 bool InputSource::resetLevelStatistics()
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
-    for (auto &[key, meter] : m_levelMeters.m_meters)
+    for (auto& [key, meter] : m_levelMeters.m_meters)
         meter.resetMaximum();
-    for (auto &[curve, leq] : m_levelMeters.m_leq)
+    for (auto& [curve, leq] : m_levelMeters.m_leq)
         leq.resetStatistics();
     return true;
 }
@@ -534,22 +534,20 @@ void InputSource::publishTimelineLocked()
     const auto rate = sampleRate();
     const auto aTimeline = m_levelMeters.m_leq.find(Weighting::A);
     static const std::deque<math::EnergyInterval> empty;
-    const auto &intervals = aTimeline == m_levelMeters.m_leq.end()
-        ? empty : aTimeline->second.sampleTimeline();
+    const auto& intervals = aTimeline == m_levelMeters.m_leq.end() ? empty : aTimeline->second.sampleTimeline();
     const auto previous = timelineSnapshot();
     const bool changed = m_publishedTimelineGeneration != m_levelMeters.m_timelineGeneration ||
-        previous->sampleRate != rate ||
-        previous->intervals.empty() != intervals.empty() ||
-        (!intervals.empty() && !previous->intervals.empty() &&
-         (previous->intervals.back().firstSample != intervals.back().firstSample ||
-          previous->intervals.back().sampleCount != intervals.back().sampleCount));
+                         previous->sampleRate != rate || previous->intervals.empty() != intervals.empty() ||
+                         (!intervals.empty() && !previous->intervals.empty() &&
+                          (previous->intervals.back().firstSample != intervals.back().firstSample ||
+                           previous->intervals.back().sampleCount != intervals.back().sampleCount));
     if (changed) {
         auto next = std::make_shared<math::EnergyTimeline>();
         next->sampleRate = rate;
         next->intervals = sampleTimelineLocked();
         next->curves = runningCurvesLocked();
-        std::atomic_store_explicit(&m_timelineSnapshot,
-            std::shared_ptr<const math::EnergyTimeline>(std::move(next)), std::memory_order_release);
+        std::atomic_store_explicit(&m_timelineSnapshot, std::shared_ptr<const math::EnergyTimeline>(std::move(next)),
+                                   std::memory_order_release);
         m_publishedTimelineGeneration = m_levelMeters.m_timelineGeneration;
     }
 }
@@ -561,24 +559,24 @@ std::deque<math::EnergyInterval> InputSource::sampleTimelineLocked() const
         return {};
 
     auto result = it->second.sampleTimeline();
-    for (auto &interval : result) {
+    for (auto& interval : result) {
         interval.a.available = interval.invalidSampleCount == 0 && interval.sampleCount != 0 &&
-            std::isfinite(interval.sumSquaredFullScale);
+                               std::isfinite(interval.sumSquaredFullScale);
         interval.a.sumSquaredFullScale = interval.sumSquaredFullScale;
     }
 
     const auto c = m_levelMeters.m_leq.find(Weighting::C);
     if (c != m_levelMeters.m_leq.end()) {
-        const auto &cTimeline = c->second.sampleTimeline();
+        const auto& cTimeline = c->second.sampleTimeline();
         auto cInterval = cTimeline.cbegin();
-        for (auto &interval : result) {
+        for (auto& interval : result) {
             while (cInterval != cTimeline.cend() && cInterval->firstSample < interval.firstSample)
                 ++cInterval;
             if (cInterval == cTimeline.cend() || cInterval->firstSample != interval.firstSample ||
                 cInterval->sampleCount != interval.sampleCount)
                 continue;
             interval.c.available = cInterval->invalidSampleCount == 0 && cInterval->sampleCount != 0 &&
-                std::isfinite(cInterval->sumSquaredFullScale);
+                                   std::isfinite(cInterval->sumSquaredFullScale);
             interval.c.sumSquaredFullScale = cInterval->sumSquaredFullScale;
         }
     }
@@ -599,13 +597,13 @@ std::deque<math::TimelineCurveValues> InputSource::runningCurvesLocked() const
 
     static const std::deque<math::Leq::Running> none;
     const auto c = m_levelMeters.m_leq.find(Weighting::C);
-    const auto &cRunning = c == m_levelMeters.m_leq.end() ? none : c->second.runningTimeline();
+    const auto& cRunning = c == m_levelMeters.m_leq.end() ? none : c->second.runningTimeline();
     auto cValue = cRunning.cbegin();
     std::deque<Value> result;
-    for (const auto &running : a->second.runningTimeline()) {
+    for (const auto& running : a->second.runningTimeline()) {
         Value curves;
         curves.seconds = double(running.endSample) / rate;
-        auto &values = curves.values;
+        auto& values = curves.values;
         values[Value::ClockA] = spl(running.clockDb);
         if (!std::isnan(running.clockDb))
             values[Value::ClockStartSeconds] = double(running.clockFirstSample) / rate;
@@ -633,8 +631,8 @@ QJsonObject InputSource::liveObservation() const
     std::lock_guard<std::mutex> guard(m_dataMutex);
     const auto a = m_levelMeters.m_leq.find(Weighting::A);
     const auto c = m_levelMeters.m_leq.find(Weighting::C);
-    if (!active() || m_error || levelResponse() != Meter::Exponential ||
-        a == m_levelMeters.m_leq.end() || c == m_levelMeters.m_leq.end())
+    if (!active() || m_error || levelResponse() != Meter::Exponential || a == m_levelMeters.m_leq.end() ||
+        c == m_levelMeters.m_leq.end())
         return QJsonObject::fromVariantMap(
             {{"available", false}, {"reason", tr("Observe an active input with exponential Fast/Slow.")}});
     const auto db = [](double value) -> QVariant {
@@ -650,7 +648,7 @@ QJsonObject InputSource::liveObservation() const
     const auto count = history.size();
     const auto samplesPerSecond = std::max(1u, sampleRate());
     const auto layout = math::TimelineBuckets::forLive(samplesPerSecond, count, 360);
-    const auto bucketOf = [&layout](const math::EnergyInterval &interval) {
+    const auto bucketOf = [&layout](const math::EnergyInterval& interval) {
         return layout.index(static_cast<long double>(interval.firstSample));
     };
     for (std::size_t begin = 0; begin < count;) {
@@ -661,10 +659,9 @@ QJsonObject InputSource::liveObservation() const
         quint64 invalidSamples = 0;
         bool valid = true;
         while (end < count && bucketOf(history[end]) == bucketIndex) {
-            const auto &interval = history[end];
-            if (end > begin &&
-                (interval.firstSample != history[end - 1].firstSample + history[end - 1].sampleCount ||
-                 (interval.quality & math::EnergyInterval::GapBefore) != 0))
+            const auto& interval = history[end];
+            if (end > begin && (interval.firstSample != history[end - 1].firstSample + history[end - 1].sampleCount ||
+                                (interval.quality & math::EnergyInterval::GapBefore) != 0))
                 break;
             valid &= interval.a.available && interval.c.available;
             sumA += interval.a.sumSquaredFullScale;
@@ -675,11 +672,11 @@ QJsonObject InputSource::liveObservation() const
                 peakC = peak;
             ++end;
         }
-        const auto &first = history[begin];
-        const auto &last = history[end - 1];
-        const auto gapBefore = begin > 0 &&
-            (first.firstSample != history[begin - 1].firstSample + history[begin - 1].sampleCount ||
-             (first.quality & math::EnergyInterval::GapBefore) != 0);
+        const auto& first = history[begin];
+        const auto& last = history[end - 1];
+        const auto gapBefore =
+            begin > 0 && (first.firstSample != history[begin - 1].firstSample + history[begin - 1].sampleCount ||
+                          (first.quality & math::EnergyInterval::GapBefore) != 0);
         math::EnergyInterval bucket;
         bucket.firstSample = first.firstSample;
         bucket.sampleCount = last.firstSample + last.sampleCount - first.firstSample;
@@ -698,15 +695,23 @@ QJsonObject InputSource::liveObservation() const
             timeline.removeFirst();
         begin = end;
     }
-    return QJsonObject::fromVariantMap({
-        {"available", true}, {"observation", true}, {"sourceId", uuid().toString(QUuid::WithoutBraces)},
-        {"audienceLocation", locationCorrection()},
-        {"sourceName", name()}, {"updatedUtc", live.sampleUtcMs > 0 ?
-            QDateTime::fromMSecsSinceEpoch(live.sampleUtcMs, QTimeZone::UTC).toString(Qt::ISODateWithMs) : QString()},
-        {"leqADb", db(a->second.sampleValue("  1 min"))},
-        {"fastADb", db(level(Weighting::A, Meter::Fast))}, {"slowADb", db(level(Weighting::A, Meter::Slow))},
-        {"fastCDb", db(level(Weighting::C, Meter::Fast))}, {"slowCDb", db(level(Weighting::C, Meter::Slow))},
-        {"sampleRate", sampleRate()}, {"timeline", timeline}});
+    return QJsonObject::fromVariantMap(
+        {{"available", true},
+         {"observation", true},
+         {"sourceId", uuid().toString(QUuid::WithoutBraces)},
+         {"audienceLocation", locationCorrection()},
+         {"sourceName", name()},
+         {"updatedUtc",
+          live.sampleUtcMs > 0
+              ? QDateTime::fromMSecsSinceEpoch(live.sampleUtcMs, QTimeZone::UTC).toString(Qt::ISODateWithMs)
+              : QString()},
+         {"leqADb", db(a->second.sampleValue("  1 min"))},
+         {"fastADb", db(level(Weighting::A, Meter::Fast))},
+         {"slowADb", db(level(Weighting::A, Meter::Slow))},
+         {"fastCDb", db(level(Weighting::C, Meter::Fast))},
+         {"slowCDb", db(level(Weighting::C, Meter::Slow))},
+         {"sampleRate", sampleRate()},
+         {"timeline", timeline}});
 }
 float InputSource::measurementPeak() const
 {
@@ -724,7 +729,8 @@ float InputSource::referencePeak() const
 //should be called while mutex locked
 void InputSource::updateFftPower()
 {
-    if (Q_LIKELY(m_mode == m_currentMode)) return;
+    if (Q_LIKELY(m_mode == m_currentMode))
+        return;
     m_currentMode = m_mode;
 
     switch (m_currentMode) {
@@ -769,14 +775,14 @@ void InputSource::updateFilterFrequency()
 }
 void InputSource::applyFilterFrequency()
 {
-    auto setFrequency = [&m_filtersFrequency = m_filtersFrequency](Filter::BesselLPF<float> *f) {
+    auto setFrequency = [&m_filtersFrequency = m_filtersFrequency](Filter::BesselLPF<float>* f) {
         f->setFrequency(m_filtersFrequency);
     };
 
     m_moduleLPFs.each(setFrequency);
     m_magnitudeLPFs.each(setFrequency);
     m_deconvLPFs.each(setFrequency);
-    m_phaseLPFs.each([&m_filtersFrequency = m_filtersFrequency](Filter::BesselLPF<Complex> *f) {
+    m_phaseLPFs.each([&m_filtersFrequency = m_filtersFrequency](Filter::BesselLPF<Complex>* f) {
         f->setFrequency(m_filtersFrequency);
     });
 }
@@ -785,35 +791,38 @@ void InputSource::applyInputFilters()
 {
     switch (m_inputFilter) {
     case InputFilter::A:
-        std::atomic_store(&m_inputFilters.first,  std::shared_ptr<math::Filter>(new Weighting(Weighting::Curve::A,
-                                                                                              sampleRate())));
-        std::atomic_store(&m_inputFilters.second, std::shared_ptr<math::Filter>(new Weighting(Weighting::Curve::A,
-                                                                                              sampleRate())));
+        std::atomic_store(&m_inputFilters.first,
+                          std::shared_ptr<math::Filter>(new Weighting(Weighting::Curve::A, sampleRate())));
+        std::atomic_store(&m_inputFilters.second,
+                          std::shared_ptr<math::Filter>(new Weighting(Weighting::Curve::A, sampleRate())));
         break;
     case InputFilter::C:
-        std::atomic_store(&m_inputFilters.first,  std::shared_ptr<math::Filter>(new Weighting(Weighting::Curve::C,
-                                                                                              sampleRate())));
-        std::atomic_store(&m_inputFilters.second, std::shared_ptr<math::Filter>(new Weighting(Weighting::Curve::C,
-                                                                                              sampleRate())));
+        std::atomic_store(&m_inputFilters.first,
+                          std::shared_ptr<math::Filter>(new Weighting(Weighting::Curve::C, sampleRate())));
+        std::atomic_store(&m_inputFilters.second,
+                          std::shared_ptr<math::Filter>(new Weighting(Weighting::Curve::C, sampleRate())));
         break;
     case InputFilter::Notch: {
-        auto q = 3.f;// AES17-1998 says: 1 to 5
-        std::atomic_store(&m_inputFilters.first,  std::shared_ptr<math::Filter>(new math::Notch(1000, q, sampleRate())));
-        std::atomic_store(&m_inputFilters.second, std::shared_ptr<math::Filter>(new math::Notch(1000, q, sampleRate())));
+        auto q = 3.f; // AES17-1998 says: 1 to 5
+        std::atomic_store(&m_inputFilters.first, std::shared_ptr<math::Filter>(new math::Notch(1000, q, sampleRate())));
+        std::atomic_store(&m_inputFilters.second,
+                          std::shared_ptr<math::Filter>(new math::Notch(1000, q, sampleRate())));
         break;
     }
     case InputFilter::BP100: {
         auto q = 5.f;
-        std::atomic_store(&m_inputFilters.first,  std::shared_ptr<math::Filter>(new math::BandPass(100, q, sampleRate())));
-        std::atomic_store(&m_inputFilters.second, std::shared_ptr<math::Filter>(new math::BandPass(100, q, sampleRate())));
-    }
-    break;
+        std::atomic_store(&m_inputFilters.first,
+                          std::shared_ptr<math::Filter>(new math::BandPass(100, q, sampleRate())));
+        std::atomic_store(&m_inputFilters.second,
+                          std::shared_ptr<math::Filter>(new math::BandPass(100, q, sampleRate())));
+    } break;
     case InputFilter::LP200: {
         auto q = 0.5f;
-        std::atomic_store(&m_inputFilters.first,  std::shared_ptr<math::Filter>(new math::LowPassFilter(200, q, sampleRate())));
-        std::atomic_store(&m_inputFilters.second, std::shared_ptr<math::Filter>(new math::LowPassFilter(200, q, sampleRate())));
-    }
-    break;
+        std::atomic_store(&m_inputFilters.first,
+                          std::shared_ptr<math::Filter>(new math::LowPassFilter(200, q, sampleRate())));
+        std::atomic_store(&m_inputFilters.second,
+                          std::shared_ptr<math::Filter>(new math::LowPassFilter(200, q, sampleRate())));
+    } break;
     case InputFilter::Z:
         std::atomic_store(&m_inputFilters.first, std::shared_ptr<math::Filter>());
         std::atomic_store(&m_inputFilters.second, std::shared_ptr<math::Filter>());
@@ -821,7 +830,8 @@ void InputSource::applyInputFilters()
     }
 
     if (m_inputFilter == InputFilter::Notch) {
-        std::atomic_store(&m_levelMeters.m_filter, std::shared_ptr<math::Filter>(new math::Notch(1000, 3.f, sampleRate())));
+        std::atomic_store(&m_levelMeters.m_filter,
+                          std::shared_ptr<math::Filter>(new math::Notch(1000, 3.f, sampleRate())));
     } else {
         std::atomic_store(&m_levelMeters.m_filter, std::shared_ptr<math::Filter>());
     }
@@ -858,7 +868,7 @@ audio::DeviceInfo::Id InputSource::deviceId() const
 {
     return m_deviceId;
 }
-void InputSource::setDeviceId(const audio::DeviceInfo::Id &deviceId)
+void InputSource::setDeviceId(const audio::DeviceInfo::Id& deviceId)
 {
     if (!deviceId.isNull() && deviceId != m_deviceId && configurationChangeAllowed()) {
         m_error = false;
@@ -872,7 +882,7 @@ QString InputSource::deviceName() const
 {
     return audio::Client::getInstance()->deviceName(m_deviceId);
 }
-void InputSource::selectDevice(const QString &name)
+void InputSource::selectDevice(const QString& name)
 {
     auto id = audio::Client::getInstance()->deviceIdByName(name, audio::Plugin::Direction::Input);
     setDeviceId(id);
@@ -885,13 +895,11 @@ void InputSource::applyAutoGain(const float reference)
     {
         std::lock_guard<std::mutex> guard(m_dataMutex);
         const auto settlingSeconds = levelResponse() == Meter::Exponential ? 5u : 1u;
-        if (!active() || m_error || !m_audioStream ||
-            dataChanel() >= m_audioStream->format().channelCount ||
+        if (!active() || m_error || !m_audioStream || dataChanel() >= m_audioStream->format().channelCount ||
             !m_levelMeters.m_inputUpdated.isValid() || m_levelMeters.m_inputUpdated.elapsed() > 2000 ||
             m_levelMeters.m_rawInputSamples < quint64(sampleRate()) * settlingSeconds) {
             error = tr("Wait for fresh microphone input to settle before the quick SPL calibration.");
-        } else if (!m_levelMeters.m_rawInputPeak.valid() ||
-                   m_levelMeters.m_rawInputPeak.peakdB() >= -1 ||
+        } else if (!m_levelMeters.m_rawInputPeak.valid() || m_levelMeters.m_rawInputPeak.peakdB() >= -1 ||
                    !std::isfinite(m_levelMeters.m_rawInputPeak.dB()) || !std::isfinite(reference)) {
             error = tr("Quick SPL calibration requires a finite, unclipped calibrator signal.");
         } else {
@@ -1006,10 +1014,10 @@ void InputSource::updateWindowFunction()
         m_dataFT.prepare();
     }
 }
-void InputSource::writeData(const char *data, qint64 len)
+void InputSource::writeData(const char* data, qint64 len)
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
-    auto *audioStream = m_audioStream;
+    auto* audioStream = m_audioStream;
     if (!audioStream || !active()) {
         return;
     }
@@ -1032,14 +1040,14 @@ void InputSource::writeData(const char *data, qint64 len)
     float loopSample = 0;
     bool loopAvailable = m_loopBuffer.collected() >= audioStream->depth() * len / (totalChanels * sizeof(float));
     qint64 offset = 0;
-    for (auto it = data; offset < len; ) {
+    for (auto it = data; offset < len;) {
         if (currentChanel == 0) {
             loopSample = loopAvailable ? m_loopBuffer.read() : 0;
         }
 
         if (currentChanel == dataChanel()) {
             memcpy(&sample, it, sizeof(float));
-            m_data.write(m_polarity ? -m_gain *sample : sample * m_gain);
+            m_data.write(m_polarity ? -m_gain * sample : sample * m_gain);
             m_levelMeters.addRawInput(sample);
             m_levelMeters.add(sample * m_levelMeters.m_gain);
         }
@@ -1110,9 +1118,8 @@ void InputSource::transform()
     averaging();
     const auto sampleRate = this->sampleRate();
     const auto delayFinderSize = static_cast<long>(m_delayFinder.size());
-    const auto estimatedDelta = m_estimatedDelay > delayFinderSize / 2 ?
-                                    m_estimatedDelay - delayFinderSize :
-                                    m_estimatedDelay;
+    const auto estimatedDelta =
+        m_estimatedDelay > delayFinderSize / 2 ? m_estimatedDelay - delayFinderSize : m_estimatedDelay;
     const auto estimated = estimatedDelta + static_cast<long>(m_workingDelay);
     publishTimelineLocked();
     unlock();
@@ -1126,8 +1133,7 @@ void InputSource::averaging()
 {
     Complex p;
     int j;
-    for (unsigned int i = 0; i < frequencyDomainSize() ; i++) {
-
+    for (unsigned int i = 0; i < frequencyDomainSize(); i++) {
         j = static_cast<int>(i);
         float calibratedA = M_SQRT2 * m_dataFT.af(i).abs();
         float calibratedB = M_SQRT2 * m_dataFT.bf(i).abs();
@@ -1149,24 +1155,24 @@ void InputSource::averaging()
         switch (averageType()) {
         case AverageType::Off:
             m_ftdata[i].magnitude = magnitude;
-            m_ftdata[i].module    = calibratedA;
-            m_ftdata[i].phase     = p;
+            m_ftdata[i].module = calibratedA;
+            m_ftdata[i].phase = p;
             break;
 
         case AverageType::LPF:
             m_ftdata[i].magnitude = m_magnitudeLPFs[i](magnitude);
-            m_ftdata[i].module    = m_moduleLPFs[i](calibratedA);
-            m_ftdata[i].phase     = m_phaseLPFs[i](p);
+            m_ftdata[i].module = m_moduleLPFs[i](calibratedA);
+            m_ftdata[i].phase = m_phaseLPFs[i](p);
             break;
 
         case AverageType::FIFO:
-            m_magnitudeAvg.append(i, magnitude );
-            m_moduleAvg.append(i,    calibratedA );
-            m_pahseAvg.append(i,     p);
+            m_magnitudeAvg.append(i, magnitude);
+            m_moduleAvg.append(i, calibratedA);
+            m_pahseAvg.append(i, p);
 
             m_ftdata[i].magnitude = m_magnitudeAvg.value(i);
-            m_ftdata[i].module    = m_moduleAvg.value(i);
-            m_ftdata[i].phase     = m_pahseAvg.value(i);
+            m_ftdata[i].module = m_moduleAvg.value(i);
+            m_ftdata[i].phase = m_pahseAvg.value(i);
             break;
         }
 
@@ -1179,7 +1185,6 @@ void InputSource::averaging()
     int t = 0;
     float kt = 1000.f / sampleRate();
     for (unsigned int i = 0, j = timeDomainSize() / 2 - 1; i < timeDomainSize(); i++, j++, t++) {
-
         if (t > static_cast<int>(timeDomainSize() / 2)) {
             t -= static_cast<int>(timeDomainSize());
             j -= timeDomainSize();
@@ -1197,7 +1202,7 @@ void InputSource::averaging()
             m_impulseData[j].value.real = m_deconvAvg.value(i);
             break;
         }
-        m_impulseData[j].time  = t * kt;//ms
+        m_impulseData[j].time = t * kt; //ms
     }
     if (const auto maxIndex = static_cast<long>(m_delayFinder.maxIndex()); m_estimatedDelay != maxIndex) {
         m_estimatedDelay = maxIndex;
@@ -1207,7 +1212,7 @@ void InputSource::averaging()
 Shared::Source InputSource::store()
 {
     auto store = std::make_shared<Stored>();
-    store->build( *this );
+    store->build(*this);
     store->setSampleRate(sampleRate());
     store->autoName(name());
 
@@ -1219,16 +1224,13 @@ Shared::Source InputSource::store()
     case LPF:
         avg = "LPF ";
         switch (m_filtersFrequency) {
-        case Filter::Frequency::FourthHz:
-            ;
+        case Filter::Frequency::FourthHz:;
             avg += "0.25 Hz";
             break;
-        case Filter::Frequency::HalfHz:
-            ;
+        case Filter::Frequency::HalfHz:;
             avg += "0.5 Hz";
             break;
-        case Filter::Frequency::OneHz:
-            ;
+        case Filter::Frequency::OneHz:;
             avg += "1 Hz";
             break;
         }
@@ -1245,24 +1247,18 @@ Shared::Source InputSource::store()
     default:
         modeNote = "FFT power " + modeName();
     }
-    store->setNotes(
-        modeNote + "\t" +
-        "delay: " + QString("%1").arg(1000.0 * delay() / sampleRate(), 0, 'f', 2) + "ms " +
-        "gain: " + QString("%1").arg(gain(), 0, 'f', 2) + "dB " +
-        "offset: " + QString("%1").arg(offset(), 0, 'f', 2) + "dB \n" +
-        deviceName() + " " +
-        QString::number(sampleRate() / 1000.f, 'f', 1) + "kHz " +
-        QString(" R: %1").arg(referenceChanel() + 1) +
-        QString(" M: %1").arg(dataChanel() + 1) +
-        (polarity() ? " polarity inversed" : "") +
-        (calibration() ? " calibrated" : "") + " \n" +
-        "Window: " + WindowFunction::name(m_windowFunctionType) + "\t" +
-        "Average: " + avg + "\n" +
-        "Date: " + QDateTime::currentDateTime().toString()
+    store->setNotes(modeNote + "\t" + "delay: " + QString("%1").arg(1000.0 * delay() / sampleRate(), 0, 'f', 2) +
+                    "ms " + "gain: " + QString("%1").arg(gain(), 0, 'f', 2) + "dB " +
+                    "offset: " + QString("%1").arg(offset(), 0, 'f', 2) + "dB \n" + deviceName() + " " +
+                    QString::number(sampleRate() / 1000.f, 'f', 1) + "kHz " +
+                    QString(" R: %1").arg(referenceChanel() + 1) + QString(" M: %1").arg(dataChanel() + 1) +
+                    (polarity() ? " polarity inversed" : "") + (calibration() ? " calibrated" : "") + " \n" +
+                    "Window: " + WindowFunction::name(m_windowFunctionType) + "\t" + "Average: " + avg + "\n" +
+                    "Date: " + QDateTime::currentDateTime().toString()
 
     );
 
-    return { store };
+    return {store};
 }
 Shared::Source InputSource::clone() const
 {
@@ -1322,7 +1318,7 @@ void InputSource::setCalibration(bool c) noexcept
         emit calibrationChanged(m_enableCalibration);
     }
 }
-bool InputSource::loadCalibrationFile(const QUrl &fileName) noexcept
+bool InputSource::loadCalibrationFile(const QUrl& fileName) noexcept
 {
     if (!configurationChangeAllowed())
         return false;
@@ -1357,7 +1353,7 @@ void InputSource::applyCalibration()
 }
 void InputSource::updateAudio()
 {
-    audio::Stream *oldStream = nullptr;
+    audio::Stream* oldStream = nullptr;
     {
         std::lock_guard<std::mutex> guard(m_dataMutex);
         oldStream = m_audioStream;
@@ -1372,13 +1368,10 @@ void InputSource::updateAudio()
     checkChannels();
     if (active()) {
         audio::Format format = audio::Client::getInstance()->deviceInputFormat(m_deviceId);
-        m_input.setPacketCallback([this](const char *, qint64 size, const audio::InputTiming &timing) {
-            handleInputTiming(size, timing);
-        });
-        m_input.setCallback([this](const char *buffer, qint64 size) {
-            writeData(buffer, size);
-        });
-        auto *audioStream = audio::Client::getInstance()->openInput(m_deviceId, &m_input, format);
+        m_input.setPacketCallback(
+            [this](const char*, qint64 size, const audio::InputTiming& timing) { handleInputTiming(size, timing); });
+        m_input.setCallback([this](const char* buffer, qint64 size) { writeData(buffer, size); });
+        auto* audioStream = audio::Client::getInstance()->openInput(m_deviceId, &m_input, format);
         if (!audioStream) {
             setError();
             return;
@@ -1389,9 +1382,9 @@ void InputSource::updateAudio()
     }
 }
 
-void InputSource::attachAudioStream(audio::Stream &stream)
+void InputSource::attachAudioStream(audio::Stream& stream)
 {
-    auto *audioStream = &stream;
+    auto* audioStream = &stream;
     connect(audioStream, &QObject::destroyed, this, [this, audioStream]() {
         bool lost = false;
         {
@@ -1416,10 +1409,11 @@ void InputSource::attachAudioStream(audio::Stream &stream)
         emit sampleRateChanged(rate);
 }
 
-void InputSource::handleInputTiming(qint64 len, const audio::InputTiming &timing)
+void InputSource::handleInputTiming(qint64 len, const audio::InputTiming& timing)
 {
-    const bool discontinuity = timing.flags & (audio::InputTiming::DeviceDiscontinuity |
-        audio::InputTiming::TimestampError | audio::InputTiming::InputRejectedBefore);
+    const bool discontinuity =
+        timing.flags & (audio::InputTiming::DeviceDiscontinuity | audio::InputTiming::TimestampError |
+                        audio::InputTiming::InputRejectedBefore);
     if (levelResponse() == Meter::Exponential || discontinuity) {
         std::lock_guard<std::mutex> guard(m_dataMutex);
         if (discontinuity) {
@@ -1434,11 +1428,12 @@ void InputSource::handleInputTiming(qint64 len, const audio::InputTiming &timing
             const auto frameBytes = quint64(format.channelCount) * sizeof(float);
             if (format.isValid() && quint64(len) % frameBytes == 0) {
                 const auto frames = quint64(len) / frameBytes;
-                const auto utcStartMs = timing.flags & audio::InputTiming::UtcTimeValid ?
-                    timing.utcStartMs : QDateTime::currentMSecsSinceEpoch() -
-                        qint64(frames * 1000 / format.sampleRate);
+                const auto utcStartMs =
+                    timing.flags & audio::InputTiming::UtcTimeValid
+                        ? timing.utcStartMs
+                        : QDateTime::currentMSecsSinceEpoch() - qint64(frames * 1000 / format.sampleRate);
                 const auto zone = QTimeZone::systemTimeZone();
-                for (auto &[curve, leq] : m_levelMeters.m_leq)
+                for (auto& [curve, leq] : m_levelMeters.m_leq)
                     leq.beginBlock(utcStartMs, zone);
             }
         }
@@ -1477,9 +1472,7 @@ void InputSource::resetAverages() noexcept
 
 void InputSource::resetAveragesLocked() noexcept
 {
-    auto reset = [](auto * f) {
-        f->reset();
-    };
+    auto reset = [](auto* f) { f->reset(); };
     m_deconvAvg.reset();
     m_moduleAvg.reset();
     m_magnitudeAvg.reset();
@@ -1494,13 +1487,12 @@ void InputSource::resetAveragesLocked() noexcept
     m_loopBuffer.reset();
 }
 
-InputSource::Meters::Meters() : m_reference(Weighting::Z, Meter::Slow),
-    m_rawInputPeak(Weighting::Z, Meter::Slow)
+InputSource::Meters::Meters() : m_reference(Weighting::Z, Meter::Slow), m_rawInputPeak(Weighting::Z, Meter::Slow)
 {
-    for (auto &curve : Weighting::allCurves) {
-        for (auto &time : Meter::allTimes) {
-            ::Abstract::LevelsData::Key key     {curve, time};
-            Meter       meter   {curve, time};
+    for (auto& curve : Weighting::allCurves) {
+        for (auto& time : Meter::allTimes) {
+            ::Abstract::LevelsData::Key key{curve, time};
+            Meter meter{curve, time};
             m_meters[key] = meter;
         }
     }
@@ -1522,7 +1514,7 @@ void InputSource::Meters::refreshLeqLanes()
     }
 }
 
-void InputSource::Meters::addToReference(const float &value)
+void InputSource::Meters::addToReference(const float& value)
 {
     m_reference.add(value);
 }
@@ -1535,17 +1527,17 @@ void InputSource::Meters::setGain(float linearGain)
     const auto factor = double(linearGain) / double(m_gain);
     m_gain = linearGain;
     if (auto filter = std::atomic_load(&m_filter)) {
-        auto *biquad = dynamic_cast<math::BiQuad *>(filter.get());
+        auto* biquad = dynamic_cast<math::BiQuad*>(filter.get());
         if (!biquad) {
             reset();
             return;
         }
         biquad->scaleState(float(factor));
     }
-    for (auto &&meter : m_meters)
+    for (auto&& meter : m_meters)
         meter.second.rescale(factor);
     // A calibration change starts a new equivalent-level interval.
-    for (auto &[curve, leq] : m_leq)
+    for (auto& [curve, leq] : m_leq)
         leq.reset();
 }
 
@@ -1555,18 +1547,18 @@ void InputSource::Meters::setSampleRate(unsigned int sampleRate)
     m_sampleRate = sampleRate;
     m_rawInputPeak.setSampleRate(sampleRate);
     resetRawInput();
-    for (auto &&meter : m_meters) {
+    for (auto&& meter : m_meters) {
         meter.second.setSampleRate(sampleRate);
     }
     m_reference.setSampleRate(sampleRate);
-    for (auto &[curve, leq] : m_leq)
+    for (auto& [curve, leq] : m_leq)
         leq.setSampleRate(sampleRate);
 }
 
 void InputSource::Meters::setResponse(Meter::Response response)
 {
     ++m_timelineGeneration;
-    for (auto &&meter : m_meters)
+    for (auto&& meter : m_meters)
         meter.second.setResponse(response);
     m_reference.setResponse(response);
     m_rawInputPeak.setResponse(response);
@@ -1581,7 +1573,7 @@ void InputSource::Meters::setResponse(Meter::Response response)
             m_leq.try_emplace(curve).first->second.setSampleRate(m_sampleRate);
     }
     refreshLeqLanes();
-    for (auto &[curve, leq] : m_leq)
+    for (auto& [curve, leq] : m_leq)
         leq.reset();
 }
 
@@ -1590,12 +1582,13 @@ void InputSource::Meters::add(float value)
     if (auto filter = std::atomic_load(&m_filter)) {
         value = filter->operator()(value);
     }
-    for (auto &lane : m_lanes) {
+    for (auto& lane : m_lanes) {
         const auto weighted = lane.fast->filterSample(value);
-        for (auto *meter : lane.times)
+        for (auto* meter : lane.times)
             meter->addWeighted(weighted);
         // Occupational doses integrate the A-weighted Slow level at every sample, as the recorder does.
-        if (lane.doses && lane.leq && m_sampleRate > 0 && lane.slow->response() == Meter::Exponential && lane.slow->valid())
+        if (lane.doses && lane.leq && m_sampleRate > 0 && lane.slow->response() == Meter::Exponential &&
+            lane.slow->valid())
             lane.leq->addDoseLevel(10.0 * std::log10(double(lane.slow->value())) + math::Calibration::splOffsetDb,
                                    1.0 / m_sampleRate);
         if (lane.fast->response() == Meter::Exponential && lane.leq->addSample(weighted))
@@ -1612,12 +1605,12 @@ void InputSource::Meters::addRawInput(float value)
 void InputSource::Meters::reset()
 {
     ++m_timelineGeneration;
-    for (auto &&meter : m_meters) {
+    for (auto&& meter : m_meters) {
         meter.second.reset();
     }
     m_reference.reset();
     resetRawInput();
-    for (auto &[curve, leq] : m_leq)
+    for (auto& [curve, leq] : m_leq)
         leq.reset();
 }
 

@@ -24,16 +24,16 @@
 
 using namespace Chart;
 
-RTAPlot::RTAPlot(Settings *settings, QQuickItem *parent): FrequencyBasedPlot(settings, parent),
-    m_mode(Chart::RTAPlot::Mode::Line), m_scale(Scale::DBfs), m_spline(false), m_showPeaks(true),
-    m_targetTrace(new TargetTraceItem(m_palette, this))
+RTAPlot::RTAPlot(Settings* settings, QQuickItem* parent)
+    : FrequencyBasedPlot(settings, parent), m_mode(Chart::RTAPlot::Mode::Line), m_scale(Scale::DBfs), m_spline(false),
+      m_showPeaks(true), m_targetTrace(new TargetTraceItem(m_palette, this))
 {
     qRegisterMetaType<Chart::RTAPlot::Mode>();
     qRegisterMetaType<Chart::RTAPlot::Scale>();
 
     m_pointsPerOctave = 0;
 
-    m_y.configure(AxisType::Linear, -140.f, 140.f,  15);
+    m_y.configure(AxisType::Linear, -140.f, 140.f, 15);
     m_y.setCentralLabel(m_y.min() - 1.f);
     m_y.setUnit("dB");
     updateAxis();
@@ -50,7 +50,7 @@ void RTAPlot::updateAxis()
 {
     switch (m_scale) {
     case DBfs:
-        m_y.configure(AxisType::Linear, -140.f, 40.f,  29);
+        m_y.configure(AxisType::Linear, -140.f, 40.f, 29);
         m_y.setCentralLabel(m_y.min() - 1.f);
         m_y.setMax(0.f);
         m_y.setMin(-140.f);
@@ -58,7 +58,7 @@ void RTAPlot::updateAxis()
         break;
 
     case SPL:
-        m_y.configure(AxisType::Linear, 40.f, 142.f,  34);
+        m_y.configure(AxisType::Linear, 40.f, 142.f, 34);
         m_y.setCentralLabel(m_y.min() - 1.f);
         m_y.setMax(100);
         m_y.setMin(60);
@@ -66,7 +66,7 @@ void RTAPlot::updateAxis()
         break;
 
     case Phon:
-        m_y.configure(AxisType::Linear, 40.f, 142.f,  34);
+        m_y.configure(AxisType::Linear, 40.f, 142.f, 34);
         m_y.setCentralLabel(m_y.min() - 1.f);
         m_y.setMax(100);
         m_y.setMin(60);
@@ -93,15 +93,16 @@ RTAPlot::Mode RTAPlot::mode()
     return m_mode;
 }
 
-void RTAPlot::setSettings(Settings *settings) noexcept
+void RTAPlot::setSettings(Settings* settings) noexcept
 {
     if (settings && (settings->value("type") == "Spectrum")) {
-
         FrequencyBasedPlot::setSettings(settings);
-        setScale(m_settings->reactValue<RTAPlot, Chart::RTAPlot::Scale>("scale", this, &RTAPlot::scaleChanged,
-                                                                        m_scale).toUInt());
-        setMode(m_settings->reactValue<RTAPlot, Chart::RTAPlot::Mode>("mode", this, &RTAPlot::modeChanged, m_mode).toUInt());
-        setShowPeaks(m_settings->reactValue<RTAPlot, bool>("showPeaks", this, &RTAPlot::showPeaksChanged, m_mode).toBool());
+        setScale(m_settings->reactValue<RTAPlot, Chart::RTAPlot::Scale>("scale", this, &RTAPlot::scaleChanged, m_scale)
+                     .toUInt());
+        setMode(m_settings->reactValue<RTAPlot, Chart::RTAPlot::Mode>("mode", this, &RTAPlot::modeChanged, m_mode)
+                    .toUInt());
+        setShowPeaks(
+            m_settings->reactValue<RTAPlot, bool>("showPeaks", this, &RTAPlot::showPeaksChanged, m_mode).toBool());
     }
 }
 void RTAPlot::storeSettings() noexcept
@@ -128,7 +129,7 @@ void RTAPlot::setShowPeaks(bool showPeaks)
     }
 }
 
-bool RTAPlot::isPointsPerOctaveValid(unsigned int &value) const
+bool RTAPlot::isPointsPerOctaveValid(unsigned int& value) const
 {
     return value <= 48;
 }
@@ -152,19 +153,13 @@ void RTAPlot::setScale(unsigned int newScale)
 }
 
 
-RTAPlot::TargetTraceItem::TargetTraceItem(const Palette &palette, QQuickItem *parent) : PaintedItem(parent),
-    m_palette(palette)
+RTAPlot::TargetTraceItem::TargetTraceItem(const Palette& palette, QQuickItem* parent)
+    : PaintedItem(parent), m_palette(palette)
 {
-    connect(parent, &QQuickItem::widthChanged, this, [this, parent]() {
-        setWidth(parent->width());
-    });
-    connect(parent, &QQuickItem::heightChanged, this, [this, parent]() {
-        setHeight(parent->height());
-    });
-    auto updateSlot = [this] () {
-        update();
-    };
-    connect(reinterpret_cast<Plot *>(parent), &Plot::updated, this, updateSlot);
+    connect(parent, &QQuickItem::widthChanged, this, [this, parent]() { setWidth(parent->width()); });
+    connect(parent, &QQuickItem::heightChanged, this, [this, parent]() { setHeight(parent->height()); });
+    auto updateSlot = [this]() { update(); };
+    connect(reinterpret_cast<Plot*>(parent), &Plot::updated, this, updateSlot);
     connect(TargetTrace::getInstance(), &TargetTrace::changed, this, updateSlot);
     connect(TargetTrace::getInstance(), &TargetTrace::showChanged, this, updateSlot);
     connect(TargetTrace::getInstance(), &TargetTrace::activeChanged, this, updateSlot);
@@ -174,7 +169,7 @@ RTAPlot::TargetTraceItem::TargetTraceItem(const Palette &palette, QQuickItem *pa
     setZ(1);
 }
 
-void RTAPlot::TargetTraceItem::paint(QPainter *painter) noexcept
+void RTAPlot::TargetTraceItem::paint(QPainter* painter) noexcept
 {
     auto target = TargetTrace::getInstance();
     if (!target->show() || !target->active() || !painter) {
@@ -183,7 +178,7 @@ void RTAPlot::TargetTraceItem::paint(QPainter *painter) noexcept
 
     std::lock_guard<std::mutex> guard(target->mutex());
 
-    auto plot = static_cast<RTAPlot *>(parent());
+    auto plot = static_cast<RTAPlot*>(parent());
     if (plot->scale() == RTAPlot::Scale::Phon) {
         return;
     }
@@ -200,24 +195,21 @@ void RTAPlot::TargetTraceItem::paint(QPainter *painter) noexcept
     painter->setPen(linePen);
     painter->setBrush(color);
 
-    auto convert = [this, plot, yOffset, scaleOffset] (const QPointF & values) {
-        return QPointF(
-                   plot->xAxis()->convert(values.x(), pwidth()) + padding.left,
-                   yOffset - plot->yAxis()->convert(values.y() + scaleOffset, pheight())
-               );
+    auto convert = [this, plot, yOffset, scaleOffset](const QPointF& values) {
+        return QPointF(plot->xAxis()->convert(values.x(), pwidth()) + padding.left,
+                       yOffset - plot->yAxis()->convert(values.y() + scaleOffset, pheight()));
     };
 
     try {
         QPainterPath path;
 
         bool first = true;
-        auto &points = target->points();
-        for (auto &point : points ) {
+        auto& points = target->points();
+        for (auto& point : points) {
             if (first) {
-                path.moveTo(convert(point  + offset));
+                path.moveTo(convert(point + offset));
                 first = false;
             } else {
-
                 path.lineTo(convert(point + offset));
             }
         }
@@ -225,7 +217,8 @@ void RTAPlot::TargetTraceItem::paint(QPainter *painter) noexcept
         for (auto it = points.crbegin(); it < points.crend(); ++it) {
             path.lineTo(convert(*it - offset));
         }
-        path.lineTo(convert(points[0]  + offset));
+        path.lineTo(convert(points[0] + offset));
         painter->drawPath(path);
-    } catch (const std::invalid_argument &) {}
+    } catch (const std::invalid_argument&) {
+    }
 }

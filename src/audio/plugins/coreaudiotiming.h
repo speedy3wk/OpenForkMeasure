@@ -8,9 +8,10 @@
 #include <limits>
 #include <ctime>
 
-namespace audio {
+namespace audio
+{
 
-inline InputTiming coreAudioInputTiming(const AudioTimeStamp *timestamp)
+inline InputTiming coreAudioInputTiming(const AudioTimeStamp* timestamp)
 {
     InputTiming timing;
     if (!timestamp) {
@@ -61,8 +62,7 @@ public:
         Observation result;
         result.hostBeforeNs = hostNowNs();
         timespec wall{};
-        if (clock_gettime(CLOCK_REALTIME, &wall) != 0 ||
-            wall.tv_sec < 0 ||
+        if (clock_gettime(CLOCK_REALTIME, &wall) != 0 || wall.tv_sec < 0 ||
             wall.tv_sec > (std::numeric_limits<std::int64_t>::max() - wall.tv_nsec) / 1000000000)
             return {};
         result.utcNs = std::int64_t(wall.tv_sec) * 1000000000 + wall.tv_nsec;
@@ -70,14 +70,14 @@ public:
         return result;
     }
 
-    InputTiming map(const AudioTimeStamp *timestamp, const Observation &observation)
+    InputTiming map(const AudioTimeStamp* timestamp, const Observation& observation)
     {
         auto timing = coreAudioInputTiming(timestamp);
         timing.flags |= InputTiming::UtcFromHostClock;
         const auto before = observation.hostBeforeNs;
         const auto after = observation.hostAfterNs;
-        const bool observationValid = before > 0 && after >= before && observation.utcNs > 0 &&
-                                      after - before <= MaximumObservationSpanNs;
+        const bool observationValid =
+            before > 0 && after >= before && observation.utcNs > 0 && after - before <= MaximumObservationSpanNs;
         if (!observationValid) {
             timing.flags |= InputTiming::TimestampError;
             return timing;
@@ -91,8 +91,7 @@ public:
         } else if (host <= m_lastObservationNs) {
             m_uncertain = true;
         } else {
-            const long double drift = static_cast<long double>(observation.utcNs - m_utcNs) -
-                                      (host - m_hostNs);
+            const long double drift = static_cast<long double>(observation.utcNs - m_utcNs) - (host - m_hostNs);
             const long double jitter = ClockStepToleranceNs + m_uncertaintyNs + (after - before + 1) / 2;
             if (std::abs(drift) > jitter + MaximumClockSlewRate * (host - m_hostNs) ||
                 std::abs(drift - m_lastDriftNs) > jitter + MaximumClockSlewRate * (host - m_lastObservationNs))
@@ -120,8 +119,7 @@ private:
     static std::int64_t hostNowNs()
     {
         const auto value = AudioConvertHostTimeToNanos(AudioGetCurrentHostTime());
-        return value <= std::uint64_t(std::numeric_limits<std::int64_t>::max()) ?
-            static_cast<std::int64_t>(value) : 0;
+        return value <= std::uint64_t(std::numeric_limits<std::int64_t>::max()) ? static_cast<std::int64_t>(value) : 0;
     }
     bool m_anchored = false;
     bool m_uncertain = false;

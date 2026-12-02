@@ -4,29 +4,33 @@
 #include <QLocalSocket>
 #include <QDebug>
 
-namespace worker {
+namespace worker
+{
 
-WorkerInput::WorkerInput(QLocalSocket *socket, const audio::Format &format)
+WorkerInput::WorkerInput(QLocalSocket* socket, const audio::Format& format)
     : m_socket(socket), m_requested(format), m_endpoint(nullptr),
       m_queue(format.channelCount, worker::inputprotocol::MaximumFrames, 16)
 {
-    m_endpoint.setPacketCallback([this, channels = format.channelCount]
-                                (const char *bytes, qint64 count, const audio::InputTiming &timing) {
-        const auto frameBytes = quint64(channels) * sizeof(float);
-        if (count < 0 || quint64(count) % frameBytes != 0) {
-            m_invalid.store(true, std::memory_order_release);
-            return;
-        }
-        const auto result = m_queue.pushBytes(bytes, quint64(count) / frameBytes, timing);
-        if (result == audio::SampleBlockQueue::PushResult::InvalidBlock ||
-            result == audio::SampleBlockQueue::PushResult::CounterOverflow)
-            m_invalid.store(true, std::memory_order_release);
-    });
+    m_endpoint.setPacketCallback(
+        [this, channels = format.channelCount](const char* bytes, qint64 count, const audio::InputTiming& timing) {
+            const auto frameBytes = quint64(channels) * sizeof(float);
+            if (count < 0 || quint64(count) % frameBytes != 0) {
+                m_invalid.store(true, std::memory_order_release);
+                return;
+            }
+            const auto result = m_queue.pushBytes(bytes, quint64(count) / frameBytes, timing);
+            if (result == audio::SampleBlockQueue::PushResult::InvalidBlock ||
+                result == audio::SampleBlockQueue::PushResult::CounterOverflow)
+                m_invalid.store(true, std::memory_order_release);
+        });
     m_timer.setInterval(5);
     connect(&m_timer, &QTimer::timeout, this, &WorkerInput::drain);
 }
 
-WorkerInput::~WorkerInput() { stop(); }
+WorkerInput::~WorkerInput()
+{
+    stop();
+}
 
 void WorkerInput::stop()
 {
@@ -39,7 +43,7 @@ void WorkerInput::stop()
     m_endpoint.close();
 }
 
-bool WorkerInput::open(const QString &device, const WorkerInputOpener &opener, QString &error)
+bool WorkerInput::open(const QString& device, const WorkerInputOpener& opener, QString& error)
 {
     m_stream = opener(device, &m_endpoint, m_requested);
     if (!m_stream || !m_stream->active() || !m_stream->format().isValid() ||
@@ -62,19 +66,31 @@ bool WorkerInput::open(const QString &device, const WorkerInputOpener &opener, Q
     return true;
 }
 
-void WorkerInput::start() { m_timer.start(); }
-audio::Format WorkerInput::format() const { return m_stream ? m_stream->format() : audio::Format{}; }
-size_t WorkerInput::depth() const { return m_stream ? m_stream->depth() : 0; }
-QString WorkerInput::device() const { return m_device; }
+void WorkerInput::start()
+{
+    m_timer.start();
+}
+audio::Format WorkerInput::format() const
+{
+    return m_stream ? m_stream->format() : audio::Format{};
+}
+size_t WorkerInput::depth() const
+{
+    return m_stream ? m_stream->depth() : 0;
+}
+QString WorkerInput::device() const
+{
+    return m_device;
+}
 
-void WorkerInput::fail(const QString &message)
+void WorkerInput::fail(const QString& message)
 {
     qWarning().noquote() << "Worker input observer:" << message;
     stop();
     m_socket->abort();
 }
 
-bool WorkerInput::send(const QByteArray &bytes)
+bool WorkerInput::send(const QByteArray& bytes)
 {
     if (m_socket->state() != QLocalSocket::ConnectedState)
         return false;

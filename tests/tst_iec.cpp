@@ -18,14 +18,17 @@
 #include "math/zleveldetector.h"
 
 
-
-namespace {
+namespace
+{
 
 constexpr double Pi = 3.14159265358979323846;
 // Levels are reported re full scale: one unit of full scale corresponds to the reference pressure.
 constexpr double ReferenceScale = math::EnergyAccumulator::referencePressurePa;
 
-double db(double meanSquare) { return 10.0 * std::log10(meanSquare); }
+double db(double meanSquare)
+{
+    return 10.0 * std::log10(meanSquare);
+}
 
 std::vector<float> sine(unsigned int rate, double frequency, double amplitude, std::size_t count, std::size_t first = 0)
 {
@@ -36,8 +39,8 @@ std::vector<float> sine(unsigned int rate, double frequency, double amplitude, s
 }
 
 // Same construction as tests/tools/iec_reference.py.
-std::vector<float> burst(unsigned int rate, double frequency, double amplitude, double milliseconds,
-                         std::size_t lead, std::size_t total)
+std::vector<float> burst(unsigned int rate, double frequency, double amplitude, double milliseconds, std::size_t lead,
+                         std::size_t total)
 {
     std::vector<float> samples(total, 0.0f);
     const auto count = std::size_t(std::llround(milliseconds * rate / 1000.0));
@@ -48,14 +51,16 @@ std::vector<float> burst(unsigned int rate, double frequency, double amplitude, 
 
 std::vector<float> complexSignal(unsigned int rate, double seconds)
 {
-    struct Tone { double frequency, amplitude, phase; };
-    const Tone tones[] = {{63.0, 0.05, 0.1}, {250.0, 0.08, 0.7}, {997.0, 0.10, 1.3}, {3010.0, 0.06, 2.1},
-                          {7003.0, 0.02, 2.9}};
+    struct Tone {
+        double frequency, amplitude, phase;
+    };
+    const Tone tones[] = {
+        {63.0, 0.05, 0.1}, {250.0, 0.08, 0.7}, {997.0, 0.10, 1.3}, {3010.0, 0.06, 2.1}, {7003.0, 0.02, 2.9}};
     std::vector<float> samples(std::size_t(rate * seconds));
     for (std::size_t i = 0; i < samples.size(); ++i) {
         const double n = double(i);
         double sum = 0;
-        for (const auto &tone : tones)
+        for (const auto& tone : tones)
             sum += tone.amplitude * std::sin(2.0 * Pi * tone.frequency * n / rate + tone.phase);
         samples[i] = float(sum * (0.6 + 0.4 * std::sin(2.0 * Pi * 0.37 * n / rate)));
     }
@@ -79,7 +84,7 @@ double weightedToneLevelDb(unsigned int rate, Weighting::Curve curve, double fre
     return db((after.sumSquaredFullScale - before.sumSquaredFullScale) / count / (0.5 * amplitude * amplitude));
 }
 
-audio::SampleBlock block(quint64 firstFrame, const float *samples, std::size_t count, unsigned int rate)
+audio::SampleBlock block(quint64 firstFrame, const float* samples, std::size_t count, unsigned int rate)
 {
     audio::SampleBlock value;
     value.firstFrame = firstFrame;
@@ -113,8 +118,10 @@ private slots:
             for (const auto curve : {Weighting::A, Weighting::C, Weighting::Z})
                 for (std::size_t row = 0; row < iecreference::weightingTable3.size(); ++row)
                     if (iecreference::weightingTable3[row].exactHz < (rate < 44100 ? 0.44 : 0.5) * rate)
-                        QTest::newRow(qPrintable(QString("%1 %2 %3 Hz").arg(rate).arg(Weighting::curveName(curve))
-                                      .arg(iecreference::weightingTable3[row].nominalHz)))
+                        QTest::newRow(qPrintable(QString("%1 %2 %3 Hz")
+                                                     .arg(rate)
+                                                     .arg(Weighting::curveName(curve))
+                                                     .arg(iecreference::weightingTable3[row].nominalHz)))
                             << rate << int(curve) << int(row);
     }
 
@@ -123,16 +130,18 @@ private slots:
         QFETCH(unsigned int, rate);
         QFETCH(int, curve);
         QFETCH(int, row);
-        const auto &reference = iecreference::weightingTable3[row];
+        const auto& reference = iecreference::weightingTable3[row];
         const auto weighting = Weighting::Curve(curve);
-        const double design = weighting == Weighting::A ? reference.designA :
-                              weighting == Weighting::C ? reference.designC : 0.0;
+        const double design = weighting == Weighting::A   ? reference.designA
+                              : weighting == Weighting::C ? reference.designC
+                                                          : 0.0;
         const double measured = weightedToneLevelDb(rate, weighting, reference.exactHz);
         const double deviation = measured - design;
         QVERIFY(deviation <= reference.class2Upper && deviation >= reference.class2Lower);
-        QVERIFY2(deviation <= reference.class1Upper && deviation >= reference.class1Lower,
-                 qPrintable(QString("measured %1 dB, design %2 dB, deviation %3 dB").arg(measured).arg(design)
-                            .arg(deviation)));
+        QVERIFY2(
+            deviation <= reference.class1Upper && deviation >= reference.class1Lower,
+            qPrintable(
+                QString("measured %1 dB, design %2 dB, deviation %3 dB").arg(measured).arg(design).arg(deviation)));
         if (weighting == Weighting::Z)
             QVERIFY2(std::abs(measured) < 0.01, qPrintable(QString("Z deviates by %1 dB").arg(measured)));
         else {
@@ -154,8 +163,9 @@ private slots:
         for (const auto curve : {Weighting::A, Weighting::B, Weighting::C, Weighting::Z})
             for (std::size_t row = 0; row < iecreference::weightingTable3.size(); ++row)
                 if (iecreference::weightingTable3[row].exactHz <= 20000.0)
-                    QTest::newRow(qPrintable(QString("%1 %2 Hz").arg(Weighting::curveName(curve))
-                                  .arg(iecreference::weightingTable3[row].nominalHz)))
+                    QTest::newRow(qPrintable(QString("%1 %2 Hz")
+                                                 .arg(Weighting::curveName(curve))
+                                                 .arg(iecreference::weightingTable3[row].nominalHz)))
                         << int(curve) << int(row);
     }
 
@@ -164,7 +174,7 @@ private slots:
         QFETCH(int, curve);
         QFETCH(int, row);
         const auto weighting = Weighting::Curve(curve);
-        const auto &reference = iecreference::weightingTable3[row];
+        const auto& reference = iecreference::weightingTable3[row];
         const double analytic = Weighting::magnitudeDb(weighting, reference.exactHz);
         if (weighting == Weighting::Z) {
             QCOMPARE(analytic, 0.0);
@@ -172,9 +182,10 @@ private slots:
         }
         const double measured = weightedToneLevelDb(48000, weighting, reference.exactHz);
         // The digital filter is fitted to the analogue curve; the analytic value is that curve.
-        QVERIFY2(std::abs(analytic - measured) < 0.06,
-                 qPrintable(QString("analytic %1 dB, digital %2 dB at %3 Hz")
-                            .arg(analytic).arg(measured).arg(reference.exactHz)));
+        QVERIFY2(
+            std::abs(analytic - measured) < 0.06,
+            qPrintable(
+                QString("analytic %1 dB, digital %2 dB at %3 Hz").arg(analytic).arg(measured).arg(reference.exactHz)));
         if (weighting == Weighting::A || weighting == Weighting::C) {
             const double analogue = weighting == Weighting::A ? reference.analogueA : reference.analogueC;
             QVERIFY2(std::abs(analytic - analogue) < 1e-9,
@@ -209,7 +220,8 @@ private slots:
         const double leqDb = math::EnergyAccumulator::levelFromMeanSquare(
             (result.energy.sumSquaredFullScale) / result.energy.sampleCount, pascals);
         QVERIFY(result.valid);
-        QVERIFY2(std::abs(leqDb - expectedDb) < 0.02, qPrintable(QString("Leq %1 dB, expected %2 dB").arg(leqDb).arg(expectedDb)));
+        QVERIFY2(std::abs(leqDb - expectedDb) < 0.02,
+                 qPrintable(QString("Leq %1 dB, expected %2 dB").arg(leqDb).arg(expectedDb)));
         QVERIFY2(std::abs(result.fastDb - expectedDb) < 0.02, qPrintable(QString("LAF %1 dB").arg(result.fastDb)));
         QVERIFY2(std::abs(result.slowDb - expectedDb) < 0.02, qPrintable(QString("LAS %1 dB").arg(result.slowDb)));
     }
@@ -229,11 +241,13 @@ private slots:
         detector.addSamples(silence.data(), silence.size());
         const auto fast = detector.result().fastDb;
         const double fastRate = (steady.fastDb - fast) / 0.5;
-        QVERIFY2(std::abs(fastRate - 10.0 * std::log10(std::exp(1.0)) / 0.125) < 0.05, qPrintable(QString::number(fastRate)));
+        QVERIFY2(std::abs(fastRate - 10.0 * std::log10(std::exp(1.0)) / 0.125) < 0.05,
+                 qPrintable(QString::number(fastRate)));
         for (int i = 0; i < 3; ++i)
             detector.addSamples(std::vector<float>(rate / 2, 0.0f).data(), rate / 2);
         const double slowRate = (steady.slowDb - detector.result().slowDb) / 2.0;
-        QVERIFY2(std::abs(slowRate - 10.0 * std::log10(std::exp(1.0)) / 1.0) < 0.01, qPrintable(QString::number(slowRate)));
+        QVERIFY2(std::abs(slowRate - 10.0 * std::log10(std::exp(1.0)) / 1.0) < 0.01,
+                 qPrintable(QString::number(slowRate)));
     }
 
     // IEC 61672-1:2013 toneburst response (Table 4 topics) with a 4 kHz signal. The maxima of the exponentially
@@ -242,24 +256,30 @@ private slots:
     {
         QTest::addColumn<int>("row");
         for (std::size_t i = 0; i < iecreference::bursts.size(); ++i)
-            QTest::newRow(qPrintable(QString("%1 Hz %2 ms").arg(iecreference::bursts[i].rate)
-                          .arg(iecreference::bursts[i].milliseconds))) << int(i);
+            QTest::newRow(qPrintable(
+                QString("%1 Hz %2 ms").arg(iecreference::bursts[i].rate).arg(iecreference::bursts[i].milliseconds)))
+                << int(i);
     }
 
     void toneBurstResponseMatchesReference()
     {
         QFETCH(int, row);
-        const auto &reference = iecreference::bursts[row];
-        const auto samples = burst(reference.rate, 4000.0, 0.5, reference.milliseconds, reference.rate, 3 * reference.rate);
+        const auto& reference = iecreference::bursts[row];
+        const auto samples =
+            burst(reference.rate, 4000.0, 0.5, reference.milliseconds, reference.rate, 3 * reference.rate);
         math::LevelDetector detector(reference.rate, ReferenceScale, Weighting::Z);
         detector.addSamples(samples.data(), samples.size());
         const auto result = detector.result();
         const double steady = db(0.5 * 0.5 * 0.5);
         QVERIFY(result.valid);
         QVERIFY2(std::abs(result.fastMaximumDb - steady - reference.maximumFastDb) < 0.002,
-                 qPrintable(QString("LFmax %1 dB, reference %2 dB").arg(result.fastMaximumDb - steady).arg(reference.maximumFastDb)));
+                 qPrintable(QString("LFmax %1 dB, reference %2 dB")
+                                .arg(result.fastMaximumDb - steady)
+                                .arg(reference.maximumFastDb)));
         QVERIFY2(std::abs(result.slowMaximumDb - steady - reference.maximumSlowDb) < 0.002,
-                 qPrintable(QString("LSmax %1 dB, reference %2 dB").arg(result.slowMaximumDb - steady).arg(reference.maximumSlowDb)));
+                 qPrintable(QString("LSmax %1 dB, reference %2 dB")
+                                .arg(result.slowMaximumDb - steady)
+                                .arg(reference.maximumSlowDb)));
         const double leqDb = db(result.energy.sumSquaredFullScale / samples.size()) - steady;
         QVERIFY2(std::abs(leqDb - reference.leqDb) < 0.001, qPrintable(QString("Leq,3s %1 dB").arg(leqDb)));
         // Closed form for the longer bursts: LFmax - LF = 10 log10(1 - exp(-T / tau)).
@@ -279,9 +299,13 @@ private slots:
         for (const unsigned int rate : {44100u, 48000u, 96000u})
             for (const auto curve : {Weighting::A, Weighting::C, Weighting::Z})
                 for (std::size_t row = 0; row < iecreference::toneburstTable4.size(); ++row) {
-                    const auto &limit = iecreference::toneburstTable4[row];
-                    QTest::newRow(qPrintable(QString("%1 %2 %3 %4 ms").arg(rate).arg(Weighting::curveName(curve))
-                                  .arg(limit.kind).arg(limit.milliseconds))) << rate << int(curve) << int(row);
+                    const auto& limit = iecreference::toneburstTable4[row];
+                    QTest::newRow(qPrintable(QString("%1 %2 %3 %4 ms")
+                                                 .arg(rate)
+                                                 .arg(Weighting::curveName(curve))
+                                                 .arg(limit.kind)
+                                                 .arg(limit.milliseconds)))
+                        << rate << int(curve) << int(row);
                 }
     }
 
@@ -290,7 +314,7 @@ private slots:
         QFETCH(unsigned int, rate);
         QFETCH(int, curve);
         QFETCH(int, row);
-        const auto &limit = iecreference::toneburstTable4[row];
+        const auto& limit = iecreference::toneburstTable4[row];
         const auto weighting = Weighting::Curve(curve);
         constexpr double frequency = 4000.0;
         constexpr double amplitude = 0.5;
@@ -308,14 +332,17 @@ private slots:
             math::LevelDetector detector(rate, ReferenceScale, weighting);
             detector.addSamples(samples.data(), samples.size());
             const auto result = detector.result();
-            const double measured = limit.kind == 'F' ? result.fastMaximumDb - steadyDb :
-                limit.kind == 'S' ? result.slowMaximumDb - steadyDb :
-                db(result.energy.sumSquaredFullScale / rate) - steadyDb;
+            const double measured = limit.kind == 'F'   ? result.fastMaximumDb - steadyDb
+                                    : limit.kind == 'S' ? result.slowMaximumDb - steadyDb
+                                                        : db(result.energy.sumSquaredFullScale / rate) - steadyDb;
             const double deviation = measured - limit.reference;
             QVERIFY(deviation >= limit.class2Lower && deviation <= limit.class2Upper);
             QVERIFY2(deviation >= limit.class1Lower && deviation <= limit.class1Upper,
                      qPrintable(QString("phase %1: response %2 dB, reference %3 dB, deviation %4 dB")
-                                .arg(phase / 8.0).arg(measured).arg(limit.reference).arg(deviation)));
+                                    .arg(phase / 8.0)
+                                    .arg(measured)
+                                    .arg(limit.reference)
+                                    .arg(deviation)));
         }
     }
 
@@ -360,7 +387,7 @@ private slots:
     void complexSignalMatchesReferenceInEveryEngine()
     {
         QFETCH(int, row);
-        const auto &reference = iecreference::complexSignals[row];
+        const auto& reference = iecreference::complexSignals[row];
         const auto rate = reference.rate;
         const auto samples = complexSignal(rate, 20.0);
 
@@ -370,10 +397,14 @@ private slots:
         const double leqDb = db(result.energy.sumSquaredFullScale / samples.size());
         QVERIFY2(std::abs(leqDb - reference.leqDb) < 0.0005, qPrintable(QString::number(leqDb - reference.leqDb)));
         QVERIFY2(std::abs(math::Leq::exposureLevel(leqDb, 20.0) - reference.selDb) < 0.0005, "SEL");
-        QVERIFY2(std::abs(result.fastMaximumDb - reference.fastMaximumDb) < 0.002, qPrintable(QString::number(result.fastMaximumDb - reference.fastMaximumDb)));
-        QVERIFY2(std::abs(result.slowMaximumDb - reference.slowMaximumDb) < 0.002, qPrintable(QString::number(result.slowMaximumDb - reference.slowMaximumDb)));
-        QVERIFY2(std::abs(result.fastDb - reference.fastEndDb) < 0.002, qPrintable(QString::number(result.fastDb - reference.fastEndDb)));
-        QVERIFY2(std::abs(result.slowDb - reference.slowEndDb) < 0.002, qPrintable(QString::number(result.slowDb - reference.slowEndDb)));
+        QVERIFY2(std::abs(result.fastMaximumDb - reference.fastMaximumDb) < 0.002,
+                 qPrintable(QString::number(result.fastMaximumDb - reference.fastMaximumDb)));
+        QVERIFY2(std::abs(result.slowMaximumDb - reference.slowMaximumDb) < 0.002,
+                 qPrintable(QString::number(result.slowMaximumDb - reference.slowMaximumDb)));
+        QVERIFY2(std::abs(result.fastDb - reference.fastEndDb) < 0.002,
+                 qPrintable(QString::number(result.fastDb - reference.fastEndDb)));
+        QVERIFY2(std::abs(result.slowDb - reference.slowEndDb) < 0.002,
+                 qPrintable(QString::number(result.slowDb - reference.slowEndDb)));
 
         // Live engines used by Analysis and Measurement.
         Meter fast(Weighting::Z, Meter::Fast, Meter::Exponential);
@@ -393,18 +424,21 @@ private slots:
         QVERIFY(std::abs(db(slow.maximumSquared()) - reference.slowMaximumDb) < 0.002);
         const auto total = live.total();
         QVERIFY(total.valid);
-        QVERIFY2(std::abs(total.db - reference.leqDb) < 0.0005, qPrintable(QString::number(total.db - reference.leqDb)));
+        QVERIFY2(std::abs(total.db - reference.leqDb) < 0.0005,
+                 qPrintable(QString::number(total.db - reference.leqDb)));
         QVERIFY(std::abs(total.seconds - 20.0) < 1e-9);
 
         // Recording path: blocks through the energy writer and the archive.
         QTemporaryDir directory;
-        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), rate, ReferenceScale});
+        storage::TimeSeriesArchive archive(directory.path(),
+                                           {QUuid::createUuid(), QUuid::createUuid(), rate, ReferenceScale});
         QVERIFY(archive.open());
         audio::BlockEnergyWriter writer(archive, 0, 1);
         constexpr std::size_t blockFrames = 4096;
         for (std::size_t first = 0; first < samples.size(); first += blockFrames) {
             const auto count = std::min(blockFrames, samples.size() - first);
-            QVERIFY2(writer.bufferBlock(block(first, samples.data() + first, count, rate)), qPrintable(writer.lastError()));
+            QVERIFY2(writer.bufferBlock(block(first, samples.data() + first, count, rate)),
+                     qPrintable(writer.lastError()));
         }
         QVERIFY2(writer.flush(), qPrintable(writer.lastError()));
         const auto metrics = archive.levelMetrics();
@@ -415,9 +449,14 @@ private slots:
             weighted.addSamples(samples.data(), samples.size());
             const auto key = curve == Weighting::A ? QStringLiteral("A") : QStringLiteral("C");
             QVERIFY2(std::abs(metrics.value("leq" + key + "Db").toDouble() -
-                              db(weighted.result().energy.sumSquaredFullScale / samples.size())) < 1e-6, qPrintable(key));
-            QVERIFY2(std::abs(metrics.value("slowMaximum" + key + "Db").toDouble() - weighted.result().slowMaximumDb) < 1e-6, qPrintable(key));
-            QVERIFY2(std::abs(metrics.value("fastMaximum" + key + "Db").toDouble() - weighted.result().fastMaximumDb) < 1e-6, qPrintable(key));
+                              db(weighted.result().energy.sumSquaredFullScale / samples.size())) < 1e-6,
+                     qPrintable(key));
+            QVERIFY2(std::abs(metrics.value("slowMaximum" + key + "Db").toDouble() - weighted.result().slowMaximumDb) <
+                         1e-6,
+                     qPrintable(key));
+            QVERIFY2(std::abs(metrics.value("fastMaximum" + key + "Db").toDouble() - weighted.result().fastMaximumDb) <
+                         1e-6,
+                     qPrintable(key));
         }
     }
 
@@ -429,7 +468,8 @@ private slots:
         std::vector<float> samples(rate * seconds);
         for (std::size_t i = 0; i < samples.size(); ++i) {
             const double second = double(i) / rate;
-            const double amplitude = 0.02 + 0.2 * (0.5 + 0.5 * std::sin(second * 0.11)) * (second > 90 && second < 150 ? 2.0 : 1.0);
+            const double amplitude =
+                0.02 + 0.2 * (0.5 + 0.5 * std::sin(second * 0.11)) * (second > 90 && second < 150 ? 2.0 : 1.0);
             samples[i] = float(amplitude * std::sin(2.0 * Pi * 1000.0 * double(i) / rate) +
                                0.5 * amplitude * std::sin(2.0 * Pi * 130.0 * double(i) / rate));
         }
@@ -440,12 +480,14 @@ private slots:
             cumulative[i + 1] = cumulative[i] + weighted * weighted;
         }
         QTemporaryDir directory;
-        storage::TimeSeriesArchive archive(directory.path(), {QUuid::createUuid(), QUuid::createUuid(), rate, ReferenceScale});
+        storage::TimeSeriesArchive archive(directory.path(),
+                                           {QUuid::createUuid(), QUuid::createUuid(), rate, ReferenceScale});
         QVERIFY(archive.open());
         audio::BlockEnergyWriter writer(archive, 0, 1);
         constexpr std::size_t blockFrames = 2000;
         for (std::size_t first = 0; first < samples.size(); first += blockFrames)
-            QVERIFY2(writer.bufferBlock(block(first, samples.data() + first, blockFrames, rate)), qPrintable(writer.lastError()));
+            QVERIFY2(writer.bufferBlock(block(first, samples.data() + first, blockFrames, rate)),
+                     qPrintable(writer.lastError()));
         QVERIFY2(writer.flush(), qPrintable(writer.lastError()));
         QJsonObject levels;
         QString error;
@@ -454,15 +496,19 @@ private slots:
             const std::size_t length = minutes * 60 * rate;
             const auto window = levels.value(QString("rolling%1mA").arg(minutes)).toObject();
             QVERIFY(window.value("fullWindow").toBool());
-            const auto mean = [&](std::size_t end) { return double((cumulative[end] - cumulative[end - length]) / length); };
+            const auto mean = [&](std::size_t end) {
+                return double((cumulative[end] - cumulative[end - length]) / length);
+            };
             QVERIFY2(std::abs(window.value("currentDb").toDouble() - db(mean(samples.size()))) < 1e-6,
                      qPrintable(QString::number(window.value("currentDb").toDouble() - db(mean(samples.size())))));
             double maximum = -1e300;
             for (std::size_t end = length; end <= samples.size(); end += rate)
                 maximum = std::max(maximum, db(mean(end)));
             QVERIFY(window.value("maximumFullWindowExact").toBool());
-            QVERIFY2(std::abs(window.value("maximumFullDb").toDouble() - maximum) < 1e-6,
-                     qPrintable(QString("%1 min: %2 dB").arg(minutes).arg(window.value("maximumFullDb").toDouble() - maximum)));
+            QVERIFY2(
+                std::abs(window.value("maximumFullDb").toDouble() - maximum) < 1e-6,
+                qPrintable(
+                    QString("%1 min: %2 dB").arg(minutes).arg(window.value("maximumFullDb").toDouble() - maximum)));
         }
     }
 
@@ -478,7 +524,7 @@ private slots:
     void occupationalDosesMatchReference()
     {
         QFETCH(int, row);
-        const auto &reference = iecreference::doses[row];
+        const auto& reference = iecreference::doses[row];
         const unsigned int rate = reference.rate;
         constexpr double pascals = 10.0;
         const double amplitude = ReferenceScale * std::pow(10.0, reference.levelDb / 20.0) * std::sqrt(2.0) / pascals;
@@ -495,7 +541,10 @@ private slots:
         for (std::size_t i = 0; i < total.size(); ++i) {
             // The A filter deviates up to 0.02 dB at 1 kHz, which moves the dose by up to 0.5 %.
             QVERIFY2(std::abs(total[i] - expected[i]) <= 0.006 * expected[i] + 1e-9,
-                     qPrintable(QString("%1: %2 %, reference %3 %").arg(math::occupationalDoses[i].id).arg(total[i]).arg(expected[i])));
+                     qPrintable(QString("%1: %2 %, reference %3 %")
+                                    .arg(math::occupationalDoses[i].id)
+                                    .arg(total[i])
+                                    .arg(expected[i])));
         }
     }
 };

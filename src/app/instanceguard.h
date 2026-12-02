@@ -22,7 +22,8 @@
 
 class QLockFile;
 
-namespace app {
+namespace app
+{
 
 //! Keeps one application instance per data directory. The windowed application
 //! and the headless server share the same workspace, worker and remote identity,
@@ -33,11 +34,11 @@ public:
     InstanceGuard();
     ~InstanceGuard();
 
-    InstanceGuard(const InstanceGuard &) = delete;
-    InstanceGuard &operator=(const InstanceGuard &) = delete;
+    InstanceGuard(const InstanceGuard&) = delete;
+    InstanceGuard& operator=(const InstanceGuard&) = delete;
 
     //! Acquires the lock. On failure `error` names the owning instance.
-    bool acquire(QString &error);
+    bool acquire(QString& error);
     void release();
 
 private:

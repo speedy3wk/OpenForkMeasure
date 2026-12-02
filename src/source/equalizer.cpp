@@ -20,16 +20,16 @@
 #include "equalizer.h"
 #include "source/filtersource.h"
 
-namespace Source {
+namespace Source
+{
 
-Equalizer::Equalizer(QObject *parent)
-    : Abstract::Source{parent}, Meta::Equalizer(),
-      m_filterList(std::make_shared<SourceList>(this, false))
+Equalizer::Equalizer(QObject* parent)
+    : Abstract::Source{parent}, Meta::Equalizer(), m_filterList(std::make_shared<SourceList>(this, false))
 {
     setObjectName("Equalizer");
     setName("Equalizer");
 
-    m_timer.setInterval(80);//12.5 per sec
+    m_timer.setInterval(80); //12.5 per sec
     m_timer.setSingleShot(true);
     m_timer.moveToThread(&m_timerThread);
 
@@ -78,7 +78,7 @@ QJsonObject Equalizer::toJSON() const noexcept
     return object;
 }
 
-void Equalizer::fromJSON(QJsonObject data, const SourceList *) noexcept
+void Equalizer::fromJSON(QJsonObject data, const SourceList*) noexcept
 {
     Abstract::Source::fromJSON(data);
 
@@ -98,7 +98,7 @@ void Equalizer::setSize(unsigned int newSize)
 {
     auto currentSize = m_filterList->size();
     while (m_filterList->size() > newSize) {
-        auto to_delete = m_filterList->get( m_filterList->size() - 1);
+        auto to_delete = m_filterList->get(m_filterList->size() - 1);
         m_filterList->removeItem(to_delete);
         update();
 
@@ -122,12 +122,12 @@ void Equalizer::setSize(unsigned int newSize)
     }
 }
 
-SourceList *Equalizer::sourceList()
+SourceList* Equalizer::sourceList()
 {
     return m_filterList.get();
 }
 
-bool Equalizer::save(const QUrl &fileName) const noexcept
+bool Equalizer::save(const QUrl& fileName) const noexcept
 {
     QFile saveFile(fileName.toLocalFile());
     if (!saveFile.open(QIODevice::WriteOnly)) {
@@ -151,7 +151,6 @@ void Equalizer::update()
     if (!m_timer.isActive()) {
         emit needUpdate();
     }
-
 }
 void Equalizer::doUpdate()
 {
@@ -164,9 +163,9 @@ void Equalizer::doUpdate()
         std::set<Shared::Source> sources;
         auto primary = m_filterList->get_ref(0);
         setFrequencyDomainSize(static_cast<unsigned int>(primary ? primary->frequencyDomainSize() : 1));
-        setTimeDomainSize(     static_cast<unsigned int>(primary ? primary->timeDomainSize()      : 1));
+        setTimeDomainSize(static_cast<unsigned int>(primary ? primary->timeDomainSize() : 1));
 
-        for (auto &s : *m_filterList) {
+        for (auto& s : *m_filterList) {
             if (s) {
                 sources.insert(s);
                 if (s->frequencyDomainSize() != primary->frequencyDomainSize()) {
@@ -176,33 +175,32 @@ void Equalizer::doUpdate()
         }
 
         //lock each unique source, prevent deadlock
-        for (auto &s : sources) {
-            if (s && s.get() != this) s->lock();
+        for (auto& s : sources) {
+            if (s && s.get() != this)
+                s->lock();
         }
 
         calc(primary);
 
-        for (auto &s : sources) {
-            if (s) s->unlock();
+        for (auto& s : sources) {
+            if (s)
+                s->unlock();
         }
-
     }
     emit readyRead();
 }
 
-void Equalizer::calc(const Shared::Source &primary) noexcept
+void Equalizer::calc(const Shared::Source& primary) noexcept
 {
-
     for (unsigned int i = 0; i < primary->frequencyDomainSize(); i++) {
-        float magnitude = 1, module = 1, coherence = 1 ;
-        Complex phase { 1, 0 };
+        float magnitude = 1, module = 1, coherence = 1;
+        Complex phase{1, 0};
 
         for (auto it = m_filterList->begin(); it != m_filterList->end(); ++it) {
-
-            if ( (*it)->active()) {
+            if ((*it)->active()) {
                 magnitude *= (*it)->magnitudeRaw(i);
-                module    *= (*it)->magnitudeRaw(i);
-                coherence  = std::min(coherence, (*it)->coherence(i));
+                module *= (*it)->magnitudeRaw(i);
+                coherence = std::min(coherence, (*it)->coherence(i));
                 phase.polar(phase.arg() + (*it)->phase(i).arg());
             }
         }
@@ -210,11 +208,11 @@ void Equalizer::calc(const Shared::Source &primary) noexcept
             phase = {1, 0};
         }
 
-        m_ftdata[i].frequency  = primary->frequency(i);
-        m_ftdata[i].module     = module;
-        m_ftdata[i].phase      = phase.normalize();
-        m_ftdata[i].magnitude  = magnitude;
-        m_ftdata[i].coherence  = coherence;
+        m_ftdata[i].frequency = primary->frequency(i);
+        m_ftdata[i].module = module;
+        m_ftdata[i].phase = phase.normalize();
+        m_ftdata[i].magnitude = magnitude;
+        m_ftdata[i].coherence = coherence;
     }
 
     for (unsigned int i = 0; i < primary->timeDomainSize(); i++) {
@@ -223,17 +221,15 @@ void Equalizer::calc(const Shared::Source &primary) noexcept
     }
 }
 
-void Equalizer::postFilterAppended(const Shared::Source &source)
+void Equalizer::postFilterAppended(const Shared::Source& source)
 {
     if (auto filter = std::dynamic_pointer_cast<FilterSource>(source)) {
         filter->setLimited(true);
-        connect(filter.get(), &Source::readyRead,     this, &Equalizer::update     );
-        connect(filter.get(), &Source::activeChanged, this, &Equalizer::update     );
+        connect(filter.get(), &Source::readyRead, this, &Equalizer::update);
+        connect(filter.get(), &Source::activeChanged, this, &Equalizer::update);
 
-        connect(this, &Equalizer::modeChanged, filter.get(), [ filter ](auto mode) {
-            filter->setMode(mode);
-        });
-        connect(this, &Equalizer::sampleRateChanged, filter.get(), &Source::setSampleRate );
+        connect(this, &Equalizer::modeChanged, filter.get(), [filter](auto mode) { filter->setMode(mode); });
+        connect(this, &Equalizer::sampleRateChanged, filter.get(), &Source::setSampleRate);
     }
 }
 

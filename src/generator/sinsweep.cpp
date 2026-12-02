@@ -19,16 +19,13 @@
 #include "generatorthread.h"
 #include <QtMath>
 
-SinSweep::SinSweep(GeneratorThread *parent) : OutputDevice(parent),
-    m_phase(0.0),
-    m_start(20.f),
-    m_end(20000.f),
-    m_duration(1.f)
+SinSweep::SinSweep(GeneratorThread* parent)
+    : OutputDevice(parent), m_phase(0.0), m_start(20.f), m_end(20000.f), m_duration(1.f)
 {
     m_name = "SineSweep";
     m_frequency = m_start;
 
-    connect(parent, &GeneratorThread::enabledChanged, this,  &SinSweep::enabledChanged);
+    connect(parent, &GeneratorThread::enabledChanged, this, &SinSweep::enabledChanged);
     connect(parent, &GeneratorThread::startFrequencyChanged, this, &SinSweep::setStart);
     connect(parent, &GeneratorThread::endFrequencyChanged, this, &SinSweep::setEnd);
     connect(parent, &GeneratorThread::durationChanged, this, &SinSweep::setDuration);
@@ -46,12 +43,11 @@ Sample SinSweep::sample()
         m_phase = 0;
     }
 
-    return {m_gain *std::sin(phase)};
+    return {m_gain * std::sin(phase)};
 }
 
 void SinSweep::setEnd(int end)
 {
-
     m_end = static_cast<float>(end);
     m_frequency = m_start;
 }
@@ -76,4 +72,3 @@ void SinSweep::setStart(int start)
     m_start = static_cast<float>(start);
     m_frequency = m_start;
 }
-

@@ -9,32 +9,33 @@
 
 class InputDevice;
 
-namespace worker {
+namespace worker
+{
 
 // The existing desktop input registry treats this transport as its native stream.
 class RemoteInput : public audio::Stream
 {
 public:
-    static audio::Stream *open(const QString &directory, const QString &executable,
-                               const QStringList &arguments, const QString &device,
-                               InputDevice *endpoint, const audio::Format &format, QString &error);
+    static audio::Stream* open(const QString& directory, const QString& executable, const QStringList& arguments,
+                               const QString& device, InputDevice* endpoint, const audio::Format& format,
+                               QString& error);
     ~RemoteInput() override;
 
 private:
-    RemoteInput(InputDevice *endpoint, const audio::Format &format);
-    bool initialize(const QString &directory, const QString &executable, const QStringList &arguments,
-                    const QString &device, QString &error);
-    bool subscribe(QString &error);
-    bool exchange(const QString &method, const QJsonObject &arguments, QJsonObject &result, QString &error);
+    RemoteInput(InputDevice* endpoint, const audio::Format& format);
+    bool initialize(const QString& directory, const QString& executable, const QStringList& arguments,
+                    const QString& device, QString& error);
+    bool subscribe(QString& error);
+    bool exchange(const QString& method, const QJsonObject& arguments, QJsonObject& result, QString& error);
     void readPackets();
-    void fail(const QString &message);
-    void lose(const QString &message);
+    void fail(const QString& message);
+    void lose(const QString& message);
     void resubscribe();
     void stop();
 
     QLocalSocket m_socket;
     QTimer m_deadline;
-    InputDevice *m_endpoint;
+    InputDevice* m_endpoint;
     QString m_directory;
     QString m_executable;
     QStringList m_arguments;

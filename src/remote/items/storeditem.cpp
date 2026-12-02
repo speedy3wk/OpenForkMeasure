@@ -17,9 +17,10 @@
  */
 #include "storeditem.h"
 
-namespace remote {
+namespace remote
+{
 
-StoredItem::StoredItem(QObject *parent) : Item(parent), Meta::Stored()
+StoredItem::StoredItem(QObject* parent) : Item(parent), Meta::Stored()
 {
     setObjectName("RemoteStored");
 }

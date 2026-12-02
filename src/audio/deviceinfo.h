@@ -21,7 +21,8 @@
 #include <QStringList>
 #include <QMetaType>
 
-namespace audio {
+namespace audio
+{
 
 class DeviceInfo
 {
@@ -30,19 +31,19 @@ public:
     using List = QList<DeviceInfo>;
 
     DeviceInfo();
-    DeviceInfo(const Id &id, const QString &pluginName);
-    bool operator==(const DeviceInfo &right) const;
+    DeviceInfo(const Id& id, const QString& pluginName);
+    bool operator==(const DeviceInfo& right) const;
 
     Id id() const;
 
     QString name() const;
-    void setName(const QString &value);
+    void setName(const QString& value);
 
     QStringList inputChannels() const;
-    void setInputChannels(const QStringList &value);
+    void setInputChannels(const QStringList& value);
 
     QStringList outputChannels() const;
-    void setOutputChannels(const QStringList &value);
+    void setOutputChannels(const QStringList& value);
 
     QString pluginName() const;
 
@@ -64,6 +65,6 @@ private:
 
 } // namespace audio
 Q_DECLARE_METATYPE(audio::DeviceInfo::Id);
-QDebug operator << (QDebug dbg, const audio::DeviceInfo &info);
+QDebug operator<<(QDebug dbg, const audio::DeviceInfo& info);
 
 #endif // AUDIO_DEVICE_H

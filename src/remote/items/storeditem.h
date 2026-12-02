@@ -21,7 +21,8 @@
 #include "item.h"
 #include "meta/metastored.h"
 
-namespace remote {
+namespace remote
+{
 
 class StoredItem : public remote::Item, public Meta::Stored
 {
@@ -34,7 +35,7 @@ class StoredItem : public remote::Item, public Meta::Stored
     Q_PROPERTY(float delay READ delay WRITE setDelay NOTIFY delayChanged)
 
 public:
-    StoredItem(QObject *parent = nullptr);
+    StoredItem(QObject* parent = nullptr);
 
 signals:
     void notesChanged() override;

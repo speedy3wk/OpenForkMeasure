@@ -22,7 +22,8 @@
 #include "metabase.h"
 #include "metainput.h"
 
-namespace Meta {
+namespace Meta
+{
 
 class Equalizer : public Base
 {
@@ -32,14 +33,14 @@ public:
     Equalizer();
 
     Input::Mode mode() const;
-    void setMode(const Input::Mode &newMode);
+    void setMode(const Input::Mode& newMode);
     static QStringList getAvailableModes();
 
-    virtual unsigned size() const  = 0;
+    virtual unsigned size() const = 0;
     virtual void setSize(unsigned) = 0;
-    virtual SourceList     *sourceList() = 0;
+    virtual SourceList* sourceList() = 0;
 
-//virtual signals:
+    //virtual signals:
     virtual void modeChanged(Meta::Input::Mode) = 0;
     virtual void sizeChanged() = 0;
 

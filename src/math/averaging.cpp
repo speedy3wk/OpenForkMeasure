@@ -29,7 +29,7 @@ template <> void Averaging<Complex>::checkDepth(unsigned int i)
         m_data.pat(i)->pop();
     }
 };
-template<> void Averaging<Complex>::append(unsigned int i, const Complex &value)
+template <> void Averaging<Complex>::append(unsigned int i, const Complex& value)
 {
     m_data.pat(i)->push(value);
     if (std::isfinite(value.real) && std::isfinite(value.imag)) {
@@ -57,7 +57,7 @@ template <> void Averaging<float>::checkDepth(unsigned int i)
         m_data.pat(i)->pop();
     }
 };
-template<> void Averaging<float>::append(unsigned int i, const float &value)
+template <> void Averaging<float>::append(unsigned int i, const float& value)
 {
     m_data.pat(i)->push(value);
     if (std::isfinite(value)) {
@@ -82,7 +82,7 @@ template <> void Averaging<unsigned int>::checkDepth(unsigned int i)
         m_collected[i]--;
     }
 };
-template<> void Averaging<unsigned int>::append(unsigned int i, const unsigned int &value)
+template <> void Averaging<unsigned int>::append(unsigned int i, const unsigned int& value)
 {
     m_data.pat(i)->push(value);
     m_value[i] += value;

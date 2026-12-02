@@ -19,7 +19,8 @@
 #define PHASESERIESRENDERER_H
 
 #include "frequencybasedseriesrenderer.h"
-namespace Chart {
+namespace Chart
+{
 
 class PhaseSeriesRenderer : public FrequencyBasedSeriesRenderer
 {
@@ -27,10 +28,10 @@ public:
     PhaseSeriesRenderer();
     void init() override;
     void renderSeries() override;
-    void synchronize(QQuickFramebufferObject *item) override;
+    void synchronize(QQuickFramebufferObject* item) override;
 
 private:
-    int  m_coherenceThresholdU, m_coherenceAlpha;
+    int m_coherenceThresholdU, m_coherenceAlpha;
     unsigned int m_pointsPerOctave;
     float m_rotate, m_coherenceThreshold;
     bool m_coherence;

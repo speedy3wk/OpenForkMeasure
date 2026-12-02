@@ -26,7 +26,8 @@
 #include "deviceinfo.h"
 #include "stream.h"
 
-namespace audio {
+namespace audio
+{
 
 class Plugin : public QObject
 {
@@ -36,17 +37,18 @@ public:
     Plugin();
     virtual ~Plugin();
 
-    enum Direction {Input, Output};
+    enum Direction { Input, Output };
 
     virtual QString name() const = 0;
     virtual DeviceInfo::List getDeviceInfoList() const = 0;
-    virtual DeviceInfo::Id defaultDeviceId(const Direction &mode) const = 0;
-    virtual QString deviceKey(const DeviceInfo::Id &id) const;
+    virtual DeviceInfo::Id defaultDeviceId(const Direction& mode) const = 0;
+    virtual QString deviceKey(const DeviceInfo::Id& id) const;
 
-    virtual Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const = 0;
-    virtual Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &format, QIODevice *endpoint) = 0;
+    virtual Format deviceFormat(const DeviceInfo::Id& id, const Direction& mode) const = 0;
+    virtual Stream* open(const DeviceInfo::Id& id, const Direction& mode, const Format& format,
+                         QIODevice* endpoint) = 0;
     // Readable system input volumes affecting the channel in dB, keyed "channel" and/or "device"; empty if none.
-    virtual QJsonObject inputGain(const DeviceInfo::Id &id, int channel) const;
+    virtual QJsonObject inputGain(const DeviceInfo::Id& id, int channel) const;
 
 signals:
     void deviceListChanged();

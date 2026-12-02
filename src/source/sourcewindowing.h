@@ -40,22 +40,22 @@ class Windowing : public Abstract::Source, public Meta::Windowing
     Q_PROPERTY(Meta::Windowing::SourceDomain domain READ domain WRITE setDomain NOTIFY domainChanged)
     Q_PROPERTY(QString tipName READ tipName WRITE setTipName NOTIFY tipNameChanged)
     Q_PROPERTY(WindowFunction::Type window READ windowFunctionType WRITE setWindowFunctionType NOTIFY
-               windowFunctionTypeChanged)
+                   windowFunctionTypeChanged)
 
     //constant meta properties
     Q_PROPERTY(QStringList modes READ getAvailableModes CONSTANT)
     Q_PROPERTY(QStringList windows READ getAvailableWindowTypes CONSTANT)
 
 public:
-    Windowing(QObject *parent = nullptr);
+    Windowing(QObject* parent = nullptr);
     ~Windowing();
 
     Shared::Source clone() const override;
     Q_INVOKABLE QJsonObject toJSON() const noexcept override;
-    void fromJSON(QJsonObject data, const SourceList *list = nullptr) noexcept override;
+    void fromJSON(QJsonObject data, const SourceList* list = nullptr) noexcept override;
 
     Shared::Source source() const;
-    void setSource(const Shared::Source &newSource);
+    void setSource(const Shared::Source& newSource);
 
     QUuid sourceId() const;
 
@@ -85,7 +85,7 @@ private:
     void syncData();
     void updateFromDomain();
     void updateFromFrequencyDomain();
-    void updateFromTimeDomain(const Shared::Source &source);
+    void updateFromTimeDomain(const Shared::Source& source);
     void transform();
 
     unsigned m_sampleRate;

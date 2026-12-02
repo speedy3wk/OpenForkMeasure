@@ -17,9 +17,10 @@
  */
 #include "nyquistplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
-NyquistPlot::NyquistPlot(Settings *settings, QQuickItem *parent) : FrequencyBasedPlot(settings, parent)
+NyquistPlot::NyquistPlot(Settings* settings, QQuickItem* parent) : FrequencyBasedPlot(settings, parent)
 {
     m_x.configure(AxisType::Linear, -5.0, 5.0, 41);
     m_x.setReset(-1.1f, 1.1f);
@@ -32,7 +33,7 @@ NyquistPlot::NyquistPlot(Settings *settings, QQuickItem *parent) : FrequencyBase
     setFlag(QQuickItem::ItemHasContents);
 }
 
-void NyquistPlot::setSettings(Settings *settings) noexcept
+void NyquistPlot::setSettings(Settings* settings) noexcept
 {
     if (settings && (settings->value("type") == "Nyquist")) {
         FrequencyBasedPlot::setSettings(settings);

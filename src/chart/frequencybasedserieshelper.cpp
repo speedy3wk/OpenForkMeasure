@@ -17,26 +17,21 @@
  */
 #include "frequencybasedserieshelper.h"
 
-namespace Chart {
-
-FrequencyBasedSeriesHelper::FrequencyBasedSeriesHelper()
+namespace Chart
 {
 
-}
+FrequencyBasedSeriesHelper::FrequencyBasedSeriesHelper() {}
 
-void FrequencyBasedSeriesHelper::iterate(const unsigned int &pointsPerOctave,
-                                         const std::function<void (const unsigned int &)> &accumulate,
-                                         const std::function<void (const float &, const float &, const unsigned int &)> &collected)
+void FrequencyBasedSeriesHelper::iterate(
+    const unsigned int& pointsPerOctave, const std::function<void(const unsigned int&)>& accumulate,
+    const std::function<void(const float&, const float&, const unsigned int&)>& collected)
 {
     unsigned int count = 0;
 
-    constexpr const float startFrequency = 24000.f / 2048.f;//pow(2, 11);
+    constexpr const float startFrequency = 24000.f / 2048.f; //pow(2, 11);
 
     float _frequencyFactor = powf(2.f, 1.f / pointsPerOctave);
-    float bandStart = startFrequency,
-          bandEnd   = bandStart * _frequencyFactor,
-          lastBandEnd = bandStart,
-          frequency;
+    float bandStart = startFrequency, bandEnd = bandStart * _frequencyFactor, lastBandEnd = bandStart, frequency;
 
     if (!source() || _frequencyFactor < 1) {
         return;
@@ -44,11 +39,11 @@ void FrequencyBasedSeriesHelper::iterate(const unsigned int &pointsPerOctave,
 
     for (unsigned int i = 1; i < source()->frequencyDomainSize(); ++i) {
         frequency = source()->frequency(i);
-        if (frequency < bandStart) continue;
+        if (frequency < bandStart)
+            continue;
 
         if (pointsPerOctave > 0) {
             while (frequency > bandEnd) {
-
                 if (count) {
                     collected(lastBandEnd, bandEnd, count);
                     count = 0;
@@ -58,7 +53,7 @@ void FrequencyBasedSeriesHelper::iterate(const unsigned int &pointsPerOctave,
                 }
 
                 bandStart = bandEnd;
-                bandEnd   *= _frequencyFactor;
+                bandEnd *= _frequencyFactor;
             }
         } else {
             if (count) {
@@ -68,7 +63,7 @@ void FrequencyBasedSeriesHelper::iterate(const unsigned int &pointsPerOctave,
             lastBandEnd = frequency;
             count = 0;
         }
-        count ++;
+        count++;
         accumulate(i);
     }
     if (count) {

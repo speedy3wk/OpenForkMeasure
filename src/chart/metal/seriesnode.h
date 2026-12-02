@@ -24,7 +24,8 @@
 #include <QSGRendererInterface>
 #include "shared/source_shared.h"
 
-namespace Chart {
+namespace Chart
+{
 class Plot;
 class SeriesItem;
 
@@ -33,15 +34,15 @@ class SeriesNode : public QSGTextureProvider, public QSGSimpleTextureNode
     Q_OBJECT
 
 public:
-    SeriesNode(QQuickItem *item);
+    SeriesNode(QQuickItem* item);
     virtual ~SeriesNode();
 
     int width() const;
     int height() const;
 
-    QSGTexture *texture() const override final;
+    QSGTexture* texture() const override final;
 
-    enum Backend {Metal, OpenGL};
+    enum Backend { Metal, OpenGL };
     static QSGRendererInterface::GraphicsApi chooseRhi();
 
 public slots:
@@ -49,13 +50,13 @@ public slots:
     void render();
 
 protected:
-    Plot *plot() const;
+    Plot* plot() const;
 
     //! create new MTLRenderCommandEncoder
-    void *commandEncoder();
+    void* commandEncoder();
 
     //! alloc and init MTLRenderPipelineDescriptor. Must be released
-    void *allocPipelineStateDescriptor();
+    void* allocPipelineStateDescriptor();
 
     //! encode empty MTLRenderCommandEncoder
     void clearRender();
@@ -64,33 +65,33 @@ protected:
     virtual void synchronizeSeries() = 0;
     virtual void renderSeries() = 0;
 
-    SeriesItem *m_item;
+    SeriesItem* m_item;
     Shared::Source m_source;
 
     //! MTLLibrary
-    void *m_library;
+    void* m_library;
     qreal m_devicePixelRatio;
 
     //! MTLRenderPipelineState
-    void *m_clearPipeline;
+    void* m_clearPipeline;
 
     //! MTLBuffer
-    void *m_colorBuffer;
+    void* m_colorBuffer;
 
     //! MTLBuffer
-    void *m_widthBuffer;
+    void* m_widthBuffer;
 
     //! MTLBuffer
-    void *m_sizeBuffer;
+    void* m_sizeBuffer;
 
     //! MTLDevice
-    void *m_device;
+    void* m_device;
 
     //! MTLCommandQueue
-    void *m_commandQueue;
+    void* m_commandQueue;
 
     //! MTLCommandBuffer
-    void *m_commandBuffer;
+    void* m_commandBuffer;
 
 protected:
     std::mutex m_active;
@@ -104,13 +105,13 @@ private:
     bool m_unsupportedBackend;
 
     //! MTLTexture
-    void *m_texture;
+    void* m_texture;
 
     //! QSGTexture for OpenGLRhi
-    QSGTexture *m_glTexture;
+    QSGTexture* m_glTexture;
 
     //! MTLBuffer for translation from m_texture to m_byteArray
-    void *m_buffer;
+    void* m_buffer;
 
     //! store rendered frame
     QImage m_image;
@@ -118,7 +119,7 @@ private:
     //! for translation to m_image
     QByteArray m_byteArray;
 
-    QQuickWindow *m_window;
+    QQuickWindow* m_window;
     QSize m_size;
     float m_retinaScale;
 

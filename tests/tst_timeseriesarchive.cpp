@@ -18,13 +18,13 @@
 #include "storage/timeseriesarchive.h"
 
 
-
-namespace {
+namespace
+{
 
 storage::TimeSeriesFormat format()
 {
-    return {QUuid("{124c9310-8ff3-4f4a-a7db-f8bc59b6d671}"),
-            QUuid("{98d44831-61ac-4495-89a5-65a9e3b57c68}"), 48000, 2.0};
+    return {QUuid("{124c9310-8ff3-4f4a-a7db-f8bc59b6d671}"), QUuid("{98d44831-61ac-4495-89a5-65a9e3b57c68}"), 48000,
+            2.0};
 }
 
 math::EnergyInterval interval(quint64 firstSample = 0)
@@ -39,8 +39,8 @@ math::EnergyInterval interval(quint64 firstSample = 0)
     return value;
 }
 
-math::EnergyInterval profileInterval(quint32 rate, quint64 first, quint64 count, qint64 epoch,
-                               double aMean = 0.01, double cMean = 0.04)
+math::EnergyInterval profileInterval(quint32 rate, quint64 first, quint64 count, qint64 epoch, double aMean = 0.01,
+                                     double cMean = 0.04)
 {
     math::EnergyInterval value;
     value.firstSample = first;
@@ -54,12 +54,12 @@ math::EnergyInterval profileInterval(quint32 rate, quint64 first, quint64 count,
     return value;
 }
 
-QString chunkPath(const QString &directory, quint64 index = 0)
+QString chunkPath(const QString& directory, quint64 index = 0)
 {
     return QDir(directory).filePath(QString("%1.ofmts").arg(index, 20, 10, QLatin1Char('0')));
 }
 
-void rewrite(const QString &path, const std::function<void(QByteArray &)> &modify, bool rehash = false)
+void rewrite(const QString& path, const std::function<void(QByteArray&)>& modify, bool rehash = false)
 {
     QFile file(path);
     QVERIFY(file.open(QIODevice::ReadOnly));
@@ -119,10 +119,13 @@ private slots:
             QVERIFY(archive.open());
             QVERIFY(archive.append({interval()}));
         }
-        rewrite(chunkPath(directory.path()), [version](QByteArray &bytes) {
-            bytes[8] = char(version);
-            bytes[9] = char(0);
-        }, true);
+        rewrite(
+            chunkPath(directory.path()),
+            [version](QByteArray& bytes) {
+                bytes[8] = char(version);
+                bytes[9] = char(0);
+            },
+            true);
         QFile chunk(chunkPath(directory.path()));
         QVERIFY(chunk.open(QIODevice::ReadOnly));
         const auto original = chunk.readAll();
@@ -227,8 +230,8 @@ private slots:
         QCOMPARE(row.value("firstSample").toString(), QStringLiteral("0"));
         QCOMPARE(row.value("sampleCount").toString(), QStringLiteral("192000"));
         QVERIFY(std::abs(row.value("aEnergy").toDouble() - 0.07 * 192000 * 0.0001) < 1e-10);
-        QVERIFY(std::abs(row.value("lcpeakInterpolatedEstimateDb").toDouble() -
-                         (20 * std::log10(0.8) + scale)) < 1e-10);
+        QVERIFY(std::abs(row.value("lcpeakInterpolatedEstimateDb").toDouble() - (20 * std::log10(0.8) + scale)) <
+                1e-10);
         QVERIFY(!row.value("boundaryEstimated").toBool());
         QVERIFY(storage::TimeSeriesArchive::timeline(directory.path(), 0.5, 3.5, 2, rows, error));
         QCOMPARE(rows.size(), 2);
@@ -243,7 +246,9 @@ private slots:
         QVERIFY(error.isEmpty());
         QVERIFY(archive.reportTimeline(reportAfter, error));
         QCOMPARE(reportAfter, reportBefore);
-        for (const auto &range : {std::pair<double, double>{-1, 1}, {0, -1}, {1, 1},
+        for (const auto& range : {std::pair<double, double>{-1, 1},
+                                  {0, -1},
+                                  {1, 1},
                                   {0, std::numeric_limits<double>::infinity()},
                                   {std::numeric_limits<double>::quiet_NaN(), 1}}) {
             rows.append(QJsonObject{});
@@ -255,7 +260,7 @@ private slots:
             QVERIFY(!storage::TimeSeriesArchive::timeline(directory.path(), 0, 4, limit, rows, error));
         QVERIFY(storage::TimeSeriesArchive::timeline(directory.path(), 1e100, 1e101, 1, rows, error));
         QVERIFY(rows.isEmpty());
-        rewrite(chunkPath(directory.path()), [](QByteArray &bytes) { bytes[120] ^= 1; });
+        rewrite(chunkPath(directory.path()), [](QByteArray& bytes) { bytes[120] ^= 1; });
         QVERIFY(!storage::TimeSeriesArchive::timeline(directory.path(), 0, 4, 2, rows, error));
         QVERIFY(rows.isEmpty());
     }
@@ -270,8 +275,7 @@ private slots:
         for (quint64 second = 0; second < 1810; ++second) {
             if (second == 1801)
                 continue;
-            auto value = profileInterval(48000, second * 48000, 48000, 1735689600000,
-                                         second % 2 ? 0.09 : 0.01);
+            auto value = profileInterval(48000, second * 48000, 48000, 1735689600000, second % 2 ? 0.09 : 0.01);
             value.c.interpolatedPeakAvailable = true;
             value.c.interpolatedPeakFullScale = 0.3;
             if (second == 1802)
@@ -309,7 +313,8 @@ private slots:
         QVERIFY(archive.finalize(closure));
         QJsonArray range;
         QString error;
-        QVERIFY2(storage::TimeSeriesArchive::timeline(directory.path(), 1800, 1810, 2, range, error), qPrintable(error));
+        QVERIFY2(storage::TimeSeriesArchive::timeline(directory.path(), 1800, 1810, 2, range, error),
+                 qPrintable(error));
         QCOMPARE(range.size(), 2);
         QCOMPARE(range.first().toObject(), gap);
         QVERIFY(QFile::remove(chunkPath(directory.path())));
@@ -354,15 +359,15 @@ private slots:
         QVERIFY(!archive.reportTimeline(timeline, error));
         QVector<math::EnergyInterval> values;
         for (quint64 i = 0; i < 30; ++i) {
-            auto value = profileInterval(48000, i * 48000, 48000, 1735689600000,
-                                         i % 2 ? 0.09 : 0.01, 0.04);
+            auto value = profileInterval(48000, i * 48000, 48000, 1735689600000, i % 2 ? 0.09 : 0.01, 0.04);
             value.c.interpolatedPeakAvailable = true;
             value.c.interpolatedPeakFullScale = 0.3;
             if (i == 15) {
                 value.clippedSampleCount = 1;
                 value.peakFullScale = 1;
             }
-            if (i == 25) value.quality |= math::EnergyInterval::ClockUncertain;
+            if (i == 25)
+                value.quality |= math::EnergyInterval::ClockUncertain;
             values.append(value);
         }
         QVERIFY(archive.append(values));
@@ -472,8 +477,7 @@ private slots:
         appendSecond(2, 2);
         matchesFullScan();
         QCOMPARE(scan.occurrences().size(), 1);
-        QCOMPARE(scan.occurrences().first().toObject().value("clippedSamples").toString(),
-                 QStringLiteral("5"));
+        QCOMPARE(scan.occurrences().first().toObject().value("clippedSamples").toString(), QStringLiteral("5"));
         appendSecond(3, 0);
         appendSecond(4, 0);
         appendSecond(5, 1);
@@ -526,16 +530,18 @@ private slots:
         QCOMPARE(curves.value("fastMaximumADb"), metrics.value("fastMaximumADb"));
         QCOMPARE(curves.value("slowMaximumADb"), metrics.value("slowMaximumADb"));
         // The time-weighted levels at the end are the recording's last ones; no rolling window is full yet.
-        for (const auto *key : {"A", "C"}) {
-            QCOMPARE(curves.value(QStringLiteral("fast%1Db").arg(key)), metrics.value(QStringLiteral("fast%1Db").arg(key)));
-            QCOMPARE(curves.value(QStringLiteral("slow%1Db").arg(key)), metrics.value(QStringLiteral("slow%1Db").arg(key)));
+        for (const auto* key : {"A", "C"}) {
+            QCOMPARE(curves.value(QStringLiteral("fast%1Db").arg(key)),
+                     metrics.value(QStringLiteral("fast%1Db").arg(key)));
+            QCOMPARE(curves.value(QStringLiteral("slow%1Db").arg(key)),
+                     metrics.value(QStringLiteral("slow%1Db").arg(key)));
             QVERIFY(!curves.contains(QStringLiteral("rolling1m%1Db").arg(key)));
         }
         const double seconds = metrics.value("weightedASamples").toString().toDouble() / 48000.0;
-        QCOMPARE(curves.value("lex8hDb"), QJsonValue(math::Leq::normalizedExposureLevel(
-            metrics.value("leqADb").toDouble(), seconds, 28800.0)));
-        QCOMPARE(curves.value("laeDb"), QJsonValue(math::Leq::exposureLevel(
-            metrics.value("leqADb").toDouble(), seconds)));
+        QCOMPARE(curves.value("lex8hDb"),
+                 QJsonValue(math::Leq::normalizedExposureLevel(metrics.value("leqADb").toDouble(), seconds, 28800.0)));
+        QCOMPARE(curves.value("laeDb"),
+                 QJsonValue(math::Leq::exposureLevel(metrics.value("leqADb").toDouble(), seconds)));
         const auto doses = metrics.value("noiseDosePercent").toObject();
         QCOMPARE(curves.value("doseNioshPercent"), doses.value("niosh"));
         QCOMPARE(curves.value("doseOshaPelPercent"), doses.value("oshaPel"));
@@ -553,10 +559,9 @@ private slots:
     void profileLevelsStateTheInputClockAgainstUtc()
     {
         const qint64 epoch = 1735689600000;
-        for (const auto &[perSecond, seconds, expectAvailable] : {
-                 std::tuple<quint64, int, bool>{48002, 600, true},
-                 std::tuple<quint64, int, bool>{48000, 600, true},
-                 std::tuple<quint64, int, bool>{48002, 60, false}}) {
+        for (const auto& [perSecond, seconds, expectAvailable] :
+             {std::tuple<quint64, int, bool>{48002, 600, true}, std::tuple<quint64, int, bool>{48000, 600, true},
+              std::tuple<quint64, int, bool>{48002, 60, false}}) {
             QTemporaryDir directory;
             storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
@@ -581,8 +586,8 @@ private slots:
             QCOMPARE(clock.value("available").toBool(), expectAvailable);
             if (expectAvailable) {
                 // The last interval starts 599 s after the first, so the span is that long.
-                QVERIFY(std::abs(clock.value("driftPpm").toDouble() -
-                                 (double(perSecond) / 48000.0 - 1.0) * 1e6) < 1e-6);
+                QVERIFY(std::abs(clock.value("driftPpm").toDouble() - (double(perSecond) / 48000.0 - 1.0) * 1e6) <
+                        1e-6);
                 QCOMPARE(clock.value("spanSeconds").toDouble(), 599.0);
             }
         }
@@ -609,8 +614,9 @@ private slots:
         QVERIFY(archive.finalize(closure));
         QString error;
         QJsonArray rows;
-        QVERIFY2(storage::TimeSeriesArchive::timeline(directory.path(), 0, 130, 13, rows, error, {}, QTimeZone::UTC, true),
-                 qPrintable(error));
+        QVERIFY2(
+            storage::TimeSeriesArchive::timeline(directory.path(), 0, 130, 13, rows, error, {}, QTimeZone::UTC, true),
+            qPrintable(error));
         const auto first = rows.first().toObject().value("curves").toObject();
         const auto last = rows.last().toObject().value("curves").toObject();
         // A full valid minute exists after 60 seconds, not in the first bucket; longer windows are not full.
@@ -619,7 +625,7 @@ private slots:
         QVERIFY(!last.contains("rolling5mADb"));
         QJsonObject profile;
         QVERIFY(archive.profileLevels(QTimeZone::UTC, profile, error, true));
-        for (const auto *key : {"A", "C"})
+        for (const auto* key : {"A", "C"})
             QCOMPARE(last.value(QStringLiteral("rolling1m%1Db").arg(key)),
                      profile.value(QStringLiteral("rolling1m%1").arg(key)).toObject().value("currentDb"));
     }
@@ -700,9 +706,9 @@ private slots:
                 QCOMPARE(window.value("maximumBasis").toString(), "full-window");
                 QCOMPARE(window.value("observedSeconds").toDouble(), double(seconds));
                 QVERIFY(std::abs(window.value("currentDb").toDouble() -
-                    math::EnergyAccumulator::levelFromMeanSquare(0.01, 2)) < 1e-10);
-                const auto maximum = math::EnergyAccumulator::levelFromMeanSquare(
-                    (0.25 + (seconds - 1) * 0.01) / seconds, 2);
+                                 math::EnergyAccumulator::levelFromMeanSquare(0.01, 2)) < 1e-10);
+                const auto maximum =
+                    math::EnergyAccumulator::levelFromMeanSquare((0.25 + (seconds - 1) * 0.01) / seconds, 2);
                 QVERIFY(std::abs(window.value("maximumDb").toDouble() - maximum) < 1e-10);
                 QCOMPARE(window.value("maximumObservedDb").toDouble(), startup);
             }
@@ -710,7 +716,7 @@ private slots:
                 window = result.value(key).toObject();
                 QVERIFY(window.value("valid").toBool());
                 QVERIFY(std::abs(window.value("currentDb").toDouble() -
-                    math::EnergyAccumulator::levelFromMeanSquare(0.04, 2)) < 1e-10);
+                                 math::EnergyAccumulator::levelFromMeanSquare(0.04, 2)) < 1e-10);
             }
             QCOMPARE(result.value("timeResolutionSeconds").toDouble(), 1.0);
             expected = result;
@@ -751,8 +757,8 @@ private slots:
         const qint64 epoch = 1735689600000;
         QVERIFY(archive.append({profileInterval(48000, 0, 24000, epoch, 0, 0)}));
         QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
-        for (const auto key : {"clock30mA", "clock30mC", "rolling15mA", "rolling15mC", "rolling30mA",
-                               "rolling30mC", "rolling60mA"}) {
+        for (const auto key :
+             {"clock30mA", "clock30mC", "rolling15mA", "rolling15mC", "rolling30mA", "rolling30mC", "rolling60mA"}) {
             const auto window = result.value(key).toObject();
             QVERIFY(window.value("valid").toBool());
             QCOMPARE(window.value("currentDb").toString(), "-inf");
@@ -776,8 +782,7 @@ private slots:
         storage::TimeSeriesArchive archive(directory.path(), definition);
         QVERIFY(archive.open());
         const qint64 epoch = 1735689600000;
-        QVERIFY(archive.append({profileInterval(3, 0, 7, epoch, 0.25),
-                                profileInterval(3, 7, 2696, epoch, 0.01)}));
+        QVERIFY(archive.append({profileInterval(3, 0, 7, epoch, 0.25), profileInterval(3, 7, 2696, epoch, 0.01)}));
         QJsonObject result;
         QString error;
         QVERIFY(archive.profileLevels(QTimeZone::UTC, result, error));
@@ -804,8 +809,7 @@ private slots:
         storage::TimeSeriesArchive archive(directory.path(), definition);
         QVERIFY(archive.open());
         const auto epoch = QDateTime(QDate(2025, 1, 1), QTime(0, 25), QTimeZone::UTC).toMSecsSinceEpoch();
-        QVERIFY(archive.append({profileInterval(2, 0, 600, epoch, 0.25),
-                                profileInterval(2, 600, 3600, epoch)}));
+        QVERIFY(archive.append({profileInterval(2, 0, 600, epoch, 0.25), profileInterval(2, 600, 3600, epoch)}));
         QJsonObject result;
         QString error;
         const QTimeZone kathmandu(QByteArrayLiteral("Asia/Kathmandu"));
@@ -854,9 +858,9 @@ private slots:
             QVERIFY(clock.value("valid").toBool());
             QVERIFY(clock.value("complete").toBool());
             QCOMPARE(clock.value("currentObservedSeconds").toDouble(), 1800.0);
-            QCOMPARE(clock.value("currentStartUtc").toString(),
-                     QDateTime::fromMSecsSinceEpoch(epoch + block * 1800000, QTimeZone::UTC)
-                         .toString(Qt::ISODateWithMs));
+            QCOMPARE(
+                clock.value("currentStartUtc").toString(),
+                QDateTime::fromMSecsSinceEpoch(epoch + block * 1800000, QTimeZone::UTC).toString(Qt::ISODateWithMs));
         }
     }
 
@@ -885,8 +889,8 @@ private slots:
     void profileRejectsBadEvidence_data()
     {
         QTest::addColumn<QString>("scenario");
-        for (const auto name : {"missing-a", "missing-c", "invalid", "clipped", "gap", "uncertain",
-                                "discontinuity", "no-utc", "utc-jump", "utc-step", "monotonic-jump"})
+        for (const auto name : {"missing-a", "missing-c", "invalid", "clipped", "gap", "uncertain", "discontinuity",
+                                "no-utc", "utc-jump", "utc-step", "monotonic-jump"})
             QTest::newRow(name) << QString(name);
     }
 
@@ -941,8 +945,8 @@ private slots:
         for (const auto key : {"rolling15mA", "rolling15mC", "clock30mA", "clock30mC"}) {
             const bool c = QString(key).endsWith("C");
             // Clipped levels stay valid lower bounds; the assessment discloses them.
-            const bool valid = scenario == "clipped" || (scenario == "missing-a" && c) ||
-                (scenario == "missing-c" && !c);
+            const bool valid =
+                scenario == "clipped" || (scenario == "missing-a" && c) || (scenario == "missing-c" && !c);
             const auto window = result.value(key).toObject();
             QCOMPARE(window.value("valid").toBool(), valid);
             QCOMPARE(window.value("currentDb").isNull(), !valid);
@@ -991,8 +995,8 @@ private slots:
             storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
             const qint64 epoch = 1735689600000;
-            QVERIFY(archive.append({profileInterval(48000, 0, 48000, epoch, 0.25),
-                                    profileInterval(48000, 48000, 48000, epoch, 0.01)}));
+            QVERIFY(archive.append(
+                {profileInterval(48000, 0, 48000, epoch, 0.25), profileInterval(48000, 48000, 48000, epoch, 0.01)}));
             QJsonObject before;
             QString error;
             QVERIFY(archive.profileLevels(QTimeZone::UTC, before, error));
@@ -1007,8 +1011,8 @@ private slots:
             QVERIFY(archive.profileLevels(QTimeZone::UTC, expected, error));
             if (!trailingDrop)
                 QCOMPARE(expected, before);
-            for (const auto key : {"clock30mA", "clock30mC", "rolling15mA", "rolling15mC", "rolling30mA",
-                                   "rolling30mC", "rolling60mA"}) {
+            for (const auto key : {"clock30mA", "clock30mC", "rolling15mA", "rolling15mC", "rolling30mA", "rolling30mC",
+                                   "rolling60mA"}) {
                 const auto window = expected.value(key).toObject();
                 QCOMPARE(window.value("valid").toBool(), !trailingDrop);
                 QCOMPARE(window.value("currentDb").isNull(), trailingDrop);
@@ -1032,9 +1036,7 @@ private slots:
         auto definition = format();
         definition.sampleRate = 2;
         const qint64 epoch = 1735689600000;
-        const auto level = [](double energy) {
-            return math::EnergyAccumulator::levelFromMeanSquare(energy, 2);
-        };
+        const auto level = [](double energy) { return math::EnergyAccumulator::levelFromMeanSquare(energy, 2); };
         QJsonObject expected;
         for (int phase = 0; phase < 4; ++phase) {
             storage::TimeSeriesArchive archive(directory.path(), definition);
@@ -1061,8 +1063,7 @@ private slots:
                 if (phase == 0)
                     mean = c ? 0.64 : 0.81;
                 else if (phase == 1)
-                    mean = c ? (0.64 + 1799 * 0.0004) / 1800 :
-                               (0.81 + 1799 * 0.0001) / 1800;
+                    mean = c ? (0.64 + 1799 * 0.0004) / 1800 : (0.81 + 1799 * 0.0001) / 1800;
                 else
                     mean = c ? 0.09 : 0.04;
                 QVERIFY(std::abs(clock.value("maximumDb").toDouble() - level(mean)) < 1e-10);
@@ -1071,7 +1072,7 @@ private slots:
                     QCOMPARE(clock.value("currentDb"), clock.value("maximumDb"));
                 if (phase == 1) {
                     QVERIFY(clock.value("maximumDb").toDouble() <
-                        expected.value(key).toObject().value("maximumDb").toDouble());
+                            expected.value(key).toObject().value("maximumDb").toDouble());
                     QCOMPARE(clock.value("maximumCompleteDb"), clock.value("currentDb"));
                 }
                 if (phase >= 2)
@@ -1096,9 +1097,7 @@ private slots:
         definition.sampleRate = 2;
         const auto epoch = QDateTime(QDate(2025, 1, 1), QTime(0, 25), QTimeZone::UTC).toMSecsSinceEpoch();
         QJsonObject expected;
-        const auto level = [](double energy) {
-            return math::EnergyAccumulator::levelFromMeanSquare(energy, 2);
-        };
+        const auto level = [](double energy) { return math::EnergyAccumulator::levelFromMeanSquare(energy, 2); };
         {
             storage::TimeSeriesArchive archive(directory.path(), definition);
             QVERIFY(archive.open());
@@ -1142,10 +1141,10 @@ private slots:
             QCOMPARE(c.value("maximumCompleteDb").toDouble(), level(0.49));
             QCOMPARE(a.value("latestCompleteDb").toDouble(), level(0.16));
             QCOMPARE(c.value("latestCompleteDb").toDouble(), level(0.09));
-            const auto latestStart = QDateTime::fromMSecsSinceEpoch(epoch + 2100000, QTimeZone::UTC)
-                                         .toString(Qt::ISODateWithMs);
-            const auto latestEnd = QDateTime::fromMSecsSinceEpoch(epoch + 3900000, QTimeZone::UTC)
-                                       .toString(Qt::ISODateWithMs);
+            const auto latestStart =
+                QDateTime::fromMSecsSinceEpoch(epoch + 2100000, QTimeZone::UTC).toString(Qt::ISODateWithMs);
+            const auto latestEnd =
+                QDateTime::fromMSecsSinceEpoch(epoch + 3900000, QTimeZone::UTC).toString(Qt::ISODateWithMs);
             QCOMPARE(c.value("latestCompleteStartUtc").toString(), latestStart);
             QCOMPARE(c.value("latestCompleteEndUtc").toString(), latestEnd);
             QCOMPARE(c.value("latestCompleteStartFrame").toString(), QString("4200"));
@@ -1353,7 +1352,7 @@ private slots:
         QString error;
         QVERIFY2(archive.profileLevels(QTimeZone::UTC, profile, error, true), qPrintable(error));
         const auto window = profile.value("rolling1mA").toObject();
-        const auto parse = [](const QJsonValue &value) {
+        const auto parse = [](const QJsonValue& value) {
             return QDateTime::fromString(value.toString(), Qt::ISODateWithMs).toMSecsSinceEpoch();
         };
         const auto start = parse(window.value("maximumStartUtc")), end = parse(window.value("maximumEndUtc"));
@@ -1385,11 +1384,14 @@ private slots:
         const auto scale = format().pascalsPerFullScale;
         const auto first = windows.at(0).toObject(), second = windows.at(1).toObject();
         QVERIFY(first.value("complete").toBool() && first.value("completeC").toBool());
-        QVERIFY(std::abs(first.value("leqCDb").toDouble() - math::EnergyAccumulator::levelFromMeanSquare(0.04, scale)) < 1e-9);
-        QVERIFY(std::abs(first.value("lcpeakDb").toDouble() - math::EnergyAccumulator::levelFromMeanSquare(0.64, scale)) < 1e-9);
+        QVERIFY(std::abs(first.value("leqCDb").toDouble() - math::EnergyAccumulator::levelFromMeanSquare(0.04, scale)) <
+                1e-9);
+        QVERIFY(std::abs(first.value("lcpeakDb").toDouble() -
+                         math::EnergyAccumulator::levelFromMeanSquare(0.64, scale)) < 1e-9);
         QCOMPARE(first.value("lcpeakUtc").toString(),
                  QDateTime::fromMSecsSinceEpoch(epoch + 100000, QTimeZone::UTC).toString(Qt::ISODateWithMs));
-        QVERIFY(std::abs(second.value("lcpeakDb").toDouble() - math::EnergyAccumulator::levelFromMeanSquare(0.25, scale)) < 1e-9);
+        QVERIFY(std::abs(second.value("lcpeakDb").toDouble() -
+                         math::EnergyAccumulator::levelFromMeanSquare(0.25, scale)) < 1e-9);
         QCOMPARE(second.value("lcpeakUtc").toString(),
                  QDateTime::fromMSecsSinceEpoch(epoch + 2000000, QTimeZone::UTC).toString(Qt::ISODateWithMs));
         QVERIFY(!windows.at(2).toObject().value("complete").toBool());
@@ -1442,14 +1444,22 @@ private slots:
         QVERIFY(archive.open());
         auto value = interval();
         value.a = {true, 6000, 0.4, 0.1, 0.05, 0.14, 0.12};
-        if (scenario == "negative") value.a.sumSquaredFullScale = -1;
-        if (scenario == "nan") value.a.fastSquaredFullScale = std::numeric_limits<double>::quiet_NaN();
-        if (scenario == "peak") value.a.peakFullScale = 1000;
-        if (scenario == "mean") value.a.sumSquaredFullScale = 48000;
-        if (scenario == "max") value.a.fastMaximumSquaredFullScale = 0.01;
-        if (scenario == "unavailable") value.a.available = false;
-        if (scenario == "gap") value.quality |= math::EnergyInterval::DeviceDiscontinuity;
-        if (scenario == "invalid") value.invalidSampleCount = 1;
+        if (scenario == "negative")
+            value.a.sumSquaredFullScale = -1;
+        if (scenario == "nan")
+            value.a.fastSquaredFullScale = std::numeric_limits<double>::quiet_NaN();
+        if (scenario == "peak")
+            value.a.peakFullScale = 1000;
+        if (scenario == "mean")
+            value.a.sumSquaredFullScale = 48000;
+        if (scenario == "max")
+            value.a.fastMaximumSquaredFullScale = 0.01;
+        if (scenario == "unavailable")
+            value.a.available = false;
+        if (scenario == "gap")
+            value.quality |= math::EnergyInterval::DeviceDiscontinuity;
+        if (scenario == "invalid")
+            value.invalidSampleCount = 1;
         if (scenario == "interpolated-below-sample") {
             value.a.interpolatedPeakAvailable = true;
             value.a.interpolatedPeakFullScale = 0.3;
@@ -1474,8 +1484,12 @@ private slots:
     {
         QFETCH(bool, finalized);
         QTemporaryDir directory;
-        storage::SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1,
-                                 math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Post, 114, 1000}};
+        storage::SourceArchiveStart start{
+            QUuid::createUuid(),
+            {{"source", "test"}},
+            2,
+            1,
+            math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Post, 114, 1000}};
         {
             storage::TimeSeriesArchive archive(directory.path(), format());
             QVERIFY(archive.open());
@@ -1483,7 +1497,7 @@ private slots:
             QVERIFY(archive.recordSourceStart(start));
             QCOMPARE(archive.fieldCheckState(), storage::TimeSeriesArchive::FieldCheckState::Pending);
             QVERIFY(archive.recordSourceStart(start));
-            for (const auto *field : {"phase", "reference", "frequency", "removed"}) {
+            for (const auto* field : {"phase", "reference", "frequency", "removed"}) {
                 auto changed = start;
                 if (qstrcmp(field, "phase") == 0)
                     changed.fieldCheck->phase = math::FieldCheckConfiguration::Phase::Pre;
@@ -1523,7 +1537,8 @@ private slots:
         QTemporaryDir directory;
         storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
-        storage::SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, math::FieldCheckConfiguration{}};
+        storage::SourceArchiveStart start{
+            QUuid::createUuid(), {{"source", "test"}}, 2, 1, math::FieldCheckConfiguration{}};
         start.fieldCheck->nominalFrequencyHz = 24000;
         QVERIFY(!archive.recordSourceStart(start));
         QVERIFY(!archive.lastError().isEmpty());
@@ -1565,7 +1580,8 @@ private slots:
     void requestedCheckCannotBeReassignedWhenResultIsFirstRecorded()
     {
         QTemporaryDir directory;
-        storage::SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1, math::FieldCheckConfiguration{}};
+        storage::SourceArchiveStart start{
+            QUuid::createUuid(), {{"source", "test"}}, 2, 1, math::FieldCheckConfiguration{}};
         storage::TimeSeriesArchive archive(directory.path(), format());
         QVERIFY(archive.open());
         QVERIFY(archive.recordSourceStart(start));
@@ -1578,7 +1594,7 @@ private slots:
         closure.observedFrames = 48000;
         QVERIFY(archive.finalize(closure));
         const std::vector<float> samples(48000, 0.5f);
-        for (const auto *field : {"phase", "reference", "frequency"}) {
+        for (const auto* field : {"phase", "reference", "frequency"}) {
             auto configuration = *start.fieldCheck;
             if (qstrcmp(field, "phase") == 0)
                 configuration.phase = math::FieldCheckConfiguration::Phase::Post;
@@ -1603,7 +1619,7 @@ private slots:
     void damagedFieldCheckRequestFailsRecovery_data()
     {
         QTest::addColumn<QString>("mutation");
-        for (const auto *name : {"phase", "reference", "frequency", "type", "extra", "removed", "schema"})
+        for (const auto* name : {"phase", "reference", "frequency", "type", "extra", "removed", "schema"})
             QTest::newRow(name) << QString::fromLatin1(name);
     }
 
@@ -1617,19 +1633,29 @@ private slots:
             QVERIFY(archive.recordSourceStart(
                 {QUuid::createUuid(), {{"source", "test"}}, 2, 1, math::FieldCheckConfiguration{}}));
         }
-        rewrite(directory.filePath("source-start.ofmss"), [&](QByteArray &bytes) {
-            auto object = QJsonDocument::fromJson(bytes.first(bytes.size() - 32)).object();
-            auto check = object.value("fieldCheck").toObject();
-            if (mutation == "phase") check.insert("phase", "unknown");
-            if (mutation == "reference") check.insert("referenceDb", -1);
-            if (mutation == "frequency") check.insert("nominalFrequencyHz", 24000);
-            if (mutation == "type") check.insert("referenceDb", "94");
-            if (mutation == "extra") check.insert("accepted", true);
-            object.insert("fieldCheck", check);
-            if (mutation == "removed") object.remove("fieldCheck");
-            if (mutation == "schema") object.insert("schema", 3);
-            bytes = QJsonDocument(object).toJson(QJsonDocument::Compact) + QByteArray(32, '\0');
-        }, true);
+        rewrite(
+            directory.filePath("source-start.ofmss"),
+            [&](QByteArray& bytes) {
+                auto object = QJsonDocument::fromJson(bytes.first(bytes.size() - 32)).object();
+                auto check = object.value("fieldCheck").toObject();
+                if (mutation == "phase")
+                    check.insert("phase", "unknown");
+                if (mutation == "reference")
+                    check.insert("referenceDb", -1);
+                if (mutation == "frequency")
+                    check.insert("nominalFrequencyHz", 24000);
+                if (mutation == "type")
+                    check.insert("referenceDb", "94");
+                if (mutation == "extra")
+                    check.insert("accepted", true);
+                object.insert("fieldCheck", check);
+                if (mutation == "removed")
+                    object.remove("fieldCheck");
+                if (mutation == "schema")
+                    object.insert("schema", 3);
+                bytes = QJsonDocument(object).toJson(QJsonDocument::Compact) + QByteArray(32, '\0');
+            },
+            true);
         storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(!recovered.open());
         QVERIFY(!recovered.sourceStart());
@@ -1711,9 +1737,7 @@ private slots:
             QVERIFY(recovered.inputComplete());
         }
         // Even a rechecksummed, otherwise equivalent start has a different byte digest.
-        rewrite(directory.filePath("source-start.ofmss"), [](QByteArray &bytes) {
-            bytes.insert(0, ' ');
-        }, true);
+        rewrite(directory.filePath("source-start.ofmss"), [](QByteArray& bytes) { bytes.insert(0, ' '); }, true);
         storage::TimeSeriesArchive mismatched(directory.path(), format());
         QVERIFY(!mismatched.open());
         QVERIFY(!mismatched.closure());
@@ -1722,8 +1746,8 @@ private slots:
     void damagedSourceStartFailsRecovery_data()
     {
         QTest::addColumn<QString>("mutation");
-        for (const auto *name : {"checksum", "schema", "format", "source", "channel", "type",
-                                 "extra", "trailing", "oversize", "deleted-start", "changed-snapshot"})
+        for (const auto* name : {"checksum", "schema", "format", "source", "channel", "type", "extra", "trailing",
+                                 "oversize", "deleted-start", "changed-snapshot"})
             QTest::newRow(name) << QString::fromLatin1(name);
     }
 
@@ -1747,29 +1771,39 @@ private slots:
         if (mutation == "deleted-start") {
             QVERIFY(QFile::remove(path));
         } else {
-            rewrite(path, [&](QByteArray &bytes) {
-                if (mutation == "checksum") {
-                    bytes[0] = 'x';
-                    return;
-                }
-                if (mutation == "oversize") {
-                    bytes.resize(1024 * 1024 + 1);
-                    return;
-                }
-                if (mutation == "trailing") {
-                    bytes.insert(bytes.size() - 32, 'x');
-                    return;
-                }
-                auto object = QJsonDocument::fromJson(bytes.first(bytes.size() - 32)).object();
-                if (mutation == "schema") object.insert("schema", 2);
-                if (mutation == "format") object.insert("sampleRate", 44100);
-                if (mutation == "source") object.insert("source", "not-a-uuid");
-                if (mutation == "channel") object.insert("channel", 1.5);
-                if (mutation == "type") object.insert("channels", "2");
-                if (mutation == "extra") object.insert("unexpected", true);
-                if (mutation == "changed-snapshot") object.insert("sourceSnapshot", QJsonObject{{"source", "changed"}});
-                bytes = QJsonDocument(object).toJson(QJsonDocument::Compact) + QByteArray(32, '\0');
-            }, mutation != "checksum" && mutation != "oversize");
+            rewrite(
+                path,
+                [&](QByteArray& bytes) {
+                    if (mutation == "checksum") {
+                        bytes[0] = 'x';
+                        return;
+                    }
+                    if (mutation == "oversize") {
+                        bytes.resize(1024 * 1024 + 1);
+                        return;
+                    }
+                    if (mutation == "trailing") {
+                        bytes.insert(bytes.size() - 32, 'x');
+                        return;
+                    }
+                    auto object = QJsonDocument::fromJson(bytes.first(bytes.size() - 32)).object();
+                    if (mutation == "schema")
+                        object.insert("schema", 2);
+                    if (mutation == "format")
+                        object.insert("sampleRate", 44100);
+                    if (mutation == "source")
+                        object.insert("source", "not-a-uuid");
+                    if (mutation == "channel")
+                        object.insert("channel", 1.5);
+                    if (mutation == "type")
+                        object.insert("channels", "2");
+                    if (mutation == "extra")
+                        object.insert("unexpected", true);
+                    if (mutation == "changed-snapshot")
+                        object.insert("sourceSnapshot", QJsonObject{{"source", "changed"}});
+                    bytes = QJsonDocument(object).toJson(QJsonDocument::Compact) + QByteArray(32, '\0');
+                },
+                mutation != "checksum" && mutation != "oversize");
         }
         storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(!recovered.open());
@@ -1845,8 +1879,8 @@ private slots:
     void corruptedOrMismatchedClosureFailsRecovery_data()
     {
         QTest::addColumn<QString>("mutation");
-        for (const auto *name : {"checksum", "schema", "frontier", "digest", "source", "counter",
-                                 "channel", "type", "extra", "trailing", "oversize", "deleted-tail"})
+        for (const auto* name : {"checksum", "schema", "frontier", "digest", "source", "counter", "channel", "type",
+                                 "extra", "trailing", "oversize", "deleted-tail"})
             QTest::newRow(name) << QString::fromLatin1(name);
     }
 
@@ -1869,30 +1903,41 @@ private slots:
         if (mutation == "deleted-tail") {
             QVERIFY(QFile::remove(chunkPath(directory.path())));
         } else {
-            rewrite(path, [&](QByteArray &bytes) {
-                if (mutation == "checksum") {
-                    bytes[0] = 'x';
-                    return;
-                }
-                if (mutation == "oversize") {
-                    bytes.resize(1024 * 1024 + 1);
-                    return;
-                }
-                if (mutation == "trailing") {
-                    bytes.insert(bytes.size() - 32, 'x');
-                    return;
-                }
-                auto object = QJsonDocument::fromJson(bytes.first(bytes.size() - 32)).object();
-                if (mutation == "schema") object.insert("schema", 2);
-                if (mutation == "frontier") object.insert("nextSample", "48001");
-                if (mutation == "digest") object.insert("lastDigest", QString(64, '0'));
-                if (mutation == "source") object.insert("source", "not-a-uuid");
-                if (mutation == "counter") object.insert("observedFrames", "18446744073709551616");
-                if (mutation == "channel") object.insert("channel", 1.5);
-                if (mutation == "type") object.insert("counterOverflow", "false");
-                if (mutation == "extra") object.insert("unexpected", true);
-                bytes = QJsonDocument(object).toJson(QJsonDocument::Compact) + QByteArray(32, '\0');
-            }, mutation != "checksum" && mutation != "oversize");
+            rewrite(
+                path,
+                [&](QByteArray& bytes) {
+                    if (mutation == "checksum") {
+                        bytes[0] = 'x';
+                        return;
+                    }
+                    if (mutation == "oversize") {
+                        bytes.resize(1024 * 1024 + 1);
+                        return;
+                    }
+                    if (mutation == "trailing") {
+                        bytes.insert(bytes.size() - 32, 'x');
+                        return;
+                    }
+                    auto object = QJsonDocument::fromJson(bytes.first(bytes.size() - 32)).object();
+                    if (mutation == "schema")
+                        object.insert("schema", 2);
+                    if (mutation == "frontier")
+                        object.insert("nextSample", "48001");
+                    if (mutation == "digest")
+                        object.insert("lastDigest", QString(64, '0'));
+                    if (mutation == "source")
+                        object.insert("source", "not-a-uuid");
+                    if (mutation == "counter")
+                        object.insert("observedFrames", "18446744073709551616");
+                    if (mutation == "channel")
+                        object.insert("channel", 1.5);
+                    if (mutation == "type")
+                        object.insert("counterOverflow", "false");
+                    if (mutation == "extra")
+                        object.insert("unexpected", true);
+                    bytes = QJsonDocument(object).toJson(QJsonDocument::Compact) + QByteArray(32, '\0');
+                },
+                mutation != "checksum" && mutation != "oversize");
         }
         storage::TimeSeriesArchive recovered(directory.path(), format());
         QVERIFY(!recovered.open());
@@ -1986,7 +2031,8 @@ private slots:
         closure.sourceId = QUuid::createUuid();
         closure.sourceSnapshot = {{"source", "test"}};
         closure.channelCount = 1;
-        closure.reason = overflow ? storage::SourceArchiveClosure::Reason::CounterOverflow : storage::SourceArchiveClosure::Reason::InvalidInput;
+        closure.reason = overflow ? storage::SourceArchiveClosure::Reason::CounterOverflow
+                                  : storage::SourceArchiveClosure::Reason::InvalidInput;
         closure.observedFrames = overflow ? 1 : (quint64(1) << 53) + 1;
         closure.droppedFrames = overflow ? std::numeric_limits<quint64>::max() : closure.observedFrames;
         closure.rejectedBlocks = std::numeric_limits<quint64>::max();
@@ -2054,16 +2100,34 @@ private slots:
             return value;
         };
         QVector<math::EnergyInterval> bad;
-        auto value = response(); value.zFastSquaredFullScale = -1; bad.append(value);
-        value = response(); value.zSlowSquaredFullScale = std::numeric_limits<double>::quiet_NaN(); bad.append(value);
-        value = response(); value.zFastMaximumSquaredFullScale = std::numeric_limits<double>::infinity(); bad.append(value);
-        value = response(); value.zSlowMaximumSquaredFullScale = std::numeric_limits<double>::max(); bad.append(value);
-        value = response(); value.zTimeResponseAvailable = false; bad.append(value);
-        value = response(); value.invalidSampleCount = 1; bad.append(value);
-        value = response(); value.quality = math::EnergyInterval::DeviceDiscontinuity; bad.append(value);
-        value = response(); value.zFastSquaredFullScale = 0.3; bad.append(value);
-        value = response(); value.zSlowSquaredFullScale = 0.3; bad.append(value);
-        for (const auto &invalid : bad) {
+        auto value = response();
+        value.zFastSquaredFullScale = -1;
+        bad.append(value);
+        value = response();
+        value.zSlowSquaredFullScale = std::numeric_limits<double>::quiet_NaN();
+        bad.append(value);
+        value = response();
+        value.zFastMaximumSquaredFullScale = std::numeric_limits<double>::infinity();
+        bad.append(value);
+        value = response();
+        value.zSlowMaximumSquaredFullScale = std::numeric_limits<double>::max();
+        bad.append(value);
+        value = response();
+        value.zTimeResponseAvailable = false;
+        bad.append(value);
+        value = response();
+        value.invalidSampleCount = 1;
+        bad.append(value);
+        value = response();
+        value.quality = math::EnergyInterval::DeviceDiscontinuity;
+        bad.append(value);
+        value = response();
+        value.zFastSquaredFullScale = 0.3;
+        bad.append(value);
+        value = response();
+        value.zSlowSquaredFullScale = 0.3;
+        bad.append(value);
+        for (const auto& invalid : bad) {
             QVERIFY(!archive.append({invalid}));
             QCOMPARE(archive.recovery().chunkCount, quint64(0));
             QVERIFY(!archive.lastError().isEmpty());
@@ -2123,7 +2187,7 @@ private slots:
     {
         QTest::addColumn<QString>("scenario");
         QTest::addColumn<int>("offset");
-        const auto add = [](const char *name, int offset) {
+        const auto add = [](const char* name, int offset) {
             QTest::newRow(name) << QString::fromLatin1(name) << offset;
         };
         add("unsupported-z-flags", 166);
@@ -2147,14 +2211,17 @@ private slots:
             QVERIFY(archive.open());
             QVERIFY(archive.append({interval()}));
         }
-        rewrite(chunkPath(directory.path()), [=](QByteArray &bytes) {
-            if (scenario.contains("unsupported"))
-                bytes[offset] = 4;
-            else if (scenario == "nonfinite-a-energy")
-                bytes.replace(offset, sizeof(double), QByteArray(sizeof(double), char(0xff)));
-            else
-                bytes[offset] = 1;
-        }, true);
+        rewrite(
+            chunkPath(directory.path()),
+            [=](QByteArray& bytes) {
+                if (scenario.contains("unsupported"))
+                    bytes[offset] = 4;
+                else if (scenario == "nonfinite-a-energy")
+                    bytes.replace(offset, sizeof(double), QByteArray(sizeof(double), char(0xff)));
+                else
+                    bytes[offset] = 1;
+            },
+            true);
         storage::TimeSeriesChunk output;
         output.sequence = 321;
         QString error;
@@ -2211,7 +2278,7 @@ private slots:
         QString error;
         QVERIFY2(archive.profileLevels(QTimeZone::UTC, levels, error, true), qPrintable(error));
         for (const auto minutes : math::Leq::supportedWindowMinutes)
-            for (const auto *weighting : {"A", "C"}) {
+            for (const auto* weighting : {"A", "C"}) {
                 const auto key = QString("rolling%1m%2").arg(minutes).arg(weighting);
                 QVERIFY2(levels.value(key).isObject(), qPrintable(key));
                 QVERIFY(!levels.value(key).toObject().value("fullWindow").toBool());
@@ -2284,8 +2351,7 @@ private slots:
         storage::TimeSeriesArchive archive(directory.path(), definition);
         QVERIFY(archive.open());
         const auto epoch = QDateTime(QDate(2025, 1, 1), QTime(0, 0), QTimeZone::UTC).toMSecsSinceEpoch();
-        QVERIFY(archive.append({profileInterval(2, 0, 3600, epoch, 0.04),
-                                profileInterval(2, 3600, 3600, epoch, 0.09),
+        QVERIFY(archive.append({profileInterval(2, 0, 3600, epoch, 0.04), profileInterval(2, 3600, 3600, epoch, 0.09),
                                 profileInterval(2, 7200, 10, epoch, 0.16)}));
 
         QString error;
@@ -2303,7 +2369,7 @@ private slots:
         QVERIFY(windows.at(2).toObject().value("leqADb").isNull());
 
         QVERIFY(archive.halfHourLeqA(QTimeZone::UTC, windows, error, false));
-        for (const auto &window : windows) {
+        for (const auto& window : windows) {
             QVERIFY(!window.toObject().value("complete").toBool());
             QVERIFY(window.toObject().value("leqADb").isNull());
         }
@@ -2410,28 +2476,58 @@ private slots:
         QVERIFY(archive.open());
         QVector<math::EnergyInterval> bad;
         auto value = interval();
-        value.sampleCount = 0; bad.append(value);
-        value = interval(); value.firstSample = std::numeric_limits<quint64>::max(); bad.append(value);
-        value = interval(); value.invalidSampleCount = 48001; bad.append(value);
-        value = interval(); value.clippedSampleCount = 48001; bad.append(value);
-        value = interval(); value.sumSquaredFullScale = -1; bad.append(value);
-        value = interval(); value.sumSquaredFullScale = std::numeric_limits<double>::quiet_NaN(); bad.append(value);
-        value = interval(); value.peakFullScale = std::numeric_limits<double>::infinity(); bad.append(value);
-        value = interval(); value.peakFullScale = 0; bad.append(value);
-        value = interval(); value.peakFullScale = 2; bad.append(value);
-        value = interval(); value.sumSquaredFullScale = 0.1; bad.append(value);
-        value = interval(); value.invalidSampleCount = 48000; bad.append(value);
-        value = interval(); value.monotonicStartNs = -1; bad.append(value);
-        value = interval(); value.quality = 0x80000000; bad.append(value);
-        value = interval(); value.clippedSampleCount = 1; bad.append(value);
-        value = interval(); value.peakFullScale = 1e100; bad.append(value);
-        for (const auto &invalid : bad) {
+        value.sampleCount = 0;
+        bad.append(value);
+        value = interval();
+        value.firstSample = std::numeric_limits<quint64>::max();
+        bad.append(value);
+        value = interval();
+        value.invalidSampleCount = 48001;
+        bad.append(value);
+        value = interval();
+        value.clippedSampleCount = 48001;
+        bad.append(value);
+        value = interval();
+        value.sumSquaredFullScale = -1;
+        bad.append(value);
+        value = interval();
+        value.sumSquaredFullScale = std::numeric_limits<double>::quiet_NaN();
+        bad.append(value);
+        value = interval();
+        value.peakFullScale = std::numeric_limits<double>::infinity();
+        bad.append(value);
+        value = interval();
+        value.peakFullScale = 0;
+        bad.append(value);
+        value = interval();
+        value.peakFullScale = 2;
+        bad.append(value);
+        value = interval();
+        value.sumSquaredFullScale = 0.1;
+        bad.append(value);
+        value = interval();
+        value.invalidSampleCount = 48000;
+        bad.append(value);
+        value = interval();
+        value.monotonicStartNs = -1;
+        bad.append(value);
+        value = interval();
+        value.quality = 0x80000000;
+        bad.append(value);
+        value = interval();
+        value.clippedSampleCount = 1;
+        bad.append(value);
+        value = interval();
+        value.peakFullScale = 1e100;
+        bad.append(value);
+        for (const auto& invalid : bad) {
             QVERIFY(!archive.append({invalid}));
             QVERIFY(!archive.lastError().isEmpty());
             QCOMPARE(archive.recovery().chunkCount, 0);
         }
         QVERIFY(!archive.append({}));
-        QVERIFY(!archive.append(QVector<math::EnergyInterval>(storage::TimeSeriesArchive::MaximumIntervalsPerChunk + 1, interval())));
+        QVERIFY(!archive.append(
+            QVector<math::EnergyInterval>(storage::TimeSeriesArchive::MaximumIntervalsPerChunk + 1, interval())));
         QVERIFY(archive.append({interval()}));
         QVERIFY(!archive.append({interval()}));
         QCOMPARE(archive.recovery().chunkCount, 1);
@@ -2478,7 +2574,7 @@ private slots:
             QVERIFY(archive.append({interval()}));
         }
         const auto path = chunkPath(directory.path());
-        rewrite(path, [&](QByteArray &bytes) {
+        rewrite(path, [&](QByteArray& bytes) {
             if (truncate)
                 bytes.chop(1);
             else
@@ -2511,7 +2607,7 @@ private slots:
             QVERIFY(archive.open());
             QVERIFY(archive.append({interval()}));
         }
-        rewrite(chunkPath(directory.path()), [&](QByteArray &bytes) { bytes[offset] = 99; }, true);
+        rewrite(chunkPath(directory.path()), [&](QByteArray& bytes) { bytes[offset] = 99; }, true);
         storage::TimeSeriesChunk read;
         QString error;
         QVERIFY(!storage::TimeSeriesArchive::readChunk(chunkPath(directory.path()), read, error));
@@ -2531,7 +2627,7 @@ private slots:
         other.sampleRate = 44100;
         storage::TimeSeriesArchive changed(directory.path(), other);
         QVERIFY(!changed.open());
-        rewrite(chunkPath(directory.path(), 1), [](QByteArray &bytes) { bytes[62] = 1; }, true);
+        rewrite(chunkPath(directory.path(), 1), [](QByteArray& bytes) { bytes[62] = 1; }, true);
         storage::TimeSeriesArchive broken(directory.path(), format());
         QVERIFY(!broken.open());
         QVERIFY(QFile::remove(chunkPath(directory.path())));
@@ -2636,9 +2732,9 @@ private slots:
             QVERIFY(archive.open());
             QVERIFY(archive.append({interval()}));
         }
-        rewrite(chunkPath(directory.path()), [](QByteArray &bytes) {
-            bytes.insert(bytes.size() - 32, QByteArray(8, '\0'));
-        }, true);
+        rewrite(
+            chunkPath(directory.path()),
+            [](QByteArray& bytes) { bytes.insert(bytes.size() - 32, QByteArray(8, '\0')); }, true);
         storage::TimeSeriesChunk output;
         QString error;
         QVERIFY(!storage::TimeSeriesArchive::readChunk(chunkPath(directory.path()), output, error));
@@ -2693,14 +2789,18 @@ private slots:
     }
 };
 
-int main(int argc, char **argv)
+int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
     if (app.arguments().size() == 4 && app.arguments().at(1) == "--field-check-crash") {
         const auto stage = app.arguments().at(3);
         storage::TimeSeriesArchive archive(app.arguments().at(2), format());
-        const storage::SourceArchiveStart start{QUuid::createUuid(), {{"source", "test"}}, 2, 1,
-                                       math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Post, 114, 1000}};
+        const storage::SourceArchiveStart start{
+            QUuid::createUuid(),
+            {{"source", "test"}},
+            2,
+            1,
+            math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Post, 114, 1000}};
         if (!archive.open() || !archive.recordSourceStart(start))
             return 1;
         if (stage != "start" && !archive.append({interval()}))

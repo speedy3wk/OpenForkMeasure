@@ -24,14 +24,15 @@
 #include "xyseriesnode.h"
 #include "chart/levelplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class LevelSeriesNode : public XYSeriesNode
 {
     Q_OBJECT
 
 public:
-    LevelSeriesNode(QQuickItem *item);
+    LevelSeriesNode(QQuickItem* item);
     ~LevelSeriesNode();
 
 protected:
@@ -42,7 +43,7 @@ protected:
 
 private:
     //! MTLRenderPipelineState
-    void *m_pipeline = nullptr;
+    void* m_pipeline = nullptr;
 
     Weighting::Curve m_curve = Weighting::A;
     Meter::Time m_time = Meter::Slow;

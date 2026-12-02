@@ -24,19 +24,20 @@
 #include "source/sourcelist.h"
 #include "shared/source_shared.h"
 
-namespace Meta {
+namespace Meta
+{
 
 class Group : public Meta::Base
 {
 public:
     Group() = default;
 
-    virtual SourceList *sourceList() = 0;
-    virtual unsigned    size() const = 0;
+    virtual SourceList* sourceList() = 0;
+    virtual unsigned size() const = 0;
 
-    virtual Shared::Source  pop(const QUuid &) = 0;
+    virtual Shared::Source pop(const QUuid&) = 0;
 
-//virtual signals:
+    //virtual signals:
     virtual void sizeChanged() = 0;
 };
 

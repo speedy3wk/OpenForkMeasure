@@ -17,7 +17,8 @@
  */
 #include "format.h"
 
-namespace audio {
+namespace audio
+{
 
 bool Format::isValid() const
 {
@@ -27,10 +28,9 @@ bool Format::isValid() const
 } // namespace audio
 
 
-QDebug operator << (QDebug dbg, const audio::Format &f)
+QDebug operator<<(QDebug dbg, const audio::Format& f)
 {
-    dbg.nospace() << "audio format: {sampleRate:"
-                  << f.sampleRate << " channelCount:" << f.channelCount << "}";
+    dbg.nospace() << "audio format: {sampleRate:" << f.sampleRate << " channelCount:" << f.channelCount << "}";
 
     return dbg.maybeSpace();
 }

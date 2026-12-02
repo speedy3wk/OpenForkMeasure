@@ -19,14 +19,14 @@
 #include "../xyplot.h"
 #include <Metal/Metal.h>
 
-namespace Chart {
+namespace Chart
+{
 
 #define id_cast(T, t) static_cast<id<T>>(t)
 
-XYSeriesNode::XYSeriesNode(QQuickItem *item) : SeriesNode(item),
-    m_matrix(),
-    m_xMin(0.f), m_xMax(0.f), m_yMin(0.f), m_yMax(0.f),
-    m_vertexBuffer(nullptr),  m_matrixBuffer(nullptr)
+XYSeriesNode::XYSeriesNode(QQuickItem* item)
+    : SeriesNode(item), m_matrix(), m_xMin(0.f), m_xMax(0.f), m_yMin(0.f), m_yMax(0.f), m_vertexBuffer(nullptr),
+      m_matrixBuffer(nullptr)
 {
 }
 
@@ -38,14 +38,9 @@ XYSeriesNode::~XYSeriesNode()
 
 void XYSeriesNode::synchronizeMatrix()
 {
-    if (auto *plot = dynamic_cast<XYPlot *>(m_item->parent())) {
-        if (
-            m_xMin != plot->xAxis()->min() ||
-            m_xMax != plot->xAxis()->max() ||
-            m_yMin != plot->yAxis()->min() ||
-            m_yMax != plot->yAxis()->max()
-        ) {
-
+    if (auto* plot = dynamic_cast<XYPlot*>(m_item->parent())) {
+        if (m_xMin != plot->xAxis()->min() || m_xMax != plot->xAxis()->max() || m_yMin != plot->yAxis()->min() ||
+            m_yMax != plot->yAxis()->max()) {
             m_xMin = plot->xAxis()->min();
             m_xMax = plot->xAxis()->max();
             m_yMin = plot->yAxis()->min();
@@ -55,13 +50,13 @@ void XYSeriesNode::synchronizeMatrix()
     }
 }
 
-void *XYSeriesNode::initLine(QString vertexProgramName)
+void* XYSeriesNode::initLine(QString vertexProgramName)
 {
     auto library = id_cast(MTLLibrary, m_library);
-    auto vertexProgram = [library newFunctionWithName:vertexProgramName.toNSString() ];
-    auto fragmentProgram = [library newFunctionWithName:@"fillColor" ];
+    auto vertexProgram = [library newFunctionWithName:vertexProgramName.toNSString()];
+    auto fragmentProgram = [library newFunctionWithName:@"fillColor"];
 
-    MTLVertexDescriptor *inputLayout = [MTLVertexDescriptor vertexDescriptor];
+    MTLVertexDescriptor* inputLayout = [MTLVertexDescriptor vertexDescriptor];
     inputLayout.attributes[0].format = MTLVertexFormatFloat2;
     inputLayout.attributes[0].offset = 0;
     inputLayout.attributes[0].bufferIndex = 0;
@@ -76,16 +71,14 @@ void *XYSeriesNode::initLine(QString vertexProgramName)
 
     inputLayout.layouts[0].stride = 5 * sizeof(float);
 
-    auto pipelineStateDescriptor = static_cast<MTLRenderPipelineDescriptor *>(allocPipelineStateDescriptor());
+    auto pipelineStateDescriptor = static_cast<MTLRenderPipelineDescriptor*>(allocPipelineStateDescriptor());
     pipelineStateDescriptor.vertexDescriptor = inputLayout;
     pipelineStateDescriptor.vertexFunction = vertexProgram;
     pipelineStateDescriptor.fragmentFunction = fragmentProgram;
 
-    NSError *error = nil;
-    auto pipeline = [
-                        id_cast(MTLDevice, m_device)
-                        newRenderPipelineStateWithDescriptor: pipelineStateDescriptor
-                        error: &error];
+    NSError* error = nil;
+    auto pipeline = [id_cast(MTLDevice, m_device) newRenderPipelineStateWithDescriptor:pipelineStateDescriptor
+                                                                                 error:&error];
 
     if (!pipeline) {
         const QString msg = QString::fromNSString(error.localizedDescription);
@@ -97,54 +90,46 @@ void *XYSeriesNode::initLine(QString vertexProgramName)
 
     [pipelineStateDescriptor release];
 
-    m_matrixBuffer = [
-                         id_cast(MTLDevice, m_device)
-                         newBufferWithLength: 16 * sizeof(float)
-                         options: MTLResourceStorageModeShared
-                     ];
+    m_matrixBuffer = [id_cast(MTLDevice, m_device) newBufferWithLength:16 * sizeof(float)
+                                                               options:MTLResourceStorageModeShared];
 
     return pipeline;
 }
 
-float *XYSeriesNode::vertexBuffer(unsigned int maxBufferSize)
+float* XYSeriesNode::vertexBuffer(unsigned int maxBufferSize)
 {
     if ([id_cast(MTLBuffer, m_vertexBuffer) length] != maxBufferSize * sizeof(float)) {
         [id_cast(MTLBuffer, m_vertexBuffer) release];
-        m_vertexBuffer = [
-                             id_cast(MTLDevice, m_device)
-                             newBufferWithLength: maxBufferSize * sizeof(float)
-                             options: MTLResourceStorageModeShared
-                         ];
+        m_vertexBuffer = [id_cast(MTLDevice, m_device) newBufferWithLength:maxBufferSize * sizeof(float)
+                                                                   options:MTLResourceStorageModeShared];
     }
-    return static_cast<float *>([id_cast(MTLBuffer, m_vertexBuffer) contents]);
+    return static_cast<float*>([id_cast(MTLBuffer, m_vertexBuffer) contents]);
 }
 
-void XYSeriesNode::encodeLine(void *pipeline, unsigned int verticiesCount)
+void XYSeriesNode::encodeLine(void* pipeline, unsigned int verticiesCount)
 {
     if (!pipeline) {
         return;
     }
-    void *matrix_ptr = [id_cast(MTLBuffer, m_matrixBuffer) contents];
+    void* matrix_ptr = [id_cast(MTLBuffer, m_matrixBuffer) contents];
     if (matrix_ptr) {
-        m_matrix.copyDataTo(static_cast<float *>(matrix_ptr));
+        m_matrix.copyDataTo(static_cast<float*>(matrix_ptr));
     }
 
     auto encoder = id_cast(MTLRenderCommandEncoder, commandEncoder());
-    [encoder setVertexBuffer: id_cast(MTLBuffer, m_vertexBuffer) offset: 0 atIndex: 0];
-    [encoder setVertexBuffer: id_cast(MTLBuffer, m_matrixBuffer) offset: 0 atIndex: 1];
-    [encoder setVertexBuffer: id_cast(MTLBuffer, m_sizeBuffer)   offset: 0 atIndex: 2];
-    [encoder setVertexBuffer: id_cast(MTLBuffer, m_widthBuffer)  offset: 0 atIndex: 3];
-    [encoder setFragmentBuffer: id_cast(MTLBuffer, m_colorBuffer) offset: 0 atIndex: 1];
-    [encoder setRenderPipelineState: id_cast(MTLRenderPipelineState, pipeline)];
-    [encoder drawPrimitives: MTLPrimitiveTypeTriangle
-             vertexStart: 0
-             vertexCount: verticiesCount];
+    [encoder setVertexBuffer:id_cast(MTLBuffer, m_vertexBuffer) offset:0 atIndex:0];
+    [encoder setVertexBuffer:id_cast(MTLBuffer, m_matrixBuffer) offset:0 atIndex:1];
+    [encoder setVertexBuffer:id_cast(MTLBuffer, m_sizeBuffer) offset:0 atIndex:2];
+    [encoder setVertexBuffer:id_cast(MTLBuffer, m_widthBuffer) offset:0 atIndex:3];
+    [encoder setFragmentBuffer:id_cast(MTLBuffer, m_colorBuffer) offset:0 atIndex:1];
+    [encoder setRenderPipelineState:id_cast(MTLRenderPipelineState, pipeline)];
+    [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:verticiesCount];
 
     [encoder endEncoding];
 }
 
-float XYSeriesNode::coherenceSpline(const bool &coherence, const float &threshold, const float data[4],
-                                    const float &t) const
+float XYSeriesNode::coherenceSpline(const bool& coherence, const float& threshold, const float data[4],
+                                    const float& t) const
 {
     if (!coherence) {
         return 1.f;
@@ -163,9 +148,8 @@ float XYSeriesNode::coherenceSpline(const bool &coherence, const float &threshol
     return alpha;
 }
 
-void XYSeriesNode::addLinePoint(float *vertex_ptr, unsigned int &i, unsigned int &verticiesCount,
-                                const float &x, const float &y,
-                                const float &dX, const float &dY, const float &d)
+void XYSeriesNode::addLinePoint(float* vertex_ptr, unsigned int& i, unsigned int& verticiesCount, const float& x,
+                                const float& y, const float& dX, const float& dY, const float& d)
 {
     vertex_ptr[i + 0] = x;
     vertex_ptr[i + 1] = y;
@@ -174,12 +158,13 @@ void XYSeriesNode::addLinePoint(float *vertex_ptr, unsigned int &i, unsigned int
     vertex_ptr[i + 3] = dY;
 
     vertex_ptr[i + 4] = d;
-    verticiesCount ++;
+    verticiesCount++;
     i += 5;
 }
 
-void XYSeriesNode::addLineSegment(float *vertex_ptr, unsigned int &i, unsigned int &verticiesCount,
-                                  const float &fromX, const float &fromY, const float &toX, const float &toY, const float &fromC, const float &toC)
+void XYSeriesNode::addLineSegment(float* vertex_ptr, unsigned int& i, unsigned int& verticiesCount, const float& fromX,
+                                  const float& fromY, const float& toX, const float& toY, const float& fromC,
+                                  const float& toC)
 {
     addLinePoint(vertex_ptr, i, verticiesCount, fromX, fromY, toX, toY, fromC);
     addLinePoint(vertex_ptr, i, verticiesCount, fromX, fromY, toX, toY, fromC);

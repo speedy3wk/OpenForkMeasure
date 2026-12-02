@@ -25,24 +25,19 @@
 #include <QMetaProperty>
 #include <cmath>
 
-namespace Chart {
+namespace Chart
+{
 
 const std::map<MeterPlot::Type, QString> MeterPlot::m_typesMap = {
-    {MeterPlot::Type::RMS,   "RMS"  },
-    {MeterPlot::Type::Peak,  "Peak" },
-    {MeterPlot::Type::Crest, "Crest"},
-    {MeterPlot::Type::THDN,  "THD+N"},
-    {MeterPlot::Type::Time,  "Time" },
-    {MeterPlot::Type::Leq,   "Leq"  },
-    {MeterPlot::Type::Gain,  "Gain" },
-    {MeterPlot::Type::Delay, "Delay"},
-    {MeterPlot::Type::LeqRaster, "Leq Raster"},
-    {MeterPlot::Type::LE,    "LE"},
-    {MeterPlot::Type::LEX,   "LEX,8h"},
+    {MeterPlot::Type::RMS, "RMS"},    {MeterPlot::Type::Peak, "Peak"},   {MeterPlot::Type::Crest, "Crest"},
+    {MeterPlot::Type::THDN, "THD+N"}, {MeterPlot::Type::Time, "Time"},   {MeterPlot::Type::Leq, "Leq"},
+    {MeterPlot::Type::Gain, "Gain"},  {MeterPlot::Type::Delay, "Delay"}, {MeterPlot::Type::LeqRaster, "Leq Raster"},
+    {MeterPlot::Type::LE, "LE"},      {MeterPlot::Type::LEX, "LEX,8h"},
 };
 
-MeterPlot::MeterPlot(QObject *parent) : QObject(parent), LevelObject(),
-    m_source(nullptr), m_sourceList(nullptr), m_settings(nullptr), m_timer(this), m_blockTimer(this), m_type(RMS), m_threshold(0)
+MeterPlot::MeterPlot(QObject* parent)
+    : QObject(parent), LevelObject(), m_source(nullptr), m_sourceList(nullptr), m_settings(nullptr), m_timer(this),
+      m_blockTimer(this), m_type(RMS), m_threshold(0)
 {
     m_timer.setInterval(1000);
     m_blockTimer.setSingleShot(true);
@@ -112,7 +107,8 @@ void MeterPlot::setSource(QUuid sourceId)
 
         if (m_source) {
             connect(m_source.get(), &Abstract::Source::readyRead, this, &MeterPlot::sourceReadyRead);
-            connect(m_source.get(), &Abstract::Source::beforeDestroy, this, &MeterPlot::resetSource, Qt::DirectConnection);
+            connect(m_source.get(), &Abstract::Source::beforeDestroy, this, &MeterPlot::resetSource,
+                    Qt::DirectConnection);
             connect(m_source.get(), &Abstract::Source::nameChanged, this, &MeterPlot::sourceNameChanged);
             connect(m_source.get(), &Abstract::Source::activeChanged, this, &MeterPlot::updateLevelResponse);
             connect(m_source.get(), &Abstract::Source::splCorrectionChanged, this, &MeterPlot::valueChanged);
@@ -167,9 +163,9 @@ QString MeterPlot::titleDetail() const
     // The detector and the Leq window are qualifiers of the reading, not part
     // of its name, so they sit on their own line under the title.
     const auto response = m_source ? m_source->property("levelResponse") : QVariant{};
-    const auto detector = !response.isValid() ? QString{} :
-                          response.toInt() == Meter::Exponential ? tr("exponential")
-                                                                 : tr("moving average");
+    const auto detector = !response.isValid()                      ? QString{}
+                          : response.toInt() == Meter::Exponential ? tr("exponential")
+                                                                   : tr("moving average");
     switch (m_type) {
     case Leq:
         return leqTotal() ? tr("since start") : tr("rolling");
@@ -224,8 +220,8 @@ bool MeterPlot::sampleEnergyLeq() const
 
 math::Leq::LiveValue MeterPlot::liveLeq() const
 {
-    auto result = m_type == LeqRaster ? m_source->liveLeqWindow(curve(), rasterMinutes()) :
-                                       m_source->liveLeq(curve(), timeName());
+    auto result = m_type == LeqRaster ? m_source->liveLeqWindow(curve(), rasterMinutes())
+                                      : m_source->liveLeq(curve(), timeName());
     if (result.sampleUtcMs && std::abs(QDateTime::currentMSecsSinceEpoch() - result.sampleUtcMs) > 2000)
         return {};
     return result;
@@ -292,9 +288,9 @@ QString MeterPlot::statisticStatus() const
     }
     case Leq:
         if (maximum() && !leqTotal())
-            return value.historical ? tr("Recorded maximum") :
-                   value.complete ? tr("Highest full window since start") :
-                                    tr("No full %1 window yet · highest observed").arg(timeName().trimmed());
+            return value.historical ? tr("Recorded maximum")
+                   : value.complete ? tr("Highest full window since start")
+                                    : tr("No full %1 window yet · highest observed").arg(timeName().trimmed());
         [[fallthrough]];
     case LE:
     case LEX:
@@ -322,8 +318,9 @@ QString MeterPlot::statusText() const
         return {};
     const auto live = liveLeq();
     if (m_type == Leq && !std::isnan(live.atSeconds))
-        return live.complete ? tr("At %1 · %2 window").arg(formatElapsed(live.atSeconds), timeName().trimmed())
-                             : tr("At %1 · no full %2 window yet").arg(formatElapsed(live.atSeconds), timeName().trimmed());
+        return live.complete
+                   ? tr("At %1 · %2 window").arg(formatElapsed(live.atSeconds), timeName().trimmed())
+                   : tr("At %1 · no full %2 window yet").arg(formatElapsed(live.atSeconds), timeName().trimmed());
     if (m_type == LeqRaster) {
         if (std::isnan(live.windowDb))
             return live.windowSeconds > 0 ? tr("No value: clock discontinuity in this window")
@@ -331,8 +328,9 @@ QString MeterPlot::statusText() const
         const auto window = timeName().trimmed();
         if (!std::isnan(live.atSeconds)) {
             const auto at = tr("At %1").arg(formatElapsed(live.atSeconds));
-            return live.windowComplete ? tr("%1 · complete %2 window").arg(at, window)
-                                       : tr("%1 · %2 of the %3 window observed").arg(at, formatElapsed(live.windowSeconds), window);
+            return live.windowComplete
+                       ? tr("%1 · complete %2 window").arg(at, window)
+                       : tr("%1 · %2 of the %3 window observed").arg(at, formatElapsed(live.windowSeconds), window);
         }
         if (!live.windowValid)
             return tr("Invalid input in this window · %1 observed").arg(formatElapsed(live.windowSeconds));
@@ -341,8 +339,8 @@ QString MeterPlot::statusText() const
     }
     if (std::isnan(live.db))
         return tr("Waiting for audio");
-    return live.complete ? QString{} :
-        tr("Provisional: %1 / %2").arg(formatElapsed(live.seconds), m_leq.timeName().trimmed());
+    return live.complete ? QString{}
+                         : tr("Provisional: %1 / %2").arg(formatElapsed(live.seconds), m_leq.timeName().trimmed());
 }
 
 QString MeterPlot::indication() const
@@ -359,10 +357,14 @@ QString MeterPlot::indication() const
     if (live.windowSeconds <= 0 || std::isnan(live.windowDb))
         return "unknown";
     switch (live.budget(threshold() - SPL_OFFSET - m_source->splCorrection(curve()))) {
-    case math::Leq::LiveValue::Safe: return "green";
-    case math::Leq::LiveValue::Reduce: return "yellow";
-    case math::Leq::LiveValue::Exhausted: return "red";
-    default: return "unknown";
+    case math::Leq::LiveValue::Safe:
+        return "green";
+    case math::Leq::LiveValue::Reduce:
+        return "yellow";
+    case math::Leq::LiveValue::Exhausted:
+        return "red";
+    default:
+        return "unknown";
     }
 }
 
@@ -374,8 +376,8 @@ QString MeterPlot::previewText() const
     if (!std::isnan(live.atSeconds))
         return {};
     if (!live.windowEndUtcMs)
-        return std::isnan(live.db) ? tr("Window forecast: waiting for audio") :
-                                   tr("Window forecast: timing unavailable");
+        return std::isnan(live.db) ? tr("Window forecast: waiting for audio")
+                                   : tr("Window forecast: timing unavailable");
     if (std::isnan(live.projectedEndDb))
         return tr("Window forecast: insufficient valid audio");
     const auto start = QDateTime::fromMSecsSinceEpoch(live.windowStartUtcMs).toLocalTime().toString("HH:mm");
@@ -398,10 +400,14 @@ QString MeterPlot::previewVerdict() const
     if (!live.windowEndUtcMs || std::isnan(live.projectedEndDb))
         return {};
     switch (live.budget(threshold() - SPL_OFFSET - m_source->splCorrection(curve()))) {
-    case math::Leq::LiveValue::Safe: return tr("Below forecast limit");
-    case math::Leq::LiveValue::Reduce: return tr("Reduce level");
-    case math::Leq::LiveValue::Exhausted: return tr("Energy budget exhausted");
-    default: return tr("Earlier exposure unknown");
+    case math::Leq::LiveValue::Safe:
+        return tr("Below forecast limit");
+    case math::Leq::LiveValue::Reduce:
+        return tr("Reduce level");
+    case math::Leq::LiveValue::Exhausted:
+        return tr("Energy budget exhausted");
+    default:
+        return tr("Earlier exposure unknown");
     }
 }
 
@@ -415,10 +421,14 @@ QString MeterPlot::budget() const
     if (!live.windowEndUtcMs || std::isnan(live.projectedEndDb))
         return {};
     switch (live.budget(threshold() - SPL_OFFSET - m_source->splCorrection(curve()))) {
-    case math::Leq::LiveValue::Safe: return "safe";
-    case math::Leq::LiveValue::Reduce: return "reduce";
-    case math::Leq::LiveValue::Exhausted: return "exhausted";
-    default: return "unknown";
+    case math::Leq::LiveValue::Safe:
+        return "safe";
+    case math::Leq::LiveValue::Reduce:
+        return "reduce";
+    case math::Leq::LiveValue::Exhausted:
+        return "exhausted";
+    default:
+        return "unknown";
     }
 }
 
@@ -518,8 +528,8 @@ QString MeterPlot::dBValue() const
         if (m_type == LE || m_type == LEX) {
             if (value.observedSeconds <= 0)
                 return tr("unavailable");
-            level = m_type == LE ? math::Leq::exposureLevel(level, value.observedSeconds) :
-                                   math::Leq::lex8h(level, value.observedSeconds);
+            level = m_type == LE ? math::Leq::exposureLevel(level, value.observedSeconds)
+                                 : math::Leq::lex8h(level, value.observedSeconds);
         }
     } else if (needsCursor()) {
         // Not unavailable: the value exists once the cursor selects a time.
@@ -539,8 +549,7 @@ QString MeterPlot::dBValue() const
             level = m_source->currentLeq(curve(), timeName(), m_leq).db + displayOffset();
             break;
         case LeqRaster:
-            level = sampleEnergyLeq() ? liveLeq().windowDb + displayOffset() :
-                                       std::numeric_limits<double>::quiet_NaN();
+            level = sampleEnergyLeq() ? liveLeq().windowDb + displayOffset() : std::numeric_limits<double>::quiet_NaN();
             break;
         case Gain:
             level = m_source->level(Weighting::Z, Meter::Slow) - m_source->referenceLevel();
@@ -564,7 +573,7 @@ QString MeterPlot::timeValue() const
 
 QString MeterPlot::thdnValue() const
 {
-    auto level = m_source->level(Weighting::Curve::Z, Meter::Time::Slow) - m_source->referenceLevel();//Ref: Z Slow
+    auto level = m_source->level(Weighting::Curve::Z, Meter::Time::Slow) - m_source->referenceLevel(); //Ref: Z Slow
     if (!std::isfinite(level) && level != -std::numeric_limits<float>::infinity())
         return tr("unavailable");
     level = 100 * std::pow(10, level / 20);
@@ -573,7 +582,7 @@ QString MeterPlot::thdnValue() const
     if (level < 1) {
         return QString("%1").arg(level * 10, 0, 'f', 1) + QString::fromUtf8("‰");
     } else {
-        return QString("%1\%" ).arg(level, 0, 'f', 1);
+        return QString("%1\%").arg(level, 0, 'f', 1);
     }
 }
 
@@ -583,7 +592,7 @@ QString MeterPlot::delayValue() const
         auto delay = inputSource->estimatedDelta();
         if (!inputSource->sampleRate())
             return QString("N/A");
-        return QString("%1" ).arg(delay * 1000.f / inputSource->sampleRate(), 0, 'f', 1);
+        return QString("%1").arg(delay * 1000.f / inputSource->sampleRate(), 0, 'f', 1);
     }
     if (auto inputSource = std::dynamic_pointer_cast<remote::InputItem>(m_source)) {
         if (!inputSource->hasEstimatedDelay() || !inputSource->sampleRate())
@@ -685,30 +694,30 @@ QList<workspace::ProfileRule> MeterPlot::ruleEntries() const
 {
     QList<workspace::ProfileRule> result;
     result.reserve(m_rules.size());
-    for (const auto &entry : m_rules)
+    for (const auto& entry : m_rules)
         result.append(workspace::ProfileRule::fromVariantMap(entry.toMap()));
     return result;
 }
 
-void MeterPlot::setRuleEntries(const QList<workspace::ProfileRule> &rules)
+void MeterPlot::setRuleEntries(const QList<workspace::ProfileRule>& rules)
 {
     QVariantList result;
     result.reserve(rules.size());
-    for (const auto &rule : rules)
+    for (const auto& rule : rules)
         result.append(rule.toVariantMap());
     setRules(result);
 }
 
-void MeterPlot::setRules(const QVariantList &rules)
+void MeterPlot::setRules(const QVariantList& rules)
 {
     if (m_rules == rules)
         return;
     m_rules = rules;
     m_profileRules.clear();
-    for (const auto &entry : rules) {
+    for (const auto& entry : rules) {
         const auto rule = entry.toMap();
-        const auto meter = assessment::meterConfiguration(
-            rule.value(QStringLiteral("metric")).toString(), rule.value(QStringLiteral("windowMinutes")).toInt());
+        const auto meter = assessment::meterConfiguration(rule.value(QStringLiteral("metric")).toString(),
+                                                          rule.value(QStringLiteral("windowMinutes")).toInt());
         bool limitValid = false;
         const auto limit = rule.value(QStringLiteral("limitDb")).toFloat(&limitValid);
         if (meter.isEmpty() || !limitValid)
@@ -721,7 +730,7 @@ void MeterPlot::setRules(const QVariantList &rules)
     emit rulesChanged();
 }
 
-bool MeterPlot::matches(const ProfileRule &rule) const
+bool MeterPlot::matches(const ProfileRule& rule) const
 {
     if (rule.type != typeName() || rule.curve != curveName())
         return false;
@@ -742,9 +751,9 @@ bool MeterPlot::matches(const ProfileRule &rule) const
     }
 }
 
-const MeterPlot::ProfileRule *MeterPlot::matchedRule() const
+const MeterPlot::ProfileRule* MeterPlot::matchedRule() const
 {
-    for (const auto &rule : m_profileRules) {
+    for (const auto& rule : m_profileRules) {
         if (matches(rule))
             return &rule;
     }
@@ -758,7 +767,7 @@ bool MeterPlot::profileMatched() const
 
 QString MeterPlot::profileLabel() const
 {
-    const auto *rule = matchedRule();
+    const auto* rule = matchedRule();
     return rule ? rule->label : QString{};
 }
 
@@ -766,7 +775,7 @@ QString MeterPlot::profileName() const
 {
     if (!m_profileName.isEmpty())
         return m_profileName;
-    for (const auto &entry : m_rules) {
+    for (const auto& entry : m_rules) {
         const auto name = entry.toMap().value(QStringLiteral("profileName")).toString();
         if (!name.isEmpty())
             return name;
@@ -774,7 +783,7 @@ QString MeterPlot::profileName() const
     return {};
 }
 
-void MeterPlot::setProfileName(const QString &profileName)
+void MeterPlot::setProfileName(const QString& profileName)
 {
     if (m_profileName == profileName)
         return;
@@ -785,12 +794,12 @@ void MeterPlot::setProfileName(const QString &profileName)
 QStringList MeterPlot::profileChoices() const
 {
     QStringList choices;
-    for (const auto &rule : m_profileRules)
+    for (const auto& rule : m_profileRules)
         choices << rule.label;
     return choices;
 }
 
-void MeterPlot::applyRule(const ProfileRule &rule)
+void MeterPlot::applyRule(const ProfileRule& rule)
 {
     setType(rule.type);
     setCurve(rule.curve);
@@ -804,14 +813,14 @@ void MeterPlot::applyRule(const ProfileRule &rule)
 QStringList MeterPlot::choices() const
 {
     QStringList list;
-    for (const auto &rule : m_profileRules)
+    for (const auto& rule : m_profileRules)
         list << QStringLiteral("● ") + rule.label;
     return list + getAvailableTypes();
 }
 
 int MeterPlot::choiceIndex() const
 {
-    if (const auto *rule = matchedRule())
+    if (const auto* rule = matchedRule())
         return int(rule - m_profileRules.data());
     const auto index = getAvailableTypes().indexOf(typeName());
     return index < 0 ? -1 : int(m_profileRules.size() + std::size_t(index));
@@ -836,9 +845,9 @@ int MeterPlot::nearestProfileChoice() const
     int closest = -1;
     int closestScore = -1;
     for (std::size_t index = 0; index < m_profileRules.size(); ++index) {
-        const auto &rule = m_profileRules[index];
-        const int score = (rule.type == typeName() ? 4 : 0) + (rule.curve == curveName() ? 2 : 0) +
-                          (rule.time == timeName() ? 1 : 0);
+        const auto& rule = m_profileRules[index];
+        const int score =
+            (rule.type == typeName() ? 4 : 0) + (rule.curve == curveName() ? 2 : 0) + (rule.time == timeName() ? 1 : 0);
         if (score > closestScore) {
             closest = int(index);
             closestScore = score;
@@ -847,49 +856,37 @@ int MeterPlot::nearestProfileChoice() const
     return closest;
 }
 
-void MeterPlot::setSettings(Settings *newSettings)
+void MeterPlot::setSettings(Settings* newSettings)
 {
     if (m_settings == newSettings)
         return;
     m_settings = newSettings;
 
-    setSource(
-        m_settings->reactValue<MeterPlot, QUuid>("source", this, &MeterPlot::sourceChanged, source()).toUuid()
-    );
+    setSource(m_settings->reactValue<MeterPlot, QUuid>("source", this, &MeterPlot::sourceChanged, source()).toUuid());
     setCurve(
-        m_settings->reactValue<MeterPlot, QString>("curve", this, &MeterPlot::curveChanged, curveName()).toString()
-    );
-    setType(
-        m_settings->reactValue<MeterPlot, QString>("type", this, &MeterPlot::typeChanged, typeName()).toString()
-    );
-    setTime(
-        m_settings->reactValue<MeterPlot, QString>("time", this, &MeterPlot::timeChanged, timeName()).toString()
-    );
-    setMode(
-        m_settings->reactValue<MeterPlot, Chart::LevelObject::Mode>("mode", this, &MeterPlot::modeChanged, mode()).toInt()
-    );
+        m_settings->reactValue<MeterPlot, QString>("curve", this, &MeterPlot::curveChanged, curveName()).toString());
+    setType(m_settings->reactValue<MeterPlot, QString>("type", this, &MeterPlot::typeChanged, typeName()).toString());
+    setTime(m_settings->reactValue<MeterPlot, QString>("time", this, &MeterPlot::timeChanged, timeName()).toString());
+    setMode(m_settings->reactValue<MeterPlot, Chart::LevelObject::Mode>("mode", this, &MeterPlot::modeChanged, mode())
+                .toInt());
     // A matched tile shows the rule's limit; the saved threshold stays the tile's own.
     setThreshold(m_settings->value(QStringLiteral("threshold"), m_threshold).toFloat());
-    setPause(
-        m_settings->reactValue<MeterPlot, bool>("pause", this, &MeterPlot::pauseChanged, pause()).toBool()
-    );
+    setPause(m_settings->reactValue<MeterPlot, bool>("pause", this, &MeterPlot::pauseChanged, pause()).toBool());
     setMaximum(
-        m_settings->reactValue<MeterPlot, bool>("maximum", this, &MeterPlot::maximumChanged, maximum()).toBool()
-    );
+        m_settings->reactValue<MeterPlot, bool>("maximum", this, &MeterPlot::maximumChanged, maximum()).toBool());
     setInterpolated(
-        m_settings->reactValue<MeterPlot, bool>("interpolated", this, &MeterPlot::interpolatedChanged,
-                                                interpolated()).toBool()
-    );
+        m_settings->reactValue<MeterPlot, bool>("interpolated", this, &MeterPlot::interpolatedChanged, interpolated())
+            .toBool());
     if (m_measurementsMode)
         setMode(SPL);
 }
 
-SourceList *MeterPlot::sourceList() const
+SourceList* MeterPlot::sourceList() const
 {
     return m_sourceList;
 }
 
-void MeterPlot::setSourceList(SourceList *sourceList)
+void MeterPlot::setSourceList(SourceList* sourceList)
 {
     if (m_sourceList == sourceList) {
         return;
@@ -907,7 +904,7 @@ void MeterPlot::setSourceList(SourceList *sourceList)
 float MeterPlot::threshold() const
 {
     // A tile showing a profile rule uses the rule's limit.
-    const auto *rule = matchedRule();
+    const auto* rule = matchedRule();
     return rule ? rule->limit : m_threshold;
 }
 
@@ -990,7 +987,7 @@ QString MeterPlot::timeName() const
     return LevelObject::timeName();
 }
 
-void MeterPlot::setTime(const QString &time)
+void MeterPlot::setTime(const QString& time)
 {
     switch (m_type) {
     case LeqRaster:
@@ -1024,7 +1021,6 @@ void MeterPlot::updateThreshold()
     if (matchedRule())
         return;
     switch (curve()) {
-
     case Weighting::A:
     case Weighting::B:
     case Weighting::K:
@@ -1040,7 +1036,7 @@ void MeterPlot::updateThreshold()
 
 void MeterPlot::resetSource()
 {
-    setSource(QUuid {});
+    setSource(QUuid{});
 }
 
 void MeterPlot::sourceReadyRead()
@@ -1069,16 +1065,16 @@ void MeterPlot::sourceReadyRead()
         if (m_source && m_source->property("levelResponse").toInt() == Meter::Exponential)
             changed();
         break;
-    case Time:
-    {/*ignore*/}
+    case Time: { /*ignore*/
+    }
     }
 }
 
 void MeterPlot::timeReadyRead()
 {
     if (m_type == Leq || m_type == LeqRaster || m_type == LE || m_type == LEX) {
-        if (m_source && m_source->active() &&
-            m_type == Leq && m_source->property("levelResponse").toInt() != Meter::Exponential)
+        if (m_source && m_source->active() && m_type == Leq &&
+            m_source->property("levelResponse").toInt() != Meter::Exponential)
             m_leq.addOneSecondValue(m_source->level(curve(), Meter::Time::Fast));
         emit valueChanged();
     } else if (m_type == Time) {
@@ -1086,7 +1082,7 @@ void MeterPlot::timeReadyRead()
     }
 }
 
-const MeterPlot::Type &MeterPlot::type() const
+const MeterPlot::Type& MeterPlot::type() const
 {
     return m_type;
 }
@@ -1095,12 +1091,13 @@ QString MeterPlot::typeName() const noexcept
 {
     try {
         return m_typesMap.at(m_type);
-    } catch (const std::out_of_range &) {}
+    } catch (const std::out_of_range&) {
+    }
 
     return "";
 }
 
-void MeterPlot::setType(const Type &type)
+void MeterPlot::setType(const Type& type)
 {
     if (m_type == type)
         return;
@@ -1118,9 +1115,9 @@ void MeterPlot::setType(const Type &type)
     }
 }
 
-void MeterPlot::setType(const QString &type)
+void MeterPlot::setType(const QString& type)
 {
-    for (const auto &entry : m_typesMap) {
+    for (const auto& entry : m_typesMap) {
         if (entry.second == type) {
             setType(entry.first);
             return;

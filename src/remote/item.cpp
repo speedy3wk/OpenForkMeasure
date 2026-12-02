@@ -20,10 +20,12 @@
 #include <QJsonArray>
 #include <QMetaProperty>
 
-namespace remote {
+namespace remote
+{
 
-Item::Item(QObject *parent) : Abstract::Source(parent), m_originalActive(false), m_eventSilence(true),
-    m_serverId(nullptr), m_sourceId(nullptr), m_state(WAIT), m_stateTimer()
+Item::Item(QObject* parent)
+    : Abstract::Source(parent), m_originalActive(false), m_eventSilence(true), m_serverId(nullptr), m_sourceId(nullptr),
+      m_state(WAIT), m_stateTimer()
 {
     setObjectName("RemoteItem");
     setActive(true);
@@ -37,7 +39,7 @@ Item::Item(QObject *parent) : Abstract::Source(parent), m_originalActive(false),
 
 void Item::connectProperties()
 {
-    for (int i = 0 ; i < metaObject()->propertyCount(); ++i) {
+    for (int i = 0; i < metaObject()->propertyCount(); ++i) {
         auto property = metaObject()->property(i);
         auto signal = property.notifySignal();
         auto normalizedSignature = QMetaObject::normalizedSignature("properiesChanged()");
@@ -50,7 +52,7 @@ void Item::connectProperties()
 
 Shared::Source Item::clone() const
 {
-    return { nullptr };
+    return {nullptr};
 }
 
 bool Item::cloneable() const
@@ -61,13 +63,13 @@ bool Item::cloneable() const
 QJsonObject Item::toJSON() const noexcept
 {
     QJsonObject object;
-    object["serverId"]  = serverId().toString();
-    object["sourceId"]  = sourceId().toString();
+    object["serverId"] = serverId().toString();
+    object["sourceId"] = sourceId().toString();
 
     return object;
 }
 
-void Item::fromJSON(QJsonObject data, const SourceList *) noexcept
+void Item::fromJSON(QJsonObject data, const SourceList*) noexcept
 {
     setServerId(QUuid::fromString(data["serverId"].toString()));
     setSourceId(QUuid::fromString(data["sourceId"].toString()));
@@ -75,51 +77,49 @@ void Item::fromJSON(QJsonObject data, const SourceList *) noexcept
 
 QJsonObject Item::metaJsonObject(QString propertyName) const
 {
-    QJsonObject object {};
-    for (int i = 0 ; i < metaObject()->propertyCount(); ++i) {
+    QJsonObject object{};
+    for (int i = 0; i < metaObject()->propertyCount(); ++i) {
         auto property = metaObject()->property(i);
         if (!propertyName.isEmpty() && property.name() != propertyName) {
             continue;
         }
 
         switch (metaTypeId(property)) {
-
         case QMetaType::Bool:
-            object[property.name()]  = property.read(this).toBool();
+            object[property.name()] = property.read(this).toBool();
             break;
 
         case QMetaType::UInt:
         case QMetaType::Int:
         case QMetaType::Long:
-            object[property.name()]  = property.read(this).toInt();
+            object[property.name()] = property.read(this).toInt();
             break;
 
         case QMetaType::Float:
-            object[property.name()]  = property.read(this).toFloat();
+            object[property.name()] = property.read(this).toFloat();
             break;
 
         case QMetaType::Double:
-            object[property.name()]  = property.read(this).toDouble();
+            object[property.name()] = property.read(this).toDouble();
             break;
 
         case QMetaType::QString:
-            object[property.name()]  = property.read(this).toString();
+            object[property.name()] = property.read(this).toString();
             break;
 
         case QMetaType::QColor: {
             QJsonObject color;
-            color["red"]     = this->color().red();
-            color["green"]   = this->color().green();
-            color["blue"]    = this->color().blue();
-            color["alpha"]   = this->color().alpha();
-            object[property.name()]  = color;
+            color["red"] = this->color().red();
+            color["green"] = this->color().green();
+            color["blue"] = this->color().blue();
+            color["alpha"] = this->color().alpha();
+            object[property.name()] = color;
             break;
         }
         case QMetaType::User: {
             object[property.name()] = property.read(this).toInt();
         }
-        default:
-            ;
+        default:;
         }
     }
 
@@ -131,7 +131,7 @@ QUuid Item::serverId() const
     return m_serverId;
 }
 
-void Item::setServerId(const QUuid &serverId)
+void Item::setServerId(const QUuid& serverId)
 {
     m_serverId = serverId;
 }
@@ -141,7 +141,7 @@ QUuid Item::sourceId() const
     return m_sourceId;
 }
 
-void Item::setSourceId(const QUuid &dataId)
+void Item::setSourceId(const QUuid& dataId)
 {
     m_sourceId = dataId;
 }
@@ -156,7 +156,7 @@ void Item::setOriginalActive(bool originalActive)
     m_originalActive = originalActive;
 }
 
-void Item::applyData(const QJsonArray &data, const QJsonArray &timeData)
+void Item::applyData(const QJsonArray& data, const QJsonArray& timeData)
 {
     {
         std::lock_guard guard(m_dataMutex);
@@ -168,18 +168,18 @@ void Item::applyData(const QJsonArray &data, const QJsonArray &timeData)
         for (int i = 0; i < data.count(); i++) {
             auto row = data[i].toArray();
             const auto number = [&row](int index) {
-                return index < row.size() && row[index].isDouble() ?
-                    static_cast<float>(row[index].toDouble()) : std::numeric_limits<float>::quiet_NaN();
+                return index < row.size() && row[index].isDouble() ? static_cast<float>(row[index].toDouble())
+                                                                   : std::numeric_limits<float>::quiet_NaN();
             };
             m_ftdata[i].frequency = number(0);
             m_ftdata[i].module = number(1);
             m_ftdata[i].magnitude = number(2);
             m_ftdata[i].phase.polar(number(3));
             m_ftdata[i].coherence = number(4);
-            m_ftdata[i].peakSquared = row.count() > 5 && row[5].isDouble() ?
-                static_cast<float>(row[5].toDouble()) : std::numeric_limits<float>::quiet_NaN();
-            m_ftdata[i].meanSquared = row.count() > 6 && row[6].isDouble() ?
-                static_cast<float>(row[6].toDouble()) : std::numeric_limits<float>::quiet_NaN();
+            m_ftdata[i].peakSquared = row.count() > 5 && row[5].isDouble() ? static_cast<float>(row[5].toDouble())
+                                                                           : std::numeric_limits<float>::quiet_NaN();
+            m_ftdata[i].meanSquared = row.count() > 6 && row[6].isDouble() ? static_cast<float>(row[6].toDouble())
+                                                                           : std::numeric_limits<float>::quiet_NaN();
         }
 
         if (timeDomainSize() != static_cast<unsigned int>(timeData.count())) {
@@ -188,11 +188,10 @@ void Item::applyData(const QJsonArray &data, const QJsonArray &timeData)
 
         for (int i = 0; i < timeData.count(); i++) {
             auto row = timeData[i].toArray();
-            m_impulseData[i].time = row.count() > 0 && row[0].isDouble() ?
-                static_cast<float>(row[0].toDouble()) : std::numeric_limits<float>::quiet_NaN();
-            m_impulseData[i].value = row.count() > 1 && row[1].isDouble() ?
-                static_cast<float>(row[1].toDouble()) : std::numeric_limits<float>::quiet_NaN();
-
+            m_impulseData[i].time = row.count() > 0 && row[0].isDouble() ? static_cast<float>(row[0].toDouble())
+                                                                         : std::numeric_limits<float>::quiet_NaN();
+            m_impulseData[i].value = row.count() > 1 && row[1].isDouble() ? static_cast<float>(row[1].toDouble())
+                                                                          : std::numeric_limits<float>::quiet_NaN();
         }
     }
     emit readyRead();
@@ -204,7 +203,7 @@ Item::State Item::state() const
     return m_state;
 }
 
-void Item::setState(const State &state)
+void Item::setState(const State& state)
 {
     if (m_state != state) {
         m_state = state;
@@ -229,17 +228,19 @@ void Item::resetState()
 void Item::properiesChanged()
 {
     auto sender = QObject::sender();
-    if (!sender) return;
+    if (!sender)
+        return;
 
     auto metaObject = sender->metaObject();
-    if (!metaObject) return;
+    if (!metaObject)
+        return;
 
     QString signalName = metaObject->method(QObject::senderSignalIndex()).name();
     QString propertyName = signalName.left(signalName.indexOf("Changed"));
 
 
     property("active");
-    if (!m_eventSilence && signalName != "stateChanged" && signalName != "activeChanged" ) {
+    if (!m_eventSilence && signalName != "stateChanged" && signalName != "activeChanged") {
         emit localChanged(propertyName);
     }
 }
@@ -254,7 +255,7 @@ QString Item::host() const
     return m_host;
 }
 
-void Item::setHost(const QString &host)
+void Item::setHost(const QString& host)
 {
     if (m_host != host) {
         m_host = host;
@@ -267,7 +268,7 @@ void Item::refresh()
     emit updateData(this);
 }
 
-void Item::dataError(const QUuid &server, const QUuid &source, const bool deactivate)
+void Item::dataError(const QUuid& server, const QUuid& source, const bool deactivate)
 {
     if (server != serverId() || source != sourceId()) {
         return;
@@ -277,10 +278,9 @@ void Item::dataError(const QUuid &server, const QUuid &source, const bool deacti
     if (deactivate) {
         setActive(false);
     }
-
 }
 
-void Item::dataReceived(const QUuid &server, const QUuid &source, QJsonArray data, QJsonArray timeData)
+void Item::dataReceived(const QUuid& server, const QUuid& source, QJsonArray data, QJsonArray timeData)
 {
     if (server != serverId() || source != sourceId()) {
         return;

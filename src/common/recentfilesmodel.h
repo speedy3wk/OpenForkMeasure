@@ -25,28 +25,26 @@
 class RecentFilesModel : public QAbstractListModel
 {
     Q_OBJECT
-    Q_PROPERTY(Settings *settings READ settings WRITE setSettings NOTIFY settingsChanged)
+    Q_PROPERTY(Settings* settings READ settings WRITE setSettings NOTIFY settingsChanged)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
     QML_ELEMENT
 
     const int LIMIT = 10;
+
 public:
-    explicit RecentFilesModel(QObject *parent = nullptr);
-    enum {
-        FileNameRole    = Qt::UserRole + 1,
-        UrlRole         = Qt::UserRole + 2
-    };
+    explicit RecentFilesModel(QObject* parent = nullptr);
+    enum { FileNameRole = Qt::UserRole + 1, UrlRole = Qt::UserRole + 2 };
 
     virtual QHash<int, QByteArray> roleNames() const override;
-    Q_INVOKABLE int rowCount(const QModelIndex &parent = QModelIndex()) const override;
-    Q_INVOKABLE QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
+    Q_INVOKABLE int rowCount(const QModelIndex& parent = QModelIndex()) const override;
+    Q_INVOKABLE QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
     Q_INVOKABLE void clear();
 
     Q_INVOKABLE QString projectFolder() const;
     Q_INVOKABLE void storeProjectFolder(QUrl url);
 
-    Settings *settings() const;
-    void setSettings(Settings *settings);
+    Settings* settings() const;
+    void setSettings(Settings* settings);
 
     int count() const;
 
@@ -61,7 +59,7 @@ signals:
 private:
     void store();
 
-    Settings *m_settings;
+    Settings* m_settings;
     QList<QVariant> m_fileurls;
     QString m_projectFolder;
 };

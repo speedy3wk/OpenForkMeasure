@@ -20,14 +20,15 @@
 
 #include "frequencybasedseriesrenderer.h"
 
-namespace Chart {
+namespace Chart
+{
 class GroupDelaySeriesRenderer : public FrequencyBasedSeriesRenderer
 {
 public:
     GroupDelaySeriesRenderer();
     void init() override;
     void renderSeries() override;
-    void synchronize(QQuickFramebufferObject *item) override;
+    void synchronize(QQuickFramebufferObject* item) override;
 
 private:
     int m_coherenceThresholdU, m_coherenceAlpha;

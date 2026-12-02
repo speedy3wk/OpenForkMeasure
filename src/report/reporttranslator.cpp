@@ -6,29 +6,30 @@
 #include <QLocale>
 #include <QVariantMap>
 
-namespace report {
-namespace {
+namespace report
+{
+namespace
+{
 
 constexpr auto SourceLanguage = "en";
 constexpr auto CatalogDirectory = ":/i18n";
 
-QString catalogPath(const char *kind, const QString &language)
+QString catalogPath(const char* kind, const QString& language)
 {
     return QDir(CatalogDirectory).filePath(QString::fromLatin1(kind) + "_" + language + ".qm");
 }
 
-QString nativeName(const QString &language)
+QString nativeName(const QString& language)
 {
     const QLocale locale(language);
     // Without a territory, the world locale names the language itself ("English", not "American English").
-    return language.contains('_') ? locale.nativeLanguageName() :
-        QLocale(locale.language(), QLocale::World).nativeLanguageName();
+    return language.contains('_') ? locale.nativeLanguageName()
+                                  : QLocale(locale.language(), QLocale::World).nativeLanguageName();
 }
 
 } // namespace
 
-Translator::Translator(const QString &language)
-    : m_translated(language != SourceLanguage)
+Translator::Translator(const QString& language) : m_translated(language != SourceLanguage)
 {
     if (!m_translated)
         return;
@@ -38,7 +39,7 @@ Translator::Translator(const QString &language)
         qWarning("Cannot load the profile catalog for language '%s'.", qPrintable(language));
 }
 
-QString Translator::translate(const char *context, const char *sourceText) const
+QString Translator::translate(const char* context, const char* sourceText) const
 {
     if (!m_translated)
         return QString::fromUtf8(sourceText);
@@ -58,12 +59,12 @@ QStringList Translator::missing() const
     return m_missing;
 }
 
-QByteArray catalogDigest(const QString &language)
+QByteArray catalogDigest(const QString& language)
 {
     if (language == SourceLanguage)
         return {};
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    for (const char *kind : {"report", "profile"}) {
+    for (const char* kind : {"report", "profile"}) {
         QFile file(catalogPath(kind, language));
         if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file))
             return {};
@@ -75,14 +76,14 @@ QStringList availableLanguages()
 {
     QStringList languages{SourceLanguage};
     const QString prefix = "report_", suffix = ".qm";
-    for (const auto &name : QDir(CatalogDirectory).entryList({prefix + "*" + suffix}))
+    for (const auto& name : QDir(CatalogDirectory).entryList({prefix + "*" + suffix}))
         languages.append(name.mid(prefix.size(), name.size() - prefix.size() - suffix.size()));
     languages.removeDuplicates();
     languages.sort();
     return languages;
 }
 
-bool isAvailableLanguage(const QString &language)
+bool isAvailableLanguage(const QString& language)
 {
     return availableLanguages().contains(language);
 }
@@ -90,7 +91,7 @@ bool isAvailableLanguage(const QString &language)
 QVariantList languageChoices()
 {
     QVariantList choices;
-    for (const auto &language : availableLanguages())
+    for (const auto& language : availableLanguages())
         choices.append(QVariantMap{{"code", language}, {"name", nativeName(language)}});
     return choices;
 }

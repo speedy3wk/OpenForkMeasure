@@ -2,10 +2,10 @@
 
 #include "energyaccumulator.h"
 
-namespace math {
-
-struct FieldCheckConfiguration
+namespace math
 {
+
+struct FieldCheckConfiguration {
     enum class Phase { Pre, Post };
 
     Phase phase = Phase::Pre;
@@ -16,8 +16,7 @@ struct FieldCheckConfiguration
     bool isValid(unsigned int sampleRate) const;
 };
 
-struct FieldCheckResult
-{
+struct FieldCheckResult {
     FieldCheckConfiguration configuration;
     EnergyAccumulatorResult energy;
     std::size_t completeWindows;
@@ -37,9 +36,9 @@ class FieldCheckAccumulator
 {
 public:
     FieldCheckAccumulator(unsigned int sampleRate, double pascalsPerFullScale,
-                          const FieldCheckConfiguration &configuration);
+                          const FieldCheckConfiguration& configuration);
 
-    void addSamples(const float *samples, std::size_t count);
+    void addSamples(const float* samples, std::size_t count);
     void markDiscontinuity();
     FieldCheckResult result() const;
 

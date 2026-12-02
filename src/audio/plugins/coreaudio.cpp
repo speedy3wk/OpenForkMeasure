@@ -28,44 +28,31 @@
 #include <memory>
 
 template <typename T> struct malloc_guard {
-    malloc_guard()
-    {
-    }
+    malloc_guard() {}
 
-    malloc_guard(const size_t &size)
-    {
-        setSize(size);
-    }
+    malloc_guard(const size_t& size) { setSize(size); }
 
-    ~malloc_guard()
-    {
-        std::free(data);
-    }
+    ~malloc_guard() { std::free(data); }
 
-    void setSize(const size_t &size)
-    {
-        data = reinterpret_cast<T *>(std::malloc(size));
-    }
+    void setSize(const size_t& size) { data = reinterpret_cast<T*>(std::malloc(size)); }
 
-    T *operator->()
-    {
-        return data;
-    }
+    T* operator->() { return data; }
 
-    T *data = nullptr;
+    T* data = nullptr;
 };
 
-namespace audio {
+namespace audio
+{
 
 bool checkStatus(OSStatus status, QString message = "", std::list<OSStatus> goodStatuses = {noErr});
 
-namespace {
-
-struct CoreAudioStreamContext
+namespace
 {
-    QIODevice *endpoint = nullptr;
-    QObject *owner = nullptr;
-    Stream *stream = nullptr;
+
+struct CoreAudioStreamContext {
+    QIODevice* endpoint = nullptr;
+    QObject* owner = nullptr;
+    Stream* stream = nullptr;
     AudioObjectID device = kAudioObjectUnknown;
     CoreAudioUtcClock clock;
     std::atomic<bool> closing{false};
@@ -73,20 +60,23 @@ struct CoreAudioStreamContext
     AudioObjectPropertyListenerBlock aliveListener = nullptr;
 };
 
-const AudioObjectPropertyAddress DeviceIsAliveAddress{
-    kAudioDevicePropertyDeviceIsAlive, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+const AudioObjectPropertyAddress DeviceIsAliveAddress{kAudioDevicePropertyDeviceIsAlive,
+                                                      kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
 
 // Reports device loss once, through the regular stream close path.
-void reportDeviceLoss(CoreAudioStreamContext &context, const char *reason)
+void reportDeviceLoss(CoreAudioStreamContext& context, const char* reason)
 {
     if (context.closing.exchange(true))
         return;
     qWarning() << "CoreAudio stream lost:" << reason << "device" << context.device;
     // Posted to the plugin: closing deletes the stream, which must not happen inside its own event.
-    QMetaObject::invokeMethod(context.owner, [stream = QPointer<Stream>(context.stream)]() {
-        if (stream)
-            stream->close();
-    }, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(
+        context.owner,
+        [stream = QPointer<Stream>(context.stream)]() {
+            if (stream)
+                stream->close();
+        },
+        Qt::QueuedConnection);
 }
 
 bool deviceAlive(AudioObjectID device)
@@ -97,7 +87,7 @@ bool deviceAlive(AudioObjectID device)
 }
 
 QString audioObjectString(AudioObjectID object, AudioObjectPropertySelector selector, AudioObjectPropertyScope scope,
-                   AudioObjectPropertyElement element)
+                          AudioObjectPropertyElement element)
 {
     const AudioObjectPropertyAddress address{selector, scope, element};
     if (!AudioObjectHasProperty(object, &address))
@@ -115,10 +105,9 @@ QString deviceUid(AudioObjectID device)
 {
     CFStringRef uid = nullptr;
     UInt32 size = sizeof(uid);
-    const AudioObjectPropertyAddress address{
-        kAudioDevicePropertyDeviceUID, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
-    if (!checkStatus(AudioObjectGetPropertyData(device, &address, 0, nullptr, &size, &uid),
-                     "read device UID"))
+    const AudioObjectPropertyAddress address{kAudioDevicePropertyDeviceUID, kAudioObjectPropertyScopeGlobal,
+                                             kAudioObjectPropertyElementMain};
+    if (!checkStatus(AudioObjectGetPropertyData(device, &address, 0, nullptr, &size, &uid), "read device UID"))
         return {};
     const auto result = QString::fromCFString(uid);
     CFRelease(uid);
@@ -127,15 +116,15 @@ QString deviceUid(AudioObjectID device)
 
 } // namespace
 
-# define checkCall(foo, returnval, message) \
-    if (!checkStatus(foo, message)) {\
-    return returnval;\
-};
+#define checkCall(foo, returnval, message)                                                                             \
+    if (!checkStatus(foo, message)) {                                                                                  \
+        return returnval;                                                                                              \
+    };
 
-static OSStatus audioObjectListener(AudioObjectID, UInt32 count, const AudioObjectPropertyAddress *addresses,
-                                    void *inClientData)
+static OSStatus audioObjectListener(AudioObjectID, UInt32 count, const AudioObjectPropertyAddress* addresses,
+                                    void* inClientData)
 {
-    auto plugin = reinterpret_cast<CoreaudioPlugin *>(inClientData);
+    auto plugin = reinterpret_cast<CoreaudioPlugin*>(inClientData);
     bool deviceChange = false, gainChange = false;
     for (UInt32 index = 0; index < count; ++index)
         (addresses[index].mSelector == kAudioDevicePropertyVolumeDecibels ? gainChange : deviceChange) = true;
@@ -148,25 +137,19 @@ static OSStatus audioObjectListener(AudioObjectID, UInt32 count, const AudioObje
 
 CoreaudioPlugin::CoreaudioPlugin() : Plugin()
 {
-    AudioObjectPropertyAddress propertyAddress = {
-        kAudioHardwarePropertyDevices,
-        kAudioObjectPropertyScopeGlobal,
-        kAudioObjectPropertyElementMain
-    };
+    AudioObjectPropertyAddress propertyAddress = {kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal,
+                                                  kAudioObjectPropertyElementMain};
     AudioObjectAddPropertyListener(kAudioObjectSystemObject, &propertyAddress, &audioObjectListener, this);
 }
 
 CoreaudioPlugin::~CoreaudioPlugin()
 {
-    emit stopStreams(QPrivateSignal {});
-    const AudioObjectPropertyAddress devicesAddress = {
-        kAudioHardwarePropertyDevices,
-        kAudioObjectPropertyScopeGlobal,
-        kAudioObjectPropertyElementMain
-    };
+    emit stopStreams(QPrivateSignal{});
+    const AudioObjectPropertyAddress devicesAddress = {kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal,
+                                                       kAudioObjectPropertyElementMain};
     AudioObjectRemovePropertyListener(kAudioObjectSystemObject, &devicesAddress, &audioObjectListener, this);
     std::lock_guard<std::mutex> lock(m_listenerMutex);
-    for (const auto &[device, selector, scope, element] : m_listeners) {
+    for (const auto& [device, selector, scope, element] : m_listeners) {
         const AudioObjectPropertyAddress address{selector, scope, element};
         // Fails harmlessly for devices that disappeared meanwhile.
         AudioObjectRemovePropertyListener(device, &address, &audioObjectListener, this);
@@ -174,14 +157,14 @@ CoreaudioPlugin::~CoreaudioPlugin()
     m_listeners.clear();
 }
 
-void CoreaudioPlugin::watchDeviceProperty(AudioObjectID device, const AudioObjectPropertyAddress &address) const
+void CoreaudioPlugin::watchDeviceProperty(AudioObjectID device, const AudioObjectPropertyAddress& address) const
 {
     std::lock_guard<std::mutex> lock(m_listenerMutex);
     const ListenerKey key{device, address.mSelector, address.mScope, address.mElement};
     if (m_listeners.count(key))
         return;
-    if (AudioObjectAddPropertyListener(device, &address, &audioObjectListener,
-                                       const_cast<CoreaudioPlugin *>(this)) == noErr)
+    if (AudioObjectAddPropertyListener(device, &address, &audioObjectListener, const_cast<CoreaudioPlugin*>(this)) ==
+        noErr)
         m_listeners.insert(key);
 }
 
@@ -195,30 +178,22 @@ DeviceInfo::List CoreaudioPlugin::getDeviceInfoList() const
     DeviceInfo::List list;
     UInt32 propertyDataSize = 0;
 
-    AudioObjectPropertyAddress propertyAddress = {
-        kAudioHardwarePropertyDevices,
-        kAudioObjectPropertyScopeGlobal,
-        kAudioObjectPropertyElementMain
-    };
+    AudioObjectPropertyAddress propertyAddress = {kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal,
+                                                  kAudioObjectPropertyElementMain};
 
-    checkCall(
-        AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &propertyAddress, 0, NULL, &propertyDataSize),
-        list,
-        "kAudioHardwarePropertyDevices Size"
-    );
+    checkCall(AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &propertyAddress, 0, NULL, &propertyDataSize),
+              list, "kAudioHardwarePropertyDevices Size");
 
     std::vector<AudioObjectID> deviceIDs;
     deviceIDs.resize(propertyDataSize / sizeof(AudioObjectID));
-    checkCall(
-        AudioObjectGetPropertyData(kAudioObjectSystemObject, &propertyAddress, 0, NULL, &propertyDataSize, deviceIDs.data()),
-        list,
-        "kAudioHardwarePropertyDevices Data"
-    );
+    checkCall(AudioObjectGetPropertyData(kAudioObjectSystemObject, &propertyAddress, 0, NULL, &propertyDataSize,
+                                         deviceIDs.data()),
+              list, "kAudioHardwarePropertyDevices Data");
 
     list.reserve(deviceIDs.size());
-    for (auto &deviceID : deviceIDs) {
+    for (auto& deviceID : deviceIDs) {
         const auto deviceName = audioObjectString(deviceID, kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal,
-                                           kAudioObjectPropertyElementMain);
+                                                  kAudioObjectPropertyElementMain);
         if (deviceName.isEmpty()) {
             qWarning() << "Skipping CoreAudio device" << deviceID << "without a readable name";
             continue;
@@ -234,49 +209,42 @@ DeviceInfo::List CoreaudioPlugin::getDeviceInfoList() const
     return list;
 }
 
-DeviceInfo::Id CoreaudioPlugin::defaultDeviceId(const Plugin::Direction &mode) const
+DeviceInfo::Id CoreaudioPlugin::defaultDeviceId(const Plugin::Direction& mode) const
 {
     AudioObjectID deviceId = 0;
     UInt32 propertyDataSize = sizeof(deviceId);
 
     AudioObjectPropertyAddress propertyAddress = {
         (mode == Input ? kAudioHardwarePropertyDefaultInputDevice : kAudioHardwarePropertyDefaultOutputDevice),
-        kAudioObjectPropertyScopeGlobal,
-        kAudioObjectPropertyElementMain
-    };
+        kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
 
     checkCall(
         AudioObjectGetPropertyData(kAudioObjectSystemObject, &propertyAddress, 0, NULL, &propertyDataSize, &deviceId),
-        0,
-        "Default device data"
-    );
+        0, "Default device data");
     return QString::number(deviceId);
 }
 
-QString CoreaudioPlugin::deviceKey(const DeviceInfo::Id &id) const
+QString CoreaudioPlugin::deviceKey(const DeviceInfo::Id& id) const
 {
     // AudioObjectIDs are process-local; only the worker boundary uses persistent UIDs.
     return deviceUid(id.toUInt());
 }
 
-Format CoreaudioPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::Direction &mode) const
+Format CoreaudioPlugin::deviceFormat(const DeviceInfo::Id& id, const Plugin::Direction& mode) const
 {
-    return {
-        getDeviceDefaultSampleRate(id.toInt()),
-        getDeviceChannelCount(id.toInt(), mode)
-    };
+    return {getDeviceDefaultSampleRate(id.toInt()), getDeviceChannelCount(id.toInt(), mode)};
 }
 
-QJsonObject CoreaudioPlugin::inputGain(const DeviceInfo::Id &id, int channel) const
+QJsonObject CoreaudioPlugin::inputGain(const DeviceInfo::Id& id, int channel) const
 {
     bool ok = false;
     const auto device = static_cast<AudioObjectID>(id.toUInt(&ok));
     if (!ok || !device || channel < 0)
         return {};
     QJsonObject gain;
-    const auto read = [&](AudioObjectPropertyElement element, const char *key) {
-        const AudioObjectPropertyAddress address{
-            kAudioDevicePropertyVolumeDecibels, kAudioObjectPropertyScopeInput, element};
+    const auto read = [&](AudioObjectPropertyElement element, const char* key) {
+        const AudioObjectPropertyAddress address{kAudioDevicePropertyVolumeDecibels, kAudioObjectPropertyScopeInput,
+                                                 element};
         if (!AudioObjectHasProperty(device, &address))
             return;
         watchDeviceProperty(device, address);
@@ -290,44 +258,33 @@ QJsonObject CoreaudioPlugin::inputGain(const DeviceInfo::Id &id, int channel) co
     return gain;
 }
 
-unsigned int CoreaudioPlugin::getDeviceDefaultSampleRate(const int &deviceID) const
+unsigned int CoreaudioPlugin::getDeviceDefaultSampleRate(const int& deviceID) const
 {
-    AudioObjectPropertyAddress propertyAddress = {
-        kAudioDevicePropertyNominalSampleRate,
-        kAudioObjectPropertyScopeGlobal,
-        kAudioObjectPropertyElementMain
-    };
-    UInt32 propertyDataSize = sizeof (Float64);
+    AudioObjectPropertyAddress propertyAddress = {kAudioDevicePropertyNominalSampleRate,
+                                                  kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    UInt32 propertyDataSize = sizeof(Float64);
     Float64 sampleRate;
-    checkCall(AudioObjectGetPropertyData(deviceID, &propertyAddress, 0, NULL, &propertyDataSize, &sampleRate),
-              48000,
+    checkCall(AudioObjectGetPropertyData(deviceID, &propertyAddress, 0, NULL, &propertyDataSize, &sampleRate), 48000,
               "getDEviceDefaultSampleRate");
 
     return sampleRate;
 }
 
-unsigned int CoreaudioPlugin::getDeviceChannelCount(const int &deviceID, const Direction &direction) const
+unsigned int CoreaudioPlugin::getDeviceChannelCount(const int& deviceID, const Direction& direction) const
 {
     AudioObjectPropertyAddress propertyAddress = {
         kAudioDevicePropertyStreamConfiguration,
         (direction == Input ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput),
-        kAudioObjectPropertyElementMain
-    };
+        kAudioObjectPropertyElementMain};
     UInt32 propertyDataSize;
     malloc_guard<AudioBufferList> audioBuffers;
 
-    checkCall(
-        AudioObjectGetPropertyDataSize(deviceID, &propertyAddress, 0, NULL, &propertyDataSize),
-        0,
-        "kAudioDevicePropertyStreamConfiguration Size"
-    );
+    checkCall(AudioObjectGetPropertyDataSize(deviceID, &propertyAddress, 0, NULL, &propertyDataSize), 0,
+              "kAudioDevicePropertyStreamConfiguration Size");
 
     audioBuffers.setSize(propertyDataSize);
-    checkCall(
-        AudioObjectGetPropertyData(deviceID, &propertyAddress, 0, NULL, &propertyDataSize, audioBuffers.data),
-        0,
-        "kAudioDevicePropertyStreamConfiguration Data"
-    );
+    checkCall(AudioObjectGetPropertyData(deviceID, &propertyAddress, 0, NULL, &propertyDataSize, audioBuffers.data), 0,
+              "kAudioDevicePropertyStreamConfiguration Data");
 
     unsigned int number = 0;
     for (unsigned int i = 0; i < audioBuffers->mNumberBuffers; ++i) {
@@ -338,7 +295,7 @@ unsigned int CoreaudioPlugin::getDeviceChannelCount(const int &deviceID, const D
     return number;
 }
 
-QStringList CoreaudioPlugin::getDeviceChannelNames(const int &deviceID, const Direction &direction) const
+QStringList CoreaudioPlugin::getDeviceChannelNames(const int& deviceID, const Direction& direction) const
 {
     QStringList list = {};
     const auto scope = (direction == Input ? kAudioObjectPropertyScopeInput : kAudioObjectPropertyScopeOutput);
@@ -354,20 +311,20 @@ QStringList CoreaudioPlugin::getDeviceChannelNames(const int &deviceID, const Di
     return list;
 }
 
-Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mode, const Format &format,
-                              QIODevice *endpoint)
+Stream* CoreaudioPlugin::open(const DeviceInfo::Id& id, const Plugin::Direction& mode, const Format& format,
+                              QIODevice* endpoint)
 {
     AudioStreamBasicDescription streamFormat;
-    streamFormat.mSampleRate          = format.sampleRate;
-    streamFormat.mFormatID            = kAudioFormatLinearPCM;
-    streamFormat.mFormatFlags         = kAudioFormatFlagIsFloat;
-    streamFormat.mChannelsPerFrame    = format.channelCount;
-    streamFormat.mBitsPerChannel      = 32;
-    streamFormat.mReserved            = 0;
-    streamFormat.mBytesPerFrame       = streamFormat.mChannelsPerFrame * streamFormat.mBitsPerChannel / 8;
-    streamFormat.mFramesPerPacket     = 1;
-    streamFormat.mBytesPerPacket      = streamFormat.mBytesPerFrame;
-    const auto bufferSize       = static_cast<UInt32>(streamFormat.mChannelsPerFrame * 8192 * sizeof(float));
+    streamFormat.mSampleRate = format.sampleRate;
+    streamFormat.mFormatID = kAudioFormatLinearPCM;
+    streamFormat.mFormatFlags = kAudioFormatFlagIsFloat;
+    streamFormat.mChannelsPerFrame = format.channelCount;
+    streamFormat.mBitsPerChannel = 32;
+    streamFormat.mReserved = 0;
+    streamFormat.mBytesPerFrame = streamFormat.mChannelsPerFrame * streamFormat.mBitsPerChannel / 8;
+    streamFormat.mFramesPerPacket = 1;
+    streamFormat.mBytesPerPacket = streamFormat.mBytesPerFrame;
+    const auto bufferSize = static_cast<UInt32>(streamFormat.mChannelsPerFrame * 8192 * sizeof(float));
 
     AudioQueueRef queue;
     AudioQueueBufferRef buffers[3];
@@ -378,26 +335,24 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
 
     // Buffers are re-enqueued unconditionally while the queue runs; a closed endpoint
     // must not starve the queue (enqueue during stop/reset is expected and harmless).
-    auto outputCallback = [](void *inUserData, AudioQueueRef queue, AudioQueueBufferRef inBuffer) -> void {
-        auto *context = static_cast<CoreAudioStreamContext *>(inUserData);
+    auto outputCallback = [](void* inUserData, AudioQueueRef queue, AudioQueueBufferRef inBuffer) -> void {
+        auto* context = static_cast<CoreAudioStreamContext*>(inUserData);
         std::memset(inBuffer->mAudioData, 0, inBuffer->mAudioDataByteSize);
         if (context->endpoint && context->endpoint->isReadable())
-            context->endpoint->read(reinterpret_cast<char *>(inBuffer->mAudioData), inBuffer->mAudioDataByteSize);
+            context->endpoint->read(reinterpret_cast<char*>(inBuffer->mAudioData), inBuffer->mAudioDataByteSize);
         checkStatus(AudioQueueEnqueueBuffer(queue, inBuffer, 0, NULL), "AudioQueueEnqueueBuffer",
                     {noErr, kAudioQueueErr_EnqueueDuringReset, kAudioQueueErr_DisposalPending});
     };
 
-    auto inputCallback = [](void *inUserData, AudioQueueRef queue, AudioQueueBufferRef inBuffer,
-    const AudioTimeStamp *timestamp, UInt32, const AudioStreamPacketDescription *) -> void {
-
-        auto *context = static_cast<CoreAudioStreamContext *>(inUserData);
-        auto *endpoint = context->endpoint;
-        if (endpoint && endpoint->isWritable() && inBuffer->mAudioDataByteSize > 0)
-        {
-            const auto *bytes = reinterpret_cast<const char *>(inBuffer->mAudioData);
-            if (auto *input = qobject_cast<InputDevice *>(endpoint))
+    auto inputCallback = [](void* inUserData, AudioQueueRef queue, AudioQueueBufferRef inBuffer,
+                            const AudioTimeStamp* timestamp, UInt32, const AudioStreamPacketDescription*) -> void {
+        auto* context = static_cast<CoreAudioStreamContext*>(inUserData);
+        auto* endpoint = context->endpoint;
+        if (endpoint && endpoint->isWritable() && inBuffer->mAudioDataByteSize > 0) {
+            const auto* bytes = reinterpret_cast<const char*>(inBuffer->mAudioData);
+            if (auto* input = qobject_cast<InputDevice*>(endpoint))
                 input->writePacket(bytes, inBuffer->mAudioDataByteSize,
-                    context->clock.map(timestamp, CoreAudioUtcClock::observe()));
+                                   context->clock.map(timestamp, CoreAudioUtcClock::observe()));
             else
                 endpoint->write(bytes, inBuffer->mAudioDataByteSize);
         }
@@ -405,8 +360,8 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
                     {noErr, kAudioQueueErr_EnqueueDuringReset, kAudioQueueErr_DisposalPending});
     };
 
-    auto runningListener = [](void *inUserData, AudioQueueRef queue, AudioQueuePropertyID) -> void {
-        auto *context = static_cast<CoreAudioStreamContext *>(inUserData);
+    auto runningListener = [](void* inUserData, AudioQueueRef queue, AudioQueuePropertyID) -> void {
+        auto* context = static_cast<CoreAudioStreamContext*>(inUserData);
         if (context->closing.load())
             return;
         UInt32 running = 1;
@@ -420,8 +375,7 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
         if (endpoint->openMode() == QIODevice::NotOpen) {
             endpoint->open(QIODevice::ReadOnly);
         }
-        checkCall(AudioQueueNewOutput(&streamFormat, outputCallback, context.get(), NULL, NULL, 0, &queue),
-                  nullptr,
+        checkCall(AudioQueueNewOutput(&streamFormat, outputCallback, context.get(), NULL, NULL, 0, &queue), nullptr,
                   "AudioQueueNewOutput");
         break;
     }
@@ -429,30 +383,24 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
         if (endpoint->openMode() == QIODevice::NotOpen) {
             endpoint->open(QIODevice::WriteOnly);
         }
-        checkCall(AudioQueueNewInput(&streamFormat, inputCallback, context.get(), NULL, NULL, 0, &queue),
-                  nullptr,
+        checkCall(AudioQueueNewInput(&streamFormat, inputCallback, context.get(), NULL, NULL, 0, &queue), nullptr,
                   "AudioQueueNewInput");
         break;
     }
 
     CFStringRef deviceUID;
     UInt32 propertyDataSize = sizeof(deviceUID);
-    AudioObjectPropertyAddress propertyAddress = {
-        kAudioDevicePropertyDeviceUID,
-        kAudioObjectPropertyScopeGlobal,
-        kAudioObjectPropertyElementMain
-    };
+    AudioObjectPropertyAddress propertyAddress = {kAudioDevicePropertyDeviceUID, kAudioObjectPropertyScopeGlobal,
+                                                  kAudioObjectPropertyElementMain};
 
-    if (!checkStatus(
-                AudioObjectGetPropertyData(id.toInt(), &propertyAddress, 0, NULL, &propertyDataSize, &deviceUID),
-                "kAudioDevicePropertyDeviceUID"
-            )) {
+    if (!checkStatus(AudioObjectGetPropertyData(id.toInt(), &propertyAddress, 0, NULL, &propertyDataSize, &deviceUID),
+                     "kAudioDevicePropertyDeviceUID")) {
         AudioQueueDispose(queue, true);
         return nullptr;
     }
 
-    const auto deviceStatus = AudioQueueSetProperty(queue, kAudioQueueProperty_CurrentDevice,
-                                                    &deviceUID, sizeof(deviceUID));
+    const auto deviceStatus =
+        AudioQueueSetProperty(queue, kAudioQueueProperty_CurrentDevice, &deviceUID, sizeof(deviceUID));
     CFRelease(deviceUID);
     if (!checkStatus(deviceStatus, "select audio queue device")) {
         AudioQueueDispose(queue, true);
@@ -466,21 +414,20 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
         }
         buffers[i]->mAudioDataByteSize = bufferSize;
         switch (mode) {
-
         case Output:
             outputCallback(context.get(), queue, buffers[i]);
             break;
         case Input:
-            if (!checkStatus(AudioQueueEnqueueBuffer(queue, buffers[i], 0, nullptr),
-                             "AudioQueueEnqueueBuffer input")) {
+            if (!checkStatus(AudioQueueEnqueueBuffer(queue, buffers[i], 0, nullptr), "AudioQueueEnqueueBuffer input")) {
                 AudioQueueDispose(queue, true);
                 return nullptr;
             }
             break;
         }
     }
-    if (!checkStatus(AudioQueueAddPropertyListener(queue, kAudioQueueProperty_IsRunning, runningListener,
-                                                   context.get()), "watch audio queue state")) {
+    if (!checkStatus(
+            AudioQueueAddPropertyListener(queue, kAudioQueueProperty_IsRunning, runningListener, context.get()),
+            "watch audio queue state")) {
         AudioQueueDispose(queue, true);
         return nullptr;
     }
@@ -489,23 +436,24 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
     context->stream = stream;
     // A serial queue lets closing wait for an in-flight listener block before the stream dies.
     context->listenerQueue = dispatch_queue_create("OpenForkMeasure.CoreAudio.deviceAlive", DISPATCH_QUEUE_SERIAL);
-    CoreAudioStreamContext *rawContext = context.get();
-    context->aliveListener = Block_copy(^(UInt32, const AudioObjectPropertyAddress *) {
-        if (!rawContext->closing.load() && !deviceAlive(rawContext->device))
-            reportDeviceLoss(*rawContext, "device is no longer alive");
+    CoreAudioStreamContext* rawContext = context.get();
+    context->aliveListener = Block_copy(^(UInt32, const AudioObjectPropertyAddress*) {
+      if (!rawContext->closing.load() && !deviceAlive(rawContext->device))
+          reportDeviceLoss(*rawContext, "device is no longer alive");
     });
-    if (!checkStatus(AudioObjectAddPropertyListenerBlock(context->device, &DeviceIsAliveAddress,
-                                                         context->listenerQueue, context->aliveListener),
+    if (!checkStatus(AudioObjectAddPropertyListenerBlock(context->device, &DeviceIsAliveAddress, context->listenerQueue,
+                                                         context->aliveListener),
                      "watch device alive state")) {
         Block_release(context->aliveListener);
         context->aliveListener = nullptr;
     }
 
-    const auto releaseAliveListener = [](CoreAudioStreamContext &context) {
+    const auto releaseAliveListener = [](CoreAudioStreamContext& context) {
         if (context.aliveListener) {
             AudioObjectRemovePropertyListenerBlock(context.device, &DeviceIsAliveAddress, context.listenerQueue,
                                                    context.aliveListener);
-            dispatch_sync(context.listenerQueue, ^{});
+            dispatch_sync(context.listenerQueue, ^{
+                          });
             Block_release(context.aliveListener);
             context.aliveListener = nullptr;
         }
@@ -525,19 +473,20 @@ Stream *CoreaudioPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction 
     }
 
     stream->setDepth(std::size(buffers));
-    connect(stream, &Stream::closeMe, this, [queue, stream, endpoint, context, releaseAliveListener]() {
-        context->closing = true;
-        releaseAliveListener(*context);
-        AudioQueueStop(queue, true);
-        AudioQueueDispose(queue, true);
-        if (endpoint) {
-            endpoint->close();
-        }
-        delete stream;
-    }, Qt::DirectConnection);
-    connect(this, &CoreaudioPlugin::stopStreams, stream, [stream]() {
-        stream->close();
-    }, Qt::DirectConnection);
+    connect(
+        stream, &Stream::closeMe, this,
+        [queue, stream, endpoint, context, releaseAliveListener]() {
+            context->closing = true;
+            releaseAliveListener(*context);
+            AudioQueueStop(queue, true);
+            AudioQueueDispose(queue, true);
+            if (endpoint) {
+                endpoint->close();
+            }
+            delete stream;
+        },
+        Qt::DirectConnection);
+    connect(this, &CoreaudioPlugin::stopStreams, stream, [stream]() { stream->close(); }, Qt::DirectConnection);
     return stream;
 }
 

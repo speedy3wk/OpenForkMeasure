@@ -10,16 +10,13 @@ class ShortcutRegistryTest : public QObject
     Q_OBJECT
 
 private:
-    static QStringList sequences(const ShortcutRegistry &registry, const QString &id)
+    static QStringList sequences(const ShortcutRegistry& registry, const QString& id)
     {
         return registry.sequences().value(id).toStringList();
     }
 
 private slots:
-    void initTestCase()
-    {
-        testisolation::isolateAppData(testisolation::uniqueName("ShortcutRegistryTests"));
-    }
+    void initTestCase() { testisolation::isolateAppData(testisolation::uniqueName("ShortcutRegistryTests")); }
 
     void defaultsDoNotCollideWithinOverlappingScopes()
     {
@@ -33,7 +30,7 @@ private slots:
                 const auto scopeB = b["scope"].toInt();
                 if (scopeA != scopeB && scopeA != ShortcutRegistry::Global && scopeB != ShortcutRegistry::Global)
                     continue;
-                for (const auto &sequence : a["sequences"].toStringList())
+                for (const auto& sequence : a["sequences"].toStringList())
                     QVERIFY2(!b["sequences"].toStringList().contains(sequence),
                              qPrintable(a["id"].toString() + " and " + b["id"].toString() + " share " + sequence));
             }
@@ -80,14 +77,14 @@ private slots:
         registry.resetAll();
         QCOMPARE(sequences(registry, "analysis.layout1"), QStringList{"Ctrl+1"});
         QCOMPARE(sequences(registry, "view.toggleAppearance"), QStringList{"Ctrl+D"});
-        for (const auto &action : registry.actions())
+        for (const auto& action : registry.actions())
             QVERIFY(!action.toMap()["overridden"].toBool());
     }
 
     void overridesPersistAcrossInstances()
     {
         Settings root;
-        auto *settings = root.getGroup("shortcutRegistryTest");
+        auto* settings = root.getGroup("shortcutRegistryTest");
         settings->setValue("overrides", QVariantMap());
         {
             ShortcutRegistry registry(settings);

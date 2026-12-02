@@ -26,13 +26,12 @@
 #include <cstring>
 #include <limits>
 
-namespace {
+namespace
+{
 constexpr quint64 maximumWaveDataBytes = (quint64(std::numeric_limits<quint32>::max()) - 36) & ~quint64(3);
 }
 
-WavFile::WavFile() : m_header(), m_dataPosition(0)
-{
-}
+WavFile::WavFile() : m_header(), m_dataPosition(0) {}
 
 WavFile::~WavFile()
 {
@@ -40,7 +39,7 @@ WavFile::~WavFile()
     m_file.close();
 }
 
-bool WavFile::load(const QString &fileName)
+bool WavFile::load(const QString& fileName)
 {
     if (writeDevice())
         return fail(QStringLiteral("Cannot read a WAV file while writing one."));
@@ -51,8 +50,8 @@ bool WavFile::load(const QString &fileName)
         return false;
     }
 
-    auto read = m_file.read(reinterpret_cast<char *>(&m_header.wave), sizeof (m_header.wave));
-    if (read != sizeof (m_header.wave)) {
+    auto read = m_file.read(reinterpret_cast<char*>(&m_header.wave), sizeof(m_header.wave));
+    if (read != sizeof(m_header.wave)) {
         return false;
     }
 
@@ -60,14 +59,13 @@ bool WavFile::load(const QString &fileName)
     char chunkId[4];
     unsigned int chunkSize = 0;
     while (m_file.read(chunkId, 4) == 4) {
-
-        m_file.read(reinterpret_cast<char *>(&chunkSize), 4);
+        m_file.read(reinterpret_cast<char*>(&chunkSize), 4);
         chunkSize = qFromLittleEndian(chunkSize);
         auto qChunkId = QString::fromLocal8Bit(chunkId, 4);
 
         if (qChunkId == "fmt ") {
             m_file.seek(m_file.pos() - 8);
-            m_file.read(reinterpret_cast<char *>(&m_header.format), sizeof (m_header.format));
+            m_file.read(reinterpret_cast<char*>(&m_header.format), sizeof(m_header.format));
         } else if (qChunkId == "data") {
             memcpy(m_header.data.id, chunkId, 4);
             m_header.data.size = qToLittleEndian(chunkSize);
@@ -82,7 +80,7 @@ bool WavFile::load(const QString &fileName)
     return m_header.valid();
 }
 
-bool WavFile::save(const QString &fileName, int sampleRate, const QByteArray &data)
+bool WavFile::save(const QString& fileName, int sampleRate, const QByteArray& data)
 {
     if (data.size() % 4 != 0 || quint64(data.size()) > maximumWaveDataBytes)
         return fail(QStringLiteral("WAV data must contain whole Float32 samples within the RIFF size limit."));
@@ -95,31 +93,31 @@ bool WavFile::save(const QString &fileName, int sampleRate, const QByteArray &da
     return finishWrite();
 }
 
-bool WavFile::fail(const QString &message)
+bool WavFile::fail(const QString& message)
 {
     m_lastError = message;
     qWarning().noquote() << "WAV file:" << message;
     return false;
 }
 
-bool WavFile::beginWrite(const QString &fileName, int sampleRate)
+bool WavFile::beginWrite(const QString& fileName, int sampleRate)
 {
     return beginWrite(fileName, sampleRate, false);
 }
 
-bool WavFile::beginExclusiveWrite(const QString &fileName, int sampleRate)
+bool WavFile::beginExclusiveWrite(const QString& fileName, int sampleRate)
 {
     return beginWrite(fileName, sampleRate, true);
 }
 
-QFileDevice *WavFile::writeDevice() const
+QFileDevice* WavFile::writeDevice() const
 {
     if (m_output)
         return m_output.get();
     return m_exclusiveOutput.get();
 }
 
-bool WavFile::beginWrite(const QString &fileName, int sampleRate, bool exclusive)
+bool WavFile::beginWrite(const QString& fileName, int sampleRate, bool exclusive)
 {
     m_lastError.clear();
     m_dataDigest.clear();
@@ -136,7 +134,7 @@ bool WavFile::beginWrite(const QString &fileName, int sampleRate, bool exclusive
         m_output->setDirectWriteFallback(false);
         opened = m_output->open(QIODevice::WriteOnly);
     }
-    auto *output = writeDevice();
+    auto* output = writeDevice();
     if (!opened) {
         const auto error = output->errorString();
         m_output.reset();
@@ -147,7 +145,7 @@ bool WavFile::beginWrite(const QString &fileName, int sampleRate, bool exclusive
         m_dataHash = std::make_unique<QCryptographicHash>(QCryptographicHash::Sha256);
     prepareHeader(sampleRate);
     m_writtenBytes = 0;
-    if (output->write(reinterpret_cast<const char *>(&m_header), sizeof(m_header)) != sizeof(m_header)) {
+    if (output->write(reinterpret_cast<const char*>(&m_header), sizeof(m_header)) != sizeof(m_header)) {
         const auto error = output->errorString();
         cancelWrite();
         return fail(QStringLiteral("Cannot write WAV header: %1").arg(error));
@@ -155,10 +153,10 @@ bool WavFile::beginWrite(const QString &fileName, int sampleRate, bool exclusive
     return true;
 }
 
-bool WavFile::appendBytes(const char *data, qint64 size)
+bool WavFile::appendBytes(const char* data, qint64 size)
 {
     m_lastError.clear();
-    auto *output = writeDevice();
+    auto* output = writeDevice();
     if (!output || size < 0 || size % 4 != 0 || (size > 0 && !data))
         return fail(QStringLiteral("WAV output requires an open writer and complete Float32 samples."));
     if (quint64(size) > maximumWaveDataBytes - m_writtenBytes)
@@ -174,7 +172,7 @@ bool WavFile::appendBytes(const char *data, qint64 size)
     return true;
 }
 
-bool WavFile::appendSamples(const float *samples, std::size_t count)
+bool WavFile::appendSamples(const float* samples, std::size_t count)
 {
     m_lastError.clear();
     if (!writeDevice() || (count > 0 && !samples))
@@ -198,13 +196,13 @@ bool WavFile::appendSamples(const float *samples, std::size_t count)
 bool WavFile::finishWrite()
 {
     m_lastError.clear();
-    auto *device = writeDevice();
+    auto* device = writeDevice();
     if (!device)
         return fail(QStringLiteral("No WAV output is open."));
     m_header.wave.chunk.size = qToLittleEndian(quint32(36 + m_writtenBytes));
     m_header.data.size = qToLittleEndian(quint32(m_writtenBytes));
     if (!device->seek(0) ||
-        device->write(reinterpret_cast<const char *>(&m_header), sizeof(m_header)) != sizeof(m_header)) {
+        device->write(reinterpret_cast<const char*>(&m_header), sizeof(m_header)) != sizeof(m_header)) {
         const auto error = device->errorString();
         cancelWrite();
         return fail(QStringLiteral("Cannot finalize the WAV header: %1").arg(error));
@@ -255,8 +253,8 @@ QByteArray WavFile::dataSha256() const
     return m_dataDigest;
 }
 
-bool WavFile::verifyFloat32Mono(const QString &fileName, int sampleRate, quint64 sampleCount,
-                                const QByteArray &expectedDigest, QString &error)
+bool WavFile::verifyFloat32Mono(const QString& fileName, int sampleRate, quint64 sampleCount,
+                                const QByteArray& expectedDigest, QString& error)
 {
     static_assert(sizeof(WaveHeader) == Float32MonoHeaderBytes, "Unexpected WAV header layout");
     error.clear();
@@ -280,7 +278,7 @@ bool WavFile::verifyFloat32Mono(const QString &fileName, int sampleRate, quint64
     expected.m_header.wave.chunk.size = qToLittleEndian(quint32(36 + dataBytes));
     expected.m_header.data.size = qToLittleEndian(quint32(dataBytes));
     WaveHeader header;
-    if (input.read(reinterpret_cast<char *>(&header), sizeof(header)) != sizeof(header) ||
+    if (input.read(reinterpret_cast<char*>(&header), sizeof(header)) != sizeof(header) ||
         std::memcmp(&header, &expected.m_header, sizeof(header)) != 0) {
         error = QStringLiteral("The WAV header does not match the recorded mono Float32 format.");
         return false;
@@ -310,15 +308,15 @@ void WavFile::prepareHeader(int sampleRate)
     m_header = WaveHeader{};
     std::memcpy(m_header.wave.chunk.id, "RIFF", 4);
 
-    m_header.format.chunk.size      = qToLittleEndian(16);
-    m_header.format.audioFormat     = qToLittleEndian(WaveHeader::AudioFormat::FLOAT);
-    m_header.format.channels        = qToLittleEndian(1);
-    m_header.format.bitsPerSample   = qToLittleEndian(32);
-    m_header.format.sampleRate      = qToLittleEndian(sampleRate);
-    m_header.format.blockAlign      = qToLittleEndian(qint16(4));
-    m_header.format.byteRate        = qToLittleEndian(sampleRate * 4);
-    m_header.wave.chunk.size        = qToLittleEndian(quint32(36));
-    m_header.data.size              = 0;
+    m_header.format.chunk.size = qToLittleEndian(16);
+    m_header.format.audioFormat = qToLittleEndian(WaveHeader::AudioFormat::FLOAT);
+    m_header.format.channels = qToLittleEndian(1);
+    m_header.format.bitsPerSample = qToLittleEndian(32);
+    m_header.format.sampleRate = qToLittleEndian(sampleRate);
+    m_header.format.blockAlign = qToLittleEndian(qint16(4));
+    m_header.format.byteRate = qToLittleEndian(sampleRate * 4);
+    m_header.wave.chunk.size = qToLittleEndian(quint32(36));
+    m_header.data.size = 0;
 }
 
 int WavFile::sampleRate() const noexcept
@@ -346,7 +344,7 @@ constexpr unsigned int WavFile::dataSize() const noexcept
     return qFromLittleEndian(m_header.data.size);
 }
 
-float WavFile::nextSample(bool loop, bool *finished) noexcept
+float WavFile::nextSample(bool loop, bool* finished) noexcept
 {
     float s = NAN;
 
@@ -384,7 +382,7 @@ float WavFile::nextSample(bool loop, bool *finished) noexcept
 
         case 24: {
             qint32_le value(0);
-            memcpy(reinterpret_cast<char *>(&value) + 1, buffer.data(), 3);
+            memcpy(reinterpret_cast<char*>(&value) + 1, buffer.data(), 3);
             s = qFromLittleEndian<double>(value) / std::numeric_limits<qint32>::max();
             break;
         }
@@ -414,16 +412,11 @@ float WavFile::nextSample(bool loop, bool *finished) noexcept
     return s;
 }
 
-QDebug operator << (QDebug dbg, const WavFile::WaveHeader &header)
+QDebug operator<<(QDebug dbg, const WavFile::WaveHeader& header)
 {
-    dbg.nospace() << "Wave file header: {:"
-                  << header.wave.format             << " "
-                  << header.format.channels << " "
-                  << header.format.audioFormat      << " "
-                  << header.format.bitsPerSample    << " "
-                  << header.format.blockAlign       << " "
-                  << header.format.byteRate         << " "
-                  << header.format.sampleRate       << " "
+    dbg.nospace() << "Wave file header: {:" << header.wave.format << " " << header.format.channels << " "
+                  << header.format.audioFormat << " " << header.format.bitsPerSample << " " << header.format.blockAlign
+                  << " " << header.format.byteRate << " " << header.format.sampleRate << " "
                   << "}";
 
     return dbg.maybeSpace();
@@ -432,13 +425,10 @@ QDebug operator << (QDebug dbg, const WavFile::WaveHeader &header)
 bool WavFile::WaveHeader::valid() const noexcept
 {
     const auto type = qFromLittleEndian(format.audioFormat);
-    return
-        memcmp(wave.chunk.id,   "RIFF", 4) == 0 &&
-        memcmp(wave.format,     "WAVE", 4) == 0 &&
+    return memcmp(wave.chunk.id, "RIFF", 4) == 0 && memcmp(wave.format, "WAVE", 4) == 0 &&
 
-        memcmp(format.chunk.id, "fmt ", 4) == 0 &&
-        (type == AudioFormat::PCM || type == AudioFormat::FLOAT) &&
-        qFromLittleEndian(format.channels) >= 1 &&
+           memcmp(format.chunk.id, "fmt ", 4) == 0 && (type == AudioFormat::PCM || type == AudioFormat::FLOAT) &&
+           qFromLittleEndian(format.channels) >= 1 &&
 
-        memcmp(data.id, "data", 4) == 0;
+           memcmp(data.id, "data", 4) == 0;
 }

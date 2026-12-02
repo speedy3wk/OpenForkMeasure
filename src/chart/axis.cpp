@@ -24,35 +24,27 @@
 #include "axis.h"
 #include "clockformat.h"
 
-namespace Chart {
+namespace Chart
+{
 class AxisGrid : public QQuickPaintedItem
 {
 public:
-    AxisGrid(Axis &axis, QQuickItem *parent) : QQuickPaintedItem(parent), m_axis(axis) {}
-    void paint(QPainter *painter) override { m_axis.paintLayer(painter, true); }
+    AxisGrid(Axis& axis, QQuickItem* parent) : QQuickPaintedItem(parent), m_axis(axis) {}
+    void paint(QPainter* painter) override { m_axis.paintLayer(painter, true); }
 
 private:
-    Axis &m_axis;
+    Axis& m_axis;
 };
 }
 
 using namespace std;
 using namespace Chart;
 
-vector<float> Axis::ISO_LABELS = {
-    31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000
-};
-Axis::Axis(AxisDirection d, const Palette &palette, QQuickItem *parent)
-    : PaintedItem(parent),
-      m_gridItem(new AxisGrid(*this, parent)),
-      m_direction(d),
-      m_palette(palette),
-      m_labels(),
-      m_min(0.f), m_max(1.f), m_scale(1.f),
-      m_lowLimit(0.f), m_highLimit(1.f),
-      m_offset(0.f), m_centralLabel(0.f),
-      m_helperValue(NAN), m_period(), m_periodStart(0),
-      m_unit()
+vector<float> Axis::ISO_LABELS = {31.5, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
+Axis::Axis(AxisDirection d, const Palette& palette, QQuickItem* parent)
+    : PaintedItem(parent), m_gridItem(new AxisGrid(*this, parent)), m_direction(d), m_palette(palette), m_labels(),
+      m_min(0.f), m_max(1.f), m_scale(1.f), m_lowLimit(0.f), m_highLimit(1.f), m_offset(0.f), m_centralLabel(0.f),
+      m_helperValue(NAN), m_period(), m_periodStart(0), m_unit()
 {
     connect(parent, SIGNAL(widthChanged()), this, SLOT(parentWidthChanged()));
     connect(parent, SIGNAL(heightChanged()), this, SLOT(parentHeightChanged()));
@@ -68,20 +60,19 @@ Axis::Axis(AxisDirection d, const Palette &palette, QQuickItem *parent)
 }
 QString Axis::clockText(qint64 seconds)
 {
-    return seconds >= 3600
-        ? QStringLiteral("%1:%2:%3").arg(seconds / 3600)
-            .arg(seconds / 60 % 60, 2, 10, QLatin1Char('0'))
-            .arg(seconds % 60, 2, 10, QLatin1Char('0'))
-        : QStringLiteral("%1:%2").arg(seconds / 60)
-            .arg(seconds % 60, 2, 10, QLatin1Char('0'));
+    return seconds >= 3600 ? QStringLiteral("%1:%2:%3")
+                                 .arg(seconds / 3600)
+                                 .arg(seconds / 60 % 60, 2, 10, QLatin1Char('0'))
+                                 .arg(seconds % 60, 2, 10, QLatin1Char('0'))
+                           : QStringLiteral("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QLatin1Char('0'));
 }
 
-void Axis::setClock(double originEpochSeconds, const QTimeZone &zone)
+void Axis::setClock(double originEpochSeconds, const QTimeZone& zone)
 {
-    const double origin = std::isfinite(originEpochSeconds) ? originEpochSeconds :
-                          std::numeric_limits<double>::quiet_NaN();
-    const bool same = (std::isnan(origin) && std::isnan(m_clockOrigin)) ||
-                      (origin == m_clockOrigin && zone == m_clockZone);
+    const double origin =
+        std::isfinite(originEpochSeconds) ? originEpochSeconds : std::numeric_limits<double>::quiet_NaN();
+    const bool same =
+        (std::isnan(origin) && std::isnan(m_clockOrigin)) || (origin == m_clockOrigin && zone == m_clockZone);
     if (same)
         return;
     m_clockOrigin = origin;
@@ -98,7 +89,7 @@ void Axis::parentHeightChanged()
     setHeight(parentItem()->height());
 }
 
-float Axis::fromPeriodicValue(const float &value) const noexcept
+float Axis::fromPeriodicValue(const float& value) const noexcept
 {
     auto v = value;
     auto period = m_period.value_or(0.f);
@@ -125,10 +116,7 @@ void Axis::configure(AxisType type, float min, float max, unsigned int ticks, fl
     if (type == Linear) {
         autoLabels(ticks);
     }
-    m_reset = {
-        m_min,
-        m_max
-    };
+    m_reset = {m_min, m_max};
     emit limitsChanged();
     needUpdate();
 }
@@ -137,7 +125,7 @@ QString Axis::unit() const
     return m_unit;
 }
 
-void Axis::setUnit(const QString &unit)
+void Axis::setUnit(const QString& unit)
 {
     if (m_unit != unit) {
         m_unit = unit;
@@ -152,8 +140,7 @@ float Axis::helperValue() const
 
 void Axis::setHelperValue(float helperValue)
 {
-    const bool changed = m_helperValue != helperValue &&
-        !(std::isnan(m_helperValue) && std::isnan(helperValue));
+    const bool changed = m_helperValue != helperValue && !(std::isnan(m_helperValue) && std::isnan(helperValue));
     m_helperValue = helperValue;
     if (!changed)
         return;
@@ -185,7 +172,7 @@ bool Axis::applyGesture(qreal base, qreal move, qreal scale)
     float start = reverse(base, size, m_store.min, m_store.max);
     float target = reverse(base + move, size, m_store.min, m_store.max);
 
-    auto applyScale = [&scale, &target, this] (float value) {
+    auto applyScale = [&scale, &target, this](float value) {
         if (m_type == AxisType::Logarithmic) {
             return std::pow(value, scale) * target / std::pow(target, scale);
         }
@@ -220,12 +207,12 @@ float Axis::highLimit() const noexcept
     return m_highLimit;
 }
 
-void Axis::paint(QPainter *painter) noexcept
+void Axis::paint(QPainter* painter) noexcept
 {
     paintLayer(painter, false);
 }
 
-void Axis::paintLayer(QPainter *painter, bool grid) noexcept
+void Axis::paintLayer(QPainter* painter, bool grid) noexcept
 {
     QPen linePen(m_palette.lineColor(), 1);
     QPen centerLinePen(m_palette.centerLineColor(), 1);
@@ -244,25 +231,19 @@ void Axis::paintLayer(QPainter *painter, bool grid) noexcept
     const bool clockLabels = m_timeLabels && this->clockLabels();
     // Whole minutes need no seconds.
     const bool clockSeconds = clockLabels && !(m_labels.size() > 1 && (m_labels[1] - m_labels[0]) * scale() >= 60.f);
-    const int labelWidth = static_cast<int>(std::ceil(labelMetrics.horizontalAdvance(
-        clockLabels ? (clockSeconds ? "00:00:00" : "00:00") : "0000K")));
-    QRect textRect(0, 0, labelWidth,
-                   static_cast<int>(std::ceil(labelMetrics.height()))), lastTextRect;
+    const int labelWidth = static_cast<int>(
+        std::ceil(labelMetrics.horizontalAdvance(clockLabels ? (clockSeconds ? "00:00:00" : "00:00") : "0000K")));
+    QRect textRect(0, 0, labelWidth, static_cast<int>(std::ceil(labelMetrics.height()))), lastTextRect;
     float t;
     float size = (m_direction == Horizontal ? pwidth() : pheight());
-    int alignFlag = static_cast<int>(m_direction == Horizontal ?
-                                     Qt::AlignTop | Qt::AlignCenter :
-                                     Qt::AlignRight | Qt::AlignHCenter
-                                    );
+    int alignFlag = static_cast<int>(m_direction == Horizontal ? Qt::AlignTop | Qt::AlignCenter
+                                                               : Qt::AlignRight | Qt::AlignHCenter);
 
-    QRect limit(
-        static_cast<int>(padding.left),
-        static_cast<int>(padding.top),
-        static_cast<int>(widthf()  - padding.left - padding.right ) + 1,
-        static_cast<int>(heightf() - padding.top  - padding.bottom) + 1
-    );
+    QRect limit(static_cast<int>(padding.left), static_cast<int>(padding.top),
+                static_cast<int>(widthf() - padding.left - padding.right) + 1,
+                static_cast<int>(heightf() - padding.top - padding.bottom) + 1);
     auto setPoints = [&](float value) {
-        if (value != value) {//isnan
+        if (value != value) { //isnan
             return;
         }
 
@@ -279,7 +260,7 @@ void Axis::paintLayer(QPainter *painter, bool grid) noexcept
             }
 
             t = convert(lv, size);
-        } catch (const invalid_argument &e) {
+        } catch (const invalid_argument& e) {
             qDebug() << value << e.what();
             return; //continue
         }
@@ -287,15 +268,15 @@ void Axis::paintLayer(QPainter *painter, bool grid) noexcept
         p1.setX(static_cast<int>(m_direction == Horizontal ? t + padding.left : padding.left));
         p2.setX(static_cast<int>(m_direction == Horizontal ? t + padding.left : widthf() - padding.right));
 
-        p1.setY(static_cast<int>(m_direction == Horizontal ? heightf() - padding.bottom : heightf() -
-                                 padding.bottom - t));
+        p1.setY(
+            static_cast<int>(m_direction == Horizontal ? heightf() - padding.bottom : heightf() - padding.bottom - t));
         p2.setY(static_cast<int>(m_direction == Horizontal ? padding.top : heightf() - padding.bottom - t));
     };
 
-    for_each(m_labels.begin(), m_labels.end(), [&](float & l) {
+    for_each(m_labels.begin(), m_labels.end(), [&](float& l) {
         setPoints(l);
         //do not draw lines out of padding
-        if (!limit.contains(p1) || !limit.contains(p2) )
+        if (!limit.contains(p1) || !limit.contains(p2))
             return;
 
         if (grid) {
@@ -310,16 +291,15 @@ void Axis::paintLayer(QPainter *painter, bool grid) noexcept
             label = ClockFormat::text(static_cast<qint64>(std::llround(m_clockOrigin + double(l) * scale())),
                                       m_clockZone, clockSeconds);
             // A time at midnight carries the date and is wider than the others.
-            textRect.setWidth(std::max(labelWidth, static_cast<int>(std::ceil(labelMetrics.horizontalAdvance(label))) + 4));
+            textRect.setWidth(
+                std::max(labelWidth, static_cast<int>(std::ceil(labelMetrics.horizontalAdvance(label))) + 4));
         } else if (m_timeLabels) {
             label = clockText(static_cast<qint64>(std::llround(l * scale())));
         } else {
             label = format(l * scale());
         }
-        textRect.moveTo(
-            p1.x() - (m_direction == Horizontal ? textRect.width() / 2 : textRect.width() + 5),
-            p1.y() - (m_direction == Horizontal ? 0 : textRect.height() / 2)
-        );
+        textRect.moveTo(p1.x() - (m_direction == Horizontal ? textRect.width() / 2 : textRect.width() + 5),
+                        p1.y() - (m_direction == Horizontal ? 0 : textRect.height() / 2));
 
         //don't draw next label if it intersects lastone
         if (lastTextRect.isEmpty() || !lastTextRect.intersects(textRect)) {
@@ -362,9 +342,7 @@ float Axis::reverse(float value, float size, float max, float min) const noexcep
 float Axis::coordToValue(float coord) const noexcept
 {
     float size = (m_direction == Horizontal ? pwidth() : pheight());
-    coord = (m_direction == Horizontal ?
-             coord - padding.left :
-             static_cast<float>(height()) - coord - padding.bottom);
+    coord = (m_direction == Horizontal ? coord - padding.left : static_cast<float>(height()) - coord - padding.bottom);
     return reverse(coord, size) * scale();
 }
 qreal Axis::coordToValue(qreal coord) const noexcept
@@ -376,9 +354,7 @@ float Axis::valueToCoord(float value) const noexcept
 {
     float size = (m_direction == Horizontal ? pwidth() : pheight());
     auto coord = convert(value / scale(), size);
-    coord = (m_direction == Horizontal ?
-             coord + padding.left :
-             static_cast<float>(height()) - coord - padding.bottom);
+    coord = (m_direction == Horizontal ? coord + padding.left : static_cast<float>(height()) - coord - padding.bottom);
     return coord;
 }
 
@@ -390,7 +366,7 @@ void Axis::autoLabels(unsigned int ticks)
     if (std::abs(m_lowLimit + m_highLimit) < std::max(abs(m_lowLimit), std::abs(m_highLimit))) {
         l = 0;
         m_labels.push_back(l);
-        ticks --;
+        ticks--;
         step = 2 * std::max(std::abs(m_lowLimit), std::abs(m_highLimit)) / ticks;
         for (unsigned int i = 0; i < ticks / 2; i++) {
             l += step;
@@ -436,9 +412,7 @@ void Axis::needUpdate()
 }
 void Axis::setMin(float v)
 {
-    auto newValue = std::max(m_lowLimit,
-                             std::min(v, m_max)
-                            );
+    auto newValue = std::max(m_lowLimit, std::min(v, m_max));
     if (!qFuzzyCompare(newValue, m_min)) {
         m_min = newValue;
         needUpdate();
@@ -463,9 +437,7 @@ float Axis::scale() const noexcept
 }
 void Axis::setMax(float v) noexcept
 {
-    auto newValue = std::min(m_highLimit,
-                             std::max(v, m_min)
-                            );
+    auto newValue = std::min(m_highLimit, std::max(v, m_min));
     if (!qFuzzyCompare(newValue, m_max)) {
         m_max = newValue;
         needUpdate();

@@ -64,7 +64,7 @@ class LevelsFixture : public Abstract::Source
 public:
     int response = Meter::Exponential;
     Shared::Source clone() const override { return {}; }
-    void setSampleValue(Weighting::Curve curve, const QString &time, float value)
+    void setSampleValue(Weighting::Curve curve, const QString& time, float value)
     {
         m_levelsData.m_sampleLeq[curve][time] = value;
     }
@@ -224,8 +224,7 @@ void MathTest::locationCorrectionWeightsTheTransferPerCurve()
         correction.bands.append({frequency, 3.0, -60.0});
     for (const auto curve : Weighting::allCurves)
         QVERIFY2(std::abs(correction.correctionDb(curve) - 3.0) < 1e-9,
-                 qPrintable(QString("%1: %2").arg(Weighting::curveName(curve))
-                            .arg(correction.correctionDb(curve))));
+                 qPrintable(QString("%1: %2").arg(Weighting::curveName(curve)).arg(correction.correctionDb(curve))));
 
     // A low-frequency-only boost is weighted differently by A and C.
     correction.bands.clear();
@@ -259,18 +258,18 @@ void MathTest::locationCorrectionMatchesTheClosedFormWeighting()
     correction.bands.append({100.0, 6.0, 60.0});
     correction.bands.append({1000.0, 0.0, 60.0});
     const auto expected = [](Weighting::Curve curve) {
-        const double low = std::pow(10.0, Weighting::magnitudeDb(
-            curve, math::LocationCorrection::exactFrequency(100.0)) / 10.0);
+        const double low =
+            std::pow(10.0, Weighting::magnitudeDb(curve, math::LocationCorrection::exactFrequency(100.0)) / 10.0);
         return 10.0 * std::log10((low * std::pow(10.0, 0.6) + 1.0) / (low + 1.0));
     };
     for (const auto curve : {Weighting::A, Weighting::B, Weighting::C}) {
         QVERIFY2(std::abs(correction.correctionDb(curve) - expected(curve)) < 1e-9,
-                 qPrintable(QString("%1: %2 dB").arg(Weighting::curveName(curve))
-                            .arg(correction.correctionDb(curve))));
+                 qPrintable(QString("%1: %2 dB").arg(Weighting::curveName(curve)).arg(correction.correctionDb(curve))));
     }
     // A at 100 Hz is about -19.1 dB, so 10 log10((1 + 0.0123 * 3.98) / 1.0123) is about 0.155 dB (a squared weighting would give 0.01 dB).
     QVERIFY(std::abs(correction.correctionDb(Weighting::A) - 0.155) < 0.005);
-    QVERIFY(std::abs(correction.correctionDb(Weighting::Z) - 10.0 * std::log10((std::pow(10.0, 0.6) + 1.0) / 2.0)) < 1e-9);
+    QVERIFY(std::abs(correction.correctionDb(Weighting::Z) - 10.0 * std::log10((std::pow(10.0, 0.6) + 1.0) / 2.0)) <
+            1e-9);
 
     // The exact base-ten midband is used: 63 Hz and 1 kHz map to 10^(k/10).
     QVERIFY(std::abs(math::LocationCorrection::exactFrequency(1000.0) - 1000.0) < 1e-9);
@@ -301,8 +300,7 @@ void MathTest::remoteCorrectionIsPerCurveAndInvalidValuesStayUnavailable()
     remote.setLevels(packet);
     for (const auto curve : Weighting::allCurves)
         QVERIFY2(std::isnan(remote.splCorrection(curve)),
-                 qPrintable(QString("%1: %2").arg(Weighting::curveName(curve))
-                            .arg(remote.splCorrection(curve))));
+                 qPrintable(QString("%1: %2").arg(Weighting::curveName(curve)).arg(remote.splCorrection(curve))));
 }
 
 void MathTest::locationCorrectionIsZeroWhenDisabledOrDirect()
@@ -337,18 +335,17 @@ void MathTest::locationSpectrumAccumulatorFindsToneBands()
     const auto bands = accumulator.bands();
     QVERIFY(!bands.isEmpty());
     const auto level = [&bands](double frequency) {
-        for (const auto &band : bands)
+        for (const auto& band : bands)
             if (std::abs(band.frequencyHz - frequency) < 1e-9)
                 return band.monitorDb;
         return -std::numeric_limits<double>::infinity();
     };
     // One pascal per full scale: a 0.1 amplitude sine is 0.0707 Pa RMS, about 71 dB SPL.
-    QVERIFY2(std::abs(level(1000.0) - 70.97) < 0.2,
-             qPrintable(QString("1 kHz band %1 dB").arg(level(1000.0))));
+    QVERIFY2(std::abs(level(1000.0) - 70.97) < 0.2, qPrintable(QString("1 kHz band %1 dB").arg(level(1000.0))));
     QVERIFY(level(1000.0) > level(500.0) + 40.0);
     QVERIFY(level(1000.0) > level(2000.0) + 40.0);
     // Bands above Nyquist are omitted rather than reported as silence.
-    for (const auto &band : bands)
+    for (const auto& band : bands)
         QVERIFY(band.frequencyHz < rate / 2.0);
 }
 
@@ -359,7 +356,7 @@ void MathTest::locationSpectrumAccumulatorOmitsBandsCutByNyquist()
     math::LocationSpectrumAccumulator accumulator(rate, 1.0);
     std::vector<float> samples(3 * 65536);
     quint32 state = 12345;
-    for (auto &sample : samples) {
+    for (auto& sample : samples) {
         state = state * 1664525u + 1013904223u;
         sample = float(double(state >> 8) / double(1u << 24) - 0.5);
     }
@@ -367,7 +364,7 @@ void MathTest::locationSpectrumAccumulatorOmitsBandsCutByNyquist()
     const auto bands = accumulator.bands();
     QVERIFY(!bands.isEmpty());
     QCOMPARE(bands.last().frequencyHz, 16000.0);
-    for (const auto &band : bands)
+    for (const auto& band : bands)
         QVERIFY(band.frequencyHz < 20000.0);
     // A gap discards the partial frame, so no half-filled frame is transformed.
     const auto frames = accumulator.frames();
@@ -439,7 +436,7 @@ void MathTest::locationStationarityDetectsDriftingNoise()
         }
         return samples;
     };
-    const auto verdictOf = [&](const std::vector<float> &samples) {
+    const auto verdictOf = [&](const std::vector<float>& samples) {
         math::LocationSpectrumAccumulator accumulator(rate, 1.0);
         accumulator.addSamples(samples.data(), samples.size());
         return math::LocationCorrection::stationarity(accumulator.bands());
@@ -458,8 +455,8 @@ void MathTest::locationStationarityDetectsDriftingNoise()
     longCapture.addSamples(samples.data(), samples.size());
     const auto bands = longCapture.bands();
     QVERIFY(!bands.isEmpty());
-    QVERIFY(bands.first().segments >= 16 && bands.first().segments <= int(
-        math::LocationSpectrumAccumulator::MaximumGroups));
+    QVERIFY(bands.first().segments >= 16 &&
+            bands.first().segments <= int(math::LocationSpectrumAccumulator::MaximumGroups));
     QVERIFY(math::LocationCorrection::stationarity(bands).stationary());
     QVERIFY(bands.first().independentEstimates > 100.0);
 }
@@ -606,8 +603,7 @@ void MathTest::liveLeqBudgetUsesEnergyAndRecentLevel()
 
 void MathTest::liveLeqHalfHourRolloverExcludesEarlierEnergy()
 {
-    const auto start = QDateTime(QDate(2026, 11, 3), QTime(9, 29, 59, 250),
-                                QTimeZone::UTC).toMSecsSinceEpoch();
+    const auto start = QDateTime(QDate(2026, 11, 3), QTime(9, 29, 59, 250), QTimeZone::UTC).toMSecsSinceEpoch();
     math::Leq leq;
     leq.setSampleRate(4);
     leq.beginBlock(start, QTimeZone::UTC);
@@ -623,8 +619,7 @@ void MathTest::liveLeqHalfHourRolloverExcludesEarlierEnergy()
     QVERIFY(preview.windowCovered);
     QVERIFY(std::abs(preview.minimumEndDb - 10 * std::log10(0.25 / 1800)) < 1e-10);
     QVERIFY(preview.db > 10);
-    QCOMPARE(math::ClockWindow::startUtcMs(start, QTimeZone("Asia/Kathmandu"), 30),
-             start - 899250);
+    QCOMPARE(math::ClockWindow::startUtcMs(start, QTimeZone("Asia/Kathmandu"), 30), start - 899250);
     // 120 min windows are aligned to even local hours, not to every hour.
     QCOMPARE(math::ClockWindow::startUtcMs(start, QTimeZone::UTC, 120),
              QDateTime(QDate(2026, 11, 3), QTime(8, 0), QTimeZone::UTC).toMSecsSinceEpoch());
@@ -865,7 +860,7 @@ void MathTest::rasterMaximumCountsPartialWindows()
 {
     // The recording starts at 10:15, so the first 30-minute window is partial; it is loud.
     const auto start = QDateTime(QDate(2026, 11, 3), QTime(10, 15), QTimeZone::UTC).toMSecsSinceEpoch();
-    const auto run = [&](float firstLevel, float secondLevel, bool &complete, double &db) {
+    const auto run = [&](float firstLevel, float secondLevel, bool& complete, double& db) {
         math::Leq leq;
         leq.setSampleRate(1);
         leq.beginBlock(start, QTimeZone::UTC);
@@ -968,7 +963,7 @@ void MathTest::metersShareOneWeightedSample()
             Meter sharedSlow(curve, Meter::Slow, response);
             Meter originalFast(curve, Meter::Fast, response);
             Meter originalSlow(curve, Meter::Slow, response);
-            for (auto *meter : {&sharedFast, &sharedSlow, &originalFast, &originalSlow})
+            for (auto* meter : {&sharedFast, &sharedSlow, &originalFast, &originalSlow})
                 meter->setSampleRate(8000);
             for (int i = 0; i < 10000; ++i) {
                 const auto sample = static_cast<float>(std::sin(i * 0.1) * 0.25);
@@ -1069,8 +1064,7 @@ void MathTest::sampleLeqUsesSharedWeightedEnergy()
         leq.setSampleRate(rate);
         Meter meter(curve, Meter::Fast, Meter::Exponential);
         meter.setSampleRate(rate);
-        math::EnergyAccumulator reference(
-            rate, math::EnergyAccumulator::referencePressurePa);
+        math::EnergyAccumulator reference(rate, math::EnergyAccumulator::referencePressurePa);
         for (unsigned int i = 0; i < rate * 60; ++i) {
             const auto sample = static_cast<float>(std::sin(2.0 * M_PI * 440.0 * i / rate) * 0.25);
             const auto weighted = meter.filterSample(sample);
@@ -1126,36 +1120,25 @@ void MathTest::weightingResponse_data()
         double a, b, c;
     };
     const Reference references[] = {
-        {20, -50.390, -24.159, -6.219},
-        {31.5, -39.525, -17.125, -3.030},
-        {63, -26.220, -9.363, -0.821},
-        {100, -19.143, -5.647, -0.300},
-        {250, -8.674, -1.360, -0.001},
-        {500, -3.248, -0.275, 0.033},
-        {1000, 0.000, 0.000, 0.000},
-        {2000, 1.201, -0.089, -0.170},
-        {3150, 1.201, -0.403, -0.500},
-        {4000, 0.963, -0.725, -0.826},
-        {8000, -1.147, -2.941, -3.047},
-        {12500, -4.254, -6.069, -6.177},
-        {16000, -6.706, -8.527, -8.635},
-        {20000, -9.347, -11.171, -11.279},
+        {20, -50.390, -24.159, -6.219},  {31.5, -39.525, -17.125, -3.030},  {63, -26.220, -9.363, -0.821},
+        {100, -19.143, -5.647, -0.300},  {250, -8.674, -1.360, -0.001},     {500, -3.248, -0.275, 0.033},
+        {1000, 0.000, 0.000, 0.000},     {2000, 1.201, -0.089, -0.170},     {3150, 1.201, -0.403, -0.500},
+        {4000, 0.963, -0.725, -0.826},   {8000, -1.147, -2.941, -3.047},    {12500, -4.254, -6.069, -6.177},
+        {16000, -6.706, -8.527, -8.635}, {20000, -9.347, -11.171, -11.279},
     };
-    for (const auto rate : {4000, 8000, 11025, 16000, 22050, 32000, 44100,
-                            48000, 88200, 96000, 192000, 384000, 1536000}) {
-        for (const auto &reference : references) {
-            if (reference.frequency > 0.44 * rate ||
-                (rate > 192000 && reference.frequency != 100 &&
-                 reference.frequency != 1000 && reference.frequency != 20000))
+    for (const auto rate :
+         {4000, 8000, 11025, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 192000, 384000, 1536000}) {
+        for (const auto& reference : references) {
+            if (reference.frequency > 0.44 * rate || (rate > 192000 && reference.frequency != 100 &&
+                                                      reference.frequency != 1000 && reference.frequency != 20000))
                 continue;
             for (const auto curve : {Weighting::A, Weighting::B, Weighting::C}) {
-                const double expected = curve == Weighting::A ? reference.a :
-                                        curve == Weighting::B ? reference.b : reference.c;
-                const double tolerance = reference.frequency == 1000 ? 0.02 :
-                                         reference.frequency < 1000 ? 0.10 : 0.27;
-                QTest::newRow(qPrintable(QString("%1 %2 %3 Hz").arg(rate)
-                                         .arg(Weighting::curveName(curve))
-                                         .arg(reference.frequency)))
+                const double expected = curve == Weighting::A   ? reference.a
+                                        : curve == Weighting::B ? reference.b
+                                                                : reference.c;
+                const double tolerance = reference.frequency == 1000 ? 0.02 : reference.frequency < 1000 ? 0.10 : 0.27;
+                QTest::newRow(qPrintable(
+                    QString("%1 %2 %3 Hz").arg(rate).arg(Weighting::curveName(curve)).arg(reference.frequency)))
                     << rate << int(curve) << reference.frequency << expected << tolerance;
             }
         }
@@ -1177,8 +1160,7 @@ void MathTest::weightingResponse()
     double outputEnergy = 0.0;
 
     for (int sampleIndex = 0; sampleIndex < settleSamples + measuredSamples; ++sampleIndex) {
-        const auto input = static_cast<float>(
-            0.5 * std::sin(2.0 * M_PI * frequency * sampleIndex / sampleRate));
+        const auto input = static_cast<float>(0.5 * std::sin(2.0 * M_PI * frequency * sampleIndex / sampleRate));
         const auto output = weighting(input);
         if (sampleIndex >= settleSamples) {
             inputEnergy += double(input) * input;
@@ -1187,17 +1169,17 @@ void MathTest::weightingResponse()
     }
 
     const auto responseDb = 10.0 * std::log10(outputEnergy / inputEnergy);
-    QVERIFY2(std::abs(responseDb - expectedDb) <= toleranceDb,
-             qPrintable(QString("response %1 dB, expected %2 +/- %3 dB")
-                        .arg(responseDb).arg(expectedDb).arg(toleranceDb)));
+    QVERIFY2(
+        std::abs(responseDb - expectedDb) <= toleranceDb,
+        qPrintable(QString("response %1 dB, expected %2 +/- %3 dB").arg(responseDb).arg(expectedDb).arg(toleranceDb)));
 }
 
 void MathTest::weightingBandSweep_data()
 {
     QTest::addColumn<int>("sampleRate");
     QTest::addColumn<int>("curve");
-    for (const auto rate : {4000, 8000, 11025, 16000, 22050, 32000, 44100,
-                            48000, 88200, 96000, 192000, 384000, 1536000}) {
+    for (const auto rate :
+         {4000, 8000, 11025, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 192000, 384000, 1536000}) {
         for (const auto curve : {Weighting::A, Weighting::B, Weighting::C}) {
             QTest::newRow(qPrintable(QString("%1 %2").arg(rate).arg(Weighting::curveName(curve))))
                 << rate << int(curve);
@@ -1229,8 +1211,7 @@ void MathTest::weightingBandSweep()
     const auto analog = [curve](double frequency) {
         const double f2 = frequency * frequency;
         const auto square = [](double value) { return value * value; };
-        double result = f2 / (f2 + square(20.598997)) *
-                        square(12194.217) / (f2 + square(12194.217));
+        double result = f2 / (f2 + square(20.598997)) * square(12194.217) / (f2 + square(12194.217));
         if (curve == Weighting::A)
             result *= f2 / std::sqrt((f2 + square(107.65265)) * (f2 + square(737.86223)));
         else if (curve == Weighting::B)
@@ -1253,13 +1234,10 @@ void MathTest::weightingTransientPeak_data()
 
     // Continuous analogue C-weighting, evaluated independently at >= 1.5 MHz.
     for (const auto rate : {8000, 44100, 48000, 96000, 192000}) {
-        QTest::newRow(qPrintable(QString("%1 Gaussian pulse").arg(rate)))
-            << rate << 0 << 0.95903;
-        QTest::newRow(qPrintable(QString("%1 1 kHz burst").arg(rate)))
-            << rate << 1000 << 1.03584;
+        QTest::newRow(qPrintable(QString("%1 Gaussian pulse").arg(rate))) << rate << 0 << 0.95903;
+        QTest::newRow(qPrintable(QString("%1 1 kHz burst").arg(rate))) << rate << 1000 << 1.03584;
         if (rate >= 44100)
-            QTest::newRow(qPrintable(QString("%1 4 kHz burst").arg(rate)))
-                << rate << 4000 << 0.91928;
+            QTest::newRow(qPrintable(QString("%1 4 kHz burst").arg(rate))) << rate << 4000 << 0.91928;
     }
 }
 
@@ -1583,7 +1561,8 @@ void MathTest::measurementLevelResponseIsSelectableFromQml()
     component.setData("import QtQml\nQtObject {\n"
                       " property int response: measurementOptions.levelResponse\n"
                       " function choose(index) { measurementOptions.levelResponse = index; }\n"
-                      "}", QUrl("test:measurement-options.qml"));
+                      "}",
+                      QUrl("test:measurement-options.qml"));
     QTRY_COMPARE(component.status(), QQmlComponent::Ready);
     QScopedPointer<QObject> object(component.create());
     QVERIFY2(object, qPrintable(component.errorString()));
@@ -1613,8 +1592,7 @@ void MathTest::acousticGainAndPressureScaleShareSplConvention()
         const auto scale = math::Calibration::pressureScaleFromGainDb(gain);
         QVERIFY(std::abs(math::Calibration::gainDbFromPressureScale(scale) - gain) < 1e-12);
         const double raw = 0.001;
-        const auto numericSpl = 20 * std::log10(raw * std::pow(10.0, gain / 20.0)) +
-                                Chart::LevelObject::SPL_OFFSET;
+        const auto numericSpl = 20 * std::log10(raw * std::pow(10.0, gain / 20.0)) + Chart::LevelObject::SPL_OFFSET;
         const auto recorderSpl = 20 * std::log10(raw * scale / math::Calibration::referencePressurePa);
         QVERIFY(std::abs(numericSpl - recorderSpl) < 1e-12);
     }
@@ -1744,8 +1722,7 @@ void MathTest::wavExclusiveStreamingDoesNotOverwriteAndRetainsInterruptedData()
     QCOMPARE(reader.nextSample(false), samples[1]);
 
     QString verifyError;
-    QVERIFY2(WavFile::verifyFloat32Mono(path, 44100, 2, writer.dataSha256(), verifyError),
-             qPrintable(verifyError));
+    QVERIFY2(WavFile::verifyFloat32Mono(path, 44100, 2, writer.dataSha256(), verifyError), qPrintable(verifyError));
     QVERIFY(!WavFile::verifyFloat32Mono(path, 48000, 2, writer.dataSha256(), verifyError));
     QVERIFY(!verifyError.isEmpty());
     QVERIFY(!WavFile::verifyFloat32Mono(path, 44100, 3, writer.dataSha256(), verifyError));
@@ -1792,10 +1769,7 @@ void MathTest::calibrationParsesAndSorts()
 
 void MathTest::calibrationInterpolatesAndClamps()
 {
-    const math::Calibration::Points points {
-        {100.0f, -20.0f, -90.0f},
-        {1000.0f, 0.0f, 0.0f}
-    };
+    const math::Calibration::Points points{{100.0f, -20.0f, -90.0f}, {1000.0f, 0.0f, 0.0f}};
 
     const auto below = math::Calibration::correctionAt(points, 50.0f);
     QVERIFY(std::abs(below.gainLinear - 0.1f) < 1.0e-6f);
@@ -1864,9 +1838,8 @@ void MathTest::remoteReceiverRejectsOversizedFrames()
     remote::TCPReceiver receiver(peer.get());
     QSignalSpy rejected(&receiver, &remote::TCPReceiver::frameError);
 
-    const quint32 encodedSize = qToLittleEndian<quint32>(
-        static_cast<quint32>(remote::TCPReceiver::MAX_FRAME_SIZE + 1));
-    QCOMPARE(client.write(reinterpret_cast<const char *>(&encodedSize), sizeof(encodedSize)),
+    const quint32 encodedSize = qToLittleEndian<quint32>(static_cast<quint32>(remote::TCPReceiver::MAX_FRAME_SIZE + 1));
+    QCOMPARE(client.write(reinterpret_cast<const char*>(&encodedSize), sizeof(encodedSize)),
              qint64(sizeof(encodedSize)));
     QVERIFY(client.waitForBytesWritten());
     QTRY_COMPARE(rejected.count(), 1);
@@ -1888,13 +1861,15 @@ void MathTest::remoteMetaTypesPreserveCustomFallback()
     QCOMPARE(remote::metaTypeId(QVariant(true)), static_cast<int>(QMetaType::Bool));
     QCOMPARE(remote::metaTypeId(QVariant(QStringLiteral("level"))), static_cast<int>(QMetaType::QString));
 
-    const QVariant custom = QVariant::fromValue(CustomRemoteValue {42});
+    const QVariant custom = QVariant::fromValue(CustomRemoteValue{42});
     QCOMPARE(remote::metaTypeId(custom), static_cast<int>(QMetaType::User));
 }
 
-namespace {
+namespace
+{
 
-std::vector<math::tuning::EqPoint> eqResponse(float offsetDb, float centre, float gainDb, float q, float coherence = 0.98f)
+std::vector<math::tuning::EqPoint> eqResponse(float offsetDb, float centre, float gainDb, float q,
+                                              float coherence = 0.98f)
 {
     std::vector<math::tuning::EqPoint> points;
     for (double f = 20; f <= 20000; f *= std::pow(2.0, 1.0 / 48)) {
@@ -1926,7 +1901,7 @@ void MathTest::topSubAlignmentFindsDelayAndPolarity()
     QVERIFY(result.currentSummationDb < result.summationDb - 3);
     QVERIFY(std::abs(result.phaseDifferenceDeg) < 1);
 
-    for (auto &bin : bins) {
+    for (auto& bin : bins) {
         bin.coherence = 0.2f;
     }
     QVERIFY(!math::tuning::alignTopSub(bins, 60, 150, 10).valid);
@@ -1936,14 +1911,9 @@ void MathTest::topSubAlignmentRejectsNonFiniteBins()
 {
     const auto nan = std::numeric_limits<float>::quiet_NaN();
     const auto infinity = std::numeric_limits<float>::infinity();
-    std::vector<math::tuning::AlignmentBin> bins {
-        {60, {1, 0}, {1, 0}, 0.95f},
-        {80, {1, 0}, {1, 0}, 0.95f},
-        {100, {1, 0}, {1, 0}, 0.95f},
-        {120, {1, 0}, {1, 0}, 0.95f},
-        {140, {1, 0}, {1, 0}, 0.95f},
-        {150, {1, 0}, {1, 0}, 0.95f}
-    };
+    std::vector<math::tuning::AlignmentBin> bins{{60, {1, 0}, {1, 0}, 0.95f},  {80, {1, 0}, {1, 0}, 0.95f},
+                                                 {100, {1, 0}, {1, 0}, 0.95f}, {120, {1, 0}, {1, 0}, 0.95f},
+                                                 {140, {1, 0}, {1, 0}, 0.95f}, {150, {1, 0}, {1, 0}, 0.95f}};
     bins[0].coherence = nan;
     bins[1].top.imag = nan;
     bins[2].sub.imag = infinity;
@@ -1961,14 +1931,14 @@ void MathTest::eqProposalCutsResonanceAndIgnoresLevel()
     QVERIFY(result.valid);
     QVERIFY(std::abs(result.levelOffsetDb - 5) < 0.5);
     QVERIFY(!result.filters.empty());
-    const auto &cut = result.filters.front();
+    const auto& cut = result.filters.front();
     QVERIFY(cut.gainDb < -4.5 && cut.gainDb > -7.5);
     QVERIFY(std::abs(std::log2(cut.frequency / 1000)) < 1.0 / 12);
     QVERIFY(result.residualRmsDb < result.initialRmsDb / 3);
     QVERIFY(result.residualRmsDb < 1);
 
     // A matching target leaves nothing to correct.
-    std::vector<QPointF> target {{100, 0}, {1000, 6}, {10000, 0}};
+    std::vector<QPointF> target{{100, 0}, {1000, 6}, {10000, 0}};
     QCOMPARE(math::tuning::targetDb(target, 1000), 6.f);
     QVERIFY(std::abs(math::tuning::targetDb(target, std::sqrt(1000.f * 10000.f)) - 3) < 1e-4);
 }
@@ -1980,20 +1950,20 @@ void MathTest::eqProposalNeverBoostsNarrowDips()
     QVERIFY(result.filters.empty());
     QVERIFY(!result.withinTolerance);
     QVERIFY(result.worstResidualDb > 1);
-    for (const auto &filter : result.filters) {
+    for (const auto& filter : result.filters) {
         QVERIFY(filter.gainDb <= 0 || std::abs(std::log2(filter.frequency / 2000)) > 0.5);
     }
 
     auto broad = math::tuning::proposeEq(eqResponse(0, 300, -8, 0.7), {});
     QVERIFY(broad.valid);
     float total = 0;
-    for (const auto &filter : broad.filters) {
+    for (const auto& filter : broad.filters) {
         QVERIFY(filter.gainDb <= 3.001f);
         QVERIFY(filter.q <= 2.001f);
     }
     for (double f = 40; f <= 16000; f *= 1.05) {
         float sum = 0;
-        for (const auto &filter : broad.filters) {
+        for (const auto& filter : broad.filters) {
             sum += math::tuning::peakingGainDb(f, filter.frequency, filter.gainDb, filter.q);
         }
         total = std::max(total, sum);

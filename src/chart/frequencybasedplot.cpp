@@ -18,9 +18,8 @@
 #include "frequencybasedplot.h"
 using namespace Chart;
 
-FrequencyBasedPlot::FrequencyBasedPlot(Settings *settings, QQuickItem *parent): XYPlot(settings,
-                                                                                           parent),
-    m_pointsPerOctave(12), m_coherenceThreshold(0.7f), m_coherence(true)
+FrequencyBasedPlot::FrequencyBasedPlot(Settings* settings, QQuickItem* parent)
+    : XYPlot(settings, parent), m_pointsPerOctave(12), m_coherenceThreshold(0.7f), m_coherence(true)
 {
     configureXAxis();
 }
@@ -42,7 +41,7 @@ void FrequencyBasedPlot::configureXAxis()
     m_x.reset();
 }
 
-bool FrequencyBasedPlot::isPointsPerOctaveValid(unsigned int &value) const
+bool FrequencyBasedPlot::isPointsPerOctaveValid(unsigned int& value) const
 {
     return value >= 1 && value <= 48;
 }
@@ -61,7 +60,7 @@ void FrequencyBasedPlot::setPointsPerOctave(unsigned int p) noexcept
 
 bool FrequencyBasedPlot::coherence() const noexcept
 {
-    return  m_coherence;
+    return m_coherence;
 }
 void FrequencyBasedPlot::setCoherence(bool coherence) noexcept
 {
@@ -77,18 +76,22 @@ float FrequencyBasedPlot::coherenceThreshold() const noexcept
 {
     return m_coherenceThreshold;
 }
-void FrequencyBasedPlot::setSettings(Settings *settings) noexcept
+void FrequencyBasedPlot::setSettings(Settings* settings) noexcept
 {
     XYPlot::setSettings(settings);
-    setCoherence(
-        m_settings->reactValue<FrequencyBasedPlot, bool>("coherence", this,
-                                                         &FrequencyBasedPlot::coherenceChanged, m_coherence).toBool());
-    setCoherenceThreshold(
-        m_settings->reactValue<FrequencyBasedPlot, float>("coherenceThreshold", this,
-                                                          &FrequencyBasedPlot::coherenceThresholdChanged, m_coherenceThreshold).toFloat());
-    setPointsPerOctave(
-        m_settings->reactValue<FrequencyBasedPlot, unsigned int>("ppo", this,
-                                                                 &FrequencyBasedPlot::pointsPerOctaveChanged, m_pointsPerOctave).toUInt());
+    setCoherence(m_settings
+                     ->reactValue<FrequencyBasedPlot, bool>("coherence", this, &FrequencyBasedPlot::coherenceChanged,
+                                                            m_coherence)
+                     .toBool());
+    setCoherenceThreshold(m_settings
+                              ->reactValue<FrequencyBasedPlot, float>("coherenceThreshold", this,
+                                                                      &FrequencyBasedPlot::coherenceThresholdChanged,
+                                                                      m_coherenceThreshold)
+                              .toFloat());
+    setPointsPerOctave(m_settings
+                           ->reactValue<FrequencyBasedPlot, unsigned int>(
+                               "ppo", this, &FrequencyBasedPlot::pointsPerOctaveChanged, m_pointsPerOctave)
+                           .toUInt());
 }
 void FrequencyBasedPlot::storeSettings() noexcept
 {

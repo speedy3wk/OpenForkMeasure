@@ -25,17 +25,19 @@
 #include <vector>
 #include <QMetaType>
 
-namespace audio {
+namespace audio
+{
 
 static_assert(ASIOSTInt16MSB == 0 && ASIOSTInt24MSB == 1 && ASIOSTInt32MSB == 2 && ASIOSTFloat32MSB == 3 &&
-              ASIOSTFloat64MSB == 4 && ASIOSTInt32MSB16 == 8 && ASIOSTInt32MSB24 == 11 &&
-              ASIOSTInt16LSB == 16 && ASIOSTInt24LSB == 17 && ASIOSTInt32LSB == 18 && ASIOSTFloat32LSB == 19 &&
-              ASIOSTFloat64LSB == 20 && ASIOSTInt32LSB16 == 24 && ASIOSTInt32LSB24 == 27,
+                  ASIOSTFloat64MSB == 4 && ASIOSTInt32MSB16 == 8 && ASIOSTInt32MSB24 == 11 && ASIOSTInt16LSB == 16 &&
+                  ASIOSTInt24LSB == 17 && ASIOSTInt32LSB == 18 && ASIOSTFloat32LSB == 19 && ASIOSTFloat64LSB == 20 &&
+                  ASIOSTInt32LSB16 == 24 && ASIOSTInt32LSB24 == 27,
               "asioSampleFormat() mirrors the ASIO SDK sample type values");
 
-namespace {
+namespace
+{
 
-QString channelName(const ASIOChannelInfo &info, long index)
+QString channelName(const ASIOChannelInfo& info, long index)
 {
     // Drivers may fill all 32 name bytes without a terminator.
     const auto length = qstrnlen(info.name, sizeof(info.name));
@@ -44,21 +46,20 @@ QString channelName(const ASIOChannelInfo &info, long index)
 
 } // namespace
 
-namespace asioCallbacks {
-static ASIOPlugin *currentPlugin = nullptr;
+namespace asioCallbacks
+{
+static ASIOPlugin* currentPlugin = nullptr;
 }
 
 bool checkASIOStatus(ASIOError result, QString message, std::list<ASIOError> goodStatuses = {ASE_OK});
-# define checkASIOCall(foo, returnval, message) \
-    if (!checkASIOStatus(foo, QString(message) + " " + QString::number(__LINE__))) {\
-    return returnval;\
-};
+#define checkASIOCall(foo, returnval, message)                                                                         \
+    if (!checkASIOStatus(foo, QString(message) + " " + QString::number(__LINE__))) {                                   \
+        return returnval;                                                                                              \
+    };
 
-ASIOPlugin::ASIOPlugin() : Plugin(), m_bufferSize(0),
-    m_workingThread(this), m_currentDevice(),
-    m_drivers(), m_deviceList(),
-    m_outputCallbacks(), m_inputCallbacks(),
-    m_bufferInfo(), m_currentChannelInfo(), m_inputBuffer(), m_outputBuffer()
+ASIOPlugin::ASIOPlugin()
+    : Plugin(), m_bufferSize(0), m_workingThread(this), m_currentDevice(), m_drivers(), m_deviceList(),
+      m_outputCallbacks(), m_inputCallbacks(), m_bufferInfo(), m_currentChannelInfo(), m_inputBuffer(), m_outputBuffer()
 {
     if (asioCallbacks::currentPlugin != nullptr) {
         qFatal("ASIO plugin can't be created more than once");
@@ -66,10 +67,9 @@ ASIOPlugin::ASIOPlugin() : Plugin(), m_bufferSize(0),
     }
     asioCallbacks::currentPlugin = this;
 
-    qRegisterMetaType<const QVector<float> &>();
-    connect(this, &ASIOPlugin::runInputProcessing, this, [this](const QVector<float> &buffer) {
-        processInputStreams(buffer);
-    });
+    qRegisterMetaType<const QVector<float>&>();
+    connect(this, &ASIOPlugin::runInputProcessing, this,
+            [this](const QVector<float>& buffer) { processInputStreams(buffer); });
     moveToThread(&m_workingThread);
     connect(&m_workingThread, &QThread::started, this, &ASIOPlugin::loadDeviceList, Qt::DirectConnection);
 
@@ -103,17 +103,18 @@ void ASIOPlugin::loadDeviceList()
     }
     CoInitialize(NULL);
     DeviceInfo::List list = {};
-    auto that = const_cast<ASIOPlugin *>(this);
+    auto that = const_cast<ASIOPlugin*>(this);
     // AsioDrivers::getDriverNames copies at most 32 bytes per name without a guaranteed
     // terminator; the zeroed extra byte keeps every name terminated.
     const long driverCount = (std::max)(0L, long(m_drivers.numdrv));
     std::vector<std::array<char, 33>> nameStorage(std::size_t(driverCount), std::array<char, 33>{});
-    std::vector<char *> names(static_cast<std::size_t>(driverCount));
+    std::vector<char*> names(static_cast<std::size_t>(driverCount));
     for (long i = 0; i < driverCount; ++i) {
         names[std::size_t(i)] = nameStorage[std::size_t(i)].data();
     }
 
-    const auto l = driverCount ? (std::min)(driverCount, that->m_drivers.getDriverNames(names.data(), driverCount)) : 0L;
+    const auto l =
+        driverCount ? (std::min)(driverCount, that->m_drivers.getDriverNames(names.data(), driverCount)) : 0L;
     for (long i = 0; i < l; ++i) {
         if (!that->m_drivers.loadDriver(names[i])) {
             qDebug() << "load" << names[i] << "failed";
@@ -141,10 +142,10 @@ void ASIOPlugin::loadDeviceList()
             qDebug() << info.name() << " can't get ASIOGetChannels " << hr;
             continue;
         }
-        if (inputCount < 0 || inputCount > 192 ) {
+        if (inputCount < 0 || inputCount > 192) {
             inputCount = 0;
         }
-        if (outputCount < 0 || outputCount > 192 ) {
+        if (outputCount < 0 || outputCount > 192) {
             outputCount = 0;
         }
         if (!outputCount && !inputCount) {
@@ -183,9 +184,9 @@ void ASIOPlugin::loadDeviceList()
     CoUninitialize();
 }
 
-DeviceInfo ASIOPlugin::deviceInfo(const DeviceInfo::Id &id) const
+DeviceInfo ASIOPlugin::deviceInfo(const DeviceInfo::Id& id) const
 {
-    for (auto &device : m_deviceList) {
+    for (auto& device : m_deviceList) {
         if (device.id() == id) {
             return device;
         }
@@ -193,24 +194,21 @@ DeviceInfo ASIOPlugin::deviceInfo(const DeviceInfo::Id &id) const
     return {};
 }
 
-DeviceInfo::Id ASIOPlugin::defaultDeviceId(const Plugin::Direction &) const
+DeviceInfo::Id ASIOPlugin::defaultDeviceId(const Plugin::Direction&) const
 {
     return DeviceInfo::Id();
 }
 
-Format ASIOPlugin::deviceFormat(const DeviceInfo::Id &id, const Plugin::Direction &mode) const
+Format ASIOPlugin::deviceFormat(const DeviceInfo::Id& id, const Plugin::Direction& mode) const
 {
     auto device = deviceInfo(id);
-    const auto count = static_cast<unsigned int>(mode == Input ? device.inputChannels().count()
-                                                               : device.outputChannels().count());
+    const auto count =
+        static_cast<unsigned int>(mode == Input ? device.inputChannels().count() : device.outputChannels().count());
 
-    return {
-        device.defaultSampleRate(),
-        count
-    };
+    return {device.defaultSampleRate(), count};
 }
 
-Stream *ASIOPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mode, const Format &, QIODevice *endpoint)
+Stream* ASIOPlugin::open(const DeviceInfo::Id& id, const Plugin::Direction& mode, const Format&, QIODevice* endpoint)
 {
     if (!startDevice(id)) {
         stopCurrentDevice();
@@ -218,23 +216,26 @@ Stream *ASIOPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mode
     }
 
     Format streamFormat = deviceFormat(id, mode);
-    auto *stream  = new Stream(streamFormat);
+    auto* stream = new Stream(streamFormat);
     stream->moveToThread(&m_workingThread);
 
-    connect(stream, &Stream::closeMe, this, [endpoint]() {
-        if (endpoint->isOpen()) {
-            endpoint->close();
-        }
-        //don't delete Stream here
-        //ASIO driver will safely remove inactive stream from callbacks and then schedule it for deletion
-    }, Qt::DirectConnection);
+    connect(
+        stream, &Stream::closeMe, this,
+        [endpoint]() {
+            if (endpoint->isOpen()) {
+                endpoint->close();
+            }
+            //don't delete Stream here
+            //ASIO driver will safely remove inactive stream from callbacks and then schedule it for deletion
+        },
+        Qt::DirectConnection);
 
     switch (mode) {
     case Input:
         endpoint->open(QIODevice::WriteOnly);
         m_inputCallbacks[stream] = [endpoint, this](QVector<float> buffer) {
             if (endpoint->isWritable()) {
-                endpoint->write(reinterpret_cast<char *>(buffer.data()), m_inputBuffer.size() * sizeof (float));
+                endpoint->write(reinterpret_cast<char*>(buffer.data()), m_inputBuffer.size() * sizeof(float));
             }
         };
         break;
@@ -243,7 +244,7 @@ Stream *ASIOPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mode
         endpoint->open(QIODevice::ReadOnly);
         m_outputCallbacks[stream] = [endpoint, this]() {
             if (endpoint->isReadable()) {
-                endpoint->read(reinterpret_cast<char *>(m_outputBuffer.data()), m_outputBuffer.size() * sizeof (float));
+                endpoint->read(reinterpret_cast<char*>(m_outputBuffer.data()), m_outputBuffer.size() * sizeof(float));
             }
         };
         break;
@@ -252,7 +253,7 @@ Stream *ASIOPlugin::open(const DeviceInfo::Id &id, const Plugin::Direction &mode
     return stream;
 }
 
-bool ASIOPlugin::startDevice(const DeviceInfo::Id &id)
+bool ASIOPlugin::startDevice(const DeviceInfo::Id& id)
 {
     if (m_currentDevice == id) {
         return true;
@@ -324,10 +325,10 @@ bool ASIOPlugin::startDevice(const DeviceInfo::Id &id)
     }
 
     static ASIOCallbacks callbacks;
-    callbacks.bufferSwitch          = &asioCallbacks::bufferSwitch;
-    callbacks.sampleRateDidChange   = &asioCallbacks::sampleRateDidChange;
-    callbacks.asioMessage           = &asioCallbacks::asioMessage;
-    callbacks.bufferSwitchTimeInfo  = &asioCallbacks::bufferSwitchTimeInfo;
+    callbacks.bufferSwitch = &asioCallbacks::bufferSwitch;
+    callbacks.sampleRateDidChange = &asioCallbacks::sampleRateDidChange;
+    callbacks.asioMessage = &asioCallbacks::asioMessage;
+    callbacks.bufferSwitchTimeInfo = &asioCallbacks::bufferSwitchTimeInfo;
 
     checkASIOCall(ASIOCreateBuffers(m_bufferInfo.data(), channelCount, m_bufferSize, &callbacks), false,
                   "ASIOCreateBuffers");
@@ -354,11 +355,11 @@ void ASIOPlugin::stopAllStreams()
     const auto outputs = m_outputCallbacks.keys();
     m_inputCallbacks.clear();
     m_outputCallbacks.clear();
-    for (auto *stream : inputs) {
+    for (auto* stream : inputs) {
         stream->close();
         stream->deleteLater();
     }
-    for (auto *stream : outputs) {
+    for (auto* stream : outputs) {
         stream->close();
         stream->deleteLater();
     }
@@ -377,7 +378,7 @@ void ASIOPlugin::resetDriver()
     loadDeviceList();
 }
 
-void ASIOPlugin::processInputStreams(const QVector<float> &buffer)
+void ASIOPlugin::processInputStreams(const QVector<float>& buffer)
 {
     for (auto it = m_inputCallbacks.begin(); it != m_inputCallbacks.end();) {
         if (Q_UNLIKELY(!it.key()->active())) {
@@ -409,15 +410,15 @@ void ASIOPlugin::processOutputStreams()
 
 void ASIOPlugin::sampleRateDidChange(ASIOSampleRate sampleRate)
 {
-    for (auto &&stream : m_inputCallbacks.keys()) {
+    for (auto&& stream : m_inputCallbacks.keys()) {
         stream->setSampleRate(sampleRate);
     }
-    for (auto &&stream : m_outputCallbacks.keys()) {
+    for (auto&& stream : m_outputCallbacks.keys()) {
         stream->setSampleRate(sampleRate);
     }
 }
 
-ASIOTime *ASIOPlugin::processBuffers(ASIOTime *params, long doubleBufferIndex, ASIOBool directProcess)
+ASIOTime* ASIOPlugin::processBuffers(ASIOTime* params, long doubleBufferIndex, ASIOBool directProcess)
 {
     // directProcess == ASIOFalse only means the driver calls from a context where it would
     // prefer deferred processing; skipping the buffer would drop audio, so it is ignored like
@@ -426,9 +427,9 @@ ASIOTime *ASIOPlugin::processBuffers(ASIOTime *params, long doubleBufferIndex, A
 
     processOutputStreams();
     const auto outputCount = std::size_t(m_outputBuffer.size()) / m_bufferSize;
-    const auto inputCount  = std::size_t(m_inputBuffer.size())  / m_bufferSize;
+    const auto inputCount = std::size_t(m_inputBuffer.size()) / m_bufferSize;
     for (int i = 0; i < m_bufferInfo.size(); ++i) {
-        void *pASIOBuffer = m_bufferInfo[i].buffers[doubleBufferIndex];
+        void* pASIOBuffer = m_bufferInfo[i].buffers[doubleBufferIndex];
         const auto channel = std::size_t(m_bufferInfo[i].channelNum);
         if (m_bufferInfo[i].isInput == ASIOTrue) {
             readAsioChannel(pASIOBuffer, m_channelFormats[i], m_bufferSize, m_inputBuffer.data() + channel, inputCount);
@@ -442,17 +443,18 @@ ASIOTime *ASIOPlugin::processBuffers(ASIOTime *params, long doubleBufferIndex, A
     return params;
 }
 
-namespace asioCallbacks {
+namespace asioCallbacks
+{
 void bufferSwitch(long doubleBufferIndex, ASIOBool directProcess)
 {
-    ASIOTime  timeInfo;
-    memset (&timeInfo, 0, sizeof (timeInfo));
+    ASIOTime timeInfo;
+    memset(&timeInfo, 0, sizeof(timeInfo));
     if (checkASIOStatus(ASIOGetSamplePosition(&timeInfo.timeInfo.samplePosition, &timeInfo.timeInfo.systemTime),
                         "ASIOGetSamplePosition")) {
         timeInfo.timeInfo.flags = kSystemTimeValid | kSamplePositionValid;
     }
 
-    bufferSwitchTimeInfo (&timeInfo, doubleBufferIndex, directProcess);
+    bufferSwitchTimeInfo(&timeInfo, doubleBufferIndex, directProcess);
 };
 void sampleRateDidChange(ASIOSampleRate sRate)
 {
@@ -460,22 +462,16 @@ void sampleRateDidChange(ASIOSampleRate sRate)
         currentPlugin->sampleRateDidChange(sRate);
     }
 };
-long asioMessage(long selector, long value, void *message, double *opt)
+long asioMessage(long selector, long value, void* message, double* opt)
 {
     Q_UNUSED(message)
     Q_UNUSED(opt)
     long ret = 0;
     switch (selector) {
     case kAsioSelectorSupported: {
-        QList<long> values = {
-            kAsioResetRequest,
-            kAsioEngineVersion,
-            kAsioResyncRequest,
-            kAsioLatenciesChanged,
-            kAsioSupportsTimeInfo,
-            kAsioSupportsTimeCode,
-            kAsioSupportsInputMonitor
-        };
+        QList<long> values = {kAsioResetRequest,        kAsioEngineVersion,    kAsioResyncRequest,
+                              kAsioLatenciesChanged,    kAsioSupportsTimeInfo, kAsioSupportsTimeCode,
+                              kAsioSupportsInputMonitor};
         if (values.indexOf(value) != -1) {
             return 1;
         }
@@ -484,9 +480,8 @@ long asioMessage(long selector, long value, void *message, double *opt)
     case kAsioResetRequest:
         // The SDK forbids reinitialising the driver from inside its callback.
         if (currentPlugin) {
-            QMetaObject::invokeMethod(currentPlugin, [plugin = currentPlugin]() {
-                plugin->resetDriver();
-            }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(
+                currentPlugin, [plugin = currentPlugin]() { plugin->resetDriver(); }, Qt::QueuedConnection);
         }
         return 1;
     case kAsioResyncRequest:
@@ -502,7 +497,7 @@ long asioMessage(long selector, long value, void *message, double *opt)
     }
     return ret;
 };
-ASIOTime *bufferSwitchTimeInfo(ASIOTime *params, long doubleBufferIndex, ASIOBool directProcess)
+ASIOTime* bufferSwitchTimeInfo(ASIOTime* params, long doubleBufferIndex, ASIOBool directProcess)
 {
     if (currentPlugin) {
         return currentPlugin->processBuffers(params, doubleBufferIndex, directProcess);

@@ -20,19 +20,13 @@
 #include <QJsonObject>
 #include <QMetaProperty>
 
-namespace remote {
+namespace remote
+{
 
-GeneratorRemote::GeneratorRemote(QObject *parent) : QObject(parent),
-    m_enabled(false),
-    m_type(0),
-    m_frequency(1000),
-    m_startFrequency(20),
-    m_endFrequency(20000),
-    m_gain(-6.f), m_duration(1.f),
-    m_eventSilence(false),
-    m_sourceId("generator"),
-    m_state(NOT_AVAILABLE),
-    m_stateTimer()
+GeneratorRemote::GeneratorRemote(QObject* parent)
+    : QObject(parent), m_enabled(false), m_type(0), m_frequency(1000), m_startFrequency(20), m_endFrequency(20000),
+      m_gain(-6.f), m_duration(1.f), m_eventSilence(false), m_sourceId("generator"), m_state(NOT_AVAILABLE),
+      m_stateTimer()
 {
     setObjectName("GeneratorRemote");
 
@@ -139,7 +133,7 @@ QUuid GeneratorRemote::serverId() const
     return m_serverId;
 }
 
-void GeneratorRemote::setServerId(const QUuid &newServerId)
+void GeneratorRemote::setServerId(const QUuid& newServerId)
 {
     m_serverId = newServerId;
 }
@@ -149,7 +143,7 @@ QString GeneratorRemote::host() const
     return m_host;
 }
 
-void GeneratorRemote::setHost(const QString &newHost)
+void GeneratorRemote::setHost(const QString& newHost)
 {
     if (m_host == newHost)
         return;
@@ -162,7 +156,7 @@ GeneratorRemote::State GeneratorRemote::state() const
     return m_state;
 }
 
-void GeneratorRemote::setState(const GeneratorRemote::State &newState)
+void GeneratorRemote::setState(const GeneratorRemote::State& newState)
 {
     if (m_state == newState)
         return;
@@ -172,42 +166,40 @@ void GeneratorRemote::setState(const GeneratorRemote::State &newState)
 
 QJsonObject GeneratorRemote::metaJsonObject(QString propertyName) const
 {
-    QJsonObject object {};
-    for (int i = 0 ; i < metaObject()->propertyCount(); ++i) {
+    QJsonObject object{};
+    for (int i = 0; i < metaObject()->propertyCount(); ++i) {
         auto property = metaObject()->property(i);
         if (!propertyName.isEmpty() && property.name() != propertyName) {
             continue;
         }
 
         switch (metaTypeId(property)) {
-
         case QMetaType::Bool:
-            object[property.name()]  = property.read(this).toBool();
+            object[property.name()] = property.read(this).toBool();
             break;
 
         case QMetaType::UInt:
         case QMetaType::Int:
         case QMetaType::Long:
-            object[property.name()]  = property.read(this).toInt();
+            object[property.name()] = property.read(this).toInt();
             break;
 
         case QMetaType::Float:
-            object[property.name()]  = property.read(this).toFloat();
+            object[property.name()] = property.read(this).toFloat();
             break;
 
         case QMetaType::Double:
-            object[property.name()]  = property.read(this).toDouble();
+            object[property.name()] = property.read(this).toDouble();
             break;
 
         case QMetaType::QString:
-            object[property.name()]  = property.read(this).toString();
+            object[property.name()] = property.read(this).toString();
             break;
 
         case QMetaType::User: {
             object[property.name()] = property.read(this).toInt();
         }
-        default:
-            ;
+        default:;
         }
     }
 
@@ -230,7 +222,7 @@ void GeneratorRemote::resetState()
 
 void GeneratorRemote::connectProperties()
 {
-    for (int i = 0 ; i < metaObject()->propertyCount(); ++i) {
+    for (int i = 0; i < metaObject()->propertyCount(); ++i) {
         auto property = metaObject()->property(i);
         auto signal = property.notifySignal();
         auto normalizedSignature = QMetaObject::normalizedSignature("properiesChanged()");
@@ -241,7 +233,7 @@ void GeneratorRemote::connectProperties()
     }
 }
 
-void GeneratorRemote::dataError(const QUuid &server, const QUuid &source, const bool deactivate)
+void GeneratorRemote::dataError(const QUuid& server, const QUuid& source, const bool deactivate)
 {
     Q_UNUSED(deactivate)
     if (server != serverId() || source != sourceId()) {
@@ -253,15 +245,17 @@ void GeneratorRemote::dataError(const QUuid &server, const QUuid &source, const 
 void GeneratorRemote::properiesChanged()
 {
     auto sender = QObject::sender();
-    if (!sender) return;
+    if (!sender)
+        return;
 
     auto metaObject = sender->metaObject();
-    if (!metaObject) return;
+    if (!metaObject)
+        return;
 
     QString signalName = metaObject->method(QObject::senderSignalIndex()).name();
     QString propertyName = signalName.left(signalName.indexOf("Changed"));
 
-    if ( !m_eventSilence && signalName != "stateChanged" ) {
+    if (!m_eventSilence && signalName != "stateChanged") {
         emit localChanged(propertyName);
     }
 }
@@ -271,7 +265,7 @@ QUuid GeneratorRemote::sourceId() const
     return m_sourceId;
 }
 
-void GeneratorRemote::setSourceId(const QUuid &newSourceId)
+void GeneratorRemote::setSourceId(const QUuid& newSourceId)
 {
     m_sourceId = newSourceId;
 }
@@ -287,7 +281,6 @@ void GeneratorRemote::setEventSilence(bool eventSilence)
 SharedGeneratorRemote::SharedGeneratorRemote(std::shared_ptr<remote::GeneratorRemote> ptr)
     : std::shared_ptr<remote::GeneratorRemote>(ptr)
 {
-
 }
 
 SharedGeneratorRemote::~SharedGeneratorRemote() = default;

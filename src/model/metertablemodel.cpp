@@ -20,8 +20,8 @@
 
 #include <QDebug>
 
-MeterTableModel::MeterTableModel(QObject *parent) : QAbstractTableModel(parent),
-    m_sourceList(nullptr), m_settings(nullptr)
+MeterTableModel::MeterTableModel(QObject* parent)
+    : QAbstractTableModel(parent), m_sourceList(nullptr), m_settings(nullptr)
 {
     resize();
 }
@@ -30,10 +30,10 @@ void MeterTableModel::resize()
 {
     m_data.resize(m_rows);
     int r = 0;
-    for (auto &row : m_data) {
+    for (auto& row : m_data) {
         row.resize(m_columns);
         int c = 0;
-        for (auto &cell : row) {
+        for (auto& cell : row) {
             if (!cell) {
                 cell = std::make_shared<Chart::MeterPlot>(this);
                 cell->setMeasurementsMode(m_measurementsMode);
@@ -54,32 +54,30 @@ void MeterTableModel::resize()
     }
 }
 
-Settings *MeterTableModel::settings() const
+Settings* MeterTableModel::settings() const
 {
     return m_settings;
 }
 
-void MeterTableModel::setSettings(Settings *newSettings)
+void MeterTableModel::setSettings(Settings* newSettings)
 {
     if (m_settings == newSettings)
         return;
     m_settings = newSettings;
     emit settingsChanged();
 
-    setRows(
-        m_settings->reactValue<MeterTableModel, int>("rows", this, &MeterTableModel::rowsChanged, m_rows).toInt()
-    );
+    setRows(m_settings->reactValue<MeterTableModel, int>("rows", this, &MeterTableModel::rowsChanged, m_rows).toInt());
     setColumns(
-        m_settings->reactValue<MeterTableModel, int>("columns", this, &MeterTableModel::columnsChanged, m_columns).toInt()
-    );
+        m_settings->reactValue<MeterTableModel, int>("columns", this, &MeterTableModel::columnsChanged, m_columns)
+            .toInt());
 
     int r = 0;
-    for (auto &row : m_data) {
+    for (auto& row : m_data) {
         row.resize(m_columns);
         int c = 0;
-        for (auto &cell : row) {
+        for (auto& cell : row) {
             if (cell) {
-                auto *cellSourceList = cell->sourceList();
+                auto* cellSourceList = cell->sourceList();
                 if (!m_sourceId.isNull())
                     cell->setSourceList(nullptr);
                 cell->setSettings(m_settings->getSubGroup(QStringLiteral("/%1/%2").arg(r).arg(c)));
@@ -94,20 +92,20 @@ void MeterTableModel::setSettings(Settings *newSettings)
     }
 }
 
-SourceList *MeterTableModel::sourceList() const
+SourceList* MeterTableModel::sourceList() const
 {
     return m_sourceList;
 }
 
-void MeterTableModel::setSourceList(SourceList *newSourceList)
+void MeterTableModel::setSourceList(SourceList* newSourceList)
 {
     if (m_sourceList == newSourceList)
         return;
 
     m_sourceList = newSourceList;
 
-    for (auto &row : m_data) {
-        for (auto &cell : row) {
+    for (auto& row : m_data) {
+        for (auto& cell : row) {
             if (cell) {
                 // MeterPlot restores a source remembered from settings here, so
                 // only a pinned source may override it.
@@ -126,15 +124,15 @@ QUuid MeterTableModel::sourceId() const
     return m_sourceId;
 }
 
-void MeterTableModel::setSourceId(const QUuid &newSourceId)
+void MeterTableModel::setSourceId(const QUuid& newSourceId)
 {
     if (m_sourceId == newSourceId)
         return;
 
     m_sourceId = newSourceId;
 
-    for (auto &row : m_data) {
-        for (auto &cell : row) {
+    for (auto& row : m_data) {
+        for (auto& cell : row) {
             if (cell)
                 cell->setSource(tileSourceId());
         }
@@ -155,14 +153,14 @@ QVariantList MeterTableModel::rules() const
     return m_rules;
 }
 
-void MeterTableModel::setRules(const QVariantList &newRules)
+void MeterTableModel::setRules(const QVariantList& newRules)
 {
     if (m_rules == newRules)
         return;
 
     m_rules = newRules;
-    for (auto &row : m_data)
-        for (auto &cell : row)
+    for (auto& row : m_data)
+        for (auto& cell : row)
             cell->setRules(m_rules);
     emit rulesChanged();
 }
@@ -171,16 +169,16 @@ QList<workspace::ProfileRule> MeterTableModel::ruleEntries() const
 {
     QList<workspace::ProfileRule> result;
     result.reserve(m_rules.size());
-    for (const auto &entry : m_rules)
+    for (const auto& entry : m_rules)
         result.append(workspace::ProfileRule::fromVariantMap(entry.toMap()));
     return result;
 }
 
-void MeterTableModel::setRuleEntries(const QList<workspace::ProfileRule> &rules)
+void MeterTableModel::setRuleEntries(const QList<workspace::ProfileRule>& rules)
 {
     QVariantList result;
     result.reserve(rules.size());
-    for (const auto &rule : rules)
+    for (const auto& rule : rules)
         result.append(rule.toVariantMap());
     setRules(result);
 }
@@ -190,13 +188,13 @@ QString MeterTableModel::profileName() const
     return m_profileName;
 }
 
-void MeterTableModel::setProfileName(const QString &profileName)
+void MeterTableModel::setProfileName(const QString& profileName)
 {
     if (m_profileName == profileName)
         return;
     m_profileName = profileName;
-    for (auto &row : m_data)
-        for (auto &cell : row)
+    for (auto& row : m_data)
+        for (auto& cell : row)
             cell->setProfileName(m_profileName);
     emit profileNameChanged();
 }
@@ -211,8 +209,8 @@ void MeterTableModel::setMeasurementsMode(bool newMeasurementsMode)
     if (m_measurementsMode == newMeasurementsMode)
         return;
     m_measurementsMode = newMeasurementsMode;
-    for (auto &row : m_data)
-        for (auto &cell : row)
+    for (auto& row : m_data)
+        for (auto& cell : row)
             cell->setMeasurementsMode(m_measurementsMode);
     emit measurementsModeChanged();
 }
@@ -227,33 +225,33 @@ void MeterTableModel::setHistoryMode(bool newHistoryMode)
     if (m_historyMode == newHistoryMode)
         return;
     m_historyMode = newHistoryMode;
-    for (auto &row : m_data)
-        for (auto &cell : row)
+    for (auto& row : m_data)
+        for (auto& cell : row)
             cell->setHistoryMode(m_historyMode);
     emit historyModeChanged();
 }
 
-int MeterTableModel::rowCount(const QModelIndex &parent) const
+int MeterTableModel::rowCount(const QModelIndex& parent) const
 {
     return parent.isValid() ? 0 : m_rows;
 }
 
-int MeterTableModel::columnCount(const QModelIndex &parent) const
+int MeterTableModel::columnCount(const QModelIndex& parent) const
 {
     return parent.isValid() ? 0 : m_columns;
 }
 
-QVariant MeterTableModel::data(const QModelIndex &index, int role) const
+QVariant MeterTableModel::data(const QModelIndex& index, int role) const
 {
-    if (role != MeterRole || !index.isValid() || index.row() < 0 || index.row() >= m_rows ||
-        index.column() < 0 || index.column() >= m_columns)
+    if (role != MeterRole || !index.isValid() || index.row() < 0 || index.row() >= m_rows || index.column() < 0 ||
+        index.column() >= m_columns)
         return {};
     return QVariant::fromValue(m_data[index.row()][index.column()].get());
 }
 
 QHash<int, QByteArray> MeterTableModel::roleNames() const
 {
-    return { {MeterRole, "meter"} };
+    return {{MeterRole, "meter"}};
 }
 
 int MeterTableModel::columns() const

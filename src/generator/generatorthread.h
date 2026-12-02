@@ -35,25 +35,19 @@ class GeneratorThread : public QThread
     friend class AutoShotTestSupport;
 
 public:
-    explicit GeneratorThread(QObject *parent);
+    explicit GeneratorThread(QObject* parent);
     ~GeneratorThread();
 
-    static GeneratorThread *getInstance();
+    static GeneratorThread* getInstance();
 
 public slots:
     void init();
     void finish();
 
-    bool enabled() const
-    {
-        return m_enabled;
-    }
+    bool enabled() const { return m_enabled; }
     void setEnabled(bool enable);
 
-    int type() const
-    {
-        return m_type;
-    }
+    int type() const { return m_type; }
     void setType(int type);
 
     audio::DeviceInfo::Id deviceId() const;
@@ -61,35 +55,23 @@ public slots:
 
     QStringList getAvailableTypes() const;
 
-    int frequency() const
-    {
-        return m_frequency;
-    }
+    int frequency() const { return m_frequency; }
     void setFrequency(int frequency);
 
-    int startFrequency() const
-    {
-        return m_startFrequency;
-    }
+    int startFrequency() const { return m_startFrequency; }
     void setStartFrequency(int startFrequency);
 
-    int endFrequency() const
-    {
-        return m_endFrequency;
-    }
+    int endFrequency() const { return m_endFrequency; }
     void setEndFrequency(int endFrequency);
 
-    float gain() const
-    {
-        return m_gain;
-    }
+    float gain() const { return m_gain; }
     void setGain(float gain);
 
     float duration() const;
     void setDuration(float duration);
 
     QSet<int> channels() const;
-    void setChannels(const QSet<int> &channels);
+    void setChannels(const QSet<int>& channels);
 
     bool evenPolarity() const;
     void setEvenPolarity(bool evenPolarity);
@@ -112,11 +94,11 @@ private:
     void validateChannels();
     void updateAudio();
 
-    static GeneratorThread *s_instance;
+    static GeneratorThread* s_instance;
     audio::DeviceInfo::Id m_deviceId;
     QPointer<audio::Stream> m_audioStream;
     quint64 m_audioStreamGeneration = 0;
-    QList<OutputDevice *> m_sources;
+    QList<OutputDevice*> m_sources;
     QSet<int> m_channels;
     mutable std::mutex m_channelsMutex;
 

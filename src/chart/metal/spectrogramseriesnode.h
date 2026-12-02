@@ -25,14 +25,15 @@
 #include <atomic>
 #include <memory>
 
-namespace Chart {
+namespace Chart
+{
 
 class SpectrogramSeriesNode : public XYSeriesNode, public FrequencyBasedSeriesHelper
 {
     Q_OBJECT
 
 public:
-    SpectrogramSeriesNode(QQuickItem *item);
+    SpectrogramSeriesNode(QQuickItem* item);
     ~SpectrogramSeriesNode();
 
 protected:
@@ -40,7 +41,7 @@ protected:
     void synchronizeSeries() override;
     void renderSeries() override;
     void updateMatrix() override;
-    const Shared::Source &source() const override;
+    const Shared::Source& source() const override;
 
 private:
     SpectrogramHistory m_history;
@@ -52,10 +53,10 @@ private:
     QElapsedTimer m_timer;
 
     //! MTLRenderPipelineState
-    void *m_pipeline;
+    void* m_pipeline;
 
     //! MTLBuffer
-    void *m_indiciesBuffer;
+    void* m_indiciesBuffer;
 };
 
 } // namespace chart

@@ -60,14 +60,14 @@ private slots:
     void analysisViewShowsItsPanels()
     {
         std::unique_ptr<QObject> root(createView());
-        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        auto* window = qobject_cast<QQuickWindow*>(root.get());
         QVERIFY(window);
-        auto *view = window->findChild<QQuickItem *>("analysisView");
+        auto* view = window->findChild<QQuickItem*>("analysisView");
         QVERIFY(view);
 
-        auto *charts = view->property("charts").value<QQuickItem *>();
-        auto *propertiesBar = view->property("propertiesBar").value<QQuickItem *>();
-        auto *sidebar = view->property("sidebar").value<QQuickItem *>();
+        auto* charts = view->property("charts").value<QQuickItem*>();
+        auto* propertiesBar = view->property("propertiesBar").value<QQuickItem*>();
+        auto* sidebar = view->property("sidebar").value<QQuickItem*>();
         QVERIFY(charts);
         QVERIFY(propertiesBar);
         QVERIFY(sidebar);
@@ -79,11 +79,11 @@ private slots:
     void analysisViewHidesTheSidebarOnRequest()
     {
         std::unique_ptr<QObject> root(createView());
-        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        auto* window = qobject_cast<QQuickWindow*>(root.get());
         QVERIFY(window);
-        auto *view = window->findChild<QQuickItem *>("analysisView");
+        auto* view = window->findChild<QQuickItem*>("analysisView");
         QVERIFY(view);
-        auto *sidebar = view->property("sidebar").value<QQuickItem *>();
+        auto* sidebar = view->property("sidebar").value<QQuickItem*>();
         QVERIFY(sidebar);
         QTRY_VERIFY(sidebar->isVisible());
 
@@ -102,10 +102,10 @@ private slots:
         sources.appendItem(second);
         std::unique_ptr<QObject> root(createView());
         QVERIFY(root);
-        auto *traceList = root->findChild<QQuickItem *>("analysisTraceList");
-        auto *stack = root->findChild<QQuickItem *>("analysisSourceStack");
-        auto *selectAll = root->findChild<QObject *>("selectAllAnalysisTraces");
-        auto *newGroup = root->findChild<QObject *>("newAnalysisGroup");
+        auto* traceList = root->findChild<QQuickItem*>("analysisTraceList");
+        auto* stack = root->findChild<QQuickItem*>("analysisSourceStack");
+        auto* selectAll = root->findChild<QObject*>("selectAllAnalysisTraces");
+        auto* newGroup = root->findChild<QObject*>("newAnalysisGroup");
         QVERIFY(traceList && stack && selectAll && newGroup);
         QVERIFY(traceList->setProperty("sources", QVariant::fromValue(&sources)));
         QVERIFY(QMetaObject::invokeMethod(selectAll, "triggered"));
@@ -124,7 +124,7 @@ private slots:
         QCOMPARE(stack->property("depth").toInt(), 2);
         QVERIFY(stack->clip());
         QTRY_VERIFY(!stack->property("busy").toBool());
-        auto *groupPage = stack->property("currentItem").value<QQuickItem *>();
+        auto* groupPage = stack->property("currentItem").value<QQuickItem*>();
         QVERIFY(groupPage);
         QCOMPARE(groupPage->mapToItem(stack, QPointF()).x(), 0.0);
         QVERIFY(groupPage->width() <= stack->width());
@@ -133,28 +133,30 @@ private slots:
     void collapsedPropertiesBarExpandsOnlyForSidebarOpens()
     {
         std::unique_ptr<QObject> root(createView());
-        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        auto* window = qobject_cast<QQuickWindow*>(root.get());
         QVERIFY(window);
-        auto *view = window->findChild<QQuickItem *>("analysisView");
+        auto* view = window->findChild<QQuickItem*>("analysisView");
         QVERIFY(view);
-        auto *propertiesBar = view->property("propertiesBar").value<QQuickItem *>();
+        auto* propertiesBar = view->property("propertiesBar").value<QQuickItem*>();
         QVERIFY(propertiesBar);
 
         QVERIFY(propertiesBar->setProperty("collapsed", true));
-        QVERIFY(QMetaObject::invokeMethod(propertiesBar, "open", Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QVariant())));
+        QVERIFY(
+            QMetaObject::invokeMethod(propertiesBar, "open", Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QVariant())));
         QVERIFY(propertiesBar->property("collapsed").toBool());
-        QVERIFY(QMetaObject::invokeMethod(propertiesBar, "openExpanded", Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QVariant())));
+        QVERIFY(QMetaObject::invokeMethod(propertiesBar, "openExpanded", Q_ARG(QVariant, QVariant()),
+                                          Q_ARG(QVariant, QVariant())));
         QVERIFY(!propertiesBar->property("collapsed").toBool());
     }
 
     void analysisViewHidesThePropertiesBarOnRequest()
     {
         std::unique_ptr<QObject> root(createView());
-        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        auto* window = qobject_cast<QQuickWindow*>(root.get());
         QVERIFY(window);
-        auto *view = window->findChild<QQuickItem *>("analysisView");
+        auto* view = window->findChild<QQuickItem*>("analysisView");
         QVERIFY(view);
-        auto *propertiesBar = view->property("propertiesBar").value<QQuickItem *>();
+        auto* propertiesBar = view->property("propertiesBar").value<QQuickItem*>();
         QVERIFY(propertiesBar);
         QTRY_VERIFY(propertiesBar->isVisible());
 
@@ -169,12 +171,12 @@ private slots:
     void analysisViewReportsLayoutChanges()
     {
         std::unique_ptr<QObject> root(createView());
-        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        auto* window = qobject_cast<QQuickWindow*>(root.get());
         QVERIFY(window);
-        auto *view = window->findChild<QQuickItem *>("analysisView");
+        auto* view = window->findChild<QQuickItem*>("analysisView");
         QVERIFY(view);
-        auto *sidebar = view->property("sidebar").value<QQuickItem *>();
-        auto *propertiesBar = view->property("propertiesBar").value<QQuickItem *>();
+        auto* sidebar = view->property("sidebar").value<QQuickItem*>();
+        auto* propertiesBar = view->property("propertiesBar").value<QQuickItem*>();
         QVERIFY(sidebar);
         QVERIFY(propertiesBar);
 
@@ -203,12 +205,12 @@ private slots:
     void analysisViewAppliesARestoredLayout()
     {
         std::unique_ptr<QObject> root(createView());
-        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        auto* window = qobject_cast<QQuickWindow*>(root.get());
         QVERIFY(window);
-        auto *view = window->findChild<QQuickItem *>("analysisView");
+        auto* view = window->findChild<QQuickItem*>("analysisView");
         QVERIFY(view);
-        auto *sidebar = view->property("sidebar").value<QQuickItem *>();
-        auto *propertiesBar = view->property("propertiesBar").value<QQuickItem *>();
+        auto* sidebar = view->property("sidebar").value<QQuickItem*>();
+        auto* propertiesBar = view->property("propertiesBar").value<QQuickItem*>();
         QVERIFY(sidebar);
         QVERIFY(propertiesBar);
 
@@ -227,17 +229,17 @@ private slots:
     void analysisViewPassesItsSettingsScope()
     {
         std::unique_ptr<QObject> root(createView(QStringLiteral("analysisWindows/w1")));
-        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        auto* window = qobject_cast<QQuickWindow*>(root.get());
         QVERIFY(window);
-        auto *view = window->findChild<QQuickItem *>("analysisView");
+        auto* view = window->findChild<QQuickItem*>("analysisView");
         QVERIFY(view);
-        auto *charts = view->property("charts").value<QQuickItem *>();
+        auto* charts = view->property("charts").value<QQuickItem*>();
         QVERIFY(charts);
         QCOMPARE(charts->property("settingsPrefix").toString(), QString("analysisWindows/w1"));
     }
 
 private:
-    QObject *createView(const QString &settingsPrefix = QStringLiteral("analysis"))
+    QObject* createView(const QString& settingsPrefix = QStringLiteral("analysis"))
     {
         provideTestQmlServices();
         provideTestAppearance(false);
@@ -263,12 +265,13 @@ private:
                     analysisActive: true
                 }
             }
-        )", inlineUrl("AnalysisViewTest.qml"));
+        )",
+                          inlineUrl("AnalysisViewTest.qml"));
         if (!component.isReady()) {
             qWarning("%s", qPrintable(component.errorString()));
             return nullptr;
         }
-        auto *root = component.createWithInitialProperties({{"viewSettingsPrefix", settingsPrefix}});
+        auto* root = component.createWithInitialProperties({{"viewSettingsPrefix", settingsPrefix}});
         if (!root)
             qWarning("%s", qPrintable(component.errorString()));
         return root;
@@ -277,7 +280,7 @@ private:
     std::unique_ptr<QQmlEngine> m_engine;
 };
 
-int main(int argc, char **argv)
+int main(int argc, char** argv)
 {
     QGuiApplication app(argc, argv);
     // Each run starts with fresh, isolated settings instead of reusing earlier layouts.

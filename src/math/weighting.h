@@ -27,13 +27,7 @@
 class Weighting : public math::Filter
 {
 public:
-    enum Curve {
-        A = 0,
-        B = 1,
-        C = 2,
-        K = 3,
-        Z = 4
-    };
+    enum Curve { A = 0, B = 1, C = 2, K = 3, Z = 4 };
 
     //! ANSI 1.43-1997
     constexpr static const double F1 = 20.598997;
@@ -45,7 +39,7 @@ public:
     Weighting(Curve curve = C, unsigned int sampleRate = 48000);
     virtual ~Weighting() = default;
 
-    float operator() (const float &value) override;
+    float operator()(const float& value) override;
     //! Scales the filter memory as if all past input had been multiplied by factor.
     void scaleState(double factor) noexcept;
 
@@ -53,7 +47,7 @@ public:
     void setSampleRate(unsigned int sampleRate);
 
     Curve curve() const;
-    void setCurve(const Curve &curve);
+    void setCurve(const Curve& curve);
 
     static constexpr Curve allCurves[] = {A, B, C, /*K,*/ Z};
     static QStringList availableCurves();

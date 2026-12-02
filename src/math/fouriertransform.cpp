@@ -22,17 +22,10 @@
 #define USE_SSE2
 #endif
 
-FourierTransform::FourierTransform(unsigned int size):
-    m_size(size),
-    m_pointer(0),
-    m_sampleRate(1),
-    m_logWindowDenominator(1),
-    m_type(Fast),
-    m_window(WindowFunction::Rectangular),
-    m_inA(m_size, 0.f),
-    m_inB(m_size, 0.f)
+FourierTransform::FourierTransform(unsigned int size)
+    : m_size(size), m_pointer(0), m_sampleRate(1), m_logWindowDenominator(1), m_type(Fast),
+      m_window(WindowFunction::Rectangular), m_inA(m_size, 0.f), m_inB(m_size, 0.f)
 {
-
 }
 void FourierTransform::setSize(unsigned int size)
 {
@@ -70,15 +63,13 @@ std::vector<float> FourierTransform::getFrequencies()
         for (unsigned int i = 0; i < m_size / 2; ++i) {
             list[i] = static_cast<float>(i * kf);
         }
-    }
-    break;
+    } break;
     case Log: {
         list.resize(m_logBasis.size());
         for (unsigned int i = 0; i < list.size(); ++i) {
             list[i] = sampleRate() * m_logBasis[i].frequency;
         }
-    }
-    break;
+    } break;
     }
     return list;
 }
@@ -107,7 +98,7 @@ void FourierTransform::prepareFast()
             j -= bit;
         j += bit;
         if (i < j) {
-            std::swap (m_swapMap[i], m_swapMap[j]);
+            std::swap(m_swapMap[i], m_swapMap[j]);
         }
     }
 }
@@ -180,7 +171,7 @@ void FourierTransform::add(float sampleA, float sampleB)
     m_inA[m_pointer] = sampleA;
     m_inB[m_pointer] = sampleB;
 }
-void FourierTransform::set(unsigned int i, const Complex &a, const Complex &b)
+void FourierTransform::set(unsigned int i, const Complex& a, const Complex& b)
 {
     m_fastA[m_swapMap[i]] = a;
     m_fastB[m_swapMap[i]] = b;
@@ -209,7 +200,8 @@ GNU_ALIGN void FourierTransform::fast(bool reverse, bool ultrafast)
         float m_integratedA = 0;
         float m_integratedB = 0;
         for (unsigned int i = 0, n = m_pointer + 1; i < m_size; i++, n++) {
-            if (n >= m_size) n = 0;
+            if (n >= m_size)
+                n = 0;
             m_fastA[m_swapMap[i]] = m_inA[n] * m_window.get(i);
             m_fastB[m_swapMap[i]] = m_inB[n] * m_window.get(i);
 
@@ -243,18 +235,14 @@ GNU_ALIGN void FourierTransform::fast(bool reverse, bool ultrafast)
     }
     norm = _mm_set1_ps(normalization);
     for (unsigned int len = 2, l = 0; len <= m_size; len <<= 1, l++, breakloop = false) {
-        vwl = _mm_set_ps(
-                  m_wlen[l].real,                               //vwl[0] = vwl[3] = wlen[l].real;
-                  reverse ? -1 * m_wlen[l].imag :
-                  m_wlen[l].imag, //vwl[1] = vwl[2] = reverse ? -1 * wlen[l].imag : wlen[l].imag;
-                  reverse ? -1 * m_wlen[l].imag : m_wlen[l].imag,
-                  m_wlen[l].real
-              );
+        vwl = _mm_set_ps(m_wlen[l].real, //vwl[0] = vwl[3] = wlen[l].real;
+                         reverse ? -1 * m_wlen[l].imag
+                                 : m_wlen[l].imag, //vwl[1] = vwl[2] = reverse ? -1 * wlen[l].imag : wlen[l].imag;
+                         reverse ? -1 * m_wlen[l].imag : m_wlen[l].imag, m_wlen[l].real);
 
-        for (unsigned int i = 0, t1 = 0, t2 = len / 2; i < m_size
-                && !breakloop; i += len, t1 = i, t2 = i + len / 2) {
+        for (unsigned int i = 0, t1 = 0, t2 = len / 2; i < m_size && !breakloop; i += len, t1 = i, t2 = i + len / 2) {
             // w = 1.0;
-            vw  = _mm_set_ps(0, -1, 0, 1);
+            vw = _mm_set_ps(0, -1, 0, 1);
 
             for (unsigned long j = 0; j < len / 2; ++j, ++t1, ++t2) {
                 //t1 = i + j
@@ -267,13 +255,12 @@ GNU_ALIGN void FourierTransform::fast(bool reverse, bool ultrafast)
                 }
                 //va = _fastA[i + j + len / 2] * w;
                 //vb = _fastB[i + j + len / 2] * w;
-                v1  = _mm_set_ps(m_fastB[t2].real, m_fastB[t2].real, m_fastA[t2].real, m_fastA[t2].real);
+                v1 = _mm_set_ps(m_fastB[t2].real, m_fastB[t2].real, m_fastA[t2].real, m_fastA[t2].real);
 
                 //vw1 = _mm_set_ps(w.imag, w.real, w.imag, w.real);
                 vw1 = _mm_shuffle_ps(vw, vw, _MM_SHUFFLE(1, 0, 1, 0));
 
-                v2  = _mm_set_ps(m_fastB[t2].imag, -1.f * m_fastB[t2].imag, m_fastA[t2].imag,
-                                 -1.f * m_fastA[t2].imag);
+                v2 = _mm_set_ps(m_fastB[t2].imag, -1.f * m_fastB[t2].imag, m_fastA[t2].imag, -1.f * m_fastA[t2].imag);
 
                 //vw2 = _mm_set_ps(w.real, w.imag, w.real, w.imag);
                 vw2 = _mm_shuffle_ps(vw, vw, _MM_SHUFFLE(0, 1, 0, 1));
@@ -312,19 +299,16 @@ GNU_ALIGN void FourierTransform::fast(bool reverse, bool ultrafast)
                 m_fastB[t2].imag = std::move(stored[3]);
 
                 //w *= wlen[l];
-                tmp0 = _mm_shuffle_ps(vw,   vw, _MM_SHUFFLE(2, 2, 0, 0));
+                tmp0 = _mm_shuffle_ps(vw, vw, _MM_SHUFFLE(2, 2, 0, 0));
                 tmp1 = _mm_shuffle_ps(vwl, vwl, _MM_SHUFFLE(1, 0, 1, 0));
 
-                tmp2 = _mm_shuffle_ps(vw,   vw, _MM_SHUFFLE(3, 3, 1, 1));
+                tmp2 = _mm_shuffle_ps(vw, vw, _MM_SHUFFLE(3, 3, 1, 1));
                 tmp3 = _mm_shuffle_ps(vwl, vwl, _MM_SHUFFLE(0, 1, 0, 1));
 
                 tmpi = _mm_set_ps(1, -1, 1, -1);
                 tmp2 = _mm_mul_ps(tmp2, tmpi);
 
-                vw = _mm_add_ps(
-                         _mm_mul_ps(tmp0, tmp1),
-                         _mm_mul_ps(tmp2, tmp3)
-                     );
+                vw = _mm_add_ps(_mm_mul_ps(tmp0, tmp1), _mm_mul_ps(tmp2, tmp3));
             }
         }
     }
@@ -347,17 +331,14 @@ GNU_ALIGN void FourierTransform::transformSingleChannel(bool reverse)
     }
     norm = _mm_set1_ps(normalization);
     for (unsigned int len = 2, l = 0; len <= m_size; len <<= 1, l++) {
-        vwl = _mm_set_ps(
-                  m_wlen[l].real,                               //vwl[0] = vwl[3] = wlen[l].real;
-                  reverse ? -1 * m_wlen[l].imag :
-                  m_wlen[l].imag, //vwl[1] = vwl[2] = reverse ? -1 * wlen[l].imag : wlen[l].imag;
-                  reverse ? -1 * m_wlen[l].imag : m_wlen[l].imag,
-                  m_wlen[l].real
-              );
+        vwl = _mm_set_ps(m_wlen[l].real, //vwl[0] = vwl[3] = wlen[l].real;
+                         reverse ? -1 * m_wlen[l].imag
+                                 : m_wlen[l].imag, //vwl[1] = vwl[2] = reverse ? -1 * wlen[l].imag : wlen[l].imag;
+                         reverse ? -1 * m_wlen[l].imag : m_wlen[l].imag, m_wlen[l].real);
 
         for (unsigned int i = 0, t1 = 0, t2 = len / 2; i < m_size; i += len, t1 = i, t2 = i + len / 2) {
             // w = 1.0;
-            vw  = _mm_set_ps(0, -1, 0, 1);
+            vw = _mm_set_ps(0, -1, 0, 1);
 
             for (unsigned long j = 0; j < len / 2; ++j, ++t1, ++t2) {
                 //t1 = i + j
@@ -365,14 +346,12 @@ GNU_ALIGN void FourierTransform::transformSingleChannel(bool reverse)
 
                 //va = _fastA[i + j + len / 2] * w;
                 //vb = _fastB[i + j + len / 2] * w;
-                v1  = _mm_set_ps(m_fastA[t2].real, m_fastA[t2].real,
-                                 m_fastA[t2].real, m_fastA[t2].real);
+                v1 = _mm_set_ps(m_fastA[t2].real, m_fastA[t2].real, m_fastA[t2].real, m_fastA[t2].real);
 
                 //vw1 = _mm_set_ps(-w.imag, -w.real, w.imag, w.real);
                 vw1 = _mm_shuffle_ps(vw, vw, _MM_SHUFFLE(3, 2, 1, 0));
 
-                v2  = _mm_set_ps(m_fastA[t2].imag, -1.f * m_fastA[t2].imag,
-                                 m_fastA[t2].imag, -1.f * m_fastA[t2].imag);
+                v2 = _mm_set_ps(m_fastA[t2].imag, -1.f * m_fastA[t2].imag, m_fastA[t2].imag, -1.f * m_fastA[t2].imag);
 
                 //vw2 = _mm_set_ps(-w.real, -w.imag, w.real, w.imag);
                 vw2 = _mm_shuffle_ps(vw, vw, _MM_SHUFFLE(2, 3, 0, 1));
@@ -401,19 +380,16 @@ GNU_ALIGN void FourierTransform::transformSingleChannel(bool reverse)
                 m_fastA[t2].imag = std::move(stored[3]);
 
                 //w *= wlen[l];
-                tmp0 = _mm_shuffle_ps(vw,   vw, _MM_SHUFFLE(2, 2, 0, 0));
+                tmp0 = _mm_shuffle_ps(vw, vw, _MM_SHUFFLE(2, 2, 0, 0));
                 tmp1 = _mm_shuffle_ps(vwl, vwl, _MM_SHUFFLE(1, 0, 1, 0));
 
-                tmp2 = _mm_shuffle_ps(vw,   vw, _MM_SHUFFLE(3, 3, 1, 1));
+                tmp2 = _mm_shuffle_ps(vw, vw, _MM_SHUFFLE(3, 3, 1, 1));
                 tmp3 = _mm_shuffle_ps(vwl, vwl, _MM_SHUFFLE(0, 1, 0, 1));
 
                 tmpi = _mm_set_ps(1, -1, 1, -1);
                 tmp2 = _mm_mul_ps(tmp2, tmpi);
 
-                vw = _mm_add_ps(
-                         _mm_mul_ps(tmp0, tmp1),
-                         _mm_mul_ps(tmp2, tmp3)
-                     );
+                vw = _mm_add_ps(_mm_mul_ps(tmp0, tmp1), _mm_mul_ps(tmp2, tmp3));
             }
         }
     }
@@ -424,11 +400,12 @@ void FourierTransform::ufast()
     fast(false, true);
 }
 
-namespace {
+namespace
+{
 
 // Lanes (3..0): A·imag, A·real, B·imag, B·real. Separate SIMD mul/add keep the original rounding;
 // a scalar a*b+c could be contracted to FMA and change the result bits.
-inline v4sf logTerm(const float *input, const Complex &w)
+inline v4sf logTerm(const float* input, const Complex& w)
 {
     const v4sf t = _mm_set_ps(input[1], input[1], input[0], input[0]);
     const v4sf c = _mm_set_ps(w.imag, w.real, w.imag, w.real);
@@ -471,7 +448,7 @@ GNU_ALIGN void FourierTransform::log()
         m_logInput.resize(2 * static_cast<std::size_t>(last));
     unsigned int source = (m_pointer + first) % m_size;
     for (unsigned int k = first; k < last; ++k) {
-        m_logInput[2 * k]     = m_inB[source];
+        m_logInput[2 * k] = m_inB[source];
         m_logInput[2 * k + 1] = m_inA[source];
         if (++source == m_size)
             source = 0;
@@ -481,19 +458,19 @@ GNU_ALIGN void FourierTransform::log()
     // each bin still accumulates its samples in ascending order.
     constexpr unsigned int group = 4;
     v4sf data[group];
-    const float *input[group];
-    const Complex *basis[group];
+    const float* input[group];
+    const Complex* basis[group];
     unsigned int length[group];
     float stored[4];
     for (unsigned int i = 0; i < bins; i += group) {
         const unsigned int count = std::min(group, bins - i);
         unsigned int common = m_logBasis[i].N;
         for (unsigned int g = 0; g < count; ++g) {
-            data[g]   = _mm_set1_ps(0.f);
-            input[g]  = m_logInput.data() + 2 * static_cast<std::size_t>(m_logStart[i + g]);
-            basis[g]  = m_logBasis[i + g].w.data();
+            data[g] = _mm_set1_ps(0.f);
+            input[g] = m_logInput.data() + 2 * static_cast<std::size_t>(m_logStart[i + g]);
+            basis[g] = m_logBasis[i + g].w.data();
             length[g] = m_logBasis[i + g].N;
-            common    = std::min(common, length[g]);
+            common = std::min(common, length[g]);
         }
 
         unsigned int j = 0;
@@ -532,9 +509,9 @@ GNU_ALIGN void FourierTransform::prepareLog()
     setSize(startWindow);
 
     for (unsigned int i = 0; i < m_logBasis.size(); ++i) {
-        N      = startWindow * pow(wFactor, i);
+        N = startWindow * pow(wFactor, i);
         offset = startOffset * pow(wFactor * fFactor, i);
-        frequency =  static_cast<float>(offset) / (N);
+        frequency = static_cast<float>(offset) / (N);
 
         m_logBasis[i].N = N / m_logWindowDenominator;
         m_logBasis[i].frequency = frequency;
@@ -543,10 +520,10 @@ GNU_ALIGN void FourierTransform::prepareLog()
         for (unsigned int j = 0; j < m_logBasis[i].N; ++j) {
             gain += m_window.pointGain(j, m_logBasis[i].N) / m_logBasis[i].N;
         }
-        auto norm = (m_norm == Norm::Sqrt ? m_logBasis[i].N : float(1.f) );
+        auto norm = (m_norm == Norm::Sqrt ? m_logBasis[i].N : float(1.f));
         float phase = (m_align == Align::Center ? -(m_logBasis[i].N / 2.f) : 0);
         for (unsigned int j = 0; j < m_logBasis[i].N; ++j, ++phase) {
-            w.polar(-2.f  * M_PI * phase * frequency);
+            w.polar(-2.f * M_PI * phase * frequency);
             w *= m_window.pointGain(j, m_logBasis[i].N) / (norm * gain);
             m_logBasis[i].w[j] = w;
         }

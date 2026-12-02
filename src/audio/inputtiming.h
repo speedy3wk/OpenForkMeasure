@@ -3,12 +3,12 @@
 #include <cstdint>
 #include <cstddef>
 
-namespace audio {
+namespace audio
+{
 
 constexpr std::size_t MaximumInputFramesPerPacket = 4096;
 
-struct InputTiming
-{
+struct InputTiming {
     enum Flag : std::uint32_t {
         DevicePositionValid = 1,
         MonotonicTimeValid = 2,

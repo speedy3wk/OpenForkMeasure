@@ -18,8 +18,8 @@
 #include "recentfilesmodel.h"
 #include "settings.h"
 
-RecentFilesModel::RecentFilesModel(QObject *parent) : QAbstractListModel(parent), m_settings(nullptr), m_fileurls(),
-    m_projectFolder()
+RecentFilesModel::RecentFilesModel(QObject* parent)
+    : QAbstractListModel(parent), m_settings(nullptr), m_fileurls(), m_projectFolder()
 {
     connect(this, &QAbstractListModel::modelReset, this, &RecentFilesModel::countChanged);
 }
@@ -28,11 +28,11 @@ QHash<int, QByteArray> RecentFilesModel::roleNames() const
 {
     QHash<int, QByteArray> names;
     names[FileNameRole] = "fileName";
-    names[UrlRole]      = "url";
+    names[UrlRole] = "url";
     return names;
 }
 
-int RecentFilesModel::rowCount(const QModelIndex &parent) const
+int RecentFilesModel::rowCount(const QModelIndex& parent) const
 {
     Q_UNUSED(parent);
 
@@ -41,7 +41,7 @@ int RecentFilesModel::rowCount(const QModelIndex &parent) const
     return static_cast<int>(m_fileurls.count());
 }
 
-QVariant RecentFilesModel::data(const QModelIndex &index, int role) const
+QVariant RecentFilesModel::data(const QModelIndex& index, int role) const
 {
     if (!index.isValid() || !m_settings)
         return QVariant();
@@ -82,12 +82,12 @@ void RecentFilesModel::storeProjectFolder(QUrl url)
     m_settings->setValue("projectFolder", m_projectFolder);
 }
 
-Settings *RecentFilesModel::settings() const
+Settings* RecentFilesModel::settings() const
 {
     return m_settings;
 }
 
-void RecentFilesModel::setSettings(Settings *settings)
+void RecentFilesModel::setSettings(Settings* settings)
 {
     m_settings = settings;
     beginResetModel();

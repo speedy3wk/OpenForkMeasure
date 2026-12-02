@@ -8,8 +8,8 @@
 #include "math/fieldcheckaccumulator.h"
 
 
-
-namespace {
+namespace
+{
 
 math::FieldCheckConfiguration configuration()
 {
@@ -147,14 +147,14 @@ private slots:
     void rejectsInvalidConfiguration()
     {
         auto settings = configuration();
-        for (double value : {-1.0, 201.0, std::numeric_limits<double>::quiet_NaN(),
-                             std::numeric_limits<double>::infinity()}) {
+        for (double value :
+             {-1.0, 201.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
             settings.referenceDb = value;
             QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::FieldCheckAccumulator(8, 2.0, settings));
         }
         settings = configuration();
-        for (double value : {0.0, -1.0, 4.0, std::numeric_limits<double>::quiet_NaN(),
-                             std::numeric_limits<double>::infinity()}) {
+        for (double value :
+             {0.0, -1.0, 4.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
             settings.nominalFrequencyHz = value;
             QVERIFY_THROWS_EXCEPTION(std::invalid_argument, math::FieldCheckAccumulator(8, 2.0, settings));
         }

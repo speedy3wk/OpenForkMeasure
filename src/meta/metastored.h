@@ -21,7 +21,8 @@
 #include <QObject>
 #include "metabase.h"
 
-namespace Meta {
+namespace Meta
+{
 
 class Stored : public Base
 {
@@ -29,7 +30,7 @@ public:
     Stored();
 
     QString notes() const;
-    void setNotes(const QString &notes);
+    void setNotes(const QString& notes);
 
     bool polarity() const;
     void setPolarity(bool polarity);
@@ -46,7 +47,7 @@ public:
     float delay() const;
     void setDelay(float delay);
 
-//virtual signals:
+    //virtual signals:
     virtual void notesChanged() = 0;
     virtual void polarityChanged() = 0;
     virtual void inverseChanged() = 0;

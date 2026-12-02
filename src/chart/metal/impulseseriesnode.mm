@@ -18,14 +18,14 @@
 #include "impulseseriesnode.h"
 #include <Metal/Metal.h>
 
-namespace Chart {
+namespace Chart
+{
 
 #define id_cast(T, t) static_cast<id<T>>(t)
 
-ImpulseSeriesNode::ImpulseSeriesNode(QQuickItem *item) : XYSeriesNode(item),
-    m_pipeline(nullptr), m_mode(ImpulsePlot::Mode::Linear)
+ImpulseSeriesNode::ImpulseSeriesNode(QQuickItem* item)
+    : XYSeriesNode(item), m_pipeline(nullptr), m_mode(ImpulsePlot::Mode::Linear)
 {
-
 }
 
 ImpulseSeriesNode::~ImpulseSeriesNode()
@@ -41,7 +41,7 @@ void ImpulseSeriesNode::initRender()
 void ImpulseSeriesNode::synchronizeSeries()
 {
     synchronizeMatrix();
-    if (auto *impulsePlot = dynamic_cast<ImpulsePlot *>(plot())) {
+    if (auto* impulsePlot = dynamic_cast<ImpulsePlot*>(plot())) {
         m_mode = impulsePlot->mode();
         m_normalized = impulsePlot->normalized();
     }
@@ -54,8 +54,9 @@ void ImpulseSeriesNode::renderSeries()
         return;
     }
 
-    unsigned int maxBufferSize = (m_source->timeDomainSize() - 1) * VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE, verticiesCount = 0;
-    float *vertex_ptr = vertexBuffer(maxBufferSize);
+    unsigned int maxBufferSize = (m_source->timeDomainSize() - 1) * VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE,
+                 verticiesCount = 0;
+    float* vertex_ptr = vertexBuffer(maxBufferSize);
 
     float max = 0;
     if (m_normalized) {
@@ -66,15 +67,12 @@ void ImpulseSeriesNode::renderSeries()
         max = 1;
     }
 
-    float dcOffset =  (m_source->impulseValue(0) + m_source->impulseValue(m_source->timeDomainSize() - 1)) / 2;
+    float dcOffset = (m_source->impulseValue(0) + m_source->impulseValue(m_source->timeDomainSize() - 1)) / 2;
     float value = 0, lastValue = 0, lastTime = 0;
     for (unsigned int i = 0, j = 0; i < m_source->timeDomainSize(); ++i) {
         value = ImpulsePlot::displayValue(m_source->impulseValue(i), dcOffset, max, m_mode, m_yMin);
         if (i > 0) {
-            addLineSegment(vertex_ptr, j, verticiesCount,
-                           lastTime,                  lastValue,
-                           m_source->impulseTime(i),  value,
-                           1, 1);
+            addLineSegment(vertex_ptr, j, verticiesCount, lastTime, lastValue, m_source->impulseTime(i), value, 1, 1);
         }
         lastValue = value;
         lastTime = m_source->impulseTime(i);

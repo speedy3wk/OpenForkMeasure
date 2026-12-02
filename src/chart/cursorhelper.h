@@ -22,14 +22,15 @@
 #include <QObject>
 #include <QMap>
 
-namespace Chart {
+namespace Chart
+{
 
 class CursorHelper : public QObject
 {
     Q_OBJECT
 
 public:
-    explicit CursorHelper(QObject *parent = nullptr);
+    explicit CursorHelper(QObject* parent = nullptr);
 
     Q_INVOKABLE qreal value(QString key, QString axis) const noexcept;
     Q_INVOKABLE void setValue(QString key, QString axis, qreal value) noexcept;

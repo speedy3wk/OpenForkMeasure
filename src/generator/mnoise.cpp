@@ -52,7 +52,7 @@
 #include "mnoise.h"
 #include <QtMath>
 
-MNoise::MNoise(QObject *parent) : Wav(parent)
+MNoise::MNoise(QObject* parent) : Wav(parent)
 {
     m_name = "M-Noise™";
     if (!load(":/audio/mnoise.wav")) {

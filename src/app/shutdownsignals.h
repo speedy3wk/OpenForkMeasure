@@ -21,7 +21,8 @@
 
 class QSocketNotifier;
 
-namespace app {
+namespace app
+{
 
 //! Turns SIGINT/SIGTERM (console Ctrl+C, Ctrl+Break and close on Windows) into
 //! QCoreApplication::quit(), so the event loop returns and every service is
@@ -31,7 +32,7 @@ class ShutdownSignals : public QObject
     Q_OBJECT
 
 public:
-    explicit ShutdownSignals(QObject *parent = nullptr);
+    explicit ShutdownSignals(QObject* parent = nullptr);
     ~ShutdownSignals() override;
 
     //! Signal that ended the run, or 0 when none was received.
@@ -46,7 +47,7 @@ private slots:
 private:
     void handleReceived(int signal);
 
-    QSocketNotifier *m_notifier = nullptr;
+    QSocketNotifier* m_notifier = nullptr;
     int m_received = 0;
 };
 

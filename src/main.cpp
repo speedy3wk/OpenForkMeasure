@@ -63,7 +63,8 @@
 #define APP_GIT_VERSION "unknow"
 #endif
 
-namespace {
+namespace
+{
 
 //! Applies the graphics backend before the QGuiApplication exists.
 void configureGraphicsBackend()
@@ -104,7 +105,7 @@ void loadApplicationFonts()
     QFontDatabase::addApplicationFont(":/fonts/osm.ttf");
 }
 
-void provideQmlServices(app::Application &services)
+void provideQmlServices(app::Application& services)
 {
     qmlservices::provide(services.settings());
     qmlservices::provide(services.appearance());
@@ -119,7 +120,7 @@ void provideQmlServices(app::Application &services)
     qmlservices::provide(services.client());
 }
 
-int runHeadless(app::Application &services, const app::Options &options)
+int runHeadless(app::Application& services, const app::Options& options)
 {
     // A stopped server (kill, systemd, Ctrl+C) leaves the loop and tears the services down.
     app::ShutdownSignals shutdown;
@@ -133,8 +134,7 @@ int runHeadless(app::Application &services, const app::Options &options)
         QTextStream(stdout).flush();
     }
     QTextStream(stdout) << "Remote server listening on port " << services.remotePort()
-                        << (options.remoteControl ? " (measurement control granted)" : " (read-only)")
-                        << '\n';
+                        << (options.remoteControl ? " (measurement control granted)" : " (read-only)") << '\n';
     QTextStream(stdout).flush();
     const int result = QApplication::exec();
     if (shutdown.receivedSignal() != 0)
@@ -142,7 +142,7 @@ int runHeadless(app::Application &services, const app::Options &options)
     return result;
 }
 
-int runWindowed(app::Application &services, const QElapsedTimer &startupTimer)
+int runWindowed(app::Application& services, const QElapsedTimer& startupTimer)
 {
     // kill and Ctrl+C end the event loop like closing the last window.
     app::ShutdownSignals shutdown;
@@ -157,10 +157,11 @@ int runWindowed(app::Application &services, const QElapsedTimer &startupTimer)
 
     if (qEnvironmentVariableIsSet("OPENFORKMEASURE_PROFILE_STARTUP")) {
         qInfo() << "Startup QML loaded:" << startupTimer.elapsed() << "ms";
-        if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst())) {
-            QObject::connect(window, &QQuickWindow::frameSwapped, window, [startupTimer]() {
-                qInfo() << "Startup first frame:" << startupTimer.elapsed() << "ms";
-            }, Qt::SingleShotConnection);
+        if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            QObject::connect(
+                window, &QQuickWindow::frameSwapped, window,
+                [startupTimer]() { qInfo() << "Startup first frame:" << startupTimer.elapsed() << "ms"; },
+                Qt::SingleShotConnection);
         }
     }
 
@@ -169,7 +170,7 @@ int runWindowed(app::Application &services, const QElapsedTimer &startupTimer)
 
 } // namespace
 
-int main(int argc, char *argv[])
+int main(int argc, char* argv[])
 {
     // With a Qt that fetches its OpenSSL digests, every hash made while no hasher is alive rebuilds
     // the digest method and the process slows down with each call: hashing the 15000 chunks of a
@@ -184,19 +185,21 @@ int main(int argc, char *argv[])
         arguments.append(QString::fromLocal8Bit(argv[i]));
 
     if (app::isMeasurementWorkerInvocation(arguments))
-        return worker::runMeasurementWorker(argc, argv,
-            [](const QString &device, InputDevice *endpoint, const audio::Format &format) {
+        return worker::runMeasurementWorker(
+            argc, argv,
+            [](const QString& device, InputDevice* endpoint, const audio::Format& format) {
                 const auto client = audio::Client::getInstance();
                 const auto localDevice = client->inputDeviceId(device);
                 if (localDevice.isEmpty())
-                    return static_cast<audio::Stream *>(nullptr);
+                    return static_cast<audio::Stream*>(nullptr);
                 if (!client->workerInputSupported(localDevice)) {
-                    qWarning("This audio backend requires shared input/output ownership before worker capture is supported.");
-                    return static_cast<audio::Stream *>(nullptr);
+                    qWarning(
+                        "This audio backend requires shared input/output ownership before worker capture is supported.");
+                    return static_cast<audio::Stream*>(nullptr);
                 }
                 return client->openInput(localDevice, endpoint, format);
             },
-            [](const QString &device, int channel) {
+            [](const QString& device, int channel) {
                 const auto client = audio::Client::getInstance();
                 return client->inputGain(client->inputDeviceId(device), channel);
             });

@@ -19,7 +19,8 @@
 #include "integration_tree.h"
 #include <algorithm>
 
-namespace math {
+namespace math
+{
 
 integration_tree::integration_tree(std::size_t size, std::size_t depth) : m_size(size)
 {
@@ -53,8 +54,8 @@ double integration_tree::lastValue(std::size_t count) const
     while (count > 0) {
         std::size_t level = 0;
         std::size_t width = 1;
-        while (level + 1 < data.size() && width * 2 <= count &&
-               first % (width * 2) == 0 && first + width * 2 <= size()) {
+        while (level + 1 < data.size() && width * 2 <= count && first % (width * 2) == 0 &&
+               first + width * 2 <= size()) {
             ++level;
             width *= 2;
         }
@@ -97,17 +98,17 @@ void integration_tree::reset()
 }
 
 integration_tree::node::node() {}
-integration_tree::node::node(node *left, node *right) : m_left(left), m_right(right)
+integration_tree::node::node(node* left, node* right) : m_left(left), m_right(right)
 {
     m_left->m_top = this;
     m_right->m_top = this;
 }
 
-void integration_tree::node::setBound(node *left, node *right)
+void integration_tree::node::setBound(node* left, node* right)
 {
-    m_left         = left;
-    m_right        = right;
-    m_left->m_top  = this;
+    m_left = left;
+    m_right = right;
+    m_left->m_top = this;
     m_right->m_top = this;
 }
 

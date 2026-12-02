@@ -18,12 +18,12 @@
 #include "coherenceseriesnode.h"
 #include <Metal/Metal.h>
 
-namespace Chart {
-
-CoherenceSeriesNode::CoherenceSeriesNode(QQuickItem *item) : XYSeriesNode(item),
-    m_pointsPerOctave(0), m_type(CoherencePlot::Normal), m_pipeline(nullptr)
+namespace Chart
 {
 
+CoherenceSeriesNode::CoherenceSeriesNode(QQuickItem* item)
+    : XYSeriesNode(item), m_pointsPerOctave(0), m_type(CoherencePlot::Normal), m_pipeline(nullptr)
+{
 }
 
 CoherenceSeriesNode::~CoherenceSeriesNode()
@@ -39,7 +39,7 @@ void CoherenceSeriesNode::initRender()
 void CoherenceSeriesNode::synchronizeSeries()
 {
     synchronizeMatrix();
-    if (auto *coherencePlot = dynamic_cast<CoherencePlot *>(plot())) {
+    if (auto* coherencePlot = dynamic_cast<CoherencePlot*>(plot())) {
         m_pointsPerOctave = coherencePlot->pointsPerOctave();
         m_type = coherencePlot->type();
     }
@@ -53,13 +53,13 @@ void CoherenceSeriesNode::renderSeries()
     }
 
     unsigned int maxBufferSize = m_pointsPerOctave * PPO_BUFFER_MUL, j = 0, verticiesCount = 0;
-    float *vertex_ptr = vertexBuffer(maxBufferSize);
+    float* vertex_ptr = vertexBuffer(maxBufferSize);
     float value = 0.f, coherence = 0.f;
     float xadd, xmul;
     xadd = -1.0f * logf(m_xMin);
     xmul = width() / logf(m_xMax / m_xMin);
 
-    auto accumulate = [this, &value] (const unsigned int &i) {
+    auto accumulate = [this, &value](const unsigned int& i) {
         switch (m_type) {
         case CoherencePlot::Type::Squared:
             value += powf(m_source->coherence(i), 2);
@@ -70,12 +70,10 @@ void CoherenceSeriesNode::renderSeries()
         case CoherencePlot::Type::SNR: {
             auto squared = powf(m_source->coherence(i), 2);
             value += 10.f * log10f(squared / (1 - squared));
-        }
-        break;
+        } break;
         }
     };
-    auto collected = [ &] (const float & f1, const float & f2, const float * ac, const float *) {
-
+    auto collected = [&](const float& f1, const float& f2, const float* ac, const float*) {
         float fx1 = (logf(f1) + xadd) * xmul;
         float fx2 = (logf(f2) + xadd) * xmul;
         auto points = std::min(MAX_LINE_SPLITF, std::abs(std::round(fx2 - fx1)));
@@ -92,10 +90,7 @@ void CoherenceSeriesNode::renderSeries()
             auto x2 = f1 * std::pow(f2 / f1, t);
             auto v2 = ac[0] + ac[1] * t + ac[2] * t * t + ac[3] * t * t * t;
 
-            addLineSegment(vertex_ptr, j, verticiesCount,
-                           x1, v1,
-                           x2, v2,
-                           1.f, 1.f);
+            addLineSegment(vertex_ptr, j, verticiesCount, x1, v1, x2, v2, 1.f, 1.f);
         }
 
         value = 0.f;
@@ -109,11 +104,11 @@ void CoherenceSeriesNode::updateMatrix()
 {
     m_matrix = {};
     m_matrix.ortho(0, 1, m_yMin, m_yMax, -1, 1);
-    m_matrix.scale(1  / logf(m_xMax / m_xMin), 1.0f, 1.0f);
+    m_matrix.scale(1 / logf(m_xMax / m_xMin), 1.0f, 1.0f);
     m_matrix.translate(-1 * logf(m_xMin), 0);
 }
 
-const Shared::Source &CoherenceSeriesNode::source() const
+const Shared::Source& CoherenceSeriesNode::source() const
 {
     return m_source;
 }

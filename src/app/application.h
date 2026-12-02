@@ -31,18 +31,37 @@ class Generator;
 class TargetTrace;
 class AutoSaver;
 
-namespace Shared { class Source; }
-namespace audio { class Client; }
-namespace workspace { class Workspace; }
-namespace worker { class WorkerClient; }
-namespace audio { class EventAudioPlayer; }
-namespace remote { class Server; class Client; }
+namespace Shared
+{
+class Source;
+}
+namespace audio
+{
+class Client;
+}
+namespace workspace
+{
+class Workspace;
+}
+namespace worker
+{
+class WorkerClient;
+}
+namespace audio
+{
+class EventAudioPlayer;
+}
+namespace remote
+{
+class Server;
+class Client;
+}
 
-namespace app {
+namespace app
+{
 
 //! Command-line configuration shared by the windowed and the headless entry point.
-struct Options
-{
+struct Options {
     bool headless = false;
     bool remoteControl = false;
     bool remoteGenerator = false;
@@ -59,29 +78,29 @@ class Application : public QObject
     Q_OBJECT
 
 public:
-    Application(QGuiApplication *app, const Options &options, QObject *parent = nullptr);
+    Application(QGuiApplication* app, const Options& options, QObject* parent = nullptr);
     ~Application() override;
 
     //! False when a service could not be wired; startupError() explains why.
     bool ready() const { return m_startupError.isEmpty(); }
     QString startupError() const { return m_startupError; }
 
-    bool startRemoteServer(QString &error);
+    bool startRemoteServer(QString& error);
     QString pairingCode() const;
     int remotePort() const;
 
-    Settings *settings() const { return m_settings; }
-    Appearance *appearance() const { return m_appearance; }
-    ShortcutRegistry *shortcuts() const { return m_shortcuts; }
-    SourceList *sourceList() const { return m_sourceList.get(); }
-    Generator *generator() const { return m_generator.get(); }
-    TargetTrace *targetTrace() const { return m_targetTrace; }
-    workspace::Workspace *workspace() const { return m_workspace; }
-    worker::WorkerClient *worker() const { return m_worker; }
-    audio::EventAudioPlayer *eventAudioPlayer() const { return m_eventAudioPlayer; }
-    AutoSaver *autoSaver() const { return m_autoSaver; }
-    remote::Server *server() const { return m_server; }
-    remote::Client *client() const { return m_client; }
+    Settings* settings() const { return m_settings; }
+    Appearance* appearance() const { return m_appearance; }
+    ShortcutRegistry* shortcuts() const { return m_shortcuts; }
+    SourceList* sourceList() const { return m_sourceList.get(); }
+    Generator* generator() const { return m_generator.get(); }
+    TargetTrace* targetTrace() const { return m_targetTrace; }
+    workspace::Workspace* workspace() const { return m_workspace; }
+    worker::WorkerClient* worker() const { return m_worker; }
+    audio::EventAudioPlayer* eventAudioPlayer() const { return m_eventAudioPlayer; }
+    AutoSaver* autoSaver() const { return m_autoSaver; }
+    remote::Server* server() const { return m_server; }
+    remote::Client* client() const { return m_client; }
 
 private:
     void wireServices();
@@ -92,26 +111,26 @@ private:
     void wireSourceAccessors();
     void wireMeasurementDeletionGuard();
     void wireSourceConfiguration();
-    void configureSourceList(SourceList *list);
-    void configureSource(const Shared::Source &item);
+    void configureSourceList(SourceList* list);
+    void configureSource(const Shared::Source& item);
     void wireGeneratorSignals();
 
-    QGuiApplication *m_app;
+    QGuiApplication* m_app;
     Options m_options;
     QString m_startupError;
 
-    Settings *m_settings = nullptr;
-    Appearance *m_appearance = nullptr;
-    ShortcutRegistry *m_shortcuts = nullptr;
+    Settings* m_settings = nullptr;
+    Appearance* m_appearance = nullptr;
+    ShortcutRegistry* m_shortcuts = nullptr;
     std::shared_ptr<SourceList> m_sourceList;
     std::shared_ptr<Generator> m_generator;
-    TargetTrace *m_targetTrace = nullptr;
-    workspace::Workspace *m_workspace = nullptr;
-    worker::WorkerClient *m_worker = nullptr;
-    audio::EventAudioPlayer *m_eventAudioPlayer = nullptr;
-    AutoSaver *m_autoSaver = nullptr;
-    remote::Server *m_server = nullptr;
-    remote::Client *m_client = nullptr;
+    TargetTrace* m_targetTrace = nullptr;
+    workspace::Workspace* m_workspace = nullptr;
+    worker::WorkerClient* m_worker = nullptr;
+    audio::EventAudioPlayer* m_eventAudioPlayer = nullptr;
+    AutoSaver* m_autoSaver = nullptr;
+    remote::Server* m_server = nullptr;
+    remote::Client* m_client = nullptr;
 
     QString m_workerDirectory;
     QTimer m_calibrationRefresh;

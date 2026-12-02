@@ -18,13 +18,7 @@
 #include "windowfunction.h"
 #include <QtMath>
 
-WindowFunction::WindowFunction(Type type, QObject *parent) : QObject(parent),
-    m_type(type),
-    m_size(0),
-    m_gain(1.f)
-{
-
-}
+WindowFunction::WindowFunction(Type type, QObject* parent) : QObject(parent), m_type(type), m_size(0), m_gain(1.f) {}
 const std::map<WindowFunction::Type, QString> WindowFunction::TypeMap = {
     {WindowFunction::Type::Rectangular, "Rectangular"},
     {WindowFunction::Type::Hann, "Hann"},
@@ -32,8 +26,7 @@ const std::map<WindowFunction::Type, QString> WindowFunction::TypeMap = {
     {WindowFunction::Type::FlatTop, "Flat Top"},
     {WindowFunction::Type::BlackmanHarris, "Blackman Harris"},
     {WindowFunction::Type::HFT223D, "HFT223D"},
-    {WindowFunction::Type::Exponental, "Exponental"}
-};
+    {WindowFunction::Type::Exponental, "Exponental"}};
 void WindowFunction::setSize(unsigned int size)
 {
     if (m_size != size) {
@@ -68,26 +61,19 @@ float WindowFunction::pointGain(float i, unsigned int N) const
         return 0.54 - 0.46 * cos(z);
 
     case Type::BlackmanHarris:
-        return
-            0.35875                - 0.48829 * cos(z      ) +
-            0.14128 * cos(2.0 * z) - 0.01168 * cos(3.0 * z);
+        return 0.35875 - 0.48829 * cos(z) + 0.14128 * cos(2.0 * z) - 0.01168 * cos(3.0 * z);
 
     case Type::FlatTop:
-        return 1 -
-               1.930 * cos(1 * z) + 1.290 * cos(2 * z) -
-               0.388 * cos(3 * z) + 0.028 * cos(4 * z);
+        return 1 - 1.930 * cos(1 * z) + 1.290 * cos(2 * z) - 0.388 * cos(3 * z) + 0.028 * cos(4 * z);
 
     case Type::HFT223D:
-        return 1.0 -
-               1.98298997309 * cos(z    ) + 1.75556083063 * cos(2 * z) -
-               1.19037717712 * cos(3 * z) + 0.56155440797 * cos(4 * z) -
-               0.17296769663 * cos(5 * z) + 0.03233247087 * cos(6 * z) -
-               0.00324954578 * cos(7 * z) + 0.00013801040 * cos(8 * z) -
-               0.00000132725 * cos(9 * z);
+        return 1.0 - 1.98298997309 * cos(z) + 1.75556083063 * cos(2 * z) - 1.19037717712 * cos(3 * z) +
+               0.56155440797 * cos(4 * z) - 0.17296769663 * cos(5 * z) + 0.03233247087 * cos(6 * z) -
+               0.00324954578 * cos(7 * z) + 0.00013801040 * cos(8 * z) - 0.00000132725 * cos(9 * z);
 
     case Type::Exponental: {
         auto t = (N / 2.0) * 8.69 / (7 * 8.69); //-140dB on edges
-        auto power = - std::abs(i - N / 2) / t;
+        auto power = -std::abs(i - N / 2) / t;
         return std::pow(M_E, power);
     }
     }
@@ -106,13 +92,13 @@ void WindowFunction::setType(Type t)
 QStringList WindowFunction::getTypes()
 {
     QStringList typeList;
-    for (const auto &type : TypeMap) {
+    for (const auto& type : TypeMap) {
         typeList << type.second;
     }
     return typeList;
 }
 
-const float &WindowFunction::get(unsigned int k) const
+const float& WindowFunction::get(unsigned int k) const
 {
     return m_data[k];
 }
@@ -145,7 +131,7 @@ void WindowFunction::calculate()
         m_data[i] = pointGain(i, m_size) / m_gain;
     }
 }
-QDebug operator<<(QDebug dbg, const WindowFunction::Type &t)
+QDebug operator<<(QDebug dbg, const WindowFunction::Type& t)
 {
     dbg.nospace() << "WindowFunction type:" << WindowFunction::TypeMap.at(t);
     return dbg.maybeSpace();

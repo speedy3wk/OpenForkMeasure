@@ -28,26 +28,19 @@
 
 // Helpers shared by the QML UI tests. Each test binary embeds its own QML
 // resources, so the qrc prefix is set once per test in initTestCase.
-namespace TestQmlHelpers {
+namespace TestQmlHelpers
+{
 
-enum class MeasurementPage {
-    Overview,
-    Live,
-    Setup,
-    History,
-    Events,
-    Summary,
-    Recording
-};
+enum class MeasurementPage { Overview, Live, Setup, History, Events, Summary, Recording };
 
-inline QString &qrcPrefix()
+inline QString& qrcPrefix()
 {
     static QString prefix = QStringLiteral("tst_commonui");
     return prefix;
 }
 
 // Returns a qrc URL for a test QML file embedded in the running test binary.
-inline QUrl inlineUrl(const QString &name)
+inline QUrl inlineUrl(const QString& name)
 {
     return QUrl(QStringLiteral("qrc:/") + qrcPrefix() + QLatin1Char('/') + name);
 }
@@ -55,19 +48,19 @@ inline QUrl inlineUrl(const QString &name)
 // Provides a test Appearance service with the given dark mode setting.
 inline void provideTestAppearance(bool darkMode)
 {
-    static auto *settings = new Settings("qmlTest/appearance");
-    static auto *appearance = new Appearance(settings);
+    static auto* settings = new Settings("qmlTest/appearance");
+    static auto* appearance = new Appearance(settings);
     appearance->setDarkMode(darkMode);
     qmlservices::provide(appearance);
 }
 
 // Recursively finds a visual child by objectName.
-inline QObject *findVisual(QQuickItem *item, const QString &name, bool visibleOnly = false)
+inline QObject* findVisual(QQuickItem* item, const QString& name, bool visibleOnly = false)
 {
     if (item->objectName() == name && (!visibleOnly || item->isVisible()))
         return item;
-    for (auto *child : item->childItems()) {
-        if (auto *found = findVisual(child, name, visibleOnly))
+    for (auto* child : item->childItems()) {
+        if (auto* found = findVisual(child, name, visibleOnly))
             return found;
     }
     return nullptr;

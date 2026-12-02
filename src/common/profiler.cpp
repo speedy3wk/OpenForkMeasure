@@ -27,13 +27,13 @@ Profiler::Profiler(QString name, unsigned int divider) : m_divider(divider), m_n
 
 Profiler::~Profiler()
 {
-    auto &l = m_calls[m_name];
+    auto& l = m_calls[m_name];
     l.first++;
     auto interval = std::chrono::system_clock::now() - m_begin;
-    l.second +=  std::chrono::duration_cast<time_interval>(interval);
+    l.second += std::chrono::duration_cast<time_interval>(interval);
     if (m_calls[m_name].first % m_divider == 0) {
-        qDebug() << "Profile " << m_name <<
-                 " average:" <<  (m_calls[m_name].second.count() / m_calls[m_name].first) << "us";
+        qDebug() << "Profile " << m_name << " average:" << (m_calls[m_name].second.count() / m_calls[m_name].first)
+                 << "us";
         m_calls[m_name] = {};
     }
 }

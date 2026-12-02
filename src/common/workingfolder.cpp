@@ -22,9 +22,10 @@
 #include <QDebug>
 #include <QCoreApplication>
 
-namespace {
+namespace
+{
 
-QString &overrideDirectory()
+QString& overrideDirectory()
 {
     static QString path;
     return path;
@@ -37,7 +38,7 @@ QString workingfolder::dataDirectory()
     return commonPath();
 }
 
-void workingfolder::setDataDirectory(const QString &path)
+void workingfolder::setDataDirectory(const QString& path)
 {
     overrideDirectory() = QDir::cleanPath(path);
 }
@@ -50,19 +51,19 @@ QString workingfolder::instanceLockFilePath()
 
 QString workingfolder::logFilePath()
 {
-    auto common = commonPath() ;
+    auto common = commonPath();
     return common.isEmpty() ? "" : common + "/log.txt";
 }
 
 QString workingfolder::autosaveFilePath()
 {
-    auto common = commonPath() ;
+    auto common = commonPath();
     return common.isEmpty() ? "" : common + "/autosave.ofm";
 }
 
 QString workingfolder::settingsFilePath()
 {
-    auto common = commonPath() ;
+    auto common = commonPath();
     return common.isEmpty() ? "" : common + "/settings.sofm";
 }
 
@@ -88,4 +89,3 @@ QString workingfolder::commonPath()
 
     return path;
 }
-

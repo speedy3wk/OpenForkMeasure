@@ -20,13 +20,14 @@
 
 #include <QtQuick/QQuickPaintedItem>
 
-namespace Chart {
+namespace Chart
+{
 class PaintedItem : public QQuickPaintedItem
 {
     Q_OBJECT
 
 public:
-    PaintedItem (QQuickItem *parent = Q_NULLPTR);
+    PaintedItem(QQuickItem* parent = Q_NULLPTR);
     float pwidth() const noexcept;
     float pheight() const noexcept;
     float widthf() const noexcept;
@@ -36,10 +37,7 @@ protected:
     QString format(float v);
 
     const struct Padding {
-        float   left    = 50.f,
-                right   = 10.f,
-                top     = 10.f,
-                bottom  = 20.f;
+        float left = 50.f, right = 10.f, top = 10.f, bottom = 20.f;
     } padding;
 };
 }

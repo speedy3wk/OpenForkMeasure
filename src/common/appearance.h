@@ -29,13 +29,13 @@ class Appearance : public QObject
     Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY darkModeChanged)
     Q_PROPERTY(bool showAboutOnStartup READ showAboutOnStartup CONSTANT)
     Q_PROPERTY(bool experimentFunctions READ experimentFunctions WRITE setExperimentFunctions NOTIFY
-               experimentFunctionsChanged)
+                   experimentFunctionsChanged)
     Q_PROPERTY(bool showMenuBar READ showMenuBar CONSTANT)
     Q_PROPERTY(QWindow::Visibility visibility READ visibility NOTIFY visibilityChanged)
     Q_PROPERTY(int cursorOffset READ cursorOffset CONSTANT)
 
 public:
-    explicit Appearance(Settings *settings = nullptr);
+    explicit Appearance(Settings* settings = nullptr);
 
     enum Visibility {
         Automatic = QWindow::Visibility::AutomaticVisibility,
@@ -44,7 +44,7 @@ public:
     Q_ENUM(Visibility)
 
     bool darkMode() const;
-    void setDarkMode(const bool &setDark);
+    void setDarkMode(const bool& setDark);
 
     bool experimentFunctions() const;
     void setExperimentFunctions(bool value);
@@ -64,10 +64,9 @@ signals:
     void visibilityChanged();
 
 private:
-    bool eventFilter(QObject *watched, QEvent *event) override;
-    Settings *settings() const;
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    Settings* settings() const;
     bool darkModeFromSystem() const;
-
 };
 
 #endif // APPEARANCE_H

@@ -22,14 +22,15 @@
 #include <QObject>
 #include "format.h"
 
-namespace audio {
+namespace audio
+{
 
 class Stream : public QObject
 {
     Q_OBJECT
 
 public:
-    Stream(const Format &format);
+    Stream(const Format& format);
 
     void close();
     Format format() const;
@@ -37,7 +38,7 @@ public:
     void setSampleRate(unsigned int sampleRate);
 
     size_t depth() const;
-    void setDepth(const size_t &depth);
+    void setDepth(const size_t& depth);
 
 signals:
     void closeMe();

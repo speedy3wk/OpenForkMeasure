@@ -9,7 +9,8 @@
 #include <limits>
 #include <vector>
 
-namespace math {
+namespace math
+{
 
 // Rolling equivalent levels over whole closed intervals, shared by the recording
 // archive (profile levels) and the event recorder (sliding triggers). One history
@@ -20,14 +21,12 @@ namespace math {
 class RollingLeqSet
 {
 public:
-    struct Request
-    {
+    struct Request {
         quint32 seconds;
         bool c;
     };
 
-    struct Window
-    {
+    struct Window {
         quint32 seconds = 0;
         bool c = false;
         quint64 samples = 0;
@@ -51,8 +50,8 @@ public:
         // Mean square of the window; NaN without samples.
         double meanSquare() const
         {
-            return samples ? static_cast<double>((energy + compensation) / samples) :
-                std::numeric_limits<double>::quiet_NaN();
+            return samples ? static_cast<double>((energy + compensation) / samples)
+                           : std::numeric_limits<double>::quiet_NaN();
         }
         // The window holds no invalid or uncertain interval.
         bool valid() const { return samples != 0 && bad == 0; }
@@ -60,9 +59,9 @@ public:
         bool currentFull() const { return valid() && full; }
     };
 
-    RollingLeqSet(quint32 sampleRate, const std::vector<Request> &requests) : m_sampleRate(sampleRate)
+    RollingLeqSet(quint32 sampleRate, const std::vector<Request>& requests) : m_sampleRate(sampleRate)
     {
-        for (const auto &request : requests) {
+        for (const auto& request : requests) {
             Window window;
             window.seconds = request.seconds;
             window.c = request.c;
@@ -79,8 +78,8 @@ public:
         const quint64 end = firstSample + sampleCount;
         const quint64 newest = m_base + m_history.size() - 1;
         quint64 oldest = newest;
-        for (auto &window : m_windows) {
-            const auto &entry = m_history.back();
+        for (auto& window : m_windows) {
+            const auto& entry = m_history.back();
             const double energy = window.c ? entry.energyC : entry.energyA;
             const bool bad = window.c ? entry.badC : entry.badA;
             if (window.samples == 0)
@@ -91,7 +90,7 @@ public:
             const quint64 length = quint64(m_sampleRate) * window.seconds;
             const quint64 boundary = end > length ? end - length : 0;
             while (window.head < newest) {
-                const auto &front = m_history[window.head - m_base];
+                const auto& front = m_history[window.head - m_base];
                 if (front.first + front.count > boundary)
                     break;
                 add(window, -(window.c ? front.energyC : front.energyA));
@@ -106,8 +105,9 @@ public:
                 const auto value = window.meanSquare();
                 if (!std::isnan(value)) {
                     const auto startUtc = m_history[window.head - m_base].utcStartMs;
-                    const auto endUtc = utcStartMs > 0 ?
-                        utcStartMs + static_cast<qint64>(std::llround(double(sampleCount) * 1000.0 / m_sampleRate)) : 0;
+                    const auto endUtc = utcStartMs > 0 ? utcStartMs + static_cast<qint64>(std::llround(
+                                                                          double(sampleCount) * 1000.0 / m_sampleRate))
+                                                       : 0;
                     const bool timed = startUtc > 0 && endUtc > 0;
                     if (std::isnan(window.maximumObserved) || value > window.maximumObserved) {
                         window.maximumObserved = value;
@@ -115,8 +115,7 @@ public:
                         window.maximumObservedEndUtcMs = timed ? endUtc : 0;
                     }
                     // An exact window is the defined window and always replaces an enclosing maximum.
-                    if (window.full && (std::isnan(window.maximumFull) ||
-                                        (window.exact && !window.maximumFullExact) ||
+                    if (window.full && (std::isnan(window.maximumFull) || (window.exact && !window.maximumFullExact) ||
                                         (window.exact == window.maximumFullExact && value > window.maximumFull))) {
                         window.maximumFull = value;
                         window.maximumFullExact = window.exact;
@@ -133,20 +132,19 @@ public:
         }
     }
 
-    const std::vector<Window> &windows() const { return m_windows; }
+    const std::vector<Window>& windows() const { return m_windows; }
 
     // The window of the given length and weighting, or nullptr when it was not requested.
-    const Window *find(quint32 seconds, bool c) const
+    const Window* find(quint32 seconds, bool c) const
     {
-        for (const auto &window : m_windows)
+        for (const auto& window : m_windows)
             if (window.seconds == seconds && window.c == c)
                 return &window;
         return nullptr;
     }
 
 private:
-    struct Entry
-    {
+    struct Entry {
         quint64 first;
         quint64 count;
         double energyA;
@@ -157,11 +155,11 @@ private:
     };
 
     // Kahan-Babuska compensated sum of the window energy.
-    static void add(Window &window, long double value)
+    static void add(Window& window, long double value)
     {
         const auto sum = window.energy + value;
-        window.compensation += std::abs(window.energy) >= std::abs(value) ?
-            (window.energy - sum) + value : (value - sum) + window.energy;
+        window.compensation +=
+            std::abs(window.energy) >= std::abs(value) ? (window.energy - sum) + value : (value - sum) + window.energy;
         window.energy = sum;
     }
 

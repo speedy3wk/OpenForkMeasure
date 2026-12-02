@@ -21,9 +21,9 @@
 #include "source/sourcelist.h"
 #include "stored.h"
 
-Windowing::Windowing(QObject *parent) : Abstract::Source(parent), Meta::Windowing(),
-    m_sampleRate(1), m_source(nullptr),
-    m_window(WindowFunction::Type::Rectangular, this)
+Windowing::Windowing(QObject* parent)
+    : Abstract::Source(parent), Meta::Windowing(), m_sampleRate(1), m_source(nullptr),
+      m_window(WindowFunction::Type::Rectangular, this)
 {
     setName("Windowing");
     setObjectName("Windowing");
@@ -32,23 +32,21 @@ Windowing::Windowing(QObject *parent) : Abstract::Source(parent), Meta::Windowin
     connect(this, &Windowing::domainChanged, this, &Windowing::applyAutoName);
     connect(this, &Windowing::windowFunctionTypeChanged, this, &Windowing::applyWindowFunctionType);
 
-    connect(this, &Windowing::wideChanged,   this, &Windowing::update);
-    connect(this, &Windowing::modeChanged,   this, &Windowing::update);
-    connect(this, &Windowing::minFrequencyChanged,   this, &Windowing::update);
-    connect(this, &Windowing::maxFrequencyChanged,   this, &Windowing::update);
+    connect(this, &Windowing::wideChanged, this, &Windowing::update);
+    connect(this, &Windowing::modeChanged, this, &Windowing::update);
+    connect(this, &Windowing::minFrequencyChanged, this, &Windowing::update);
+    connect(this, &Windowing::maxFrequencyChanged, this, &Windowing::update);
     connect(this, &Windowing::offsetChanged, this, &Windowing::update);
     connect(this, &Windowing::sourceChanged, this, &Windowing::update);
     connect(this, &Windowing::domainChanged, this, &Windowing::update);
-    connect(this, &Windowing::modeChanged,   this, &Windowing::applyAutoWide);
+    connect(this, &Windowing::modeChanged, this, &Windowing::applyAutoWide);
     connect(this, &Windowing::windowFunctionTypeChanged, this, &Windowing::update);
 
     applyAutoName();
     //own Thread
 }
 
-Windowing::~Windowing()
-{
-}
+Windowing::~Windowing() {}
 
 Shared::Source Windowing::clone() const
 {
@@ -69,13 +67,13 @@ QJsonObject Windowing::toJSON() const noexcept
 {
     auto object = Abstract::Source::toJSON();
 
-    object["mode"]                  = mode();
-    object["domain"]                = domain();
-    object["offset"]                = offset();
-    object["wide"]                  = wide();
-    object["minFrequency"]          = minFrequency();
-    object["maxFrequency"]          = maxFrequency();
-    object["windowFunctionType"]    = windowFunctionType();
+    object["mode"] = mode();
+    object["domain"] = domain();
+    object["offset"] = offset();
+    object["wide"] = wide();
+    object["minFrequency"] = minFrequency();
+    object["maxFrequency"] = maxFrequency();
+    object["windowFunctionType"] = windowFunctionType();
 
     auto dataSource = source();
     object["source"] = (dataSource ? dataSource->uuid().toString() : "");
@@ -83,7 +81,7 @@ QJsonObject Windowing::toJSON() const noexcept
     return object;
 }
 
-void Windowing::fromJSON(QJsonObject data, const SourceList *list) noexcept
+void Windowing::fromJSON(QJsonObject data, const SourceList* list) noexcept
 {
     Abstract::Source::fromJSON(data, list);
 
@@ -97,7 +95,7 @@ void Windowing::fromJSON(QJsonObject data, const SourceList *list) noexcept
 
     auto connection = std::make_shared<QMetaObject::Connection>();
     auto connection_ptr = connection.get();
-    auto fillSources = [ = ]() {
+    auto fillSources = [=]() {
         auto sourceUuid = QUuid::fromString(data["source"].toString(""));
         auto source = list->getByUUid(sourceUuid);
         setSource(source);
@@ -112,12 +110,10 @@ void Windowing::fromJSON(QJsonObject data, const SourceList *list) noexcept
 void Windowing::applyAutoName()
 {
     try {
-        setTipName(
-            (m_source ? m_source->name() : "none") + " " +
-            (domain() == Time ? WindowFunction::TypeMap.at(m_windowFunctionType) : "Frequency")
-        );
-    } catch (std::exception &e) {
-        qDebug() << "Windowing" << ":" << __LINE__  << e.what();
+        setTipName((m_source ? m_source->name() : "none") + " " +
+                   (domain() == Time ? WindowFunction::TypeMap.at(m_windowFunctionType) : "Frequency"));
+    } catch (std::exception& e) {
+        qDebug() << "Windowing" << ":" << __LINE__ << e.what();
     }
 }
 
@@ -223,7 +219,7 @@ void Windowing::resizeData()
                 j -= timeDomainSize();
             }
 
-            m_impulseData[j].time = t * kt;//ms
+            m_impulseData[j].time = t * kt; //ms
         }
         m_resize = false;
     }
@@ -247,9 +243,7 @@ void Windowing::updateFromFrequencyDomain()
 
     if (m_usedMode >= Mode::LTW1) {
         setActive(false);
-        emit Notifier::getInstance()->newMessage(
-            name(),
-            " LTW mode can be applied only for Time domain: " + name());
+        emit Notifier::getInstance() -> newMessage(name(), " LTW mode can be applied only for Time domain: " + name());
         return;
     }
 
@@ -260,7 +254,6 @@ void Windowing::updateFromFrequencyDomain()
     bool inList = false;
 
     for (unsigned i = 0; i < frequencyDomainSize(); ++i) {
-
         while (frequency(i) > m_source->frequency(j)) {
             last = j;
             if (j + 1 < m_source->frequencyDomainSize()) {
@@ -329,8 +322,8 @@ void Windowing::updateFromFrequencyDomain()
         m_ftdata[i].magnitude = g;
         m_ftdata[i].phase = p;
         m_ftdata[i].coherence = c;
-        m_dataFT.set(                i,     complexMagnitude.conjugate(), 0);
-        m_dataFT.set(timeDomainSize() - i - 1, complexMagnitude,             0);
+        m_dataFT.set(i, complexMagnitude.conjugate(), 0);
+        m_dataFT.set(timeDomainSize() - i - 1, complexMagnitude, 0);
     }
 
     // apply iFFT
@@ -341,18 +334,17 @@ void Windowing::updateFromFrequencyDomain()
     float kt = 1000.f / sampleRate();
     float norm = 1.f / timeDomainSize();
     for (unsigned int i = 0, j = timeDomainSize() / 2 - 1; i < timeDomainSize(); i++, j++, t++) {
-
         if (t > static_cast<int>(timeDomainSize() / 2)) {
             t -= static_cast<int>(timeDomainSize());
             j -= timeDomainSize();
         }
 
         m_impulseData[j].value = norm * m_dataFT.af(i).real;
-        m_impulseData[j].time = t * kt;//ms
+        m_impulseData[j].time = t * kt; //ms
     }
 }
 
-void Windowing::updateFromTimeDomain(const Shared::Source &source)
+void Windowing::updateFromTimeDomain(const Shared::Source& source)
 {
     Q_ASSERT(source);
 
@@ -361,9 +353,9 @@ void Windowing::updateFromTimeDomain(const Shared::Source &source)
     //=m_source->impulseZeroOffset()
     auto zeroOffset = source->timeDomainSize() / 2;
 
-    int center  = zeroOffset + m_offset * m_sampleRate / 1000;
-    int from    = center - timeDomainSize() / 2;
-    int end     = center + timeDomainSize() / 2;
+    int center = zeroOffset + m_offset * m_sampleRate / 1000;
+    int from = center - timeDomainSize() / 2;
+    int end = center + timeDomainSize() / 2;
 
     //Tukey Window:
     auto alpha = 0.25f;
@@ -372,13 +364,12 @@ void Windowing::updateFromTimeDomain(const Shared::Source &source)
     auto rightBorder = sampleWide - alpha * sampleWide / 2;
 
     auto tukeyFrom = center - sampleWide / 2;
-    auto tukeyEnd  = center + sampleWide / 2;
+    auto tukeyEnd = center + sampleWide / 2;
 
     auto windowKoefficient = m_window.gain() / m_window.norm();
     int j = 0;
     unsigned int f = timeDomainSize() / 2 + 1;
     for (int i = from; i < end; ++i, ++j, time += dt, ++f) {
-
         float value = (i >= 0 ? source->impulseValue(i) * m_window.get(j) * windowKoefficient : 0);
 
         if (i < tukeyFrom || i > tukeyEnd) {
@@ -425,11 +416,11 @@ void Windowing::transform()
             m_ftdata[i].coherence *= (m_ftdata[i].frequency - criticalFrequency) / criticalFrequency;
         }
 
-        m_ftdata[i].magnitude   = m_dataFT.af(i).abs();
-        m_ftdata[i].module      = m_ftdata[i].magnitude;
+        m_ftdata[i].magnitude = m_dataFT.af(i).abs();
+        m_ftdata[i].module = m_ftdata[i].magnitude;
         m_ftdata[i].meanSquared = m_ftdata[i].magnitude * m_ftdata[i].magnitude;
         m_ftdata[i].peakSquared = 0;
-        m_ftdata[i].phase       = m_dataFT.af(i).normalize();
+        m_ftdata[i].phase = m_dataFT.af(i).normalize();
         if (m_usedMode >= Mode::LTW1) {
             //forward result to reverse
             m_ftdata[i].phase.imag = std::exchange(m_ftdata[i].phase.real, m_ftdata[i].phase.imag);
@@ -451,7 +442,7 @@ Shared::Source Windowing::source() const
     return m_source;
 }
 
-void Windowing::setSource(const Shared::Source &newSource)
+void Windowing::setSource(const Shared::Source& newSource)
 {
     if (m_source == newSource) {
         return;
@@ -472,17 +463,14 @@ void Windowing::setSource(const Shared::Source &newSource)
         m_resize = true;
 
         if (m_source) {
-            connect(m_source.get(), &Abstract::Source::beforeDestroy, this, [this]() {
-                setSource(Shared::Source{ nullptr });
-            }, Qt::DirectConnection);
-
             connect(
-                m_source.get(), &Abstract::Source::readyRead,
-                this, &Windowing::update,
+                m_source.get(), &Abstract::Source::beforeDestroy, this,
+                [this]() { setSource(Shared::Source{nullptr}); }, Qt::DirectConnection);
 
-                //direct: the update runs in the thread that emits readyRead
-                Qt::DirectConnection
-            );
+            connect(m_source.get(), &Abstract::Source::readyRead, this, &Windowing::update,
+
+                    //direct: the update runs in the thread that emits readyRead
+                    Qt::DirectConnection);
         }
         if (lockSource) {
             lockSource->unlock();
@@ -503,26 +491,26 @@ QUuid Windowing::sourceId() const
 Shared::Source Windowing::store()
 {
     auto stored = std::make_shared<Stored>();
-    stored->build( *this );
+    stored->build(*this);
     stored->autoName(name());
 
     QString notes = "Windowing on " + (source() ? source()->name() : "") + "\n";
     switch (domain()) {
     case SourceDomain::Time:
         notes += "Domain: Time\n";
-        notes += "Wide:"         + QString("%1").arg(double(wide()),   0, 'f', 2)    + "ms\t";
-        notes += "Offset:"       + QString("%1").arg(double(offset()), 0, 'f', 2)    + "ms\n";
-        notes += "Window: "      + WindowFunction::name(m_windowFunctionType) + "\t";
+        notes += "Wide:" + QString("%1").arg(double(wide()), 0, 'f', 2) + "ms\t";
+        notes += "Offset:" + QString("%1").arg(double(offset()), 0, 'f', 2) + "ms\n";
+        notes += "Window: " + WindowFunction::name(m_windowFunctionType) + "\t";
         break;
     case SourceDomain::Frequency:
         notes += "Domain: Frequency\n";
-        notes += "from:"         + QString("%1").arg(double(minFrequency()),  0, 'f', 1)  + "Hz\t";
-        notes += "to:"           + QString("%1").arg(double(maxFrequency()),  0, 'f', 1)  + "Hz\n";
+        notes += "from:" + QString("%1").arg(double(minFrequency()), 0, 'f', 1) + "Hz\t";
+        notes += "to:" + QString("%1").arg(double(maxFrequency()), 0, 'f', 1) + "Hz\n";
         break;
     }
-    notes += "Sample rate: " + QString("%1").arg(double(sampleRate()) / 1000, 0, 'f', 1)  + "kHz\t";
-    notes += "Transform: "   + modeName()                           + "\n";
-    notes += "Date: "        + QDateTime::currentDateTime().toString();
+    notes += "Sample rate: " + QString("%1").arg(double(sampleRate()) / 1000, 0, 'f', 1) + "kHz\t";
+    notes += "Transform: " + modeName() + "\n";
+    notes += "Date: " + QDateTime::currentDateTime().toString();
 
     stored->setNotes(notes);
 

@@ -13,23 +13,23 @@
 #include "worker/workerserver.h"
 
 
-
-namespace {
-
-void respond(QLocalSocket *socket, const QJsonObject &request, const QJsonObject &result)
+namespace
 {
-    socket->write(QJsonDocument(QJsonObject{
-        {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", request.value("id")}, {"result", result}
-    }).toJson(QJsonDocument::Compact) + '\n');
+
+void respond(QLocalSocket* socket, const QJsonObject& request, const QJsonObject& result)
+{
+    socket->write(QJsonDocument(QJsonObject{{"protocol", worker::WorkerServer::ProtocolVersion},
+                                            {"id", request.value("id")},
+                                            {"result", result}})
+                      .toJson(QJsonDocument::Compact) +
+                  '\n');
 }
 
-void installResponder(QLocalServer &server,
-                      const std::function<void(QLocalSocket *, const QJsonObject &)> &handler)
+void installResponder(QLocalServer& server, const std::function<void(QLocalSocket*, const QJsonObject&)>& handler)
 {
     QObject::connect(&server, &QLocalServer::newConnection, &server, [&server, handler]() {
-        auto *socket = server.nextPendingConnection();
-        QObject::connect(socket, &QLocalSocket::readyRead, socket,
-                         [socket, handler, buffer = QByteArray()]() mutable {
+        auto* socket = server.nextPendingConnection();
+        QObject::connect(socket, &QLocalSocket::readyRead, socket, [socket, handler, buffer = QByteArray()]() mutable {
             buffer.append(socket->readAll());
             while (buffer.contains('\n')) {
                 const auto newline = buffer.indexOf('\n');
@@ -42,8 +42,8 @@ void installResponder(QLocalServer &server,
     });
 }
 
-bool installRecordingResponder(QTemporaryDir &directory, QLocalServer &server,
-                              const std::function<void(QLocalSocket *, const QJsonObject &)> &handler)
+bool installRecordingResponder(QTemporaryDir& directory, QLocalServer& server,
+                               const std::function<void(QLocalSocket*, const QJsonObject&)>& handler)
 {
     QFile key(worker::WorkerServer::keyPath(directory.path()));
     if (!key.open(QIODevice::WriteOnly) || key.write(QByteArray(64, 'a')) != 64)
@@ -52,13 +52,17 @@ bool installRecordingResponder(QTemporaryDir &directory, QLocalServer &server,
     if (!server.listen(worker::WorkerServer::endpointName(directory.path())))
         return false;
     const auto instance = QUuid::createUuid().toString();
-    installResponder(server, [instance, handler](QLocalSocket *socket, const QJsonObject &request) {
+    installResponder(server, [instance, handler](QLocalSocket* socket, const QJsonObject& request) {
         const auto method = request.value("method").toString();
         if (method == "authenticate")
             respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
         else if (method == "status")
-            respond(socket, request, {{"instanceId", instance}, {"state", "recording"},
-                {"captureAvailable", false}, {"activeMeasurements", 1}, {"activeDevices", 1}});
+            respond(socket, request,
+                    {{"instanceId", instance},
+                     {"state", "recording"},
+                     {"captureAvailable", false},
+                     {"activeMeasurements", 1},
+                     {"activeDevices", 1}});
         else
             handler(socket, request);
     });
@@ -93,14 +97,18 @@ private slots:
         int authentications = 0;
         int statuses = 0;
         bool answer = true;
-        installResponder(server, [&](QLocalSocket *socket, const QJsonObject &request) {
+        installResponder(server, [&](QLocalSocket* socket, const QJsonObject& request) {
             if (request.value("method") == "authenticate") {
                 ++authentications;
                 respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
             } else if (request.value("method") == "status" && answer) {
                 ++statuses;
-                respond(socket, request, {{"instanceId", instance}, {"state", "idle"},
-                    {"captureAvailable", false}, {"activeMeasurements", 0}, {"activeDevices", 0}});
+                respond(socket, request,
+                        {{"instanceId", instance},
+                         {"state", "idle"},
+                         {"captureAvailable", false},
+                         {"activeMeasurements", 0},
+                         {"activeDevices", 0}});
                 answer = statuses < 2;
             }
         });
@@ -138,27 +146,33 @@ private slots:
         const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         bool active = false;
         int guarded = 0;
-        installResponder(server, [&](QLocalSocket *socket, const QJsonObject &request) {
+        installResponder(server, [&](QLocalSocket* socket, const QJsonObject& request) {
             const auto method = request.value("method").toString();
             if (method == "authenticate") {
                 respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
             } else if (method == "status") {
-                respond(socket, request, {{"instanceId", instance}, {"state", active ? "recording" : "idle"},
-                    {"captureAvailable", false}, {"activeMeasurements", active ? 1 : 0},
-                    {"activeDevices", active ? 1 : 0}, {"measurementIds", active ? QJsonArray{checkId} : QJsonArray{}},
-                    {"activeSourceIds", active ? QJsonArray{sourceId} : QJsonArray{}},
-                    {"activeCheckIds", active ? QJsonArray{checkId} : QJsonArray{}}});
+                respond(socket, request,
+                        {{"instanceId", instance},
+                         {"state", active ? "recording" : "idle"},
+                         {"captureAvailable", false},
+                         {"activeMeasurements", active ? 1 : 0},
+                         {"activeDevices", active ? 1 : 0},
+                         {"measurementIds", active ? QJsonArray{checkId} : QJsonArray{}},
+                         {"activeSourceIds", active ? QJsonArray{sourceId} : QJsonArray{}},
+                         {"activeCheckIds", active ? QJsonArray{checkId} : QJsonArray{}}});
             } else if (method == "measurement-start") {
                 active = true;
-                respond(socket, request, {{"measurementId", checkId}, {"state", "recording"},
-                                           {"captureKind", "field-check"}});
+                respond(socket, request,
+                        {{"measurementId", checkId}, {"state", "recording"}, {"captureKind", "field-check"}});
             } else if (method == "measurement-stop") {
                 active = false;
-                respond(socket, request, {{"measurementId", checkId}, {"state", "stopped"},
-                                           {"captureKind", "field-check"}});
+                respond(socket, request,
+                        {{"measurementId", checkId}, {"state", "stopped"}, {"captureKind", "field-check"}});
             } else if (method == "measurement-status") {
-                respond(socket, request, {{"measurementId", checkId}, {"state", active ? "recording" : "stopped"},
-                                           {"captureKind", "field-check"}});
+                respond(socket, request,
+                        {{"measurementId", checkId},
+                         {"state", active ? "recording" : "stopped"},
+                         {"captureKind", "field-check"}});
             }
         });
         worker::WorkerClient client(directory.path(), "", {});
@@ -166,9 +180,11 @@ private slots:
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
         QVERIFY(!client.guidedCheckMayBeActive());
-        client.setGuidedCheckStartGuard([&](QString &) { ++guarded; return true; });
-        QVERIFY(client.startRecording({{"measurementId", checkId},
-                                       {"fieldCheck", QVariantMap{{"phase", "pre"}}}}));
+        client.setGuidedCheckStartGuard([&](QString&) {
+            ++guarded;
+            return true;
+        });
+        QVERIFY(client.startRecording({{"measurementId", checkId}, {"fieldCheck", QVariantMap{{"phase", "pre"}}}}));
         QCOMPARE(guarded, 1);
         QVERIFY(client.guidedCheckMayBeActive());
         QTRY_VERIFY(active);
@@ -194,15 +210,19 @@ private slots:
         const auto preparingSource = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto idleSource = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto instance = QUuid::createUuid().toString();
-        QLocalSocket *connection = nullptr;
-        installResponder(server, [&](QLocalSocket *socket, const QJsonObject &request) {
+        QLocalSocket* connection = nullptr;
+        installResponder(server, [&](QLocalSocket* socket, const QJsonObject& request) {
             connection = socket;
             if (request.value("method") == "authenticate")
                 respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
             else if (request.value("method") == "status")
-                respond(socket, request, {{"instanceId", instance}, {"state", "recording"},
-                    {"captureAvailable", false}, {"activeMeasurements", 1}, {"activeDevices", 1},
-                    {"activeSourceIds", QJsonArray{activeSource}}});
+                respond(socket, request,
+                        {{"instanceId", instance},
+                         {"state", "recording"},
+                         {"captureAvailable", false},
+                         {"activeMeasurements", 1},
+                         {"activeDevices", 1},
+                         {"activeSourceIds", QJsonArray{activeSource}}});
         });
         worker::WorkerClient client(directory.path(), "", {});
         QVERIFY(client.sourceMayBeRecording(idleSource));
@@ -212,8 +232,8 @@ private slots:
         QVERIFY(!client.sourceMayBeRecording(preparingSource));
         QVERIFY(!client.sourceMayBeRecording(idleSource));
         const auto measurementId = QUuid::createUuid().toString();
-        QVERIFY(client.startRecording({{"measurementId", measurementId}, {"points", QVariantList{
-            QVariantMap{{"sourceId", preparingSource}}}}}));
+        QVERIFY(client.startRecording(
+            {{"measurementId", measurementId}, {"points", QVariantList{QVariantMap{{"sourceId", preparingSource}}}}}));
         QVERIFY(client.sourceMayBeRecording(preparingSource));
         QVERIFY(!client.sourceMayBeRecording(idleSource));
         QVERIFY(connection);
@@ -228,7 +248,7 @@ private slots:
         QTemporaryDir directory;
         QLocalServer fake;
         QHash<QString, int> polls;
-        QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket *socket, const QJsonObject &request) {
+        QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket* socket, const QJsonObject& request) {
             const auto id = request.value("measurementId").toString();
             ++polls[id];
             respond(socket, request, {{"measurementId", id}, {"state", "recording"}});
@@ -278,14 +298,14 @@ private slots:
         const auto missing = QUuid::createUuid().toString();
         const auto other = QUuid::createUuid().toString();
         QJsonObject heldStart;
-        QLocalSocket *peer = nullptr;
+        QLocalSocket* peer = nullptr;
         int starts = 0;
         bool stopped = false;
-        QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket *socket, const QJsonObject &request) {
+        QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket* socket, const QJsonObject& request) {
             const auto method = request.value("method").toString();
             const auto id = method == "measurement-start"
-                ? request.value("measurement").toObject().value("measurementId").toString()
-                : request.value("measurementId").toString();
+                                ? request.value("measurement").toObject().value("measurementId").toString()
+                                : request.value("measurementId").toString();
             if (method == "measurement-start") {
                 ++starts;
                 heldStart = request;
@@ -293,15 +313,18 @@ private slots:
                 return;
             }
             if (id == missing) {
-                socket->write(QJsonDocument(QJsonObject{
-                    {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", request.value("id")},
-                    {"error", QJsonObject{{"code", "not-found"}, {"message", "Missing recording"}}}
-                }).toJson(QJsonDocument::Compact) + '\n');
+                socket->write(QJsonDocument(QJsonObject{{"protocol", worker::WorkerServer::ProtocolVersion},
+                                                        {"id", request.value("id")},
+                                                        {"error", QJsonObject{{"code", "not-found"},
+                                                                              {"message", "Missing recording"}}}})
+                                  .toJson(QJsonDocument::Compact) +
+                              '\n');
                 return;
             }
             if (method == "measurement-stop")
                 stopped = true;
-            respond(socket, request, {{"measurementId", id}, {"state", stopped && id == active ? "stopped" : "recording"}});
+            respond(socket, request,
+                    {{"measurementId", id}, {"state", stopped && id == active ? "stopped" : "recording"}});
         }));
         worker::WorkerClient client(directory.path(), "", {});
         QVERIFY(client.observeRecording(other, "independent"));
@@ -333,7 +356,7 @@ private slots:
         QLocalServer fake;
         const auto requested = QUuid::createUuid().toString();
         const auto wrong = QUuid::createUuid().toString();
-        QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket *socket, const QJsonObject &request) {
+        QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket* socket, const QJsonObject& request) {
             respond(socket, request, {{"measurementId", wrong}, {"state", "recording"}});
         }));
         worker::WorkerClient client(directory.path(), "", {});
@@ -363,15 +386,15 @@ private slots:
         const auto blocking = QUuid::createUuid().toString();
         const auto unknown = QUuid::createUuid().toString();
         QJsonObject heldRequest;
-        QLocalSocket *peer = nullptr;
+        QLocalSocket* peer = nullptr;
         bool registered = false;
         QStringList measurementMethods;
         QStringList errors;
-        QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket *socket, const QJsonObject &request) {
+        QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket* socket, const QJsonObject& request) {
             const auto method = request.value("method").toString();
             const auto id = method == "measurement-start"
-                ? request.value("measurement").toObject().value("measurementId").toString()
-                : request.value("measurementId").toString();
+                                ? request.value("measurement").toObject().value("measurementId").toString()
+                                : request.value("measurementId").toString();
             if (id == blocking) {
                 peer = socket;
                 heldRequest = request;
@@ -382,10 +405,12 @@ private slots:
             if (method == "measurement-start")
                 registered = true;
             if (id == unknown || !registered) {
-                socket->write(QJsonDocument(QJsonObject{
-                    {"protocol", worker::WorkerServer::ProtocolVersion}, {"id", request.value("id")},
-                    {"error", QJsonObject{{"code", "measurement-not-found"}, {"message", "Unknown measurement"}}}
-                }).toJson(QJsonDocument::Compact) + '\n');
+                socket->write(QJsonDocument(QJsonObject{{"protocol", worker::WorkerServer::ProtocolVersion},
+                                                        {"id", request.value("id")},
+                                                        {"error", QJsonObject{{"code", "measurement-not-found"},
+                                                                              {"message", "Unknown measurement"}}}})
+                                  .toJson(QJsonDocument::Compact) +
+                              '\n');
             } else
                 respond(socket, request, {{"measurementId", id}, {"state", "recording"}});
         }));
@@ -423,7 +448,7 @@ private slots:
         int outstanding = 0;
         int maximumOutstanding = 0;
         bool stopConfirmed = false;
-        QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket *socket, const QJsonObject &request) {
+        QVERIFY(installRecordingResponder(directory, fake, [&](QLocalSocket* socket, const QJsonObject& request) {
             ++outstanding;
             maximumOutstanding = qMax(maximumOutstanding, outstanding);
             if (request.value("method") == QJsonValue("measurement-status")) {
@@ -457,20 +482,28 @@ private slots:
         const auto measurementId = QUuid::createUuid().toString();
         QJsonArray timeline;
         for (int i = 0; i < 360; ++i) {
-            timeline.append(QJsonObject{{"startSeconds", i * 5}, {"endSeconds", (i + 1) * 5},
-                {"recordedSeconds", 5}, {"startUtc", "2026-11-07T12:00:00.000Z"},
-                {"leqADb", 64}, {"leqCDb", 65}, {"lcpeakInterpolatedEstimateDb", 75},
-                {"inputClean", true}, {"clockKnown", true}});
+            timeline.append(QJsonObject{{"startSeconds", i * 5},
+                                        {"endSeconds", (i + 1) * 5},
+                                        {"recordedSeconds", 5},
+                                        {"startUtc", "2026-11-07T12:00:00.000Z"},
+                                        {"leqADb", 64},
+                                        {"leqCDb", 65},
+                                        {"lcpeakInterpolatedEstimateDb", 75},
+                                        {"inputClean", true},
+                                        {"clockKnown", true}});
         }
-        const QJsonObject snapshot{{"measurementId", measurementId}, {"state", "recording"},
+        const QJsonObject snapshot{
+            {"measurementId", measurementId},
+            {"state", "recording"},
             {"points", QJsonArray{QJsonObject{{"measurementPointId", "one"}, {"timeline", timeline}},
                                   QJsonObject{{"measurementPointId", "two"}, {"timeline", timeline}}}}};
         const auto size = QJsonDocument(snapshot).toJson(QJsonDocument::Compact).size();
         QVERIFY(size > worker::WorkerServer::MaximumRequestBytes);
         QVERIFY(size < worker::WorkerServer::MaximumReplyBytes);
-        QVERIFY(installRecordingResponder(directory, fake, [snapshot](QLocalSocket *socket, const QJsonObject &request) {
-            respond(socket, request, snapshot);
-        }));
+        QVERIFY(
+            installRecordingResponder(directory, fake, [snapshot](QLocalSocket* socket, const QJsonObject& request) {
+                respond(socket, request, snapshot);
+            }));
         worker::WorkerClient client(directory.path(), "", {});
         QVERIFY(client.observeRecording(measurementId, "overview"));
         client.connectToWorker(false);
@@ -479,8 +512,15 @@ private slots:
         const auto points = client.recordingFor(measurementId).value("points").toList();
         QCOMPARE(points.size(), 2);
         QCOMPARE(points.first().toMap().value("timeline").toList().size(), 360);
-        QCOMPARE(points.last().toMap().value("timeline").toList().last().toMap()
-                 .value("lcpeakInterpolatedEstimateDb").toDouble(), 75);
+        QCOMPARE(points.last()
+                     .toMap()
+                     .value("timeline")
+                     .toList()
+                     .last()
+                     .toMap()
+                     .value("lcpeakInterpolatedEstimateDb")
+                     .toDouble(),
+                 75);
     }
 
     void launchCapabilityMatchesQtPlatformSupport()
@@ -547,14 +587,17 @@ private slots:
         const auto instance = QUuid::createUuid().toString(QUuid::WithoutBraces);
         bool active = false;
         int shutdownRequests = 0;
-        installResponder(server, [&](QLocalSocket *socket, const QJsonObject &request) {
+        installResponder(server, [&](QLocalSocket* socket, const QJsonObject& request) {
             const auto method = request.value("method").toString();
             if (method == "authenticate")
                 respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
             else if (method == "status")
-                respond(socket, request, {{"instanceId", instance}, {"state", active ? "recording" : "idle"},
-                    {"captureAvailable", false}, {"activeMeasurements", active ? 1 : 0},
-                    {"activeDevices", active ? 1 : 0}});
+                respond(socket, request,
+                        {{"instanceId", instance},
+                         {"state", active ? "recording" : "idle"},
+                         {"captureAvailable", false},
+                         {"activeMeasurements", active ? 1 : 0},
+                         {"activeDevices", active ? 1 : 0}});
             else if (method == "shutdown-when-unused")
                 ++shutdownRequests;
         });
@@ -582,13 +625,17 @@ private slots:
         key.close();
         QVERIFY(server.listen(worker::WorkerServer::endpointName(directory.path())));
         const auto instance = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        installResponder(server, [&](QLocalSocket *socket, const QJsonObject &request) {
+        installResponder(server, [&](QLocalSocket* socket, const QJsonObject& request) {
             const auto method = request.value("method").toString();
             if (method == "authenticate")
                 respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
             else if (method == "status")
-                respond(socket, request, {{"instanceId", instance}, {"state", "idle"},
-                    {"captureAvailable", false}, {"activeMeasurements", 0}, {"activeDevices", 0}});
+                respond(socket, request,
+                        {{"instanceId", instance},
+                         {"state", "idle"},
+                         {"captureAvailable", false},
+                         {"activeMeasurements", 0},
+                         {"activeDevices", 0}});
             else if (method == "shutdown-when-unused")
                 socket->abort();
         });
@@ -699,7 +746,7 @@ private slots:
         QLocalServer fake;
         QVERIFY(fake.listen(worker::WorkerServer::endpointName(directory.path())));
         connect(&fake, &QLocalServer::newConnection, this, [&]() {
-            auto *socket = fake.nextPendingConnection();
+            auto* socket = fake.nextPendingConnection();
             connect(socket, &QLocalSocket::readyRead, socket, [socket, bytes]() {
                 socket->readAll();
                 socket->write(bytes);
@@ -737,12 +784,15 @@ private slots:
         QLocalServer fake;
         QVERIFY(fake.listen(worker::WorkerServer::endpointName(directory.path())));
         const auto instance = QUuid::createUuid().toString();
-        installResponder(fake, [=](QLocalSocket *socket, const QJsonObject &request) {
+        installResponder(fake, [=](QLocalSocket* socket, const QJsonObject& request) {
             if (request.value("method") == QJsonValue("authenticate")) {
                 respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
             } else {
-                QJsonObject status{{"instanceId", instance}, {"state", "idle"}, {"captureAvailable", false},
-                                   {"activeMeasurements", 0}, {"activeDevices", 0}};
+                QJsonObject status{{"instanceId", instance},
+                                   {"state", "idle"},
+                                   {"captureAvailable", false},
+                                   {"activeMeasurements", 0},
+                                   {"activeDevices", 0}};
                 status[field] = value;
                 respond(socket, request, status);
             }
@@ -766,13 +816,17 @@ private slots:
         QVERIFY(fake.listen(worker::WorkerServer::endpointName(directory.path())));
         const auto instance = QUuid::createUuid().toString();
         int authentications = 0;
-        installResponder(fake, [&](QLocalSocket *socket, const QJsonObject &request) {
+        installResponder(fake, [&](QLocalSocket* socket, const QJsonObject& request) {
             if (request.value("method") == QJsonValue("authenticate")) {
                 ++authentications;
                 respond(socket, request, {{"authenticated", true}, {"instanceId", instance}});
             } else if (request.value("method") == QJsonValue("status")) {
-                respond(socket, request, {{"instanceId", instance}, {"state", "idle"},
-                                         {"captureAvailable", false}, {"activeMeasurements", 0}, {"activeDevices", 0}});
+                respond(socket, request,
+                        {{"instanceId", instance},
+                         {"state", "idle"},
+                         {"captureAvailable", false},
+                         {"activeMeasurements", 0},
+                         {"activeDevices", 0}});
             } else {
                 socket->abort();
             }
@@ -813,7 +867,7 @@ private slots:
         key.close();
         QLocalServer fake;
         QVERIFY(fake.listen(worker::WorkerServer::endpointName(directory.path())));
-        installResponder(fake, [](QLocalSocket *socket, const QJsonObject &) { socket->abort(); });
+        installResponder(fake, [](QLocalSocket* socket, const QJsonObject&) { socket->abort(); });
         worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
         QElapsedTimer elapsed;
         elapsed.start();
@@ -833,7 +887,7 @@ private slots:
         key.close();
         QLocalServer fake;
         QVERIFY(fake.listen(worker::WorkerServer::endpointName(directory.path())));
-        installResponder(fake, [](QLocalSocket *, const QJsonObject &) {});
+        installResponder(fake, [](QLocalSocket*, const QJsonObject&) {});
         worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
         client.connectToWorker(false);
         QTRY_COMPARE_WITH_TIMEOUT(client.connectionState(), "error", 6500);

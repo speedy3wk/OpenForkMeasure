@@ -21,24 +21,18 @@
 #include <QtGlobal>
 #include <QDebug>
 
-Meter::Meter(unsigned long size) :
-    m_data(size), m_weighting(Weighting::Z), m_time(Fast),
-    m_size(0),
-    m_integrator(0.f),
-    m_peak(0.f)
+Meter::Meter(unsigned long size)
+    : m_data(size), m_weighting(Weighting::Z), m_time(Fast), m_size(0), m_integrator(0.f), m_peak(0.f)
 {
     m_peakWindowSamples = size;
 }
 
-Meter::Meter(Weighting w, Time time, Response response) :
-    m_data(DEFAULT_SIZE), m_weighting(w), m_time(time),
-    m_size(0),
-    m_integrator(0.f),
-    m_peak(0.f)
+Meter::Meter(Weighting w, Time time, Response response)
+    : m_data(DEFAULT_SIZE), m_weighting(w), m_time(time), m_size(0), m_integrator(0.f), m_peak(0.f)
 {
     setResponse(response);
 }
-void Meter::add(const data_t &data) noexcept
+void Meter::add(const data_t& data) noexcept
 {
     addWeighted(filterSample(data));
 }
@@ -48,7 +42,7 @@ float Meter::filterSample(float data) noexcept
     return m_weighting(data);
 }
 
-void Meter::addWeighted(const data_t &data) noexcept
+void Meter::addWeighted(const data_t& data) noexcept
 {
     if (m_response == Exponential) {
         if (!m_valid)
@@ -79,7 +73,7 @@ void Meter::addWeighted(const data_t &data) noexcept
     }
 
     data_t p = m_data.replace(d);
-    m_integrator -= p ;
+    m_integrator -= p;
 
     //if (data > m_integrator) then subtruct float summation error from the result
     //to prevent stucking on low values
@@ -145,8 +139,14 @@ Meter::data_t Meter::maximumSquared() const noexcept
     return m_response == Exponential && valid() ? m_maximum : std::numeric_limits<data_t>::quiet_NaN();
 }
 
-bool Meter::valid() const noexcept { return m_valid && m_size > 0; }
-void Meter::invalidate() noexcept { m_valid = false; }
+bool Meter::valid() const noexcept
+{
+    return m_valid && m_size > 0;
+}
+void Meter::invalidate() noexcept
+{
+    m_valid = false;
+}
 
 void Meter::reset() noexcept
 {
@@ -169,7 +169,7 @@ void Meter::rescale(double amplitudeFactor) noexcept
     m_integrator *= energyFactor;
     m_peak *= energyFactor;
     m_maximum *= energyFactor;
-    for (auto &peak : m_recentPeaks)
+    for (auto& peak : m_recentPeaks)
         peak.second *= energyFactor;
     m_data.scale(energyFactor);
 }
@@ -181,10 +181,11 @@ void Meter::setSampleRate(unsigned int sampleRate)
         invalidate();
         return;
     }
-    m_exponentialGain = -std::expm1(-1.0 / (sampleRate *
-        (m_time == Fast ? fastTimeConstantSeconds : slowTimeConstantSeconds)));
-    m_peakWindowSamples = std::max(1UL, static_cast<unsigned long>(sampleRate *
-        (m_time == Fast ? fastTimeConstantSeconds : slowTimeConstantSeconds)));
+    m_exponentialGain =
+        -std::expm1(-1.0 / (sampleRate * (m_time == Fast ? fastTimeConstantSeconds : slowTimeConstantSeconds)));
+    m_peakWindowSamples =
+        std::max(1UL, static_cast<unsigned long>(sampleRate *
+                                                 (m_time == Fast ? fastTimeConstantSeconds : slowTimeConstantSeconds)));
     if (m_response == RollingWindow) {
         switch (m_time) {
         case Fast:
@@ -199,7 +200,10 @@ void Meter::setSampleRate(unsigned int sampleRate)
     reset();
 }
 
-Meter::Response Meter::response() const noexcept { return m_response; }
+Meter::Response Meter::response() const noexcept
+{
+    return m_response;
+}
 
 void Meter::setResponse(Response response)
 {
@@ -213,15 +217,12 @@ void Meter::setResponse(Response response)
     setSampleRate(m_weighting.sampleRate());
 }
 
-const std::map<Meter::Time, QString>Meter::m_timeMap = {
-    {Meter::Fast,   "Fast"},
-    {Meter::Slow,   "Slow"}
-};
+const std::map<Meter::Time, QString> Meter::m_timeMap = {{Meter::Fast, "Fast"}, {Meter::Slow, "Slow"}};
 
 QStringList Meter::availableTimes()
 {
     QStringList typeList;
-    for (const auto &type : m_timeMap) {
+    for (const auto& type : m_timeMap) {
         typeList << type.second;
     }
     return typeList;
@@ -231,8 +232,8 @@ QString Meter::timeName(Meter::Time time)
 {
     try {
         return m_timeMap.at(time);
-    } catch (std::exception &e) {
-        qDebug() << __FILE__ << ":" << __LINE__  << e.what();
+    } catch (std::exception& e) {
+        qDebug() << __FILE__ << ":" << __LINE__ << e.what();
     }
     Q_ASSERT(false);
     return "";
@@ -240,9 +241,7 @@ QString Meter::timeName(Meter::Time time)
 
 Meter::Time Meter::timeByName(QString name)
 {
-    auto it = std::find_if(m_timeMap.begin(), m_timeMap.end(), [name](const auto & el) {
-        return el.second == name;
-    });
+    auto it = std::find_if(m_timeMap.begin(), m_timeMap.end(), [name](const auto& el) { return el.second == name; });
     if (it != m_timeMap.end()) {
         return it->first;
     }

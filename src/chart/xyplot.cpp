@@ -19,10 +19,9 @@
 
 using namespace Chart;
 
-XYPlot::XYPlot(Settings *settings, QQuickItem *parent) :
-    Plot(settings, parent),
-    m_x(AxisDirection::Horizontal, m_palette, this),
-    m_y(AxisDirection::Vertical, m_palette, this)
+XYPlot::XYPlot(Settings* settings, QQuickItem* parent)
+    : Plot(settings, parent), m_x(AxisDirection::Horizontal, m_palette, this),
+      m_y(AxisDirection::Vertical, m_palette, this)
 {
     connect(&m_x, &Axis::minChanged, this, [this](auto value) {
         emit xminChanged(value);
@@ -135,17 +134,13 @@ void XYPlot::setYMax(float v)
 {
     m_y.setMax(v);
 }
-void XYPlot::setSettings(Settings *settings) noexcept
+void XYPlot::setSettings(Settings* settings) noexcept
 {
     Plot::setSettings(settings);
-    m_x.setMin(m_settings->reactValue<XYPlot, float>("xmin", this, &XYPlot::xminChanged,
-                                                     m_x.min()).toFloat());
-    m_x.setMax(m_settings->reactValue<XYPlot, float>("xmax", this, &XYPlot::xmaxChanged,
-                                                     m_x.max()).toFloat());
-    m_y.setMin(m_settings->reactValue<XYPlot, float>("ymin", this, &XYPlot::yminChanged,
-                                                     m_y.min()).toFloat());
-    m_y.setMax(m_settings->reactValue<XYPlot, float>("ymax", this, &XYPlot::ymaxChanged,
-                                                     m_y.max()).toFloat());
+    m_x.setMin(m_settings->reactValue<XYPlot, float>("xmin", this, &XYPlot::xminChanged, m_x.min()).toFloat());
+    m_x.setMax(m_settings->reactValue<XYPlot, float>("xmax", this, &XYPlot::xmaxChanged, m_x.max()).toFloat());
+    m_y.setMin(m_settings->reactValue<XYPlot, float>("ymin", this, &XYPlot::yminChanged, m_y.min()).toFloat());
+    m_y.setMax(m_settings->reactValue<XYPlot, float>("ymax", this, &XYPlot::ymaxChanged, m_y.max()).toFloat());
 }
 void XYPlot::storeSettings() noexcept
 {
@@ -156,12 +151,11 @@ void XYPlot::storeSettings() noexcept
     m_settings->setValue("xmax", m_x.max());
     m_settings->setValue("ymin", m_y.min());
     m_settings->setValue("ymax", m_y.max());
-
 }
 
-void XYPlot::inheritSettings(const Plot *source)
+void XYPlot::inheritSettings(const Plot* source)
 {
-    auto xySource = static_cast<const XYPlot *>(source);
+    auto xySource = static_cast<const XYPlot*>(source);
     if (!xySource) {
         return;
     }

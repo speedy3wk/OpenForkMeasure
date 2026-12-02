@@ -20,13 +20,14 @@
 
 #include "frequencybasedplot.h"
 
-namespace Chart {
+namespace Chart
+{
 class MagnitudePlot : public FrequencyBasedPlot
 {
 public:
     enum Mode {
-        dB      = 0x00,
-        Linear  = 0x01,
+        dB = 0x00,
+        Linear = 0x01,
         Impedance = 0x02,
     };
 
@@ -39,17 +40,17 @@ public:
     Q_PROPERTY(float sensor READ sensor WRITE setSensor NOTIFY sensorChanged)
 
 public:
-    MagnitudePlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
+    MagnitudePlot(Settings* settings, QQuickItem* parent = Q_NULLPTR);
 
-    virtual void setSettings(Settings *settings) noexcept override;
+    virtual void setSettings(Settings* settings) noexcept override;
     virtual void storeSettings() noexcept override;
 
     bool invert() const;
     void setInvert(bool invert);
 
     Mode mode() const;
-    void setMode(const Mode &mode);
-    void setMode(const int &mode);
+    void setMode(const Mode& mode);
+    void setMode(const int& mode);
 
     float sensor() const;
     void setSensor(float sensor);
@@ -60,7 +61,7 @@ signals:
     void sensorChanged(float);
 
 protected:
-    virtual SeriesItem *createSeriesFromSource(const Shared::Source &source) override;
+    virtual SeriesItem* createSeriesFromSource(const Shared::Source& source) override;
 
 private:
     bool m_invert;
@@ -70,14 +71,13 @@ private:
     class TargetTraceItem : public PaintedItem
     {
     public:
-        TargetTraceItem(const Palette &palette, QQuickItem *parent = Q_NULLPTR);
-        void paint(QPainter *painter) noexcept override;
+        TargetTraceItem(const Palette& palette, QQuickItem* parent = Q_NULLPTR);
+        void paint(QPainter* painter) noexcept override;
 
     private:
-        const Palette &m_palette;
+        const Palette& m_palette;
 
-    } *m_targetTrace = nullptr;
-
+    }* m_targetTrace = nullptr;
 };
 }
 

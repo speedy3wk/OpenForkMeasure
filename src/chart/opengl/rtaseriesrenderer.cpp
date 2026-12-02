@@ -22,13 +22,10 @@
 #include "math/equalloudnesscontour.h"
 
 using namespace Chart;
-RTASeriesRenderer::RTASeriesRenderer() : FrequencyBasedSeriesRenderer(),
-    m_showPeaks(false), m_inited(false), m_pointsPerOctave(0),
-    m_mode(Chart::RTAPlot::Mode::Line),
-    m_scale(Chart::RTAPlot::Scale::DBfs),
-    m_vertexShader(nullptr),
-    m_geometryShader(nullptr),
-    m_fragmentShader(nullptr)
+RTASeriesRenderer::RTASeriesRenderer()
+    : FrequencyBasedSeriesRenderer(), m_showPeaks(false), m_inited(false), m_pointsPerOctave(0),
+      m_mode(Chart::RTAPlot::Mode::Line), m_scale(Chart::RTAPlot::Scale::DBfs), m_vertexShader(nullptr),
+      m_geometryShader(nullptr), m_fragmentShader(nullptr)
 {
 }
 
@@ -41,7 +38,7 @@ RTASeriesRenderer::~RTASeriesRenderer()
 void RTASeriesRenderer::init()
 {
     if (m_openGL33CoreFunctions) {
-        m_vertexShader   = new QOpenGLShader(QOpenGLShader::Vertex);
+        m_vertexShader = new QOpenGLShader(QOpenGLShader::Vertex);
         m_geometryShader = new QOpenGLShader(QOpenGLShader::Geometry);
         m_fragmentShader = new QOpenGLShader(QOpenGLShader::Fragment);
 
@@ -72,27 +69,27 @@ void RTASeriesRenderer::initShaders()
     }
 
     if (!m_program.link()) {
-        emit Notifier::getInstance()->newMessage("RTASeriesRenderer", m_program.log());
+        emit Notifier::getInstance() -> newMessage("RTASeriesRenderer", m_program.log());
     }
 
     if (m_openGL33CoreFunctions) {
-        m_colorUniform  = m_program.uniformLocation("m_color");
+        m_colorUniform = m_program.uniformLocation("m_color");
         m_matrixUniform = m_program.uniformLocation("matrix");
         if (m_mode != Chart::RTAPlot::Mode::Bars) {
-            m_widthUniform  = m_program.uniformLocation("width");
+            m_widthUniform = m_program.uniformLocation("width");
             m_screenUniform = m_program.uniformLocation("screen");
         }
     } else {
         m_positionAttribute = m_program.attributeLocation("position");
-        m_colorUniform  = m_program.attributeLocation("color");
+        m_colorUniform = m_program.attributeLocation("color");
         m_matrixUniform = m_program.uniformLocation("matrix");
     }
 }
-void RTASeriesRenderer::synchronize(QQuickFramebufferObject *item)
+void RTASeriesRenderer::synchronize(QQuickFramebufferObject* item)
 {
     XYSeriesRenderer::synchronize(item);
 
-    if (auto *plot = dynamic_cast<RTAPlot *>(m_item ? m_item->parent() : nullptr)) {
+    if (auto* plot = dynamic_cast<RTAPlot*>(m_item ? m_item->parent() : nullptr)) {
         if (m_pointsPerOctave != plot->pointsPerOctave()) {
             m_refreshBuffers = true;
             m_pointsPerOctave = plot->pointsPerOctave();
@@ -112,7 +109,7 @@ void RTASeriesRenderer::updateMatrix()
 {
     m_matrix = {};
     m_matrix.ortho(0, 1, m_yMax, m_yMin, -1, 1);
-    m_matrix.scale(1  / logf(m_xMax / m_xMin), 1.0f, 1.0f);
+    m_matrix.scale(1 / logf(m_xMax / m_xMin), 1.0f, 1.0f);
     m_matrix.translate(-1 * logf(m_xMin), LEVEL_NORMALIZATION);
 }
 void RTASeriesRenderer::renderSeries()
@@ -148,7 +145,8 @@ void RTASeriesRenderer::renderSeries()
 }
 void RTASeriesRenderer::renderLine()
 {
-    unsigned int maxBufferSize = m_source->frequencyDomainSize() * (m_openGL33CoreFunctions ? 2 : VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE);
+    unsigned int maxBufferSize =
+        m_source->frequencyDomainSize() * (m_openGL33CoreFunctions ? 2 : VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE);
     unsigned int count = m_source->frequencyDomainSize();
     if (m_vertices.size() != maxBufferSize) {
         m_vertices.resize(maxBufferSize);
@@ -181,26 +179,21 @@ void RTASeriesRenderer::renderLine()
     } else {
         unsigned int j = 0, i, verticiesCount = 0;
         for (i = 0; i < m_source->frequencyDomainSize() - 1; ++i) {
-
             auto value1 = 20 * log10f(m_source->module(i)) + offset;
             auto value2 = 20 * log10f(m_source->module(i)) + offset;
             if (m_scale == RTAPlot::Scale::Phon) {
-                value1 = elc.phone(m_source->frequency(i    ), value1 + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
+                value1 = elc.phone(m_source->frequency(i), value1 + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
                 value2 = elc.phone(m_source->frequency(i + 1), value2 + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
             }
-            addLineSegment(j, verticiesCount,
-                           m_source->frequency(i), value1,
-                           m_source->frequency(i + 1), value2,
-                           1, 1
-                          );
+            addLineSegment(j, verticiesCount, m_source->frequency(i), value1, m_source->frequency(i + 1), value2, 1, 1);
         }
         drawOpenGL2(verticiesCount);
     }
 }
 void RTASeriesRenderer::renderPPOLine()
 {
-    unsigned int maxBufferSize = 12 * m_pointsPerOctave * (m_openGL33CoreFunctions ? 2 : VERTEX_PER_SEGMENT *
-                                                           LINE_VERTEX_SIZE);
+    unsigned int maxBufferSize =
+        12 * m_pointsPerOctave * (m_openGL33CoreFunctions ? 2 : VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE);
     if (m_vertices.size() != maxBufferSize) {
         m_vertices.resize(maxBufferSize);
         m_refreshBuffers = true;
@@ -217,17 +210,16 @@ void RTASeriesRenderer::renderPPOLine()
         offset = absolute_scale_offset;
     }
 
-    auto accumalte = [ &, this] (const unsigned int &i) {
+    auto accumalte = [&, this](const unsigned int& i) {
         if (i == 0) {
-            return ;
+            return;
         }
         value += m_source->module(i) * m_source->module(i);
     };
 
     unsigned int i = 0, verticiesCount = 0;
     Math::EqualLoudnessContour elc;
-    auto collected = [ &, this] (const float & start, const float & end, const unsigned int &) {
-
+    auto collected = [&, this](const float& start, const float& end, const unsigned int&) {
         auto frequencyPoint = (start + end) / 2;
         value = 10 * log10f(value) + offset;
         if (m_scale == RTAPlot::Scale::Phon) {
@@ -258,8 +250,7 @@ void RTASeriesRenderer::renderPPOLine()
 }
 void RTASeriesRenderer::renderBars()
 {
-    unsigned int maxBufferSize = (m_pointsPerOctave ? m_pointsPerOctave * 12 : m_source->frequencyDomainSize()) *
-                                 12 *
+    unsigned int maxBufferSize = (m_pointsPerOctave ? m_pointsPerOctave * 12 : m_source->frequencyDomainSize()) * 12 *
                                  (m_openGL33CoreFunctions ? 2 : LINE_VERTEX_SIZE);
 
     if (m_vertices.size() != maxBufferSize) {
@@ -280,9 +271,9 @@ void RTASeriesRenderer::renderBars()
         offset += absolute_scale_offset;
     }
 
-    auto accumalte = [ &, this] (const unsigned int &i) {
+    auto accumalte = [&, this](const unsigned int& i) {
         if (i == 0) {
-            return ;
+            return;
         }
 
         value += m_source->module(i) * m_source->module(i);
@@ -291,19 +282,18 @@ void RTASeriesRenderer::renderBars()
 
     Math::EqualLoudnessContour elc;
     unsigned int i = 0;
-    auto collected = [ &, this] (const float & start, const float & end, const unsigned int &) {
-
+    auto collected = [&, this](const float& start, const float& end, const unsigned int&) {
         value = 10 * log10f(value) + offset;
-        peak  = 10 * log10f(peak) + offset;
+        peak = 10 * log10f(peak) + offset;
 
         auto frequencyPoint = (start + end) / 2;
         if (m_scale == RTAPlot::Scale::Phon) {
             value = elc.phone(frequencyPoint, value + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
-            peak  = elc.phone(frequencyPoint, peak + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
+            peak = elc.phone(frequencyPoint, peak + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
         }
 
         float shiftedStart = std::pow(M_E, std::log(start) + y);
-        float shiftedEnd   = std::pow(M_E, std::log(end  ) - y);
+        float shiftedEnd = std::pow(M_E, std::log(end) - y);
         if (shiftedStart > shiftedEnd) {
             std::swap(shiftedStart, shiftedEnd);
         }
@@ -378,7 +368,7 @@ void RTASeriesRenderer::renderBars()
         drawOpenGL2(verticesCollected, GL_TRIANGLES);
     }
 }
-void RTASeriesRenderer::drawVertices(const GLsizei &count, const GLenum &mode)
+void RTASeriesRenderer::drawVertices(const GLsizei& count, const GLenum& mode)
 {
     if (m_refreshBuffers) {
         m_openGL33CoreFunctions->glGenBuffers(1, &m_vertexBufferId);
@@ -392,7 +382,7 @@ void RTASeriesRenderer::drawVertices(const GLsizei &count, const GLenum &mode)
         m_openGL33CoreFunctions->glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * m_vertices.size(), m_vertices.data(),
                                               GL_DYNAMIC_DRAW);
         m_openGL33CoreFunctions->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(GLfloat),
-                                                       reinterpret_cast<const void *>(0));
+                                                       reinterpret_cast<const void*>(0));
     }
     m_openGL33CoreFunctions->glBufferSubData(GL_ARRAY_BUFFER, 0, 2 * sizeof(GLfloat) * count, m_vertices.data());
 
@@ -402,8 +392,8 @@ void RTASeriesRenderer::drawVertices(const GLsizei &count, const GLenum &mode)
 }
 void RTASeriesRenderer::renderLines()
 {
-    unsigned int maxBufferSize = m_source->frequencyDomainSize() *
-                                 (m_openGL33CoreFunctions ? 4 : 2 * VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE);
+    unsigned int maxBufferSize =
+        m_source->frequencyDomainSize() * (m_openGL33CoreFunctions ? 4 : 2 * VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE);
     unsigned int count = m_source->frequencyDomainSize();
     if (m_vertices.size() != maxBufferSize) {
         m_vertices.resize(maxBufferSize);
@@ -424,7 +414,6 @@ void RTASeriesRenderer::renderLines()
 
     if (m_openGL33CoreFunctions) {
         for (unsigned int i = 0, j = 0; i < count; ++i, j += 4) {
-
             auto value = 20 * log10f(m_source->module(i)) + offset;
             if (m_scale == RTAPlot::Scale::Phon) {
                 value = elc.phone(m_source->frequency(i), value + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
@@ -453,28 +442,19 @@ void RTASeriesRenderer::renderLines()
         unsigned int verticiesCount = 0, j = 0;
         float peak;
         for (unsigned int i = 0; i < m_source->frequencyDomainSize(); ++i) {
-
             auto value = 20 * log10f(m_source->module(i)) + offset;
             if (m_scale == RTAPlot::Scale::Phon) {
                 value = elc.phone(m_source->frequency(i), value + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
             }
 
-            addLineSegment(j, verticiesCount,
-                           m_source->frequency(i), m_yMin,
-                           m_source->frequency(i), value,
-                           1, 1
-                          );
+            addLineSegment(j, verticiesCount, m_source->frequency(i), m_yMin, m_source->frequency(i), value, 1, 1);
 
             if (m_showPeaks) {
                 peak = 10 * log10f(m_source->peakSquared(i)) + offset;
                 if (m_scale == RTAPlot::Scale::Phon) {
                     peak = elc.phone(m_source->frequency(i), peak + LEVEL_NORMALIZATION) - LEVEL_NORMALIZATION;
                 }
-                addLineSegment(j, verticiesCount,
-                               m_source->frequency(i), peak,
-                               m_source->frequency(i), peak + 1,
-                               1, 1
-                              );
+                addLineSegment(j, verticiesCount, m_source->frequency(i), peak, m_source->frequency(i), peak + 1, 1, 1);
             }
         }
         drawOpenGL2(verticiesCount);

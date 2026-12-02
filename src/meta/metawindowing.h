@@ -26,7 +26,8 @@
 #include "abstract/source.h"
 #include "math/windowfunction.h"
 
-namespace Meta {
+namespace Meta
+{
 
 class Windowing : public Base
 {
@@ -43,13 +44,9 @@ class Windowing : public Base
     //Q_PROPERTY(float maxFrequency READ maxFrequency WRITE setMaxFrequency NOTIFY maxFrequencyChanged)
 
 public:
-    enum Mode {
-        FFT8, FFT9, FFT10, FFT11, FFT12, FFT13, FFT14, FFT15, FFT16, LTW1, LTW2, LTW3
-    };
+    enum Mode { FFT8, FFT9, FFT10, FFT11, FFT12, FFT13, FFT14, FFT15, FFT16, LTW1, LTW2, LTW3 };
     Q_ENUM(Mode)
-    enum SourceDomain {
-        Time, Frequency
-    };
+    enum SourceDomain { Time, Frequency };
     Q_ENUM(SourceDomain)
 
     Windowing();
@@ -77,18 +74,18 @@ public:
     void setMode(Mode newMode);
     void setMode(QVariant newMode);
 
-    const QString &tipName() const;
-    void setTipName(const QString &newTipName);
+    const QString& tipName() const;
+    void setTipName(const QString& newTipName);
 
-    const WindowFunction::Type &windowFunctionType() const;
-    void setWindowFunctionType(const QVariant &newWindowFunctionType);
-    void setWindowFunctionType(const WindowFunction::Type &newWindowFunctionType);
+    const WindowFunction::Type& windowFunctionType() const;
+    void setWindowFunctionType(const QVariant& newWindowFunctionType);
+    void setWindowFunctionType(const WindowFunction::Type& newWindowFunctionType);
 
     Meta::Windowing::SourceDomain domain() const;
     void setDomain(QVariant newDomain);
     void setDomain(SourceDomain newDomain);
 
-//virtual signals:
+    //virtual signals:
     virtual void wideChanged(float) = 0;
     virtual void offsetChanged(float) = 0;
     virtual void modeChanged(Mode) = 0;
@@ -99,14 +96,14 @@ public:
     virtual void maxFrequencyChanged() = 0;
 
 protected:
-    float                   m_wide;
-    float                   m_offset;
-    float                   m_minFrequency;
-    float                   m_maxFrequency;
-    QString                 m_tipName;
-    Mode                    m_mode;
-    SourceDomain            m_domain;
-    WindowFunction::Type    m_windowFunctionType;
+    float m_wide;
+    float m_offset;
+    float m_minFrequency;
+    float m_maxFrequency;
+    QString m_tipName;
+    Mode m_mode;
+    SourceDomain m_domain;
+    WindowFunction::Type m_windowFunctionType;
 };
 
 } // namespace meta

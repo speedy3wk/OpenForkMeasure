@@ -18,25 +18,24 @@
 #include "palette.h"
 using namespace Chart;
 
-Palette::Palette(QObject *parent):
-    QObject(parent),
-    m_lineColor(), m_textColor(), m_backgroundColor(),
-    m_darkMode(false), m_lineWidth(1.5), m_highlightedLineWidth(3)
+Palette::Palette(QObject* parent)
+    : QObject(parent), m_lineColor(), m_textColor(), m_backgroundColor(), m_darkMode(false), m_lineWidth(1.5),
+      m_highlightedLineWidth(3)
 {
     initColors();
 }
 void Palette::initColors() noexcept
 {
     if (m_darkMode) {
-        m_lineColor         = QColor(255, 255, 255, 40);
-        m_centerLineColor   = QColor(255, 255, 255, 128);
-        m_textColor         = QColor(255, 255, 255, 255);
-        m_backgroundColor   = QColor(Qt::black);
+        m_lineColor = QColor(255, 255, 255, 40);
+        m_centerLineColor = QColor(255, 255, 255, 128);
+        m_textColor = QColor(255, 255, 255, 255);
+        m_backgroundColor = QColor(Qt::black);
     } else {
-        m_lineColor         = QColor(0, 0, 0, 25);
-        m_centerLineColor   = QColor(0, 0, 0, 128);
-        m_textColor         = QColor(0, 0, 0, 255);
-        m_backgroundColor   = QColor(Qt::white);
+        m_lineColor = QColor(0, 0, 0, 25);
+        m_centerLineColor = QColor(0, 0, 0, 128);
+        m_textColor = QColor(0, 0, 0, 255);
+        m_backgroundColor = QColor(Qt::white);
     }
     // The cursor color is owned by the theme (Plot::setPaletteColors), so a
     // dark-mode switch must not replace it with a built-in default.
@@ -45,7 +44,7 @@ void Palette::initColors() noexcept
         m_cursorLineColor.setAlpha(128);
     }
 }
-const bool &Palette::darkMode() const noexcept
+const bool& Palette::darkMode() const noexcept
 {
     return m_darkMode;
 }
@@ -57,8 +56,8 @@ void Palette::setDarkMode(bool darkMode) noexcept
         emit changed();
     }
 }
-void Palette::setColors(const QColor &background, const QColor &text, const QColor &line,
-                        const QColor &centerLine, const QColor &cursorLine) noexcept
+void Palette::setColors(const QColor& background, const QColor& text, const QColor& line, const QColor& centerLine,
+                        const QColor& cursorLine) noexcept
 {
     if (m_backgroundColor == background && m_textColor == text && m_lineColor == line &&
         m_centerLineColor == centerLine && m_cursorLineColor == cursorLine)
@@ -84,32 +83,32 @@ int Palette::axisFontSize() const noexcept
     return m_axisFontSize;
 }
 
-const QColor &Palette::lineColor() const noexcept
+const QColor& Palette::lineColor() const noexcept
 {
     return m_lineColor;
 }
 
-const QColor &Palette::centerLineColor() const noexcept
+const QColor& Palette::centerLineColor() const noexcept
 {
     return m_centerLineColor;
 }
 
-const QColor &Palette::textColor() const noexcept
+const QColor& Palette::textColor() const noexcept
 {
     return m_textColor;
 }
 
-const QColor &Palette::backgroundColor() const noexcept
+const QColor& Palette::backgroundColor() const noexcept
 {
     return m_backgroundColor;
 }
 
-const QColor &Palette::cursorLineColor() const noexcept
+const QColor& Palette::cursorLineColor() const noexcept
 {
     return m_cursorLineColor;
 }
 
-const float &Palette::lineWidth(const bool &highlighted) const noexcept
+const float& Palette::lineWidth(const bool& highlighted) const noexcept
 {
     return highlighted ? m_highlightedLineWidth : m_lineWidth;
 }

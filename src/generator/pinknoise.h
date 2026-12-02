@@ -25,22 +25,21 @@ class PinkNoise : public OutputDevice
     Q_OBJECT
 
 public:
-    PinkNoise(QObject *parent);
+    PinkNoise(QObject* parent);
 
 private:
-
     Sample sample() override;
     unsigned long pseudoRandom();
 
     const static int MAX_RANDOM_ROWS = 30;
-    const static int RANDOM_BITS     = 24;
-    const static int RANDOM_SHIFT    = ((sizeof(long) * 8) - PinkNoise::RANDOM_BITS);
+    const static int RANDOM_BITS = 24;
+    const static int RANDOM_SHIFT = ((sizeof(long) * 8) - PinkNoise::RANDOM_BITS);
 
-    long      m_rows[PinkNoise::MAX_RANDOM_ROWS];
-    long      m_runningSum;   // Used to optimize summing of generators.
-    int       m_index;        // Incremented each sample.
-    int       m_indexMask;    // Index wrapped by ANDing with this mask.
-    float     m_scalar;       // Used to scale within range of -1.0 to +1.0
+    long m_rows[PinkNoise::MAX_RANDOM_ROWS];
+    long m_runningSum; // Used to optimize summing of generators.
+    int m_index;       // Incremented each sample.
+    int m_indexMask;   // Index wrapped by ANDing with this mask.
+    float m_scalar;    // Used to scale within range of -1.0 to +1.0
 };
 
 #endif // PINKNOISE_H

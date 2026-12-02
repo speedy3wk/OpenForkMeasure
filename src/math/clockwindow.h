@@ -9,10 +9,11 @@
 #include <limits>
 #include "energyinterval.h"
 
-namespace math {
+namespace math
+{
 
-constexpr quint32 InvalidProfileQuality = EnergyInterval::GapBefore | EnergyInterval::ClockUncertain |
-                                          EnergyInterval::DeviceDiscontinuity;
+constexpr quint32 InvalidProfileQuality =
+    EnergyInterval::GapBefore | EnergyInterval::ClockUncertain | EnergyInterval::DeviceDiscontinuity;
 // utcStartMs is truncated to milliseconds by the host clock mapping, packet shifts
 // and interval splits, so adjacent intervals can disagree by more than 1 ms without
 // any clock step. Same step tolerance as the CoreAudio and Android UTC clocks.
@@ -20,7 +21,7 @@ constexpr long double ClockStepToleranceMs = 5.0L;
 // Largest deviation of a window's sample count from its nominal count (1000 ppm, far above device clock drift).
 constexpr long double ClockRateToleranceRatio = 0.001L;
 
-inline bool intervalHasUncertainClock(const EnergyInterval &interval, const EnergyInterval *previous,
+inline bool intervalHasUncertainClock(const EnergyInterval& interval, const EnergyInterval* previous,
                                       quint32 sampleRate)
 {
     if (!sampleRate || interval.utcStartMs <= 0 || (interval.quality & InvalidProfileQuality))
@@ -30,14 +31,14 @@ inline bool intervalHasUncertainClock(const EnergyInterval &interval, const Ener
     const auto previousDurationMs = static_cast<long double>(previous->sampleCount) * 1000 / sampleRate;
     if (previous->sampleCount > std::numeric_limits<quint64>::max() - previous->firstSample ||
         interval.firstSample != previous->firstSample + previous->sampleCount ||
-        std::abs(interval.utcStartMs - static_cast<long double>(previous->utcStartMs) -
-                 previousDurationMs) > ClockStepToleranceMs)
+        std::abs(interval.utcStartMs - static_cast<long double>(previous->utcStartMs) - previousDurationMs) >
+            ClockStepToleranceMs)
         return true;
     // UTC has millisecond precision; native host timestamps follow the hardware clock.
     return previous->monotonicStartNs && interval.monotonicStartNs &&
-        (interval.monotonicStartNs <= previous->monotonicStartNs ||
-         std::abs((static_cast<long double>(interval.monotonicStartNs) - previous->monotonicStartNs) / 1000000 -
-                  (static_cast<long double>(interval.utcStartMs) - previous->utcStartMs)) > ClockStepToleranceMs);
+           (interval.monotonicStartNs <= previous->monotonicStartNs ||
+            std::abs((static_cast<long double>(interval.monotonicStartNs) - previous->monotonicStartNs) / 1000000 -
+                     (static_cast<long double>(interval.utcStartMs) - previous->utcStartMs)) > ClockStepToleranceMs);
 }
 
 //! Energy average over one local wall-clock window (for example 10:30-11:00).
@@ -48,17 +49,16 @@ class ClockWindow
 public:
     explicit ClockWindow(unsigned int minutes = 30) : m_minutes(minutes) {}
 
-    static qint64 startUtcMs(qint64 utcMs, const QTimeZone &zone, unsigned int minutes)
+    static qint64 startUtcMs(qint64 utcMs, const QTimeZone& zone, unsigned int minutes)
     {
         const auto local = QDateTime::fromMSecsSinceEpoch(utcMs, zone).time();
         const auto minuteOfDay = qint64(local.hour()) * 60 + local.minute();
-        return utcMs - (minuteOfDay % qint64(minutes)) * 60000 -
-               qint64(local.second()) * 1000 - local.msec();
+        return utcMs - (minuteOfDay % qint64(minutes)) * 60000 - qint64(local.second()) * 1000 - local.msec();
     }
 
     //! Frames from utcMs to the next window boundary, at least one.
-    static quint64 framesUntilBoundary(qint64 utcMs, quint32 sampleRate, const QTimeZone &zone,
-                                       unsigned int minutes, qint64 &millisecondsUntilBoundary)
+    static quint64 framesUntilBoundary(qint64 utcMs, quint32 sampleRate, const QTimeZone& zone, unsigned int minutes,
+                                       qint64& millisecondsUntilBoundary)
     {
         millisecondsUntilBoundary = startUtcMs(utcMs, zone, minutes) + qint64(minutes) * 60000 - utcMs;
         const quint64 frames = quint64(millisecondsUntilBoundary) * sampleRate;
@@ -88,7 +88,7 @@ public:
     //! Whether an interval of the window starting at windowStartUtcMs begins a new window.
     bool startsNew(qint64 windowStartUtcMs) const { return !m_samples || m_start != windowStartUtcMs; }
 
-    void begin(qint64 windowStartUtcMs, const EnergyInterval &first)
+    void begin(qint64 windowStartUtcMs, const EnergyInterval& first)
     {
         *this = ClockWindow(m_minutes);
         m_start = windowStartUtcMs;
@@ -98,7 +98,7 @@ public:
 
     //! energy is the curve's sum of squares over the interval's valid samples;
     //! available is false when the interval holds no such energy.
-    void add(const EnergyInterval &interval, double energy, bool available, bool timingBad, quint32 sampleRate)
+    void add(const EnergyInterval& interval, double energy, bool available, bool timingBad, quint32 sampleRate)
     {
         const long double durationMs = static_cast<long double>(interval.sampleCount) * 1000 / sampleRate;
         m_samples += interval.sampleCount;
@@ -110,7 +110,7 @@ public:
             m_quality |= EnergyInterval::ClockUncertain;
         m_continuous &= !timingBad;
         m_timed &= !timingBad && m_start > 0 &&
-            interval.utcStartMs + durationMs <= m_start + qint64(m_minutes) * 60000 + 1000.0L / sampleRate;
+                   interval.utcStartMs + durationMs <= m_start + qint64(m_minutes) * 60000 + 1000.0L / sampleRate;
         m_available &= available;
         m_peakAvailable &= interval.c.available && interval.c.interpolatedPeakAvailable;
         if (interval.c.interpolatedPeakAvailable && interval.c.interpolatedPeakFullScale > m_peakFullScale) {
@@ -121,8 +121,7 @@ public:
             m_observedEndUtcMs = std::max(m_observedEndUtcMs, interval.utcStartMs + qint64(std::llround(durationMs)));
         const long double value = energy;
         const auto sum = m_energy + value;
-        m_compensation += std::abs(m_energy) >= std::abs(value) ?
-            (m_energy - sum) + value : (value - sum) + m_energy;
+        m_compensation += std::abs(m_energy) >= std::abs(value) ? (m_energy - sum) + value : (value - sum) + m_energy;
         m_energy = sum;
     }
 
@@ -134,9 +133,8 @@ public:
     double meanSquare() const
     {
         const auto validSamples = m_samples - std::min(m_samples, m_invalidSamples);
-        return m_timed && m_available && validSamples ?
-            static_cast<double>((m_energy + m_compensation) / validSamples) :
-            std::numeric_limits<double>::quiet_NaN();
+        return m_timed && m_available && validSamples ? static_cast<double>((m_energy + m_compensation) / validSamples)
+                                                      : std::numeric_limits<double>::quiet_NaN();
     }
 
     //! Level-equivalent mean square of the observed valid energy spread over
@@ -147,8 +145,8 @@ public:
         const auto validSamples = m_samples - std::min(m_samples, m_invalidSamples);
         const double observed = meanSquare();
         // Same operation order as the live Leq raster's minimum end level.
-        return validSamples ? observed * double(validSamples) / sampleRate / (double(m_minutes) * 60.0) :
-            std::numeric_limits<double>::quiet_NaN();
+        return validSamples ? observed * double(validSamples) / sampleRate / (double(m_minutes) * 60.0)
+                            : std::numeric_limits<double>::quiet_NaN();
     }
 
     //! The whole window, observed from its boundary to its end without gaps and valid. A device

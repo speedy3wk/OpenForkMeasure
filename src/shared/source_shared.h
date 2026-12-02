@@ -25,19 +25,21 @@
 #include <QColor>
 #include <QUuid>
 
-namespace Abstract {
+namespace Abstract
+{
 class Source;
 }
 Q_MOC_INCLUDE("abstract/source.h")
 
-namespace Shared {
+namespace Shared
+{
 
 class Source final : public std::shared_ptr<Abstract::Source>
 {
     Q_GADGET
     QML_VALUE_TYPE(sourceShared)
     QML_UNCREATABLE("sourceShared should not be created in QML")
-    Q_PROPERTY(Abstract::Source *data READ get CONSTANT FINAL)
+    Q_PROPERTY(Abstract::Source* data READ get CONSTANT FINAL)
     Q_PROPERTY(QUuid uuid READ uuid CONSTANT FINAL)
     Q_PROPERTY(QString objectName READ objectName CONSTANT FINAL)
 
@@ -45,8 +47,8 @@ public:
     Source(std::shared_ptr<Abstract::Source> ptr = nullptr);
     ~Source();
 
-    QUuid   uuid()       const;
-    Q_INVOKABLE QColor  color()      const;
+    QUuid uuid() const;
+    Q_INVOKABLE QColor color() const;
     QString objectName() const;
 };
 

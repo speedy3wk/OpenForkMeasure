@@ -29,7 +29,8 @@
 
 class InputDevice;
 
-namespace audio {
+namespace audio
+{
 
 class Plugin;
 class Client : public QObject
@@ -42,32 +43,32 @@ public:
     static DeviceInfo::Id defaultOutputDeviceId();
 
     DeviceInfo::List getDeviceList() const;
-    DeviceInfo::Id defaultDeviceId(const Plugin::Direction &mode) const;
+    DeviceInfo::Id defaultDeviceId(const Plugin::Direction& mode) const;
 
-    bool isDevicePresent(const DeviceInfo::Id &id) const;
-    QString deviceName(const DeviceInfo::Id &id) const;
-    DeviceInfo::Id deviceIdByName(const QString &name, const Plugin::Direction direction) const;
+    bool isDevicePresent(const DeviceInfo::Id& id) const;
+    QString deviceName(const DeviceInfo::Id& id) const;
+    DeviceInfo::Id deviceIdByName(const QString& name, const Plugin::Direction direction) const;
 
-    Format deviceOutputFormat(const DeviceInfo::Id &id) const;
-    Stream *openOutput(const DeviceInfo::Id &id, QIODevice *source, const Format &format);
-    bool eventAudioOutputSupported(const DeviceInfo::Id &id) const;
-    QString outputDeviceKey(const DeviceInfo::Id &id) const;
+    Format deviceOutputFormat(const DeviceInfo::Id& id) const;
+    Stream* openOutput(const DeviceInfo::Id& id, QIODevice* source, const Format& format);
+    bool eventAudioOutputSupported(const DeviceInfo::Id& id) const;
+    QString outputDeviceKey(const DeviceInfo::Id& id) const;
 
-    Format deviceInputFormat(const DeviceInfo::Id &id) const;
-    Stream *openInput(const DeviceInfo::Id &id, InputDevice *source, const Format &format);
-    using InputOpener = std::function<Stream *(const QString &, InputDevice *, const Format &)>;
-    bool setInputOpener(const InputOpener &opener);
-    bool workerInputSupported(const DeviceInfo::Id &id) const;
-    QString inputDeviceKey(const DeviceInfo::Id &id) const;
-    DeviceInfo::Id inputDeviceId(const QString &key) const;
-    QJsonObject inputGain(const DeviceInfo::Id &id, int channel) const;
+    Format deviceInputFormat(const DeviceInfo::Id& id) const;
+    Stream* openInput(const DeviceInfo::Id& id, InputDevice* source, const Format& format);
+    using InputOpener = std::function<Stream*(const QString&, InputDevice*, const Format&)>;
+    bool setInputOpener(const InputOpener& opener);
+    bool workerInputSupported(const DeviceInfo::Id& id) const;
+    QString inputDeviceKey(const DeviceInfo::Id& id) const;
+    DeviceInfo::Id inputDeviceId(const QString& key) const;
+    QJsonObject inputGain(const DeviceInfo::Id& id, int channel) const;
 
 private:
     explicit Client();
     void initPlugins();
     void refreshDeviceList();
-    QSharedPointer<Plugin> plugin(const QString &name) const;
-    QSharedPointer<Plugin> pluginForDevice(const DeviceInfo::Id &id) const;
+    QSharedPointer<Plugin> plugin(const QString& name) const;
+    QSharedPointer<Plugin> pluginForDevice(const DeviceInfo::Id& id) const;
 
     static QSharedPointer<Client> m_instance;
     QList<QSharedPointer<Plugin>> m_plugins;

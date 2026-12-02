@@ -27,8 +27,7 @@ class QJSEngine;
 class QQmlEngine;
 class Settings;
 
-struct ShortcutAction
-{
+struct ShortcutAction {
     Q_GADGET
     QML_VALUE_TYPE(shortcutAction)
     QML_UNCREATABLE("Shortcut actions are provided by ShortcutRegistry")
@@ -52,14 +51,13 @@ public:
     bool overridden = false;
 };
 
-struct ShortcutSequences
-{
+struct ShortcutSequences {
     Q_GADGET
     QML_VALUE_TYPE(shortcutSequences)
     QML_UNCREATABLE("Shortcut sequences are provided by ShortcutRegistry")
 
 public:
-    Q_INVOKABLE QString primary(const QString &actionId) const;
+    Q_INVOKABLE QString primary(const QString& actionId) const;
     QHash<QString, QStringList> entries;
 };
 
@@ -74,17 +72,13 @@ class ShortcutRegistry : public QObject
     Q_PROPERTY(QList<ShortcutAction> actions READ actionEntries NOTIFY changed)
 
 public:
-    enum Scope {
-        Global,
-        Analysis,
-        Measurements
-    };
+    enum Scope { Global, Analysis, Measurements };
     Q_ENUM(Scope)
 
-    explicit ShortcutRegistry(Settings *settings, QObject *parent = nullptr);
+    explicit ShortcutRegistry(Settings* settings, QObject* parent = nullptr);
 
-    static ShortcutRegistry *create(QQmlEngine *qmlEngine, QJSEngine *jsEngine);
-    static void setInstance(ShortcutRegistry *instance);
+    static ShortcutRegistry* create(QQmlEngine* qmlEngine, QJSEngine* jsEngine);
+    static void setInstance(ShortcutRegistry* instance);
 
     QVariantMap sequences() const;
     QVariantList actions() const;
@@ -92,13 +86,13 @@ public:
     QList<ShortcutAction> actionEntries() const;
 
     Q_INVOKABLE QString sequenceFromKey(int key, int modifiers) const;
-    Q_INVOKABLE QString displayText(const QString &sequence) const;
-    Q_INVOKABLE QString validate(const QString &sequence) const;
-    Q_INVOKABLE QString conflict(const QString &id, const QString &sequence) const;
-    Q_INVOKABLE QString title(const QString &id) const;
-    Q_INVOKABLE bool assign(const QString &id, const QString &sequence);
-    Q_INVOKABLE bool clear(const QString &id);
-    Q_INVOKABLE bool reset(const QString &id);
+    Q_INVOKABLE QString displayText(const QString& sequence) const;
+    Q_INVOKABLE QString validate(const QString& sequence) const;
+    Q_INVOKABLE QString conflict(const QString& id, const QString& sequence) const;
+    Q_INVOKABLE QString title(const QString& id) const;
+    Q_INVOKABLE bool assign(const QString& id, const QString& sequence);
+    Q_INVOKABLE bool clear(const QString& id);
+    Q_INVOKABLE bool reset(const QString& id);
     Q_INVOKABLE void resetAll();
 
 signals:
@@ -107,23 +101,23 @@ signals:
 private:
     struct Entry {
         QString id;
-        const char *title;
-        const char *group;
+        const char* title;
+        const char* group;
         Scope scope;
         QList<QKeySequence> defaults;
         QList<QKeySequence> current;
         bool overridden = false;
     };
 
-    const Entry *find(const QString &id) const;
-    Entry *find(const QString &id);
+    const Entry* find(const QString& id) const;
+    Entry* find(const QString& id);
     void load();
     void store();
     static bool overlaps(Scope a, Scope b);
 
-    Settings *m_settings;
+    Settings* m_settings;
     QList<Entry> m_entries;
-    static ShortcutRegistry *s_instance;
+    static ShortcutRegistry* s_instance;
 };
 
 #endif // SHORTCUTREGISTRY_H

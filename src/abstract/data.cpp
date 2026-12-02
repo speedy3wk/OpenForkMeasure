@@ -19,9 +19,10 @@
 #include "data.h"
 #include <limits>
 
-namespace Abstract {
+namespace Abstract
+{
 
-Data::Data()  = default;
+Data::Data() = default;
 Data::~Data() = default;
 
 unsigned int Data::frequencyDomainSize() const noexcept
@@ -62,9 +63,9 @@ float Data::frequency(unsigned int i) const noexcept
     return 0;
 }
 
-float Data::module (unsigned int i) const noexcept {
-    if (i < frequencyDomainSize())
-    {
+float Data::module(unsigned int i) const noexcept
+{
+    if (i < frequencyDomainSize()) {
         return m_ftdata[i].module;
     }
     return 0;
@@ -162,7 +163,7 @@ float Data::referenceLevel() const
     return m_levelsData.m_referenceLevel;
 }
 
-math::Leq::LiveValue Data::liveLeq(Weighting::Curve curve, const QString &time) const
+math::Leq::LiveValue Data::liveLeq(Weighting::Curve curve, const QString& time) const
 {
     math::Leq::LiveValue result;
     result.db = sampleLeq(curve, time);
@@ -182,8 +183,8 @@ double Data::cursorLevelSeconds(Weighting::Curve) const
     return std::numeric_limits<double>::quiet_NaN();
 }
 
-StatisticReading Data::levelStatistic(LevelStatistic statistic, Weighting::Curve curve,
-                                     Meter::Time time, unsigned int minutes) const
+StatisticReading Data::levelStatistic(LevelStatistic statistic, Weighting::Curve curve, Meter::Time time,
+                                      unsigned int minutes) const
 {
     const auto values = m_levelsData.m_statistics.find(curve);
     if (values != m_levelsData.m_statistics.end()) {
@@ -223,7 +224,7 @@ QString Data::statisticKey(LevelStatistic statistic, Meter::Time time, unsigned 
     return {};
 }
 
-float Data::sampleLeq(Weighting::Curve curve, const QString &time) const
+float Data::sampleLeq(Weighting::Curve curve, const QString& time) const
 {
     const auto values = m_levelsData.m_sampleLeq.find(curve);
     if (values != m_levelsData.m_sampleLeq.end()) {
@@ -234,7 +235,7 @@ float Data::sampleLeq(Weighting::Curve curve, const QString &time) const
     return std::numeric_limits<float>::quiet_NaN();
 }
 
-void Data::copyTo(Data &dist) const
+void Data::copyTo(Data& dist) const
 {
     std::lock_guard<std::mutex> guard(m_dataMutex);
     dist.lock();
@@ -247,12 +248,12 @@ void Data::copyTo(Data &dist) const
     dist.unlock();
 }
 
-void Data::setFrequencyDomainData(std::vector<FTData> &&data)
+void Data::setFrequencyDomainData(std::vector<FTData>&& data)
 {
     m_ftdata = data;
 }
 
-void Data::setTimeDomainData(std::vector<TimeData> &&data)
+void Data::setTimeDomainData(std::vector<TimeData>&& data)
 {
     m_impulseData = data;
 }

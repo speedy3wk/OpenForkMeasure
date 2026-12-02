@@ -21,12 +21,12 @@
 #include "outputdevice.h"
 #include "common/wavfile.h"
 
-class Wav: public OutputDevice, public WavFile
+class Wav : public OutputDevice, public WavFile
 {
     Q_OBJECT
 
 public:
-    Wav(QObject *parent);
+    Wav(QObject* parent);
     virtual Sample sample() override;
 };
 #endif // WAV_H

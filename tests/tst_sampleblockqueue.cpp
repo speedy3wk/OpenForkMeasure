@@ -8,7 +8,6 @@
 #include "audio/capture/sampleblockqueue.h"
 
 
-
 class SampleBlockQueueTest : public QObject
 {
     Q_OBJECT
@@ -100,7 +99,7 @@ private slots:
         QVERIFY_THROWS_EXCEPTION(std::invalid_argument, audio::SampleBlockQueue(2, 4, 65537));
         QVERIFY_THROWS_EXCEPTION(std::invalid_argument, audio::SampleBlockQueue(1024, 1000000, 2));
         QVERIFY_THROWS_EXCEPTION(std::invalid_argument,
-                                audio::SampleBlockQueue(2, std::numeric_limits<std::size_t>::max(), 2));
+                                 audio::SampleBlockQueue(2, std::numeric_limits<std::size_t>::max(), 2));
     }
 
     void frameCounterCannotWrapIntoValidData()

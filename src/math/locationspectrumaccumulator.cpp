@@ -7,8 +7,10 @@
 #include <cmath>
 #include <limits>
 
-namespace math {
-namespace {
+namespace math
+{
+namespace
+{
 
 constexpr double ReferencePressure = 20e-6;
 //! 10^(1/20): half a third-octave band, base ten.
@@ -49,19 +51,17 @@ double windowPowerScale(unsigned int size)
 
 } // namespace
 
-LocationSpectrumAccumulator::LocationSpectrumAccumulator(unsigned int sampleRate, double pascalsPerFullScale) :
-    m_sampleRate(sampleRate), m_pascalsPerFullScale(pascalsPerFullScale),
-    m_size(frameSize(sampleRate)),
-    m_powerScale(windowPowerScale(m_size)),
-    m_bandPower(LocationCorrection::BandFrequencies.size(), 0.0),
-    m_bandWeight(LocationCorrection::BandFrequencies.size(), 0.0),
-    m_bandBins(LocationCorrection::BandFrequencies.size(), 0.0),
-    m_openGroup(LocationCorrection::BandFrequencies.size(), 0.0)
+LocationSpectrumAccumulator::LocationSpectrumAccumulator(unsigned int sampleRate, double pascalsPerFullScale)
+    : m_sampleRate(sampleRate), m_pascalsPerFullScale(pascalsPerFullScale), m_size(frameSize(sampleRate)),
+      m_powerScale(windowPowerScale(m_size)), m_bandPower(LocationCorrection::BandFrequencies.size(), 0.0),
+      m_bandWeight(LocationCorrection::BandFrequencies.size(), 0.0),
+      m_bandBins(LocationCorrection::BandFrequencies.size(), 0.0),
+      m_openGroup(LocationCorrection::BandFrequencies.size(), 0.0)
 {
     m_buffer.resize(m_size, 0.f);
 }
 
-void LocationSpectrumAccumulator::addSamples(const float *samples, std::size_t count)
+void LocationSpectrumAccumulator::addSamples(const float* samples, std::size_t count)
 {
     if (!samples || m_sampleRate == 0 || !(m_pascalsPerFullScale > 0))
         return;
@@ -96,7 +96,7 @@ void LocationSpectrumAccumulator::transformFrame()
         m_transform->setWindowFunctionType(WindowFunction::Hann);
         m_transform->prepareFast();
     }
-    auto &transform = *m_transform;
+    auto& transform = *m_transform;
     // The transform reads the newest m_size samples in order, whatever its ring position.
     for (std::size_t i = 0; i < m_size; ++i)
         transform.add(m_buffer[i], 0.f);
@@ -104,7 +104,7 @@ void LocationSpectrumAccumulator::transformFrame()
 
     const double binWidth = double(m_sampleRate) / double(m_size);
     const auto nyquist = double(m_sampleRate) / 2.0;
-    const auto &centres = LocationCorrection::BandFrequencies;
+    const auto& centres = LocationCorrection::BandFrequencies;
     std::vector<double> framePower(centres.size(), 0.0);
     for (std::size_t band = 0; band < centres.size(); ++band) {
         // IEC 61260-1 base-ten third-octave band edges around the exact midband.
@@ -162,7 +162,7 @@ QVector<LocationBand> LocationSpectrumAccumulator::bands() const
     QVector<LocationBand> result;
     if (m_frames == 0)
         return result;
-    const auto &centres = LocationCorrection::BandFrequencies;
+    const auto& centres = LocationCorrection::BandFrequencies;
     const double reference = ReferencePressure / m_pascalsPerFullScale;
     for (std::size_t band = 0; band < centres.size(); ++band) {
         if (!(m_bandWeight[band] > 0))
@@ -170,10 +170,8 @@ QVector<LocationBand> LocationSpectrumAccumulator::bands() const
         const double meanSquare = m_bandPower[band] / m_bandWeight[band];
         if (!(meanSquare > 0) || !std::isfinite(meanSquare))
             continue;
-        LocationBand entry{centres[band], 0.0,
-                           10.0 * std::log10(meanSquare / (reference * reference))};
-        entry.independentEstimates = EffectiveAverageRatio * m_bandWeight[band] *
-                                     std::max(1.0, m_bandBins[band]);
+        LocationBand entry{centres[band], 0.0, 10.0 * std::log10(meanSquare / (reference * reference))};
+        entry.independentEstimates = EffectiveAverageRatio * m_bandWeight[band] * std::max(1.0, m_bandBins[band]);
         // Segment powers in time order; ties are not reverse arrangements.
         if (m_groups.size() >= std::size_t(LocationBand::MinimumSegments)) {
             entry.segments = int(m_groups.size());

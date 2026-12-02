@@ -31,8 +31,7 @@ private slots:
                  QStringLiteral("1,234.50 dB"));
         QCOMPARE(formatter.signedDb(2.5, 1, QStringLiteral("en_US")), QStringLiteral("+2.5 dB"));
         QCOMPARE(formatter.duration(1.25, 2, QStringLiteral("en_US")), QStringLiteral("1.25 s"));
-        const auto stamp = QDateTime::fromString(QStringLiteral("2024-02-01T13:45:00"),
-                                                 Qt::ISODate);
+        const auto stamp = QDateTime::fromString(QStringLiteral("2024-02-01T13:45:00"), Qt::ISODate);
         QCOMPARE(formatter.dateTime(stamp, QStringLiteral("en_US")),
                  QLocale(QStringLiteral("en_US")).toString(stamp, QLocale::ShortFormat));
     }
@@ -44,8 +43,7 @@ private slots:
                  QStringLiteral("1.234,50 dB"));
         QCOMPARE(formatter.signedDb(-2.5, 1, QStringLiteral("de_DE")), QStringLiteral("−2,5 dB"));
         QCOMPARE(formatter.duration(1.25, 2, QStringLiteral("de_DE")), QStringLiteral("1,25 s"));
-        const auto stamp = QDateTime::fromString(QStringLiteral("2024-02-01T13:45:00"),
-                                                 Qt::ISODate);
+        const auto stamp = QDateTime::fromString(QStringLiteral("2024-02-01T13:45:00"), Qt::ISODate);
         QCOMPARE(formatter.dateTime(stamp, QStringLiteral("de_DE")),
                  QLocale(QStringLiteral("de_DE")).toString(stamp, QLocale::ShortFormat));
     }

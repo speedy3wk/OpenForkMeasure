@@ -7,7 +7,8 @@
 #include <functional>
 #include <memory>
 
-namespace report {
+namespace report
+{
 
 class Translator;
 
@@ -31,20 +32,21 @@ class Translator;
 //
 // In strict mode an unknown path is an error; otherwise it is empty and false. Every error names the
 // template and line ("name:12: message") and makes the rendering fail.
-class TemplateEngine {
+class TemplateEngine
+{
 public:
     // Reads the source of the template `name`; false with `error` set when it cannot.
-    using Loader = std::function<bool(const QString &name, QString &source, QString &error)>;
+    using Loader = std::function<bool(const QString& name, QString& source, QString& error)>;
     static constexpr int MaxPartialDepth = 16;
 
-    TemplateEngine(Loader loader, const Translator &translator, bool strict = true);
+    TemplateEngine(Loader loader, const Translator& translator, bool strict = true);
     ~TemplateEngine();
-    TemplateEngine(const TemplateEngine &) = delete;
-    TemplateEngine &operator=(const TemplateEngine &) = delete;
+    TemplateEngine(const TemplateEngine&) = delete;
+    TemplateEngine& operator=(const TemplateEngine&) = delete;
 
-    bool render(const QString &name, const QVariant &data, QString &html, QString &error);
+    bool render(const QString& name, const QVariant& data, QString& html, QString& error);
     // The partials the template `name` includes directly, sorted and without duplicates.
-    bool partialReferences(const QString &name, QStringList &partials, QString &error);
+    bool partialReferences(const QString& name, QStringList& partials, QString& error);
 
 private:
     struct Impl;

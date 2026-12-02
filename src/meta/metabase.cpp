@@ -17,11 +17,9 @@
  */
 #include "metabase.h"
 
-namespace Meta {
-
-Base::Base()
+namespace Meta
 {
 
-}
+Base::Base() {}
 
 } // namespace meta

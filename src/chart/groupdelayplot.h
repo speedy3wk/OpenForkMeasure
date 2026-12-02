@@ -20,7 +20,8 @@
 
 #include "frequencybasedplot.h"
 
-namespace Chart {
+namespace Chart
+{
 class GroupDelayPlot : public FrequencyBasedPlot
 {
     Q_OBJECT
@@ -28,12 +29,12 @@ class GroupDelayPlot : public FrequencyBasedPlot
     QML_UNCREATABLE("Plots are created by VariableChart")
 
 protected:
-    virtual SeriesItem *createSeriesFromSource(const Shared::Source &source) override;
+    virtual SeriesItem* createSeriesFromSource(const Shared::Source& source) override;
 
 public:
-    GroupDelayPlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
+    GroupDelayPlot(Settings* settings, QQuickItem* parent = Q_NULLPTR);
 
-    virtual void setSettings(Settings *settings) noexcept override;
+    virtual void setSettings(Settings* settings) noexcept override;
     virtual void storeSettings() noexcept override;
 };
 };

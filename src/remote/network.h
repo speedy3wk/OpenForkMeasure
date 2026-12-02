@@ -23,7 +23,8 @@
 
 #include <QDebug>
 
-namespace remote {
+namespace remote
+{
 
 inline constexpr int PROTOCOL_VERSION = 2;
 
@@ -34,25 +35,25 @@ class Network : public QObject
     Q_OBJECT
 
 public:
-    explicit Network(QObject *parent = nullptr);
+    explicit Network(QObject* parent = nullptr);
     ~Network();
     static const int DEFAULT_PORT = 49007;
     static const QString MULTICAST_IP;
     static const QHostAddress MULTICAST_ADDRESS;
 
-    typedef const std::function<void(const QByteArray &)> responseCallback;
+    typedef const std::function<void(const QByteArray&)> responseCallback;
     typedef const std::function<void()> errorCallback;
     typedef std::function<TCPReceiver*(void)> createTCPReceiver;
-    typedef std::function < QByteArray (const QHostAddress &&, const QByteArray &&) > tcpCallback;
+    typedef std::function<QByteArray(const QHostAddress&&, const QByteArray&&)> tcpCallback;
     typedef std::tuple<const std::shared_ptr<QObject>, responseCallback, errorCallback> responseErrorCallbacks;
 
     quint16 port() const noexcept;
     void setTcpCallback(tcpCallback callback) noexcept;
     void setTcpReceiver(createTCPReceiver receiverCreator) noexcept;
-    bool configureServer(const QSslCertificate &certificate, const QSslKey &key,
-                         const QByteArray &secret, quint16 port = DEFAULT_PORT);
-    bool replaceServerSecret(const QByteArray &secret);
-    void setPeerCredentials(const QByteArray &fingerprint, const QByteArray &secret);
+    bool configureServer(const QSslCertificate& certificate, const QSslKey& key, const QByteArray& secret,
+                         quint16 port = DEFAULT_PORT);
+    bool replaceServerSecret(const QByteArray& secret);
+    void setPeerCredentials(const QByteArray& fingerprint, const QByteArray& secret);
     QString lastError() const;
 
 public slots:
@@ -63,21 +64,21 @@ public slots:
     void joinMulticast();
     void unbindUDP();
 
-    bool sendUDP(const QByteArray &data, const QString &host = QString(), quint16 port = DEFAULT_PORT) const noexcept;
-    void sendTCP(const QByteArray &data, const QString host, quint16 port,
-                 remote::Network::responseErrorCallbacks callbacks) ;
+    bool sendUDP(const QByteArray& data, const QString& host = QString(), quint16 port = DEFAULT_PORT) const noexcept;
+    void sendTCP(const QByteArray& data, const QString host, quint16 port,
+                 remote::Network::responseErrorCallbacks callbacks);
 
     void readUDP() noexcept;
 
 signals:
-    void datagramReceived(QHostAddress senderAddress, int senderPort, const QByteArray &);
+    void datagramReceived(QHostAddress senderAddress, int senderPort, const QByteArray&);
 
 protected slots:
     void newTCPConnection();
 
 private:
-    QUdpSocket *m_udpSocket;
-    QSslServer *m_tcpServer;
+    QUdpSocket* m_udpSocket;
+    QSslServer* m_tcpServer;
     tcpCallback m_tcpCallback;
     QSslCertificate m_certificate;
     QSslKey m_privateKey;

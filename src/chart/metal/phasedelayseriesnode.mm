@@ -19,13 +19,13 @@
 #include "../phasedelayplot.h"
 #include <Metal/Metal.h>
 
-namespace Chart {
+namespace Chart
+{
 
 #define id_cast(T, t) static_cast<id<T>>(t)
 
-PhaseDelaySeriesNode::PhaseDelaySeriesNode(QQuickItem *item) : XYSeriesNode(item),
-    m_pointsPerOctave(0), m_coherenceThreshold(0), m_coherence(false),
-    m_pipeline(nullptr)
+PhaseDelaySeriesNode::PhaseDelaySeriesNode(QQuickItem* item)
+    : XYSeriesNode(item), m_pointsPerOctave(0), m_coherenceThreshold(0), m_coherence(false), m_pipeline(nullptr)
 {
 }
 
@@ -42,7 +42,7 @@ void PhaseDelaySeriesNode::initRender()
 void PhaseDelaySeriesNode::synchronizeSeries()
 {
     synchronizeMatrix();
-    if (auto *groupDelayPlot = dynamic_cast<PhaseDelayPlot *>(plot())) {
+    if (auto* groupDelayPlot = dynamic_cast<PhaseDelayPlot*>(plot())) {
         m_pointsPerOctave = groupDelayPlot->pointsPerOctave();
         m_coherence = groupDelayPlot->coherence();
         m_coherenceThreshold = groupDelayPlot->coherenceThreshold();
@@ -57,7 +57,7 @@ void PhaseDelaySeriesNode::renderSeries()
     }
 
     unsigned int maxBufferSize = m_pointsPerOctave * PPO_BUFFER_MUL, j = 0, verticiesCount = 0;
-    float *vertex_ptr = vertexBuffer(maxBufferSize);
+    float* vertex_ptr = vertexBuffer(maxBufferSize);
     float value(0), lastValue(0);
     float coherence = 0.f;
     int periods = 0;
@@ -66,20 +66,18 @@ void PhaseDelaySeriesNode::renderSeries()
     xadd = -1.0f * logf(m_xMin);
     xmul = width() / logf(m_xMax / m_xMin);
 
-    auto accumulate = [ &, this] (const unsigned int &i) {
+    auto accumulate = [&, this](const unsigned int& i) {
         auto v = m_source->phase(i).arg() + periods * 2.0 * M_PI;
         if (std::abs(lastValue - v) > M_PI) {
             periods += (lastValue - v) > 0 ? 1 : -1;
             v = m_source->phase(i).arg() + periods * 2.0 * M_PI;
         }
-        value +=  v;
+        value += v;
         lastValue = v;
         coherence += m_source->coherence(i);
     };
-    auto beforeSpline = [&] (const auto * value, auto, const auto & count) {
-        return (*value) / count;
-    };
-    auto collected = [&] (const float & f1, const float & f2, const float ac[4], const float c[4]) {
+    auto beforeSpline = [&](const auto* value, auto, const auto& count) { return (*value) / count; };
+    auto collected = [&](const float& f1, const float& f2, const float ac[4], const float c[4]) {
         float fx1 = (logf(f1) + xadd) * xmul;
         float fx2 = (logf(f2) + xadd) * xmul;
         auto points = std::min(MAX_LINE_SPLITF, std::abs(std::round(fx2 - fx1)));
@@ -101,10 +99,7 @@ void PhaseDelaySeriesNode::renderSeries()
             v2 /= x2;
             auto c2 = coherenceSpline(m_coherence, m_coherenceThreshold, c, t);
 
-            addLineSegment(vertex_ptr, j, verticiesCount,
-                           x1, -v1,
-                           x2, -v2,
-                           c1, c2);
+            addLineSegment(vertex_ptr, j, verticiesCount, x1, -v1, x2, -v2, c1, c2);
         }
         coherence = 0.f;
         value = 0.f;
@@ -118,11 +113,11 @@ void PhaseDelaySeriesNode::updateMatrix()
 {
     m_matrix = {};
     m_matrix.ortho(0, 1, m_yMin, m_yMax, -1, 1);
-    m_matrix.scale(1  / logf(m_xMax / m_xMin), 1.0f, 1.0f);
+    m_matrix.scale(1 / logf(m_xMax / m_xMin), 1.0f, 1.0f);
     m_matrix.translate(-1 * logf(m_xMin), 0);
 }
 
-const Shared::Source &PhaseDelaySeriesNode::source() const
+const Shared::Source& PhaseDelaySeriesNode::source() const
 {
     return m_source;
 }

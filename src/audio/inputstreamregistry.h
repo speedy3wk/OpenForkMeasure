@@ -11,7 +11,8 @@
 
 class InputDevice;
 
-namespace audio {
+namespace audio
+{
 
 class Stream;
 
@@ -21,17 +22,16 @@ class InputStreamRegistry : public QObject
     Q_OBJECT
 
 public:
-    using OpenInput = std::function<Stream *(InputDevice *, const Format &)>;
+    using OpenInput = std::function<Stream*(InputDevice*, const Format&)>;
 
-    explicit InputStreamRegistry(QObject *parent = nullptr);
+    explicit InputStreamRegistry(QObject* parent = nullptr);
     ~InputStreamRegistry() override;
-    Stream *open(const QString &deviceId, InputDevice *endpoint, const Format &format,
-                 const OpenInput &openNative);
+    Stream* open(const QString& deviceId, InputDevice* endpoint, const Format& format, const OpenInput& openNative);
     QString lastError() const;
 
 private:
     struct Session;
-    Stream *fail(const QString &message);
+    Stream* fail(const QString& message);
     std::map<QString, std::shared_ptr<Session>> m_sessions;
     QString m_error;
 };

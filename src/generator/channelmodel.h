@@ -30,33 +30,33 @@ class GeneratorChannelModel : public QAbstractListModel
     Q_PROPERTY(QStringList checked READ checked NOTIFY checkedChanged)
     Q_PROPERTY(QSet<int> checkedIndexes READ checkedIndexes NOTIFY checkedChanged)
     Q_PROPERTY(QString noneTitle MEMBER m_noneTitle)
-    Q_PROPERTY(QString allTitle  MEMBER m_allTitle )
-    Q_PROPERTY(Generator *generator READ generator WRITE setGenerator NOTIFY generatorChanged)
+    Q_PROPERTY(QString allTitle MEMBER m_allTitle)
+    Q_PROPERTY(Generator* generator READ generator WRITE setGenerator NOTIFY generatorChanged)
 
     QML_ELEMENT
 
 public:
-    explicit GeneratorChannelModel(QObject *parent = nullptr);
+    explicit GeneratorChannelModel(QObject* parent = nullptr);
 
     enum {
-        NameRole    = Qt::UserRole + 0,
-        TitleRole   = Qt::UserRole + 1,
+        NameRole = Qt::UserRole + 0,
+        TitleRole = Qt::UserRole + 1,
         CheckedRole = Qt::UserRole + 2,
         CheckedAbleRole = Qt::UserRole + 3,
         //ColorRole   = Qt::UserRole + 3
     };
 
-    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
-    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
-    Qt::ItemFlags flags(const QModelIndex &index) const override;
+    int rowCount(const QModelIndex& parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+    Qt::ItemFlags flags(const QModelIndex& index) const override;
     virtual QHash<int, QByteArray> roleNames() const override;
 
     QStringList list() const;
-    void setList(const QStringList &data);
-    Generator *generator() const;
-    void setGenerator(Generator *generator);
+    void setList(const QStringList& data);
+    Generator* generator() const;
+    void setGenerator(Generator* generator);
 
-    Q_INVOKABLE void check(const int &index, const bool &checked) noexcept;
+    Q_INVOKABLE void check(const int& index, const bool& checked) noexcept;
     Q_INVOKABLE int checkedCount() const;
     QStringList checked() const;
     QSet<int> checkedIndexes() const;
@@ -67,7 +67,7 @@ signals:
     void generatorChanged();
 
 private:
-    void checkAll(const bool &checked);
+    void checkAll(const bool& checked);
     void syncChannels();
 
     QStringList m_list;
@@ -77,7 +77,6 @@ private:
     QMetaObject::Connection m_channelsConnection;
 
     static const unsigned int m_allIndex = 0, m_noneIndex = 1;
-
 };
 
 #endif // CHANNELMODEL_H

@@ -38,24 +38,20 @@
 
 using namespace Chart;
 
-namespace {
-void appendTraceIds(const Shared::Source &source, QList<QUuid> &ids);
+namespace
+{
+void appendTraceIds(const Shared::Source& source, QList<QUuid>& ids);
 }
 
-VariableChart::VariableChart(QQuickItem *parent) :
-    QQuickItem(parent),
-    m_plot(nullptr),
-    m_sources(nullptr),
-    m_settings(nullptr),
-    m_selected(RTA),
-    m_darkMode(false)
+VariableChart::VariableChart(QQuickItem* parent)
+    : QQuickItem(parent), m_plot(nullptr), m_sources(nullptr), m_settings(nullptr), m_selected(RTA), m_darkMode(false)
 {
     setFlag(QQuickItem::ItemHasContents);
     initType();
 }
 void VariableChart::initType()
 {
-    XYPlot *newPlot = nullptr;
+    XYPlot* newPlot = nullptr;
     switch (m_selected) {
     case RTA:
         newPlot = new RTAPlot(m_settings, this);
@@ -126,11 +122,11 @@ void VariableChart::initType()
 
     const bool replacingPlot = m_plot;
     if (m_plot) {
-        if (newPlot && !qobject_cast<SpectrogramPlot *>(m_plot)) {
+        if (newPlot && !qobject_cast<SpectrogramPlot*>(m_plot)) {
             if (m_selected != Spectrogram) {
                 newPlot->setSelected(m_plot->selected());
             } else if (m_sources) {
-                for (const auto &id : m_plot->selected()) {
+                for (const auto& id : m_plot->selected()) {
                     QList<QUuid> traces;
                     appendTraceIds(m_sources->getByUUid(id), traces);
                     if (!traces.isEmpty()) {
@@ -146,7 +142,8 @@ void VariableChart::initType()
         m_plot->setParent(nullptr);
         m_plot->setParentItem(nullptr);
         m_plot->deleteLater();
-        if (newPlot) newPlot->storeSettings();
+        if (newPlot)
+            newPlot->storeSettings();
     }
 
     m_plot = newPlot;
@@ -163,13 +160,13 @@ QString VariableChart::typeString() const
 {
     try {
         return typeMap.at(m_selected);
-    } catch (std::exception &e) {
-        qDebug() << __FILE__ << ":" << __LINE__  << e.what();
+    } catch (std::exception& e) {
+        qDebug() << __FILE__ << ":" << __LINE__ << e.what();
     }
     Q_ASSERT(false);
     return "";
 }
-void VariableChart::setType(const Type &type)
+void VariableChart::setType(const Type& type)
 {
     if (m_selected != type) {
         const bool preserveSelection = m_plot && m_selected != Spectrogram && type != Spectrogram;
@@ -183,20 +180,20 @@ void VariableChart::setType(const Type &type)
         emit typeChanged();
     }
 }
-void VariableChart::setTypeByString(const QString &type)
+void VariableChart::setTypeByString(const QString& type)
 {
-    for (auto &it : typeMap) {
+    for (auto& it : typeMap) {
         if (it.second == type) {
             return setType(it.first);
         }
     }
     qDebug() << "unknown type" << type;
 }
-Settings *VariableChart::settings() const noexcept
+Settings* VariableChart::settings() const noexcept
 {
     return m_settings;
 }
-void VariableChart::setSettings(Settings *settings) noexcept
+void VariableChart::setSettings(Settings* settings) noexcept
 {
     if (m_settings == settings) {
         return;
@@ -237,21 +234,21 @@ void VariableChart::setSettings(Settings *settings) noexcept
     }
     emit settingsChanged();
 }
-void VariableChart::removeDataSource(const Shared::Source &source)
+void VariableChart::removeDataSource(const Shared::Source& source)
 {
     if (m_plot) {
         m_plot->removeDataSource(source);
     }
 }
 
-void VariableChart::setSourceZIndex(const QUuid &source, int index)
+void VariableChart::setSourceZIndex(const QUuid& source, int index)
 {
     if (m_plot) {
         m_plot->setSourceZIndex(source, index);
     }
 }
 
-XYPlot *VariableChart::plot() const noexcept
+XYPlot* VariableChart::plot() const noexcept
 {
     return m_plot;
 }
@@ -265,21 +262,21 @@ QStringList VariableChart::selectedSourceIds() const
 {
     QStringList ids;
     if (m_plot) {
-        for (const auto &id : m_plot->selected())
+        for (const auto& id : m_plot->selected())
             if (!id.isNull() && (!m_sources || m_sources->getByUUid(id)) && !ids.contains(id.toString()))
                 ids.append(id.toString());
     }
     return ids;
 }
 
-bool VariableChart::setSelectedSourceIds(const QStringList &ids)
+bool VariableChart::setSelectedSourceIds(const QStringList& ids)
 {
     if (!m_plot) {
         qWarning("Cannot select traces on a chart without a plot.");
         return false;
     }
     QList<QUuid> selected;
-    for (const auto &value : ids) {
+    for (const auto& value : ids) {
         const QUuid id(value);
         if (id.isNull() || selected.contains(id)) {
             qWarning() << "Invalid or duplicate analysis trace ID:" << value;
@@ -293,10 +290,11 @@ bool VariableChart::setSelectedSourceIds(const QStringList &ids)
     return true;
 }
 
-namespace {
-void appendTraceIds(const SourceList *list, QList<QUuid> &ids);
+namespace
+{
+void appendTraceIds(const SourceList* list, QList<QUuid>& ids);
 
-void appendTraceIds(const Shared::Source &source, QList<QUuid> &ids)
+void appendTraceIds(const Shared::Source& source, QList<QUuid>& ids)
 {
     if (auto group = std::dynamic_pointer_cast<Source::Group>(source))
         appendTraceIds(group->sourceList(), ids);
@@ -306,14 +304,14 @@ void appendTraceIds(const Shared::Source &source, QList<QUuid> &ids)
         ids.append(source.uuid());
 }
 
-void appendTraceIds(const SourceList *list, QList<QUuid> &ids)
+void appendTraceIds(const SourceList* list, QList<QUuid>& ids)
 {
-    for (const auto &item : list->items())
+    for (const auto& item : list->items())
         appendTraceIds(item, ids);
 }
 }
 
-bool VariableChart::showSource(const Shared::Source &source)
+bool VariableChart::showSource(const Shared::Source& source)
 {
     if (!m_plot || !source)
         return false;
@@ -326,7 +324,7 @@ bool VariableChart::showSource(const Shared::Source &source)
         return true;
     }
     auto selected = m_plot->selected();
-    for (const auto &id : ids)
+    for (const auto& id : ids)
         if (!selected.contains(id))
             selected.append(id);
     m_plot->setSelected(selected);
@@ -344,8 +342,7 @@ QString VariableChart::frequencyNote(double frequency, double referencePitch) co
     return Piano::label(frequency, referencePitch, temperament());
 }
 
-QString VariableChart::frequencyNote(double frequency, double referencePitch,
-                                     int temperament) const
+QString VariableChart::frequencyNote(double frequency, double referencePitch, int temperament) const
 {
     return Piano::label(frequency, referencePitch, temperamentFromIndex(temperament));
 }
@@ -468,12 +465,12 @@ void VariableChart::setKeyboardTemperament(int temperament)
     emit keyboardTemperamentChanged(temperament);
 }
 
-SourceList *VariableChart::sources() const noexcept
+SourceList* VariableChart::sources() const noexcept
 {
     return m_sources;
 }
 
-void VariableChart::setSources(SourceList *sourceList)
+void VariableChart::setSources(SourceList* sourceList)
 {
     if (m_sources == sourceList)
         return;
@@ -487,19 +484,19 @@ void VariableChart::setSources(SourceList *sourceList)
     emit sourcesChanged();
 }
 
-void VariableChart::connectSources(SourceList *sourceList, bool selectExisting)
+void VariableChart::connectSources(SourceList* sourceList, bool selectExisting)
 {
     if (m_plot) {
         m_plot->connectSources(sourceList, selectExisting);
     }
 }
 
-const bool &VariableChart::darkMode() const noexcept
+const bool& VariableChart::darkMode() const noexcept
 {
     return m_darkMode;
 }
 
-void VariableChart::setDarkMode(const bool &darkMode) noexcept
+void VariableChart::setDarkMode(const bool& darkMode) noexcept
 {
     m_darkMode = darkMode;
     if (m_plot) {
@@ -511,10 +508,10 @@ void VariableChart::setDarkMode(const bool &darkMode) noexcept
 void VariableChart::updateZOrders() noexcept
 {
     if (!m_plot || !m_sources) {
-        return ;
+        return;
     }
     auto total = m_sources->count();
-    for (auto &&source : *m_sources) {
+    for (auto&& source : *m_sources) {
         if (source) {
             auto z = total - m_sources->indexOf(source);
             setSourceZIndex(source->uuid(), z);

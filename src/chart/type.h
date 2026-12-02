@@ -21,25 +21,40 @@
 #include <map>
 #include <QString>
 
-namespace Chart {
+namespace Chart
+{
 
-enum Type {RTA, Magnitude, Phase, Scope, Impulse, Step, Coherence, GroupDelay, PhaseDelay, Spectrogram, CrestFactor, Nyquist, Level, SPL, Timeline};
-static std::map<Type, QString> typeMap = {
-    {RTA,       "Spectrum"},
-    {Magnitude, "Magnitude"},
-    {Phase,     "Phase"},
-    {Scope,     "Scope"},
-    {Impulse,   "Impulse"},
-    {Step,      "Step"},
-    {Coherence, "Coherence"},
-    {GroupDelay, "Group Delay"},
-    {PhaseDelay, "Phase Delay"},
-    {Spectrogram, "Spectrogram"},
-    {CrestFactor, "Crest Factor"},
-    {Nyquist,   "Nyquist"},
-    {Level,     "Level"},
-    {Timeline,  "Timeline"},
-    {SPL,       "Numeric"}
+enum Type {
+    RTA,
+    Magnitude,
+    Phase,
+    Scope,
+    Impulse,
+    Step,
+    Coherence,
+    GroupDelay,
+    PhaseDelay,
+    Spectrogram,
+    CrestFactor,
+    Nyquist,
+    Level,
+    SPL,
+    Timeline
 };
+static std::map<Type, QString> typeMap = {{RTA, "Spectrum"},
+                                          {Magnitude, "Magnitude"},
+                                          {Phase, "Phase"},
+                                          {Scope, "Scope"},
+                                          {Impulse, "Impulse"},
+                                          {Step, "Step"},
+                                          {Coherence, "Coherence"},
+                                          {GroupDelay, "Group Delay"},
+                                          {PhaseDelay, "Phase Delay"},
+                                          {Spectrogram, "Spectrogram"},
+                                          {CrestFactor, "Crest Factor"},
+                                          {Nyquist, "Nyquist"},
+                                          {Level, "Level"},
+                                          {Timeline, "Timeline"},
+                                          {SPL, "Numeric"}};
 }
 #endif // TYPE_H

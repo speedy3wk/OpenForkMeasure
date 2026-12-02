@@ -22,14 +22,13 @@
 #include <QDebug>
 
 struct Complex {
-
     static const Complex i;
 
-    float real { 0 };
-    float imag { 0 };
+    float real{0};
+    float imag{0};
 
     Complex() = default;
-    Complex (float r, float i = 0.0): real(r), imag(i) {}
+    Complex(float r, float i = 0.0) : real(r), imag(i) {}
 
     float abs() const noexcept;
     float absSquared() const noexcept;
@@ -37,42 +36,42 @@ struct Complex {
 
     const Complex conjugate() const;
     const Complex normalize() const;
-    const Complex rotate(const float &a) const;
-    void polar(const float &phase);
-    void polar(const Complex &a, const Complex &b);
+    const Complex rotate(const float& a) const;
+    void polar(const float& phase);
+    void polar(const Complex& a, const Complex& b);
 
-    Complex &operator=(const float &r);
+    Complex& operator=(const float& r);
 
-    const Complex operator+(const float &r) const;
-    const Complex operator+(const Complex &c) const;
+    const Complex operator+(const float& r) const;
+    const Complex operator+(const Complex& c) const;
 
-    Complex &operator+=(const float &r);
-    Complex &operator+=(const Complex &c);
+    Complex& operator+=(const float& r);
+    Complex& operator+=(const Complex& c);
 
-    const Complex operator-(const float &r) const;
-    const Complex operator-(const Complex &c) const;
+    const Complex operator-(const float& r) const;
+    const Complex operator-(const Complex& c) const;
 
-    Complex &operator-=(const float &r);
-    Complex &operator-=(const Complex &c);
+    Complex& operator-=(const float& r);
+    Complex& operator-=(const Complex& c);
 
-    const Complex operator/(const float &r) const;
-    const Complex operator/(const Complex &c) const;
+    const Complex operator/(const float& r) const;
+    const Complex operator/(const Complex& c) const;
 
-    Complex &operator/=(const float &r);
-    Complex &operator/=(const Complex &c);
+    Complex& operator/=(const float& r);
+    Complex& operator/=(const Complex& c);
 
-    Complex operator*(const float &r) const;
-    Complex operator*(const Complex &c) const;
+    Complex operator*(const float& r) const;
+    Complex operator*(const Complex& c) const;
 
-    Complex &operator*=(const float &r);
-    Complex &operator*=(const Complex &c);
+    Complex& operator*=(const float& r);
+    Complex& operator*=(const Complex& c);
 
-    bool operator==(const Complex &c) const;
-    bool operator!=(const Complex &c) const;
+    bool operator==(const Complex& c) const;
+    bool operator!=(const Complex& c) const;
 
-    bool operator<(const Complex &c) const;
+    bool operator<(const Complex& c) const;
 };
 
-QDebug operator<<(QDebug dbg, const Complex &c);
+QDebug operator<<(QDebug dbg, const Complex& c);
 
 #endif // COMPLEX_H

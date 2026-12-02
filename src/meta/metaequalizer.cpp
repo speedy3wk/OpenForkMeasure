@@ -18,19 +18,17 @@
 
 #include "metaequalizer.h"
 
-namespace Meta {
-
-Equalizer::Equalizer() : Base(), m_mode(Input::FFT14)
+namespace Meta
 {
 
-}
+Equalizer::Equalizer() : Base(), m_mode(Input::FFT14) {}
 
 Input::Mode Equalizer::mode() const
 {
     return m_mode;
 }
 
-void Equalizer::setMode(const Input::Mode &newMode)
+void Equalizer::setMode(const Input::Mode& newMode)
 {
     if (m_mode == newMode)
         return;

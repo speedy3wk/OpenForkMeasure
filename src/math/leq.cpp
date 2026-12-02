@@ -20,7 +20,8 @@
 #include <algorithm>
 #include <limits>
 
-namespace math {
+namespace math
+{
 
 Leq::LiveValue::Budget Leq::LiveValue::budget(double limitDb) const
 {
@@ -35,10 +36,11 @@ Leq::LiveValue::Budget Leq::LiveValue::budget(double limitDb) const
     return windowCovered ? Safe : Unknown;
 }
 
-Leq::Leq() : m_integration((*m_timeMap.rbegin()).first, 13),
-    m_secondEnergy(m_sampleRate, math::EnergyAccumulator::referencePressurePa),
-    m_intervalEnergy(m_sampleRate, math::EnergyAccumulator::referencePressurePa),
-    m_totalEnergy(m_sampleRate, math::EnergyAccumulator::referencePressurePa)
+Leq::Leq()
+    : m_integration((*m_timeMap.rbegin()).first, 13),
+      m_secondEnergy(m_sampleRate, math::EnergyAccumulator::referencePressurePa),
+      m_intervalEnergy(m_sampleRate, math::EnergyAccumulator::referencePressurePa),
+      m_totalEnergy(m_sampleRate, math::EnergyAccumulator::referencePressurePa)
 {
     for (std::size_t i = 0; i < m_windows.size(); ++i)
         m_windows[i] = math::ClockWindow(supportedWindowMinutes[i]);
@@ -115,14 +117,14 @@ math::EnergyInterval Leq::openInterval() const
     return interval;
 }
 
-void Leq::addToWindow(math::ClockWindow &window, const math::EnergyInterval &interval,
-                      const QTimeZone &zone, bool timingBad, unsigned int sampleRate)
+void Leq::addToWindow(math::ClockWindow& window, const math::EnergyInterval& interval, const QTimeZone& zone,
+                      bool timingBad, unsigned int sampleRate)
 {
     const auto start = math::ClockWindow::startUtcMs(interval.utcStartMs, zone, window.minutes());
     if (window.startsNew(start))
         window.begin(start, interval);
-    window.add(interval, interval.sumSquaredFullScale, std::isfinite(interval.sumSquaredFullScale),
-               timingBad, sampleRate);
+    window.add(interval, interval.sumSquaredFullScale, std::isfinite(interval.sumSquaredFullScale), timingBad,
+               sampleRate);
 }
 
 void Leq::closeInterval()
@@ -130,10 +132,10 @@ void Leq::closeInterval()
     auto interval = openInterval();
     if (!interval.sampleCount)
         return;
-    const auto *previous = m_previousInterval ? &*m_previousInterval : nullptr;
+    const auto* previous = m_previousInterval ? &*m_previousInterval : nullptr;
     const bool timingBad = math::intervalHasUncertainClock(interval, previous, m_sampleRate);
     for (std::size_t i = 0; i < m_windows.size(); ++i) {
-        auto &window = m_windows[i];
+        auto& window = m_windows[i];
         if (window.startsNew(math::ClockWindow::startUtcMs(interval.utcStartMs, m_clockZone, window.minutes())))
             recordWindowMaximum(i, window);
         addToWindow(window, interval, m_clockZone, timingBad, m_sampleRate);
@@ -143,21 +145,21 @@ void Leq::closeInterval()
         interval.quality |= math::EnergyInterval::GapBefore;
     m_timeline.push_back(interval);
     m_running.push_back(running(interval));
-    const auto end = [this](const math::EnergyInterval &value) {
+    const auto end = [this](const math::EnergyInterval& value) {
         return value.utcStartMs + qint64(value.sampleCount * 1000 / m_sampleRate);
     };
-    while (m_timeline.size() > 1 && (m_timeline.size() > 4096 ||
-           end(m_timeline.back()) - m_timeline.front().utcStartMs > 1800000)) {
+    while (m_timeline.size() > 1 &&
+           (m_timeline.size() > 4096 || end(m_timeline.back()) - m_timeline.front().utcStartMs > 1800000)) {
         m_timeline.pop_front();
         m_running.pop_front();
     }
 }
 
-Leq::Running Leq::running(const math::EnergyInterval &interval) const
+Leq::Running Leq::running(const math::EnergyInterval& interval) const
 {
     Running result;
     result.endSample = interval.firstSample + interval.sampleCount;
-    const auto &clock = m_windows[windowIndex(30)];
+    const auto& clock = m_windows[windowIndex(30)];
     if (clock.samples()) {
         result.clockDb = 10.0 * std::log10(clock.meanSquare());
         result.clockFirstSample = clock.firstFrame();
@@ -182,12 +184,9 @@ void Leq::setSampleRate(unsigned int sampleRate)
         return;
     }
     m_sampleRate = sampleRate;
-    m_secondEnergy = math::EnergyAccumulator(
-        sampleRate, math::EnergyAccumulator::referencePressurePa);
-    m_intervalEnergy = math::EnergyAccumulator(
-        sampleRate, math::EnergyAccumulator::referencePressurePa);
-    m_totalEnergy = math::EnergyAccumulator(
-        sampleRate, math::EnergyAccumulator::referencePressurePa);
+    m_secondEnergy = math::EnergyAccumulator(sampleRate, math::EnergyAccumulator::referencePressurePa);
+    m_intervalEnergy = math::EnergyAccumulator(sampleRate, math::EnergyAccumulator::referencePressurePa);
+    m_totalEnergy = math::EnergyAccumulator(sampleRate, math::EnergyAccumulator::referencePressurePa);
     reset();
 }
 
@@ -231,12 +230,12 @@ std::size_t Leq::windowIndex(unsigned int minutes)
                        supportedWindowMinutes.begin());
 }
 
-void Leq::recordWindowMaximum(std::size_t index, const math::ClockWindow &window)
+void Leq::recordWindowMaximum(std::size_t index, const math::ClockWindow& window)
 {
     if (!window.samples() || !window.valid())
         return;
     const auto db = 10.0 * std::log10(window.meanSquare());
-    auto &maximum = window.complete(m_sampleRate) ? m_windowMaximaComplete[index] : m_windowMaximaObserved[index];
+    auto& maximum = window.complete(m_sampleRate) ? m_windowMaximaComplete[index] : m_windowMaximaObserved[index];
     if (std::isnan(maximum) || db > maximum)
         maximum = db;
 }
@@ -259,8 +258,8 @@ Leq::Statistic Leq::sampledPeak() const
 {
     auto result = total();
     const auto energy = m_totalEnergy.result();
-    result.db = energy.sampleCount > energy.invalidSampleCount ?
-        20.0 * std::log10(energy.peakFullScale) : std::numeric_limits<double>::quiet_NaN();
+    result.db = energy.sampleCount > energy.invalidSampleCount ? 20.0 * std::log10(energy.peakFullScale)
+                                                               : std::numeric_limits<double>::quiet_NaN();
     return result;
 }
 
@@ -272,12 +271,11 @@ Leq::Statistic Leq::interpolatedPeak() const
     return result;
 }
 
-Leq::Statistic Leq::rollingMaximum(const QString &time) const
+Leq::Statistic Leq::rollingMaximum(const QString& time) const
 {
     Statistic result;
-    const auto it = std::find_if(m_timeMap.begin(), m_timeMap.end(), [&time](const auto &entry) {
-        return entry.second == time;
-    });
+    const auto it =
+        std::find_if(m_timeMap.begin(), m_timeMap.end(), [&time](const auto& entry) { return entry.second == time; });
     if (it == m_timeMap.end() || it->first > m_integration.size())
         return result;
     const auto index = windowIndex(unsigned(it->first / 60));
@@ -343,12 +341,11 @@ float Leq::maximumSampleValue() const
     return m_maximumSampleValue;
 }
 
-Leq::LiveValue Leq::liveValue(const QString &time) const
+Leq::LiveValue Leq::liveValue(const QString& time) const
 {
     LiveValue result;
-    const auto it = std::find_if(m_timeMap.begin(), m_timeMap.end(), [&time](const auto &entry) {
-        return entry.second == time;
-    });
+    const auto it =
+        std::find_if(m_timeMap.begin(), m_timeMap.end(), [&time](const auto& entry) { return entry.second == time; });
     if (it == m_timeMap.end() || m_sampleRate == 0) {
         qWarning() << "Unsupported live Leq time or sample rate:" << time << m_sampleRate;
         return result;
@@ -365,14 +362,13 @@ Leq::LiveValue Leq::liveValue(const QString &time) const
     const auto seconds = std::min(m_validSeconds, it->first);
     result.seconds = seconds + double(m_secondSamples) / m_sampleRate;
     if (result.seconds > 0) {
-        const auto energy = m_integration.lastValue(seconds) +
-                            partial.sumSquaredFullScale / m_sampleRate;
+        const auto energy = m_integration.lastValue(seconds) + partial.sumSquaredFullScale / m_sampleRate;
         result.db = 10.0 * std::log10(energy / result.seconds);
     }
     return result;
 }
 
-void Leq::beginBlock(qint64 utcStartMs, const QTimeZone &zone)
+void Leq::beginBlock(qint64 utcStartMs, const QTimeZone& zone)
 {
     if (utcStartMs <= 0 || !zone.isValid() || m_sampleRate == 0) {
         qWarning() << "Live Leq preview needs a valid clock, time zone and sample rate.";
@@ -393,7 +389,7 @@ void Leq::beginBlock(qint64 utcStartMs, const QTimeZone &zone)
     startInterval();
 }
 
-Leq::LiveValue Leq::livePreview(const QString &time) const
+Leq::LiveValue Leq::livePreview(const QString& time) const
 {
     auto result = liveValue(time);
     const auto window = liveWindow(30);
@@ -420,9 +416,9 @@ Leq::LiveValue Leq::liveWindow(unsigned int minutes) const
     auto window = m_windows[std::size_t(index - supportedWindowMinutes.begin())];
     const auto open = openInterval();
     if (open.sampleCount) {
-        const auto *previous = m_previousInterval ? &*m_previousInterval : nullptr;
-        addToWindow(window, open, m_clockZone,
-                    math::intervalHasUncertainClock(open, previous, m_sampleRate), m_sampleRate);
+        const auto* previous = m_previousInterval ? &*m_previousInterval : nullptr;
+        addToWindow(window, open, m_clockZone, math::intervalHasUncertainClock(open, previous, m_sampleRate),
+                    m_sampleRate);
     }
     const auto sampleUtcMs = m_clockUtcMs + qint64(m_clockSamples * 1000 / m_sampleRate);
     result.sampleUtcMs = sampleUtcMs;
@@ -454,11 +450,10 @@ Leq::LiveValue Leq::liveWindow(unsigned int minutes) const
     return result;
 }
 
-float Leq::sampleValue(const QString &time) const
+float Leq::sampleValue(const QString& time) const
 {
-    const auto it = std::find_if(m_timeMap.begin(), m_timeMap.end(), [&time](const auto &entry) {
-        return entry.second == time;
-    });
+    const auto it =
+        std::find_if(m_timeMap.begin(), m_timeMap.end(), [&time](const auto& entry) { return entry.second == time; });
     if (it == m_timeMap.end()) {
         qWarning() << "Unsupported Leq integration time:" << time;
         return std::numeric_limits<float>::quiet_NaN();
@@ -471,7 +466,7 @@ float Leq::sampleValue(const QString &time) const
 QStringList Leq::availableTimes()
 {
     QStringList typeList;
-    for (const auto &type : m_timeMap) {
+    for (const auto& type : m_timeMap) {
         typeList << type.second;
     }
     typeList.sort();
@@ -483,11 +478,9 @@ QString Leq::timeName() const
     return m_timeMap.at(m_integration.size());
 }
 
-void Leq::setTime(const QString &time)
+void Leq::setTime(const QString& time)
 {
-    auto it = std::find_if(m_timeMap.begin(), m_timeMap.end(), [time](const auto & el) {
-        return el.second == time;
-    });
+    auto it = std::find_if(m_timeMap.begin(), m_timeMap.end(), [time](const auto& el) { return el.second == time; });
 
     if (it != m_timeMap.end()) {
         m_integration.setSize(it->first);

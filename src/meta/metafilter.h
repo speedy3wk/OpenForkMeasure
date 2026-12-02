@@ -22,7 +22,8 @@
 #include "metabase.h"
 #include "metainput.h"
 
-namespace Meta {
+namespace Meta
+{
 
 class Filter : public Base
 {
@@ -31,18 +32,18 @@ class Filter : public Base
 
 public:
     enum Type {
-        ButterworthLPF      =  0,
-        ButterworthHPF      =  1,
-        LinkwitzRileyLPF    =  2,
-        LinkwitzRileyHPF    =  3,
-        BesselLPF           =  4,
-        BesselHPF           =  5,
-        APF                 =  6,
-        Peak                =  7,
-        HighShelf           =  8,
-        LowShelf            =  9,
-        Notch               = 10,
-        BPF                 = 11
+        ButterworthLPF = 0,
+        ButterworthHPF = 1,
+        LinkwitzRileyLPF = 2,
+        LinkwitzRileyHPF = 3,
+        BesselLPF = 4,
+        BesselHPF = 5,
+        APF = 6,
+        Peak = 7,
+        HighShelf = 8,
+        LowShelf = 9,
+        Notch = 10,
+        BPF = 11
     };
     Q_ENUM(Type)
 
@@ -53,8 +54,8 @@ public:
     void setType(Type newType);
     QStringList getAvailableTypes() const;
 
-    const Input::Mode &mode() const;
-    void setMode(const Input::Mode &newMode);
+    const Input::Mode& mode() const;
+    void setMode(const Input::Mode& newMode);
     static QStringList getAvailableModes();
 
     float cornerFrequency() const;
@@ -79,7 +80,7 @@ public:
     bool isQAvailable() const;
     bool isGainAvailable() const;
 
-//virtual signals:
+    //virtual signals:
     virtual void typeChanged(Meta::Filter::Type) = 0;
     virtual void modeChanged(Meta::Input::Mode) = 0;
     virtual void cornerFrequencyChanged(float) = 0;

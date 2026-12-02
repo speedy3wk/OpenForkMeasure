@@ -18,11 +18,12 @@
 
 #import <Foundation/Foundation.h>
 
-namespace macosmenu {
+namespace macosmenu
+{
 
 void disableSystemFullScreenItem()
 {
-    [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"NSFullScreenMenuItemEverywhere": @NO}];
+    [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"NSFullScreenMenuItemEverywhere" : @NO}];
 }
 
 }

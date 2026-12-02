@@ -18,12 +18,10 @@
 #include "source_shared.h"
 #include "abstract/source.h"
 
-namespace Shared {
-
-Source::Source(std::shared_ptr<Abstract::Source> ptr)
-    : std::shared_ptr<Abstract::Source>(ptr)
+namespace Shared
 {
-}
+
+Source::Source(std::shared_ptr<Abstract::Source> ptr) : std::shared_ptr<Abstract::Source>(ptr) {}
 
 Source::~Source() = default;
 

@@ -10,7 +10,8 @@
 #include <deque>
 #include <vector>
 
-namespace Chart {
+namespace Chart
+{
 
 class SpectrogramHistory
 {
@@ -42,7 +43,7 @@ public:
         m_interval = (duration + intervals - 1) / intervals;
         auto rows = std::move(m_rows);
         m_rows.clear();
-        for (auto &row : rows)
+        for (auto& row : rows)
             appendRow(std::move(row));
         prune();
     }
@@ -61,10 +62,10 @@ public:
             return;
 
         if (!m_rows.empty()) {
-            const auto &previous = m_rows.back().data;
+            const auto& previous = m_rows.back().data;
             if (previous.size() != data.size() ||
                 !std::equal(previous.begin(), previous.end(), data.begin(),
-                            [](const Point &a, const Point &b) { return a.frequency == b.frequency; }))
+                            [](const Point& a, const Point& b) { return a.frequency == b.frequency; }))
                 clear();
         }
         if (m_lastTimestamp >= 0)
@@ -76,29 +77,21 @@ public:
 
     std::size_t size() const { return m_rows.size(); }
 
-    std::size_t vertexCount() const
-    {
-        return hasMesh() ? m_rows.size() * m_rows.front().data.size() : 0;
-    }
+    std::size_t vertexCount() const { return hasMesh() ? m_rows.size() * m_rows.front().data.size() : 0; }
 
     std::size_t indexCount() const
     {
-        return hasMesh() ? (m_rows.size() - 1) * m_rows.front().data.size() * 2 +
-                          (m_rows.size() - 2) * 2 : 0;
+        return hasMesh() ? (m_rows.size() - 1) * m_rows.front().data.size() * 2 + (m_rows.size() - 2) * 2 : 0;
     }
 
-    std::size_t vertexCapacity() const
-    {
-        return hasMesh() ? capacityRows() * m_rows.front().data.size() * 6 : 0;
-    }
+    std::size_t vertexCapacity() const { return hasMesh() ? capacityRows() * m_rows.front().data.size() * 6 : 0; }
 
     std::size_t indexCapacity() const
     {
-        return hasMesh() ? (capacityRows() - 1) * m_rows.front().data.size() * 2 +
-                          (capacityRows() - 2) * 2 : 0;
+        return hasMesh() ? (capacityRows() - 1) * m_rows.front().data.size() * 2 + (capacityRows() - 2) * 2 : 0;
     }
 
-    void writeMesh(float *vertices, unsigned int *indices, int floor, int min, int mid, int max) const
+    void writeMesh(float* vertices, unsigned int* indices, int floor, int min, int mid, int max) const
     {
         Q_ASSERT(floor < min && min < mid && mid < max);
         if (!hasMesh())
@@ -107,7 +100,7 @@ public:
         std::size_t vertex = 0;
         for (auto row = m_rows.crbegin(); row != m_rows.crend(); ++row) {
             const float age = static_cast<float>(m_time - row->time) / 1000.f;
-            for (const auto &point : row->data) {
+            for (const auto& point : row->data) {
                 const auto rgba = color(point.power, floor, min, mid, max);
                 vertices[vertex++] = point.frequency;
                 vertices[vertex++] = age;
@@ -137,10 +130,7 @@ private:
         Data data;
     };
 
-    bool hasMesh() const
-    {
-        return m_rows.size() > 1 && m_rows.front().data.size() > 1;
-    }
+    bool hasMesh() const { return m_rows.size() > 1 && m_rows.front().data.size() > 1; }
 
     std::size_t capacityRows() const
     {
@@ -153,13 +143,13 @@ private:
     void appendRow(Row row)
     {
         if (!m_rows.empty() && m_rows.back().time / m_interval == row.time / m_interval) {
-            auto &previous = m_rows.back();
+            auto& previous = m_rows.back();
             const auto samples = previous.samples + row.samples;
             const double weight = static_cast<double>(row.samples) / samples;
             // Average linear power before applying display thresholds.
             for (std::size_t i = 0; i < row.data.size(); ++i)
-                previous.data[i].power += static_cast<float>(
-                    (static_cast<double>(row.data[i].power) - previous.data[i].power) * weight);
+                previous.data[i].power +=
+                    static_cast<float>((static_cast<double>(row.data[i].power) - previous.data[i].power) * weight);
             previous.samples = samples;
             previous.time = row.time;
         } else {
@@ -180,7 +170,8 @@ private:
     static std::array<float, 4> color(float power, int floor, int min, int mid, int max)
     {
         const float level = power > 0 && std::isfinite(power)
-                            ? std::clamp(10.f * std::log10(power), float(floor), float(max)) : float(floor);
+                                ? std::clamp(10.f * std::log10(power), float(floor), float(max))
+                                : float(floor);
         constexpr std::array<float, 3> blue{33.f / 255, 150.f / 255, 243.f / 255};
         constexpr std::array<float, 3> green{139.f / 255, 195.f / 255, 74.f / 255};
         constexpr std::array<float, 3> red{244.f / 255, 67.f / 255, 54.f / 255};
@@ -188,8 +179,8 @@ private:
         if (level < min) {
             result[3] = (level - floor) / (min - floor);
         } else {
-            const auto &first = level < mid ? blue : green;
-            const auto &second = level < mid ? green : red;
+            const auto& first = level < mid ? blue : green;
+            const auto& second = level < mid ? green : red;
             const float fraction = level < mid ? (level - min) / (mid - min) : (level - mid) / (max - mid);
             for (std::size_t i = 0; i < first.size(); ++i)
                 result[i] = first[i] + fraction * (second[i] - first[i]);

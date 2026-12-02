@@ -19,13 +19,12 @@
 #include "../stepplot.h"
 #include <Metal/Metal.h>
 
-namespace Chart {
+namespace Chart
+{
 
 #define id_cast(T, t) static_cast<id<T>>(t)
 
-StepSeriesNode::StepSeriesNode(QQuickItem *item) : XYSeriesNode(item), m_pipeline(nullptr)
-{
-}
+StepSeriesNode::StepSeriesNode(QQuickItem* item) : XYSeriesNode(item), m_pipeline(nullptr) {}
 
 StepSeriesNode::~StepSeriesNode()
 {
@@ -39,7 +38,7 @@ void StepSeriesNode::initRender()
 
 void StepSeriesNode::synchronizeSeries()
 {
-    if (auto *stepPlot = qobject_cast<StepPlot *>(plot())) {
+    if (auto* stepPlot = qobject_cast<StepPlot*>(plot())) {
         m_zero = stepPlot->zero();
     }
     synchronizeMatrix();
@@ -52,8 +51,9 @@ void StepSeriesNode::renderSeries()
         return;
     }
 
-    unsigned int maxBufferSize = (m_source->timeDomainSize() - 1) * VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE, verticiesCount = 0;
-    float *vertex_ptr = vertexBuffer(maxBufferSize);
+    unsigned int maxBufferSize = (m_source->timeDomainSize() - 1) * VERTEX_PER_SEGMENT * LINE_VERTEX_SIZE,
+                 verticiesCount = 0;
+    float* vertex_ptr = vertexBuffer(maxBufferSize);
 
     float res = 0.f;
     float offsetValue = 0;
@@ -68,10 +68,8 @@ void StepSeriesNode::renderSeries()
         if (m_source->impulseTime(i) < m_zero) {
             offsetValue = res;
         }
-        addLineSegment(vertex_ptr, j, verticiesCount,
-                       m_source->impulseTime(i), res,
-                       m_source->impulseTime(i + 1), res + m_source->impulseValue(i + 1) - dcOffset,
-                       1, 1);
+        addLineSegment(vertex_ptr, j, verticiesCount, m_source->impulseTime(i), res, m_source->impulseTime(i + 1),
+                       res + m_source->impulseValue(i + 1) - dcOffset, 1, 1);
     }
 
     updateMatrix();

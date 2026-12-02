@@ -18,10 +18,10 @@
 #include "notch.h"
 #include "qmath.h"
 
-namespace math {
+namespace math
+{
 
-Notch::Notch(float frequency, float q, unsigned sampleRate) :
-    m_frequency(frequency), m_q(q), m_sampleRate(sampleRate)
+Notch::Notch(float frequency, float q, unsigned sampleRate) : m_frequency(frequency), m_q(q), m_sampleRate(sampleRate)
 {
     calculate();
 }
@@ -31,7 +31,7 @@ void Notch::setFrequency(float newFrequency)
     m_frequency = newFrequency;
 }
 
-void Notch::setSampleRate(const unsigned &newSampleRate)
+void Notch::setSampleRate(const unsigned& newSampleRate)
 {
     m_sampleRate = newSampleRate;
 }

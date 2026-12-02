@@ -18,12 +18,10 @@
 
 #ifndef CHART_PLOTPADDING_H
 #define CHART_PLOTPADDING_H
-namespace Chart {
+namespace Chart
+{
 struct Padding {
-    float   left    = 0.f,
-            right   = 0.f,
-            top     = 0.f,
-            bottom  = 0.f;
+    float left = 0.f, right = 0.f, top = 0.f, bottom = 0.f;
 };
 }
 #endif // CHART_PLOTPADDING_H

@@ -6,7 +6,8 @@
 #include <QMap>
 #include <mutex>
 
-namespace audio {
+namespace audio
+{
 
 class AndroidOboePlugin final : public Plugin
 {
@@ -18,10 +19,9 @@ public:
 
     QString name() const override;
     DeviceInfo::List getDeviceInfoList() const override;
-    DeviceInfo::Id defaultDeviceId(const Direction &mode) const override;
-    Format deviceFormat(const DeviceInfo::Id &id, const Direction &mode) const override;
-    Stream *open(const DeviceInfo::Id &id, const Direction &mode, const Format &format,
-                 QIODevice *endpoint) override;
+    DeviceInfo::Id defaultDeviceId(const Direction& mode) const override;
+    Format deviceFormat(const DeviceInfo::Id& id, const Direction& mode) const override;
+    Stream* open(const DeviceInfo::Id& id, const Direction& mode, const Format& format, QIODevice* endpoint) override;
 
 signals:
     void stopStreams(QPrivateSignal);

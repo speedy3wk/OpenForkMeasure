@@ -28,23 +28,24 @@
 #include "shared/source_shared.h"
 #include "source/sourcelist.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class MeterPlot : public QObject, public LevelObject
 {
 public:
     enum Type {
-        RMS     = 0x00,
-        Peak    = 0x01,
-        Crest   = 0x02,
-        THDN    = 0x03,
-        Time    = 0x04,
-        Leq     = 0x05,
-        Gain    = 0x06,
-        Delay   = 0x07,
+        RMS = 0x00,
+        Peak = 0x01,
+        Crest = 0x02,
+        THDN = 0x03,
+        Time = 0x04,
+        Leq = 0x05,
+        Gain = 0x06,
+        Delay = 0x07,
         LeqRaster = 0x08,
-        LE      = 0x09,
-        LEX     = 0x0A,
+        LE = 0x09,
+        LEX = 0x0A,
     };
     Q_OBJECT
     QML_ELEMENT
@@ -55,7 +56,7 @@ public:
     Q_PROPERTY(QStringList availableTypes READ getAvailableTypes NOTIFY measurementsModeChanged)
 
     Q_PROPERTY(QUuid source READ source WRITE setSource NOTIFY sourceChanged FINAL)
-    Q_PROPERTY(SourceList *list READ sourceList WRITE setSourceList NOTIFY sourceListChanged FINAL)
+    Q_PROPERTY(SourceList* list READ sourceList WRITE setSourceList NOTIFY sourceListChanged FINAL)
 
     Q_PROPERTY(QString curve READ curveName WRITE setCurve NOTIFY curveChanged)
     Q_PROPERTY(QString time READ timeName WRITE setTime NOTIFY timeChanged)
@@ -83,10 +84,10 @@ public:
     //! Measurement views: sound level types only, always SPL.
     //! A verified recording: no clock or crest meters, and level meters need the History cursor.
     Q_PROPERTY(bool historyMode READ historyMode WRITE setHistoryMode NOTIFY historyModeChanged FINAL)
-    Q_PROPERTY(bool measurementsMode READ measurementsMode WRITE setMeasurementsMode NOTIFY measurementsModeChanged FINAL)
+    Q_PROPERTY(
+        bool measurementsMode READ measurementsMode WRITE setMeasurementsMode NOTIFY measurementsModeChanged FINAL)
     //! Profile rules and display name of the view.
-    Q_PROPERTY(QList<workspace::ProfileRule> rules READ ruleEntries WRITE setRuleEntries
-               NOTIFY rulesChanged FINAL)
+    Q_PROPERTY(QList<workspace::ProfileRule> rules READ ruleEntries WRITE setRuleEntries NOTIFY rulesChanged FINAL)
     Q_PROPERTY(bool profileMatched READ profileMatched NOTIFY profileChanged FINAL)
     Q_PROPERTY(QString profileLabel READ profileLabel NOTIFY profileChanged FINAL)
     Q_PROPERTY(QString profileName READ profileName WRITE setProfileName NOTIFY profileNameChanged FINAL)
@@ -102,7 +103,7 @@ public:
     Q_PROPERTY(int nearestProfileChoice READ nearestProfileChoice NOTIFY profileChanged FINAL)
 
 public:
-    MeterPlot(QObject *parent = nullptr);
+    MeterPlot(QObject* parent = nullptr);
 
     QUuid source() const;
     void setSource(QUuid sourceId);
@@ -123,17 +124,17 @@ public:
     QStringList getAvailableTypes() const;
     QStringList getAvailableTimes() const override;
     QString timeName() const override;
-    void setTime(const QString &time) override;
+    void setTime(const QString& time) override;
 
-    const Type &type() const;
+    const Type& type() const;
     QString typeName() const noexcept;
-    void setType(const Type &type);
-    void setType(const QString &type);
+    void setType(const Type& type);
+    void setType(const QString& type);
 
-    SourceList *sourceList() const;
-    void setSourceList(SourceList *sourceList);
+    SourceList* sourceList() const;
+    void setSourceList(SourceList* sourceList);
 
-    void setSettings(Settings *newSettings);
+    void setSettings(Settings* newSettings);
 
     bool maximum() const;
     void setMaximum(bool maximum);
@@ -149,13 +150,13 @@ public:
     bool measurementsMode() const;
     void setMeasurementsMode(bool measurementsMode);
     QVariantList rules() const;
-    void setRules(const QVariantList &rules);
+    void setRules(const QVariantList& rules);
     QList<workspace::ProfileRule> ruleEntries() const;
-    void setRuleEntries(const QList<workspace::ProfileRule> &rules);
+    void setRuleEntries(const QList<workspace::ProfileRule>& rules);
     bool profileMatched() const;
     QString profileLabel() const;
     QString profileName() const;
-    void setProfileName(const QString &profileName);
+    void setProfileName(const QString& profileName);
     QStringList profileChoices() const;
     QStringList choices() const;
     int choiceIndex() const;
@@ -210,10 +211,10 @@ private:
         bool maximum;
         bool interpolated;
     };
-    bool matches(const ProfileRule &rule) const;
-    const ProfileRule *matchedRule() const;
+    bool matches(const ProfileRule& rule) const;
+    const ProfileRule* matchedRule() const;
     bool needsCursor() const;
-    void applyRule(const ProfileRule &rule);
+    void applyRule(const ProfileRule& rule);
     bool leqTotal() const;
     bool usesStatistic() const;
     Abstract::StatisticReading reading() const;
@@ -229,8 +230,8 @@ private:
 
     Shared::Source m_source;
     QUuid m_pendingSourceId;
-    SourceList *m_sourceList;
-    Settings   *m_settings;
+    SourceList* m_sourceList;
+    Settings* m_settings;
     QTimer m_timer;
     // Block-rate source updates are merged to the display rate; values are read on demand.
     QTimer m_blockTimer;
@@ -253,6 +254,6 @@ private:
 
 } // namespace chart
 
-Q_DECLARE_METATYPE(Chart::MeterPlot *)
+Q_DECLARE_METATYPE(Chart::MeterPlot*)
 
 #endif // CHART_METERPLOT_H

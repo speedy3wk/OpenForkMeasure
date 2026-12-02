@@ -21,7 +21,8 @@
 #include "frequencybasedseriesrenderer.h"
 #include "../crestfactorplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class CrestFactorSeriesRenderer : public Chart::FrequencyBasedSeriesRenderer
 {
@@ -29,7 +30,7 @@ public:
     CrestFactorSeriesRenderer();
     void init() override;
     void renderSeries() override;
-    void synchronize(QQuickFramebufferObject *item) override;
+    void synchronize(QQuickFramebufferObject* item) override;
 
 private:
     unsigned int m_pointsPerOctave;

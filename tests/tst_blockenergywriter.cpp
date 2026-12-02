@@ -10,8 +10,8 @@
 #include "audio/capture/blockenergywriter.h"
 
 
-
-namespace {
+namespace
+{
 
 storage::TimeSeriesFormat format()
 {
@@ -33,7 +33,7 @@ audio::SampleBlock block(quint64 firstFrame)
     return value;
 }
 
-storage::TimeSeriesChunk readChunk(const QString &directory, quint64 index = 0)
+storage::TimeSeriesChunk readChunk(const QString& directory, quint64 index = 0)
 {
     storage::TimeSeriesChunk read;
     QString error;
@@ -76,8 +76,8 @@ private slots:
                                        audio::SampleTiming::MonotonicTimeValid;
                 const double amplitude = second < 60 ? 0.7 : 0.05;
                 for (std::size_t i = 0; i < samples.frameCount; ++i)
-                    samples.interleaved[i] = float(amplitude * std::sin(
-                        2.0 * M_PI * 100.0 * (samples.firstFrame + i) / configuration.sampleRate));
+                    samples.interleaved[i] = float(
+                        amplitude * std::sin(2.0 * M_PI * 100.0 * (samples.firstFrame + i) / configuration.sampleRate));
                 QVERIFY(writer.bufferBlock(samples));
             }
             QVERIFY2(writer.flush(), qPrintable(writer.lastError()));
@@ -91,8 +91,7 @@ private slots:
             const auto saved = readChunk(directory.path()).intervals.first();
             QVERIFY(saved.doseAvailable);
             QCOMPARE(saved.dosePercent[0], 0.0);
-            QCOMPARE(expected.value("noiseDosePercent").toObject().value("niosh").toDouble(),
-                     saved.dosePercent[0]);
+            QCOMPARE(expected.value("noiseDosePercent").toObject().value("niosh").toDouble(), saved.dosePercent[0]);
         }
         storage::TimeSeriesArchive recovered(directory.path(), configuration);
         QVERIFY2(recovered.open(), qPrintable(recovered.lastError()));
@@ -118,7 +117,7 @@ private slots:
         const auto intervals = readChunk(directory.path()).intervals;
         QCOMPARE(intervals.size(), 3);
         quint64 end = 0;
-        for (const auto &interval : intervals) {
+        for (const auto& interval : intervals) {
             end = interval.firstSample + interval.sampleCount;
             QVERIFY(end % configuration.sampleRate == 0 || &interval == &intervals.last());
         }
@@ -148,8 +147,7 @@ private slots:
         QVERIFY2(writer.flush(), qPrintable(writer.lastError()));
         const auto intervals = readChunk(directory.path()).intervals;
         QCOMPARE(intervals.size(), 2);
-        QVERIFY(intervals.first().c.interpolatedPeakFullScale >
-                intervals.last().c.interpolatedPeakFullScale * 10);
+        QVERIFY(intervals.first().c.interpolatedPeakFullScale > intervals.last().c.interpolatedPeakFullScale * 10);
 
         const auto maximum = archive.levelMetrics().value("lcpeakInterpolatedEstimateDb").toDouble();
         storage::SourceArchiveClosure closure;
@@ -187,7 +185,7 @@ private slots:
         for (const auto sample : samples)
             weighted.push_back(filter(sample));
         const auto maximum = std::max_element(weighted.begin(), weighted.end(),
-            [](float left, float right) { return std::abs(left) < std::abs(right); });
+                                              [](float left, float right) { return std::abs(left) < std::abs(right); });
         const auto centerIndex = std::size_t(std::distance(weighted.begin(), maximum));
         QVERIFY(centerIndex > 0 && centerIndex + 1 < samples.size());
         const double direction = *maximum < 0 ? -1.0 : 1.0;
@@ -226,8 +224,8 @@ private slots:
         auto value = block(0);
         value.frameCount = 64;
         value.interleaved.resize(128, 0.25f);
-        value.timing.utcStartMs = QDateTime(QDate(2025, 1, 1), QTime(11, 59, 59, 999),
-                                            QTimeZone::UTC).toMSecsSinceEpoch();
+        value.timing.utcStartMs =
+            QDateTime(QDate(2025, 1, 1), QTime(11, 59, 59, 999), QTimeZone::UTC).toMSecsSinceEpoch();
         QVERIFY(writer.bufferBlock(value));
         QVERIFY(writer.flush());
         const auto intervals = readChunk(directory.path()).intervals;
@@ -253,8 +251,8 @@ private slots:
         QVERIFY(archive.open());
         audio::BlockEnergyWriter writer(archive, 0, 2, 2, std::nullopt, true, QTimeZone::UTC);
         auto first = block(0);
-        first.timing.utcStartMs = QDateTime(QDate(2025, 1, 1), QTime(11, 59, 59, 998),
-                                            QTimeZone::UTC).toMSecsSinceEpoch();
+        first.timing.utcStartMs =
+            QDateTime(QDate(2025, 1, 1), QTime(11, 59, 59, 998), QTimeZone::UTC).toMSecsSinceEpoch();
         QVERIFY(writer.bufferBlock(first));
         auto split = block(2);
         split.frameCount = 64;
@@ -284,8 +282,8 @@ private slots:
         auto split = block(0);
         split.frameCount = 64;
         split.interleaved.resize(128, 0.25f);
-        split.timing.utcStartMs = QDateTime(QDate(2025, 1, 1), QTime(11, 59, 59, 999),
-                                            QTimeZone::UTC).toMSecsSinceEpoch();
+        split.timing.utcStartMs =
+            QDateTime(QDate(2025, 1, 1), QTime(11, 59, 59, 999), QTimeZone::UTC).toMSecsSinceEpoch();
         QVERIFY(!writer.bufferBlock(split));
         QVERIFY(!writer.lastError().isEmpty());
         QCOMPARE(writer.bufferedIntervals(), 0);
@@ -349,7 +347,7 @@ private slots:
         double storedEnergy = 0.0;
         quint64 storedSamples = 0;
         for (quint64 index = 0; index < archive.recovery().chunkCount; ++index) {
-            for (const auto &interval : readChunk(directory.path(), index).intervals) {
+            for (const auto& interval : readChunk(directory.path(), index).intervals) {
                 QVERIFY(interval.zTimeResponseAvailable);
                 storedEnergy += interval.sumSquaredFullScale;
                 storedSamples += interval.sampleCount;
@@ -392,12 +390,14 @@ private slots:
         audio::SampleBlockQueue queue(2, 2, 2);
         const auto input = block(0);
         QCOMPARE(queue.push(input.interleaved.data(), 2, input.timing), audio::SampleBlockQueue::PushResult::Accepted);
-        QCOMPARE(queue.push(input.interleaved.data(), 2, block(2).timing), audio::SampleBlockQueue::PushResult::Accepted);
+        QCOMPARE(queue.push(input.interleaved.data(), 2, block(2).timing),
+                 audio::SampleBlockQueue::PushResult::Accepted);
         QCOMPARE(queue.push(input.interleaved.data(), 2, block(4).timing), audio::SampleBlockQueue::PushResult::Full);
         audio::SampleBlock samples;
         while (queue.tryPop(samples))
             QVERIFY(writer.bufferBlock(samples));
-        QCOMPARE(queue.push(input.interleaved.data(), 2, block(6).timing), audio::SampleBlockQueue::PushResult::Accepted);
+        QCOMPARE(queue.push(input.interleaved.data(), 2, block(6).timing),
+                 audio::SampleBlockQueue::PushResult::Accepted);
         QVERIFY(queue.tryPop(samples));
         QVERIFY(writer.bufferBlock(samples));
         QCOMPARE(writer.bufferedIntervals(), 3);
@@ -416,7 +416,7 @@ private slots:
         const auto chunk = readChunk(directory.path());
         double energy = 0;
         quint64 frames = 0;
-        for (const auto &interval : chunk.intervals) {
+        for (const auto& interval : chunk.intervals) {
             QCOMPARE(interval.peakFullScale, 0.5);
             QCOMPARE(interval.sumSquaredFullScale, 0.5);
             QCOMPARE(interval.invalidSampleCount, 0);
@@ -424,8 +424,8 @@ private slots:
             frames += interval.sampleCount;
         }
         QCOMPARE(frames + queue.statistics().droppedFrames, queue.statistics().nextFrame);
-        const auto leq = 10.0 * std::log10(energy / frames) +
-                         20.0 * std::log10(configuration.pascalsPerFullScale / 20e-6);
+        const auto leq =
+            10.0 * std::log10(energy / frames) + 20.0 * std::log10(configuration.pascalsPerFullScale / 20e-6);
         QVERIFY(std::abs(leq - 93.97940008672037) < 1e-10);
         QVERIFY(chunk.intervals.last().quality & math::EnergyInterval::GapBefore);
         QVERIFY(chunk.intervals.last().quality & math::EnergyInterval::DeviceDiscontinuity);
@@ -472,15 +472,20 @@ private slots:
         auto invalid = block(0);
         invalid.channelCount = 1;
         QVERIFY(!writer.bufferBlock(invalid));
-        invalid = block(0); invalid.frameCount = 3;
+        invalid = block(0);
+        invalid.frameCount = 3;
         QVERIFY(!writer.bufferBlock(invalid));
-        invalid = block(0); invalid.frameCount = 0;
+        invalid = block(0);
+        invalid.frameCount = 0;
         QVERIFY(!writer.bufferBlock(invalid));
-        invalid = block(0); invalid.timing.flags = 0x80000000;
+        invalid = block(0);
+        invalid.timing.flags = 0x80000000;
         QVERIFY(!writer.bufferBlock(invalid));
-        invalid = block(0); invalid.timing.monotonicStartNs = -1;
+        invalid = block(0);
+        invalid.timing.monotonicStartNs = -1;
         QVERIFY(!writer.bufferBlock(invalid));
-        invalid = block(0); invalid.firstFrame = std::numeric_limits<quint64>::max();
+        invalid = block(0);
+        invalid.firstFrame = std::numeric_limits<quint64>::max();
         QVERIFY(!writer.bufferBlock(invalid));
         QCOMPARE(writer.bufferedIntervals(), 0);
         QVERIFY(writer.bufferBlock(block(0)));
@@ -496,8 +501,8 @@ private slots:
         audio::BlockEnergyWriter writer(archive, 0, 2);
         auto value = block(0);
         value.frameCount = 4;
-        value.interleaved = {1, 0, std::numeric_limits<float>::quiet_NaN(), 0,
-                             std::numeric_limits<float>::infinity(), 0, 0.5f, 0};
+        value.interleaved = {
+            1, 0, std::numeric_limits<float>::quiet_NaN(), 0, std::numeric_limits<float>::infinity(), 0, 0.5f, 0};
         QVERIFY(writer.bufferBlock(value));
         QVERIFY(writer.flush());
         const auto interval = readChunk(directory.path()).intervals.first();
@@ -615,8 +620,7 @@ private slots:
         {
             audio::BlockEnergyWriter writer(archive, 0, 2);
             QVERIFY(writer.bufferBlock(block(0)));
-            QTest::ignoreMessage(QtWarningMsg,
-                                 QRegularExpression(".*uncommitted intervals.*NOT recorded.*"));
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(".*uncommitted intervals.*NOT recorded.*"));
         }
         QCOMPARE(archive.recovery().chunkCount, 0);
         QCOMPARE(archive.recovery().nextSample, 0);

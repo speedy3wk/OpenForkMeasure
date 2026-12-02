@@ -24,7 +24,8 @@
 #include "frequencybasedseriesrenderer.h"
 #include "../rtaplot.h"
 
-namespace Chart {
+namespace Chart
+{
 
 class RTASeriesRenderer : public FrequencyBasedSeriesRenderer
 {
@@ -33,7 +34,7 @@ public:
     ~RTASeriesRenderer();
     void init() override;
     void renderSeries() override;
-    void synchronize(QQuickFramebufferObject *item) override;
+    void synchronize(QQuickFramebufferObject* item) override;
 
 protected:
     void renderLine();
@@ -41,7 +42,7 @@ protected:
     void renderLines();
     void renderBars();
 
-    void drawVertices(const GLsizei &count, const GLenum &mode);
+    void drawVertices(const GLsizei& count, const GLenum& mode);
     virtual void updateMatrix() override;
 
 private:

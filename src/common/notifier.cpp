@@ -19,13 +19,11 @@
 
 #include <QJSEngine>
 
-Notifier *Notifier::m_instance = nullptr;
+Notifier* Notifier::m_instance = nullptr;
 
-Notifier::Notifier() : QObject(nullptr)
-{
-}
+Notifier::Notifier() : QObject(nullptr) {}
 
-Notifier *Notifier::getInstance()
+Notifier* Notifier::getInstance()
 {
     if (!m_instance) {
         m_instance = new Notifier;
@@ -33,14 +31,14 @@ Notifier *Notifier::getInstance()
     return m_instance;
 }
 
-Notifier *Notifier::create(QQmlEngine *, QJSEngine *)
+Notifier* Notifier::create(QQmlEngine*, QJSEngine*)
 {
-    auto *instance = getInstance();
+    auto* instance = getInstance();
     QJSEngine::setObjectOwnership(instance, QJSEngine::CppOwnership);
     return instance;
 }
 
-void Notifier::showError(const QString &text)
+void Notifier::showError(const QString& text)
 {
     emit errorReported(text);
 }

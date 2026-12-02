@@ -5,10 +5,10 @@
 #include "math/dose.h"
 #include "math/peakinterpolator.h"
 
-namespace math {
-
-struct LevelResult
+namespace math
 {
+
+struct LevelResult {
     EnergyAccumulatorResult energy;
     double fastDb;
     double slowDb;
@@ -34,7 +34,7 @@ public:
     static constexpr double slowTimeConstantSeconds = Meter::slowTimeConstantSeconds;
 
     LevelDetector(unsigned int sampleRate, double pascalsPerFullScale, Weighting::Curve curve = Weighting::Z);
-    void addSamples(const float *samples, std::size_t count, EnergyAccumulator *intervalEnergy = nullptr);
+    void addSamples(const float* samples, std::size_t count, EnergyAccumulator* intervalEnergy = nullptr);
     LevelResult result() const;
     void markDiscontinuity();
 

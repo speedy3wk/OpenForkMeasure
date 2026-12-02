@@ -25,19 +25,17 @@
 #include <QQuickWindow>
 #include <Metal/Metal.h>
 
-namespace Chart {
+namespace Chart
+{
 
 #define id_cast(T, t) static_cast<id<T>>(t)
 
-SeriesNode::SeriesNode(QQuickItem *item) : m_item(static_cast<SeriesItem *>(item)),
-    m_library(nullptr), m_devicePixelRatio(1),
-    m_clearPipeline(nullptr),
-    m_colorBuffer(nullptr), m_widthBuffer(nullptr), m_sizeBuffer(nullptr),
-    m_device(nullptr), m_commandQueue(nullptr), m_commandBuffer(nullptr), m_active(),
-    m_initialized(false), m_unsupportedBackend(false), m_texture(nullptr),
-    m_glTexture(nullptr), m_buffer(nullptr),
-    m_window(item->window()),
-    m_size(), m_renderActive(false), m_readyRender(true)
+SeriesNode::SeriesNode(QQuickItem* item)
+    : m_item(static_cast<SeriesItem*>(item)), m_library(nullptr), m_devicePixelRatio(1), m_clearPipeline(nullptr),
+      m_colorBuffer(nullptr), m_widthBuffer(nullptr), m_sizeBuffer(nullptr), m_device(nullptr), m_commandQueue(nullptr),
+      m_commandBuffer(nullptr), m_active(), m_initialized(false), m_unsupportedBackend(false), m_texture(nullptr),
+      m_glTexture(nullptr), m_buffer(nullptr), m_window(item->window()), m_size(), m_renderActive(false),
+      m_readyRender(true)
 
 {
     m_source = m_item->source();
@@ -49,22 +47,26 @@ SeriesNode::SeriesNode(QQuickItem *item) : m_item(static_cast<SeriesItem *>(item
         if (m_window->effectiveDevicePixelRatio() != m_devicePixelRatio)
             m_item->update();
     });
-    connect(m_item, &SeriesItem::updated, this, [this]() {
-        m_readyRender.store(true);
-    });
+    connect(m_item, &SeriesItem::updated, this, [this]() { m_readyRender.store(true); });
     connect(m_window, &QQuickWindow::afterSynchronizing, this, &SeriesNode::synchronize, Qt::DirectConnection);
-    connect(m_window, &QQuickWindow::beforeRendering,    this, [this]() {
-        if (m_readyRender.load()) {
-            m_readyRender.store(false);
-            render();
-        }
-    },      Qt::DirectConnection);
+    connect(
+        m_window, &QQuickWindow::beforeRendering, this,
+        [this]() {
+            if (m_readyRender.load()) {
+                m_readyRender.store(false);
+                render();
+            }
+        },
+        Qt::DirectConnection);
 
-    connect(m_item, &SeriesItem::preSourceDeleted, this, [this]() {
-        m_active.lock();
-        m_source.reset();
-        m_active.unlock();
-    }, Qt::DirectConnection);
+    connect(
+        m_item, &SeriesItem::preSourceDeleted, this,
+        [this]() {
+            m_active.lock();
+            m_source.reset();
+            m_active.unlock();
+        },
+        Qt::DirectConnection);
 }
 
 SeriesNode::~SeriesNode()
@@ -128,7 +130,7 @@ void SeriesNode::init()
         return;
     if (m_window->rendererInterface()->graphicsApi() != m_backend) {
         m_unsupportedBackend = true;
-        if (auto *currentPlot = plot())
+        if (auto* currentPlot = plot())
             currentPlot->setRendererError("This Qt Quick graphics backend is unsupported.");
         return;
     }
@@ -147,7 +149,7 @@ void SeriesNode::init()
     auto device = id_cast(MTLDevice, m_device);
     if (!device) {
         qCritical() << "no metal device";
-        return ;
+        return;
     }
 
     if (m_commandQueue) {
@@ -157,10 +159,10 @@ void SeriesNode::init()
     m_commandQueue = [id_cast(MTLDevice, m_device) newCommandQueue];
     if (!m_commandQueue) {
         qCritical() << "no commandQueue";
-        return ;
+        return;
     }
 
-    MTLTextureDescriptor *descriptor = [[MTLTextureDescriptor alloc] init];
+    MTLTextureDescriptor* descriptor = [[MTLTextureDescriptor alloc] init];
     descriptor.textureType = MTLTextureType2D;
     descriptor.pixelFormat = MTLPixelFormatRGBA8Unorm;
     descriptor.width = width();
@@ -169,15 +171,12 @@ void SeriesNode::init()
     descriptor.resourceOptions = MTLResourceStorageModePrivate;
     descriptor.storageMode = MTLStorageModePrivate;
     descriptor.usage = MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget;
-    m_texture = [id_cast(MTLDevice, m_device) newTextureWithDescriptor: descriptor];
+    m_texture = [id_cast(MTLDevice, m_device) newTextureWithDescriptor:descriptor];
     [descriptor release];
 
     if (m_backend == QSGRendererInterface::OpenGLRhi) {
-        m_buffer = [
-                       id_cast(MTLDevice, m_device)
-                       newBufferWithLength: width() * height() * 4
-                       options: MTLResourceStorageModeShared
-                   ];
+        m_buffer = [id_cast(MTLDevice, m_device) newBufferWithLength:width() * height() * 4
+                                                             options:MTLResourceStorageModeShared];
 
         m_image = QImage(width(), height(), QImage::Format_RGBA8888);
         m_glTexture = m_window->createTextureFromImage(m_image, QQuickWindow::TextureHasAlphaChannel);
@@ -185,21 +184,17 @@ void SeriesNode::init()
     }
 
     if (m_backend == QSGRendererInterface::MetalRhi) {
-        QSGTexture *wrapper = QNativeInterface::QSGMetalTexture::fromNative(
-                                  id_cast(MTLTexture, m_texture),
-                                  m_window,
-                                  m_size,
-                                  {QQuickWindow::TextureHasAlphaChannel}
-                              );
+        QSGTexture* wrapper = QNativeInterface::QSGMetalTexture::fromNative(
+            id_cast(MTLTexture, m_texture), m_window, m_size, {QQuickWindow::TextureHasAlphaChannel});
         setTexture(wrapper);
     }
 
     if (m_initialized) {
-        return ;
+        return;
     }
 
-    NSError *libraryError = NULL;
-    NSString *libraryFile = [[NSBundle mainBundle] pathForResource:@"lib" ofType:@"metallib"];
+    NSError* libraryError = NULL;
+    NSString* libraryFile = [[NSBundle mainBundle] pathForResource:@"lib" ofType:@"metallib"];
     if (!libraryFile) {
         qDebug() << "library file not found";
         plot()->setRendererError("Metal library file not found");
@@ -208,22 +203,19 @@ void SeriesNode::init()
     m_library = [id_cast(MTLDevice, m_device) newLibraryWithURL:[NSURL fileURLWithPath:libraryFile]
                                                           error:&libraryError];
     if (!m_library) {
-        qDebug() << @"Library error: %@" << [libraryError localizedDescription] << [libraryError localizedFailureReason];
-        plot()->setRendererError(
-            "Library error: " +
-            QString::fromNSString([libraryError localizedDescription]) + " " +
-            QString::fromNSString([libraryError localizedFailureReason]));
+        qDebug() << @"Library error: %@" << [libraryError localizedDescription]
+                 << [libraryError localizedFailureReason];
+        plot()->setRendererError("Library error: " + QString::fromNSString([libraryError localizedDescription]) + " " +
+                                 QString::fromNSString([libraryError localizedFailureReason]));
         return;
     }
 
-    auto pipelineStateDescriptor = static_cast<MTLRenderPipelineDescriptor *>(allocPipelineStateDescriptor());
-    pipelineStateDescriptor.vertexFunction = [id_cast(MTLLibrary, m_library) newFunctionWithName:@"clearVertex" ];
+    auto pipelineStateDescriptor = static_cast<MTLRenderPipelineDescriptor*>(allocPipelineStateDescriptor());
+    pipelineStateDescriptor.vertexFunction = [id_cast(MTLLibrary, m_library) newFunctionWithName:@"clearVertex"];
 
-    NSError *error = nil;
-    m_clearPipeline = [
-                          id_cast(MTLDevice, m_device)
-                          newRenderPipelineStateWithDescriptor: pipelineStateDescriptor
-                          error: &error];
+    NSError* error = nil;
+    m_clearPipeline = [id_cast(MTLDevice, m_device) newRenderPipelineStateWithDescriptor:pipelineStateDescriptor
+                                                                                   error:&error];
     if (!m_clearPipeline) {
         const QString msg = QString::fromNSString(error.localizedDescription);
         plot()->setRendererError("Failed to create render pipeline state: " + msg);
@@ -232,41 +224,32 @@ void SeriesNode::init()
     }
     [pipelineStateDescriptor release];
 
-    m_colorBuffer = [
-                        id_cast(MTLDevice, m_device)
-                        newBufferWithLength: 4 * sizeof(float)
-                        options: MTLResourceStorageModeShared
-                    ];
+    m_colorBuffer = [id_cast(MTLDevice, m_device) newBufferWithLength:4 * sizeof(float)
+                                                              options:MTLResourceStorageModeShared];
 
-    m_widthBuffer = [
-                        id_cast(MTLDevice, m_device)
-                        newBufferWithLength: sizeof(float)
-                        options: MTLResourceStorageModeShared
-                    ];
+    m_widthBuffer = [id_cast(MTLDevice, m_device) newBufferWithLength:sizeof(float)
+                                                              options:MTLResourceStorageModeShared];
 
-    m_sizeBuffer = [
-                       id_cast(MTLDevice, m_device)
-                       newBufferWithLength: 2 * sizeof(float)
-                       options: MTLResourceStorageModeShared
-                   ];
+    m_sizeBuffer = [id_cast(MTLDevice, m_device) newBufferWithLength:2 * sizeof(float)
+                                                             options:MTLResourceStorageModeShared];
 
     initRender();
     m_initialized = true;
 }
 
-QSGTexture *SeriesNode::texture() const
+QSGTexture* SeriesNode::texture() const
 {
     return QSGSimpleTextureNode::texture();
 }
 
-Plot *SeriesNode::plot() const
+Plot* SeriesNode::plot() const
 {
-    return static_cast<Plot *>(m_item->parent());
+    return static_cast<Plot*>(m_item->parent());
 }
 
-void *SeriesNode::commandEncoder()
+void* SeriesNode::commandEncoder()
 {
-    MTLRenderPassDescriptor *renderPassDescriptor = [MTLRenderPassDescriptor renderPassDescriptor];
+    MTLRenderPassDescriptor* renderPassDescriptor = [MTLRenderPassDescriptor renderPassDescriptor];
     renderPassDescriptor.colorAttachments[0].loadAction = MTLLoadActionClear;
     renderPassDescriptor.colorAttachments[0].storeAction = MTLStoreActionStore;
     renderPassDescriptor.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0);
@@ -276,7 +259,7 @@ void *SeriesNode::commandEncoder()
     commandBuffer.label = @"SeriesCommandBuffer";
 
     Q_ASSERT(commandBuffer);
-    auto encoder = [id_cast(MTLCommandBuffer, commandBuffer) renderCommandEncoderWithDescriptor: renderPassDescriptor];
+    auto encoder = [id_cast(MTLCommandBuffer, commandBuffer) renderCommandEncoderWithDescriptor:renderPassDescriptor];
     m_commandBuffer = commandBuffer;
 
     MTLViewport vp;
@@ -286,13 +269,13 @@ void *SeriesNode::commandEncoder()
     vp.height = height();
     vp.znear = 0;
     vp.zfar = 1;
-    [encoder setViewport: vp];
+    [encoder setViewport:vp];
     return encoder;
 }
 
-void *SeriesNode::allocPipelineStateDescriptor()
+void* SeriesNode::allocPipelineStateDescriptor()
 {
-    MTLRenderPipelineDescriptor *pipelineStateDescriptor = [[MTLRenderPipelineDescriptor alloc] init];
+    MTLRenderPipelineDescriptor* pipelineStateDescriptor = [[MTLRenderPipelineDescriptor alloc] init];
     pipelineStateDescriptor.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA8Unorm;
     pipelineStateDescriptor.colorAttachments[0].blendingEnabled = true;
     pipelineStateDescriptor.colorAttachments[0].sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
@@ -318,17 +301,17 @@ void SeriesNode::render()
         colorF[1] = color.greenF();
         colorF[2] = color.blueF();
         colorF[3] = color.alphaF();
-        void *color_ptr = [id_cast(MTLBuffer, m_colorBuffer) contents];
+        void* color_ptr = [id_cast(MTLBuffer, m_colorBuffer) contents];
         if (color_ptr) {
             memcpy(color_ptr, colorF, sizeof(colorF));
         }
 
-        void *width_ptr = [id_cast(MTLBuffer, m_widthBuffer) contents];
+        void* width_ptr = [id_cast(MTLBuffer, m_widthBuffer) contents];
         if (width_ptr) {
             memcpy(width_ptr, &m_weight, sizeof(float));
         }
 
-        float *size_ptr = static_cast<float *>([id_cast(MTLBuffer, m_sizeBuffer) contents]);
+        float* size_ptr = static_cast<float*>([id_cast(MTLBuffer, m_sizeBuffer) contents]);
         if (size_ptr) {
             size_ptr[0] = width();
             size_ptr[1] = height();
@@ -350,39 +333,39 @@ void SeriesNode::render()
     case QSGRendererInterface::OpenGLRhi: {
         auto blitEncoder = [id_cast(MTLCommandBuffer, m_commandBuffer) blitCommandEncoder];
 
-        [blitEncoder copyFromTexture: id_cast(MTLTexture, m_texture)
-                     sourceSlice: 0
-                     sourceLevel:0
-                     sourceOrigin:MTLOriginMake(0, 0, 0)
-                     sourceSize:MTLSizeMake(width(), height(), 1)
-                     toBuffer:id_cast(MTLBuffer, m_buffer)
-                     destinationOffset:0
-                     destinationBytesPerRow:width() * 4
-                     destinationBytesPerImage:width() * height() * 4
-                     //options:(MTLBlitOption)options;
-                    ];
+        [blitEncoder copyFromTexture:id_cast(MTLTexture, m_texture)
+                         sourceSlice:0
+                         sourceLevel:0
+                        sourceOrigin:MTLOriginMake(0, 0, 0)
+                          sourceSize:MTLSizeMake(width(), height(), 1)
+                            toBuffer:id_cast(MTLBuffer, m_buffer)
+                   destinationOffset:0
+              destinationBytesPerRow:width() * 4
+            destinationBytesPerImage:width() * height() * 4
+            //options:(MTLBlitOption)options;
+        ];
         [blitEncoder endEncoding];
 
         [id_cast(MTLCommandBuffer, m_commandBuffer) commit];
         [id_cast(MTLCommandBuffer, m_commandBuffer) waitUntilCompleted];
 
-        void *buffer_ptr = [id_cast(MTLBuffer, m_buffer) contents];
+        void* buffer_ptr = [id_cast(MTLBuffer, m_buffer) contents];
         if (buffer_ptr) {
             m_byteArray.resize(width() * height() * 4);
             std::memcpy(m_byteArray.data(), buffer_ptr, m_byteArray.size());
 
-            char *data_ptr = m_byteArray.data();
+            char* data_ptr = m_byteArray.data();
             for (int y = 0; y < m_image.height(); y++) {
                 memcpy(m_image.scanLine(y), data_ptr + y * m_image.bytesPerLine(), m_image.bytesPerLine());
             }
 
 
-            if (m_glTexture) delete (m_glTexture);
+            if (m_glTexture)
+                delete (m_glTexture);
             m_glTexture = m_window->createTextureFromImage(m_image);
             setTexture(m_glTexture);
         }
-    }
-    break;
+    } break;
     default:
         Q_UNREACHABLE();
     }
@@ -402,7 +385,7 @@ int SeriesNode::height() const
 
 void SeriesNode::clearRender()
 {
-    MTLRenderPassDescriptor *renderPassDescriptor = [MTLRenderPassDescriptor renderPassDescriptor];
+    MTLRenderPassDescriptor* renderPassDescriptor = [MTLRenderPassDescriptor renderPassDescriptor];
     MTLClearColor c = MTLClearColorMake(0, 0, 0, 0);
     renderPassDescriptor.colorAttachments[0].loadAction = MTLLoadActionClear;
     renderPassDescriptor.colorAttachments[0].storeAction = MTLStoreActionStore;
@@ -412,9 +395,8 @@ void SeriesNode::clearRender()
     auto commandBuffer = [id_cast(MTLCommandQueue, m_commandQueue) commandBuffer];
     commandBuffer.label = @"ClearSeriesCommandBuffer";
     Q_ASSERT(commandBuffer);
-    id<MTLRenderCommandEncoder> encoder = [
-                                              id_cast(MTLCommandBuffer, commandBuffer)
-                                              renderCommandEncoderWithDescriptor: renderPassDescriptor];
+    id<MTLRenderCommandEncoder> encoder =
+        [id_cast(MTLCommandBuffer, commandBuffer) renderCommandEncoderWithDescriptor:renderPassDescriptor];
     m_commandBuffer = commandBuffer;
 
     MTLViewport vp;
@@ -424,8 +406,8 @@ void SeriesNode::clearRender()
     vp.height = height();
     vp.znear = 0;
     vp.zfar = 1;
-    [encoder setViewport: vp];
-    [encoder setRenderPipelineState: id_cast(MTLRenderPipelineState, m_clearPipeline)];
+    [encoder setViewport:vp];
+    [encoder setRenderPipelineState:id_cast(MTLRenderPipelineState, m_clearPipeline)];
     [encoder endEncoding];
 }
 

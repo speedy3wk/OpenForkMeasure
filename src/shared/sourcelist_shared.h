@@ -24,17 +24,17 @@
 class SourceList;
 Q_MOC_INCLUDE("sourcelist.h")
 
-namespace Shared {
+namespace Shared
+{
 
 class SourceList : public std::shared_ptr<::SourceList>
 {
     Q_GADGET
-    Q_PROPERTY(::SourceList *data READ get CONSTANT)
+    Q_PROPERTY(::SourceList* data READ get CONSTANT)
 
 public:
     SourceList(std::shared_ptr<::SourceList> ptr = nullptr);
     ~SourceList();
-
 };
 
 } // namespace Shared

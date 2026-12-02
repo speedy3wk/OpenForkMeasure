@@ -8,7 +8,8 @@
 #include <memory>
 #include <vector>
 
-namespace math {
+namespace math
+{
 
 //! Welch-averaged (Hann, 50 % overlap) third-octave spectrum of one location capture.
 //!
@@ -29,7 +30,7 @@ class LocationSpectrumAccumulator
 public:
     LocationSpectrumAccumulator(unsigned int sampleRate, double pascalsPerFullScale);
 
-    void addSamples(const float *samples, std::size_t count);
+    void addSamples(const float* samples, std::size_t count);
     void markDiscontinuity();
 
     //! Averaged band levels in dB SPL, one per LocationCorrection::BandFrequencies.

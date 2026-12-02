@@ -2,9 +2,10 @@
 
 #include <QString>
 
-namespace worker {
+namespace worker
+{
 
-bool startAndroidMeasurementService(QString &error);
+bool startAndroidMeasurementService(QString& error);
 void stopAndroidMeasurementService();
 
 } // namespace worker

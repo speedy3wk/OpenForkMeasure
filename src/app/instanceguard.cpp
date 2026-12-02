@@ -23,22 +23,22 @@
 
 #include "common/workingfolder.h"
 
-namespace app {
+namespace app
+{
 
 InstanceGuard::InstanceGuard() = default;
 InstanceGuard::~InstanceGuard() = default;
 
-bool InstanceGuard::acquire(QString &error)
+bool InstanceGuard::acquire(QString& error)
 {
     const auto path = workingfolder::instanceLockFilePath();
     if (path.isEmpty()) {
-        error = QCoreApplication::translate("app::InstanceGuard",
-            "The private application data directory is unavailable.");
+        error =
+            QCoreApplication::translate("app::InstanceGuard", "The private application data directory is unavailable.");
         return false;
     }
     if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
-        error = QCoreApplication::translate("app::InstanceGuard",
-            "Cannot create the application data directory.");
+        error = QCoreApplication::translate("app::InstanceGuard", "Cannot create the application data directory.");
         return false;
     }
 
@@ -52,18 +52,20 @@ bool InstanceGuard::acquire(QString &error)
         qint64 pid = 0;
         QString hostname, applicationName;
         if (m_lock->getLockInfo(&pid, &hostname, &applicationName)) {
-            error = QCoreApplication::translate("app::InstanceGuard",
-                "OpenForkMeasure is already running for this data directory (process %1), "
-                "possibly as the headless server. Stop it before starting another instance.").arg(pid);
+            error =
+                QCoreApplication::translate(
+                    "app::InstanceGuard", "OpenForkMeasure is already running for this data directory (process %1), "
+                                          "possibly as the headless server. Stop it before starting another instance.")
+                    .arg(pid);
         } else {
             error = QCoreApplication::translate("app::InstanceGuard",
-                "OpenForkMeasure is already running for this data directory.");
+                                                "OpenForkMeasure is already running for this data directory.");
         }
     } else {
-        error = QCoreApplication::translate("app::InstanceGuard",
-            "Cannot create the instance lock: %1").arg(m_lock->error() == QLockFile::PermissionError ?
-                QCoreApplication::translate("app::InstanceGuard", "permission denied") :
-                QCoreApplication::translate("app::InstanceGuard", "unknown error"));
+        error = QCoreApplication::translate("app::InstanceGuard", "Cannot create the instance lock: %1")
+                    .arg(m_lock->error() == QLockFile::PermissionError
+                             ? QCoreApplication::translate("app::InstanceGuard", "permission denied")
+                             : QCoreApplication::translate("app::InstanceGuard", "unknown error"));
     }
     m_lock.reset();
     return false;

@@ -20,15 +20,12 @@
 
 #include "frequencybasedplot.h"
 
-namespace Chart {
+namespace Chart
+{
 class RTAPlot : public FrequencyBasedPlot
 {
 public:
-    enum Mode {
-        Line  = 0,
-        Bars  = 1,
-        Lines = 2
-    };
+    enum Mode { Line = 0, Bars = 1, Lines = 2 };
     enum Scale { DBfs, SPL, Phon };
 
     Q_OBJECT
@@ -43,13 +40,13 @@ public:
     Q_PROPERTY(Chart::RTAPlot::Scale scale READ scale WRITE setScale NOTIFY scaleChanged)
 
 public:
-    RTAPlot(Settings *settings, QQuickItem *parent = Q_NULLPTR);
+    RTAPlot(Settings* settings, QQuickItem* parent = Q_NULLPTR);
 
     Chart::RTAPlot::Mode mode();
     void setMode(Chart::RTAPlot::Mode mode);
     void setMode(unsigned int mode);
 
-    virtual void setSettings(Settings *settings) noexcept override;
+    virtual void setSettings(Settings* settings) noexcept override;
     virtual void storeSettings() noexcept override;
 
     bool showPeaks() const;
@@ -69,10 +66,10 @@ protected slots:
     void updateAxis();
 
 protected:
-    bool isPointsPerOctaveValid(unsigned int &value) const override;
+    bool isPointsPerOctaveValid(unsigned int& value) const override;
 
 private:
-    virtual SeriesItem *createSeriesFromSource(const Shared::Source &source) override;
+    virtual SeriesItem* createSeriesFromSource(const Shared::Source& source) override;
     Mode m_mode;
     Scale m_scale;
     bool m_spline, m_showPeaks;
@@ -80,13 +77,13 @@ private:
     class TargetTraceItem : public PaintedItem
     {
     public:
-        TargetTraceItem(const Palette &palette, QQuickItem *parent = Q_NULLPTR);
-        void paint(QPainter *painter) noexcept override;
+        TargetTraceItem(const Palette& palette, QQuickItem* parent = Q_NULLPTR);
+        void paint(QPainter* painter) noexcept override;
 
     private:
-        const Palette &m_palette;
+        const Palette& m_palette;
 
-    } *m_targetTrace = nullptr;
+    }* m_targetTrace = nullptr;
 };
 }
 #endif // RTAPLOT_H

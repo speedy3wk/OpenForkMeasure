@@ -25,10 +25,9 @@
 
 using namespace Chart;
 
-SpectrogramSeriesRenderer::SpectrogramSeriesRenderer() : FrequencyBasedSeriesRenderer(),
-    m_min(0), m_mid(0), m_max(0), m_floor(-140),
-    m_pointsPerOctave(0), m_timer(),
-    m_sourceSize(0), m_active(true)
+SpectrogramSeriesRenderer::SpectrogramSeriesRenderer()
+    : FrequencyBasedSeriesRenderer(), m_min(0), m_mid(0), m_max(0), m_floor(-140), m_pointsPerOctave(0), m_timer(),
+      m_sourceSize(0), m_active(true)
 {
     m_timer.start();
     m_gpuVertices.setUsagePattern(QOpenGLBuffer::DynamicDraw);
@@ -48,30 +47,28 @@ void SpectrogramSeriesRenderer::init()
                                       m_openGL33CoreFunctions ? ":/spectrogram.frag" : ":/opengl2/color.frag");
 
     if (!m_program.link()) {
-        emit Notifier::getInstance()->newMessage("SpectrogramSeriesRenderer", m_program.log());
+        emit Notifier::getInstance() -> newMessage("SpectrogramSeriesRenderer", m_program.log());
     }
     m_matrixUniform = m_program.uniformLocation("matrix");
 
     if (!m_openGL33CoreFunctions) {
         m_positionAttribute = m_program.attributeLocation("position");
-        m_colorUniform  = m_program.attributeLocation("color");
+        m_colorUniform = m_program.attributeLocation("color");
     }
 }
-void SpectrogramSeriesRenderer::synchronize(QQuickFramebufferObject *item)
+void SpectrogramSeriesRenderer::synchronize(QQuickFramebufferObject* item)
 {
     XYSeriesRenderer::synchronize(item);
     if (!m_source)
         return;
 
     if (!m_readConnection) {
-        m_readConnection = QObject::connect(m_source.get(), &Abstract::Source::readyRead, item,
-            [pending = m_dataReady]() { pending->store(true); }, Qt::DirectConnection);
+        m_readConnection = QObject::connect(
+            m_source.get(), &Abstract::Source::readyRead, item, [pending = m_dataReady]() { pending->store(true); },
+            Qt::DirectConnection);
     }
-    if (auto *plot = dynamic_cast<SpectrogramPlot *>(m_item ? m_item->parent() : nullptr)) {
-        if (
-            m_pointsPerOctave != plot->pointsPerOctave() ||
-            m_sourceSize != m_source->frequencyDomainSize()
-        ) {
+    if (auto* plot = dynamic_cast<SpectrogramPlot*>(m_item ? m_item->parent() : nullptr)) {
+        if (m_pointsPerOctave != plot->pointsPerOctave() || m_sourceSize != m_source->frequencyDomainSize()) {
             m_refreshBuffers = true;
             m_history.clear();
             m_dataReady->store(true);
@@ -93,7 +90,7 @@ void SpectrogramSeriesRenderer::updateMatrix()
 {
     m_matrix = {};
     m_matrix.ortho(0, 1, m_yMax, m_yMin, -1, 1);
-    m_matrix.scale(1  / logf(m_xMax / m_xMin), 1.0f, 1.0f);
+    m_matrix.scale(1 / logf(m_xMax / m_xMin), 1.0f, 1.0f);
     m_matrix.translate(-1 * logf(m_xMin), 0);
 }
 void SpectrogramSeriesRenderer::renderSeries()
@@ -105,12 +102,12 @@ void SpectrogramSeriesRenderer::renderSeries()
         SpectrogramHistory::Data data;
         data.reserve(m_pointsPerOctave * 11);
         float power = 0;
-        iterate(m_pointsPerOctave, [&](const unsigned int &i) {
-            power += m_source->module(i) * m_source->module(i);
-        }, [&](const float &start, const float &end, const unsigned int &) {
-            data.push_back({(start + end) / 2.f, power});
-            power = 0;
-        });
+        iterate(
+            m_pointsPerOctave, [&](const unsigned int& i) { power += m_source->module(i) * m_source->module(i); },
+            [&](const float& start, const float& end, const unsigned int&) {
+                data.push_back({(start + end) / 2.f, power});
+                power = 0;
+            });
         m_history.append(std::move(data), m_timer.elapsed());
     }
 
@@ -152,9 +149,9 @@ void SpectrogramSeriesRenderer::renderSeries()
             m_gpuIndices.allocate(static_cast<int>(sizeof(unsigned int) * maxIndicesCount));
             m_gpuVertices.allocate(static_cast<int>(sizeof(GLfloat) * maxBufferSize));
             m_openGL33CoreFunctions->glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(0));
+                                                           reinterpret_cast<const void*>(0));
             m_openGL33CoreFunctions->glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 6 * sizeof(GLfloat),
-                                                           reinterpret_cast<const void *>(2 * sizeof(GLfloat)));
+                                                           reinterpret_cast<const void*>(2 * sizeof(GLfloat)));
         }
         m_gpuIndices.write(0, m_indices.data(), static_cast<int>(sizeof(unsigned int) * m_history.indexCount()));
         m_gpuVertices.write(0, m_vertices.data(), static_cast<int>(6 * sizeof(GLfloat) * m_history.vertexCount()));
@@ -168,12 +165,12 @@ void SpectrogramSeriesRenderer::renderSeries()
 
         m_refreshBuffers = false;
     } else {
-        m_openGLFunctions->glVertexAttribPointer(static_cast<GLuint>(m_positionAttribute), 2,
-                                                 GL_FLOAT, GL_FALSE, LINE_VERTEX_SIZE * sizeof(GLfloat),
-                                                 static_cast<const void *>(m_vertices.data()));
-        m_openGLFunctions->glVertexAttribPointer(static_cast<GLuint>(m_colorUniform), 4,
-                                                 GL_FLOAT, GL_FALSE, LINE_VERTEX_SIZE * sizeof(GLfloat),
-                                                 static_cast<const void *>(&m_vertices[2]));
+        m_openGLFunctions->glVertexAttribPointer(static_cast<GLuint>(m_positionAttribute), 2, GL_FLOAT, GL_FALSE,
+                                                 LINE_VERTEX_SIZE * sizeof(GLfloat),
+                                                 static_cast<const void*>(m_vertices.data()));
+        m_openGLFunctions->glVertexAttribPointer(static_cast<GLuint>(m_colorUniform), 4, GL_FLOAT, GL_FALSE,
+                                                 LINE_VERTEX_SIZE * sizeof(GLfloat),
+                                                 static_cast<const void*>(&m_vertices[2]));
 
         m_openGLFunctions->glEnableVertexAttribArray(0);
         m_openGLFunctions->glEnableVertexAttribArray(1);

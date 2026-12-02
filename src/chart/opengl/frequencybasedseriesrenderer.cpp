@@ -20,37 +20,29 @@
 
 using namespace Chart;
 
-FrequencyBasedSeriesRenderer::FrequencyBasedSeriesRenderer() : XYSeriesRenderer(true, false),
-    m_minmaxUniform(0),
-    m_screenUniform(0),
-    m_widthUniform(0)
+FrequencyBasedSeriesRenderer::FrequencyBasedSeriesRenderer()
+    : XYSeriesRenderer(true, false), m_minmaxUniform(0), m_screenUniform(0), m_widthUniform(0)
 {
-
 }
 void FrequencyBasedSeriesRenderer::updateMatrix()
 {
     m_matrix = {};
     m_matrix.ortho(0, 1, m_yMax, m_yMin, -1, 1);
-    m_matrix.scale(1  / logf(m_xMax / m_xMin), 1.0f, 1.0f);
+    m_matrix.scale(1 / logf(m_xMax / m_xMin), 1.0f, 1.0f);
     m_matrix.translate(-1 * logf(m_xMin), 0);
 }
 
 void FrequencyBasedSeriesRenderer::setUniforms()
 {
     m_program.setUniformValue(m_matrixUniform, m_matrix);
-    m_program.setUniformValue(
-        m_minmaxUniform,
-        static_cast<GLfloat>(m_xMin),
-        static_cast<GLfloat>(m_xMax),
-        static_cast<GLfloat>(m_yMin),
-        static_cast<GLfloat>(m_yMax)
-    );
+    m_program.setUniformValue(m_minmaxUniform, static_cast<GLfloat>(m_xMin), static_cast<GLfloat>(m_xMax),
+                              static_cast<GLfloat>(m_yMin), static_cast<GLfloat>(m_yMax));
 
     m_program.setUniformValue(m_screenUniform, m_width, m_height);
     m_program.setUniformValue(m_widthUniform, m_weight * m_retinaScale);
 }
 
-const Shared::Source &FrequencyBasedSeriesRenderer::source() const
+const Shared::Source& FrequencyBasedSeriesRenderer::source() const
 {
     return m_source;
 }

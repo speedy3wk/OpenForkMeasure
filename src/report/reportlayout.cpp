@@ -9,20 +9,23 @@
 #include <QSet>
 #include <cmath>
 
-namespace report {
-namespace {
+namespace report
+{
+namespace
+{
 
 constexpr auto DefaultId = "default";
 constexpr auto BuiltInResource = ":/measurement/report/layouts/default.json";
 // Order of the sections of the default report; the page shows the enabled sections in layout order.
-constexpr const char *const SectionIdList[] = {"metadata", "summary", "points", "events", "annex", "profile", "integrity"};
-constexpr const char *const RequiredSectionIdList[] = {"metadata", "summary", "integrity"};
-constexpr const char *const PointPartList[] = {"chain", "checks", "results", "inputGain", "quality",
-                                               "history", "clipping", "clock"};
+constexpr const char* const SectionIdList[] = {"metadata", "summary", "points",   "events",
+                                               "annex",    "profile", "integrity"};
+constexpr const char* const RequiredSectionIdList[] = {"metadata", "summary", "integrity"};
+constexpr const char* const PointPartList[] = {"chain",   "checks",  "results",  "inputGain",
+                                               "quality", "history", "clipping", "clock"};
 constexpr auto RequiredPointPart = "results";
 constexpr int MaxNameLength = 200;
 
-QStringList toList(const char *const *begin, const char *const *end)
+QStringList toList(const char* const* begin, const char* const* end)
 {
     QStringList list;
     for (auto it = begin; it != end; ++it)
@@ -30,29 +33,29 @@ QStringList toList(const char *const *begin, const char *const *end)
     return list;
 }
 
-bool fail(QString &error, const QString &message)
+bool fail(QString& error, const QString& message)
 {
     error = message;
     return false;
 }
 
-bool checkKeys(const QJsonObject &object, const QStringList &allowed, const QString &where, QString &error)
+bool checkKeys(const QJsonObject& object, const QStringList& allowed, const QString& where, QString& error)
 {
-    for (const auto &key : object.keys()) {
+    for (const auto& key : object.keys()) {
         if (!allowed.contains(key))
             return fail(error, QString("Unknown key \"%1\" in %2.").arg(key, where));
     }
     return true;
 }
 
-bool parseSections(const QJsonValue &value, QVector<ReportLayout::Section> &sections, QString &error)
+bool parseSections(const QJsonValue& value, QVector<ReportLayout::Section>& sections, QString& error)
 {
     if (!value.isArray() || value.toArray().isEmpty())
         return fail(error, "Report layout sections must be a non-empty list.");
     const auto known = ReportLayout::sectionIds();
     QSet<QString> seen;
     int position = 0;
-    for (const auto &entry : value.toArray()) {
+    for (const auto& entry : value.toArray()) {
         ++position;
         if (!entry.isObject())
             return fail(error, QString("Section #%1 must be an object.").arg(position));
@@ -73,10 +76,10 @@ bool parseSections(const QJsonValue &value, QVector<ReportLayout::Section> &sect
         seen.insert(id);
         sections.append({id, object.value("enabled").toBool(true)});
     }
-    for (const auto &id : ReportLayout::requiredSectionIds()) {
+    for (const auto& id : ReportLayout::requiredSectionIds()) {
         if (!seen.contains(id))
             return fail(error, QString("Required section \"%1\" is missing.").arg(id));
-        for (const auto &section : std::as_const(sections)) {
+        for (const auto& section : std::as_const(sections)) {
             if (section.id == id && !section.enabled)
                 return fail(error, QString("Required section \"%1\" cannot be disabled.").arg(id));
         }
@@ -84,16 +87,16 @@ bool parseSections(const QJsonValue &value, QVector<ReportLayout::Section> &sect
     return true;
 }
 
-bool parsePointParts(const QJsonValue &value, QMap<QString, bool> &parts, QString &error)
+bool parsePointParts(const QJsonValue& value, QMap<QString, bool>& parts, QString& error)
 {
-    for (const auto &part : ReportLayout::pointParts())
+    for (const auto& part : ReportLayout::pointParts())
         parts.insert(part, true);
     if (value.isUndefined())
         return true;
     if (!value.isObject())
         return fail(error, "Report layout point options must be an object.");
     const auto object = value.toObject();
-    for (const auto &key : object.keys()) {
+    for (const auto& key : object.keys()) {
         if (!parts.contains(key))
             return fail(error, QString("Unknown point part \"%1\".").arg(key));
         if (!object.value(key).isBool())
@@ -105,7 +108,7 @@ bool parsePointParts(const QJsonValue &value, QMap<QString, bool> &parts, QStrin
     return true;
 }
 
-bool parseHistorySeconds(const QJsonValue &value, int &seconds, QString &error)
+bool parseHistorySeconds(const QJsonValue& value, int& seconds, QString& error)
 {
     seconds = ReportLayout::DefaultHistorySeconds;
     if (value.isUndefined())
@@ -119,8 +122,8 @@ bool parseHistorySeconds(const QJsonValue &value, int &seconds, QString &error)
     return true;
 }
 
-bool parseOptions(const QJsonValue &value, QMap<QString, bool> &parts, int &historySeconds, bool &signature,
-                  QString &error)
+bool parseOptions(const QJsonValue& value, QMap<QString, bool>& parts, int& historySeconds, bool& signature,
+                  QString& error)
 {
     signature = true;
     if (value.isUndefined())
@@ -147,9 +150,9 @@ QString ReportLayout::defaultId()
     return QString::fromLatin1(DefaultId);
 }
 
-bool ReportLayout::sectionEnabled(const QString &id) const
+bool ReportLayout::sectionEnabled(const QString& id) const
 {
-    for (const auto &section : m_sections) {
+    for (const auto& section : m_sections) {
         if (section.id == id)
             return section.enabled;
     }
@@ -171,7 +174,7 @@ QStringList ReportLayout::pointParts()
     return toList(std::begin(PointPartList), std::end(PointPartList));
 }
 
-bool ReportLayout::builtIn(ReportLayout &layout, QString &error)
+bool ReportLayout::builtIn(ReportLayout& layout, QString& error)
 {
     QFile file(BuiltInResource);
     if (!file.open(QIODevice::ReadOnly))
@@ -183,19 +186,20 @@ bool ReportLayout::builtIn(ReportLayout &layout, QString &error)
     return true;
 }
 
-bool ReportLayout::parse(const QByteArray &json, ReportLayout &layout, QString &error)
+bool ReportLayout::parse(const QByteArray& json, ReportLayout& layout, QString& error)
 {
     QJsonParseError parseError;
     const auto document = QJsonDocument::fromJson(json, &parseError);
     if (parseError.error != QJsonParseError::NoError)
         return fail(error, QString("The report layout is not valid JSON: %1 (offset %2).")
-                               .arg(parseError.errorString()).arg(parseError.offset));
+                               .arg(parseError.errorString())
+                               .arg(parseError.offset));
     if (!document.isObject())
         return fail(error, "The report layout must be a JSON object.");
     return fromJson(document.object(), layout, error);
 }
 
-bool ReportLayout::fromJson(const QJsonObject &object, ReportLayout &layout, QString &error)
+bool ReportLayout::fromJson(const QJsonObject& object, ReportLayout& layout, QString& error)
 {
     error.clear();
     layout = {};
@@ -224,13 +228,17 @@ bool ReportLayout::fromJson(const QJsonObject &object, ReportLayout &layout, QSt
 QJsonObject ReportLayout::toJson() const
 {
     QJsonArray sections;
-    for (const auto &section : m_sections)
+    for (const auto& section : m_sections)
         sections.append(QJsonObject{{"id", section.id}, {"enabled", section.enabled}});
     QJsonObject parts;
     for (auto it = m_pointParts.cbegin(); it != m_pointParts.cend(); ++it)
         parts.insert(it.key(), it.value());
-    return {{"schema", Schema}, {"id", m_id}, {"name", m_name}, {"sections", sections},
-            {"options", QJsonObject{{"points", parts}, {"historySeconds", m_historySeconds}, {"signature", m_signature}}}};
+    return {
+        {"schema", Schema},
+        {"id", m_id},
+        {"name", m_name},
+        {"sections", sections},
+        {"options", QJsonObject{{"points", parts}, {"historySeconds", m_historySeconds}, {"signature", m_signature}}}};
 }
 
 QByteArray ReportLayout::canonicalJson() const

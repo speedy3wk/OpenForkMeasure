@@ -17,13 +17,20 @@
  */
 #include "plugin.h"
 
-namespace audio {
+namespace audio
+{
 
 Plugin::Plugin() = default;
 Plugin::~Plugin() = default;
 
-QString Plugin::deviceKey(const DeviceInfo::Id &id) const { return id; }
+QString Plugin::deviceKey(const DeviceInfo::Id& id) const
+{
+    return id;
+}
 
-QJsonObject Plugin::inputGain(const DeviceInfo::Id &, int) const { return {}; }
+QJsonObject Plugin::inputGain(const DeviceInfo::Id&, int) const
+{
+    return {};
+}
 
 } // namespace audio

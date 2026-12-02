@@ -20,20 +20,16 @@
 
 using namespace Chart;
 
-PaintedItem::PaintedItem(QQuickItem *parent)
-    : QQuickPaintedItem(parent)
-{
-
-}
+PaintedItem::PaintedItem(QQuickItem* parent) : QQuickPaintedItem(parent) {}
 
 float PaintedItem::pwidth() const noexcept
 {
-    return widthf()  - (padding.left + padding.right);
+    return widthf() - (padding.left + padding.right);
 }
 
 float PaintedItem::pheight() const noexcept
 {
-    return heightf() - (padding.top  + padding.bottom);
+    return heightf() - (padding.top + padding.bottom);
 }
 
 float PaintedItem::widthf() const noexcept
