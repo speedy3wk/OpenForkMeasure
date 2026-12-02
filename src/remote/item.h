@@ -39,7 +39,6 @@ private:
 
 public:
     Item(QObject* parent = nullptr);
-    void connectProperties();
 
     enum State { WAIT = 1, UPDATED = 2, ERROR_STATE = 3 };
     Q_ENUM(State);
@@ -49,8 +48,6 @@ public:
 
     Q_INVOKABLE QJsonObject toJSON() const noexcept override;
     void fromJSON(QJsonObject data, const SourceList* = nullptr) noexcept override;
-
-    QJsonObject metaJsonObject(QString propertyName = {}) const;
 
     QUuid serverId() const;
     void setServerId(const QUuid& serverId);
@@ -71,8 +68,6 @@ public:
     QString host() const;
     void setHost(const QString& host);
 
-    void setEventSilence(bool eventSilence);
-
 public slots:
     Q_INVOKABLE void refresh();
     void dataError(const QUuid& server, const QUuid& source, const bool deactivate);
@@ -82,17 +77,14 @@ signals:
     void stateChanged();
     void hostChanged();
     void updateData(remote::Item*);
-    void localChanged(QString);
-    void sendCommand(QString, QVariant arg = {});
+    void sourceCommand(QString field, QJsonValue value);
 
 private slots:
     void startResetTimer();
     void resetState();
-    void properiesChanged();
 
 private:
     bool m_originalActive;
-    bool m_eventSilence;
     QUuid m_serverId, m_sourceId;
     QString m_host;
     State m_state;

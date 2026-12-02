@@ -16,16 +16,14 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "item.h"
-#include "metatype.h"
 #include <QJsonArray>
-#include <QMetaProperty>
 
 namespace remote
 {
 
 Item::Item(QObject* parent)
-    : Abstract::Source(parent), m_originalActive(false), m_eventSilence(true), m_serverId(nullptr), m_sourceId(nullptr),
-      m_state(WAIT), m_stateTimer()
+    : Abstract::Source(parent), m_originalActive(false), m_serverId(nullptr), m_sourceId(nullptr), m_state(WAIT),
+      m_stateTimer()
 {
     setObjectName("RemoteItem");
     setActive(true);
@@ -35,19 +33,6 @@ Item::Item(QObject* parent)
     connect(&m_stateTimer, &QTimer::timeout, this, &Item::resetState);
     connect(this, &Item::stateChanged, this, &Item::startResetTimer);
     connect(this, &Abstract::Source::activeChanged, this, &Item::refresh);
-}
-
-void Item::connectProperties()
-{
-    for (int i = 0; i < metaObject()->propertyCount(); ++i) {
-        auto property = metaObject()->property(i);
-        auto signal = property.notifySignal();
-        auto normalizedSignature = QMetaObject::normalizedSignature("properiesChanged()");
-        auto slotId = metaObject()->indexOfMethod(normalizedSignature);
-        if (signal.isValid()) {
-            connect(this, signal, this, metaObject()->method(slotId), Qt::DirectConnection);
-        }
-    }
 }
 
 Shared::Source Item::clone() const
@@ -73,57 +58,6 @@ void Item::fromJSON(QJsonObject data, const SourceList*) noexcept
 {
     setServerId(QUuid::fromString(data["serverId"].toString()));
     setSourceId(QUuid::fromString(data["sourceId"].toString()));
-}
-
-QJsonObject Item::metaJsonObject(QString propertyName) const
-{
-    QJsonObject object{};
-    for (int i = 0; i < metaObject()->propertyCount(); ++i) {
-        auto property = metaObject()->property(i);
-        if (!propertyName.isEmpty() && property.name() != propertyName) {
-            continue;
-        }
-
-        switch (metaTypeId(property)) {
-        case QMetaType::Bool:
-            object[property.name()] = property.read(this).toBool();
-            break;
-
-        case QMetaType::UInt:
-        case QMetaType::Int:
-        case QMetaType::Long:
-            object[property.name()] = property.read(this).toInt();
-            break;
-
-        case QMetaType::Float:
-            object[property.name()] = property.read(this).toFloat();
-            break;
-
-        case QMetaType::Double:
-            object[property.name()] = property.read(this).toDouble();
-            break;
-
-        case QMetaType::QString:
-            object[property.name()] = property.read(this).toString();
-            break;
-
-        case QMetaType::QColor: {
-            QJsonObject color;
-            color["red"] = this->color().red();
-            color["green"] = this->color().green();
-            color["blue"] = this->color().blue();
-            color["alpha"] = this->color().alpha();
-            object[property.name()] = color;
-            break;
-        }
-        case QMetaType::User: {
-            object[property.name()] = property.read(this).toInt();
-        }
-        default:;
-        }
-    }
-
-    return object;
 }
 
 QUuid Item::serverId() const
@@ -223,31 +157,6 @@ void Item::resetState()
     if (m_state == UPDATED) {
         setState(WAIT);
     }
-}
-
-void Item::properiesChanged()
-{
-    auto sender = QObject::sender();
-    if (!sender)
-        return;
-
-    auto metaObject = sender->metaObject();
-    if (!metaObject)
-        return;
-
-    QString signalName = metaObject->method(QObject::senderSignalIndex()).name();
-    QString propertyName = signalName.left(signalName.indexOf("Changed"));
-
-
-    property("active");
-    if (!m_eventSilence && signalName != "stateChanged" && signalName != "activeChanged") {
-        emit localChanged(propertyName);
-    }
-}
-
-void Item::setEventSilence(bool eventSilence)
-{
-    m_eventSilence = eventSilence;
 }
 
 QString Item::host() const

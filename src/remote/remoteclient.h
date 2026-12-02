@@ -22,10 +22,10 @@
 #include <QObject>
 #include <QList>
 #include <QQmlListProperty>
+#include <QSet>
 #include <QVariantMap>
 #include "network.h"
 #include "settings.h"
-#include "remote/generatorremote.h"
 #include "workspace/workspacevalues.h"
 
 class SourceList;
@@ -34,7 +34,6 @@ namespace remote
 {
 
 class Item;
-class GeneratorRemote;
 
 struct GeneratorDevice {
     Q_GADGET
@@ -233,9 +232,6 @@ class Client : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
-    Q_PROPERTY(QStringList generatorsList READ generatorsList NOTIFY generatorsListChanged FINAL)
-    Q_PROPERTY(
-        SharedGeneratorRemote controlledGenerator READ controlledGenerator NOTIFY controlledGeneratorChanged FINAL)
     Q_PROPERTY(ConnectionState::State connectionState READ connectionStateValue NOTIFY connectionStateChanged FINAL)
     Q_PROPERTY(QString connectionStateName READ connectionState NOTIFY connectionStateChanged FINAL)
     Q_PROPERTY(QString lastError READ lastError NOTIFY connectionStateChanged)
@@ -301,12 +297,6 @@ public:
     QQmlListProperty<Client> hostEntries();
     QObject* selectedHost() const { return m_selectedHost; }
 
-    QStringList generatorsList() const;
-    Q_INVOKABLE void selectGenerator(const QString& name);
-
-    SharedGeneratorRemote controlledGenerator() const;
-    void setControlledGenerator(const SharedGeneratorRemote& newControlledGenerator);
-
 public slots:
     void processData(QHostAddress senderAddress, int senderPort, const QByteArray& data);
 
@@ -316,8 +306,6 @@ signals:
     void dataReceived(const QUuid& server, const QUuid& source, QJsonArray data, QJsonArray timeData);
     void newRemoteItem(const QUuid& serverId, const QUuid& sourceId, const QString& objectName, const QString& host,
                        const QUuid groupId);
-    void generatorsListChanged();
-    void controlledGeneratorChanged();
     void connectionStateChanged();
     void discoveredHostsChanged();
     void workspaceSnapshotChanged();
@@ -331,7 +319,6 @@ signals:
 private slots:
     void sendRequests();
     void requestUpdate(const std::shared_ptr<Item>& item);
-    void sendCommand(const std::shared_ptr<Item>& item, QString command, QVariant arg);
     void appendItem(const QUuid& serverId, const QUuid& sourceId, const QString& objectName, const QString& host,
                     const QUuid groupId = {});
 
@@ -339,10 +326,9 @@ private:
     std::shared_ptr<Item> addItem(const QUuid& serverId, const QUuid& sourceId, const QString& objectName,
                                   const QString& host, const QUuid groupId = {});
     void requestChanged(const std::shared_ptr<Item>& item);
-    void requestGenearatorChanged(const SharedGeneratorRemote& genearator);
     void requestData(const std::shared_ptr<Item>& item);
+    void sendSourceCommand(const std::shared_ptr<Item>& item, const QString& field, const QJsonValue& value);
 
-    template <typename ItemType> void sendUpdate(const std::shared_ptr<ItemType>& item, QString propertyName);
     template <typename ItemType>
     void requestSource(const std::shared_ptr<ItemType>& item, const QString& message,
                        Network::responseCallback callback, Network::errorCallback errorCallback = 0,
@@ -356,8 +342,7 @@ private:
     QMap<QUuid, std::pair<QHostAddress, int>> m_servers;
     QMap<SourceKey, std::shared_ptr<Item>> m_items;
 
-    QMap<QUuid, SharedGeneratorRemote> m_generators;
-    SharedGeneratorRemote m_controlledGenerator;
+    QSet<QString> m_sourceCommands;
 
     std::atomic<bool> m_onRequest;
     typedef unsigned long UpdateKey;

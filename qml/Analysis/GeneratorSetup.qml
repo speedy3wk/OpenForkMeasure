@@ -29,10 +29,7 @@ Item {
 
     required property PropertiesBar propertiesBar
     required property bool analysisActive
-    property bool remoteControlled: RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data
-    // Holds either GeneratorModel or a remote GeneratorRemote. The two share no
-    // QML base type and disagree on signal signatures, so this stays untyped.
-    property var currentGenerator: (RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data ? RemoteClient.controlledGenerator.data : GeneratorModel)
+    readonly property GeneratorModel currentGenerator: GeneratorModel
     readonly property real singleRowWidth: generatorSwitch.implicitWidth + label.implicitWidth + gainSpinBox.Layout.preferredWidth + 2 * generatorRow.columnSpacing
     readonly property bool compact: width < singleRowWidth
 
@@ -44,7 +41,7 @@ Item {
         enabled: generator.analysisActive
 
         onActivated: {
-            if (!generator.remoteControlled && GeneratorModel.autoShot.busy)
+            if (GeneratorModel.autoShot.busy)
                 GeneratorModel.autoShot.stop();
             else
                 generator.currentGenerator.enabled = !generator.currentGenerator.enabled;
@@ -72,11 +69,11 @@ Item {
 
                 Layout.alignment: Qt.AlignVCenter
                 Layout.preferredHeight: 44
-                checked: generator.currentGenerator.enabled || (!generator.remoteControlled && GeneratorModel.autoShot.busy)
-                Accessible.name: !generator.remoteControlled && GeneratorModel.autoShot.busy ? qsTr("Stop automation") : qsTr("Generator")
+                checked: generator.currentGenerator.enabled || GeneratorModel.autoShot.busy
+                Accessible.name: GeneratorModel.autoShot.busy ? qsTr("Stop automation") : qsTr("Generator")
 
                 onClicked: {
-                    if (!generator.remoteControlled && GeneratorModel.autoShot.busy)
+                    if (GeneratorModel.autoShot.busy)
                         GeneratorModel.autoShot.stop();
                     else
                         generator.currentGenerator.enabled = checked;
@@ -126,51 +123,6 @@ Item {
                 Accessible.name: qsTr("Generator level")
 
                 onValueModified: generator.currentGenerator.gain = gainSpinBox.value
-            }
-        }
-
-        RowLayout {
-            enabled: generator.remoteControlled
-            visible: generator.remoteControlled
-
-            Item {
-                Layout.preferredWidth: 42
-            }
-
-            Rectangle {
-                id: indicator
-
-                function updateColor(): color {
-                    if (generator.remoteControlled && generator.currentGenerator) {
-                        switch (generator.currentGenerator.state) {
-                        case 1:
-                            return Design.Theme.meterOver;
-                        case 2:
-                            return Design.Theme.meterOk;
-                        }
-                    }
-                    //error or unknown state
-                    return Design.Theme.meterOver;
-                }
-
-                Layout.preferredWidth: 7
-                Layout.preferredHeight: 7
-                radius: width / 2
-                color: updateColor()
-
-                Connections {
-                    function onStateChanged() {
-                        indicator.color = indicator.updateColor();
-                    }
-
-                    target: generator.remoteControlled ? generator.currentGenerator : null
-                }
-            }
-
-            Design.Label {
-                Layout.fillWidth: true
-                font.pointSize: Design.Theme.fontSizeTiny
-                text: (generator.remoteControlled && generator.currentGenerator ? "@" + generator.currentGenerator.host : "")
             }
         }
     }

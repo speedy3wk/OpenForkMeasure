@@ -957,11 +957,8 @@ bool applyInputParameter(InputSource& source, const QString& field, const QJsonV
         source.setCalibration(value.toBool());
     } else if (field == "resetAverage" && value.isNull()) {
         source.resetAverage();
-    } else if (field == "autoGain94" && value.isNull()) {
-        const auto proposed = 94.0 - 140.0 - source.level(Weighting::A, Meter::Slow) + source.gain();
-        if (!std::isfinite(proposed) || proposed < -90 || proposed > 90)
-            return false;
-        source.setGain(float(proposed));
+    } else if (field == "autoGain" && realIn(value, -140, 0)) {
+        source.applyAutoGain(float(value.toDouble()));
         return source.configurationError().isEmpty();
     } else {
         return false;
@@ -1026,7 +1023,7 @@ QJsonObject describeInputSource(const std::shared_ptr<InputSource>& inputSource)
                                                "referenceChanel",
                                                "calibration",
                                                "resetAverage",
-                                               "autoGain94",
+                                               "autoGain",
                                                "store"}},
                        {"calibrationFileControl", false},
                        {"archiveFileControl", false}};
@@ -1597,7 +1594,7 @@ void Server::applySourceSetting(const Shared::Source& target, const QString& fie
         out.ok = applyInputSetting(source, field, value);
     if (!out.ok && out.error.isEmpty())
         out.error =
-            ((field == "gain" || field == "autoGain94") && source && !source->configurationError().isEmpty())
+            ((field == "gain" || field == "autoGain") && source && !source->configurationError().isEmpty())
                 ? source->configurationError()
                 : tr("Invalid or unavailable source setting. Calibration files and archives must be managed locally on the host.");
 }
@@ -2170,7 +2167,7 @@ QByteArray Server::workspaceSnapshotReply()
                                                              "referenceChanel",
                                                              "calibration",
                                                              "resetAverage",
-                                                             "autoGain94",
+                                                             "autoGain",
                                                              "store"}},
                                {"recordings", recordings},
                                {"workerStatus", m_worker->statusSnapshot().toJson()},
@@ -2204,9 +2201,6 @@ QByteArray Server::sourceRequest(const QString& message, const QJsonObject& requ
     QObject* targetQObject = nullptr;
     if (source) {
         targetQObject = source.get();
-    } else if (m_generator && request.value("objectName").toString() == "GeneratorRemote" &&
-               sourceId == m_generator->uuid() && generatorEnable()) {
-        targetQObject = m_generator.get();
     }
     setLastConnected(request.value("name").toString());
 

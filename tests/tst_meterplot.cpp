@@ -2032,16 +2032,8 @@ private slots:
         QVERIFY(source->measurementPeak() < -1.f);
     }
 
-    void generatorOctaveButtonsUpdateGenerator_data()
-    {
-        QTest::addColumn<bool>("remote");
-        QTest::newRow("local") << false;
-        QTest::newRow("remote") << true;
-    }
-
     void generatorOctaveButtonsUpdateGenerator()
     {
-        QFETCH(bool, remote);
         auto& generator = AutoShotTestSupport::generator(m_navigationGenerator);
         QTRY_VERIFY(generator.getAvailableTypes().contains("Sin"));
         const auto sinType = generator.getAvailableTypes().indexOf("Sin");
@@ -2050,9 +2042,6 @@ private slots:
         generator.setFrequency(1000);
         QTRY_COMPARE(generator.getType(), sinType);
         QTRY_COMPARE(generator.frequency(), 1000);
-        remote::GeneratorRemote remoteGenerator;
-        remoteGenerator.setType(static_cast<int>(sinType));
-        remoteGenerator.setFrequency(1000);
         provideTestQmlServices();
         QQmlEngine engine;
         qmlservices::provide(&generator);
@@ -2063,15 +2052,8 @@ private slots:
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> panel(component.create());
         QVERIFY2(panel, qPrintable(component.errorString()));
-        if (remote)
-            QVERIFY(panel->setProperty("currentGenerator", QVariant::fromValue(&remoteGenerator)));
-        const auto frequency = [&] { return remote ? remoteGenerator.frequency() : generator.frequency(); };
-        const auto setFrequency = [&](int value) {
-            if (remote)
-                remoteGenerator.setFrequency(value);
-            else
-                generator.setFrequency(value);
-        };
+        const auto frequency = [&] { return generator.frequency(); };
+        const auto setFrequency = [&](int value) { generator.setFrequency(value); };
         auto* spin = panel->findChild<QObject*>("generatorFrequency");
         auto* down = panel->findChild<QObject*>("generatorOctaveDown");
         auto* up = panel->findChild<QObject*>("generatorOctaveUp");
@@ -2096,8 +2078,6 @@ private slots:
         QTRY_COMPARE(frequency(), 192000);
         QTRY_COMPARE(spin->property("value").toInt(), 192000);
         QVERIFY(!up->property("enabled").toBool());
-        if (remote)
-            QCOMPARE(generator.frequency(), 1000);
         QVERIFY2(warnings.isEmpty(), "Changing generator octaves emitted a QML warning");
     }
 

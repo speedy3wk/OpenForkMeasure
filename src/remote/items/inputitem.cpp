@@ -128,18 +128,18 @@ void InputItem::setEstimatedDelta(long estimatedDelta)
 
 void InputItem::resetAverage() noexcept
 {
-    emit sendCommand("resetAverage");
+    emit sourceCommand("resetAverage", QJsonValue(QJsonValue::Null));
 }
 
 Shared::Source InputItem::store()
 {
-    emit sendCommand("store");
+    emit sourceCommand("store", QJsonValue(QJsonValue::Null));
     return {nullptr};
 }
 
 void InputItem::applyAutoGain(const float reference)
 {
-    emit sendCommand("applyAutoGain", reference);
+    emit sourceCommand("autoGain", reference);
 }
 
 } // namespace remote

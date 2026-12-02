@@ -636,6 +636,52 @@ void RemoteIdentityTest::generatorRequiresSeparateGrantAndReportsPending()
     }
     for (const auto& kind : {"input", "stored", "filter", "union", "windowing", "standard", "equalizer"})
         QVERIFY2(kinds.contains(kind), kind);
+
+    service.setIdentityDirectory(QDir(state.path()).filePath("client-command-server"));
+    service.setListenPort(0);
+    QVERIFY2(service.start(), qPrintable(service.lastError()));
+    {
+        remote::Client manager(nullptr);
+        manager.setDiscoveryEnabled(false);
+        auto clientSources = std::make_shared<SourceList>(nullptr, false);
+        manager.setSourceList(clientSources);
+        manager.addHost("127.0.0.1", service.listenPort(), service.pairingCode());
+        auto* host = qobject_cast<remote::Client*>(manager.hosts().first().value<QObject*>());
+        QVERIFY(host);
+        QTRY_VERIFY2_WITH_TIMEOUT(host->connectionState() == QStringLiteral("connected"), qPrintable(host->lastError()),
+                                  10000);
+        QTRY_VERIFY_WITH_TIMEOUT(host->workspaceSnapshotView()->controlEnabled(), 10000);
+        const auto findRemoteInput = [&]() {
+            for (const auto& source : *clientSources) {
+                const auto item = std::dynamic_pointer_cast<remote::InputItem>(source);
+                if (item && item->sourceId() == inputSource->uuid())
+                    return item;
+            }
+            return std::shared_ptr<remote::InputItem>{};
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(findRemoteInput(), 10000);
+        auto* remoteInput = findRemoteInput().get();
+        QVERIFY(remoteInput);
+
+        QSignalSpy commandReplies(host, &remote::Client::workspaceCommandFinished);
+        remoteInput->resetAverage();
+        QTRY_COMPARE_WITH_TIMEOUT(commandReplies.count(), 1, 10000);
+        QCOMPARE(commandReplies.first().at(1).toMap().value("state").toString(), QStringLiteral("completed"));
+
+        const auto sourceCount = sources->size();
+        QVERIFY(!remoteInput->store());
+        QTRY_COMPARE_WITH_TIMEOUT(commandReplies.count(), 2, 10000);
+        QCOMPARE(commandReplies.at(1).at(1).toMap().value("state").toString(), QStringLiteral("completed"));
+        QTRY_COMPARE_WITH_TIMEOUT(sources->size(), static_cast<qsizetype>(sourceCount + 1), 10000);
+
+        remoteInput->applyAutoGain(94 - 140);
+        QTRY_COMPARE_WITH_TIMEOUT(commandReplies.count(), 3, 10000);
+        const auto autoGainReply = commandReplies.at(2).at(1).toMap();
+        QCOMPARE(autoGainReply.value("state").toString(), QStringLiteral("rejected"));
+        QVERIFY(autoGainReply.value("error").toString().contains("settle"));
+        QVERIFY(inputSource->configurationError().contains("settle"));
+    }
+
     QVERIFY(workspace.createJob("Frozen source", "custom"));
     const auto job = workspace.jobs().first().toMap().value("id").toString();
     QVERIFY(workspace.addPoint(job, "Point", sourceId,

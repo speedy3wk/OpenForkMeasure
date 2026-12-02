@@ -370,6 +370,18 @@ Client::Client(Settings* settings, QObject* parent)
         if (item && item->serverId() == m_peerId)
             requestChanged(item);
     });
+    connect(this, &Client::workspaceCommandFinished, this, [this](const QString& id, const QVariantMap& response) {
+        if (!m_sourceCommands.remove(id))
+            return;
+        if (response.value("state").toString() == QLatin1String("completed"))
+            return;
+        const auto error = response.value("error").toString().isEmpty()
+                               ? tr("The host did not confirm the source change.")
+                               : response.value("error").toString();
+        qWarning().noquote() << "Remote source change:" << error;
+        m_lastError = error;
+        emit connectionStateChanged();
+    });
 }
 
 Client::~Client()
@@ -1171,29 +1183,6 @@ void Client::requestReportChunk(const std::shared_ptr<ReportDownload>& download)
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
 }
 
-QStringList Client::generatorsList() const
-{
-    QStringList list;
-    list << "Local";
-    for (auto&& generator : m_generators) {
-        if (generator) {
-            list << generator->host();
-        }
-    }
-    return list;
-}
-
-void Client::selectGenerator(const QString& name)
-{
-    for (auto&& generator : m_generators) {
-        if (generator && (generator->host() == name)) {
-            setControlledGenerator(generator);
-            return;
-        }
-    }
-    setControlledGenerator({});
-}
-
 void Client::sendRequests()
 {
     if (m_onRequest || !m_sourceList || m_connectionState != "connected") {
@@ -1224,28 +1213,23 @@ void Client::sendRequests()
     }
 }
 
-void Client::sendCommand(const std::shared_ptr<Item>& item, QString command, QVariant arg)
+void Client::sendSourceCommand(const std::shared_ptr<Item>& item, const QString& field, const QJsonValue& value)
 {
-    Network::responseCallback onAnswer = [](const QByteArray&) {};
-
-    if (item) {
-        QJsonObject object;
-        object["name"] = command;
-
-        switch (metaTypeId(arg)) {
-        case QMetaType::UnknownType:
-            break;
-        case QMetaType::Float:
-        case QMetaType::Double:
-            object["argType"] = "float";
-            object["argValue"] = arg.toFloat();
-            break;
-
-        default:
-            qDebug() << "unknown type: " << arg.typeName();
-        }
-        requestSource(item, "command", onAnswer, {}, object);
+    if (!item)
+        return;
+    const QVariantMap arguments{{"sourceId", item->sourceId().toString(QUuid::WithoutBraces)},
+                                {"field", field},
+                                {"value", value.toVariant()},
+                                {"confirmed", true}};
+    const auto id = workspaceCommand("setSource", arguments);
+    if (id.isEmpty()) {
+        const auto error = tr("The host is unavailable or source control is not granted.");
+        qWarning().noquote() << "Remote source change:" << error;
+        m_lastError = error;
+        emit connectionStateChanged();
+        return;
     }
+    m_sourceCommands.insert(id);
 }
 
 void Client::appendItem(const QUuid& serverId, const QUuid& sourceId, const QString& objectName, const QString& host,
@@ -1277,8 +1261,8 @@ std::shared_ptr<Item> Client::addItem(const QUuid& serverId, const QUuid& source
     connect(this, &Client::dataReceived, item.get(), &Item::dataReceived);
 
     connect(item.get(), &Item::updateData, this, [=]() { requestUpdate(item); });
-    connect(item.get(), &Item::localChanged, this, [=](QString propertyName) { sendUpdate(item, propertyName); });
-    connect(item.get(), &Item::sendCommand, this, [=](QString name, QVariant arg) { sendCommand(item, name, arg); });
+    connect(item.get(), &Item::sourceCommand, this,
+            [this, item](const QString& field, const QJsonValue& value) { sendSourceCommand(item, field, value); });
     connect(
         item.get(), &Item::beforeDestroy, this,
         [=]() {
@@ -1288,7 +1272,6 @@ std::shared_ptr<Item> Client::addItem(const QUuid& serverId, const QUuid& source
         },
         Qt::DirectConnection);
 
-    item->connectProperties();
     SourceList* targetSource = m_sourceList.get();
     if (!groupId.isNull()) {
         auto groupItem = std::dynamic_pointer_cast<remote::GroupItem>(m_items.value({serverId, groupId}, nullptr));
@@ -1300,15 +1283,6 @@ std::shared_ptr<Item> Client::addItem(const QUuid& serverId, const QUuid& source
     m_items[{serverId, sourceId}] = item;
 
     return item;
-}
-
-template <typename ItemType> void Client::sendUpdate(const std::shared_ptr<ItemType>& item, QString propertyName)
-{
-    Network::responseCallback onAnswer = [](const QByteArray&) {};
-
-    if (item) {
-        requestSource(item, "update", onAnswer, {}, item->metaJsonObject(propertyName));
-    }
 }
 
 void Client::processData(QHostAddress senderAddress, [[maybe_unused]] int senderPort, const QByteArray& data)
@@ -1348,30 +1322,6 @@ void Client::processData(QHostAddress senderAddress, [[maybe_unused]] int sender
                     appendItem(serverId, sourceUuid, sourceObjectName, host);
                 }
             }
-        }
-
-        auto generatorUuid = QUuid::fromString(document["generator"].toString());
-        if (!generatorUuid.isNull()) {
-            if (m_generators.find(serverId) == m_generators.end()) {
-                auto generator = std::make_shared<GeneratorRemote>(this);
-                generator->setServerId(serverId);
-                generator->setSourceId(generatorUuid);
-                generator->setHost(host);
-
-                connect(this, &Client::dataError, generator.get(), &GeneratorRemote::dataError);
-
-                connect(generator.get(), &GeneratorRemote::localChanged, this,
-                        [=](QString propertyName) { sendUpdate(generator, propertyName); });
-
-                generator->connectProperties();
-                m_generators[serverId] = generator;
-                emit generatorsListChanged();
-            } else {
-                m_generators[serverId]->setState(GeneratorRemote::AVAILABLE);
-            }
-        } else if (m_generators.find(serverId) != m_generators.end()) {
-            m_generators.remove(serverId);
-            emit generatorsListChanged();
         }
 
         return;
@@ -1416,12 +1366,6 @@ void Client::processData(QHostAddress senderAddress, [[maybe_unused]] int sender
         }
         return;
     }
-
-    if (document["message"].toString() == "generator_changed") {
-        if (m_generators.find(serverId) != m_generators.end()) {
-            requestGenearatorChanged(m_generators[serverId]);
-        }
-    }
 }
 
 void Client::requestUpdate(const std::shared_ptr<Item>& item)
@@ -1443,7 +1387,6 @@ void Client::requestChanged(const std::shared_ptr<Item>& item)
             document.value("protocolVersion").toInt() != PROTOCOL_VERSION ||
             QUuid(document.value("uuid").toString()) != item->sourceId())
             return;
-        item->setEventSilence(true);
         item->setOriginalActive(document["active"].toBool());
 
         auto metaObject = item->metaObject();
@@ -1508,69 +1451,8 @@ void Client::requestChanged(const std::shared_ptr<Item>& item)
             default:;
             }
         }
-
-        item->setEventSilence(false);
     };
     requestSource(item, "requestChanged", onAnswer, {});
-}
-
-void Client::requestGenearatorChanged(const SharedGeneratorRemote& genearator)
-{
-    Network::responseCallback onAnswer = [genearator](const QByteArray& data) {
-        auto document = QJsonDocument::fromJson(data).object();
-        genearator->setEventSilence(true);
-
-        auto metaObject = genearator->metaObject();
-        for (auto& field : document.keys()) {
-            if (field == "objectName") {
-                continue;
-            }
-
-            auto index = metaObject->indexOfProperty(field.toStdString().c_str());
-            if (index == -1) {
-                continue;
-            }
-            auto property = metaObject->property(index);
-
-            switch (metaTypeId(property)) {
-            case QMetaType::Bool:
-                property.write(genearator.get(), document[field].toBool());
-                break;
-
-            case QMetaType::UInt:
-            case QMetaType::Int:
-            case QMetaType::Long:
-                property.write(genearator.get(), document[field].toInt());
-                break;
-
-
-            case QMetaType::Float:
-            case QMetaType::Double:
-                property.write(genearator.get(), document[field].toDouble());
-                break;
-
-            case QMetaType::QString:
-                property.write(genearator.get(), document[field].toString());
-                break;
-
-            case QMetaType::QColor: {
-                auto colorObject = document[field].toObject();
-                QColor color(colorObject["red"].toInt(0), colorObject["green"].toInt(0), colorObject["blue"].toInt(0),
-                             colorObject["alpha"].toInt(1));
-                property.write(genearator.get(), color);
-                break;
-            }
-            case QMetaType::User: {
-                property.write(genearator.get(), document[field].toInt());
-                break;
-            }
-            default:;
-            }
-        }
-
-        genearator->setEventSilence(false);
-    };
-    requestSource(genearator, "requestChanged", onAnswer, {});
 }
 
 void Client::requestData(const std::shared_ptr<Item>& item)
@@ -1666,19 +1548,6 @@ void Client::requestSource(const std::shared_ptr<ItemType>& item, const QString&
     QMetaObject::invokeMethod(&m_network, "sendTCP", Qt::QueuedConnection, Q_ARG(QByteArray, std::move(data)),
                               Q_ARG(QString, m_peerAddress), Q_ARG(quint16, static_cast<quint16>(m_peerPort)),
                               Q_ARG(remote::Network::responseErrorCallbacks, callbacks));
-}
-
-SharedGeneratorRemote Client::controlledGenerator() const
-{
-    return m_controlledGenerator;
-}
-
-void Client::setControlledGenerator(const SharedGeneratorRemote& newControlledGenerator)
-{
-    if (m_controlledGenerator == newControlledGenerator)
-        return;
-    m_controlledGenerator = newControlledGenerator;
-    emit controlledGeneratorChanged();
 }
 
 } // namespace remote

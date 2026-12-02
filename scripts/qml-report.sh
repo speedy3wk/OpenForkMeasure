@@ -122,10 +122,6 @@ classify() {
         # through the alias and reports a mismatch that does not exist.
         *"audio::DeviceInfo::Id"*)
             echo "ignore" ;;
-        # Generator and remote::GeneratorRemote share no QML base type and
-        # disagree on signal signatures, so the property is correctly untyped.
-        *"Generator::currentGenerator"*)
-            echo "ignore" ;;
         # A QVariant read or write is a compilation fallback, not by itself a
         # runtime defect or a request to replace dynamic model boundaries.
         *"QVariant"*)

@@ -337,7 +337,7 @@ preparation selection and measured location corrections belong in
 ## Generator automation
 
 For sine signals, **Octave Down** and **Octave Up** halve or double the
-selected generator's actual frequency, locally or remotely. The frequency
+local generator's actual frequency. The frequency
 field stays synchronized with later generator changes.
 
 The generator properties automate the usual system-tuning routines with the

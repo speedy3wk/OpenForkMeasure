@@ -445,9 +445,10 @@ Item {
             type: "action"
         },
         {
-            key: "autoGain94",
+            key: "autoGain",
             label: qsTr("Estimate gain for 94 dB"),
-            type: "action"
+            type: "action",
+            actionValue: 94 - 140
         },
         {
             key: "store",
@@ -801,7 +802,7 @@ Item {
                     onClicked: {
                         confirmation.field = pane.selected.key;
                         confirmation.bandIndex = pane.selected.band ? slot.currentIndex : -1;
-                        confirmation.requestedValue = pane.selected.type === "action" ? null : pane.selected.type === "bool" ? choices.currentIndex === 1 : pane.selected.type === "device" ? pane.inputDevices[choices.currentIndex].id : pane.selected.type === "source" ? pane.sourceOptions[choices.currentIndex].uuid : pane.selected.type === "unionInput" ? {
+                        confirmation.requestedValue = pane.selected.type === "action" ? pane.selected.actionValue ?? null : pane.selected.type === "bool" ? choices.currentIndex === 1 : pane.selected.type === "device" ? pane.inputDevices[choices.currentIndex].id : pane.selected.type === "source" ? pane.sourceOptions[choices.currentIndex].uuid : pane.selected.type === "unionInput" ? {
                             index: slot.currentIndex,
                             sourceId: pane.sourceOptions[choices.currentIndex].uuid
                         } : pane.selected.type === "values" ? pane.selectedChoices[choices.currentIndex] : pane.selected.type === "channel" || pane.selected.type === "choice" ? choices.currentIndex : pane.selected.type === "number" ? numberValue.value : pane.selected.type === "color" ? pane.selectedColor.toString() : sourceValue.text;
