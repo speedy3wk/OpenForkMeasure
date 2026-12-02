@@ -68,8 +68,8 @@ are never cancelled.
 
 | Job | Runner | Build | Checks |
 | --- | --- | --- | --- |
-| `desktop` | Linux, Windows (MSVC) | Release, OpenGL | tests, `all_qmllint` (Linux), application |
-| `macos` | macOS | Release, Metal | tests, application |
+| `desktop` | Linux x86_64/aarch64, Windows x64/arm64 (MSVC) | Release, OpenGL | tests, `all_qmllint` (Linux), application |
+| `macos` | macOS x86_64/arm64 | Release, Metal | tests, application |
 | `sanitizers` | Linux | Debug, ASan/UBSan | tests |
 | `android` | Linux | Release arm64 APK, API 29 | compile only, no emulator |
 | `ios` | macOS | Xcode Release, Metal, iOS 18 | compile only, unsigned |
@@ -89,11 +89,17 @@ gaps are checked by `scripts/qml-format-check.sh` and
 `scripts/check-qml-strings.sh`.
 
 Packaging runs for a `v*` tag (which must match the CMake project version) or
-for a manual run with *package* enabled: macOS zip, Windows zip
-(`windeployqt`, app-local MSVC runtime, OpenSSL), Linux x86_64 AppImage
-(`linuxdeploy`) and, if a keystore secret exists, a signed Android APK. Tags
-also create a draft GitHub release with `SHA256SUMS`. Signing is optional and
-driven by repository secrets; see [Signing and distribution](SIGNING.md).
+for a manual run with *package* enabled:
+
+- macOS x86_64 and arm64 ZIPs;
+- Windows x64 and arm64 ZIPs (`windeployqt`, app-local MSVC runtime, OpenSSL);
+- Linux x86_64 and aarch64 AppImages (`linuxdeploy`);
+- a signed Android arm64 APK if a keystore secret exists.
+
+iOS is compiled for arm64 without signing; an installable IPA needs an Apple
+certificate and provisioning profile. Tags also create a draft GitHub release
+with `SHA256SUMS`. Signing is optional and driven by repository secrets; see
+[Signing and distribution](SIGNING.md).
 
 Metal jobs download and verify the runner's Metal toolchain. The Android job
 uses the runner-provided SDK/NDK and Java 17. Android audio requires API 29 or

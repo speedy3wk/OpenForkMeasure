@@ -72,8 +72,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - os: Linux
+            runner: ubuntu-latest
+            arch: x86_64
+            qt_arch: linux_gcc_64
+          - os: Linux
+            runner: ubuntu-24.04-arm
+            arch: aarch64
+            qt_arch: linux_gcc_arm64
+          - os: Windows
+            runner: windows-latest
+            arch: x64
+            qt_arch: win64_msvc2022_64
+            msvc_arch: x64
+            vcpkg_triplet: x64-windows
+            crt_arch: x64
+          - os: Windows
+            runner: windows-11-arm
+            arch: arm64
+            qt_arch: win64_msvc2022_arm64_cross_compiled
+            msvc_arch: arm64
+            vcpkg_triplet: arm64-windows
+            crt_arch: arm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
 
     steps:
@@ -82,6 +104,8 @@ jobs:
       - name: Select MSVC
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.msvc_arch }}
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -99,9 +123,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install openssl:x64-windows
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install "openssl:${{ matrix.vcpkg_triplet }}"
           if ($LASTEXITCODE -ne 0) { throw "OpenSSL installation failed" }
-          $prefix = "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows"
+          $prefix = "$env:VCPKG_INSTALLATION_ROOT/installed/${{ matrix.vcpkg_triplet }}"
           "OPENSSL_ROOT_DIR=$prefix" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "$prefix/bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
@@ -109,7 +133,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
-          arch: ${{ runner.os == 'Windows' && 'win64_msvc2022_64' || '' }}
+          arch: ${{ matrix.qt_arch }}
           aqtsource: ${{ env.AQT_SOURCE }}
           cache: true
           cache-key-prefix: qt-split-repository-v1
@@ -141,6 +165,14 @@ jobs:
       - name: Build application
         run: cmake --build build --target OpenForkMeasure --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
+      - name: Verify application architecture
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) file build/OpenForkMeasure | grep -q "${{ matrix.arch == 'aarch64' && 'ARM aarch64' || 'x86-64' }}" ;;
+            Windows) file build/OpenForkMeasure.exe | grep -Eq "${{ matrix.arch == 'arm64' && 'Aarch64|ARM64' || 'x86-64' }}" ;;
+          esac
+
       - name: Report compiler warnings
         if: always()
         run: scripts/ci-report-warnings.sh "$RUNNER_TEMP/build.log" "${{ runner.os }}"
@@ -156,15 +188,15 @@ jobs:
           tools="$RUNNER_TEMP/linuxdeploy"
           mkdir -p "$tools" dist
           base=https://github.com/linuxdeploy
-          curl -fsSLo "$tools/linuxdeploy-x86_64.AppImage" "$base/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage"
-          curl -fsSLo "$tools/linuxdeploy-plugin-qt-x86_64.AppImage" "$base/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage"
+          curl -fsSLo "$tools/linuxdeploy-${{ matrix.arch }}.AppImage" "$base/linuxdeploy/releases/download/continuous/linuxdeploy-${{ matrix.arch }}.AppImage"
+          curl -fsSLo "$tools/linuxdeploy-plugin-qt-${{ matrix.arch }}.AppImage" "$base/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-${{ matrix.arch }}.AppImage"
           chmod +x "$tools"/*.AppImage
           # Qt TLS loads libssl at runtime, so linuxdeploy cannot discover it from ELF dependencies.
-          QMAKE="$QT_ROOT_DIR/bin/qmake" "$tools/linuxdeploy-x86_64.AppImage" --appdir AppDir --plugin qt --output appimage \
+          QMAKE="$QT_ROOT_DIR/bin/qmake" "$tools/linuxdeploy-${{ matrix.arch }}.AppImage" --appdir AppDir --plugin qt --output appimage \
             --desktop-file AppDir/usr/share/applications/OpenForkMeasure.desktop \
             --icon-file AppDir/usr/share/pixmaps/OpenForkMeasure.png \
             --library "$OPENSSL_ROOT_DIR/lib/libssl.so.3" --library "$OPENSSL_ROOT_DIR/lib/libcrypto.so.3"
-          mv OpenForkMeasure-*.AppImage "dist/OpenForkMeasure-$VERSION-linux-x86_64.AppImage"
+          mv OpenForkMeasure-*.AppImage "dist/OpenForkMeasure-$VERSION-linux-${{ matrix.arch }}.AppImage"
 
       - name: Package Windows
         if: needs.meta.outputs.package == 'true' && runner.os == 'Windows'
@@ -181,8 +213,13 @@ jobs:
           windeployqt --release --no-compiler-runtime --qmldir qml "$app/OpenForkMeasure.exe"
           if ($LASTEXITCODE) { throw 'windeployqt failed' }
           # App-local MSVC runtime, so no separate VC++ redistributable install is needed.
-          Copy-Item "$env:VCToolsRedistDir/x64/Microsoft.VC143.CRT/*.dll" $app
-          Copy-Item "$env:OPENSSL_ROOT_DIR/bin/libssl-3-x64.dll", "$env:OPENSSL_ROOT_DIR/bin/libcrypto-3-x64.dll" $app
+          Copy-Item "$env:VCToolsRedistDir/${{ matrix.crt_arch }}/Microsoft.VC143.CRT/*.dll" $app
+          $opensslNames = if ("${{ matrix.arch }}" -eq "arm64") {
+            @("libssl-3-arm64.dll", "libcrypto-3-arm64.dll")
+          } else {
+            @("libssl-3-x64.dll", "libcrypto-3-x64.dll")
+          }
+          Copy-Item ($opensslNames | ForEach-Object { Join-Path "$env:OPENSSL_ROOT_DIR/bin" $_ }) $app
           $license = (Select-String -Path build/CMakeCache.txt -Pattern '^OPENFORKMEASURE_OPENSSL_LICENSE:FILEPATH=(.+)$').Matches[0].Groups[1].Value
           New-Item -ItemType Directory -Force "$app/licenses/OpenSSL" | Out-Null
           Copy-Item $license "$app/licenses/OpenSSL/"
@@ -196,21 +233,29 @@ jobs:
           } else {
             Write-Output '::notice title=Windows package::Not Authenticode-signed (no WINDOWS_CERTIFICATE_PFX secret); SmartScreen will warn. See docs/SIGNING.md.'
           }
-          Compress-Archive -Path $app -DestinationPath "dist/OpenForkMeasure-$env:VERSION-windows-x64.zip"
+          Compress-Archive -Path $app -DestinationPath "dist/OpenForkMeasure-$env:VERSION-windows-${{ matrix.arch }}.zip"
           Remove-Item -Recurse $app
 
       - name: Upload package
         if: needs.meta.outputs.package == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: package-${{ runner.os }}
+          name: package-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
           retention-days: 14
 
   macos:
     needs: meta
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
 
     steps:
@@ -247,6 +292,9 @@ jobs:
 
       - name: Build application
         run: cmake --build build --target OpenForkMeasure --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+
+      - name: Verify application architecture
+        run: test "$(lipo -archs build/OpenForkMeasure.app/Contents/MacOS/OpenForkMeasure)" = "${{ matrix.arch }}"
 
       - name: Report compiler warnings
         if: always()
@@ -302,13 +350,13 @@ jobs:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
           mkdir -p dist
-          cp build/deploy/OpenForkMeasure-macOS.zip "dist/OpenForkMeasure-$VERSION-macos-arm64.zip"
+          cp build/deploy/OpenForkMeasure-macOS.zip "dist/OpenForkMeasure-$VERSION-macos-${{ matrix.arch }}.zip"
 
       - name: Upload package
         if: needs.meta.outputs.package == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: package-macOS
+          name: package-macOS-${{ matrix.arch }}
           path: dist/*
           if-no-files-found: error
           retention-days: 14

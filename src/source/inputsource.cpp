@@ -689,7 +689,7 @@ QJsonObject InputSource::liveObservation() const
         bucket.c.sumSquaredFullScale = sumC;
         bucket.invalidSampleCount = invalidSamples;
         bucket.utcStartMs = first.utcStartMs;
-        bucket.quality = gapBefore ? math::EnergyInterval::GapBefore : 0;
+        bucket.quality = gapBefore ? static_cast<quint32>(math::EnergyInterval::GapBefore) : 0;
         // Running values hold after the bucket's last interval; LCpeak is the bucket's maximum.
         auto curves = running[end - 1];
         curves.values[math::TimelineCurveValues::PeakC] = peakC;

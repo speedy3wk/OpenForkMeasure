@@ -1,4 +1,4 @@
-foreach(required MACDEPLOYQT_EXECUTABLE BUNDLE_DIRECTORY BUNDLE_EXECUTABLE QML_DIRECTORY QML_IMPORT_DIRECTORY QT_LIBRARY_DIRECTORY)
+foreach(required MACDEPLOYQT_EXECUTABLE BUNDLE_DIRECTORY BUNDLE_EXECUTABLE QML_DIRECTORY QML_IMPORT_DIRECTORY QT_LIBRARY_DIRECTORY QT_PLUGIN_DIRECTORY)
     if(NOT DEFINED ${required} OR "${${required}}" STREQUAL "")
         message(FATAL_ERROR "${required} is required")
     endif()
@@ -47,7 +47,7 @@ execute_process(
         "-qmldir=${QML_DIRECTORY}"
         "-qmlimport=${QML_IMPORT_DIRECTORY}"
         "-libpath=${QT_LIBRARY_DIRECTORY}"
-        -always-overwrite -no-codesign
+        -always-overwrite -no-codesign -appstore-compliant
     RESULT_VARIABLE deploy_result
     OUTPUT_VARIABLE deploy_output
     ERROR_VARIABLE deploy_errors
@@ -55,7 +55,71 @@ execute_process(
 set(deploy_log "${deploy_output}\n${deploy_errors}")
 get_filename_component(deploy_directory "${BUNDLE_DIRECTORY}" DIRECTORY)
 file(WRITE "${deploy_directory}/macdeployqt.log" "${deploy_log}")
-if(NOT deploy_result STREQUAL "0" OR deploy_log MATCHES "ERROR:")
+
+# The application only uses Qt's SQLite SQL driver. macdeployqt still probes
+# every optional SQL driver in the Qt installation and reports missing external
+# client libraries for drivers that will not be shipped.
+set(missing_optional_sql_dependencies "")
+file(GLOB optional_sql_plugins LIST_DIRECTORIES FALSE
+    "${QT_PLUGIN_DIRECTORY}/sqldrivers/libqsql*.dylib")
+foreach(plugin IN LISTS optional_sql_plugins)
+    get_filename_component(plugin_name "${plugin}" NAME)
+    if(plugin_name STREQUAL "libqsqlite.dylib")
+        continue()
+    endif()
+
+    execute_process(
+        COMMAND otool -L "${plugin}"
+        RESULT_VARIABLE plugin_otool_result
+        OUTPUT_VARIABLE plugin_dependencies
+        ERROR_QUIET
+    )
+    if(NOT plugin_otool_result STREQUAL "0")
+        continue()
+    endif()
+
+    string(REGEX MATCHALL "\n\t/[^\n]+ \\(compatibility version [^\n]+"
+        absolute_dependency_lines "${plugin_dependencies}")
+    foreach(line IN LISTS absolute_dependency_lines)
+        string(REGEX REPLACE "^\n\t(.+) \\(compatibility version .*$" "\\1"
+            dependency "${line}")
+        if(NOT EXISTS "${dependency}")
+            list(APPEND missing_optional_sql_dependencies "${dependency}")
+        endif()
+    endforeach()
+endforeach()
+list(REMOVE_DUPLICATES missing_optional_sql_dependencies)
+
+file(GLOB deployed_sql_plugins LIST_DIRECTORIES FALSE
+    "${BUNDLE_DIRECTORY}/Contents/PlugIns/sqldrivers/libqsql*.dylib")
+foreach(plugin IN LISTS deployed_sql_plugins)
+    get_filename_component(plugin_name "${plugin}" NAME)
+    if(NOT plugin_name STREQUAL "libqsqlite.dylib")
+        file(REMOVE "${plugin}")
+    endif()
+endforeach()
+
+set(unexpected_deploy_errors "")
+string(REPLACE "\n" ";" deploy_log_lines "${deploy_log}")
+foreach(line IN LISTS deploy_log_lines)
+    if(NOT line MATCHES "^ERROR:")
+        continue()
+    endif()
+
+    set(matches_optional_sql_dependency FALSE)
+    foreach(dependency IN LISTS missing_optional_sql_dependencies)
+        string(FIND "${line}" "${dependency}" dependency_position)
+        if(dependency_position GREATER_EQUAL 0)
+            set(matches_optional_sql_dependency TRUE)
+            break()
+        endif()
+    endforeach()
+    if(NOT matches_optional_sql_dependency)
+        list(APPEND unexpected_deploy_errors "${line}")
+    endif()
+endforeach()
+
+if(NOT deploy_result STREQUAL "0" OR unexpected_deploy_errors)
     message(FATAL_ERROR "macdeployqt failed (${deploy_result}):\n${deploy_log}")
 endif()
 if(NOT deploy_log STREQUAL "\n")

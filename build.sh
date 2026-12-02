@@ -21,8 +21,10 @@ Commands:
   macos [metal|opengl]
                      Build the macOS app (Metal by default)
   linux              Build the Linux app (Linux host only)
+  linux-vm           Build the Linux app in the prepared ofm-linux Lima VM
   ios                Build the unsigned iOS app (macOS host only)
   android            Build the arm64 Android APK (macOS or Linux host)
+  windows            Cross-build the Windows x64 app (macOS host only)
   test               Build and run native tests
   deploy             Create a self-contained macOS ZIP
   clean              Remove local CMake build directories only
@@ -166,6 +168,60 @@ setup_android() {
 	export OFM_QT_ANDROID_ROOT OFM_QT_HOST_ROOT OFM_OPENSSL_ANDROID_ROOT OFM_ANDROID_BUILD
 }
 
+setup_windows() {
+	[ "$(uname -s)" = Darwin ] || fail "llvm-mingw Windows builds require a macOS host."
+	require_command cmake
+	require_command ninja
+
+	cross_root=${OFM_CROSS_ROOT:-"$HOME/ofm-cross"}
+	version_root=$(qt_version_root) || fail "Qt for Windows was not found. Set OFM_QT_VERSION_ROOT."
+	OFM_QT_WINDOWS_ROOT=${OFM_QT_WINDOWS_ROOT:-"$version_root/llvm-mingw_64"}
+	OFM_QT_HOST_ROOT=${OFM_QT_HOST_ROOT:-"$version_root/macos"}
+	OFM_OPENSSL_WINDOWS_ROOT=${OFM_OPENSSL_WINDOWS_ROOT:-"$cross_root/openssl-windows"}
+	OFM_WINDOWS_TOOLCHAIN=${OFM_WINDOWS_TOOLCHAIN:-"$cross_root/mingw-w64-x86_64.cmake"}
+	OFM_WINDOWS_BUILD=${OFM_WINDOWS_BUILD:-"$cross_root/build-windows"}
+
+	[ -f "$OFM_QT_WINDOWS_ROOT/lib/cmake/Qt6/Qt6Config.cmake" ] ||
+		fail "Qt llvm-mingw kit not found under $OFM_QT_WINDOWS_ROOT."
+	[ -f "$OFM_QT_HOST_ROOT/lib/cmake/Qt6/Qt6Config.cmake" ] ||
+		fail "Desktop Qt host tools not found under $OFM_QT_HOST_ROOT."
+	[ -f "$OFM_OPENSSL_WINDOWS_ROOT/bin/libcrypto-3-x64.dll" ] ||
+		fail "Windows OpenSSL not found under $OFM_OPENSSL_WINDOWS_ROOT."
+	[ -f "$OFM_WINDOWS_TOOLCHAIN" ] ||
+		fail "Windows cross toolchain not found. Run scripts/setup-cross.sh --platforms windows."
+
+	export OFM_QT_WINDOWS_ROOT OFM_QT_HOST_ROOT OFM_OPENSSL_WINDOWS_ROOT
+	export OFM_WINDOWS_TOOLCHAIN OFM_WINDOWS_BUILD
+}
+
+setup_linux_vm() {
+	[ "$(uname -s)" = Darwin ] || fail "Lima Linux builds require a macOS host."
+	require_command limactl
+
+	OFM_LIMA_INSTANCE=${OFM_LIMA_INSTANCE:-ofm-linux}
+	OFM_LIMA_BUILD=${OFM_LIMA_BUILD:-'~/build'}
+	OFM_QT_VERSION=$(basename "$(qt_version_root)" 2>/dev/null) ||
+		fail "Qt version was not found. Run scripts/setup-cross.sh --platforms linux."
+	limactl list -q 2>/dev/null | grep -qx "$OFM_LIMA_INSTANCE" ||
+		fail "Lima instance '$OFM_LIMA_INSTANCE' was not found. Run scripts/setup-cross.sh --platforms linux."
+	lima_status=$(limactl list "$OFM_LIMA_INSTANCE" 2>/dev/null |
+		awk 'NR > 1 { print $2; exit }')
+	if [ "$lima_status" != Running ]; then
+		limactl start "$OFM_LIMA_INSTANCE" >/dev/null
+	elif ! limactl shell "$OFM_LIMA_INSTANCE" -- true >/dev/null 2>&1; then
+		limactl stop "$OFM_LIMA_INSTANCE" >/dev/null 2>&1 || true
+		limactl start "$OFM_LIMA_INSTANCE" >/dev/null
+	fi
+	guest_arch=$(limactl shell "$OFM_LIMA_INSTANCE" -- uname -m) ||
+		fail "Cannot access Lima instance '$OFM_LIMA_INSTANCE'."
+	case "$guest_arch" in
+		aarch64|arm64) OFM_QT_LINUX_ROOT=${OFM_QT_LINUX_ROOT:-"\$HOME/Qt/$OFM_QT_VERSION/gcc_arm64"} ;;
+		x86_64) OFM_QT_LINUX_ROOT=${OFM_QT_LINUX_ROOT:-"\$HOME/Qt/$OFM_QT_VERSION/gcc_64"} ;;
+		*) fail "Unsupported Lima guest architecture: $guest_arch" ;;
+	esac
+	export OFM_LIMA_INSTANCE OFM_LIMA_BUILD OFM_QT_VERSION OFM_QT_LINUX_ROOT
+}
+
 build_app() {
 	preset=$1
 	target=$2
@@ -215,6 +271,11 @@ case "$mode" in
 		setup_native_qt_prefix
 		build_app linux OpenForkMeasure
 		;;
+	linux-vm)
+		setup_linux_vm
+		linux_build_command="cmake -S '$repo_dir' -B $OFM_LIMA_BUILD -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=\"$OFM_QT_LINUX_ROOT\" -DOPENSSL_ROOT_DIR=\"\\\$HOME/ofm-openssl\" -DOPENFORKMEASURE_BUILD_TESTS=OFF -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL && cmake --build $OFM_LIMA_BUILD --target OpenForkMeasure --parallel 2"
+		limactl shell "$OFM_LIMA_INSTANCE" -- bash -lc "$linux_build_command"
+		;;
 	ios)
 		setup_ios
 		build_app ios OpenForkMeasure
@@ -224,6 +285,19 @@ case "$mode" in
 		setup_android
 		build_app android apk
 		printf 'Android APK output: %s/android-build/\n' "$OFM_ANDROID_BUILD"
+		;;
+	windows)
+		setup_windows
+		cmake -S "$repo_dir" -B "$OFM_WINDOWS_BUILD" -G Ninja \
+			"-DCMAKE_TOOLCHAIN_FILE=$OFM_WINDOWS_TOOLCHAIN" \
+			"-DCMAKE_PREFIX_PATH=$OFM_QT_WINDOWS_ROOT" \
+			-DCMAKE_BUILD_TYPE=Release \
+			"-DQT_HOST_PATH=$OFM_QT_HOST_ROOT" \
+			"-DOPENSSL_ROOT_DIR=$OFM_OPENSSL_WINDOWS_ROOT" \
+			-DOPENFORKMEASURE_BUILD_TESTS=ON \
+			-DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
+		cmake --build "$OFM_WINDOWS_BUILD" --target OpenForkMeasure --parallel
+		printf 'Windows executable: %s/OpenForkMeasure.exe\n' "$OFM_WINDOWS_BUILD"
 		;;
 	test)
 		require_command cmake

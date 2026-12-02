@@ -45,6 +45,8 @@ configurations. The wrappers are the simplest way to build:
 ./build.sh macos opengl    # optional macOS OpenGL build
 ./build.sh ios             # unsigned iOS build; macOS and Xcode required
 ./build.sh android         # arm64 APK; macOS or Linux host
+./build.sh windows         # llvm-mingw x64 cross-build; macOS host
+./build.sh linux-vm        # Linux build in the ofm-linux Lima VM; macOS host
 ./build.sh test            # native tests
 ./build.sh deploy          # self-contained macOS ZIP
 ./build.sh --help
@@ -55,16 +57,43 @@ the Visual Studio 2022 x64 generator. Set `OFM_QT_PREFIX` if CMake cannot find
 the native Qt kit; set `OPENSSL_ROOT_DIR` for a non-system OpenSSL install.
 
 The cross-build wrappers use existing installations; they do not install Qt,
-the Android SDK/NDK, Xcode or Visual Studio. By default, cross-build kits and
+the Android SDK/NDK, or Xcode. By default, cross-build kits and
 outputs are located under `~/ofm-cross`:
+
+For a reproducible local bootstrap, run:
+
+```sh
+scripts/setup-cross.sh --dry-run
+scripts/setup-cross.sh
+```
+
+The script only installs and verifies the supported Qt 6.12 kits, Android
+SDK/NDK, llvm-mingw, Lima Linux environment and platform-specific OpenSSL builds
+under `~/ofm-cross`. Compilation remains in the existing wrappers:
+
+```sh
+./build.sh deploy
+./build.sh ios
+./build.sh android
+./build.sh windows
+./build.sh linux-vm
+scripts/collect-packages.sh
+```
+
+Use `--platforms` for a subset and `--dry-run` to inspect the bootstrap without
+changing the machine. See `--help` for version and path overrides. Xcode, its
+Metal toolchain and signing credentials remain external prerequisites.
+`build.bat windows` and `build.bat test` remain the native Windows/MSVC paths.
 
 | Variable | Default or purpose |
 | --- | --- |
 | `OFM_CROSS_ROOT` | `~/ofm-cross`, root for cross-build kits and outputs |
 | `OFM_QT_VERSION_ROOT` | Newest version directory under `$OFM_CROSS_ROOT/Qt` |
-| `OFM_QT_IOS_ROOT`, `OFM_QT_ANDROID_ROOT` | iOS or Android Qt kit; inferred from the Qt version root |
+| `OFM_QT_IOS_ROOT`, `OFM_QT_ANDROID_ROOT`, `OFM_QT_WINDOWS_ROOT` | Platform Qt kit; inferred from the Qt version root |
 | `OFM_QT_HOST_ROOT` | Desktop Qt host tools for a cross-build; inferred from the host OS |
 | `OFM_IOS_BUILD`, `OFM_ANDROID_BUILD` | Cross-build output directories, `build-ios` and `build-android` in the workspace |
+| `OFM_WINDOWS_BUILD`, `OFM_WINDOWS_TOOLCHAIN` | llvm-mingw output and CMake toolchain under `OFM_CROSS_ROOT` |
+| `OFM_LIMA_INSTANCE`, `OFM_LIMA_BUILD` | Lima Linux VM and its guest build directory |
 | `ANDROID_SDK_ROOT`, `ANDROID_NDK_ROOT` | Android SDK/NDK; inferred from `ANDROID_HOME` and the SDK's newest NDK |
 | `OFM_OPENSSL_IOS_ROOT`, `OFM_OPENSSL_ANDROID_ROOT` | Platform-specific OpenSSL installs under `OFM_CROSS_ROOT` |
 
@@ -125,7 +154,9 @@ A native build prints the Qt kit it selected. On macOS the script prefers the
 newest kit under `$OFM_CROSS_ROOT/Qt` over a system installation; set
 `OFM_QT_PREFIX` to use a different one.
 
-The CI workflow builds the same packages for `v*` tags and drafts a release.
+The CI workflow builds x64 and ARM64 packages for supported desktop platforms
+(`v*` tags or a manual package run) and drafts a release for tags. iOS is compiled
+for ARM64 but is not distributed without Apple signing.
 Signing for every platform (local and via repository secrets) is described in
 [Signing and distribution](SIGNING.md).
 
