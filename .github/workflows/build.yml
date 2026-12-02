@@ -148,6 +148,13 @@ jobs:
       - name: Build tests
         run: cmake --build build --target OpenForkMeasureTests --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
+      - name: Check C++ formatting
+        if: runner.os == 'Linux' && matrix.arch == 'x86_64'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/clang-format"
+          "$RUNNER_TEMP/clang-format/bin/pip" install "clang-format==21.1.8"
+          PATH="$RUNNER_TEMP/clang-format/bin:$PATH" scripts/clang-format.sh --check
+
       - name: Lint QML
         if: runner.os == 'Linux'
         run: |

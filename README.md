@@ -102,7 +102,7 @@ monitoring against legal limits, event review and verifiable reports.
 - **Events**: opt-in clips around limit exceedances, operator notes, verified
   local playback on a confirmed headphone output and event-audio export
 - **Reports**: PDF in English, German, Dutch, French, Italian, Swedish, Spanish
-  and Portuguese, with JSON evidence, a selectable layout and a SHA-256 manifest
+  and Portuguese, with JSON evidence and a SHA-256 manifest
 
 </td>
 </tr>
@@ -121,6 +121,17 @@ opens Open Fork Measure `.ofm` and Open Sound Meter `.osm` projects · imports t
 </td>
 </tr>
 </table>
+
+## Planned Features
+- **Web Remote**
+- **Planned Measurements**
+- **Optimize tablet/touch performance**
+- **Theme Designer**
+- **Report Designer**
+- **More Chart types**
+- **Export FIR Filter**
+- **Linux PipeWire support**
+
 
 ## Platforms
 

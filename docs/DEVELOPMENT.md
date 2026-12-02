@@ -112,6 +112,7 @@ cmake --build build --parallel
 cmake --build build --target OpenForkMeasureTests --parallel
 ctest --test-dir build --output-on-failure
 cmake --build build --target all_qmllint
+scripts/clang-format.sh --check
 ```
 
 `OpenForkMeasureTests` builds every test executable; build it before running
@@ -176,6 +177,10 @@ findings. Keep it that way:
   but do not fail the build; fix them anyway.
 - [`.qmllint.ini`](../.qmllint.ini) sets `MaxWarnings=0` and treats unused
   imports as warnings. CI runs `all_qmllint` and fails on any finding.
+- C, C++ and Objective-C++ use `.clang-format` with clang-format 21. Run
+  `scripts/clang-format.sh --fix` after C/C++ changes and
+  `scripts/clang-format.sh --check` before committing. QML remains covered by
+  `scripts/qml-format-check.sh`.
 
 ## QML architecture
 
