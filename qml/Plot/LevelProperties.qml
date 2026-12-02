@@ -34,9 +34,12 @@ Item {
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
+        contentHeight: propertiesColumn.implicitHeight
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: propertiesColumn
+
             width: propertiesScroll.availableWidth
             spacing: 8
 
@@ -114,6 +117,13 @@ Item {
 
                     onClicked: fileDialog.open()
                 }
+            }
+
+            Design.Divider {
+            }
+
+            Design.SectionHeader {
+                text: qsTr("Display")
             }
 
             ResponsiveFlow {

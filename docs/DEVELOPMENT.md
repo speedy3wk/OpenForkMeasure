@@ -270,9 +270,17 @@ required.
 Controls inherit the body font from `Design.AppWindow`; use the caption token
 for secondary text and the title token for dialog and sheet headers. Use
 compact controls in property strips and toolbars, standard controls in forms.
+In Properties panels, keep quick controls at the top. Separate substantial
+groups with a thin divider and section heading, without a card or extra inset.
+Leave short panels unsectioned. Let controls wrap within the available width
+and size the scrollable content to the resulting layout. Use the shared compact
+controls' implicit height rather than setting a fixed row height; this preserves
+room for larger text and the shared touch inset.
 These are minimum visual heights, not fixed sizes: content may grow with the
 font and touch targets are sized separately. Chart annotations and meter
 readouts retain their own scale.
+Measurements Overview and Setup use the same centered detail width, with
+page gutters on narrow windows.
 
 ## QML decision log
 
@@ -293,6 +301,7 @@ measurement adds a row. Qt column: version the decision was made against.
 | `Theme` | `Theme.dark` is set by a single `Binding` in `Main.qml`, not read from `ApplicationAppearance`. | Keeps `Design/` free of the core module. | 6.12 |
 | Windows | Base `Design/AppWindow.qml` for `Main`, `AnalysisWindow`, `MeasurementsWindow`. | | 6.12 |
 | Number format | C++ singleton `Formatter` (`QLocale`), registered in `src/common/qmlservices.h`, tested. | | 6.12 |
+| Numeric editors | Separate unit symbols from values with a space, except for degrees. Hide redundant trailing zeros where the editor accepts fractional values but usually shows integers. | Keep editing precision independent of display precision. | 6.12 |
 | Font | `pointSize` tokens in `Theme`. | Device-independent sizing. | 6.12 |
 | GUI language | GUI stays English and is built translatable (`qsTr`, no composed sentences). No GUI catalog or `QTranslator`; only the report is translated. | | 6.12 |
 | Reading direction | Left to right only; `Row`/`RowLayout` instead of absolute `x`. | | 6.12 |

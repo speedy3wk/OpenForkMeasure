@@ -29,16 +29,18 @@ Item {
     property var dataObject
     readonly property Stored dataObjectData: dataObject.data
     property string saveas: "ofm"
-    readonly property int controlHeight: 44
 
     Design.ScrollView {
         id: propertiesScroll
 
         anchors.fill: parent
         clip: true
+        contentHeight: storedColumn.implicitHeight
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: storedColumn
+
             width: propertiesScroll.availableWidth
             spacing: 10
 
@@ -51,7 +53,6 @@ Item {
                     id: gainSpinBox
 
                     width: 160
-                    height: storedProperties.controlHeight
                     value: storedProperties.dataObjectData.gain
                     from: -30
                     to: 30
@@ -67,7 +68,6 @@ Item {
                     id: delaySpinBox
 
                     width: 160
-                    height: storedProperties.controlHeight
                     value: storedProperties.dataObjectData.delay
                     from: -100
                     to: 100
@@ -82,8 +82,7 @@ Item {
                 ColorPicker {
                     id: colorPicker
 
-                    width: 32
-                    height: 32
+                    compact: true
                     color: storedProperties.dataObjectData.color
 
                     onColorEdited: function (selectedColor: color) {
@@ -93,7 +92,6 @@ Item {
 
                 NameField {
                     width: 180
-                    height: storedProperties.controlHeight
                     target: storedProperties.dataObject
                 }
             }
@@ -104,9 +102,9 @@ Item {
                 spacing: 8
 
                 Design.Button {
+                    compact: true
                     text: qsTr("flip")
                     width: 72
-                    height: storedProperties.controlHeight
                     checkable: true
                     checked: storedProperties.dataObjectData.inverse
                     Design.ToolTip.visible: hovered
@@ -116,9 +114,9 @@ Item {
                 }
 
                 Design.Button {
+                    compact: true
                     text: "Ø"
                     width: 56
-                    height: storedProperties.controlHeight
                     checkable: true
                     checked: storedProperties.dataObjectData.polarity
                     Design.ToolTip.visible: hovered
@@ -128,9 +126,9 @@ Item {
                 }
 
                 Design.Button {
+                    compact: true
                     text: "100%"
                     width: 88
-                    height: storedProperties.controlHeight
                     checkable: true
                     checked: storedProperties.dataObjectData.ignoreCoherence
                     Design.ToolTip.visible: hovered
@@ -142,7 +140,6 @@ Item {
                 DropDown {
                     displayText: qsTr("Save data as")
                     width: 170
-                    height: storedProperties.controlHeight
                     model: [
                         {
                             text: "OpenForkMeasure",

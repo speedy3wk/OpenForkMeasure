@@ -37,9 +37,12 @@ Item {
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
+        contentHeight: filterColumn.implicitHeight
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: filterColumn
+
             spacing: 8
             width: propertiesScroll.availableWidth
 
@@ -76,7 +79,7 @@ Item {
                 }
 
                 Design.Button {
-                    implicitHeight: 44
+                    compact: true
                     text: qsTr("On")
                     checkable: true
                     checked: filterProperties.dataObjectData.active
@@ -88,7 +91,7 @@ Item {
                 }
 
                 Design.Button {
-                    implicitHeight: 44
+                    compact: true
                     text: "+/–"
                     checkable: true
                     checked: filterProperties.dataObjectData.polarity
@@ -136,6 +139,13 @@ Item {
                     width: 1
                     height: 1
                 }
+            }
+
+            Design.Divider {
+            }
+
+            Design.SectionHeader {
+                text: qsTr("Filter")
             }
 
             ResponsiveFlow {
@@ -245,7 +255,7 @@ Item {
                 }
 
                 Design.Button {
-                    implicitHeight: 44
+                    compact: true
                     text: qsTr("Store")
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("store the current result")

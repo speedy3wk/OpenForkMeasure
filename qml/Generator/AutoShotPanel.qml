@@ -10,7 +10,6 @@ ColumnLayout {
     id: panel
 
     required property AutoShotStateMachine shot
-    property int controlHeight: 44
     readonly property bool levelCheck: shot.workflow === 0
     readonly property AbstractSource selectedSource: Sources.selected ? Sources.selected.data : null
     readonly property bool directEqTrace: shot.workflow === 6 && selectedSource && selectedSource.objectName !== "Input"
@@ -47,7 +46,6 @@ ColumnLayout {
 
             objectName: "autoShotWorkflow"
             width: 190
-            height: panel.controlHeight
             enabled: !panel.shot.busy
             model: panel.shot.workflows
             currentIndex: panel.shot.workflow
@@ -60,8 +58,8 @@ ColumnLayout {
         }
 
         Design.Button {
+            compact: true
             objectName: "autoShotStart"
-            height: panel.controlHeight
             visible: !panel.shot.busy
             highlighted: true
             enabled: panel.levelCheck || panel.directEqTrace || panel.shot.hasSessionLevel
@@ -76,8 +74,8 @@ ColumnLayout {
         }
 
         Design.Button {
+            compact: true
             objectName: "autoShotReopen"
-            height: panel.controlHeight
             visible: panel.shot.busy || panel.shot.message.length > 0
             text: qsTr("Open assistant")
 
@@ -85,8 +83,8 @@ ColumnLayout {
         }
 
         Design.Button {
+            compact: true
             objectName: "autoShotStop"
-            height: panel.controlHeight
             visible: panel.shot.busy
             destructive: true
             text: panel.shot.noiseActive ? qsTr("Stop noise") : qsTr("Stop")
@@ -96,7 +94,6 @@ ColumnLayout {
 
         Design.CheckBox {
             objectName: "autoShotRecommended"
-            height: panel.controlHeight
             visible: panel.readyPanel
             text: qsTr("Recommended settings")
             checked: panel.shot.useRecommended
@@ -107,7 +104,6 @@ ColumnLayout {
         }
 
         Design.Label {
-            height: panel.controlHeight
             visible: parameters.visible
             verticalAlignment: Text.AlignVCenter
             color: Design.Theme.secondary
@@ -123,7 +119,6 @@ ColumnLayout {
             Design.SpinBox {
                 objectName: "autoShotPositions"
                 visible: panel.shot.workflow === 5
-                height: panel.controlHeight
                 from: 2
                 to: 12
                 value: panel.shot.positions
@@ -136,7 +131,6 @@ ColumnLayout {
                 objectName: "autoShotLow"
                 visible: panel.shot.workflow !== 5
                 width: 120
-                height: panel.controlHeight
                 editable: true
                 from: 20
                 to: panel.shot.workflow === 3 ? 1000 : 20000
@@ -156,7 +150,6 @@ ColumnLayout {
                 objectName: "autoShotHigh"
                 visible: panel.shot.workflow !== 5
                 width: 120
-                height: panel.controlHeight
                 editable: true
                 from: 20
                 to: panel.shot.workflow === 3 ? 1000 : 20000
@@ -177,7 +170,6 @@ ColumnLayout {
             id: details
 
             objectName: "autoShotDetails"
-            height: panel.controlHeight
             visible: !panel.shot.busy
             text: qsTr("Details")
         }
@@ -214,7 +206,6 @@ ColumnLayout {
         actions: [
             Design.Button {
                 objectName: "autoShotAssistantStop"
-                height: panel.controlHeight
                 visible: panel.shot.busy
                 destructive: true
                 text: panel.shot.noiseActive ? qsTr("Stop noise") : qsTr("Stop")
@@ -223,7 +214,6 @@ ColumnLayout {
             },
             Design.Button {
                 objectName: "autoShotSecondary"
-                height: panel.controlHeight
                 visible: text.length > 0
                 text: panel.shot.secondaryAction
 
@@ -231,7 +221,6 @@ ColumnLayout {
             },
             Design.Button {
                 objectName: "autoShotPrimary"
-                height: panel.controlHeight
                 visible: text.length > 0
                 highlighted: true
                 enabled: panel.shot.state !== 6 || panel.shot.levelStatus === 1 || panel.shot.levelStatus === 2
@@ -241,7 +230,6 @@ ColumnLayout {
             },
             Design.Button {
                 objectName: "autoShotAssistantClose"
-                height: panel.controlHeight
                 visible: !panel.shot.busy
                 text: qsTr("Close")
 
@@ -334,7 +322,6 @@ ColumnLayout {
                 delegate: Design.Button {
                     required property int modelData
 
-                    height: panel.controlHeight
                     text: (modelData > 0 ? "+" : "\u2212") + Math.abs(modelData) + " dB"
                     Accessible.name: (modelData > 0 ? qsTr("Raise test level by %1 dB") : qsTr("Lower test level by %1 dB")).arg(Math.abs(modelData))
 

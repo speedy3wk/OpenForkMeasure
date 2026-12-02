@@ -34,9 +34,12 @@ Item {
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
+        contentHeight: propertiesColumn.implicitHeight
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: propertiesColumn
+
             spacing: 8
             width: propertiesScroll.availableWidth
 
@@ -50,6 +53,7 @@ Item {
                     max: chartProperties.dataObject.xHighLimit
                     value: chartProperties.dataObject.xmin
                     tooltiptext: qsTr("x from")
+                    trimTrailingZeros: true
                     implicitWidth: 170
                     units: chartProperties.dataObject.xLabel
 
@@ -65,6 +69,7 @@ Item {
                     max: chartProperties.dataObject.xHighLimit
                     value: chartProperties.dataObject.xmax
                     tooltiptext: qsTr("x to")
+                    trimTrailingZeros: true
                     implicitWidth: 170
                     units: chartProperties.dataObject.xLabel
 
@@ -127,6 +132,13 @@ Item {
 
                     onClicked: fileDialog.open()
                 }
+            }
+
+            Design.Divider {
+            }
+
+            Design.SectionHeader {
+                text: qsTr("Display")
             }
 
             ResponsiveFlow {

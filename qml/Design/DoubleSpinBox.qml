@@ -29,6 +29,7 @@ Basic.Control {
     property alias to: control.max
     property real value: 0.0
     property int decimals: 2
+    final property bool trimTrailingZeros: false
     property real step: 0.1
     property real valueScale: 1.0
     property string tooltiptext: ""
@@ -58,7 +59,17 @@ Basic.Control {
         final readonly property bool canIncrease: spinbox.enabled && spinbox.value < spinbox.to
 
         function formatValue(value: real, decimals: int, locale: var): string {
-            return Number(value).toLocaleString(locale, "f", decimals) + control.units;
+            let precision = decimals;
+            if (control.trimTrailingZeros) {
+                while (precision > 0) {
+                    const factor = Math.pow(10, precision - 1);
+                    if (Math.round(value * factor) / factor !== value)
+                        break;
+                    --precision;
+                }
+            }
+            const unit = control.units.trim();
+            return Number(value).toLocaleString(locale, "f", precision) + (unit === "" || unit === "\u00b0" ? unit : " " + unit);
         }
 
         function updateValue(): void {
@@ -87,7 +98,7 @@ Basic.Control {
             return spinbox.formatValue(value, decimals, locale);
         }
         valueFromText: function (text: string, locale: var): real {
-            const input = text.replace(control.units, "").trim();
+            const input = text.replace(control.units.trim(), "").trim();
             let parsed;
             try {
                 parsed = Number.fromLocaleString(locale, input);

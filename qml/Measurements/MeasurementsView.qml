@@ -1410,19 +1410,23 @@ Design.Pane {
                 Design.ScrollView {
                     id: overview
 
+                    objectName: "measurementOverviewScroll"
                     clip: true
                     contentWidth: availableWidth
+                    contentHeight: overviewDetails.implicitHeight + 20
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
                     ColumnLayout {
-                        width: overview.availableWidth
+                        id: overviewDetails
+
+                        objectName: "measurementOverviewDetails"
+                        width: Math.max(0, Math.min(overview.availableWidth - 2 * Design.Theme.spacingXLarge, Design.Theme.detailPageMaxWidth))
+                        x: (overview.availableWidth - width) / 2
                         spacing: 12
 
                         Design.Label {
                             objectName: "measurementJobSummary"
                             Layout.fillWidth: true
-                            Layout.leftMargin: 20
-                            Layout.rightMargin: 20
                             visible: measurementsView.hasContextJob
                             text: measurementsView.contextJob ? qsTr("%1 · %2 · %3").arg(measurementsView.contextJob.name).arg((measurementsView.contextJob.points || []).length === 1 ? qsTr("1 measurement point") : qsTr("%1 measurement points").arg((measurementsView.contextJob.points || []).length)).arg(measurementsView.contextJob.profile.name) : ""
                             color: Design.Theme.secondary
@@ -1433,8 +1437,6 @@ Design.Pane {
                             id: compactActions
 
                             Layout.minimumWidth: 0
-                            Layout.leftMargin: 20
-                            Layout.rightMargin: 20
                             visible: measurementsView.compactNavigation && !measurementsView.remoteMeasurementId
 
                             Design.Button {
@@ -1502,8 +1504,6 @@ Design.Pane {
 
                                 objectName: "localMeasurementCard"
                                 Layout.fillWidth: true
-                                Layout.leftMargin: 20
-                                Layout.rightMargin: 20
                                 implicitHeight: cardContent.implicitHeight + 28
                                 radius: Design.Theme.radiusLarge
                                 color: cardHover.hovered ? Design.Theme.hover : Design.Theme.surface
@@ -1531,6 +1531,8 @@ Design.Pane {
                                     spacing: 6
 
                                     RowLayout {
+                                        id: cardHeader
+
                                         Layout.fillWidth: true
                                         spacing: 8
 
@@ -1547,6 +1549,8 @@ Design.Pane {
                                         }
 
                                         Rectangle {
+                                            id: measurementMarker
+
                                             implicitWidth: 8
                                             implicitHeight: 8
                                             radius: Design.Theme.radiusSmall
@@ -1554,6 +1558,9 @@ Design.Pane {
                                         }
 
                                         Design.Label {
+                                            id: cardTitle
+
+                                            objectName: "measurementCardTitle"
                                             text: card.modelData.displayName || card.modelData.name
                                             font.pointSize: Design.Theme.fontSizeLarge
                                             font.weight: Font.DemiBold
@@ -1584,6 +1591,7 @@ Design.Pane {
                                     Design.Label {
                                         objectName: "measurementCardTimes"
                                         Layout.fillWidth: true
+                                        Layout.leftMargin: cardHeader.x + cardTitle.x
                                         visible: card.timeText.length > 0
                                         text: card.timeText
                                         color: Design.Theme.secondary
@@ -1593,6 +1601,7 @@ Design.Pane {
                                     Design.Label {
                                         objectName: "recordingVerifying"
                                         Layout.fillWidth: true
+                                        Layout.leftMargin: cardHeader.x + cardTitle.x
                                         visible: MeasurementWorkspace.recordingImports.indexOf(card.modelData.id) >= 0
                                         text: qsTr("Verifying the recording archive… long recordings take a while.")
                                         color: Design.Theme.secondary
@@ -1601,6 +1610,7 @@ Design.Pane {
 
                                     Design.Label {
                                         Layout.fillWidth: true
+                                        Layout.leftMargin: cardHeader.x + cardTitle.x
                                         visible: {
                                             return verificationTracker.revision >= 0 && verificationTracker.errorFor(card.modelData.id).length > 0;
                                         }
@@ -1623,11 +1633,13 @@ Design.Pane {
 
                                             objectName: "overviewPointRow"
                                             Layout.fillWidth: true
-                                            spacing: 10
+                                            Layout.leftMargin: cardHeader.x + cardTitle.x
+                                            spacing: cardHeader.spacing
 
                                             Rectangle {
+                                                objectName: "overviewPointStatus"
                                                 Layout.alignment: Qt.AlignVCenter
-                                                implicitWidth: 8
+                                                implicitWidth: measurementMarker.implicitWidth
                                                 implicitHeight: 8
                                                 radius: Design.Theme.radiusSmall
                                                 color: pointRow.modelData.color
@@ -1655,7 +1667,6 @@ Design.Pane {
 
                         Design.Label {
                             Layout.fillWidth: true
-                            Layout.leftMargin: 20
                             visible: measurementsView.remoteContext && (measurementsView.remoteSnapshot.measurements || []).length > 0
                             text: measurementsView.remoteBackend ? qsTr("Remote · %1:%2 · %3 · %4").arg(measurementsView.remoteBackend.peerHost).arg(measurementsView.remoteBackend.peerPort).arg(measurementsView.remoteBackend.connectionStateName).arg(measurementsView.remoteSnapshot.controlEnabled ? qsTr("control granted") : qsTr("read-only")) : ""
                             font.weight: Font.DemiBold
@@ -1683,8 +1694,6 @@ Design.Pane {
 
                                 objectName: "remoteMeasurementCard"
                                 Layout.fillWidth: true
-                                Layout.leftMargin: 20
-                                Layout.rightMargin: 20
 
                                 Design.ConfirmationDialog {
                                     id: remoteConfirm
@@ -1874,10 +1883,6 @@ Design.Pane {
 
                                 onClicked: measurementsView.observeLive()
                             }
-                        }
-
-                        Item {
-                            implicitHeight: 20
                         }
                     }
                 }

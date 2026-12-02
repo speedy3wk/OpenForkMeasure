@@ -34,9 +34,12 @@ Item {
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
+        contentHeight: propertiesColumn.implicitHeight
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: propertiesColumn
+
             spacing: 8
             width: propertiesScroll.availableWidth
 

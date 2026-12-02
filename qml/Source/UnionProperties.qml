@@ -113,7 +113,7 @@ Item {
                 }
 
                 Design.Button {
-                    implicitHeight: 44
+                    compact: true
                     text: qsTr("Store")
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("store the current result")

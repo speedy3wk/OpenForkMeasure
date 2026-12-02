@@ -437,6 +437,10 @@ with the DIN audience Profile. The custom run also resizes the live UI and
 changes its font at the steps where controls must stay reachable. Set
 `OPENFORKMEASURE_TEST_SCREENSHOTS` to an existing output directory to include
 the additional fixed dark, narrow and large-font runs for screenshot review.
+The narrow Spectrogram properties test opens the source picker without
+scrolling, then drags the scrollbar and edits the last color threshold.
+Use the Input calibration, Auto Shot and Spectrogram properties screenshots
+at both widths to compare the unframed sections.
 
 ## Remote integration
 

@@ -1210,6 +1210,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     qmlservices::provide(&autoSaver);
     QQmlComponent remotePane(&engine, "OpenForkMeasure.Remote", "RemoteProperties");
     QVERIFY2(remotePane.isReady(), qPrintable(remotePane.errorString()));
+    QQuickWindow remotePanelWindow;
     std::unique_ptr<QObject> remoteView(remotePane.create());
     QVERIFY2(remoteView, qPrintable(remotePane.errorString()));
     QTRY_COMPARE(countVisual(qobject_cast<QQuickItem *>(remoteView.get()), "remoteHostRow"), 2);
@@ -1265,6 +1266,21 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QCOMPARE(secondHost->workspaceSnapshot().value("controlEnabled").toBool(), false);
     service.setGeneratorEnable(true);
     QTRY_VERIFY_WITH_TIMEOUT(generatorDevice->property("enabled").toBool(), 10000);
+    auto *remotePanel = qobject_cast<QQuickItem *>(remoteView.get());
+    auto *remoteScroll = remoteView->findChild<QQuickItem *>("remotePropertiesScroll");
+    auto *sweep = remoteView->findChild<QQuickItem *>("remoteGeneratorSetSweep");
+    QVERIFY(remotePanel && remoteScroll && sweep);
+    remotePanel->setParentItem(remotePanelWindow.contentItem());
+    remotePanelWindow.resize(320, 420);
+    remotePanel->setSize(remotePanelWindow.size());
+    remotePanelWindow.show();
+    QTRY_VERIFY(remotePanelWindow.isExposed());
+    QTRY_VERIFY(sweep->isVisible());
+    QTRY_VERIFY(sweep->y() > 0);
+    QTRY_VERIFY(sweep->mapRectToItem(remotePanel, sweep->boundingRect()).right() <= remotePanel->width());
+    QTRY_COMPARE(remoteScroll->property("contentWidth").toReal(), remoteScroll->property("availableWidth").toReal());
+    QTRY_VERIFY(remoteScroll->property("contentHeight").toReal() > remotePanel->height());
+    remotePanelWindow.hide();
     std::shared_ptr<remote::InputItem> remoteMeasurement;
     for (const auto &entry : *clientSources) {
         auto item = std::dynamic_pointer_cast<remote::InputItem>(entry);

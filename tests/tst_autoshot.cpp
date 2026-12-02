@@ -679,6 +679,11 @@ private slots:
         auto *outputDevices = panel->findChild<audio::DeviceModel *>();
         QVERIFY(outputDevices);
         QCOMPARE(outputDevices->scope(), audio::DeviceModel::OutputOnly);
+        auto *outputPicker = panel->findChild<QQuickItem *>("generatorOutputDevice");
+        QVERIFY(outputPicker);
+        QTRY_COMPARE(outputPicker->property("currentIndex").toInt(), -1);
+        QCOMPARE(outputPicker->property("displayText").toString(),
+                 outputPicker->property("count").toInt() > 0 ? QString("Select output device") : QString("No output devices"));
         panel->setParentItem(window.contentItem());
         panel->setSize(QSizeF(900, 600));
         window.show();
@@ -703,9 +708,15 @@ private slots:
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, center);
         auto *popup = dropdown->property("popup").value<QObject *>();
         QVERIFY(popup);
-        QTRY_VERIFY(popup->property("visible").toBool());
-        QTest::qWait(250);
-        QTest::keyClick(&window, Qt::Key_Down);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        const auto transferIndex = int(AutoShotStateMachine::Transfer);
+        for (int step = 0; step < dropdown->property("count").toInt(); ++step) {
+            const auto highlighted = dropdown->property("highlightedIndex").toInt();
+            if (highlighted == transferIndex)
+                break;
+            QTest::keyClick(&window, highlighted < transferIndex ? Qt::Key_Down : Qt::Key_Up);
+        }
+        QCOMPARE(dropdown->property("highlightedIndex").toInt(), transferIndex);
         QTest::keyClick(&window, Qt::Key_Return);
         QTRY_COMPARE(shot->workflow(), int(AutoShotStateMachine::Transfer));
         QVERIFY(!start->property("enabled").toBool());
@@ -719,9 +730,15 @@ private slots:
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!screenshots.isEmpty())
             QVERIFY(window.grabWindow().save(QDir(screenshots).filePath("auto-shot-panel.png")));
+        QSignalSpy narrowFrames(&window, &QQuickWindow::frameSwapped);
+        window.resize(340, 600);
         panel->setSize(QSizeF(340, 600));
-        QTest::qWait(50);
-        QVERIFY(start->mapToScene(QPointF(start->width(), 0)).x() <= 340);
+        QTRY_COMPARE(window.width(), 340);
+        QTRY_VERIFY(start->mapToScene(QPointF(start->width(), 0)).x() <= 340);
+        if (!screenshots.isEmpty()) {
+            QTRY_VERIFY(!narrowFrames.isEmpty());
+            QVERIFY(window.grabWindow().save(QDir(screenshots).filePath("auto-shot-panel-narrow.png")));
+        }
 
         // Automation output gains are fractional; the integer UI control must not write
         // its rounded display value back when the model updates it.

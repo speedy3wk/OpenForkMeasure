@@ -3632,6 +3632,37 @@ private slots:
             QTest::qWait(150);
             QVERIFY(window->grabWindow().save(QDir(screenshots).filePath("recorded-point-facts.png")));
         }
+
+        QVERIFY(window->setProperty("page", static_cast<int>(MeasurementPage::Overview)));
+        QTRY_VERIFY(find("measurementCardDisclosure"));
+        auto *overviewScroll = find("measurementOverviewScroll");
+        auto *details = qobject_cast<QQuickItem *>(find("measurementOverviewDetails"));
+        auto *card = qobject_cast<QQuickItem *>(find("localMeasurementCard"));
+        auto *toggle = qobject_cast<QQuickItem *>(find("measurementCardDisclosure"));
+        auto *title = qobject_cast<QQuickItem *>(find("measurementCardTitle"));
+        auto *time = qobject_cast<QQuickItem *>(find("measurementCardTimes"));
+        QVERIFY(overviewScroll && details && card && toggle && title && time);
+        QVERIFY(!find("overviewPointStatus"));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          toggle->mapToScene(toggle->boundingRect().center()).toPoint());
+        QTRY_VERIFY(find("overviewPointStatus"));
+        auto *pointStatus = qobject_cast<QQuickItem *>(find("overviewPointStatus"));
+        QVERIFY(pointStatus);
+        for (const int width : {1500, 620}) {
+            window->resize(width, 720);
+            QTRY_COMPARE(window->width(), width);
+            QTRY_COMPARE(overviewScroll->property("availableWidth").toReal() > 892, width == 1500);
+            QVERIFY(QQuickTest::qWaitForPolish(window));
+            const auto available = overviewScroll->property("availableWidth").toReal();
+            QCOMPARE(details->width(), width == 1500 ? 860.0 : available - 32.0);
+            QCOMPARE(details->x(), (available - details->width()) / 2);
+            QCOMPARE(card->width(), details->width());
+            const auto titleX = title->mapToItem(card, QPointF()).x();
+            QCOMPARE(time->mapToItem(card, QPointF()).x(), titleX);
+            QCOMPARE(pointStatus->mapToItem(card, QPointF()).x(), titleX);
+            if (!screenshots.isEmpty())
+                QVERIFY(window->grabWindow().save(QDir(screenshots).filePath(QString("overview-%1.png").arg(width))));
+        }
     }
 
 

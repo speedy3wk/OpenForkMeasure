@@ -13,6 +13,7 @@ private slots:
     void interactiveControlsHaveFocusAndAccessibility_data();
     void interactiveControlsHaveFocusAndAccessibility();
     void compactControlsAlignAndGrowWithText();
+    void checkboxIndicatorFollowsThemeOutsideAppWindow();
 };
 
 void DesignUiTest::interactiveControlsHaveFocusAndAccessibility_data()
@@ -84,6 +85,31 @@ void DesignUiTest::compactControlsAlignAndGrowWithText()
     QVERIFY(window->setProperty("font", font));
     for (auto *item : {button, combo, spin})
         QTRY_VERIFY(item->implicitHeight() > compactHeight);
+}
+
+void DesignUiTest::checkboxIndicatorFollowsThemeOutsideAppWindow()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import OpenForkMeasure.Design as Design
+        Item {
+            id: fixture
+            property bool dark: false
+            Binding { target: Design.Theme; property: "dark"; value: fixture.dark }
+            Design.CheckBox { objectName: "check"; checked: true }
+        }
+    )", QUrl());
+    std::unique_ptr<QObject> root(component.create());
+    QVERIFY2(root, qPrintable(component.errorString()));
+    auto *check = root->findChild<QQuickItem *>("check");
+    QVERIFY(check);
+    auto *indicator = check->property("indicator").value<QQuickItem *>();
+    QVERIFY(indicator);
+    QVERIFY(indicator->property("color").value<QColor>().lightnessF() > 0.75);
+    QVERIFY(root->setProperty("dark", true));
+    QTRY_VERIFY(indicator->property("color").value<QColor>().lightnessF() < 0.25);
 }
 
 QTEST_MAIN(DesignUiTest)

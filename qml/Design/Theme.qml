@@ -257,6 +257,7 @@ QtObject {
     // Height of large touch-friendly controls.
     readonly property int controlHeightLarge: 44
     readonly property int controlWidth: 140
+    readonly property int detailPageMaxWidth: 860
     readonly property int menuWidth: 180
     readonly property int menuSeparatorWidth: 200
 

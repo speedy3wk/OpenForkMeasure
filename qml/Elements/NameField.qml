@@ -21,7 +21,7 @@ import OpenForkMeasure.Design as Design
 Design.TextField {
     property var target //Shared::Source
 
-    implicitHeight: 44
+    compact: true
     placeholderText: qsTr("title")
     text: target.data.name
     Design.ToolTip.visible: hovered

@@ -26,7 +26,6 @@ Item {
     id: control
 
     property var currentGenerator: (RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data ? RemoteClient.controlledGenerator.data : GeneratorModel)
-    readonly property int controlHeight: 44
     readonly property AutoShotStateMachine autoShot: GeneratorModel.autoShot
     readonly property bool localGenerator: currentGenerator === GeneratorModel
 
@@ -42,9 +41,13 @@ Item {
 
         anchors.fill: parent
         clip: true
+        contentWidth: generatorScroll.availableWidth
+        contentHeight: generatorColumn.implicitHeight
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: generatorColumn
+
             width: generatorScroll.availableWidth
             spacing: 8
 
@@ -60,7 +63,6 @@ Item {
                     id: type
 
                     width: 140
-                    height: control.controlHeight
                     currentIndex: control.currentGenerator.type
                     model: GeneratorModel.types
                     Design.ToolTip.visible: hovered
@@ -76,7 +78,6 @@ Item {
 
                     objectName: "generatorGain"
                     width: 165
-                    height: control.controlHeight
                     value: control.currentGenerator.gain
                     from: -140
                     to: 0
@@ -99,7 +100,6 @@ Item {
 
                     objectName: "generatorFrequency"
                     width: 165
-                    height: control.controlHeight
                     visible: type.currentText == 'Sin' || type.currentText == 'SinBurst'
                     value: control.currentGenerator.frequency
                     from: 0
@@ -122,7 +122,6 @@ Item {
                     //id: sinSweepDuration
                     visible: type.currentText == 'SineSweep'
                     width: 165
-                    height: control.controlHeight
                     value: control.currentGenerator.duration
                     from: 0.5
                     to: 60
@@ -138,7 +137,6 @@ Item {
                     id: sinSweepStart
 
                     width: 165
-                    height: control.controlHeight
                     visible: type.currentText == 'SineSweep'
                     value: control.currentGenerator.startFrequency
                     from: 20
@@ -161,7 +159,6 @@ Item {
                     id: sinSweepEnd
 
                     width: 165
-                    height: control.controlHeight
                     visible: type.currentText == 'SineSweep'
                     value: control.currentGenerator.endFrequency
                     from: sinSweepStart.value + 1
@@ -180,9 +177,9 @@ Item {
                 }
 
                 Design.Button {
+                    compact: true
                     objectName: "generatorOctaveDown"
                     width: 128
-                    height: control.controlHeight
                     text: qsTr("Octave Down")
                     visible: type.currentText == 'Sin'
                     enabled: frequencySpinBox.value / 2 >= frequencySpinBox.from
@@ -191,9 +188,9 @@ Item {
                 }
 
                 Design.Button {
+                    compact: true
                     objectName: "generatorOctaveUp"
                     width: 128
-                    height: control.controlHeight
                     text: qsTr("Octave Up")
                     visible: type.currentText == 'Sin'
                     enabled: frequencySpinBox.value * 2 <= frequencySpinBox.to
@@ -223,7 +220,6 @@ Item {
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("Controlled generator")
                     width: 240
-                    height: control.controlHeight
 
                     onActivated: function (index: int) {
                         RemoteClient.selectGenerator(valueAt(index));
@@ -250,12 +246,13 @@ Item {
                         selectChannels.list = deviceModel.channelNames(index);
                     }
 
+                    objectName: "generatorOutputDevice"
                     textRole: "name"
                     valueRole: "id"
                     enabled: selectTarget.currentIndex === 0
                     width: Math.max(260, Math.min(420, control.width * 0.38))
-                    height: control.controlHeight
-                    currentIndex: model.indexOf(GeneratorModel.deviceId)
+                    currentIndex: deviceModel.indexOf(GeneratorModel.deviceId)
+                    displayText: deviceSelect.currentIndex >= 0 ? deviceSelect.currentText : deviceSelect.count > 0 ? qsTr("Select output device") : qsTr("No output devices")
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("audio output device")
 
@@ -282,9 +279,9 @@ Item {
                 }
 
                 Design.Button {
+                    compact: true
                     text: qsTr("even inv")
                     width: 96
-                    height: control.controlHeight
                     checkable: true
                     enabled: selectTarget.currentIndex === 0
                     checked: GeneratorModel.evenPolarity
@@ -301,29 +298,26 @@ Item {
                     dataObject: GeneratorModel
                     enabled: selectTarget.currentIndex === 0
                     width: 240
-                    height: control.controlHeight
                 }
             }
 
-            Design.Card {
+            ColumnLayout {
                 objectName: "analysisAutoShotSettings"
+                Layout.fillWidth: true
+                spacing: Design.Theme.spacingSmall
                 visible: control.localGenerator
-                verticalPadding: 8
-
-                Design.SettingRow {
-                    label: qsTr("Auto Shot")
-                    value: qsTr("Guided input analysis workflows")
-                }
 
                 Design.Divider {
+                }
+
+                Design.SectionHeader {
+                    text: qsTr("Auto Shot")
                 }
 
                 AutoShotPanel {
                     objectName: "autoShotPanel"
                     Layout.fillWidth: true
-                    Layout.topMargin: 8
                     shot: control.autoShot
-                    controlHeight: control.controlHeight
                 }
             }
         }

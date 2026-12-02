@@ -1695,6 +1695,7 @@ private slots:
         panel->setParentItem(window.contentItem());
         panel->setSize(QSizeF(760, 600));
         window.show();
+        QTRY_VERIFY(window.isExposed());
         auto *averageCount = panel->findChild<QQuickItem *>("inputAverageCount");
         auto *lowPass = panel->findChild<QQuickItem *>("inputLowPassFrequency");
         auto *averageOff = panel->findChild<QQuickItem *>("inputAverageOffPlaceholder");
@@ -1713,10 +1714,31 @@ private slots:
         QTRY_COMPARE(transformMode->property("displayText").toString(), QString("LTW"));
         source->setMode(Meta::Input::FFT10);
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
+        auto *deviceGroup = panel->findChild<QQuickItem *>("inputDeviceAndChannels");
+        QVERIFY(deviceGroup);
         for (const int width : {400, 760}) {
             window.resize(width, 600);
             panel->setWidth(width);
-            QTest::qWait(100);
+            QTRY_COMPARE(window.width(), width);
+            QVERIFY(QQuickTest::qWaitForPolish(&window));
+            if (!screenshots.isEmpty())
+                QVERIFY(window.grabWindow().save(QDir(screenshots).filePath(width == 400
+                    ? "analysis-calibration-narrow.png" : "analysis-calibration-wide.png")));
+            QPointF previousOrigin(-1, -1);
+            for (const auto *name : {"inputAudioDevice", "inputMeasurementChannel", "inputReferenceChannel"}) {
+                auto *control = deviceGroup->findChild<QQuickItem *>(QString::fromLatin1(name));
+                QVERIFY(control);
+                const auto bounds = control->mapRectToItem(panel, {0, 0, control->width(), control->height()});
+                QVERIFY2(bounds.left() >= 0 && bounds.right() <= width,
+                    qPrintable(QString("%1 spans %2 to %3 at panel width %4 (flow width %5)")
+                        .arg(name).arg(bounds.left()).arg(bounds.right()).arg(width).arg(deviceGroup->width())));
+                const auto origin = control->position();
+                QVERIFY2(origin.y() > previousOrigin.y() ||
+                    (origin.y() == previousOrigin.y() && origin.x() > previousOrigin.x()),
+                    qPrintable(QString("%1 at (%2, %3) follows (%4, %5) at width %6")
+                        .arg(name).arg(origin.x()).arg(origin.y()).arg(previousOrigin.x()).arg(previousOrigin.y()).arg(width)));
+                previousOrigin = origin;
+            }
             for (const auto *name : {"microphoneResponseEnabled", "loadMicrophoneResponse",
                                      "splCalibrationGain", "quickCalibration94", "quickCalibration114",
                                      "guidedSourceCalibration", "referenceChannelOffset"}) {
@@ -1744,8 +1766,6 @@ private slots:
                 auto *offset = panel->findChild<QQuickItem *>("referenceChannelOffset");
                 QVERIFY(offset->mapToItem(panel, QPointF()).y() >=
                     guided->mapToItem(panel, QPointF()).y() + guided->height());
-                if (!screenshots.isEmpty())
-                    QVERIFY(window.grabWindow().save(QDir(screenshots).filePath("analysis-calibration-narrow.png")));
             }
         }
         auto *gain = panel->findChild<QQuickItem *>("splCalibrationGain");
@@ -4313,6 +4333,12 @@ private slots:
         panel->setParentItem(window.contentItem());
         window.show();
         QTRY_VERIFY(window.isExposed());
+        QCOMPARE(picker->height(), picker->implicitHeight());
+        auto *typePicker = panel->findChild<QQuickItem *>("numericMeterType");
+        auto *rowsPicker = panel->findChild<QQuickItem *>("numericMeterRows");
+        QVERIFY(typePicker && rowsPicker);
+        QCOMPARE(typePicker->height(), typePicker->implicitHeight());
+        QCOMPARE(rowsPicker->height(), rowsPicker->implicitHeight());
         QCOMPARE(picker->property("count").toInt(), 2);
         QCOMPARE(picker->property("currentText").toString(), first->name());
         picker->forceActiveFocus();
@@ -5858,12 +5884,22 @@ private slots:
         QQuickWindow window;
         item->setParentItem(window.contentItem());
         window.show();
+        QQuickItem *scrollBar = nullptr;
+        for (auto *child : item->findChildren<QQuickItem *>()) {
+            if (child->inherits("QQuickScrollBar") && child->property("orientation").toInt() == Qt::Vertical &&
+                child->parentItem() && child->parentItem()->parentItem() == item) {
+                scrollBar = child;
+                break;
+            }
+        }
+        QVERIFY(scrollBar);
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         // Default properties bar height minus its 12 px margins; widths cover the narrowest analysis split.
         for (const int width : {456, 1000}) {
             window.resize(width, 156);
             item->setSize(QSizeF(width, 156));
             QVERIFY(QQuickTest::qWaitForPolish(&window));
+            QTRY_VERIFY(scrollBar->property("size").toDouble() > 0);
             if (!screenshots.isEmpty())
                 QVERIFY(window.grabWindow().save(QDir(screenshots).filePath(
                     QString("plot-%1-%2.png").arg(panel).arg(width))));
@@ -5884,7 +5920,7 @@ private slots:
                 if (child->inherits("QQuickDoubleSpinBox"))
                     spin = child;
             QVERIFY(spin);
-            QCOMPARE(spin->property("displayText").toString(), QString("-1ms"));
+            QCOMPARE(spin->property("displayText").toString(), QString("-1 ms"));
             QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
                 spin->mapToScene(QPointF(spin->width() / 2, spin->height() / 2)).toPoint());
             QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
@@ -5893,7 +5929,7 @@ private slots:
             QTest::keyClick(&window, Qt::Key_Return);
             QTRY_VERIFY(std::abs(chart.plot()->property("ymin").toDouble() * scale + 5.0) < 0.001);
             QVERIFY(chart.plot()->setProperty("ymin", -10.0 / scale));
-            QTRY_COMPARE(spin->property("displayText").toString(), QString("-10ms"));
+            QTRY_COMPARE(spin->property("displayText").toString(), QString("-10 ms"));
         }
         if (type == "Spectrogram") {
             auto *history = item->findChild<QQuickItem *>("spectrogramHistory");
@@ -6007,6 +6043,42 @@ private slots:
             source->setName("First plot input");
             QCOMPARE(chart.plot()->selected(), QList<QUuid>{source.uuid()});
             QTRY_COMPARE(picker->property("currentText").toString(), source->name());
+            window.resize(456, 156);
+            item->setSize(QSizeF(456, 156));
+            history->forceActiveFocus();
+            QVERIFY(QQuickTest::qWaitForPolish(&window));
+            const auto bottom = [](const QQuickItem *control) { return control->mapToScene({0, control->height()}).y(); };
+            QVERIFY(bottom(picker) <= window.height());
+            QVERIFY(bottom(history) <= window.height());
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                picker->mapToScene({picker->width() / 2, picker->height() / 2}).toPoint());
+            auto *popup = picker->property("popup").value<QObject *>();
+            QVERIFY(popup);
+            QTRY_VERIFY(popup->property("visible").toBool());
+            QTest::keyClick(&window, Qt::Key_Escape);
+            QTRY_VERIFY(!popup->property("visible").toBool());
+
+            auto *colorMax = item->findChild<QQuickItem *>("spectrogramColorMax");
+            QVERIFY(colorMax);
+            QVERIFY(bottom(colorMax) > window.height());
+            const auto barEnd = scrollBar->mapToScene({scrollBar->width() / 2, scrollBar->height() - 3}).toPoint();
+            auto *thumb = scrollBar->property("contentItem").value<QQuickItem *>();
+            QVERIFY(thumb);
+            const auto barStart = thumb->mapToScene({thumb->width() / 2, thumb->height() / 2}).toPoint();
+            QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, barStart);
+            QTest::mouseMove(&window, barEnd);
+            QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, barEnd);
+            QTRY_VERIFY2(colorMax->mapToScene({0, 0}).y() >= -0.5 && bottom(colorMax) <= window.height() + 0.5,
+                qPrintable(QString("Color control bottom %1; scrollbar position %2, size %3; drag %4 → %5")
+                    .arg(bottom(colorMax)).arg(scrollBar->property("position").toDouble())
+                    .arg(scrollBar->property("size").toDouble()).arg(barStart.y()).arg(barEnd.y())));
+            const auto previousMax = chart.plot()->property("max").toInt();
+            QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                colorMax->mapToScene({colorMax->width() - 15, colorMax->height() / 2}).toPoint());
+            QTRY_COMPARE(chart.plot()->property("max").toInt(), previousMax + 1);
+            window.resize(1000, 156);
+            item->setSize(QSizeF(1000, 156));
+            QVERIFY(QQuickTest::qWaitForPolish(&window));
 
             const auto groupSource = list.addGroup();
             const auto group = std::dynamic_pointer_cast<Source::Group>(groupSource);

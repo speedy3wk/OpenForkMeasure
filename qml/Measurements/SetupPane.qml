@@ -274,8 +274,8 @@ Design.Page {
         ColumnLayout {
             id: jobDetails
 
-            width: Math.min(detailScroll.availableWidth - 32, 860)
-            x: Math.max(16, (detailScroll.availableWidth - width) / 2)
+            width: Math.max(0, Math.min(detailScroll.availableWidth - 2 * Design.Theme.spacingXLarge, Design.Theme.detailPageMaxWidth))
+            x: (detailScroll.availableWidth - width) / 2
             y: 16
             spacing: 12
 

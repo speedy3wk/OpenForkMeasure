@@ -35,7 +35,6 @@ Item {
     // QML base type, so this stays untyped.
     readonly property var dataObjectData: dataObject.data
     readonly property int elementWidth: 132
-    readonly property int controlHeight: 44
     readonly property InputSource localInput: inputProperties.dataObjectData as InputSource
     readonly property bool isLocal: inputProperties.localInput !== null
     readonly property string inputGain: localInput?.inputGain ?? ""
@@ -61,9 +60,13 @@ Item {
 
         anchors.fill: parent
         clip: true
+        contentWidth: settingsScroll.availableWidth
+        contentHeight: settingsColumn.implicitHeight
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: settingsColumn
+
             width: settingsScroll.availableWidth
             spacing: 8
 
@@ -95,7 +98,6 @@ Item {
                     objectName: "inputLevelResponse"
                     enabled: !inputProperties.sourceBusy
                     width: inputProperties.elementWidth * 2 + 8
-                    height: inputProperties.controlHeight
                     model: [qsTr("Moving average"), qsTr("Fast / Slow: exponential")]
                     currentIndex: inputProperties.dataObjectData.levelResponse
                     Design.ToolTip.visible: hovered
@@ -108,7 +110,6 @@ Item {
                     id: averageType
 
                     width: inputProperties.elementWidth
-                    height: inputProperties.controlHeight
                     model: ["off", "LPF", "FIFO"]
                     currentIndex: inputProperties.dataObjectData.averageType
                     Design.ToolTip.visible: hovered
@@ -122,7 +123,6 @@ Item {
                 Design.SpinBox {
                     objectName: "inputAverageCount"
                     width: inputProperties.elementWidth
-                    height: inputProperties.controlHeight
                     value: inputProperties.dataObjectData.average
                     from: 1
                     to: 100
@@ -137,7 +137,6 @@ Item {
                 DropDown {
                     objectName: "inputLowPassFrequency"
                     width: inputProperties.elementWidth
-                    height: inputProperties.controlHeight
                     model: ["0.25Hz", "0.5Hz", "1Hz"]
                     currentIndex: inputProperties.dataObjectData.filtersFrequency
                     Design.ToolTip.visible: hovered
@@ -152,7 +151,7 @@ Item {
                 Rectangle {
                     objectName: "inputAverageOffPlaceholder"
                     width: inputProperties.elementWidth
-                    height: inputProperties.controlHeight
+                    height: averageType.height
                     color: "transparent"
                     visible: inputProperties.dataObjectData.averageType === InputOptions.Off
                 }
@@ -160,11 +159,11 @@ Item {
                 Design.Button {
                     id: polarityButton
 
+                    compact: true
                     text: "Ø"
                     checkable: true
                     checked: inputProperties.dataObjectData.polarity
                     width: 48
-                    height: inputProperties.controlHeight
                     padding: 0
                     flat: true
                     font.pointSize: Design.Theme.fontSizeTitle
@@ -182,10 +181,10 @@ Item {
                 Design.Button {
                     id: resetAverageButton
 
+                    compact: true
                     font.family: Design.Theme.iconFontFamily
                     text: "\ue808"
                     width: 48
-                    height: inputProperties.controlHeight
                     padding: 0
                     flat: true
                     font.pointSize: Design.Theme.fontSizeHeading
@@ -201,8 +200,7 @@ Item {
                 }
 
                 ColorPicker {
-                    width: 32
-                    height: 32
+                    compact: true
                     color: inputProperties.dataObjectData.color
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("series color")
@@ -215,7 +213,6 @@ Item {
                 NameField {
                     target: inputProperties.dataObject
                     width: 150
-                    height: inputProperties.controlHeight
                 }
 
                 Row {
@@ -226,7 +223,6 @@ Item {
 
                         objectName: "inputDelay"
                         width: 112
-                        height: inputProperties.controlHeight
                         value: inputProperties.dataObjectData.delay
                         from: -96000
                         to: 96000
@@ -251,11 +247,11 @@ Item {
                     Design.Button {
                         id: resetDelayButton
 
+                        compact: true
                         objectName: "resetInputDelay"
                         font.family: Design.Theme.iconFontFamily
                         text: "\ue808"
                         width: 36
-                        height: inputProperties.controlHeight
                         padding: 0
                         flat: true
                         font.pointSize: Design.Theme.fontSizeHeading
@@ -275,10 +271,10 @@ Item {
                 Design.Button {
                     id: applyDelayButton
 
+                    compact: true
                     objectName: "applyEstimatedInputDelay"
                     text: qsTr("%L1 ms").arg(Number(1000 * inputProperties.dataObjectData.estimated / inputProperties.dataObjectData.sampleRate).toLocaleString(applyDelayButton.locale, 'f', 2))
                     width: 112
-                    height: inputProperties.controlHeight
                     leftPadding: 8
                     rightPadding: 8
                     font.pointSize: Design.Theme.fontSizeLabel
@@ -306,7 +302,6 @@ Item {
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("Transfrom mode")
                     width: inputProperties.elementWidth
-                    height: inputProperties.controlHeight
 
                     onActivated: function (index: int) {
                         inputProperties.dataObjectData.mode = index;
@@ -321,7 +316,6 @@ Item {
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("window function")
                     width: inputProperties.elementWidth
-                    height: inputProperties.controlHeight
 
                     onActivated: function (index: int) {
                         inputProperties.dataObjectData.window = index;
@@ -336,293 +330,320 @@ Item {
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("apply filter on M input")
                     width: inputProperties.elementWidth
-                    height: inputProperties.controlHeight
 
                     onActivated: function (index: int) {
                         inputProperties.dataObjectData.inputFilter = index;
                     }
                 }
 
-                DropDown {
-                    id: measurementChannel
-
-                    enabled: inputProperties.isLocal && !inputProperties.sourceBusy
-                    currentIndex: {
-                        const channelCount = model ? model.length : 0;
-                        const channel = inputProperties.dataObjectData.dataChanel;
-                        return channel < channelCount ? channel : -1;
-                    }
-                    displayText: "M: " + currentText
-                    Design.ToolTip.visible: hovered
-                    Design.ToolTip.text: qsTr("measurement chanel number")
-                    width: inputProperties.elementWidth
-                    height: inputProperties.controlHeight
-
-                    onActivated: function (index: int) {
-                        inputProperties.dataObjectData.dataChanel = index;
-                    }
-                }
-
-                DropDown {
-                    id: referenceChannel
-
-                    enabled: inputProperties.isLocal
-                    currentIndex: {
-                        const channelCount = model ? model.length : 0;
-                        const channel = inputProperties.dataObjectData.referenceChanel;
-                        return channel < channelCount ? channel : -1;
-                    }
-                    displayText: "R: " + currentText
-                    Design.ToolTip.visible: hovered
-                    Design.ToolTip.text: qsTr("reference chanel number")
-                    width: inputProperties.elementWidth
-                    height: inputProperties.controlHeight
-
-                    onActivated: function (index: int) {
-                        inputProperties.dataObjectData.referenceChanel = index;
-                    }
-                }
-
-                DropDown {
-                    id: deviceSelect
-
-                    function updateChannelModels(index: int): void {
-                        const channelNames = deviceModel.channelNames(index);
-                        channelNames.push("Loop");
-                        measurementChannel.model = channelNames;
-                        referenceChannel.model = channelNames;
-                    }
-
-                    function bindDeviceIndex(): void {
-                        deviceSelect.currentIndex = Qt.binding(function (): int {
-                            return inputProperties.localInput ? deviceModel.indexOf(inputProperties.localInput.deviceId) : -1;
-                        });
-                    }
-
-                    enabled: inputProperties.isLocal && !inputProperties.sourceBusy
-                    width: Math.max(240, Math.min(360, inputProperties.width * 0.32))
-                    height: inputProperties.controlHeight
-                    textRole: "name"
-                    valueRole: "id"
-                    currentIndex: inputProperties.localInput ? deviceModel.indexOf(inputProperties.localInput.deviceId) : -1
-                    Design.ToolTip.visible: hovered
-                    Design.ToolTip.text: qsTr("audio input device")
-
-                    model: DeviceModel {
-                        id: deviceModel
-
-                        scope: DeviceModel.InputOnly
-                    }
-
-                    onActivated: function (index: int): void {
-                        inputProperties.localInput.deviceId = deviceModel.deviceId(index);
-                        updateChannelModels(index);
-                    }
-                    onCurrentIndexChanged: updateChannelModels(currentIndex)
-
-                    Connections {
-                        function onModelReset() {
-                            deviceSelect.bindDeviceIndex();
-                            deviceSelect.updateChannelModels(deviceSelect.currentIndex);
-                        }
-
-                        target: deviceModel
-                    }
-                }
-
-                Design.Label {
-                    width: Math.max(240, inputProperties.width - 24)
-                    wrapMode: Text.WordWrap
-                    visible: inputProperties.isLocal && deviceSelect.currentIndex >= 0 && deviceModel.inputMayBeProcessed(deviceSelect.currentIndex)
-                    color: Design.Theme.warning
-                    text: qsTr("Unprocessed microphone capture is unavailable. Android may apply automatic gain or filtering, so measured levels may be affected.")
-                }
-
                 Design.Button {
+                    compact: true
                     text: qsTr("Store")
                     width: 86
-                    height: inputProperties.controlHeight
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("store the current result")
                     implicitWidth: 75
 
                     onClicked: inputProperties.store()
                 }
+            }
 
-                Menu.ActionShortcut {
-                    actionId: "analysis.storeCurrent"
-                    enabled: inputProperties.visible
+            Design.Divider {
+            }
 
-                    onActivated: inputProperties.store()
-                }
+            Design.SectionHeader {
+                text: qsTr("Device and channels")
+            }
 
-                Menu.ActionShortcut {
-                    actionId: "analysis.applyDelay"
-                    enabled: inputProperties.visible && !inputProperties.autoShotLocked && !calibrationAssistant.busy
+            Item {
+                Layout.fillWidth: true
+                implicitHeight: deviceControls.implicitHeight
+                enabled: !inputProperties.autoShotLocked && !calibrationAssistant.busy
 
-                    onActivated: inputProperties.applyEstimatedDelay()
+                Flow {
+                    id: deviceControls
+
+                    objectName: "inputDeviceAndChannels"
+                    width: settingsScroll.availableWidth
+                    spacing: 8
+
+                    DropDown {
+                        id: deviceSelect
+
+                        property list<string> channels: []
+
+                        function updateChannelModels(index: int): void {
+                            const channelNames = deviceModel.channelNames(index);
+                            channelNames.push("Loop");
+                            deviceSelect.channels = channelNames;
+                        }
+
+                        function bindDeviceIndex(): void {
+                            deviceSelect.currentIndex = Qt.binding(function (): int {
+                                return inputProperties.localInput ? deviceModel.indexOf(inputProperties.localInput.deviceId) : -1;
+                            });
+                        }
+
+                        objectName: "inputAudioDevice"
+                        enabled: inputProperties.isLocal && !inputProperties.sourceBusy
+                        width: Math.min(deviceControls.width, Math.max(240, Math.min(360, inputProperties.width * 0.32)))
+                        textRole: "name"
+                        valueRole: "id"
+                        currentIndex: inputProperties.localInput ? deviceModel.indexOf(inputProperties.localInput.deviceId) : -1
+                        Design.ToolTip.visible: hovered
+                        Design.ToolTip.text: qsTr("audio input device")
+
+                        model: DeviceModel {
+                            id: deviceModel
+
+                            scope: DeviceModel.InputOnly
+                        }
+
+                        onActivated: function (index: int): void {
+                            inputProperties.localInput.deviceId = deviceModel.deviceId(index);
+                            updateChannelModels(index);
+                        }
+                        onCurrentIndexChanged: updateChannelModels(currentIndex)
+                        Component.onCompleted: updateChannelModels(currentIndex)
+
+                        Connections {
+                            function onModelReset() {
+                                deviceSelect.bindDeviceIndex();
+                                deviceSelect.updateChannelModels(deviceSelect.currentIndex);
+                            }
+
+                            target: deviceModel
+                        }
+                    }
+
+                    DropDown {
+                        objectName: "inputMeasurementChannel"
+                        enabled: inputProperties.isLocal && !inputProperties.sourceBusy
+                        model: deviceSelect.channels
+                        currentIndex: {
+                            const channel = inputProperties.dataObjectData.dataChanel;
+                            return channel < deviceSelect.channels.length ? channel : -1;
+                        }
+                        displayText: "M: " + currentText
+                        Design.ToolTip.visible: hovered
+                        Design.ToolTip.text: qsTr("measurement channel number")
+                        width: inputProperties.elementWidth
+
+                        onActivated: function (index: int): void {
+                            inputProperties.dataObjectData.dataChanel = index;
+                        }
+                    }
+
+                    DropDown {
+                        objectName: "inputReferenceChannel"
+                        enabled: inputProperties.isLocal
+                        model: deviceSelect.channels
+                        currentIndex: {
+                            const channel = inputProperties.dataObjectData.referenceChanel;
+                            return channel < deviceSelect.channels.length ? channel : -1;
+                        }
+                        displayText: "R: " + currentText
+                        Design.ToolTip.visible: hovered
+                        Design.ToolTip.text: qsTr("reference channel number")
+                        width: inputProperties.elementWidth
+
+                        onActivated: function (index: int): void {
+                            inputProperties.dataObjectData.referenceChanel = index;
+                        }
+                    }
+
+                    Design.Label {
+                        width: deviceControls.width
+                        wrapMode: Text.WordWrap
+                        visible: inputProperties.isLocal && deviceSelect.currentIndex >= 0 && deviceModel.inputMayBeProcessed(deviceSelect.currentIndex)
+                        color: Design.Theme.warning
+                        text: qsTr("Unprocessed microphone capture is unavailable. Android may apply automatic gain or filtering, so measured levels may be affected.")
+                    }
                 }
             }
 
-            Design.Card {
+            Menu.ActionShortcut {
+                actionId: "analysis.storeCurrent"
+                enabled: inputProperties.visible
+
+                onActivated: inputProperties.store()
+            }
+
+            Menu.ActionShortcut {
+                actionId: "analysis.applyDelay"
+                enabled: inputProperties.visible && !inputProperties.autoShotLocked && !calibrationAssistant.busy
+
+                onActivated: inputProperties.applyEstimatedDelay()
+            }
+
+            Item {
                 id: calibrationSettings
 
                 objectName: "analysisCalibrationSettings"
+                Layout.fillWidth: true
+                implicitHeight: calibrationRows.implicitHeight
                 enabled: !inputProperties.autoShotLocked && !calibrationAssistant.busy
 
-                Design.SettingRow {
-                    label: qsTr("Microphone response file")
-                    value: qsTr("Frequency response, not absolute SPL")
+                ColumnLayout {
+                    id: calibrationRows
 
-                    Design.CheckBox {
-                        objectName: "microphoneResponseEnabled"
-                        text: qsTr("Apply")
-                        enabled: (inputProperties.localInput?.calibrationLoaded ?? false) && !inputProperties.sourceBusy
-                        checked: inputProperties.localInput?.calibration ?? false
-                        Accessible.name: qsTr("Apply microphone frequency-response file")
+                    width: calibrationSettings.width
+                    spacing: Design.Theme.spacingSmall
 
-                        onToggled: inputProperties.localInput.calibration = checked
+                    Design.Divider {
                     }
 
-                    Design.Button {
-                        objectName: "loadMicrophoneResponse"
-                        text: qsTr("Load…")
-                        enabled: inputProperties.isLocal && !inputProperties.sourceBusy
-                        Accessible.name: qsTr("Load microphone frequency-response file")
-
-                        onClicked: openCalibrationFileDialog.open()
+                    Design.SectionHeader {
+                        text: qsTr("Calibration")
                     }
-                }
 
-                Design.Divider {
-                }
+                    CalibrationRow {
+                        label: qsTr("Microphone response file")
+                        value: qsTr("Frequency response, not absolute SPL")
 
-                Design.SettingRow {
-                    label: qsTr("SPL calibration")
-                    value: qsTr("Align with a calibrator or edit gain")
+                        Design.CheckBox {
+                            objectName: "microphoneResponseEnabled"
+                            text: qsTr("Apply")
+                            enabled: (inputProperties.localInput?.calibrationLoaded ?? false) && !inputProperties.sourceBusy
+                            checked: inputProperties.localInput?.calibration ?? false
+                            Accessible.name: qsTr("Apply microphone frequency-response file")
 
-                    Item {
-                        id: calibrationControls
+                            onToggled: inputProperties.localInput.calibration = checked
+                        }
 
-                        Layout.preferredWidth: implicitWidth
-                        Layout.preferredHeight: implicitHeight
-                        implicitWidth: Math.min(Math.max(0, settingsScroll.availableWidth - 2 * calibrationSettings.horizontalPadding), quick94.implicitWidth + quick114.implicitWidth + gainSpinBox.implicitWidth + guidedCalibration.implicitWidth + 3 * controlFlow.spacing)
-                        implicitHeight: controlFlow.implicitHeight
+                        Design.Button {
+                            compact: true
+                            objectName: "loadMicrophoneResponse"
+                            text: qsTr("Load…")
+                            enabled: inputProperties.isLocal && !inputProperties.sourceBusy
+                            Accessible.name: qsTr("Load microphone frequency-response file")
 
-                        Flow {
-                            id: controlFlow
+                            onClicked: openCalibrationFileDialog.open()
+                        }
+                    }
 
-                            width: calibrationControls.width
-                            spacing: 8
+                    CalibrationRow {
+                        label: qsTr("SPL calibration")
+                        value: qsTr("Align with a calibrator or edit gain")
 
-                            Design.Button {
-                                id: quick94
+                        Item {
+                            id: calibrationControls
 
-                                objectName: "quickCalibration94"
-                                height: inputProperties.controlHeight
-                                text: qsTr("94 dB")
-                                enabled: inputProperties.isLocal && inputProperties.dataObjectData.active && !inputProperties.sourceBusy
-                                Design.ToolTip.visible: hovered
-                                Design.ToolTip.text: qsTr("Quick SPL alignment: fit and switch on the 94 dB calibrator, wait for a settled signal, then apply. Uses unweighted raw input; no stability check or recording evidence.")
-                                Accessible.name: qsTr("Quick SPL calibration to 94 dB")
+                            Layout.preferredWidth: implicitWidth
+                            Layout.preferredHeight: implicitHeight
+                            implicitWidth: Math.min(calibrationSettings.width, quick94.implicitWidth + quick114.implicitWidth + gainSpinBox.implicitWidth + guidedCalibration.implicitWidth + 3 * controlFlow.spacing)
+                            implicitHeight: controlFlow.implicitHeight
 
-                                onClicked: inputProperties.dataObjectData.applyAutoGain(94 - 140)
-                            }
+                            Flow {
+                                id: controlFlow
 
-                            Design.Button {
-                                id: quick114
+                                width: calibrationControls.width
+                                spacing: 8
 
-                                objectName: "quickCalibration114"
-                                height: inputProperties.controlHeight
-                                text: qsTr("114 dB")
-                                enabled: inputProperties.isLocal && inputProperties.dataObjectData.active && !inputProperties.sourceBusy
-                                Design.ToolTip.visible: hovered
-                                Design.ToolTip.text: qsTr("Quick SPL alignment: fit and switch on the 114 dB calibrator, wait for a settled signal, then apply. Uses unweighted raw input; no stability check or recording evidence.")
-                                Accessible.name: qsTr("Quick SPL calibration to 114 dB")
+                                Design.Button {
+                                    id: quick94
 
-                                onClicked: inputProperties.dataObjectData.applyAutoGain(114 - 140)
-                            }
+                                    compact: true
+                                    objectName: "quickCalibration94"
+                                    text: qsTr("94 dB")
+                                    enabled: inputProperties.isLocal && inputProperties.dataObjectData.active && !inputProperties.sourceBusy
+                                    Design.ToolTip.visible: hovered
+                                    Design.ToolTip.text: qsTr("Quick SPL alignment: fit and switch on the 94 dB calibrator, wait for a settled signal, then apply. Uses unweighted raw input; no stability check or recording evidence.")
+                                    Accessible.name: qsTr("Quick SPL calibration to 94 dB")
 
-                            Design.DoubleSpinBox {
-                                id: gainSpinBox
-
-                                objectName: "splCalibrationGain"
-                                enabled: !inputProperties.sourceBusy
-                                width: 132
-                                implicitWidth: 132
-                                height: inputProperties.controlHeight
-                                value: inputProperties.dataObjectData.gain
-                                from: -90
-                                to: 90
-                                decimals: 1
-                                units: " dB"
-                                tooltiptext: qsTr("SPL calibration gain of the input. Affects absolute levels and transfer magnitude; not microphone frequency response or reference offset.")
-                                Accessible.name: qsTr("SPL calibration gain in dB")
-
-                                onValueModified: function (newValue: real) {
-                                    if (Math.abs(newValue - inputProperties.dataObjectData.gain) > 0.0001)
-                                        inputProperties.dataObjectData.gain = newValue;
+                                    onClicked: inputProperties.dataObjectData.applyAutoGain(94 - 140)
                                 }
-                            }
 
-                            Design.Button {
-                                id: guidedCalibration
+                                Design.Button {
+                                    id: quick114
 
-                                objectName: "guidedSourceCalibration"
-                                height: inputProperties.controlHeight
-                                text: qsTr("Guided…")
-                                enabled: inputProperties.isLocal
-                                Design.ToolTip.visible: hovered
-                                Design.ToolTip.text: qsTr("Measure the calibrator level and stability and apply the gain correction.")
-                                Accessible.name: qsTr("Open guided source SPL calibration")
+                                    compact: true
+                                    objectName: "quickCalibration114"
+                                    text: qsTr("114 dB")
+                                    enabled: inputProperties.isLocal && inputProperties.dataObjectData.active && !inputProperties.sourceBusy
+                                    Design.ToolTip.visible: hovered
+                                    Design.ToolTip.text: qsTr("Quick SPL alignment: fit and switch on the 114 dB calibrator, wait for a settled signal, then apply. Uses unweighted raw input; no stability check or recording evidence.")
+                                    Accessible.name: qsTr("Quick SPL calibration to 114 dB")
 
-                                onClicked: calibrationAssistant.openForSource(inputProperties.setupSourceId, inputProperties.dataObjectData.name)
+                                    onClicked: inputProperties.dataObjectData.applyAutoGain(114 - 140)
+                                }
+
+                                Design.DoubleSpinBox {
+                                    id: gainSpinBox
+
+                                    objectName: "splCalibrationGain"
+                                    enabled: !inputProperties.sourceBusy
+                                    width: 132
+                                    implicitWidth: 132
+                                    value: inputProperties.dataObjectData.gain
+                                    from: -90
+                                    to: 90
+                                    decimals: 1
+                                    units: " dB"
+                                    tooltiptext: qsTr("SPL calibration gain of the input. Affects absolute levels and transfer magnitude; not microphone frequency response or reference offset.")
+                                    Accessible.name: qsTr("SPL calibration gain in dB")
+
+                                    onValueModified: function (newValue: real) {
+                                        if (Math.abs(newValue - inputProperties.dataObjectData.gain) > 0.0001)
+                                            inputProperties.dataObjectData.gain = newValue;
+                                    }
+                                }
+
+                                Design.Button {
+                                    id: guidedCalibration
+
+                                    compact: true
+                                    objectName: "guidedSourceCalibration"
+                                    text: qsTr("Guided…")
+                                    enabled: inputProperties.isLocal
+                                    Design.ToolTip.visible: hovered
+                                    Design.ToolTip.text: qsTr("Measure the calibrator level and stability and apply the gain correction.")
+                                    Accessible.name: qsTr("Open guided source SPL calibration")
+
+                                    onClicked: calibrationAssistant.openForSource(inputProperties.setupSourceId, inputProperties.dataObjectData.name)
+                                }
                             }
                         }
                     }
-                }
 
-                Design.SettingRow {
-                    visible: inputProperties.inputGain.length > 0
-                    label: qsTr("Input volume (system)")
-                    value: inputProperties.inputGain
-                    valueObjectName: "sourceInputGain"
-                }
+                    CalibrationRow {
+                        visible: inputProperties.inputGain.length > 0
+                        label: qsTr("Input volume (system)")
+                        value: inputProperties.inputGain
+                        valueObjectName: "sourceInputGain"
+                    }
 
-                Design.Label {
-                    objectName: "sourceChangedSinceCalibration"
-                    Layout.fillWidth: true
-                    Layout.bottomMargin: 6
-                    visible: inputProperties.changesSinceCalibration.length > 0
-                    text: qsTr("Changed since calibration: %1").arg(inputProperties.changesSinceCalibration)
-                    color: Design.Theme.warning
-                    wrapMode: Text.WordWrap
-                }
+                    Design.Label {
+                        objectName: "sourceChangedSinceCalibration"
+                        Layout.fillWidth: true
+                        Layout.bottomMargin: 6
+                        visible: inputProperties.changesSinceCalibration.length > 0
+                        text: qsTr("Changed since calibration: %1").arg(inputProperties.changesSinceCalibration)
+                        color: Design.Theme.warning
+                        wrapMode: Text.WordWrap
+                    }
 
-                Design.Divider {
-                }
+                    CalibrationRow {
+                        label: qsTr("Reference channel offset")
+                        value: qsTr("Reference input only, not SPL calibration")
 
-                Design.SettingRow {
-                    label: qsTr("Reference channel offset")
-                    value: qsTr("Reference input only, not SPL calibration")
+                        Design.DoubleSpinBox {
+                            id: referenceOffsetSpinBox
 
-                    Design.DoubleSpinBox {
-                        id: referenceOffsetSpinBox
+                            objectName: "referenceChannelOffset"
+                            enabled: !inputProperties.sourceBusy
+                            implicitWidth: 132
+                            value: inputProperties.dataObjectData.offset
+                            from: -90
+                            to: 90
+                            decimals: 1
+                            units: " dB"
+                            tooltiptext: qsTr("Level offset of the reference input. Changes the transfer ratio; does not calibrate microphone SPL or correct the microphone location.")
+                            Accessible.name: qsTr("Reference channel offset in dB")
 
-                        objectName: "referenceChannelOffset"
-                        enabled: !inputProperties.sourceBusy
-                        implicitWidth: 132
-                        Layout.preferredHeight: inputProperties.controlHeight
-                        value: inputProperties.dataObjectData.offset
-                        from: -90
-                        to: 90
-                        decimals: 1
-                        units: " dB"
-                        tooltiptext: qsTr("Level offset of the reference input. Changes the transfer ratio; does not calibrate microphone SPL or correct the microphone location.")
-                        Accessible.name: qsTr("Reference channel offset in dB")
-
-                        onValueModified: function (newValue: real) {
-                            inputProperties.dataObjectData.offset = newValue;
+                            onValueModified: function (newValue: real) {
+                                inputProperties.dataObjectData.offset = newValue;
+                            }
                         }
                     }
                 }
@@ -684,5 +705,9 @@ Item {
             onOpened: sourceCalibrationSheet.open()
             onClosed: sourceCalibrationSheet.close()
         }
+    }
+
+    component CalibrationRow: Design.SettingRow {
+        Layout.maximumWidth: 640
     }
 }

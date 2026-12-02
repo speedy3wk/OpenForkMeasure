@@ -510,13 +510,21 @@ private slots:
             QVERIFY2(!result.isError(), qPrintable(result.toString()));
             QCOMPARE(result.toNumber(), -12.5);
             QSignalSpy modified(editor.get(), SIGNAL(valueModified(double)));
-            QVERIFY(editor->setProperty("units", QStringLiteral(" dB")));
+            QVERIFY(editor->setProperty("units", QStringLiteral("dB")));
             QCOMPARE(input->property("text").toString(), locale.toString(6.5, 'f', 1) + " dB");
             QVERIFY(editor->setProperty("units", QString{}));
             QCOMPARE(input->property("text").toString(), locale.toString(6.5, 'f', 1));
             QCOMPARE(editor->property("value").toDouble(), 6.5);
             QVERIFY(modified.isEmpty());
         }
+        QVERIFY(editor->setProperty("trimTrailingZeros", true));
+        QVERIFY(editor->setProperty("units", QStringLiteral("Hz")));
+        QVERIFY(editor->setProperty("decimals", 2));
+        QCOMPARE(input->property("text").toString(), QString("6.5 Hz"));
+        QVERIFY(editor->setProperty("value", 6.05));
+        QCOMPARE(input->property("text").toString(), QString("6.05 Hz"));
+        QVERIFY(editor->setProperty("value", 20.0));
+        QCOMPARE(input->property("text").toString(), QString("20 Hz"));
     }
 
 

@@ -38,9 +38,12 @@ Item {
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
+        contentHeight: windowingColumn.implicitHeight
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: windowingColumn
+
             spacing: 8
             width: propertiesScroll.availableWidth
 
@@ -140,6 +143,13 @@ Item {
                     implicitWidth: 130
                     target: windowingProperties.dataObject
                 }
+            }
+
+            Design.Divider {
+            }
+
+            Design.SectionHeader {
+                text: qsTr("Source and transform")
             }
 
             ResponsiveFlow {
@@ -263,7 +273,7 @@ Item {
                 }
 
                 Design.Button {
-                    implicitHeight: 44
+                    compact: true
                     text: qsTr("Store")
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("store current result")

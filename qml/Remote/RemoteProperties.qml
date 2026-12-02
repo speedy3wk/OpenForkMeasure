@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
+import OpenForkMeasure.Elements
 import OpenForkMeasure
 import OpenForkMeasure as Core
 
@@ -165,11 +166,16 @@ Item {
     Design.ScrollView {
         id: remoteScroll
 
+        objectName: "remotePropertiesScroll"
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
+        contentHeight: remoteColumn.implicitHeight
+        Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: remoteColumn
+
             width: remoteScroll.availableWidth
             spacing: 8
 
@@ -177,7 +183,10 @@ Item {
                 text: qsTr("This host")
             }
 
-            Design.Card {
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Design.Theme.spacingSmall
+
                 Design.SettingRow {
                     label: qsTr("Remote server")
                     value: RemoteServer.active ? qsTr("Listening on port %1").arg(RemoteServer.port) : qsTr("Stopped")
@@ -189,6 +198,7 @@ Item {
                     }
 
                     Design.Button {
+                        compact: true
                         objectName: "remoteServerToggle"
                         highlighted: !RemoteServer.active
                         text: RemoteServer.active ? qsTr("Stop") : qsTr("Start")
@@ -228,7 +238,6 @@ Item {
 
                 Design.Label {
                     Layout.fillWidth: true
-                    Layout.margins: Design.Theme.spacingMedium
                     visible: RemoteServer.lastError.length > 0
                     text: RemoteServer.lastError
                     color: Design.Theme.danger
@@ -236,17 +245,22 @@ Item {
                 }
             }
 
+            Design.Divider {
+                visible: RemoteServer.active
+            }
+
             Design.SectionHeader {
                 visible: RemoteServer.active
                 text: qsTr("Pairing")
             }
 
-            Design.Card {
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Design.Theme.spacingSmall
                 visible: RemoteServer.active
 
                 Design.Label {
                     Layout.fillWidth: true
-                    Layout.margins: Design.Theme.spacingMedium
                     text: qsTr("Share this pairing code privately. Pairings remain valid until revoked here.")
                     color: Design.Theme.secondary
                     wrapMode: Text.Wrap
@@ -254,7 +268,6 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.margins: Design.Theme.spacingMedium
 
                     Design.TextArea {
                         id: pairingCode
@@ -276,6 +289,7 @@ Item {
                     }
 
                     Design.Button {
+                        compact: true
                         text: qsTr("Copy")
                         enabled: pairingCode.text.length > 0
 
@@ -295,6 +309,7 @@ Item {
                     value: qsTr("Every paired peer must pair again.")
 
                     Design.Button {
+                        compact: true
                         objectName: "revokeRemotePairings"
                         destructive: true
                         text: qsTr("Revoke all")
@@ -304,12 +319,18 @@ Item {
                 }
             }
 
+            Design.Divider {
+                visible: RemoteServer.active
+            }
+
             Design.SectionHeader {
                 visible: RemoteServer.active
                 text: qsTr("Grants")
             }
 
-            Design.Card {
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Design.Theme.spacingSmall
                 visible: RemoteServer.active
 
                 Design.SettingRow {
@@ -346,30 +367,31 @@ Item {
 
                 Design.Label {
                     Layout.fillWidth: true
-                    Layout.margins: Design.Theme.spacingMedium
                     text: qsTr("Grants apply to every paired peer. Remote deletion is never allowed.")
                     color: Design.Theme.secondary
                     wrapMode: Text.Wrap
                 }
             }
 
+            Design.Divider {
+            }
+
             Design.SectionHeader {
                 text: qsTr("Connect to a host")
             }
 
-            RowLayout {
+            ResponsiveFlow {
+                spacing: Design.Theme.spacingSmall
+
                 Design.Button {
+                    compact: true
                     text: RemoteClient.active ? qsTr("Stop discovery") : qsTr("Discover hosts")
 
                     onClicked: RemoteClient.active = !RemoteClient.active
                 }
 
-                Design.Label {
-                    Layout.fillWidth: true
-                    text: RemoteClient.discoveredHosts.length ? qsTr("Discovered: %1").arg(RemoteClient.discoveredHosts) : qsTr("No host discovered yet")
-                }
-
                 Design.Button {
+                    compact: true
                     visible: RemoteClient.discoveredHosts.length > 0
                     text: qsTr("Use discovered host")
 
@@ -385,6 +407,12 @@ Item {
                 }
             }
 
+            Design.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: RemoteClient.discoveredHosts.length ? qsTr("Discovered: %1").arg(RemoteClient.discoveredHosts) : qsTr("No host discovered yet")
+            }
+
             Design.Disclosure {
                 id: manualHost
 
@@ -398,6 +426,7 @@ Item {
                 Design.TextField {
                     id: hostField
 
+                    compact: true
                     Layout.fillWidth: true
                     placeholderText: qsTr("Host or IP address")
                     Accessible.name: qsTr("Host or IP address")
@@ -406,6 +435,7 @@ Item {
                 Design.TextField {
                     id: portField
 
+                    compact: true
                     Layout.preferredWidth: 90
                     text: "49007"
                     Accessible.name: qsTr("Port")
@@ -421,12 +451,14 @@ Item {
                 Design.TextField {
                     id: codeField
 
+                    compact: true
                     Layout.fillWidth: true
                     placeholderText: qsTr("Pairing code")
                     echoMode: TextInput.Password
                 }
 
                 Design.Button {
+                    compact: true
                     text: qsTr("Connect")
 
                     onClicked: {
@@ -446,7 +478,7 @@ Item {
             Repeater {
                 model: RemoteClient.hosts
 
-                delegate: RowLayout {
+                delegate: ColumnLayout {
                     id: hostRow
 
                     required property var modelData
@@ -454,50 +486,70 @@ Item {
                     objectName: "remoteHostRow"
                     Layout.fillWidth: true
 
-                    Design.Button {
-                        text: RemoteClient.selectedHost === hostRow.modelData ? qsTr("Selected") : qsTr("Select")
-
-                        onClicked: RemoteClient.selectHost(hostRow.modelData)
-                    }
-
                     Design.Label {
                         Layout.fillWidth: true
                         text: hostRow.modelData.peerHost + ":" + hostRow.modelData.peerPort + " · " + hostRow.modelData.connectionState + (hostRow.modelData.lastError ? " — " + hostRow.modelData.lastError : "")
                         wrapMode: Text.Wrap
                     }
 
-                    Design.Button {
-                        text: hostRow.modelData.active ? qsTr("Disconnect") : qsTr("Reconnect")
+                    ResponsiveFlow {
+                        spacing: Design.Theme.spacingSmall
 
-                        onClicked: hostRow.modelData.active ? RemoteClient.disconnectHost(hostRow.modelData) : RemoteClient.reconnectHost(hostRow.modelData)
-                    }
+                        Design.Button {
+                            compact: true
+                            text: RemoteClient.selectedHost === hostRow.modelData ? qsTr("Selected") : qsTr("Select")
 
-                    Design.Button {
-                        text: qsTr("Forget")
+                            onClicked: RemoteClient.selectHost(hostRow.modelData)
+                        }
 
-                        onClicked: {
-                            forgetConfirmation.targetHost = hostRow.modelData;
-                            forgetConfirmation.open();
+                        Design.Button {
+                            compact: true
+                            text: hostRow.modelData.active ? qsTr("Disconnect") : qsTr("Reconnect")
+
+                            onClicked: hostRow.modelData.active ? RemoteClient.disconnectHost(hostRow.modelData) : RemoteClient.reconnectHost(hostRow.modelData)
+                        }
+
+                        Design.Button {
+                            compact: true
+                            text: qsTr("Forget")
+
+                            onClicked: {
+                                forgetConfirmation.targetHost = hostRow.modelData;
+                                forgetConfirmation.open();
+                            }
                         }
                     }
                 }
             }
 
-            RowLayout {
+            Design.Divider {
+                visible: remoteGeneratorControls.visible
+            }
+
+            Design.SectionHeader {
+                visible: remoteGeneratorControls.visible
+                text: qsTr("Host generator")
+            }
+
+            ResponsiveFlow {
+                id: remoteGeneratorControls
+
                 readonly property var host: RemoteClient.selectedHost
                 readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
 
+                spacing: Design.Theme.spacingSmall
                 visible: host !== null && generator.available
                 enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
 
                 Design.Button {
+                    compact: true
                     objectName: "remoteGeneratorToggle"
-                    text: parent.generator.enabled ? qsTr("Stop remote generator") : qsTr("Start remote generator")
+                    text: remoteGeneratorControls.generator.enabled ? qsTr("Stop remote generator") : qsTr("Start remote generator")
 
                     onClicked: {
                         remoteProperties.generatorField = "enabled";
-                        remoteProperties.generatorValue = !parent.generator.enabled;
-                        generatorConfirmation.targetHost = parent.host;
+                        remoteProperties.generatorValue = !remoteGeneratorControls.generator.enabled;
+                        generatorConfirmation.targetHost = remoteGeneratorControls.host;
                         generatorConfirmation.open();
                     }
                 }
@@ -505,14 +557,13 @@ Item {
                 Design.DoubleSpinBox {
                     id: remoteGeneratorGain
 
-                    compact: false
-                    Layout.preferredWidth: 130
+                    implicitWidth: 130
                     from: -140
                     to: 0
                     step: 0.1
                     decimals: 1
                     units: " dB"
-                    value: parent.generator.gain === undefined ? 0 : parent.generator.gain
+                    value: remoteGeneratorControls.generator.gain
                     Accessible.name: qsTr("Generator gain in dB")
 
                     onValueModified: function (newValue: real) {
@@ -521,9 +572,10 @@ Item {
                 }
 
                 Design.Button {
+                    compact: true
                     text: qsTr("Set gain")
 
-                    onClicked: remoteProperties.confirmGenerator("gain", remoteGeneratorGain.value, parent.host)
+                    onClicked: remoteProperties.confirmGenerator("gain", remoteGeneratorGain.value, remoteGeneratorControls.host)
                 }
             }
 
@@ -555,6 +607,7 @@ Item {
                 Design.ComboBox {
                     id: outputDevice
 
+                    compact: true
                     objectName: "remoteGeneratorDevice"
                     Layout.fillWidth: true
                     model: outputRouting.devices
@@ -570,6 +623,7 @@ Item {
                 }
 
                 Design.Button {
+                    compact: true
                     objectName: "remoteGeneratorSetDevice"
                     text: qsTr("Set host output")
                     enabled: outputDevice.currentIndex >= 0
@@ -578,10 +632,9 @@ Item {
                 }
             }
 
-            Flow {
+            ResponsiveFlow {
                 id: outputChannels
 
-                Layout.fillWidth: true
                 spacing: 8
                 visible: outputRouting.visible && outputRouting.currentDevice.id.length > 0
                 enabled: outputRouting.enabled
@@ -603,6 +656,7 @@ Item {
                 }
 
                 Design.Button {
+                    compact: true
                     objectName: "remoteGeneratorSetChannels"
                     text: qsTr("Set output channels")
 
@@ -616,33 +670,34 @@ Item {
                 }
             }
 
-            RowLayout {
-                readonly property var host: RemoteClient.selectedHost
-                readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
-
-                visible: host !== null && generator.available
-                enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
+            ResponsiveFlow {
+                spacing: Design.Theme.spacingSmall
+                visible: remoteGeneratorControls.visible
+                enabled: remoteGeneratorControls.enabled
 
                 Design.ComboBox {
                     id: remoteGeneratorType
 
-                    Layout.fillWidth: true
-                    model: parent.generator.types || []
-                    currentIndex: parent.generator.type === undefined ? -1 : parent.generator.type
+                    compact: true
+                    implicitWidth: 160
+                    model: remoteGeneratorControls.generator.types
+                    currentIndex: remoteGeneratorControls.generator.type
                     Accessible.name: qsTr("Remote generator signal")
                 }
 
                 Design.Button {
+                    compact: true
                     text: qsTr("Set signal")
                     enabled: remoteGeneratorType.currentIndex >= 0
 
-                    onClicked: remoteProperties.confirmGenerator("type", remoteGeneratorType.currentIndex, parent.host)
+                    onClicked: remoteProperties.confirmGenerator("type", remoteGeneratorType.currentIndex, remoteGeneratorControls.host)
                 }
 
                 Design.Button {
-                    text: parent.generator.evenPolarity ? qsTr("Reverse polarity") : qsTr("Even polarity")
+                    compact: true
+                    text: remoteGeneratorControls.generator.evenPolarity ? qsTr("Reverse polarity") : qsTr("Even polarity")
 
-                    onClicked: remoteProperties.confirmGenerator("evenPolarity", !parent.generator.evenPolarity, parent.host)
+                    onClicked: remoteProperties.confirmGenerator("evenPolarity", !remoteGeneratorControls.generator.evenPolarity, remoteGeneratorControls.host)
                 }
             }
 
@@ -666,26 +721,25 @@ Item {
                 }
 
                 Design.Button {
+                    compact: true
                     text: qsTr("Set frequency")
 
                     onClicked: remoteProperties.confirmGenerator("frequency", remoteFrequency.value, parent.host)
                 }
             }
 
-            RowLayout {
-                readonly property var host: RemoteClient.selectedHost
-                readonly property generatorSnapshot generator: host ? host.workspaceSnapshot.generator : ({})
-
-                visible: host !== null && generator.available
-                enabled: visible && generator.controlEnabled === true && host.connectionState === Core.ConnectionState.Connected && !remoteProperties.generatorCommandId
+            ResponsiveFlow {
+                spacing: Design.Theme.spacingSmall
+                visible: remoteGeneratorControls.visible
+                enabled: remoteGeneratorControls.enabled
 
                 Design.SpinBox {
                     id: remoteSweepStart
 
                     from: 20
                     to: 19999
-                    value: parent.generator.startFrequency === undefined ? 20 : parent.generator.startFrequency
-                    Layout.fillWidth: true
+                    value: remoteGeneratorControls.generator.startFrequency
+                    implicitWidth: 130
                     editable: true
                     inputMethodHints: Qt.ImhDigitsOnly
                     Accessible.name: qsTr("Sweep start frequency in hertz")
@@ -696,21 +750,23 @@ Item {
 
                     from: 21
                     to: 20000
-                    value: parent.generator.endFrequency === undefined ? 20000 : parent.generator.endFrequency
-                    Layout.fillWidth: true
+                    value: remoteGeneratorControls.generator.endFrequency
+                    implicitWidth: 130
                     editable: true
                     inputMethodHints: Qt.ImhDigitsOnly
                     Accessible.name: qsTr("Sweep end frequency in hertz")
                 }
 
                 Design.Button {
+                    compact: true
+                    objectName: "remoteGeneratorSetSweep"
                     text: qsTr("Set sweep")
                     enabled: remoteSweepStart.value < remoteSweepEnd.value
 
                     onClicked: remoteProperties.confirmGenerator("sweep", {
                         start: remoteSweepStart.value,
                         end: remoteSweepEnd.value
-                    }, parent.host)
+                    }, remoteGeneratorControls.host)
                 }
             }
 
@@ -724,7 +780,6 @@ Item {
                 Design.DoubleSpinBox {
                     id: remoteSweepDuration
 
-                    compact: false
                     from: 0.5
                     to: 60
                     value: parent.generator.duration === undefined ? 0.5 : parent.generator.duration
@@ -740,6 +795,7 @@ Item {
                 }
 
                 Design.Button {
+                    compact: true
                     text: qsTr("Set duration")
 
                     onClicked: remoteProperties.confirmGenerator("duration", remoteSweepDuration.value, parent.host)

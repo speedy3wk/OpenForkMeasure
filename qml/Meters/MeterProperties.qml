@@ -31,7 +31,6 @@ Item {
     readonly property int wideWidth: 220
     readonly property int middleWidth: 160
     readonly property int narrowWidth: 120
-    readonly property int controlHeight: Design.Theme.controlHeightLarge
     readonly property string meterType: meter?.type ?? ""
     // Measurement views offer sound level types only; source and scale are fixed there.
     readonly property bool measurementsContext: meter?.measurementsMode ?? false
@@ -49,9 +48,12 @@ Item {
 
         anchors.fill: parent
         clip: true
+        contentHeight: meterColumn.implicitHeight
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: meterColumn
+
             width: meterScroll.availableWidth
             spacing: 8
 
@@ -67,7 +69,6 @@ Item {
                     tooltip: qsTr("show only this source")
                     visible: meterProperties.usesSource
                     width: meterProperties.wideWidth
-                    height: meterProperties.controlHeight
                     enabled: sourcePicker.count > 0
                     currentValue: meterProperties.meter?.source
                     displayText: sourcePicker.currentIndex >= 0 ? sourcePicker.currentText : sourcePicker.enabled ? qsTr("Select source") : qsTr("No sources")
@@ -89,7 +90,6 @@ Item {
                 DropDown {
                     objectName: "numericMeterType"
                     width: meterProperties.wideWidth
-                    height: meterProperties.controlHeight
 
                     // Profile quick picks first, then every type the context offers.
                     model: meterProperties.meter?.choices ?? []
@@ -108,7 +108,6 @@ Item {
                     id: type
 
                     width: meterProperties.narrowWidth
-                    height: meterProperties.controlHeight
                     model: ["dBFs", "SPL"]
                     currentIndex: meterProperties.meter?.mode === LevelOptions.SPL ? 1 : 0
                     visible: meterProperties.usesScale
@@ -122,7 +121,6 @@ Item {
 
                 DropDown {
                     width: meterProperties.narrowWidth
-                    height: meterProperties.controlHeight
                     model: meterProperties.meter?.availableCurves ?? []
                     currentIndex: model.indexOf(meterProperties.meter?.curve)
                     visible: meterProperties.usesWeighting
@@ -136,7 +134,6 @@ Item {
 
                 DropDown {
                     width: meterProperties.narrowWidth
-                    height: meterProperties.controlHeight
                     model: meterProperties.meter?.availableTimes ?? []
                     currentIndex: model.indexOf(meterProperties.meter?.time)
                     visible: meterProperties.usesTime
@@ -154,7 +151,7 @@ Item {
                     objectName: "numericMeterMaximum"
                     text: qsTr("Max")
                     width: 80
-                    height: meterProperties.controlHeight
+                    compact: true
                     checkable: true
                     checked: meterProperties.meter?.maximum ?? false
                     visible: meterProperties.meter?.maximumAvailable ?? false
@@ -168,7 +165,7 @@ Item {
                     objectName: "numericMeterInterpolated"
                     text: qsTr("Interpolated")
                     width: 120
-                    height: meterProperties.controlHeight
+                    compact: true
                     checkable: true
                     checked: meterProperties.meter?.interpolated ?? false
                     visible: meterProperties.meterType === "Peak" && (meterProperties.meter?.maximum ?? false)
@@ -187,7 +184,6 @@ Item {
                     value: meterProperties.meter?.threshold ?? 0
                     tooltiptext: meterProperties.profileMatched ? qsTr("limit of the profile rule") : qsTr("warning threshold")
                     width: meterProperties.wideWidth
-                    height: meterProperties.controlHeight
                     units: "dB"
                     enabled: !meterProperties.profileMatched
                     visible: meterProperties.usesThreshold
@@ -206,7 +202,6 @@ Item {
                 DropDown {
                     objectName: "numericMeterRows"
                     width: meterProperties.narrowWidth
-                    height: meterProperties.controlHeight
                     model: [1, 2, 3]
                     currentIndex: meterProperties.dataObject.grid.model.rows - 1
                     Design.ToolTip.visible: hovered
@@ -220,7 +215,6 @@ Item {
                 DropDown {
                     objectName: "numericMeterColumns"
                     width: meterProperties.narrowWidth
-                    height: meterProperties.controlHeight
                     model: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
                     currentIndex: meterProperties.dataObject.grid.model.columns - 1
                     Design.ToolTip.visible: hovered
@@ -234,7 +228,7 @@ Item {
                 Design.Button {
                     objectName: "numericMeterProfile"
                     text: (meterProperties.profileMatched ? "● " : "") + (meterProperties.meter?.profileName ?? "")
-                    height: meterProperties.controlHeight
+                    compact: true
                     enabled: !meterProperties.profileMatched
                     visible: (meterProperties.meter?.profileName ?? "") !== "" && meterProperties.profileChoiceCount > 0
                     Design.ToolTip.visible: hovered
@@ -246,7 +240,7 @@ Item {
                 Design.Button {
                     text: qsTr("reset")
                     width: 80
-                    height: meterProperties.controlHeight
+                    compact: true
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("Restart the maxima and the values since start of this source.")
                     visible: meterProperties.meter?.resettable ?? false

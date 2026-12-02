@@ -18,10 +18,13 @@ Item {
 
         anchors.fill: parent
         contentWidth: availableWidth
+        contentHeight: propertiesColumn.implicitHeight
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: propertiesColumn
+
             width: scroll.availableWidth
             spacing: 8
 
@@ -115,6 +118,13 @@ Item {
             }
 
             // Curves the shown sources provide.
+            Design.Divider {
+            }
+
+            Design.SectionHeader {
+                text: qsTr("Curves")
+            }
+
             Flow {
                 objectName: "timelineCurves"
                 Layout.fillWidth: true
@@ -147,6 +157,13 @@ Item {
 
                     onClicked: properties.dataObject.resetCurves()
                 }
+            }
+
+            Design.Divider {
+            }
+
+            Design.SectionHeader {
+                text: qsTr("View range")
             }
 
             Flow {

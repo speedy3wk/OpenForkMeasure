@@ -39,9 +39,12 @@ Item {
         anchors.fill: parent
         clip: true
         contentWidth: availableWidth
+        contentHeight: propertiesColumn.implicitHeight
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
+            id: propertiesColumn
+
             width: propertiesScroll.availableWidth
             spacing: 8
 
@@ -59,7 +62,7 @@ Item {
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("x from")
                     textFromValue: function (value: int, locale: var): string {
-                        return Number(value) + "Hz";
+                        return Number(value) + " Hz";
                     }
                     valueFromText: function (text: string, locale: var): int {
                         return parseInt(text);
@@ -77,7 +80,7 @@ Item {
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("x to")
                     textFromValue: function (value: int, locale: var): string {
-                        return Number(value) + "Hz";
+                        return Number(value) + " Hz";
                     }
                     valueFromText: function (text: string, locale: var): int {
                         return parseInt(text);
@@ -97,7 +100,7 @@ Item {
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("y from")
                     textFromValue: function (value: int, locale: var): string {
-                        return Number(value) + "dB";
+                        return Number(value) + " dB";
                     }
                     valueFromText: function (text: string, locale: var): int {
                         return parseInt(text);
@@ -117,7 +120,7 @@ Item {
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("y to")
                     textFromValue: function (value: int, locale: var): string {
-                        return Number(value) + "dB";
+                        return Number(value) + " dB";
                     }
                     valueFromText: function (text: string, locale: var): int {
                         return parseInt(text);
@@ -137,6 +140,13 @@ Item {
 
                     onClicked: fileDialog.open()
                 }
+            }
+
+            Design.Divider {
+            }
+
+            Design.SectionHeader {
+                text: qsTr("Display")
             }
 
             ResponsiveFlow {
