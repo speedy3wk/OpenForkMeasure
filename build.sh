@@ -27,7 +27,7 @@ Commands:
   windows            Cross-build the Windows x64 app (macOS host only)
   test               Build and run native tests
   deploy             Create a self-contained macOS ZIP
-  clean              Remove local CMake build directories only
+  clean              Remove host CMake build directories
   help               Show this help
 
 Cross-builds use existing installations. See docs/DEVELOPMENT.md for paths
@@ -236,6 +236,27 @@ run_tests() {
 	ctest --preset "$preset"
 }
 
+validate_build_directory() {
+	build_dir=$1
+	[ -n "$build_dir" ] || fail "Refusing to remove an empty build directory."
+	while [ "$build_dir" != "${build_dir%/}" ]; do
+		build_dir=${build_dir%/}
+	done
+	[ -n "$build_dir" ] || fail "Refusing to remove the filesystem root."
+	case "$build_dir" in
+		/*) ;;
+		*) fail "Build directory must be an absolute path for cleanup: $build_dir" ;;
+	esac
+	case "$build_dir" in
+		/|"$HOME"|"$repo_dir") fail "Refusing to remove unsafe build directory: $build_dir" ;;
+	esac
+}
+
+clean_build_directory() {
+	validate_build_directory "$1"
+	rm -rf "$build_dir"
+}
+
 case "$mode" in
 	local)
 		case "$(uname -s)" in
@@ -318,8 +339,30 @@ case "$mode" in
 		printf 'Deploy ZIP: build-deploy/deploy/OpenForkMeasure-macOS.zip\n'
 		;;
 	clean)
-		rm -rf build build-deploy build-cmake build-measurement-sanitized \
-			build-qt6-opengl build-linux build-opengl build-windows
+		cross_root=${OFM_CROSS_ROOT:-"$HOME/ofm-cross"}
+		ios_build=${OFM_IOS_BUILD:-"$repo_dir/build-ios"}
+		android_build=${OFM_ANDROID_BUILD:-"$repo_dir/build-android"}
+		windows_build=${OFM_WINDOWS_BUILD:-"$cross_root/build-windows"}
+
+		set -- \
+			"$repo_dir/build" \
+			"$repo_dir/build-deploy" \
+			"$repo_dir/build-cmake" \
+			"$repo_dir/build-measurement-sanitized" \
+			"$repo_dir/build-qt6-opengl" \
+			"$repo_dir/build-linux" \
+			"$repo_dir/build-opengl" \
+			"$repo_dir/build-windows" \
+			"$ios_build" \
+			"$android_build" \
+			"$windows_build"
+
+		for build_dir do
+			validate_build_directory "$build_dir"
+		done
+		for build_dir do
+			clean_build_directory "$build_dir"
+		done
 		;;
 	*)
 		usage >&2

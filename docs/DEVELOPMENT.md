@@ -145,11 +145,17 @@ build time and SHA-256. It only collects; build the packages first:
 | Linux | `.tar.gz` of `cmake --install` (needs system Qt) | target `OpenForkMeasure` |
 | Windows | zip passed via `OFM_WINDOWS_PACKAGE` | Windows build (MSVC, or llvm-mingw cross-build from macOS) |
 
-Build directories default to `build/`, `build-ios`, `build-android` and a
-Lima VM `ofm-linux`; the header of the script lists the environment variables
-that override them. Only the Qt kits and the platform SDKs live under
-`OFM_CROSS_ROOT`, so a cross-build leaves its output in the workspace where
-`/build*/` already ignores it.
+Build directories default to `build/`, `build-ios` and `build-android` in the
+workspace, `$OFM_CROSS_ROOT/build-windows` for the llvm-mingw cross-build, and
+a guest-local directory in the `ofm-linux` Lima VM. The environment variables
+above override these paths. Workspace build outputs are covered by `/build*/`
+in `.gitignore`.
+
+`./build.sh clean` removes the native, deployment, iOS, Android and Windows
+build directories on the host, including paths selected through
+`OFM_IOS_BUILD`, `OFM_ANDROID_BUILD`, `OFM_WINDOWS_BUILD` and
+`OFM_CROSS_ROOT`. It does not access or remove the separate build directory in
+the Lima VM.
 
 A native build prints the Qt kit it selected. On macOS the script prefers the
 newest kit under `$OFM_CROSS_ROOT/Qt` over a system installation; set
