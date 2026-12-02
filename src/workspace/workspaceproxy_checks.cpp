@@ -4,6 +4,8 @@
 #include "math/locationcorrection.h"
 #include "worker/workerclient.h"
 
+#include <cmath>
+
 namespace workspace {
 
 QVariant WorkspaceProxy::inspectCapturedCheck(const QString &measurementPointId, const QString &captureId,
@@ -168,13 +170,32 @@ QString WorkspaceProxy::captureLocation(const QString &measurementPointId, const
     return m_lastRequestId;
 }
 
-QVariant WorkspaceProxy::inspectLocationCheck(const QString &measurementPointId, const QString &captureId)
+LocationCheckCapture LocationCheckCapture::fromVariantMap(const QVariantMap &capture)
 {
-    return runPayload(QStringLiteral("inspectLocation"),
-                      {{"measurementPointId", measurementPointId}, {"captureId", captureId}},
-                      [this, measurementPointId, captureId]() {
-                          return m_workspace->inspectLocationCheck(measurementPointId, captureId);
-                      });
+    const auto position = capture.value("position").toString();
+    const auto captureId = capture.value("captureId").toString();
+    bool hasA = false;
+    bool hasC = false;
+    const auto leqA = capture.value("leqADb").toDouble(&hasA);
+    const auto leqC = capture.value("leqCDb").toDouble(&hasC);
+    const auto spectrum = QJsonArray::fromVariantList(capture.value("spectrum").toList());
+    if (captureId.isEmpty() || (position != QLatin1String("measurement") && position != QLatin1String("target")) ||
+        !hasA || !hasC || !std::isfinite(leqA) || !std::isfinite(leqC) || spectrum.isEmpty())
+        return {};
+    return {captureId, position == QLatin1String("measurement"), capture.value("locationName").toString(),
+            leqA, leqC, spectrum};
+}
+
+LocationCheckCapture WorkspaceProxy::inspectLocationCheck(const QString &measurementPointId, const QString &captureId)
+{
+    return LocationCheckCapture::fromVariantMap(runPayload(QStringLiteral("inspectLocation"),
+        {{"measurementPointId", measurementPointId}, {"captureId", captureId}},
+        [this, measurementPointId, captureId]() { return m_workspace->inspectLocationCheck(measurementPointId, captureId); }));
+}
+
+LocationCheckCapture WorkspaceProxy::locationCaptureFromReply(const QVariant &reply) const
+{
+    return LocationCheckCapture::fromVariantMap(reply.toMap());
 }
 
 bool WorkspaceProxy::applyCapturedLocation(const QString &measurementPointId, const QString &baselineId,
@@ -189,14 +210,11 @@ bool WorkspaceProxy::applyCapturedLocation(const QString &measurementPointId, co
                       });
 }
 
-LocationTransferPreview WorkspaceProxy::locationTransferPreview(const QVariantMap &baseline,
-                                                                 const QVariantMap &target) const
+LocationTransferPreview WorkspaceProxy::locationTransferPreview(const LocationCheckCapture &baseline,
+                                                                 const LocationCheckCapture &target) const
 {
-    const auto bandsOf = [](const QVariantMap &capture) {
-        return math::LocationCorrection::bandsFromJson(
-            QJsonArray::fromVariantList(capture.value("spectrum").toList()));
-    };
-    const auto monitoring = bandsOf(baseline), measured = bandsOf(target);
+    const auto monitoring = math::LocationCorrection::bandsFromJson(baseline.spectrum);
+    const auto measured = math::LocationCorrection::bandsFromJson(target.spectrum);
     math::LocationCorrection correction;
     correction.enabled = true;
     correction.method = QStringLiteral("transfer");

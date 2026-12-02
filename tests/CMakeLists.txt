@@ -1,4 +1,4 @@
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Test)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Test QuickTest)
 
 add_executable(tst_assessment
     tst_assessment.cpp
@@ -194,6 +194,7 @@ function(openforkmeasure_add_app_test target)
 endfunction()
 
 openforkmeasure_add_app_test(tst_measurementui)
+target_link_libraries(tst_measurementui PRIVATE Qt6::QuickTest)
 
 add_executable(tst_measurementreport
     ../src/assessment/assessment.cpp
@@ -426,6 +427,7 @@ if(APPLE AND NOT IOS)
 endif()
 
 openforkmeasure_add_app_test(tst_meterplot)
+target_link_libraries(tst_meterplot PRIVATE Qt6::QuickTest)
 add_test(NAME meterplot COMMAND tst_meterplot)
 set_tests_properties(meterplot PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 

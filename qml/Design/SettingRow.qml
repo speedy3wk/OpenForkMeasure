@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
@@ -29,7 +30,7 @@ GridLayout {
             Layout.fillWidth: true
             visible: text.length > 0
             text: row.label
-            wrapMode: Text.WordWrap
+            wrapMode: Text.Wrap
         }
 
         Label {
@@ -38,7 +39,7 @@ GridLayout {
             visible: text.length > 0
             text: row.value
             color: row.valueColor
-            wrapMode: Text.WordWrap
+            wrapMode: Text.Wrap
         }
     }
 
@@ -47,6 +48,7 @@ GridLayout {
 
         Layout.minimumWidth: implicitWidth
         Layout.maximumWidth: implicitWidth
+        Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
         spacing: Theme.spacingMedium
     }
 }

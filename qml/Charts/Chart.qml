@@ -697,6 +697,7 @@ Item {
         id: spectrogramProperties
 
         Plot.SpectrogramProperties {
+            sources: chartview.sourceList
         }
     }
 

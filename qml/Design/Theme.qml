@@ -246,13 +246,13 @@ QtObject {
     // Sizing
     // ------------------------------------------------------------------
 
-    // Height of standard input controls (buttons, fields, combo boxes).
+    // Visible minimum for compact inputs and toolbar controls.
     readonly property int controlHeight: 34
     // Height of compact controls (disclosure rows).
     readonly property int controlHeightSmall: 28
     // Height of list rows.
     readonly property int controlHeightRow: 30
-    // Height of the chart type selector in a chart's header.
+    // Visible minimum for standard form controls and chart type selectors.
     readonly property int controlHeightMedium: 40
     // Height of large touch-friendly controls.
     readonly property int controlHeightLarge: 44
@@ -265,6 +265,7 @@ QtObject {
     // Inset above and below a control's body on touch devices: the visible
     // body keeps `controlHeight` while the hit area grows by the inset (34 + 14 = 48).
     readonly property int touchInset: touchPrimary ? 7 : 0
+    readonly property int touchTargetHeight: touchPrimary ? 48 : 0
     // Width of scroll bars; wider on touch devices.
     readonly property int scrollBarWidth: touchPrimary ? 10 : 8
     // Width of the draggable handle between split panes.

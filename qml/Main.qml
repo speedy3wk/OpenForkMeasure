@@ -170,18 +170,17 @@ Design.AppWindow {
     menuBar: (ApplicationAppearance.showMenuBar ? topMenu : null)
 
     header: Design.Pane {
-        padding: 8
-        implicitHeight: 52
+        id: appHeader
+
+        objectName: "mainHeader"
+        padding: Design.Theme.spacingMedium
+        implicitHeight: Math.max(52, appHeader.implicitContentHeight + appHeader.topPadding + appHeader.bottomPadding)
 
         background: Rectangle {
             color: Design.Theme.surface
             border.color: Design.Theme.border
         }
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.margins: 8
-
+        contentItem: RowLayout {
             Design.Label {
                 text: "OpenForkMeasure"
                 font.weight: Font.DemiBold

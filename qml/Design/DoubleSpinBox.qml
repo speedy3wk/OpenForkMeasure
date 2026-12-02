@@ -20,7 +20,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
-Item {
+Basic.Control {
     id: control
 
     property real min: 0.0
@@ -34,9 +34,9 @@ Item {
     property string tooltiptext: ""
     property bool editable: true
     property bool indicators: true
-    property bool background: true
-    property real fontSize: spinbox.font.pointSize
-    property int bottomPadding: spinbox.bottomPadding
+    final property bool showBackground: true
+    property real fontSize: control.font.pointSize
+    final property bool compact: true
     property string units: ""
     property string inputError: ""
     property bool initialized: false
@@ -45,19 +45,21 @@ Item {
 
     activeFocusOnTab: true
     Accessible.role: Accessible.SpinBox
-    Accessible.name: tooltiptext || String(spinbox.displayText)
+    Accessible.name: tooltiptext || spinbox.formattedText
     implicitWidth: Theme.controlWidth
     implicitHeight: spinbox.implicitHeight
 
-    onValueChanged: {
-        inputError = "";
-        spinbox.updateValue();
-    }
-    onActiveFocusChanged: if (activeFocus)
-        spinbox.forceActiveFocus()
-
-    Basic.DoubleSpinBox {
+    contentItem: Basic.DoubleSpinBox {
         id: spinbox
+
+        // Qt can read the editor text while initializing the spin box value.
+        final readonly property string formattedText: control.initialized ? spinbox.formatValue(spinbox.value, control.decimals, spinbox.locale) : spinbox.displayText
+        final readonly property bool canDecrease: spinbox.enabled && spinbox.value > spinbox.from
+        final readonly property bool canIncrease: spinbox.enabled && spinbox.value < spinbox.to
+
+        function formatValue(value: real, decimals: int, locale: var): string {
+            return Number(value).toLocaleString(locale, "f", decimals) + control.units;
+        }
 
         function updateValue(): void {
             const next = control.value * control.valueScale;
@@ -66,9 +68,8 @@ Item {
             }
         }
 
-        anchors.fill: parent
         implicitWidth: control.implicitWidth
-        implicitHeight: Theme.controlHeight + 2 * Theme.touchInset
+        implicitHeight: Math.max(control.compact ? Theme.controlHeight : Theme.controlHeightMedium, spinbox.implicitContentHeight + 2 * Theme.spacingSmall) + 2 * Theme.touchInset
         topInset: Theme.touchInset
         bottomInset: Theme.touchInset
         leftPadding: down.indicator.visible ? down.indicator.width : 8
@@ -83,7 +84,7 @@ Item {
         ToolTip.visible: control.inputError !== "" || (control.tooltiptext ? spinbox.hovered : false)
         ToolTip.text: control.inputError || control.tooltiptext
         textFromValue: function (value: real, decimals: int, locale: var): string {
-            return Number(value).toLocaleString(locale, "f", decimals) + control.units;
+            return spinbox.formatValue(value, decimals, locale);
         }
         valueFromText: function (text: string, locale: var): real {
             const input = text.replace(control.units, "").trim();
@@ -102,7 +103,7 @@ Item {
         }
 
         contentItem: TextInput {
-            text: spinbox.displayText
+            text: spinbox.formattedText
             font: spinbox.font
             color: spinbox.enabled ? Theme.foreground : Theme.secondary
             selectionColor: Theme.accent
@@ -119,21 +120,21 @@ Item {
             width: 30
             height: spinbox.height
             color: "transparent"
-            enabled: spinbox.enabled && spinbox.value > spinbox.from
+            enabled: spinbox.canDecrease
 
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 4
                 radius: Theme.radiusSmall
                 color: spinbox.down.pressed ? Theme.selection : Theme.surface
-                visible: parent.enabled && (spinbox.down.pressed || spinbox.down.hovered)
+                visible: spinbox.canDecrease && (spinbox.down.pressed || spinbox.down.hovered)
             }
 
             Text {
                 anchors.centerIn: parent
                 text: "\u2212"
                 font.pointSize: Theme.fontSizeLarge
-                color: !parent.enabled ? Theme.secondary : spinbox.down.pressed || spinbox.down.hovered ? Theme.accent : Theme.foreground
+                color: !spinbox.canDecrease ? Theme.secondary : spinbox.down.pressed || spinbox.down.hovered ? Theme.accent : Theme.foreground
             }
         }
         up.indicator: Rectangle {
@@ -142,21 +143,21 @@ Item {
             width: 30
             height: spinbox.height
             color: "transparent"
-            enabled: spinbox.enabled && spinbox.value < spinbox.to
+            enabled: spinbox.canIncrease
 
             Rectangle {
                 anchors.fill: parent
                 anchors.margins: 4
                 radius: Theme.radiusSmall
                 color: spinbox.up.pressed ? Theme.selection : Theme.surface
-                visible: parent.enabled && (spinbox.up.pressed || spinbox.up.hovered)
+                visible: spinbox.canIncrease && (spinbox.up.pressed || spinbox.up.hovered)
             }
 
             Text {
                 anchors.centerIn: parent
                 text: "+"
                 font.pointSize: Theme.fontSizeLarge
-                color: !parent.enabled ? Theme.secondary : spinbox.up.pressed || spinbox.up.hovered ? Theme.accent : Theme.foreground
+                color: !spinbox.canIncrease ? Theme.secondary : spinbox.up.pressed || spinbox.up.hovered ? Theme.accent : Theme.foreground
             }
         }
         background: Rectangle {
@@ -174,7 +175,7 @@ Item {
         Component.onCompleted: {
             updateValue();
             (spinbox.contentItem as TextInput).selectByMouse = true;
-            if (!control.background) {
+            if (!control.showBackground) {
                 spinbox.background = null;
             }
             control.initialized = true;
@@ -209,4 +210,11 @@ Item {
             target: spinbox.contentItem
         }
     }
+
+    onValueChanged: {
+        inputError = "";
+        spinbox.updateValue();
+    }
+    onActiveFocusChanged: if (activeFocus)
+        spinbox.forceActiveFocus()
 }

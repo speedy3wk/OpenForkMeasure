@@ -18,6 +18,7 @@
 #ifndef REMOTE_ITEM_H
 #define REMOTE_ITEM_H
 
+#include <QtQml/qqmlregistration.h>
 #include "abstract/source.h"
 #include <QTimer>
 #include <QJsonArray>
@@ -29,10 +30,12 @@ class Item : public Abstract::Source
 
 private:
     Q_OBJECT
+    QML_NAMED_ELEMENT(RemoteSourceItem)
+    QML_UNCREATABLE("Remote items are provided by the source list")
     Q_PROPERTY(State state READ state WRITE setState NOTIFY stateChanged)
     Q_PROPERTY(QString host READ host WRITE setHost NOTIFY hostChanged)
-    Q_PROPERTY(QString serverIdentity READ serverIdentity CONSTANT)
-    Q_PROPERTY(QString sourceIdentity READ sourceIdentity CONSTANT)
+    Q_PROPERTY(QString serverIdentity READ serverIdentity CONSTANT FINAL)
+    Q_PROPERTY(QString sourceIdentity READ sourceIdentity CONSTANT FINAL)
 
 public:
     Item(QObject *parent = nullptr);

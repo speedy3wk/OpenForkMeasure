@@ -5,15 +5,16 @@ Basic.Button {
     id: control
 
     property bool destructive: false
+    final property bool compact: false
 
     implicitWidth: Math.max(80, implicitContentWidth + leftPadding + rightPadding)
     topInset: Theme.touchInset
     bottomInset: Theme.touchInset
-    implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding) + 2 * Theme.touchInset
+    implicitHeight: Math.max(control.compact ? Theme.controlHeight : Theme.controlHeightMedium, implicitContentHeight + topPadding + bottomPadding) + 2 * Theme.touchInset
     leftPadding: 12
     rightPadding: 12
-    topPadding: 8
-    bottomPadding: 8
+    topPadding: control.compact ? Theme.spacingSmall : Theme.spacingMedium
+    bottomPadding: topPadding
     hoverEnabled: true
     activeFocusOnTab: true
     opacity: enabled ? 1 : 0.5

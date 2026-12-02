@@ -46,6 +46,15 @@ DropDown {
         }
     }
 
+    function toggleSource(index: int): void {
+        sourceModel.check(index, !sourceModel.checked.includes(sourceModel.get(index)));
+        control.dataObject.selected = sourceModel.checked;
+    }
+
+    function handlesToggleKey(event: KeyEvent): bool {
+        return control.popup.visible && (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter);
+    }
+
     implicitWidth: 200
     Design.ToolTip.visible: tooltip ? hovered : false
     Design.ToolTip.text: tooltip
@@ -74,19 +83,25 @@ DropDown {
         checkable: option.model["source"] ? true : false
         checked: option.model[control.checkedRole]
         checkedColor: option.model[control.colorRole]
+        highlighted: control.highlightedIndex === option.index
 
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
 
-            onClicked: {
-                if (option.model["source"]) {
-                    sourceModel.check(option.index, !option.checked);
-                } else {
-                    sourceModel.check(option.index, true);
-                }
-                control.dataObject.selected = sourceModel.checked;
-            }
+            onClicked: control.toggleSource(option.index)
+        }
+    }
+
+    Keys.onPressed: function (event: KeyEvent): void {
+        if (control.handlesToggleKey(event))
+            event.accepted = true;
+    }
+    Keys.onReleased: function (event: KeyEvent): void {
+        if (control.handlesToggleKey(event)) {
+            event.accepted = true;
+            if (!event.isAutoRepeat && control.highlightedIndex >= 0)
+                control.toggleSource(control.highlightedIndex);
         }
     }
 }

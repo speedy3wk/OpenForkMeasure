@@ -70,6 +70,10 @@ QVariant SourceModel::data(const QModelIndex &index, int role) const
     case ColorRole:
         r.setValue(source ? source->color() : QColor());
         break;
+
+    case UuidRole:
+        r.setValue(source.uuid());
+        break;
     }
 
     return r;
@@ -91,6 +95,7 @@ QHash<int, QByteArray> SourceModel::roleNames() const
     names[TitleRole]    = "title";
     names[CheckedRole]  = "checked";
     names[ColorRole]    = "color";
+    names[UuidRole]    = "uuid";
     return names;
 }
 

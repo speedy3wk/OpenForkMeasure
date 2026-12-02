@@ -1217,6 +1217,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     auto *portField = remoteView->findChild<QObject *>("remoteServerPort");
     QVERIFY(portField);
     QCOMPARE(portField->property("value").toInt(), int(service.port()));
+    QCOMPARE(portField->property("displayText").toString(), QString::number(service.port()));
     QCOMPARE(portField->property("enabled").toBool(), !service.active());
     auto *grant = remoteView->findChild<QObject *>("remoteControlGrant");
     QVERIFY(grant);
@@ -2499,7 +2500,8 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         auto *location = window->findChild<QObject *>("guidedLocationCorrection");
         QVERIFY(calibration && location);
         QVERIFY(QMetaObject::invokeMethod(calibration, "openFor",
-            Q_ARG(QVariant, remotePoint), Q_ARG(QString, QString("pre"))));
+            Q_ARG(workspace::MeasurementPoint, workspace::MeasurementPoint::fromVariantMap(remotePoint.toMap())),
+            Q_ARG(QString, QString("pre"))));
         auto *duration = calibration->findChild<QObject *>("acousticDuration");
         auto *startCheck = calibration->findChild<QObject *>("startAcousticCheck");
         auto *stopCheck = calibration->findChild<QObject *>("stopAcousticCheck");
@@ -2538,7 +2540,8 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QCOMPARE(workspace.measurements().first().toMap().value("points").toList().first().toMap()
                      .value("checks").toList().size(), 1);
 
-        QVERIFY(QMetaObject::invokeMethod(location, "openFor", Q_ARG(QVariant, remotePoint)));
+        QVERIFY(QMetaObject::invokeMethod(location, "openFor",
+            Q_ARG(workspace::MeasurementPoint, workspace::MeasurementPoint::fromVariantMap(remotePoint.toMap()))));
         auto *unchanged = location->findChild<QObject *>("locationSignalUnchanged");
         auto *startLocation = location->findChild<QObject *>("startLocationCheck");
         auto *stopLocation = location->findChild<QObject *>("stopLocationCheck");

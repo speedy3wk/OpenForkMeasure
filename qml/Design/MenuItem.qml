@@ -7,12 +7,12 @@ Basic.MenuItem {
 
     topInset: Theme.touchInset
     bottomInset: Theme.touchInset
-    implicitHeight: Math.max(41, implicitContentHeight + topPadding + bottomPadding) + 2 * Theme.touchInset
+    implicitHeight: Math.max(Theme.controlHeightMedium, implicitContentHeight + topPadding + bottomPadding) + 2 * Theme.touchInset
     leftPadding: control.checkable ? 28 : 12
     rightPadding: 12
     topPadding: 10
     bottomPadding: 10
-    font.pointSize: Theme.fontSizeHeading
+    font.pointSize: Theme.fontSizeMenu
     activeFocusOnTab: true
     Accessible.role: Accessible.MenuItem
     Accessible.name: text

@@ -802,15 +802,6 @@ Design.Pane {
                     spacing: 2
                     visible: !measurementsView.sidebarCollapsed
 
-                    Design.Label {
-                        objectName: "measurementSidebarTitle"
-                        Layout.leftMargin: 10
-                        Layout.bottomMargin: 6
-                        text: qsTr("Measurements")
-                        font.pointSize: Design.Theme.fontSizeHeading
-                        font.weight: Font.DemiBold
-                    }
-
                     Design.SidebarRow {
                         objectName: "measurementOverview"
                         Layout.fillWidth: true
@@ -1438,13 +1429,17 @@ Design.Pane {
                             wrapMode: Text.WordWrap
                         }
 
-                        RowLayout {
+                        Elements.ResponsiveFlow {
+                            id: compactActions
+
+                            Layout.minimumWidth: 0
                             Layout.leftMargin: 20
+                            Layout.rightMargin: 20
                             visible: measurementsView.compactNavigation && !measurementsView.remoteMeasurementId
-                            spacing: 8
 
                             Design.Button {
                                 objectName: "newLocalMeasurementCompact"
+                                width: Math.min(implicitWidth, compactActions.width)
                                 text: measurementsView.localPreparing ? qsTr("Continue Preparation") : qsTr("New Measurement")
                                 highlighted: true
                                 enabled: MeasurementWorkspace.ready
@@ -1454,6 +1449,7 @@ Design.Pane {
 
                             Design.Button {
                                 objectName: "newRemoteMeasurementCompact"
+                                width: Math.min(implicitWidth, compactActions.width)
                                 text: qsTr("New on Remote Host")
                                 visible: measurementsView.hasRemoteBackend
                                 enabled: visible && measurementsView.remoteConnectionState === Core.ConnectionState.Connected && measurementsView.remoteSnapshot.controlEnabled === true
@@ -1463,6 +1459,7 @@ Design.Pane {
 
                             Design.Button {
                                 objectName: "liveObservationCompact"
+                                width: Math.min(implicitWidth, compactActions.width)
                                 text: qsTr("Live Observation")
 
                                 onClicked: measurementsView.observeLive()
@@ -1763,14 +1760,15 @@ Design.Pane {
                                         color: Design.Theme.secondary
                                     }
 
-                                    Flow {
-                                        Layout.fillWidth: true
-                                        spacing: 8
+                                    Elements.ResponsiveFlow {
+                                        id: remoteActions
+
+                                        Layout.minimumWidth: 0
 
                                         Design.Button {
                                             objectName: "openRemoteMeasurement"
                                             text: qsTr("Open")
-                                            width: Math.min(implicitWidth, parent.width)
+                                            width: Math.min(implicitWidth, remoteActions.width)
 
                                             onClicked: measurementsView.selectRemoteMeasurement(remoteCard.host, remoteCard.measurement.id)
                                         }
@@ -1778,7 +1776,7 @@ Design.Pane {
                                         Design.Button {
                                             objectName: "remoteMeasurementWindow"
                                             text: qsTr("Open in own window")
-                                            width: Math.min(implicitWidth, parent.width)
+                                            width: Math.min(implicitWidth, remoteActions.width)
                                             visible: !measurementsView.remoteMeasurementId
 
                                             onClicked: measurementsView.newRemoteMeasurementsWindowRequested(remoteCard.host, remoteCard.measurement.id)
@@ -1787,7 +1785,7 @@ Design.Pane {
                                         Design.Button {
                                             objectName: "remoteReport"
                                             text: qsTr("Export report")
-                                            width: Math.min(implicitWidth, parent.width)
+                                            width: Math.min(implicitWidth, remoteActions.width)
                                             enabled: remoteCard.host && remoteCard.host.connectionState === Core.ConnectionState.Connected && (remoteCard.measurementState === Core.MeasurementState.Preparing || remoteCard.measurementState === Core.MeasurementState.Recorded)
 
                                             onClicked: {
@@ -1801,7 +1799,7 @@ Design.Pane {
                                         Design.Button {
                                             objectName: "remoteStart"
                                             text: qsTr("Start")
-                                            width: Math.min(implicitWidth, parent.width)
+                                            width: Math.min(implicitWidth, remoteActions.width)
                                             visible: remoteCard.measurementState === Core.MeasurementState.RecordingRequested && (!remoteCard.recording.valid || !remoteCard.recording.state)
                                             enabled: remoteCard.snapshot.controlEnabled === true && !!remoteCard.host && remoteCard.host.connectionState === Core.ConnectionState.Connected && remoteCard.snapshot.workerState === Core.ConnectionState.Ready && remoteCard.measurementState === Core.MeasurementState.RecordingRequested && !remoteCard.waitingForWorker && (!remoteCard.recording.valid || !["measurement-start", "measurement-stop"].includes(remoteCard.recording.pendingCommand)) && (!remoteCard.recording.valid || !remoteCard.recording.state)
 
@@ -1814,7 +1812,7 @@ Design.Pane {
                                         Design.Button {
                                             objectName: "remoteStop"
                                             text: qsTr("Stop")
-                                            width: Math.min(implicitWidth, parent.width)
+                                            width: Math.min(implicitWidth, remoteActions.width)
                                             visible: remoteCard.measurementState === Core.MeasurementState.RecordingRequested && remoteCard.recording.valid && (remoteCard.recording.state === Core.RecordingState.Starting || remoteCard.recording.state === Core.RecordingState.Recording || remoteCard.recording.state === Core.RecordingState.PersistenceError)
                                             enabled: remoteCard.snapshot.controlEnabled === true && !!remoteCard.host && remoteCard.host.connectionState === Core.ConnectionState.Connected && remoteCard.snapshot.workerState === Core.ConnectionState.Ready && remoteCard.recording.valid && measurementsView.recordingFresh(remoteCard.recording, remoteCard.host, remoteCard.measurementId) && remoteCard.recording.state === Core.RecordingState.Recording && !["measurement-start", "measurement-stop"].includes(remoteCard.recording.pendingCommand) && !remoteCard.waitingForWorker
 

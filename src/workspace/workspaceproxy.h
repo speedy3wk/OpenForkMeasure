@@ -18,6 +18,7 @@
 #include <QFuture>
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrent>
+#include <QJsonArray>
 #include <QJsonObject>
 
 #include "workspace/workspacevalues.h"
@@ -35,6 +36,28 @@ class WorkerClient;
 namespace workspace {
 
 class Workspace;
+
+struct LocationCheckCapture
+{
+    Q_GADGET
+    QML_VALUE_TYPE(locationCheckCapture)
+    QML_UNCREATABLE("Location captures are provided by WorkspaceProxy")
+    Q_PROPERTY(QString captureId MEMBER captureId FINAL)
+    Q_PROPERTY(bool monitoring MEMBER monitoring FINAL)
+    Q_PROPERTY(QString locationName MEMBER locationName FINAL)
+    Q_PROPERTY(double leqADb MEMBER leqADb FINAL)
+    Q_PROPERTY(double leqCDb MEMBER leqCDb FINAL)
+
+public:
+    static LocationCheckCapture fromVariantMap(const QVariantMap &capture);
+
+    QString captureId;
+    bool monitoring = false;
+    QString locationName;
+    double leqADb = 0;
+    double leqCDb = 0;
+    QJsonArray spectrum;
+};
 
 //! What a measured location transfer would correct, shown before it is applied. Corrections are
 //! in dB; the random error is the largest per-band error of the transfer.
@@ -269,11 +292,14 @@ public:
     Q_INVOKABLE QVariant prepareLocationCheck(const QString &measurementPointId, const QString &position,
                                           const QString &locationName, int durationSeconds,
                                           const QVariantMap &signalSettings, const QString &baselineId = {});
-    Q_INVOKABLE QVariant inspectLocationCheck(const QString &measurementPointId, const QString &captureId);
+    Q_INVOKABLE workspace::LocationCheckCapture inspectLocationCheck(const QString &measurementPointId,
+                                                                   const QString &captureId);
+    Q_INVOKABLE workspace::LocationCheckCapture locationCaptureFromReply(const QVariant &reply) const;
     Q_INVOKABLE bool applyCapturedLocation(const QString &measurementPointId, const QString &baselineId,
                                            const QString &targetId, bool confirmed);
     //! Correction each weighting curve would receive from two inspected captures, without applying it.
-    Q_INVOKABLE workspace::LocationTransferPreview locationTransferPreview(const QVariantMap &baseline, const QVariantMap &target) const;
+    Q_INVOKABLE workspace::LocationTransferPreview locationTransferPreview(const workspace::LocationCheckCapture &baseline,
+                                                                          const workspace::LocationCheckCapture &target) const;
     Q_INVOKABLE bool setLocationEnabled(const QString &measurementPointId, bool enabled);
 
     // Events and reports.

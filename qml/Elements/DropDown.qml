@@ -23,7 +23,7 @@ Design.ComboBox {
     id: control
 
     implicitWidth: 140
-    implicitHeight: 44
+    compact: true
     leftPadding: 12
     rightPadding: 36
 
@@ -48,11 +48,14 @@ Design.ComboBox {
             textMetrics.text = control.textAt(i);
             maxWidth = Math.max(maxWidth, textMetrics.advanceWidth + popup.padding * 2 + 32);
         }
-        popup.width = maxWidth;
         const window = control.Window.window;
         if (window) {
-            const x = control.mapToItem(window.contentItem, 0, 0).x + 2;
-            popup.x = Math.min(0, window.width - x - popup.width);
+            const x = control.mapToItem(window.contentItem, 0, 0).x;
+            const windowWidth = window.width;
+            control.popup.width = Math.min(maxWidth, windowWidth);
+            control.popup.x = Math.max(0, Math.min(x, windowWidth - control.popup.width)) - x;
+        } else {
+            control.popup.width = maxWidth;
         }
     }
 

@@ -29,49 +29,51 @@ Item {
     id: control
 
     required property Elements.PropertiesBar propertiesBar
-    property var dataObject
+    property sourceShared dataObject
     property Plot plot
+    readonly property Equalizer equalizer: control.dataObject.data as Equalizer
 
     Repeater {
         model: SourceModel {
-            list: control.dataObject && control.dataObject.data ? control.dataObject.data.sourceList : list
+            list: control.equalizer ? control.equalizer.sourceList : null
         }
 
         Rectangle {
             id: eqpoint
 
             required property int index
-            required property var model
-            property var filterData: eqpoint.model.source
-            property point beginDrag
+            required property sourceShared source
+            readonly property FilterSource filter: eqpoint.source.data as FilterSource
             property real pendingFrequency: 1000
             property real pendingGain: 0
             property bool responsePending: false
 
-            function captureResponse() {
-                pendingGain = control.plot.y2v(eqpoint.y + height / 2);
-                pendingFrequency = control.plot.x2v(eqpoint.x + width / 2);
-                responsePending = true;
+            function captureResponse(): void {
+                if (!control.plot)
+                    return;
+                eqpoint.pendingGain = control.plot.y2v(eqpoint.y + eqpoint.height / 2);
+                eqpoint.pendingFrequency = control.plot.x2v(eqpoint.x + eqpoint.width / 2);
+                eqpoint.responsePending = true;
             }
 
-            function queueResponse() {
-                captureResponse();
+            function queueResponse(): void {
+                eqpoint.captureResponse();
                 if (!responseTimer.running) {
                     responseTimer.start();
                 }
             }
 
-            function flushResponse() {
-                if (responsePending && filterData && filterData.data) {
-                    responsePending = false;
-                    filterData.data.setResponse(pendingFrequency, pendingGain);
+            function flushResponse(): void {
+                if (eqpoint.responsePending && eqpoint.filter) {
+                    eqpoint.responsePending = false;
+                    eqpoint.filter.setResponse(eqpoint.pendingFrequency, eqpoint.pendingGain);
                 }
             }
 
-            function updateCoordinates() {
-                if (!mouseArea.drag.active) {
-                    x = control.plot.v2x(filterData && filterData.data ? filterData.data.cornerFrequency : 1000) - width / 2;
-                    y = control.plot.v2y(filterData && filterData.data ? filterData.data.gain : 0) - height / 2;
+            function updateCoordinates(): void {
+                if (control.plot && eqpoint.filter && !mouseArea.drag.active) {
+                    eqpoint.x = control.plot.v2x(eqpoint.filter.cornerFrequency) - eqpoint.width / 2;
+                    eqpoint.y = control.plot.v2y(eqpoint.filter.gain) - eqpoint.height / 2;
                 }
             }
 
@@ -81,6 +83,7 @@ Item {
             z: mouseArea.drag.active || mouseArea.pressed ? 2 : 1
             color: Design.Theme.background
             radius: width / 2
+            visible: !!control.plot && !!eqpoint.filter
             Drag.active: mouseArea.drag.active
             Drag.hotSpot.x: width / 2
             Drag.hotSpot.y: height / 2
@@ -100,7 +103,7 @@ Item {
 
             border {
                 width: 1
-                color: (control.dataObject && control.dataObject.data ? control.dataObject.data.color : Design.Theme.accent)
+                color: control.equalizer ? control.equalizer.color : Design.Theme.accent
             }
 
             Connections {
@@ -136,6 +139,10 @@ Item {
             }
 
             Connections {
+                function onPlotChanged() {
+                    eqpoint.updateCoordinates();
+                }
+
                 function onWidthChanged() {
                     eqpoint.updateCoordinates();
                 }
@@ -156,7 +163,7 @@ Item {
                     eqpoint.updateCoordinates();
                 }
 
-                target: (eqpoint.filterData && eqpoint.filterData.data ? eqpoint.filterData.data : target)
+                target: eqpoint.filter
             }
 
             Design.Label {
@@ -168,17 +175,16 @@ Item {
                 id: mouseArea
 
                 anchors.fill: parent
-                drag.target: parent
+                drag.target: eqpoint
                 drag.maximumX: control.width - eqpoint.width / 2
                 drag.minimumX: 0 - eqpoint.width / 2
                 drag.maximumY: control.height - eqpoint.height / 2
                 drag.minimumY: 0 - eqpoint.height / 2
 
                 onPressed: {
-                    eqpoint.beginDrag = Qt.point(eqpoint.x, eqpoint.y);
                     mouseArea.cursorShape = Qt.ClosedHandCursor;
 
-                    control.propertiesBar.open(eqpoint.filterData, filterProperties);
+                    control.propertiesBar.open(eqpoint.source, filterProperties);
                 }
                 onReleased: {
                     responseTimer.stop();
@@ -187,24 +193,23 @@ Item {
                     mouseArea.cursorShape = Qt.OpenHandCursor;
                 }
                 onDoubleClicked: {
-                    if (eqpoint.filterData && eqpoint.filterData.data) {
-                        eqpoint.filterData.data.gain = 0;
+                    if (eqpoint.filter) {
+                        eqpoint.filter.gain = 0;
                         eqpoint.updateCoordinates();
-                        eqpoint.filterData.data.q = 0.7;
+                        eqpoint.filter.q = 0.7;
                     }
                 }
-                onPositionChanged: function (event) {
-                    if (eqpoint.filterData && eqpoint.filterData.data) {
+                onPositionChanged: {
+                    if (eqpoint.filter)
                         eqpoint.queueResponse();
-                    }
                 }
-                onWheel: function (event) {
-                    if (eqpoint.filterData && eqpoint.filterData.data) {
+                onWheel: function (event: WheelEvent): void {
+                    if (eqpoint.filter) {
                         if (event.modifiers & Qt.ShiftModifier) {
                             if (event.angleDelta.x !== 0) {
-                                eqpoint.filterData.data.q *= event.angleDelta.x > 0 ? 1.1 : 0.9;
+                                eqpoint.filter.q *= event.angleDelta.x > 0 ? 1.1 : 0.9;
                             } else if (event.angleDelta.y !== 0) {
-                                eqpoint.filterData.data.q *= event.angleDelta.y > 0 ? 1.1 : 0.9;
+                                eqpoint.filter.q *= event.angleDelta.y > 0 ? 1.1 : 0.9;
                             }
 
                             event.accepted = true;

@@ -10,7 +10,6 @@ ColumnLayout {
 
     property string title: ""
     property string subtitle: ""
-    property real baseFontSize: Theme.fontSizeBodyLarge
     default property alias content: body.data
     property alias actions: actionRow.data
     property alias scrollObjectName: scroll.objectName
@@ -21,14 +20,15 @@ ColumnLayout {
 
     spacing: 0
 
-    ScrollView {
+    Design.ScrollView {
         id: scroll
 
         Layout.fillWidth: true
         Layout.fillHeight: true
+        Layout.minimumHeight: 0
         Layout.preferredHeight: contentHeight
         contentWidth: availableWidth
-        contentHeight: body.implicitHeight + 40
+        contentHeight: body.implicitHeight + 2 * body.y
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
@@ -37,7 +37,8 @@ ColumnLayout {
 
             x: 20
             y: 20
-            width: scroll.availableWidth - 40
+            width: Math.max(0, scroll.availableWidth - 2 * body.x)
+            height: implicitHeight
             spacing: 12
 
             ColumnLayout {
@@ -50,7 +51,7 @@ ColumnLayout {
                 Design.Label {
                     Layout.fillWidth: true
                     text: layout.title
-                    font.pointSize: Math.max(Theme.fontSizeTitle, layout.baseFontSize * 1.15)
+                    font.pointSize: Theme.fontSizeTitle
                     font.weight: Font.DemiBold
                     wrapMode: Text.Wrap
                     Accessible.role: Accessible.Heading

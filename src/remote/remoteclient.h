@@ -100,7 +100,7 @@ struct SourceDescription
 {
     Q_GADGET
     QML_VALUE_TYPE(remoteSourceDescription)
-    QML_UNCREATABLE("Remote source descriptions are provided by a workspace snapshot")
+    QML_STRUCTURED_VALUE
     Q_PROPERTY(QString uuid MEMBER uuid FINAL)
     Q_PROPERTY(QString name MEMBER name FINAL)
     Q_PROPERTY(QString color MEMBER color FINAL)
@@ -237,16 +237,16 @@ class Client : public QObject
     Q_PROPERTY(QStringList generatorsList READ generatorsList NOTIFY generatorsListChanged FINAL)
     Q_PROPERTY(SharedGeneratorRemote controlledGenerator READ controlledGenerator NOTIFY controlledGeneratorChanged FINAL)
     Q_PROPERTY(ConnectionState::State connectionState READ connectionStateValue
-               NOTIFY connectionStateChanged)
+               NOTIFY connectionStateChanged FINAL)
     Q_PROPERTY(QString connectionStateName READ connectionState NOTIFY connectionStateChanged FINAL)
     Q_PROPERTY(QString lastError READ lastError NOTIFY connectionStateChanged)
     Q_PROPERTY(QString discoveredHosts READ discoveredHosts NOTIFY discoveredHostsChanged)
     Q_PROPERTY(remote::WorkspaceSnapshot *workspaceSnapshot READ workspaceSnapshotView
-               NOTIFY workspaceSnapshotChanged)
+               NOTIFY workspaceSnapshotChanged FINAL)
     Q_PROPERTY(workspace::RecordingCommands recordingCommands READ recordingCommands
                NOTIFY recordingCommandsChanged)
-    Q_PROPERTY(QString peerHost READ peerHost NOTIFY connectionStateChanged)
-    Q_PROPERTY(int peerPort READ peerPort NOTIFY connectionStateChanged)
+    Q_PROPERTY(QString peerHost READ peerHost NOTIFY connectionStateChanged FINAL)
+    Q_PROPERTY(int peerPort READ peerPort NOTIFY connectionStateChanged FINAL)
     Q_PROPERTY(QString serverId READ serverId NOTIFY connectionStateChanged)
     Q_PROPERTY(QQmlListProperty<remote::Client> hosts READ hostEntries NOTIFY hostsChanged FINAL)
     Q_PROPERTY(QObject *selectedHost READ selectedHost NOTIFY selectedHostChanged)

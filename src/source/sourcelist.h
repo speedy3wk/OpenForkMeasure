@@ -71,6 +71,7 @@ public:
 
     Q_INVOKABLE Shared::Source get(int i) const noexcept;
     Q_INVOKABLE Shared::Source getByUUid(QUuid id) const noexcept;
+    Q_INVOKABLE Shared::Source getById(const QString &id) const noexcept { return getByUUid(QUuid(id)); }
     int getIndexByUUid(QUuid id) const noexcept;
     //Q_INVOKABLE Shared::Source getGroupByUUid(QUuid id) const noexcept;
     Q_INVOKABLE QUuid getUUid(int id) const noexcept;
@@ -203,6 +204,8 @@ private:
     template<typename T, typename... Ts> Shared::Source add(Ts...);
     bool importFile(const QUrl &fileName, const QString &separator, bool splitWhitespace = false);
     void appendItemsFrom(const SourceList *list, QUuid filter, bool unrollGroups);
+    void appendClonedItem(const SourceList *list, const Shared::Source &item, QUuid filter, bool unrollGroups);
+    void removeClonedItem(const Shared::Source &item, QUuid filter, bool unrollGroups);
     void watchItem(const Shared::Source &item);
     void unwatchItem(const Shared::Source &item);
 

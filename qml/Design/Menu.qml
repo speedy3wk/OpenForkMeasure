@@ -28,7 +28,7 @@ Basic.Menu {
     }
 
     padding: Theme.spacingSmall
-    font.pointSize: Theme.fontSizeHeading
+    font.pointSize: Theme.fontSizeMenu
     closePolicy: Basic.Popup.CloseOnEscape | Basic.Popup.CloseOnPressOutside
 
     background: Rectangle {

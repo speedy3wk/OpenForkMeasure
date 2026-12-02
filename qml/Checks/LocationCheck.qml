@@ -8,17 +8,18 @@ import OpenForkMeasure as Core
 Design.InlineEditor {
     id: editor
 
-    property var point: null
+    property Core.measurementPoint point: ({})
     required property WorkspaceProxy backend
     readonly property WorkspaceProxy workspaceBackend: backend
     property string operationId: ""
     property string pendingRequestId: ""
     property string action: ""
     property string error: ""
-    property var measurementCapture: null
-    property var target: null
-    readonly property bool hasMeasurementCapture: measurementCapture !== null
-    readonly property bool hasTarget: target !== null
+    property locationCheckCapture measurementCapture
+    property locationCheckCapture target
+    property locationCheckCapture emptyCapture
+    readonly property bool hasMeasurementCapture: editor.measurementCapture.captureId !== ""
+    readonly property bool hasTarget: editor.target.captureId !== ""
     readonly property bool targetStepIdle: hasTarget === false && activeCapture === false
     property bool inspected: false
     property double nowMs: Date.now()
@@ -45,20 +46,20 @@ Design.InlineEditor {
     readonly property bool localGenerator: !!generator && !backend.remote
     readonly property bool internalNoise: localGenerator && generator.enabled && generator.type === 0
     readonly property real signalAboveBackground: liveLevel.cDb !== undefined && backgroundLevel ? liveLevel.cDb - backgroundLevel.cDb : NaN
-    readonly property int step: target ? 2 : measurementCapture ? 1 : 0
+    readonly property int step: editor.hasTarget ? 2 : editor.hasMeasurementCapture ? 1 : 0
     readonly property real progress: capture.valid && capture.points && capture.points.length ? Number(capture.points[0].committedFrames) / Number(capture.points[0].sampleRate) / 20 : 0
     // The corrections the measured transfer gives each weighting curve; the captures were already
     // checked for a steady noise level, so a target here is usable.
-    readonly property locationTransferPreview transfer: backend.locationTransferPreview(measurementCapture || ({}), target || ({}))
+    readonly property locationTransferPreview transfer: editor.backend.locationTransferPreview(editor.measurementCapture, editor.target)
 
     signal contextWarning(string warning)
 
-    function openFor(nextPoint: var): void {
+    function openFor(nextPoint: Core.measurementPoint): void {
         if (busy)
             return;
         point = nextPoint;
-        measurementCapture = null;
-        target = null;
+        editor.measurementCapture = editor.emptyCapture;
+        editor.target = editor.emptyCapture;
         operationId = "";
         inspected = false;
         error = "";
@@ -80,14 +81,14 @@ Design.InlineEditor {
         inspected = false;
         const args = {
             measurementPointId: point.id,
-            position: measurementCapture ? "target" : "measurement",
-            locationName: measurementCapture ? targetName.text : point.snapshot.name,
+            position: editor.hasMeasurementCapture ? "target" : "measurement",
+            locationName: editor.hasMeasurementCapture ? targetName.text : point.snapshot.name,
             durationSeconds: 20,
             signalSettings: {
                 kind: internalNoise ? "internal-pink-noise" : "external-pink-noise",
                 unchangedConfirmed: true
             },
-            baselineId: measurementCapture ? measurementCapture.captureId : ""
+            baselineId: editor.measurementCapture.captureId
         };
         if (backend.remote) {
             action = "captureLocation";
@@ -132,17 +133,17 @@ Design.InlineEditor {
         editor.pendingRequestId = "";
         editor.operationId = "";
         editor.observedId = "";
-        editor.measurementCapture = null;
-        editor.target = null;
+        editor.measurementCapture = editor.emptyCapture;
+        editor.target = editor.emptyCapture;
         editor.close();
         if (mayBeRunning)
             editor.contextWarning(qsTr("The location check may still be running on the original host. Review it before starting another."));
     }
 
     function sourceLevel(): var {
-        if (backend.remote || !point)
+        if (backend.remote || !point.id)
             return null;
-        const shared = Sources.getByUUid(point.snapshot.sourceId);
+        const shared = Sources.getById(point.snapshot.sourceId);
         return levelFromSource(shared ? shared.data : null);
     }
 
@@ -164,24 +165,24 @@ Design.InlineEditor {
         liveLevel = live && typeof live.aDb === "number" && typeof live.cDb === "number" ? live : {};
     }
 
-    function backToStart() {
-        measurementCapture = null;
-        target = null;
+    function backToStart(): void {
+        editor.measurementCapture = editor.emptyCapture;
+        editor.target = editor.emptyCapture;
         operationId = "";
         inspected = false;
         error = "";
         unchanged.checked = false;
     }
 
-    function measureTargetAgain() {
-        target = null;
+    function measureTargetAgain(): void {
+        editor.target = editor.emptyCapture;
         operationId = "";
         inspected = false;
         error = "";
         returned.checked = false;
     }
 
-    function inspect() {
+    function inspect(): void {
         if (backend.remote) {
             runCommand("inspectLocation", {
                 measurementPointId: point.id,
@@ -192,17 +193,17 @@ Design.InlineEditor {
         acceptResult(workspaceBackend.inspectLocationCheck(point.id, operationId));
     }
 
-    function acceptResult(result: var): void {
+    function acceptResult(result: locationCheckCapture): void {
         if (!result.captureId) {
             takeError(qsTr("The comparison capture could not be verified."));
             operationId = "";
             return;
         }
         error = "";
-        if (result.position === "measurement")
-            measurementCapture = result;
+        if (result.monitoring)
+            editor.measurementCapture = result;
         else
-            target = result;
+            editor.target = result;
         operationId = "";
         unchanged.checked = false;
     }
@@ -236,14 +237,15 @@ Design.InlineEditor {
         return transfer.available ? Formatter.signedNumber(value, 2) : "\u2014";
     }
 
-    function levels(capture: var): string {
+    function levels(capture: locationCheckCapture): string {
         return qsTr("A %1 dB · C %2 dB").arg(Formatter.number(capture.leqADb, 1), Formatter.number(capture.leqCDb, 1));
     }
 
     objectName: "guidedLocationCorrection"
+    scrollObjectName: "locationCheckScroll"
     busy: activeCapture || !!pendingRequestId
     title: qsTr("Location correction")
-    subtitle: point ? qsTr("%1 · from the monitoring location to where the audience listens").arg(point.snapshot.name) : ""
+    subtitle: point.id ? qsTr("%1 · from the monitoring location to where the audience listens").arg(point.snapshot.name) : ""
 
     actions: [
         Design.Button {
@@ -273,8 +275,8 @@ Design.InlineEditor {
             objectName: "startLocationCheck"
             highlighted: true
             visible: editor.targetStepIdle
-            text: editor.error ? qsTr("Measure Again") : editor.measurementCapture ? qsTr("Measure Target") : qsTr("Measure")
-            enabled: editor.backend.workerState === Core.ConnectionState.Ready && !editor.busy && unchanged.checked && editor.guidedAvailable && (!editor.measurementCapture || !!targetName.text.trim())
+            text: editor.error ? qsTr("Measure Again") : editor.hasMeasurementCapture ? qsTr("Measure Target") : qsTr("Measure")
+            enabled: editor.backend.workerState === Core.ConnectionState.Ready && !editor.busy && unchanged.checked && editor.guidedAvailable && (!editor.hasMeasurementCapture || !!targetName.text.trim())
 
             onClicked: editor.start()
         },
@@ -294,7 +296,7 @@ Design.InlineEditor {
             text: qsTr("Apply Correction")
             highlighted: true
             visible: editor.hasTarget
-            enabled: !editor.busy && !!editor.target && returned.checked
+            enabled: !editor.busy && editor.hasTarget && returned.checked
 
             onClicked: {
                 if (editor.backend.remote) {
@@ -351,7 +353,7 @@ Design.InlineEditor {
             } else if (StateHelpers.command(state) !== Core.CommandState.Completed) {
                 editor.error = error || qsTr("Capture state is unknown; verify before retrying.");
             } else if (editor.action === "inspectLocation") {
-                editor.acceptResult(result);
+                editor.acceptResult(editor.backend.locationCaptureFromReply(result));
             } else if (editor.action === "applyLocation") {
                 editor.finish(!!result && !!result.id);
             }
@@ -427,9 +429,9 @@ Design.InlineEditor {
         visible: editor.hasMeasurementCapture
 
         Design.SettingRow {
-            label: qsTr("Monitoring location · %1").arg(editor.point ? editor.point.snapshot.name : "")
+            label: qsTr("Monitoring location · %1").arg(editor.point.snapshot.name)
             valueObjectName: "locationMonitoringLevels"
-            value: editor.measurementCapture ? editor.levels(editor.measurementCapture) : ""
+            value: editor.hasMeasurementCapture ? editor.levels(editor.measurementCapture) : ""
         }
 
         Design.Divider {
@@ -438,8 +440,8 @@ Design.InlineEditor {
 
         Design.SettingRow {
             visible: editor.hasTarget
-            label: qsTr("Target location · %1").arg(editor.target ? editor.target.locationName : "")
-            value: editor.target ? editor.levels(editor.target) : ""
+            label: qsTr("Target location · %1").arg(editor.target.locationName)
+            value: editor.hasTarget ? editor.levels(editor.target) : ""
         }
     }
 
@@ -447,7 +449,7 @@ Design.InlineEditor {
         Layout.fillWidth: true
         visible: editor.targetStepIdle
         wrapMode: Text.WordWrap
-        text: editor.measurementCapture ? qsTr("Move the microphone to the target location. Keep the test signal and all gains unchanged.") : qsTr("Place the microphone at its monitoring location and play broadband pink noise through the system, clearly above the background noise.")
+        text: editor.hasMeasurementCapture ? qsTr("Move the microphone to the target location. Keep the test signal and all gains unchanged.") : qsTr("Place the microphone at its monitoring location and play broadband pink noise through the system, clearly above the background noise.")
     }
 
     Design.Card {
@@ -469,22 +471,22 @@ Design.InlineEditor {
     }
 
     Design.SectionHeader {
-        visible: editor.localGenerator && !editor.target
+        visible: editor.localGenerator && !editor.hasTarget
         text: qsTr("Test signal")
     }
 
     Design.Card {
         objectName: "locationGenerator"
-        visible: editor.localGenerator && !editor.target
+        visible: editor.localGenerator && !editor.hasTarget
 
         Design.SettingRow {
             label: qsTr("Pink noise from this computer")
-            value: editor.measurementCapture ? qsTr("Locked until the comparison is complete.") : ""
+            value: editor.hasMeasurementCapture ? qsTr("Locked until the comparison is complete.") : ""
 
             Design.Switch {
                 objectName: "locationUseGenerator"
                 checked: editor.internalNoise
-                enabled: !editor.measurementCapture && !editor.busy
+                enabled: !editor.hasMeasurementCapture && !editor.busy
                 Accessible.name: qsTr("Play pink noise from this computer")
 
                 onToggled: {
@@ -509,7 +511,7 @@ Design.InlineEditor {
                 to: 0
                 editable: true
                 value: editor.localGenerator ? Math.round(editor.generator.gain) : -20
-                enabled: !editor.measurementCapture && !editor.busy
+                enabled: !editor.hasMeasurementCapture && !editor.busy
                 textFromValue: function (value: int, locale: var): string {
                     return qsTr("%1 dBFS").arg(value);
                 }
@@ -525,6 +527,7 @@ Design.InlineEditor {
         Design.Disclosure {
             id: generatorDetails
 
+            objectName: "locationGeneratorDetails"
             Layout.bottomMargin: 6
             text: qsTr("Output and channels")
         }
@@ -533,7 +536,7 @@ Design.InlineEditor {
             Layout.fillWidth: true
             active: editor.localGenerator && generatorDetails.checked
             visible: active
-            enabled: !editor.measurementCapture && !editor.busy
+            enabled: !editor.hasMeasurementCapture && !editor.busy
 
             sourceComponent: GeneratorOutput {
                 generator: editor.generator
@@ -577,7 +580,7 @@ Design.InlineEditor {
                 unit: Number.isFinite(editor.signalAboveBackground) ? qsTr("dB") : ""
                 valueSize: Design.Theme.fontSizeReadout
                 valueColor: Number.isFinite(editor.signalAboveBackground) && editor.signalAboveBackground < 10 ? Design.Theme.warning : Design.Theme.foreground
-                caption: !editor.backgroundLevel ? qsTr("Measure the background with the test noise off.") : editor.signalAboveBackground < 10 ? qsTr("Too close to the background. Raise the test noise.") : editor.measurementCapture ? qsTr("Background %1 dB(C), measured at the monitoring location").arg(Formatter.number(editor.backgroundLevel.cDb, 1)) : qsTr("Background %1 dB(C)").arg(Formatter.number(editor.backgroundLevel.cDb, 1))
+                caption: !editor.backgroundLevel ? qsTr("Measure the background with the test noise off.") : editor.signalAboveBackground < 10 ? qsTr("Too close to the background. Raise the test noise.") : editor.hasMeasurementCapture ? qsTr("Background %1 dB(C), measured at the monitoring location").arg(Formatter.number(editor.backgroundLevel.cDb, 1)) : qsTr("Background %1 dB(C)").arg(Formatter.number(editor.backgroundLevel.cDb, 1))
             }
         }
 
@@ -598,7 +601,7 @@ Design.InlineEditor {
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         visible: editor.targetStepIdle
-        text: editor.measurementCapture ? qsTr("Same test signal, system and input gains unchanged") : qsTr("Test noise is running clearly above the background noise")
+        text: editor.hasMeasurementCapture ? qsTr("Same test signal, system and input gains unchanged") : qsTr("Test noise is running clearly above the background noise")
 
         contentItem: Design.Label {
             text: unchanged.text
@@ -614,7 +617,7 @@ Design.InlineEditor {
 
         Design.Label {
             Layout.fillWidth: true
-            text: editor.measurementCapture ? qsTr("Measuring the target location") : qsTr("Measuring the monitoring location")
+            text: editor.hasMeasurementCapture ? qsTr("Measuring the target location") : qsTr("Measuring the monitoring location")
             font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
         }
@@ -636,7 +639,7 @@ Design.InlineEditor {
     Design.Card {
         id: offsets
 
-        readonly property string text: editor.target ? qsTr("Third-octave transfer · Monitoring location → %1").arg(editor.target.locationName) : ""
+        readonly property string text: editor.hasTarget ? qsTr("Third-octave transfer · Monitoring location → %1").arg(editor.target.locationName) : ""
 
         objectName: "measuredLocationOffsets"
         visible: editor.hasTarget
@@ -689,7 +692,7 @@ Design.InlineEditor {
 
         Design.Label {
             Layout.fillWidth: true
-            text: editor.target ? qsTr("Monitoring location → %1. The test noise stayed steady in both captures.").arg(editor.target.locationName) : ""
+            text: editor.hasTarget ? qsTr("Monitoring location → %1. The test noise stayed steady in both captures.").arg(editor.target.locationName) : ""
             color: Design.Theme.secondary
             wrapMode: Text.WordWrap
         }

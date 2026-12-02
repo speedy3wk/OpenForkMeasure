@@ -47,6 +47,5 @@ Design.Frame {
 
         title: editor.title
         subtitle: editor.subtitle
-        baseFontSize: editor.font.pointSize
     }
 }

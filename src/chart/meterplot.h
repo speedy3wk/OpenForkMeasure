@@ -55,7 +55,7 @@ public:
     Q_PROPERTY(QStringList availableTypes READ getAvailableTypes NOTIFY measurementsModeChanged)
 
     Q_PROPERTY(QUuid source READ source WRITE setSource NOTIFY sourceChanged FINAL)
-    Q_PROPERTY(SourceList *list READ sourceList WRITE setSourceList NOTIFY sourceListChanged)
+    Q_PROPERTY(SourceList *list READ sourceList WRITE setSourceList NOTIFY sourceListChanged FINAL)
 
     Q_PROPERTY(QString curve READ curveName WRITE setCurve NOTIFY curveChanged)
     Q_PROPERTY(QString time READ timeName WRITE setTime NOTIFY timeChanged)

@@ -421,42 +421,37 @@ void Application::wireMeasurementDeletionGuard()
 
 void Application::wireSourceConfiguration()
 {
-    const auto configureSource = [this](const Shared::Source &item) {
-        if (const auto source = std::dynamic_pointer_cast<InputSource>(item)) {
-            const auto id = source->uuid().toString(QUuid::WithoutBraces);
-            QObject::connect(source.get(), &InputSource::calibrationStateChanged, &m_calibrationRefresh,
-                             qOverload<>(&QTimer::start));
-            source->setConfigurationGuard([this, id]() {
-                if (QUuid(m_generator->autoShot()->lockedSource()) == QUuid(id))
-                    return tr("Stop generator automation before changing this source's input or calibration settings.");
-                return m_worker->sourceMayBeRecording(id) ?
-                    tr("This source is recording or its stop is unconfirmed. Stop it before changing its input, level or calibration settings.") :
-                    QString();
-            });
-        }
-    };
-    std::function<void(SourceList *)> configureList;
-    configureList = [this, &configureSource, &configureList](SourceList *list) {
-        if (list->property("measurementConfigurationGuardRegistered").toBool())
-            return;
-        list->setProperty("measurementConfigurationGuardRegistered", true);
-        const auto configureItem = [&](const Shared::Source &item) {
-            configureSource(item);
-            if (const auto group = std::dynamic_pointer_cast<Source::Group>(item))
-                configureList(group->sourceList());
-        };
-        for (const auto &item : list->items())
-            configureItem(item);
-        QObject::connect(list, &SourceList::postItemAppended, m_worker,
-            [&, configureSource](const Shared::Source &item) {
-                configureSource(item);
-                if (const auto group = std::dynamic_pointer_cast<Source::Group>(item))
-                    configureList(group->sourceList());
-            });
-    };
-    configureList(m_sourceList.get());
-
+    configureSourceList(m_sourceList.get());
     wireGeneratorSignals();
+}
+
+void Application::configureSourceList(SourceList *list)
+{
+    if (list->property("measurementConfigurationGuardRegistered").toBool())
+        return;
+    list->setProperty("measurementConfigurationGuardRegistered", true);
+    QObject::connect(list, &SourceList::postItemAppended, m_worker,
+                     [this](const Shared::Source &item) { configureSource(item); });
+    for (const auto &item : list->items())
+        configureSource(item);
+}
+
+void Application::configureSource(const Shared::Source &item)
+{
+    if (const auto source = std::dynamic_pointer_cast<InputSource>(item)) {
+        const auto id = source->uuid().toString(QUuid::WithoutBraces);
+        QObject::connect(source.get(), &InputSource::calibrationStateChanged, &m_calibrationRefresh,
+                         qOverload<>(&QTimer::start), Qt::UniqueConnection);
+        source->setConfigurationGuard([this, id]() {
+            if (QUuid(m_generator->autoShot()->lockedSource()) == QUuid(id))
+                return tr("Stop generator automation before changing this source's input or calibration settings.");
+            return m_worker->sourceMayBeRecording(id) ?
+                tr("This source is recording or its stop is unconfirmed. Stop it before changing its input, level or calibration settings.") :
+                QString();
+        });
+    } else if (const auto group = std::dynamic_pointer_cast<Source::Group>(item)) {
+        configureSourceList(group->sourceList());
+    }
 }
 
 void Application::wireGeneratorSignals()

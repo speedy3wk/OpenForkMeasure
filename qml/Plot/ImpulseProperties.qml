@@ -104,10 +104,11 @@ Item {
                 }
 
                 Design.Button {
-                    implicitHeight: 44
+                    compact: true
                     font.family: Design.Theme.iconFontFamily
                     text: "\ue804"
                     implicitWidth: 60
+                    Accessible.name: qsTr("Save chart as an image")
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("save chart as an image")
 
@@ -120,7 +121,7 @@ Item {
 
                 TitledCombo {
                     tooltip: qsTr("Y axis mode")
-                    model: ["Linear", "Log"]
+                    model: [qsTr("Linear"), qsTr("Log")]
                     currentIndex: chartProperties.dataObject.mode
 
                     onActivated: function (index: int) {
@@ -129,7 +130,7 @@ Item {
                 }
 
                 Design.Button {
-                    implicitHeight: 44
+                    compact: true
                     text: qsTr("normalize")
                     checkable: true
                     checked: chartProperties.dataObject.normalized

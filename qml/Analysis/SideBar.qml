@@ -138,6 +138,7 @@ Item {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignHCenter
             Layout.margins: 0
+            clip: true
             initialItem: sourceLayoutComponent
         }
 
@@ -562,7 +563,7 @@ Item {
                         leftPadding: 8
                         bottomPadding: 8
                         topPadding: 8
-                        font.pointSize: 11
+                        font.pointSize: Design.Theme.fontSizeCaption
                         color: Design.Theme.accent
                         Layout.preferredHeight: 48
                     }

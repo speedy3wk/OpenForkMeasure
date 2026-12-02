@@ -139,7 +139,7 @@ Rectangle {
                 color: control.valueColor
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
-                text: control.value
+                text: control.value === "-inf" ? "\u2212\u221E" : control.value
                 font.pointSize: Math.max(Design.Theme.fontSizeMeter, Design.Theme.pointsForPixels(control.height * 0.5))
                 font.features: Design.Theme.tabularFigures
                 fontSizeMode: Text.Fit

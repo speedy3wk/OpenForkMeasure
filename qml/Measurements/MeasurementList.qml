@@ -249,7 +249,7 @@ Item {
 
     // Locally the calibration belongs to the source and applies wherever the unchanged source is used;
     // a remote controller documents a check for this measurement point.
-    function calibrate(point: var): void {
+    function calibrate(point: measurementPoint): void {
         if (pane.backend.remote)
             capturedDialog.openFor(point, "pre");
         else
@@ -566,7 +566,9 @@ Item {
                                 }
 
                                 label: qsTr("Calibration")
-                                value: measurementPoint.preparing ? (preCalibrationRow.calibrated ? (preCalibrationRow.captured || calibration.summary) : "") : (preCalibrationRow.captured || (calibration.calibrated ? qsTr("Pre-check documented") : qsTr("No pre-check documented")))
+                                value: measurementPoint.preparing ? (preCalibrationRow.calibrated && preCalibrationRow.captured ? preCalibrationRow.captured : calibration.summary) : (preCalibrationRow.captured || (calibration.calibrated ? qsTr("Pre-check documented") : qsTr("No pre-check documented")))
+                                valueColor: measurementPoint.preparing && !preCalibrationRow.calibrated ? Design.Theme.danger : Design.Theme.secondary
+                                valueObjectName: "preCheckMissing"
 
                                 Checks.CalibrationState {
                                     id: calibration
@@ -589,14 +591,6 @@ Item {
                                         gainConfirmation.proposedGainDb = measurementPoint.gainCheck.observation.suggestedGainDb;
                                         gainConfirmation.open();
                                     }
-                                }
-
-                                Design.Label {
-                                    objectName: "preCheckMissing"
-                                    visible: measurementPoint.preparing && !preCalibrationRow.calibrated
-                                    text: calibration.summary
-                                    wrapMode: Text.WordWrap
-                                    color: Design.Theme.danger
                                 }
 
                                 Design.Button {
@@ -842,22 +836,20 @@ Item {
         }
     }
 
-    Design.Dialog {
+    Design.Popup {
         id: calibrationSheet
 
         objectName: "calibrationSheet"
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(parent.width - 32, 580)
-        height: Math.min(parent.height - 32, Math.max(480, capturedDialog.implicitHeight))
+        height: capturedDialog.implicitHeight
         modal: true
+        focus: true
         padding: 0
         closePolicy: Popup.NoAutoClose
+        background: null
 
-        background: Rectangle {
-            color: "transparent"
-            radius: Design.Theme.radiusXLarge
-        }
         Overlay.modal: Rectangle {
             color: Design.Theme.scrim
         }
@@ -865,7 +857,7 @@ Item {
             id: capturedDialog
 
             backend: pane.backend
-            maximumHeight: Math.max(160, Math.min(680, calibrationSheet.parent.height - 32))
+            maximumHeight: Math.max(0, calibrationSheet.parent.height - 32)
 
             onOpened: calibrationSheet.open()
             onClosed: {
@@ -878,22 +870,20 @@ Item {
         }
     }
 
-    Design.Dialog {
+    Design.Popup {
         id: locationSheet
 
         objectName: "locationCorrectionSheet"
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(parent.width - 32, 580)
-        height: Math.min(parent.height - 32, Math.max(480, locationDialog.implicitHeight))
+        height: locationDialog.implicitHeight
         modal: true
+        focus: true
         padding: 0
         closePolicy: Popup.NoAutoClose
+        background: null
 
-        background: Rectangle {
-            color: "transparent"
-            radius: Design.Theme.radiusXLarge
-        }
         Overlay.modal: Rectangle {
             color: Design.Theme.scrim
         }
@@ -901,7 +891,7 @@ Item {
             id: locationDialog
 
             backend: pane.backend
-            maximumHeight: Math.max(160, Math.min(680, locationSheet.parent.height - 32))
+            maximumHeight: Math.max(0, locationSheet.parent.height - 32)
 
             onOpened: locationSheet.open()
             onClosed: locationSheet.close()

@@ -5,7 +5,7 @@ Basic.SpinBox {
     id: control
 
     implicitWidth: Theme.controlWidth
-    implicitHeight: Theme.controlHeight + 2 * Theme.touchInset
+    implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + 2 * Theme.spacingSmall) + 2 * Theme.touchInset
     topInset: Theme.touchInset
     bottomInset: Theme.touchInset
     leftPadding: down.indicator.visible ? down.indicator.width : 8

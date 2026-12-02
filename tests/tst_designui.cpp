@@ -12,6 +12,7 @@ class DesignUiTest : public QObject
 private slots:
     void interactiveControlsHaveFocusAndAccessibility_data();
     void interactiveControlsHaveFocusAndAccessibility();
+    void compactControlsAlignAndGrowWithText();
 };
 
 void DesignUiTest::interactiveControlsHaveFocusAndAccessibility_data()
@@ -50,6 +51,39 @@ void DesignUiTest::interactiveControlsHaveFocusAndAccessibility()
     auto *accessible = QAccessible::queryAccessibleInterface(object.get());
     QVERIFY(accessible);
     QCOMPARE(accessible->role(), role);
+}
+
+void DesignUiTest::compactControlsAlignAndGrowWithText()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import OpenForkMeasure.Design as Design
+        Design.AppWindow {
+            Design.Button { objectName: "compactButton"; compact: true; text: "Normalize" }
+            Design.ComboBox { objectName: "compactCombo"; compact: true; model: ["Linear"] }
+            Design.DoubleSpinBox { objectName: "compactSpin"; value: 0.05 }
+            Design.Button { objectName: "standardButton"; text: "Normalize" }
+        }
+    )", QUrl());
+    std::unique_ptr<QObject> window(component.create());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    auto *button = window->findChild<QQuickItem *>("compactButton");
+    auto *combo = window->findChild<QQuickItem *>("compactCombo");
+    auto *spin = window->findChild<QQuickItem *>("compactSpin");
+    auto *standard = window->findChild<QQuickItem *>("standardButton");
+    QVERIFY(button && combo && spin && standard);
+    QTRY_COMPARE(button->implicitHeight(), combo->implicitHeight());
+    QTRY_COMPARE(button->implicitHeight(), spin->implicitHeight());
+    const auto compactHeight = button->implicitHeight();
+    QVERIFY(standard->implicitHeight() > compactHeight);
+
+    auto font = window->property("font").value<QFont>();
+    font.setPointSize(30);
+    QVERIFY(window->setProperty("font", font));
+    for (auto *item : {button, combo, spin})
+        QTRY_VERIFY(item->implicitHeight() > compactHeight);
 }
 
 QTEST_MAIN(DesignUiTest)

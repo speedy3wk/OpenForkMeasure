@@ -55,7 +55,7 @@ Rectangle {
                 naturalWidth: Math.ceil(metrics.advanceWidth) + leftPadding + rightPadding
                 Layout.preferredWidth: control.segmentWidth
                 implicitWidth: control.segmentWidth
-                implicitHeight: Math.max(26, implicitContentHeight + topPadding + bottomPadding)
+                implicitHeight: Math.max(Theme.touchTargetHeight, Theme.controlHeightSmall, implicitContentHeight + topPadding + bottomPadding)
                 topPadding: 3
                 bottomPadding: 3
                 topInset: 0

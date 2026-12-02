@@ -24,12 +24,13 @@ Item {
     id: picker
 
     property color color
+    final property bool compact: false
     readonly property bool hovered: mouseArea.containsMouse
 
     signal colorEdited(color selectedColor)
 
     implicitWidth: 44
-    implicitHeight: 44
+    implicitHeight: (picker.compact ? Design.Theme.controlHeight : Design.Theme.controlHeightLarge) + 2 * Design.Theme.touchInset
 
     Rectangle {
         id: preview
@@ -47,7 +48,7 @@ Item {
 
         property int mouseButtonClicked: Qt.NoButton
 
-        anchors.fill: preview
+        anchors.fill: picker
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton

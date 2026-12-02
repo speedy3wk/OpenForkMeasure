@@ -9,35 +9,36 @@ import OpenForkMeasure as Core
 Item {
     id: pane
 
-    property var dataObject
-    readonly property var item: dataObject ? dataObject.data : null
+    property sourceShared dataObject
+    readonly property RemoteSourceItem item: pane.dataObject.data as RemoteSourceItem
     readonly property bool hasSelected: pane.selected !== null && pane.selected !== undefined
     readonly property bool selectedHasBand: hasSelected && pane.selected.band !== null && pane.selected.band !== undefined
-    readonly property var host: {
-        if (!item)
+    readonly property RemoteClient host: {
+        if (!pane.item)
             return null;
         const hosts = RemoteClient.hosts;
         for (let i = 0; i < hosts.length; ++i) {
-            if (hosts[i].serverId === item.serverIdentity)
+            if (hosts[i].serverId === pane.item.serverIdentity)
                 return hosts[i];
         }
         return null;
     }
-    readonly property var snapshot: host ? host.workspaceSnapshot : ({})
-    readonly property var source: {
-        if (!item)
-            return null;
-        const sources = snapshot.analysisSources || [];
+    readonly property WorkspaceSnapshot snapshot: pane.host?.workspaceSnapshot ?? null
+    readonly property remoteSourceDescription source: {
+        if (!pane.item || !pane.snapshot)
+            return {};
+        const sources = pane.snapshot.analysisSources;
         for (let i = 0; i < sources.length; ++i) {
-            if (sources[i].uuid === item.sourceIdentity)
+            if (sources[i].uuid === pane.item.sourceIdentity)
                 return sources[i];
         }
-        return null;
+        return {};
     }
-    readonly property var sourceData: source ? source.data() : ({})
-    readonly property var inputDevices: snapshot.inputDevices || []
+    readonly property bool hasSource: pane.source.uuid !== ""
+    readonly property var sourceData: pane.hasSource ? pane.source.data() : ({})
+    readonly property list<generatorDevice> inputDevices: pane.snapshot?.inputDevices ?? []
     readonly property generatorDevice inputDevice: {
-        if (!source)
+        if (!pane.hasSource)
             return ({});
         for (let i = 0; i < inputDevices.length; ++i) {
             if (inputDevices[i].id === source.deviceId)
@@ -46,7 +47,7 @@ Item {
         return ({});
     }
     readonly property var sourceOptions: {
-        if (!source)
+        if (!pane.hasSource)
             return [];
         const result = [
             {
@@ -58,15 +59,18 @@ Item {
         for (let i = 0; i < candidates.length; ++i) {
             const candidate = candidates[i];
             if (candidate.uuid !== source.uuid && candidate.selectableInput !== false)
-                result.push(candidate.data());
+                result.push({
+                    name: candidate.name,
+                    uuid: candidate.uuid
+                });
         }
         return result;
     }
-    readonly property bool writable: !!source && !!host && host.connectionState === Core.ConnectionState.Connected && snapshot.controlEnabled === true && !commandId
+    readonly property bool writable: pane.hasSource && pane.host?.connectionState === Core.ConnectionState.Connected && pane.snapshot?.controlEnabled === true && !pane.commandId
     property string commandId: ""
     property string message: ""
     property color selectedColor: Design.Theme.defaultSourceColor
-    readonly property var controls: !source ? [] : [
+    readonly property var controls: !pane.hasSource ? [] : [
         {
             key: "name",
             label: qsTr("Name"),
@@ -452,7 +456,7 @@ Item {
         }
     ] : [])
     readonly property var selected: control.currentIndex >= 0 ? controls[control.currentIndex] : null
-    readonly property var selectedData: selected && selected.band && source ? (sourceData.bands || [])[slot.currentIndex] || ({}) : sourceData
+    readonly property var selectedData: selected && selected.band && pane.hasSource ? (sourceData.bands || [])[slot.currentIndex] || ({}) : sourceData
     readonly property var selectedChoices: selected && selected.choicesKey ? selectedData[selected.choicesKey] || [] : selected ? selected.choices || [] : []
     readonly property bool available: !!selected && !!selectedData && !(selected.key === "gain" && selectedData.gainAvailable === false) && !(selected.key === "q" && selectedData.qAvailable === false) && !(selectedData.limited && ["mode", "delay", "polarity"].indexOf(selected.key) >= 0) && !(source.kind === "union" && selected.key === "type" && source.operation === 6) && !(selected.band && (slot.currentIndex < 0 || !(sourceData.bands || []).length)) && !(selected.type === "unionInput" && slot.currentIndex < 0)
     readonly property var numericRange: {
@@ -572,7 +576,7 @@ Item {
     }
 
     function syncValue(): void {
-        if (!selected || !source)
+        if (!selected || !pane.hasSource)
             return;
         sourceValue.text = selectedData[selected.key] === undefined ? "" : String(selectedData[selected.key]);
         if (selected.type === "number")
@@ -675,7 +679,7 @@ Item {
 
             Design.Label {
                 Layout.fillWidth: true
-                text: !pane.host ? qsTr("Host unavailable") : pane.host.peerHost + ":" + pane.host.peerPort + " · " + pane.host.connectionState + (pane.snapshot.controlEnabled ? qsTr(" · control granted") : qsTr(" · read-only"))
+                text: !pane.host ? qsTr("Host unavailable") : pane.host.peerHost + ":" + pane.host.peerPort + " · " + pane.host.connectionStateName + (pane.snapshot?.controlEnabled ? qsTr(" · control granted") : qsTr(" · read-only"))
                 wrapMode: Text.Wrap
             }
 
@@ -689,7 +693,7 @@ Item {
                     Layout.fillWidth: true
                     model: pane.controls
                     textRole: "label"
-                    enabled: !!pane.source
+                    enabled: pane.hasSource
                 }
 
                 Design.ComboBox {
@@ -728,7 +732,7 @@ Item {
                     id: slot
 
                     visible: pane.hasSelected && (pane.selected.type === "unionInput" || pane.selectedHasBand)
-                    model: pane.source ? Array.from({
+                    model: pane.hasSource ? Array.from({
                         length: pane.selected && pane.selected.band ? (pane.sourceData.bands || []).length : (pane.source.count || 0)
                     }, function (_: var, i: int): string {
                         return pane.selected.band ? qsTr("Band %1").arg(i + 1) : qsTr("Input %1").arg(i + 1);
@@ -815,7 +819,7 @@ Item {
 
             Design.Label {
                 Layout.fillWidth: true
-                text: !pane.source ? qsTr("This host source is unavailable.") : pane.source.kind === "input" ? qsTr("Calibration files and archives are managed locally on the host. A loaded host calibration can be enabled here.") : qsTr("File import and export are managed locally on the host.")
+                text: !pane.hasSource ? qsTr("This host source is unavailable.") : pane.source.kind === "input" ? qsTr("Calibration files and archives are managed locally on the host. A loaded host calibration can be enabled here.") : qsTr("File import and export are managed locally on the host.")
                 wrapMode: Text.Wrap
                 color: Design.Theme.secondary
             }

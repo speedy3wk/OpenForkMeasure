@@ -179,6 +179,7 @@ qt_add_qml_module(OpenForkMeasureCore
         src/meta/metainput.h
         src/model/metertablemodel.h
         src/abstract/source.h
+        src/remote/item.h
         src/source/equalizer.h
         src/source/filtersource.h
         src/source/group.h

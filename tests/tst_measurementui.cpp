@@ -9,6 +9,7 @@
 #include <QQmlError>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QtQuickTest/quicktest.h>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QCryptographicHash>
@@ -2906,11 +2907,32 @@ private slots:
         const auto point = workspace.measurements().first().toMap().value("points").toList().first().toMap();
         auto *assistant = find("guidedLocationCorrection");
         QVERIFY(assistant);
-        QVERIFY(QMetaObject::invokeMethod(assistant, "openFor", Q_ARG(QVariant, point)));
+        QVERIFY(QMetaObject::invokeMethod(assistant, "openFor",
+            Q_ARG(workspace::MeasurementPoint, workspace::MeasurementPoint::fromVariantMap(point))));
         QTRY_VERIFY(assistant->property("visible").toBool());
-        QVERIFY(find("locationCorrectionSheet")->property("modal").toBool());
-        QTRY_VERIFY(find("locationCorrectionSheet")->property("height").toDouble() >=
-                    std::min(window->height() - 32.0, 480.0));
+        auto *sheet = find("locationCorrectionSheet");
+        auto *details = find("locationGeneratorDetails");
+        auto *scroll = qobject_cast<QQuickItem *>(find("locationCheckScroll"));
+        QVERIFY(sheet && details && scroll);
+        QVERIFY(sheet->property("modal").toBool());
+        window->resize(1100, 1000);
+        const auto sheetHeight = [&] { return sheet->property("height").toDouble(); };
+        const auto contentHeight = [&] { return scroll->property("contentHeight").toDouble(); };
+        QTRY_VERIFY(contentHeight() > 0 && contentHeight() <= scroll->height() + 1);
+        const auto collapsedHeight = sheetHeight();
+        const auto collapsedContentHeight = contentHeight();
+        QVERIFY(details->setProperty("checked", true));
+        QTRY_VERIFY(contentHeight() > collapsedContentHeight);
+        QTRY_VERIFY(sheetHeight() > collapsedHeight);
+        window->resize(1100, 540);
+        QTRY_VERIFY(sheetHeight() <= window->height() - 32);
+        QTRY_VERIFY(contentHeight() > scroll->height());
+        auto *footerButton = qobject_cast<QQuickItem *>(find("startLocationCheck"));
+        QVERIFY(footerButton);
+        QVERIFY(footerButton->mapToScene({0, footerButton->height()}).y() <= window->height());
+        window->resize(1100, 1000);
+        QVERIFY(details->setProperty("checked", false));
+        QTRY_COMPARE(sheetHeight(), collapsedHeight);
         QVERIFY(!find("startLocationCheck")->property("enabled").toBool());
         QVERIFY(find("locationSignalUnchanged"));
         QVERIFY(find("locationCorrectionTarget"));
@@ -3045,7 +3067,12 @@ private slots:
         workspace::WorkspaceProxy proxy;
         proxy.setLocalWorkspace(&workspace);
         // The fixture transfer is a flat 3.5 dB, so every curve previews the same correction.
-        const auto preview = proxy.locationTransferPreview(baselineResult, targetResult);
+        const auto baselineCapture = proxy.locationCaptureFromReply(baselineResult);
+        const auto targetCapture = proxy.locationCaptureFromReply(targetResult);
+        auto incompleteCapture = baselineResult;
+        incompleteCapture.remove("leqADb");
+        QVERIFY(proxy.locationCaptureFromReply(incompleteCapture).captureId.isEmpty());
+        const auto preview = proxy.locationTransferPreview(baselineCapture, targetCapture);
         QVERIFY(preview.available);
         QVERIFY(std::abs(preview.correctionA - 3.5) < 1e-9);
         QVERIFY(std::abs(preview.correctionC - 3.5) < 1e-9);
@@ -3053,10 +3080,10 @@ private slots:
         QCOMPARE(preview.bandCount, int(math::LocationCorrection::BandFrequencies.size()));
         // Two captures of 40 independent estimates: 4.343 / sqrt(40) per capture, combined in quadrature.
         QVERIFY(std::abs(preview.randomErrorDb - std::hypot(4.3429448, 4.3429448) / std::sqrt(40.0)) < 1e-6);
-        QVERIFY(!proxy.locationTransferPreview({}, targetResult).available);
+        QVERIFY(!proxy.locationTransferPreview({}, targetCapture).available);
         QSignalSpy finished(&proxy, &workspace::WorkspaceProxy::commandFinished);
-        QVERIFY(!proxy.inspectLocationCheck(measurementPointId,
-            baseline.value("measurementId").toString()).toMap().isEmpty());
+        QCOMPARE(proxy.inspectLocationCheck(measurementPointId, baselineCapture.captureId).captureId,
+                 baselineCapture.captureId);
         QTRY_COMPARE(finished.size(), 1);
         QCOMPARE(finished.first().at(2).toString(), QString("completed"));
         QQmlEngine engine;
@@ -3065,7 +3092,8 @@ private slots:
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> editor(component.createWithInitialProperties({{"backend", QVariant::fromValue(&proxy)}}));
         QVERIFY2(editor, qPrintable(component.errorString()));
-        QVERIFY(QMetaObject::invokeMethod(editor.get(), "openFor", Q_ARG(QVariant, QVariant(point))));
+        QVERIFY(QMetaObject::invokeMethod(editor.get(), "openFor",
+            Q_ARG(workspace::MeasurementPoint, workspace::MeasurementPoint::fromVariantMap(point))));
         QVERIFY(editor->property("expanded").toBool());
         QVERIFY(QMetaObject::invokeMethod(editor.get(), "refreshLevel"));
         const auto live = editor->property("liveLevel").toMap();
@@ -3078,10 +3106,10 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(editor.get(), "refreshLevel"));
         QCOMPARE(editor->property("signalAboveBackground").toDouble(), 13.0);
 
-        QVERIFY(editor->setProperty("measurementCapture", baselineResult));
-        auto invalidTarget = targetResult;
-        invalidTarget["captureId"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
-        QVERIFY(editor->setProperty("target", invalidTarget));
+        QVERIFY(editor->setProperty("measurementCapture", QVariant::fromValue(baselineCapture)));
+        auto invalidTarget = targetCapture;
+        invalidTarget.captureId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        QVERIFY(editor->setProperty("target", QVariant::fromValue(invalidTarget)));
         QVERIFY(editor->findChild<QObject *>("microphoneReturnedToMonitoringLocation")->setProperty("checked", true));
         auto *apply = editor->findChild<QObject *>("applyMeasuredLocation");
         QVERIFY(apply);
@@ -3089,7 +3117,7 @@ private slots:
         QVERIFY(editor->property("expanded").toBool());
         QVERIFY(!editor->property("error").toString().isEmpty());
         QCOMPARE(source, originalSource);
-        QVERIFY(editor->setProperty("target", targetResult));
+        QVERIFY(editor->setProperty("target", QVariant::fromValue(targetCapture)));
         QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
         QVERIFY(!editor->property("expanded").toBool());
         // The synthetic transfer is flat, so every curve receives the same correction.
@@ -3798,7 +3826,6 @@ private slots:
         QFETCH(bool, dark);
         provideTestQmlServices();
         QQmlEngine engine;
-        engine.rootContext()->setContextProperty("testDark", dark);
         provideTestAppearance(dark);
         provideTestTheme(engine, dark);
         QList<QQmlError> warnings;
@@ -3809,10 +3836,8 @@ private slots:
         component.setData(R"(
             import QtQuick
             import QtQuick.Window
-            import QtQuick.Controls.Material
             import OpenForkMeasure.Meters as SPL
             Window {
-                Material.theme: testDark ? Material.Dark : Material.Light
                 SPL.Grid {
                     objectName: "profilePanel"
                     width: parent.width
@@ -4129,11 +4154,14 @@ private slots:
         QVERIFY(assistant);
         if (prepared) {
             QVERIFY(QMetaObject::invokeMethod(assistant, "openFor",
-                Q_ARG(QVariant, preparedPoint), Q_ARG(QString, QString("pre"))));
+                Q_ARG(workspace::MeasurementPoint, workspace::MeasurementPoint::fromVariantMap(preparedPoint)),
+                Q_ARG(QString, QString("pre"))));
         } else {
             QVERIFY(QMetaObject::invokeMethod(assistant, "openForSource",
                 Q_ARG(QString, sourceId), Q_ARG(QString, QString("Analysis microphone"))));
         }
+        QCOMPARE(root->findChild<QObject *>("acousticReferenceDb")->property("value").toDouble(), 94.0);
+        QCOMPARE(root->findChild<QObject *>("acousticFrequencyHz")->property("value").toInt(), 1000);
         auto *start = root->findChild<QObject *>("startAcousticCheck");
         QVERIFY(start);
         QVERIFY(start->property("enabled").toBool());
@@ -4186,9 +4214,11 @@ private slots:
         QTest::addColumn<int>("fontPixelSize");
         QTest::addColumn<bool>("audience");
         QTest::newRow("light") << QString("Light") << 760 << 0 << false;
-        QTest::newRow("dark") << QString("Dark") << 760 << 0 << false;
-        QTest::newRow("narrow") << QString("Light") << 400 << 0 << false;
-        QTest::newRow("large-font") << QString("Light") << 760 << 28 << false;
+        if (!qEnvironmentVariableIsEmpty("OPENFORKMEASURE_TEST_SCREENSHOTS")) {
+            QTest::newRow("dark") << QString("Dark") << 760 << 0 << false;
+            QTest::newRow("narrow") << QString("Light") << 400 << 0 << false;
+            QTest::newRow("large-font") << QString("Light") << 760 << 28 << false;
+        }
         QTest::newRow("din-audience") << QString("Light") << 1100 << 0 << true;
     }
 
@@ -4298,6 +4328,32 @@ private slots:
                 return object;
             return findVisual(window->contentItem(), objectName);
         };
+        const auto font = root->property("font").value<QFont>();
+        const bool verifyWhileRemote = theme == "Light" && windowWidth == 760 && fontPixelSize == 0 && !audience;
+        const auto verifyLayout = [&](auto check, bool checkLargeFont = true) {
+            if (!verifyWhileRemote)
+                return true;
+            window->setWidth(400);
+            const bool narrowFits = QQuickTest::qWaitForPolish(window) && QTest::qWaitFor(check);
+            window->setWidth(windowWidth);
+            auto largeFont = font;
+            largeFont.setPixelSize(28);
+            const bool largeFontFits = !checkLargeFont ||
+                (root->setProperty("font", largeFont) && QQuickTest::qWaitForPolish(window) && QTest::qWaitFor(check));
+            const bool fontRestored = !checkLargeFont || root->setProperty("font", font);
+            return narrowFits && largeFontFits && fontRestored &&
+                QQuickTest::qWaitForPolish(window) && QTest::qWaitFor(check);
+        };
+        const auto actionFits = [window](QQuickItem *action) {
+            const auto origin = action->mapToScene(QPointF());
+            return action->isVisible() && origin.x() >= 0 && origin.y() >= 0 &&
+                origin.x() + action->width() <= window->width() &&
+                origin.y() + action->height() <= window->height();
+        };
+        const auto scrollToEnd = [](QObject *flickable) {
+            return flickable->setProperty("contentY", qMax(0., flickable->property("contentHeight").toDouble() -
+                                                          flickable->property("height").toDouble()));
+        };
         auto *prepare = find("newLocalMeasurement");
         QVERIFY(prepare);
         QVERIFY(prepare->property("enabled").toBool());
@@ -4309,6 +4365,13 @@ private slots:
         QTRY_COMPARE(workspace.measurements().size(), 1);
         QTRY_VERIFY(!find("prepareDialog")->property("visible").toBool());
         QTRY_VERIFY(find("capturedPreCheck"));
+        if (windowWidth >= 760 && fontPixelSize == 0) {
+            auto *calibrate = qobject_cast<QQuickItem *>(find("capturedPreCheck"));
+            auto *determine = qobject_cast<QQuickItem *>(find("determineLocationCorrection"));
+            QVERIFY(calibrate && determine);
+            QTRY_VERIFY(qAbs(calibrate->mapToScene({calibrate->width(), 0}).x() -
+                            determine->mapToScene({determine->width(), 0}).x()) <= 1);
+        }
         if (fontPixelSize == 0) {
             auto *jobScroll = find("measurementJobScroll");
             QVERIFY(jobScroll);
@@ -4318,6 +4381,7 @@ private slots:
             QTest::qWait(100);
             auto *recordingAction = qobject_cast<QQuickItem *>(find("measurementRecording"));
             QVERIFY(recordingAction);
+            QVERIFY(verifyLayout([&] { return actionFits(recordingAction); }, false));
             const auto recordingActionOrigin = recordingAction->mapToScene(QPointF());
             QVERIFY2(recordingActionOrigin.y() >= 0 && recordingActionOrigin.y() + recordingAction->height() <= window->height(),
                 qPrintable(QString("Recording action bottom %1, window %2, content %3, scroll %4")
@@ -4344,13 +4408,19 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("capturedCheckDialog"), "close"));
         QTRY_VERIFY(!find("capturedCheckDialog")->property("visible").toBool());
         QVERIFY(QMetaObject::invokeMethod(find("capturedCheckDialog"), "openFor",
-                                          Q_ARG(QVariant, QVariant(point)), Q_ARG(QString, QString("pre"))));
+            Q_ARG(workspace::MeasurementPoint, workspace::MeasurementPoint::fromVariantMap(point)),
+            Q_ARG(QString, QString("pre"))));
         QTRY_VERIFY(find("capturedCheckDialog")->property("visible").toBool());
         QVERIFY(find("calibrationSheet")->property("modal").toBool());
-        QCOMPARE(find("calibrationSheet")->property("height").toDouble(),
-                 std::min(window->height() - 32.0,
-                          std::max(480.0,
-                              find("capturedCheckDialog")->property("implicitHeight").toDouble())));
+        auto *calibrationSheet = find("calibrationSheet");
+        auto *calibrationContent = qobject_cast<QQuickItem *>(find("capturedCheckDialog"));
+        QVERIFY(calibrationContent);
+        QTRY_COMPARE(calibrationSheet->property("height").toDouble(), calibrationContent->height());
+        QVERIFY(calibrationContent->height() <= window->height() - 32);
+        QVERIFY(verifyLayout([&] {
+            return calibrationSheet->property("height").toDouble() == calibrationContent->height() &&
+                calibrationContent->height() <= window->height() - 32;
+        }));
         QVERIFY(!find("saveCapturedCheck")->property("visible").toBool());
         if (theme == "Light" && windowWidth == 760 && fontPixelSize == 0 && !audience) {
             QVERIFY(find("acousticDuration")->setProperty("value", 30));
@@ -4423,6 +4493,7 @@ private slots:
         QTest::qWait(100);
         auto *saveButton = qobject_cast<QQuickItem *>(find("saveCapturedCheck"));
         QVERIFY(saveButton);
+        QVERIFY(verifyLayout([&] { return scrollToEnd(flickable) && actionFits(saveButton); }));
         const auto topLeft = saveButton->mapToScene(QPointF(0, 0));
         QVERIFY(topLeft.x() >= 0);
         QVERIFY(topLeft.y() >= 0);
@@ -4488,6 +4559,7 @@ private slots:
         QTest::qWait(100);
         auto *exportButton = qobject_cast<QQuickItem *>(find("exportStart"));
         QVERIFY(exportButton);
+        QVERIFY(verifyLayout([&] { return scrollToEnd(reportFlickable) && actionFits(exportButton); }));
         const auto reportButtonOrigin = exportButton->mapToScene(QPointF(0, 0));
         QVERIFY(reportButtonOrigin.x() >= 0);
         QVERIFY(reportButtonOrigin.y() >= 0);
@@ -4526,6 +4598,9 @@ private slots:
         QVERIFY(recordingFlickable);
         auto *startRecording = qobject_cast<QQuickItem *>(find("startMeasurementRecording"));
         QVERIFY(startRecording);
+        QVERIFY(verifyLayout([&] {
+            return recordingFlickable->setProperty("contentY", 100) && actionFits(startRecording);
+        }));
         QVERIFY(recordingFlickable->setProperty("contentY", 100));
         QTest::qWait(100);
         const auto startOrigin = startRecording->mapToScene(QPointF());
@@ -4542,6 +4617,7 @@ private slots:
         QTRY_VERIFY(find("numericMeterGrid"));
         auto *stopRecording = qobject_cast<QQuickItem *>(find("stopMeasurementRecording"));
         QVERIFY(stopRecording);
+        QVERIFY(verifyLayout([&] { return actionFits(stopRecording); }));
         if (!screenshotDirectory.isEmpty())
             QVERIFY(window->grabWindow().save(QDir(screenshotDirectory).filePath(
                 QString("live-recording-%1-%2-%3.png").arg(theme).arg(windowWidth).arg(fontPixelSize))));
@@ -4569,7 +4645,6 @@ private slots:
         selectedHost.setDiscoveryEnabled(false);
         auto *measurementsView = find("measurementsView");
         QVERIFY(measurementsView);
-        const bool verifyWhileRemote = theme == "Light" && windowWidth == 760 && fontPixelSize == 0 && !audience;
         if (verifyWhileRemote) {
             QVERIFY(measurementsView->setProperty("selectedRemoteHost",
                 QVariant::fromValue(static_cast<QObject *>(&selectedHost))));

@@ -369,10 +369,12 @@ ListView {
                     z: 3
                     font.pointSize: Design.Theme.fontSizeLarge
                     visible: !sideList.selectionMode && (dragArea.source && dragArea.source.data ? dragArea.source.data.cloneable : false)
+                    Accessible.name: qsTr("Duplicate trace")
 
                     background: Rectangle {
                         radius: Design.Theme.radiusSmall
                         color: cloneButton.down ? Color.transparent(Design.Theme.accent, 0.22) : cloneButton.hovered ? Color.transparent(Design.Theme.accent, 0.12) : "transparent"
+                        border.color: cloneButton.activeFocus ? Design.Theme.accent : "transparent"
                     }
 
                     onClicked: {
@@ -410,10 +412,12 @@ ListView {
                     font.pointSize: Design.Theme.fontSizeLarge
                     visible: !sideList.selectionMode
                     enabled: !dragArea.protectedTrace
+                    Accessible.name: qsTr("Delete trace")
 
                     background: Rectangle {
                         radius: Design.Theme.radiusSmall
                         color: deleteButton.down ? Design.Theme.dangerHover : deleteButton.hovered ? Design.Theme.dangerPressed : "transparent"
+                        border.color: deleteButton.activeFocus ? Design.Theme.accent : "transparent"
                     }
 
                     onClicked: {

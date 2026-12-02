@@ -8,11 +8,12 @@ Basic.ComboBox {
 
     // Draws a divider above this entry, e.g. between quick picks and the full list.
     property int separatorIndex: -1
+    final property bool compact: false
 
     implicitWidth: Math.max(140, implicitContentWidth + leftPadding + rightPadding)
     topInset: Theme.touchInset
     bottomInset: Theme.touchInset
-    implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding) + 2 * Theme.touchInset
+    implicitHeight: Math.max(control.compact ? Theme.controlHeight : Theme.controlHeightMedium, implicitContentHeight + topPadding + bottomPadding) + 2 * Theme.touchInset
     palette.text: Theme.foreground
     palette.buttonText: Theme.foreground
     palette.window: Theme.background
@@ -34,18 +35,18 @@ Basic.ComboBox {
 
         objectName: "comboBoxOption-" + index
         width: control.popup.availableWidth
-        implicitHeight: Math.max(41, implicitContentHeight + topPadding + bottomPadding)
-        leftPadding: 12
-        rightPadding: 12
-        topPadding: 10
-        bottomPadding: 10
+        implicitHeight: Math.max(Theme.touchTargetHeight, Theme.controlHeightMedium, implicitContentHeight + topPadding + bottomPadding)
+        leftPadding: Theme.spacingLarge
+        rightPadding: Theme.spacingLarge
+        topPadding: Theme.spacingMedium
+        bottomPadding: Theme.spacingMedium
         // Read the role through the delegate's model so a renamed entry refreshes while the list is open.
         // Arrays and plain lists carry no roles and fall back to textAt().
         text: {
             const value = control.textRole && option.model ? option.model[control.textRole] : undefined;
             return value !== undefined ? String(value) : control.textAt(option.index);
         }
-        font.pointSize: Theme.fontSizeHeading
+        font: control.font
         highlighted: control.highlightedIndex === index
 
         contentItem: Text {

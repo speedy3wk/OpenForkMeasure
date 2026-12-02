@@ -3,6 +3,7 @@ import QtQuick
 Button {
     id: control
 
+    compact: true
     implicitWidth: implicitContentWidth + leftPadding + rightPadding
     activeFocusOnTab: true
     Accessible.role: Accessible.Button

@@ -184,12 +184,15 @@ findings. Keep it that way:
   item whose implicit height follows its content, or a `Flow` that sets its
   `RowLayout` width, can feed back into a relayout loop; give them a fixed
   implicit/preferred size. Popups and dialogs are not children of layouts.
+- Let `ApplicationWindow` compute its default content padding: Qt includes
+  the header, menu bar, footer and safe area in that geometry. Sheet bodies
+  report their full content height; the host caps the sheet to the window
+  and only the body scrolls.
 
 ### Typed QML when touching a file
 
-The QML compiler can only check and compile bindings whose types it knows.
-Roughly half of the existing bindings are evaluated dynamically; typos there
-only surface at runtime. Reduce this incrementally:
+Concrete types let the QML compiler check member access and compile more
+bindings to C++. Keep these types visible at the boundaries you edit:
 **whenever you edit a QML file, type the parts you touch.**
 
 - Declare properties with their real type: `required property SpectrogramPlot
@@ -223,6 +226,9 @@ not the QML interface. Raw maps are converted at the boundary into the typed
 records in `workspacevalues.h`, while worker IPC, SQLite columns and remote
 protocol handling keep their existing raw representations. Adding a workspace
 field therefore updates its JSON key, typed value member and QML property.
+Guided check editors accept a `measurementPoint`; the remote source editor
+reads source metadata from `WorkspaceSnapshot`. Command payloads and
+per-source editable fields keep their protocol representation at that boundary.
 Command result transport may use `QVariant` only where its payload is selected
 from several schema-specific result shapes; do not expose `QVariantMap` or
 `QVariantList` directly from a QML invokable.
@@ -261,6 +267,13 @@ User text goes through `qsTr()`, formatted values through `Formatter`, and own
 QML properties use `final` unless a deliberate override or extension point is
 required.
 
+Controls inherit the body font from `Design.AppWindow`; use the caption token
+for secondary text and the title token for dialog and sheet headers. Use
+compact controls in property strips and toolbars, standard controls in forms.
+These are minimum visual heights, not fixed sizes: content may grow with the
+font and touch targets are sized separately. Chart annotations and meter
+readouts retain their own scale.
+
 ## QML decision log
 
 Decisions for the QML modernization. Every later rejection and every
@@ -273,7 +286,7 @@ measurement adds a row. Qt column: version the decision was made against.
 | Mobile | Tablet first. A phone layout needs no token or structure change: `compact` step in `Breakpoints`, no fixed minimum widths in `Design/`, `SafeArea` in `AppWindow`. | | 6.12 |
 | Qt minimum | 6.12 = reference. Technology-preview modules (`FlexboxLayout`, `SortFilterProxyModel`, `Synchronizer`, Qt Labs StyleKit) are not used. | Excluded from Qt's compatibility promise. | 6.12 |
 | Storage format | JSON in SQLite stays; typed C++ objects at the QML boundary, parsed strictly. Schema is not normalized. | | 6.12 |
-| Data types | Small flat values are value types (`Q_GADGET` + `QML_VALUE_TYPE`); `Measurement`, `workspaceSnapshot`, `recordings` are object types (`QObject` + `QQmlListProperty`); types QML builds from JS literals use `QML_STRUCTURED_VALUE`. | Large value types are copied on every assignment. | 6.12 |
+| Data types | `Measurement` and `WorkspaceSnapshot` are `QObject` types. Point records and worker snapshots are value types (`Q_GADGET` + `QML_VALUE_TYPE`); values QML constructs from object literals use `QML_STRUCTURED_VALUE`. | Use objects for shared identity and values for snapshots. | 6.12 |
 | `FINAL` | Add `FINAL` where shadowing is intentionally forbidden, but do not mass-mark extensible C++ properties after the chart measurement showed no compiler gain. Own QML properties use `final` where supported unless an extension point requires otherwise. | The ratchet guards regressions without overstating Qt's method-shadowing fix. | 6.12 |
 | Modules | New `OpenForkMeasure.Checks` (`CapturedCheck`, `LocationCheck`, `CalibrationState`, `GeneratorOutput`); `RangeWarning` moves to `Elements/`. | Removes the `Source` to `Measurements` dependency. | 6.12 |
 | `Design/` vs `Elements/` | `Design/`: tokens, re-skins of Qt controls, domain-free compositions; no C++ core types. `Elements/`: shared domain components; may use core and `Design`. | | 6.12 |
@@ -299,6 +312,12 @@ measurement adds a row. Qt column: version the decision was made against.
 | Radii | One token per surface: `radiusTiny` thin bars and handles, `radiusSmall` list rows, menu items and swatches, `radiusMedium` input fields, `radius` buttons and other controls, `radiusLarge` cards, `radiusXLarge` sheets and dialogs. No literal radii in QML. | | 6.12 |
 | Font units | `Theme.fontSize*` are points. Text sized from an item's geometry converts with `Theme.pointsForPixels()`. The C++ plot axis and piano key label sizes stay pixel tokens. macOS is pixel-identical (72 dpi); Windows and Linux render 4/3 larger and must be checked for clipped text. | Qt: `pixelSize` makes the font device dependent. | 6.12 |
 | Touch | `Theme.touchInset` (7 px on iOS and Android) adds hit area around the 34 px control body; `scrollBarWidth` and `splitHandleWidth` are wider on touch. | 34 + 14 = 48 px target. | 6.12 |
+| Dialogs | Use `Design.Dialog` for themed titles, content and supported standard buttons; use `Design.ConfirmationDialog` for simple confirmations. | Keeps dialog styling and focus behavior shared. | 6.12 |
+| Typed panels measured | 5,283/6,581 bindings and functions compiled to C++ (80.3%); 405 dynamic fallbacks and 905 shadowable findings. | Measured after typing the guided-check inputs, worker snapshots and Remote source properties. The CI baseline is unchanged. | 6.12 |
+| Equalizer and profile editor measured | 5,298/6,584 bindings and functions compiled to C++ (80.5%); 365 dynamic fallbacks and 893 shadowable findings. | Typed Equalizer and FilterSource bindings and metric catalog lookups. The CI baseline is unchanged. | 6.12 |
+| Location Correction measured | 5,301/6,584 bindings and functions compiled to C++ (80.5%); 353 dynamic fallbacks and 896 shadowable findings. | Typed inspected captures; command replies still use the shared transport envelope. The CI baseline is unchanged. | 6.12 |
+| Style switch measured | After selecting Basic at compile time in every QML file: `all_qmllint` 0 findings, AOT 4955/6443 (76.9 %, from 65.5 %), 32/32 tests. | | 6.12 |
+| Baseline 2026-11-29 | `scripts/qml-report.sh`: 1670 findings (7 to review, 726 dynamic, 937 known), 4210 of 6428 bindings compiled to C++ (65.5 %); 134 files, 25100 lines; `ctest` 32/32. | Starting point for the ratchet. | 6.12 |
 
 ## Known compiler residue
 
@@ -308,13 +327,19 @@ framework lookups. The chart-subsystem `FINAL` sample made no measurable
 difference (884 shadowable findings before and after adding `FINAL` to every
 chart property), so a project-wide annotation-only migration was rejected.
 
-The CI ratchet freezes AOT coverage and the measured shadowable count in
-`scripts/qml-baseline.json`. Rebaseline it only after an intentional compiler
-improvement and record the measurement.
-| Dialogs | `Design.Dialog` styles the title, body and standard buttons of every `Basic.Dialog`; `Design.ConfirmationDialog` is the one-line ask. No other dialog implementation. Standard buttons are the themed Cancel/No/Close/Yes/OK set; other `standardButtons` flags are not drawn. | The exit, delete-trace and delete-measurement asks looked different before. | 6.12 |
-| Window controls | Every visible Qt control outside `Design/` is a `Design.*` component: ScrollView, SplitView, Dialog, Popup, ProgressBar, ToolTip, TextArea, MenuBar, Drawer, Page, Button, CheckBox and Label. The attached properties `ToolTip.*` and `ScrollBar.*` are qualified with the `Design` import. Only `Basic.*` enums and `ItemDelegate` remain raw. | Keeps one styling path and the palette in `Design/`. | 6.12 |
-| Style switch measured | After selecting Basic at compile time in every QML file: `all_qmllint` 0 findings, AOT 4955/6443 (76.9 %, from 65.5 %), 32/32 tests. | | 6.12 |
-| Baseline 2026-11-29 | `scripts/qml-report.sh`: 1670 findings (7 to review, 726 dynamic, 937 known), 4210 of 6428 bindings compiled to C++ (65.5 %); 134 files, 25100 lines; `ctest` 32/32. | Starting point for the ratchet. | 6.12 |
+The [CI ratchet](../scripts/qml-baseline.json) guards AOT coverage and the
+shadowable count. Review the [compiler report](../scripts/qml-report.sh) across
+all modules. Give data with a fixed schema a concrete type at the QML boundary
+and document remaining dynamic boundaries by cause. Keep Qt runtime fallbacks
+separate from app-owned dynamic data in this review. AOT coverage measures
+compiler output, not runtime performance. See the [native acceptance
+checklist](../tests/README.md#native-qml-acceptance) for UI coverage.
+
+Remote command replies share an operation-dependent payload; convert a reply
+to a typed value once its operation is known. Captured-check evidence and
+live observations still use dynamic payloads; type verified fields at the UI
+boundary when changing those workflows. Editable Profile rule drafts use
+`ListModel` roles until validation creates the Profile snapshot.
 
 ## Report templates
 

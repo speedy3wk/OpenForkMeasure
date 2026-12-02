@@ -42,6 +42,5 @@ Basic.Popup {
 
         title: sheet.title
         subtitle: sheet.subtitle
-        baseFontSize: sheet.font.pointSize
     }
 }

@@ -46,6 +46,7 @@ public:
         TitleRole   = Qt::UserRole + 2,
         CheckedRole = Qt::UserRole + 3,
         ColorRole   = Qt::UserRole + 4,
+        UuidRole    = Qt::UserRole + 5,
     };
 
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;

@@ -38,6 +38,10 @@
 
 using namespace Chart;
 
+namespace {
+void appendTraceIds(const Shared::Source &source, QList<QUuid> &ids);
+}
+
 VariableChart::VariableChart(QQuickItem *parent) :
     QQuickItem(parent),
     m_plot(nullptr),
@@ -88,9 +92,6 @@ void VariableChart::initType()
     case Spectrogram:
         newPlot = new SpectrogramPlot(m_settings, this);
         newPlot->setSelectAppended(false);
-        if (m_sources && !m_sources->firstSource().isNull()) {
-            newPlot->setSelected({m_sources->firstSource()});
-        }
         break;
 
     case CrestFactor:
@@ -126,7 +127,18 @@ void VariableChart::initType()
     const bool replacingPlot = m_plot;
     if (m_plot) {
         if (newPlot && !qobject_cast<SpectrogramPlot *>(m_plot)) {
-            newPlot->setSelected(m_plot->selected());
+            if (m_selected != Spectrogram) {
+                newPlot->setSelected(m_plot->selected());
+            } else if (m_sources) {
+                for (const auto &id : m_plot->selected()) {
+                    QList<QUuid> traces;
+                    appendTraceIds(m_sources->getByUUid(id), traces);
+                    if (!traces.isEmpty()) {
+                        newPlot->setSelected({traces.first()});
+                        break;
+                    }
+                }
+            }
         }
 
         m_plot->clear();
@@ -275,6 +287,8 @@ bool VariableChart::setSelectedSourceIds(const QStringList &ids)
         }
         selected.append(id);
     }
+    if (m_selected == Spectrogram && selected.size() > 1)
+        selected.resize(1);
     m_plot->setSelected(selected);
     return true;
 }

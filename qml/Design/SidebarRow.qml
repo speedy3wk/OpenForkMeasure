@@ -14,9 +14,11 @@ Basic.ItemDelegate {
     hoverEnabled: true
     topInset: Theme.touchInset
     bottomInset: Theme.touchInset
-    implicitHeight: Math.max(Theme.controlHeightRow, content.implicitHeight + 10) + 2 * Theme.touchInset
+    implicitHeight: Math.max(Theme.touchTargetHeight, Math.max(Theme.controlHeightRow, content.implicitHeight + topPadding + bottomPadding))
     leftPadding: 10
     rightPadding: 10
+    topPadding: Theme.spacingSmall
+    bottomPadding: topPadding
     Accessible.name: detail ? title + ", " + detail : title
 
     contentItem: RowLayout {

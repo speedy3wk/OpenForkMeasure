@@ -213,6 +213,7 @@ Item {
                         editable: true
                         enabled: !RemoteServer.active
                         value: RemoteServer.port
+                        locale: Qt.locale("C")
                         inputMethodHints: Qt.ImhDigitsOnly
                         Layout.preferredWidth: 130
                         Accessible.name: qsTr("Remote server port")
@@ -504,6 +505,7 @@ Item {
                 Design.DoubleSpinBox {
                     id: remoteGeneratorGain
 
+                    compact: false
                     Layout.preferredWidth: 130
                     from: -140
                     to: 0
@@ -722,6 +724,7 @@ Item {
                 Design.DoubleSpinBox {
                     id: remoteSweepDuration
 
+                    compact: false
                     from: 0.5
                     to: 60
                     value: parent.generator.duration === undefined ? 0.5 : parent.generator.duration

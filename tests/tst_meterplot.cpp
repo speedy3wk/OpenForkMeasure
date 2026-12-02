@@ -24,6 +24,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QQuickWindow>
+#include <QtQuickTest/quicktest.h>
 #include <QPainter>
 #include <QQuickPaintedItem>
 #include <QJsonArray>
@@ -4093,7 +4094,11 @@ private slots:
         QCOMPARE(chart.plot()->selected().size(), 3);
         QVERIFY(!chart.showSource(sources.addGroup()));
 
+        QVERIFY(chart.setSelectedSourceIds({second.uuid().toString(), direct.uuid().toString()}));
         chart.setType(Chart::Spectrogram);
+        QCOMPARE(chart.plot()->selected(), QList<QUuid>({second.uuid()}));
+        QVERIFY(chart.setSelectedSourceIds({direct.uuid().toString(), second.uuid().toString()}));
+        QCOMPARE(chart.plot()->selected(), QList<QUuid>({direct.uuid()}));
         QVERIFY(chart.showSource(groupSource));
         QCOMPARE(chart.plot()->selected(), QList<QUuid>({first.uuid()}));
     }
@@ -4273,6 +4278,50 @@ private slots:
         QVERIFY(meter);
         QVERIFY(meter->source().isNull());
         QCOMPARE(settings.value("1/2/source").toUuid(), missing);
+    }
+
+    void numericMeterSourcePickerUsesMeterList()
+    {
+        SourceList unrelated(nullptr, false);
+        unrelated.addInput()->setName("Unrelated input");
+        SourceList sources(nullptr, false);
+        const auto first = sources.addInput();
+        const auto second = sources.addInput();
+        first->setName("First meter input");
+        second->setName("Second meter input");
+        MeterTableModel model;
+        model.setSourceList(&sources);
+        auto *meter = model.data(model.index(0, 0), MeterTableModel::MeterRole).value<Chart::MeterPlot *>();
+        QVERIFY(meter);
+        meter->setSource(first.uuid());
+
+        provideTestQmlServices();
+        qmlservices::provide(&unrelated);
+        provideTestAppearance(false);
+        QQmlEngine engine;
+        QQmlComponent component(&engine, "OpenForkMeasure.Meters", "MeterProperties");
+        const QVariantMap data{{"meter", QVariant::fromValue(meter)},
+                               {"grid", QVariantMap{{"model", QVariant::fromValue(&model)}}}};
+        std::unique_ptr<QObject> properties(component.createWithInitialProperties({{"dataObject", data}}));
+        QVERIFY2(properties, qPrintable(component.errorString()));
+        auto *panel = qobject_cast<QQuickItem *>(properties.get());
+        auto *picker = properties->findChild<QQuickItem *>("numericMeterSource");
+        QVERIFY(panel && picker);
+        QQuickWindow window;
+        window.resize(800, 200);
+        panel->setSize(window.size());
+        panel->setParentItem(window.contentItem());
+        window.show();
+        QTRY_VERIFY(window.isExposed());
+        QCOMPARE(picker->property("count").toInt(), 2);
+        QCOMPARE(picker->property("currentText").toString(), first->name());
+        picker->forceActiveFocus();
+        QTRY_VERIFY(picker->hasActiveFocus());
+        QTest::keyClick(&window, Qt::Key_Down);
+        QTRY_COMPARE(meter->source(), second.uuid());
+        QCOMPARE(picker->property("currentText").toString(), second->name());
+        meter->setSource(first.uuid());
+        QTRY_COMPARE(picker->property("currentText").toString(), first->name());
     }
 
     void numericMeterModelNotifiesDimensionChanges()
@@ -5660,6 +5709,21 @@ private slots:
         chart.plot()->setSelected({second->uuid()});
         QTRY_COMPARE(sourceSelector->property("displayText").toString(), QString("Nested trace"));
         QVERIFY(QMetaObject::invokeMethod(sourcePopup, "close"));
+        QTRY_VERIFY(!sourcePopup->property("visible").toBool());
+        sourceSelector->forceActiveFocus();
+        QTest::keyClick(&window, Qt::Key_Space);
+        QTRY_VERIFY(sourcePopup->property("opened").toBool());
+        for (int step = 0; step < 3 && sourceSelector->property("highlightedIndex").toInt() < 2; ++step)
+            QTest::keyClick(&window, Qt::Key_Down);
+        QCOMPARE(sourceSelector->property("highlightedIndex").toInt(), 2);
+        QTest::keyClick(&window, Qt::Key_Space);
+        QTRY_COMPARE(chart.plot()->selected().size(), 2);
+        QVERIFY(sourcePopup->property("opened").toBool());
+        QTest::keyClick(&window, Qt::Key_Return);
+        QTRY_COMPARE(chart.plot()->selected(), QList<QUuid>{second->uuid()});
+        QVERIFY(sourcePopup->property("opened").toBool());
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QTRY_VERIFY(!sourcePopup->property("visible").toBool());
         auto third = std::make_shared<Stored>();
         third->setName("Third trace");
         list.appendItem(Shared::Source(third));
@@ -5766,9 +5830,12 @@ private slots:
         QFETCH(QString, type);
         QFETCH(QString, panel);
         SourceList list(nullptr, false);
+        SourceList unrelatedList(nullptr, false);
         provideTestQmlServices();
         QQmlEngine engine;
-        qmlservices::provide(&list);
+        if (type == "Spectrogram")
+            unrelatedList.addInput()->setName("Unrelated input");
+        qmlservices::provide(type == "Spectrogram" ? &unrelatedList : &list);
         provideTestAppearance(false);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
@@ -5779,9 +5846,12 @@ private slots:
         QQmlComponent component(&engine, "OpenForkMeasure.Plot", panel + "Properties");
         QTRY_VERIFY_WITH_TIMEOUT(!component.isLoading(), 5000);
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
-        std::unique_ptr<QObject> object(component.createWithInitialProperties({
+        QVariantMap properties{
             {"dataObject", QVariant::fromValue(static_cast<QObject *>(chart.plot()))}
-        }));
+        };
+        if (type == "Spectrogram")
+            properties.insert("sources", QVariant::fromValue(chart.sources()));
+        std::unique_ptr<QObject> object(component.createWithInitialProperties(properties));
         QVERIFY2(object, qPrintable(component.errorString()));
         auto *item = qobject_cast<QQuickItem *>(object.get());
         QVERIFY(item);
@@ -5793,7 +5863,7 @@ private slots:
         for (const int width : {456, 1000}) {
             window.resize(width, 156);
             item->setSize(QSizeF(width, 156));
-            QTest::qWait(100);
+            QVERIFY(QQuickTest::qWaitForPolish(&window));
             if (!screenshots.isEmpty())
                 QVERIFY(window.grabWindow().save(QDir(screenshots).filePath(
                     QString("plot-%1-%2.png").arg(panel).arg(width))));
@@ -5930,11 +6000,35 @@ private slots:
             QVERIFY(chart.plot()->property("ymax").toFloat() > chart.plot()->property("ymin").toFloat());
             QCOMPARE(yMin->property("value").toFloat(), chart.plot()->property("ymin").toFloat());
             // The spectrogram shows one source; a source created after the chart must become that source.
+            auto *picker = item->findChild<QQuickItem *>("spectrogramSource");
+            QVERIFY(picker);
             QVERIFY(chart.plot()->selected().isEmpty());
             const auto source = list.addInput();
+            source->setName("First plot input");
             QCOMPARE(chart.plot()->selected(), QList<QUuid>{source.uuid()});
-            QCOMPARE(item->findChild<QObject *>("spectrogramSource")->property("currentText").toString(),
-                     source->name());
+            QTRY_COMPARE(picker->property("currentText").toString(), source->name());
+
+            const auto groupSource = list.addGroup();
+            const auto group = std::dynamic_pointer_cast<Source::Group>(groupSource);
+            QVERIFY(group);
+            const auto second = group->sourceList()->addInput();
+            second->setName("Grouped plot input");
+            QTRY_COMPARE(picker->property("count").toInt(), 2);
+            picker->forceActiveFocus();
+            QTRY_VERIFY(picker->hasActiveFocus());
+            QTest::keyClick(&window, Qt::Key_Down);
+            QTRY_COMPARE(chart.plot()->selected(), QList<QUuid>{second.uuid()});
+            QCOMPARE(picker->property("currentText").toString(), second->name());
+
+            second->setName("Renamed plot input");
+            QTRY_COMPARE(picker->property("currentText").toString(), second->name());
+            QVERIFY(chart.showSource(source));
+            QTRY_COMPARE(picker->property("currentText").toString(), source->name());
+            list.removeItem(groupSource, false);
+            QTRY_COMPARE(picker->property("count").toInt(), 1);
+            list.removeItem(source, false);
+            QTRY_VERIFY(chart.plot()->selected().isEmpty());
+            QTRY_COMPARE(picker->property("currentIndex").toInt(), -1);
         }
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
@@ -5966,7 +6060,8 @@ private slots:
         QQmlComponent propertiesComponent(&engine, "OpenForkMeasure.Plot", "SpectrogramProperties");
         QTRY_VERIFY(!propertiesComponent.isLoading());
         std::unique_ptr<QObject> properties(propertiesComponent.createWithInitialProperties({
-            {"dataObject", QVariant::fromValue(static_cast<QObject *>(chart->plot()))}
+            {"dataObject", QVariant::fromValue(static_cast<QObject *>(chart->plot()))},
+            {"sources", QVariant::fromValue(chart->sources())}
         }));
         QVERIFY2(properties, qPrintable(propertiesComponent.errorString()));
         auto *dialog = properties->findChild<QObject *>("spectrogramExportDialog");
@@ -6031,7 +6126,7 @@ private slots:
         for (const int width : {456, 1000}) {
             window.resize(width, 156);
             item->setSize(QSizeF(width, 156));
-            QTest::qWait(100);
+            QVERIFY(QQuickTest::qWaitForPolish(&window));
             if (!screenshots.isEmpty())
                 QVERIFY(window.grabWindow().save(QDir(screenshots).filePath(
                     QString("source-%1-%2.png").arg(panel).arg(width))));
@@ -6152,7 +6247,6 @@ private slots:
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> object(component.createWithInitialProperties({
             {"dataObject", QVariant::fromValue(source)},
-            {"plot", QVariant::fromValue(static_cast<QObject *>(plot))},
             {"propertiesBar", QVariant::fromValue(bar.get())}
         }));
         QVERIFY2(object, qPrintable(component.errorString()));
@@ -6170,6 +6264,9 @@ private slots:
         auto *point0 = findVisualItem(overlay, "equalizerPoint-0");
         auto *point1 = findVisualItem(overlay, "equalizerPoint-1");
         QVERIFY(point0 && point1);
+        QVERIFY(!point0->isVisible());
+        QVERIFY(object->setProperty("plot", QVariant::fromValue(plot)));
+        QTRY_VERIFY(point0->isVisible());
         QTRY_VERIFY(std::abs(point0->x() + point0->width() / 2 - plot->v2x(1000)) < 0.1);
         first->setResponse(2000, 5);
         QTRY_VERIFY(std::abs(point0->x() + point0->width() / 2 - plot->v2x(2000)) < 0.1);
@@ -6753,19 +6850,19 @@ private slots:
         QTRY_COMPARE(settings.value("layout/measurements/sidebarWidth").toInt(), 330);
         QTest::qWait(250);
         auto *sidebar = qobject_cast<QQuickItem *>(window->findChild<QObject *>("measurementSidebar"));
-        auto *title = qobject_cast<QQuickItem *>(window->findChild<QObject *>("measurementSidebarTitle"));
         auto *overview = qobject_cast<QQuickItem *>(window->findChild<QObject *>("measurementOverview"));
         auto *setup = qobject_cast<QQuickItem *>(window->findChild<QObject *>("measurementSetup"));
-        QVERIFY(sidebar && title && overview && setup);
+        auto *header = qobject_cast<QQuickItem *>(window->findChild<QObject *>("mainHeader"));
+        QVERIFY(sidebar && overview && setup && header);
         for (const int height : {540, 760}) {
             window->resize(1100, height);
             QTest::qWait(100);
-            QVERIFY(title->mapToItem(sidebar, QPointF()).y() < 30);
-            const auto overviewGap = overview->mapToItem(sidebar, QPointF()).y() -
-                                     title->mapToItem(sidebar, QPointF()).y() - title->height();
+            const auto overviewTop = overview->mapToItem(sidebar, QPointF()).y();
+            QVERIFY(overviewTop > 0 && overviewTop <= 16);
+            QVERIFY(overview->mapToScene(QPointF()).y() >= header->mapToScene({0, header->height()}).y());
+            QVERIFY(overview->height() >= overview->implicitHeight());
             const auto actionGap = setup->mapToItem(sidebar, QPointF()).y() -
                                    overview->mapToItem(sidebar, QPointF()).y() - overview->height();
-            QVERIFY(overviewGap >= 0 && overviewGap <= 16);
             QVERIFY(actionGap >= 0 && actionGap <= 16);
         }
         const auto screenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");

@@ -21,7 +21,7 @@ ColumnLayout {
         return metric.customRule === true && metric.recordingAvailable === true;
     })
     readonly property real comparisonTextWidth: Math.max(atOrBelowMetrics.width, belowMetrics.width)
-    readonly property var comparisonChoices: [qsTr("At or below"), qsTr("Below")]
+    readonly property list<string> comparisonChoices: [qsTr("At or below"), qsTr("Below")]
     readonly property profile selectedProfile: selector.currentIndex >= 0 && selector.currentIndex < choices.length ? choices[selector.currentIndex] : ({})
     readonly property string profileId: selectedProfile.id
     readonly property bool custom: customOnly || (selectedProfile.id === "custom" || selectedProfile.saved === true)
@@ -75,7 +75,7 @@ ColumnLayout {
         return id;
     }
 
-    function finiteNumber(text: string): real {
+    function finiteNumber(text: string): bool {
         const value = text.trim();
         return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(value) && Number.isFinite(Number(value));
     }
@@ -89,10 +89,10 @@ ColumnLayout {
         return true;
     }
 
-    function metricFor(id: string): var {
-        return metrics.find(function (metric) {
+    function metricIndex(id: string): int {
+        return form.metrics.findIndex(function (metric: metricCatalogEntry): bool {
             return metric.id === id;
-        }) || null;
+        });
     }
 
     function addRule() {
@@ -355,7 +355,8 @@ ColumnLayout {
                 required property var definition
                 required property string thresholdText
                 required property string comparison
-                readonly property var descriptor: form.metricFor(definition.metric)
+                readonly property int metricIndex: form.metricIndex(extra.definition.metric)
+                readonly property bool hasDescriptor: extra.metricIndex >= 0
 
                 Layout.fillWidth: true
                 spacing: 0
@@ -365,15 +366,20 @@ ColumnLayout {
 
                 LimitRow {
                     removable: true
-                    label: extra.descriptor ? (extra.descriptor.recordingAvailable ? qsTr("%1 · %2").arg(extra.descriptor.label, extra.descriptor.unit) : qsTr("%1 · %2 · unavailable").arg(extra.descriptor.label, extra.descriptor.unit)) : qsTr("%1 · unavailable").arg(extra.definition.metric)
+                    label: {
+                        if (!extra.hasDescriptor)
+                            return qsTr("%1 · unavailable").arg(extra.definition.metric);
+                        const descriptor = form.metrics[extra.metricIndex];
+                        return descriptor.recordingAvailable ? qsTr("%1 · %2").arg(descriptor.label, descriptor.unit) : qsTr("%1 · %2 · unavailable").arg(descriptor.label, descriptor.unit);
+                    }
                     comparison.objectName: form.objectNamePrefix + "customComparison_" + extra.definition.id
                     comparison.currentIndex: extra.comparison === "less-than" ? 1 : 0
                     comparison.Accessible.name: qsTr("Threshold comparison")
                     threshold.objectName: form.objectNamePrefix + "customExtraThreshold_" + extra.definition.id
                     threshold.text: extra.thresholdText
                     threshold.placeholderText: qsTr("Limit")
-                    threshold.Accessible.name: extra.descriptor ? qsTr("%1 limit").arg(extra.descriptor.label) : qsTr("Limit")
-                    remove.Accessible.name: extra.descriptor ? qsTr("Remove %1 limit").arg(extra.descriptor.label) : qsTr("Remove limit")
+                    threshold.Accessible.name: extra.hasDescriptor ? qsTr("%1 limit").arg(form.metrics[extra.metricIndex].label) : qsTr("Limit")
+                    remove.Accessible.name: extra.hasDescriptor ? qsTr("Remove %1 limit").arg(form.metrics[extra.metricIndex].label) : qsTr("Remove limit")
 
                     onComparisonActivated: function (index) {
                         additionalRules.setProperty(extra.index, "comparison", index === 1 ? "less-than" : "less-or-equal");
@@ -388,7 +394,7 @@ ColumnLayout {
                 RowLayout {
                     id: windowRow
 
-                    readonly property var options: extra.descriptor ? extra.descriptor.windowOptionsMinutes || [] : []
+                    readonly property list<int> options: extra.hasDescriptor ? form.metrics[extra.metricIndex].windowOptionsMinutes : []
 
                     visible: options.length > 0
                     Layout.fillWidth: true
@@ -409,7 +415,7 @@ ColumnLayout {
                             return minutes === 1 ? qsTr("1 minute") : qsTr("%1 minutes").arg(minutes);
                         })
                         currentIndex: windowRow.options.indexOf(extra.definition.windowMinutes || 0)
-                        Accessible.name: qsTr("%1 window").arg(extra.descriptor ? extra.descriptor.label : "")
+                        Accessible.name: qsTr("%1 window").arg(extra.hasDescriptor ? form.metrics[extra.metricIndex].label : "")
 
                         onActivated: function (index: int) {
                             form.setWindowMinutes(extra.index, windowRow.options[index]);

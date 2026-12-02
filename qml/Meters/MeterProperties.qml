@@ -61,23 +61,28 @@ Item {
                 spacing: 8
 
                 TitledCombo {
+                    id: sourcePicker
+
+                    objectName: "numericMeterSource"
                     tooltip: qsTr("show only this source")
                     visible: meterProperties.usesSource
                     width: meterProperties.wideWidth
                     height: meterProperties.controlHeight
-                    currentIndex: {
-                        meterProperties.meter ? model.indexOf(meterProperties.meter.source) : -1;
-                    }
+                    enabled: sourcePicker.count > 0
+                    currentValue: meterProperties.meter?.source
+                    displayText: sourcePicker.currentIndex >= 0 ? sourcePicker.currentText : sourcePicker.enabled ? qsTr("Select source") : qsTr("No sources")
                     textRole: "title"
-                    valueRole: "source"
+                    valueRole: "uuid"
 
                     model: SourceModel {
+                        id: sourceModel
+
                         unrollGroups: true
-                        list: Sources
+                        list: meterProperties.meter?.list ?? null
                     }
 
-                    onActivated: function (index: int) {
-                        meterProperties.meter.source = model.get(index);
+                    onActivated: function (index: int): void {
+                        meterProperties.meter.source = sourceModel.get(index);
                     }
                 }
 

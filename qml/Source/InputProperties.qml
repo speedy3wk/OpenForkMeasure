@@ -36,14 +36,14 @@ Item {
     readonly property var dataObjectData: dataObject.data
     readonly property int elementWidth: 132
     readonly property int controlHeight: 44
-    readonly property bool isLocal: dataObjectData.objectName === "Input"
     readonly property InputSource localInput: inputProperties.dataObjectData as InputSource
+    readonly property bool isLocal: inputProperties.localInput !== null
     readonly property string inputGain: localInput?.inputGain ?? ""
     readonly property string changesSinceCalibration: localInput?.changesSinceCalibration ?? ""
     readonly property bool autoShotLocked: isLocal && GeneratorModel.autoShot.lockedSource === String(dataObjectData.uuid)
     readonly property string setupSourceId: String(dataObjectData.uuid).replace(/[{}]/g, "")
-    readonly property var setupWorkerStatus: MeasurementWorker.status
-    readonly property var setupWorkerRecordings: MeasurementWorker.recordings
+    readonly property workerStatus setupWorkerStatus: MeasurementWorker.status
+    readonly property recordings setupWorkerRecordings: MeasurementWorker.recordings
     readonly property string setupWorkerState: MeasurementWorker.connectionState
     readonly property bool sourceBusy: setupWorkerState && setupWorkerStatus && setupWorkerRecordings && MeasurementWorker.sourceMayBeRecording(setupSourceId)
 
@@ -51,7 +51,7 @@ Item {
         inputProperties.dataObjectData.delay = inputProperties.dataObjectData.estimated;
     }
 
-    function store() {
+    function store(): void {
         if (!Sources.storeInOrigin(dataObject))
             Notifier.showError(Sources.traceError);
     }
@@ -176,7 +176,7 @@ Item {
                         color: polarityButton.checked ? Color.transparent(Design.Theme.accent, 0.22) : polarityButton.hovered ? Color.transparent(Design.Theme.accent, 0.10) : Color.transparent(Design.Theme.foreground, 0.06)
                     }
 
-                    onCheckedChanged: inputProperties.dataObjectData.polarity = checked
+                    onToggled: inputProperties.dataObjectData.polarity = checked
                 }
 
                 Design.Button {
@@ -395,7 +395,7 @@ Item {
 
                     function bindDeviceIndex(): void {
                         deviceSelect.currentIndex = Qt.binding(function (): int {
-                            return deviceModel.indexOf(inputProperties.dataObjectData.deviceId);
+                            return inputProperties.localInput ? deviceModel.indexOf(inputProperties.localInput.deviceId) : -1;
                         });
                     }
 
@@ -404,9 +404,7 @@ Item {
                     height: inputProperties.controlHeight
                     textRole: "name"
                     valueRole: "id"
-                    currentIndex: {
-                        model.indexOf(inputProperties.dataObjectData.deviceId);
-                    }
+                    currentIndex: inputProperties.localInput ? deviceModel.indexOf(inputProperties.localInput.deviceId) : -1
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("audio input device")
 
@@ -416,8 +414,8 @@ Item {
                         scope: DeviceModel.InputOnly
                     }
 
-                    onActivated: function (index: int) {
-                        inputProperties.dataObjectData.deviceId = deviceModel.deviceId(index);
+                    onActivated: function (index: int): void {
+                        inputProperties.localInput.deviceId = deviceModel.deviceId(index);
                         updateChannelModels(index);
                     }
                     onCurrentIndexChanged: updateChannelModels(currentIndex)
@@ -479,11 +477,11 @@ Item {
                     Design.CheckBox {
                         objectName: "microphoneResponseEnabled"
                         text: qsTr("Apply")
-                        enabled: inputProperties.isLocal && inputProperties.dataObjectData.calibrationLoaded && !inputProperties.sourceBusy
-                        checked: inputProperties.isLocal && inputProperties.dataObjectData.calibration
+                        enabled: (inputProperties.localInput?.calibrationLoaded ?? false) && !inputProperties.sourceBusy
+                        checked: inputProperties.localInput?.calibration ?? false
                         Accessible.name: qsTr("Apply microphone frequency-response file")
 
-                        onClicked: inputProperties.dataObjectData.calibration = checked
+                        onToggled: inputProperties.localInput.calibration = checked
                     }
 
                     Design.Button {
@@ -636,7 +634,7 @@ Item {
                 wrapMode: Text.WordWrap
                 visible: text.length > 0
                 color: Design.Theme.danger
-                text: inputProperties.dataObjectData.configurationError || gainSpinBox.inputError || referenceOffsetSpinBox.inputError
+                text: inputProperties.localInput?.configurationError || gainSpinBox.inputError || referenceOffsetSpinBox.inputError
             }
         }
     }
@@ -648,25 +646,26 @@ Item {
         title: qsTr("Choose microphone frequency-response file")
         currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)[0]
 
-        onAccepted: inputProperties.dataObjectData.calibration = inputProperties.dataObjectData.loadCalibrationFile(selectedFile)
+        onAccepted: {
+            if (inputProperties.localInput)
+                inputProperties.localInput.calibration = inputProperties.localInput.loadCalibrationFile(openCalibrationFileDialog.selectedFile);
+        }
     }
 
-    Design.Dialog {
+    Design.Popup {
         id: sourceCalibrationSheet
 
         objectName: "analysisCalibrationSheet"
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(parent.width - 32, 620)
-        height: Math.min(parent.height - 32, calibrationAssistant.implicitHeight)
+        height: calibrationAssistant.implicitHeight
         modal: true
+        focus: true
         padding: 0
         closePolicy: Popup.NoAutoClose
+        background: null
 
-        background: Rectangle {
-            color: "transparent"
-            radius: Design.Theme.radiusXLarge
-        }
         Overlay.modal: Rectangle {
             color: Design.Theme.scrim
         }
@@ -674,7 +673,7 @@ Item {
             id: calibrationAssistant
 
             sourceLocked: inputProperties.autoShotLocked
-            maximumHeight: Math.max(160, sourceCalibrationSheet.parent.height - 32)
+            maximumHeight: Math.max(0, sourceCalibrationSheet.parent.height - 32)
 
             // Analysis always works on the local measurement computer.
             backend: WorkspaceProxy {

@@ -57,7 +57,7 @@ Item {
 
                 ColorPicker {
                     objectName: "timelineExceedanceColor"
-                    height: 32
+                    compact: true
                     enabled: properties.dataObject.showExceedance
                     color: properties.dataObject.effectiveExceedanceColor
                     Design.ToolTip.visible: hovered
@@ -87,6 +87,7 @@ Item {
                     ]
 
                     objectName: "timelineTimeAxis"
+                    compact: true
                     implicitContentWidthPolicy: ComboBox.WidestText
                     model: choices.map(function (choice: var): string {
                         return choice.text;
@@ -105,7 +106,7 @@ Item {
                 Design.Button {
                     objectName: "timelineReset"
                     text: qsTr("reset")
-                    height: 32
+                    compact: true
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: properties.fixedSource ? qsTr("Show the whole measurement range again with the automatic level range.") : qsTr("Follow the full timeline again with the automatic level range.")
 
@@ -139,7 +140,7 @@ Item {
                 Design.Button {
                     objectName: "timelineDefaultCurves"
                     text: qsTr("profile curves")
-                    height: 32
+                    compact: true
                     enabled: !properties.dataObject.defaultCurves
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("Show LAeq and the curves the profile assesses")

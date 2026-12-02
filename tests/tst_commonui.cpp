@@ -297,6 +297,8 @@ private slots:
         auto *background = selected->findChild<QObject *>("comboBoxOptionBackground");
         QVERIFY(text && background);
         QCOMPARE(text->property("text").toString(), QString("30 min"));
+        QCOMPARE(text->property("font").value<QFont>().pointSizeF(),
+                 dropdown->property("font").value<QFont>().pointSizeF());
         const auto luminance = [](const QColor &color) {
             const auto channel = [](double value) {
                 return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
@@ -332,21 +334,21 @@ private slots:
         component.setData(R"(
             import QtQuick
             import QtQuick.Controls
-            import OpenForkMeasure.Design as Design
+            import OpenForkMeasure.Elements as Elements
             ApplicationWindow {
                 id: testWindow
                 width: 400; height: 300
                 property var options
-                Design.ComboBox {
+                Elements.DropDown {
                     objectName: "dropdown"
-                    anchors.centerIn: parent
-                    width: 180
+                    anchors.right: parent.right
+                    width: 140
                     model: testWindow.options
                     textRole: "display"
                 }
             }
         )", inlineUrl("DropdownRenameTest.qml"));
-        QStringListModel model(QStringList{"Input", "Other"});
+        QStringListModel model(QStringList{"Input", "Long named microphone input, channel 2"});
         std::unique_ptr<QObject> root(component.createWithInitialProperties(
             {{"options", QVariant::fromValue(static_cast<QObject *>(&model))}}));
         QVERIFY2(root, qPrintable(component.errorString()));
@@ -359,6 +361,14 @@ private slots:
         QTRY_VERIFY(findVisual(window->contentItem(), "comboBoxOption-0", true));
         auto *option = findVisual(window->contentItem(), "comboBoxOption-0", true);
         QCOMPARE(option->property("text").toString(), QString("Input"));
+        auto *longOption = qobject_cast<QQuickItem *>(findVisual(window->contentItem(), "comboBoxOption-1", true));
+        QVERIFY(longOption);
+        auto *longText = longOption->findChild<QQuickItem *>("comboBoxOptionText");
+        QVERIFY(longText);
+        QTRY_VERIFY(longText->property("contentWidth").toDouble() <= longText->width() + 1);
+        const auto longOptionLeft = longOption->mapToScene({0, 0}).x();
+        QVERIFY(longOptionLeft >= -1);
+        QVERIFY(longOptionLeft + longOption->width() <= window->width() + 1);
         QVERIFY(model.setData(model.index(0), "Renamed"));
         QTRY_COMPARE(option->property("text").toString(), QString("Renamed"));
     }
@@ -369,7 +379,7 @@ private slots:
         QTest::addColumn<QString>("state");
         QTest::addColumn<bool>("dark");
         QTest::addColumn<int>("tileWidth");
-        for (const auto &state : {"unknown", "green", "yellow", "red", "unavailable", "rolling"})
+        for (const auto &state : {"unknown", "green", "yellow", "red", "unavailable", "rolling", "silence"})
             for (const bool dark : {false, true})
                 for (const int width : {200, 320})
                     QTest::newRow(qPrintable(QString("%1-%2-%3").arg(state).arg(dark).arg(width)))
@@ -382,7 +392,7 @@ private slots:
         QFETCH(bool, dark);
         QFETCH(int, tileWidth);
         NumericMeterFixture model;
-        model.value = state == "unavailable" ? "unavailable" : "98.7";
+        model.value = state == "unavailable" ? "unavailable" : state == "silence" ? "-inf" : "98.7";
         model.indication = state == "unavailable" ? "unknown" : state;
         model.statusText = state == "unavailable" ? "Waiting for audio" : "Provisional: 42 s / 30 min";
         const auto advice = state == "red" ? "Energy budget exhausted" :
@@ -408,7 +418,6 @@ private slots:
         QQmlEngine engine;
         provideTestAppearance(dark);
         provideTestTheme(engine, dark);
-        engine.rootContext()->setContextProperty("testDark", dark);
         engine.rootContext()->setContextProperty("testMeter", &model);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this,
@@ -417,10 +426,8 @@ private slots:
         component.setData(R"(
             import QtQuick
             import QtQuick.Window
-            import QtQuick.Controls.Material
             import OpenForkMeasure.Meters as SPL
             Window {
-                Material.theme: testDark ? Material.Dark : Material.Light
                 SPL.MeterTile {
                     objectName: "testTile"
                     anchors.fill: parent
@@ -446,6 +453,12 @@ private slots:
         window->resize(tileWidth, 130);
         window->show();
         QTest::qWait(100);
+        auto *readout = object->findChild<QQuickItem *>("numericMeterValue");
+        QVERIFY(readout);
+        if (state == "silence")
+            QCOMPARE(readout->property("text").toString(), QStringLiteral("\u2212\u221E"));
+        else if (state == "unavailable")
+            QCOMPARE(readout->property("text").toString(), QStringLiteral("unavailable"));
         for (const auto &name : {"numericMeterValue", "numericMeterStatus", "numericMeterPreview"}) {
             auto *label = object->findChild<QQuickItem *>(name);
             QVERIFY(label);
@@ -485,6 +498,8 @@ private slots:
             }
         }
         QVERIFY(spinBox);
+        auto *input = spinBox->property("contentItem").value<QQuickItem *>();
+        QVERIFY(input);
         for (const QLocale &locale : {QLocale("de_DE"), QLocale("en_US")}) {
             QVERIFY(spinBox->setProperty("locale", QVariant::fromValue(locale)));
             QCOMPARE(spinBox->property("displayText").toString(), locale.toString(6.5, 'f', 1));
@@ -494,6 +509,13 @@ private slots:
                                             engine.toScriptValue(locale)});
             QVERIFY2(!result.isError(), qPrintable(result.toString()));
             QCOMPARE(result.toNumber(), -12.5);
+            QSignalSpy modified(editor.get(), SIGNAL(valueModified(double)));
+            QVERIFY(editor->setProperty("units", QStringLiteral(" dB")));
+            QCOMPARE(input->property("text").toString(), locale.toString(6.5, 'f', 1) + " dB");
+            QVERIFY(editor->setProperty("units", QString{}));
+            QCOMPARE(input->property("text").toString(), locale.toString(6.5, 'f', 1));
+            QCOMPARE(editor->property("value").toDouble(), 6.5);
+            QVERIFY(modified.isEmpty());
         }
     }
 

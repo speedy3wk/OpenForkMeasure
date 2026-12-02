@@ -15,6 +15,8 @@
  *  You should have received a copy of the GNU General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -27,6 +29,7 @@ Item {
     id: chartProperties
 
     required property SpectrogramPlot dataObject
+    required property SourceList sources
 
     Design.ScrollView {
         id: propertiesScroll
@@ -100,9 +103,10 @@ Item {
                 }
 
                 Design.Button {
-                    implicitHeight: 44
+                    compact: true
                     font.family: Design.Theme.iconFontFamily
                     text: "\ue809"
+                    Accessible.name: qsTr("Pause spectrogram")
                     implicitWidth: 60
                     checkable: true
                     checked: !chartProperties.dataObject.active
@@ -119,10 +123,11 @@ Item {
                 }
 
                 Design.Button {
-                    implicitHeight: 44
+                    compact: true
                     font.family: Design.Theme.iconFontFamily
                     text: "\ue804"
                     implicitWidth: 60
+                    Accessible.name: qsTr("Save chart as an image")
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("save chart as an image")
 
@@ -133,7 +138,7 @@ Item {
                     id: timeRangeButton
 
                     objectName: "spectrogramRangeToggle"
-                    implicitHeight: 44
+                    compact: true
                     text: qsTr("View range")
                     checkable: true
                     Design.ToolTip.visible: hovered
@@ -300,25 +305,26 @@ Item {
                 }
 
                 TitledCombo {
-                    function selectedIndex(): int {
-                        return model.count && chartProperties.dataObject.selected.length ? model.indexOf(chartProperties.dataObject.selected[0]) : -1;
-                    }
+                    id: sourcePicker
 
                     objectName: "spectrogramSource"
                     tooltip: qsTr("show only this source")
                     implicitWidth: 160
-                    currentIndex: selectedIndex()
+                    enabled: sourcePicker.count > 0
+                    currentValue: chartProperties.dataObject.selected[0]
+                    displayText: sourcePicker.currentIndex >= 0 ? sourcePicker.currentText : sourcePicker.enabled ? qsTr("Select source") : qsTr("No sources")
                     textRole: "title"
-                    valueRole: "source"
+                    valueRole: "uuid"
 
                     model: SourceModel {
+                        id: sourceModel
+
                         unrollGroups: true
-                        list: Sources
+                        list: chartProperties.sources
                     }
 
-                    onActivated: function (index) {
-                        chartProperties.dataObject.selected = [model.get(index)];
-                        currentIndex = Qt.binding(selectedIndex);
+                    onActivated: function (index: int): void {
+                        chartProperties.dataObject.selected = [sourceModel.get(index)];
                     }
                 }
 

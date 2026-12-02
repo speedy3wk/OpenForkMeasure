@@ -38,9 +38,9 @@ class FilterSource : public Abstract::Source, public Meta::Filter
     Q_PROPERTY(Meta::Filter::Type type READ type WRITE setType NOTIFY typeChanged)
     Q_PROPERTY(unsigned int order READ order WRITE setOrder NOTIFY orderChanged)
 
-    Q_PROPERTY(float cornerFrequency READ cornerFrequency WRITE setCornerFrequency NOTIFY cornerFrequencyChanged)
-    Q_PROPERTY(float gain READ gain WRITE setGain NOTIFY gainChanged)
-    Q_PROPERTY(float q READ q WRITE setQ NOTIFY qChanged)
+    Q_PROPERTY(float cornerFrequency READ cornerFrequency WRITE setCornerFrequency NOTIFY cornerFrequencyChanged FINAL)
+    Q_PROPERTY(float gain READ gain WRITE setGain NOTIFY gainChanged FINAL)
+    Q_PROPERTY(float q READ q WRITE setQ NOTIFY qChanged FINAL)
     Q_PROPERTY(bool polarity READ polarity WRITE setPolarity NOTIFY polarityChanged)
     Q_PROPERTY(float delay READ delay WRITE setDelay NOTIFY delayChanged)
 

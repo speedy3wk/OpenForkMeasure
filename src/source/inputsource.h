@@ -57,7 +57,7 @@ class InputSource : public Abstract::Source, public Meta::Input
     Q_PROPERTY(float offset READ offset WRITE setOffset NOTIFY offsetChanged)
     Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrectionValue
                WRITE setLocationCorrectionValue NOTIFY locationCorrectionChanged)
-    Q_PROPERTY(QString configurationError READ configurationError NOTIFY configurationErrorChanged)
+    Q_PROPERTY(QString configurationError READ configurationError NOTIFY configurationErrorChanged FINAL)
     Q_PROPERTY(QString inputGain READ inputGainText NOTIFY inputGainChanged FINAL)
     Q_PROPERTY(QString changesSinceCalibration READ changesSinceCalibration NOTIFY calibrationStateChanged FINAL)
     Q_PROPERTY(int dataChanel READ dataChanel WRITE setDataChanel NOTIFY dataChanelChanged)
@@ -79,7 +79,7 @@ class InputSource : public Abstract::Source, public Meta::Input
     Q_PROPERTY(QStringList windows READ getAvailableWindowTypes CONSTANT)
 
     //local properties
-    Q_PROPERTY(QString deviceId READ deviceId WRITE setDeviceId NOTIFY deviceIdChanged REVISION NO_API_REVISION)
+    Q_PROPERTY(QString deviceId READ deviceId WRITE setDeviceId NOTIFY deviceIdChanged REVISION NO_API_REVISION FINAL)
 
     //Current sound level
     Q_PROPERTY(float level READ level NOTIFY levelChanged REVISION NO_API_REVISION)
@@ -94,8 +94,8 @@ class InputSource : public Abstract::Source, public Meta::Input
     Q_PROPERTY(bool error MEMBER m_error NOTIFY errorChanged)
 
     //calibration
-    Q_PROPERTY(bool calibrationLoaded READ calibrationLoaded NOTIFY calibrationLoadedChanged)
-    Q_PROPERTY(bool calibration READ calibration WRITE setCalibration NOTIFY calibrationChanged)
+    Q_PROPERTY(bool calibrationLoaded READ calibrationLoaded NOTIFY calibrationLoadedChanged FINAL)
+    Q_PROPERTY(bool calibration READ calibration WRITE setCalibration NOTIFY calibrationChanged FINAL)
 
     Q_PROPERTY(Meta::Input::InputFilter inputFilter READ inputFilter WRITE setInputFilter NOTIFY inputFilterChanged)
 

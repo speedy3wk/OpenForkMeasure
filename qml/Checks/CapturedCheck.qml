@@ -9,7 +9,7 @@ import OpenForkMeasure.Elements as Elements
 Design.InlineEditor {
     id: editor
 
-    property var point: null
+    property Core.measurementPoint point: ({})
     property var preview: null
     readonly property bool hasPreview: preview !== null
     readonly property bool waitingForFreeSource: sourceBlocked && captureActive === false && busy === false
@@ -19,8 +19,8 @@ Design.InlineEditor {
     property string calibrationSourceName: ""
     property bool sourceLocked: false
     readonly property bool sourceOnly: calibrationSourceId !== ""
-    readonly property string capturePointId: sourceOnly ? calibrationSourceId : point ? point.id : ""
-    readonly property string inputSourceId: sourceOnly ? calibrationSourceId : point ? point.snapshot.sourceId : ""
+    readonly property string capturePointId: sourceOnly ? calibrationSourceId : point.id
+    readonly property string inputSourceId: sourceOnly ? calibrationSourceId : point.snapshot.sourceId
     property string phase: "pre"
     property string operationId: ""
     property string inspectionError: ""
@@ -102,14 +102,14 @@ Design.InlineEditor {
     signal contextWarning(string warning)
 
     function openForSource(sourceId: string, sourceName: string): void {
-        openConfigured(null, "pre", sourceId, sourceName);
+        openConfigured({}, "pre", sourceId, sourceName);
     }
 
-    function openFor(nextPoint: var, nextPhase: string): void {
+    function openFor(nextPoint: Core.measurementPoint, nextPhase: string): void {
         openConfigured(nextPoint, nextPhase, "", "");
     }
 
-    function openConfigured(nextPoint: var, nextPhase: string, sourceId: string, sourceName: string): void {
+    function openConfigured(nextPoint: Core.measurementPoint, nextPhase: string, sourceId: string, sourceName: string): void {
         if (busy)
             return;
         if (sourceId && measurementWorkspace)
@@ -125,8 +125,8 @@ Design.InlineEditor {
         adjusting = false;
         savedCheckId = "";
         captureDirectory = "";
-        const known = nextPoint ? nextPoint.snapshot.chain.acousticCalibration || {} : {};
-        if (Number.isFinite(known.referenceDb) && Number.isFinite(known.frequencyHz)) {
+        const known = nextPoint.snapshot.chain.acousticCalibration;
+        if (known.available && Number.isFinite(known.referenceDb) && Number.isFinite(known.frequencyHz)) {
             referenceDb.value = known.referenceDb;
             frequencyHz.value = known.frequencyHz;
             calibratorReference.currentIndex = known.frequencyHz === 1000 && known.referenceDb === 94 ? 0 : known.frequencyHz === 1000 && known.referenceDb === 114 ? 1 : 2;
@@ -326,7 +326,7 @@ Design.InlineEditor {
     busy: captureActive || !!pendingRequestId
     title: phase === "post" ? qsTr("Final calibration check") : qsTr("Microphone calibration")
     scrollObjectName: "capturedCheckScroll"
-    subtitle: sourceOnly ? calibrationSourceName : point ? (point.snapshot.chain.calibrator ? qsTr("%1 · %2").arg(point.snapshot.name, point.snapshot.chain.calibrator) : point.snapshot.name) : ""
+    subtitle: sourceOnly ? calibrationSourceName : point.snapshot.chain.calibrator ? qsTr("%1 · %2").arg(point.snapshot.name, point.snapshot.chain.calibrator) : point.snapshot.name
 
     actions: [
         Design.Button {
@@ -496,6 +496,7 @@ Design.InlineEditor {
             Design.DoubleSpinBox {
                 id: referenceDb
 
+                compact: false
                 objectName: "acousticReferenceDb"
                 from: 60
                 to: 150

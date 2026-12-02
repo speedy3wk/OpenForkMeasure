@@ -136,10 +136,11 @@ Item {
                 }
 
                 Design.Button {
-                    implicitHeight: 44
+                    compact: true
                     font.family: Design.Theme.iconFontFamily
                     text: "\ue804"
                     implicitWidth: 60
+                    Accessible.name: qsTr("Save chart as an image")
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("save chart as an image")
 
@@ -165,6 +166,7 @@ Item {
                 Design.ComboBox {
                     id: positivePeriod
 
+                    compact: true
                     model: ["±180º", "0..360º"]
                     currentIndex: chartProperties.dataObject.positivePeriod
 

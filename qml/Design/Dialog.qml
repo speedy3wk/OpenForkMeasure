@@ -46,7 +46,7 @@ Basic.Dialog {
             anchors.margins: Design.Theme.spacingXLarge
             text: dialogRoot.title
             visible: text.length > 0
-            font.pointSize: Math.max(Design.Theme.fontSizeTitle, Design.Theme.fontSizeBody * 1.15)
+            font.pointSize: Design.Theme.fontSizeTitle
             font.weight: Font.DemiBold
             wrapMode: Text.Wrap
             Accessible.role: Accessible.Heading
