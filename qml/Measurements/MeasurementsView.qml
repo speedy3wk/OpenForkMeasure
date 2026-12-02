@@ -700,6 +700,7 @@ Design.Pane {
             backend: WorkspaceProxy {
                 localWorkspace: MeasurementWorkspace
                 localWorker: MeasurementWorker
+                localCommands: HostCommands
             }
 
             onClosed: Qt.callLater(function () {
@@ -1728,7 +1729,7 @@ Design.Pane {
                                             remoteCard.commandFailure = qsTr("The remote recording status changed; review it before retrying.");
                                             return;
                                         }
-                                        const id = targetHost.workspaceCommand(targetAction, {
+                                        const id = targetHost.command(targetAction, {
                                             measurementId: targetMeasurementId,
                                             confirmed: true
                                         });
@@ -2004,6 +2005,7 @@ Design.Pane {
 
             localWorkspace: MeasurementWorkspace
             localWorker: MeasurementWorker
+            localCommands: HostCommands
         }
 
         // The context backend: the local workspace and worker, or the remote host
@@ -2013,6 +2015,7 @@ Design.Pane {
 
             localWorkspace: MeasurementWorkspace
             localWorker: MeasurementWorker
+            localCommands: HostCommands
             remoteHost: measurementsView.contextHost
         }
     }

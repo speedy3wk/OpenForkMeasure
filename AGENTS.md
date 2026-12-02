@@ -63,6 +63,11 @@ full CTest suite.
   fact. Unrecorded preparations follow their sources; journal each update.
 - **Deletion stays local.** Never expose deletion of measurements or archives
   to remote clients.
+- **Data types and commands.** Inside the app, domain data is typed `Q_GADGET`
+  structs; `QJsonObject` is only used at storage, worker and remote boundaries
+  with one `fromJson`/`toJson` per struct; no `QVariantMap` in domain code;
+  frozen evidence stays verbatim JSON. Workspace operations have exactly one
+  implementation, `control::Commands`, used by the local UI and remote server.
 - **No backward compatibility** for unreleased development formats; no
   migrations before the first release.
 - **Vocabulary.** Use the terms of the vocabulary table in

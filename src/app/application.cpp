@@ -43,6 +43,7 @@
 #include "worker/workerclient.h"
 #include "worker/workerserver.h"
 #include "workspace/workspace.h"
+#include "control/commands.h"
 
 namespace app
 {
@@ -59,6 +60,7 @@ Application::~Application()
     delete m_autoSaver;
     delete m_client;
     delete m_server;
+    delete m_commands;
     delete m_workspace;
     delete m_worker;
     delete m_targetTrace;
@@ -115,6 +117,7 @@ void Application::wireServices()
     m_targetTrace = new TargetTrace(m_settings->getGroup("targettrace"));
     Notifier::getInstance();
     m_workspace = new workspace::Workspace(QDir(dataDirectory).filePath("workspace/workspace.sqlite"));
+    m_commands = new control::Commands(m_workspace, m_worker, m_sourceList, m_generator);
 
     wireWorkspaceResolvers();
 
@@ -174,6 +177,7 @@ void Application::wireServices()
 
     m_server = new remote::Server(m_generator);
     m_server->setSourceList(m_sourceList);
+    m_server->setHostCommands(m_commands);
     m_server->setWorkspaceServices(m_workspace, m_worker);
     if (m_options.remotePort > 0)
         m_server->setPort(m_options.remotePort);

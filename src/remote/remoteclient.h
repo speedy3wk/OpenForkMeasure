@@ -267,7 +267,7 @@ public:
     Q_INVOKABLE void removeHost(QObject* host);
     Q_INVOKABLE void disconnectHost(QObject* host);
     Q_INVOKABLE void reconnectHost(QObject* host);
-    Q_INVOKABLE QString workspaceCommand(const QString& operation, const QVariantMap& arguments);
+    Q_INVOKABLE QString command(const QString& operation, const QVariantMap& arguments);
     Q_INVOKABLE bool acknowledgeUnknownRecordingCommand(const QString& measurementId);
     Q_INVOKABLE qint64 recordingStatusAgeMs(const QString& measurementId) const;
     Q_INVOKABLE QString recordingTimeline(const QString& measurementId, const QString& measurementPointId,
@@ -312,7 +312,7 @@ signals:
     void recordingCommandsChanged();
     void hostsChanged();
     void selectedHostChanged();
-    void workspaceCommandFinished(const QString& commandId, const QVariantMap& response);
+    void commandFinished(const QString& commandId, const QVariantMap& response);
     void recordingTimelineFinished(const QString& requestId, const QVariantMap& result);
     void reportExportFinished(const QString& requestId, const QVariantMap& result);
 

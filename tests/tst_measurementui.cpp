@@ -525,6 +525,7 @@ class MeasurementUiTest : public QObject
         windows.engine = std::make_unique<QQmlEngine>();
         qmlservices::provide(&fixture.workspace);
         qmlservices::provide(&fixture.worker.client);
+        provideTestHostCommands(&fixture.workspace, &fixture.worker.client);
         provideTestAppearance(dark);
         if (dark)
             provideTestTheme(*windows.engine, dark);
@@ -1029,6 +1030,7 @@ private slots:
             qmlservices::provide(&player);
             provideTestAppearance(false);
             qmlservices::provide(&m_noSources);
+            provideTestHostCommands(&workspace, &viewWorker.client, &m_noSources);
             QList<QQmlError> warnings;
             connect(&engine, &QQmlEngine::warnings, this,
                     [&](const QList<QQmlError>& errors) { warnings.append(errors); });
@@ -1822,8 +1824,10 @@ private slots:
         QQmlApplicationEngine engine;
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         provideTestAppearance(false);
         qmlservices::provide(&sources.list);
+        provideTestHostCommands(&workspace, &worker, &sources.list);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
@@ -1939,6 +1943,7 @@ private slots:
         QQmlApplicationEngine engine;
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         provideTestAppearance(dark);
         provideTestTheme(engine, dark);
         qmlservices::provide(&m_noSources);
@@ -2102,6 +2107,7 @@ private slots:
         QQmlEngine engine;
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker.client);
+        provideTestHostCommands(&workspace, &worker.client);
         provideTestAppearance(false);
         qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
@@ -2159,6 +2165,7 @@ private slots:
         QQmlEngine engine;
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker.client);
+        provideTestHostCommands(&workspace, &worker.client);
         provideTestAppearance(false);
         qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
@@ -2219,6 +2226,7 @@ private slots:
         QQmlEngine engine;
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker.client);
+        provideTestHostCommands(&workspace, &worker.client);
         provideTestAppearance(false);
         qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
@@ -2768,9 +2776,11 @@ private slots:
         QQmlApplicationEngine engine;
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         provideTestAppearance(theme == "Dark");
         provideTestTheme(engine, theme == "Dark");
         qmlservices::provide(&locationSources.list);
+        provideTestHostCommands(&workspace, &worker, &locationSources.list);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlApplicationEngine::warnings, this,
                 [&](const QList<QQmlError>& errors) { warnings.append(errors); });
@@ -2931,6 +2941,7 @@ private slots:
         QQmlApplicationEngine engine;
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         provideTestAppearance(false);
         qmlservices::provide(&m_noSources);
         QList<QQmlError> warnings;
@@ -3197,6 +3208,8 @@ private slots:
         provideTestAppearance(false);
         workspace::WorkspaceProxy proxy;
         proxy.setLocalWorkspace(&workspace);
+        proxy.setLocalCommands(
+            provideTestHostCommands(&workspace, &testQmlServices().worker, &sources.list));
         // The fixture transfer is a flat 3.5 dB, so every curve previews the same correction.
         const auto baselineCapture = proxy.locationCaptureFromReply(baselineResult);
         const auto targetCapture = proxy.locationCaptureFromReply(targetResult);
@@ -3213,7 +3226,8 @@ private slots:
         QVERIFY(std::abs(preview.randomErrorDb - std::hypot(4.3429448, 4.3429448) / std::sqrt(40.0)) < 1e-6);
         QVERIFY(!proxy.locationTransferPreview({}, targetCapture).available);
         QSignalSpy finished(&proxy, &workspace::WorkspaceProxy::commandFinished);
-        QCOMPARE(proxy.inspectLocationCheck(measurementPointId, baselineCapture.captureId).captureId,
+        const auto inspectedCapture = proxy.inspectLocationCheck(measurementPointId, baselineCapture.captureId);
+        QCOMPARE(inspectedCapture.captureId.isEmpty() ? proxy.lastError() : inspectedCapture.captureId,
                  baselineCapture.captureId);
         QTRY_COMPARE(finished.size(), 1);
         QCOMPARE(finished.first().at(2).toString(), QString("completed"));
@@ -3269,11 +3283,16 @@ private slots:
         QVERIFY(workspace.initialize());
         worker::WorkerClient first(directory.filePath("first"), {}, {});
         worker::WorkerClient second(directory.filePath("second"), {}, {});
+        auto sources = std::make_shared<SourceList>(nullptr, false);
+        control::Commands commands(&workspace, &first, sources, std::make_shared<Generator>(nullptr));
+        control::Commands secondCommands(&workspace, &second, sources, std::make_shared<Generator>(nullptr));
+        control::Commands noWorkerCommands(&workspace, nullptr, sources, std::make_shared<Generator>(nullptr));
         remote::Client remote(nullptr);
         remote.setDiscoveryEnabled(false);
         workspace::WorkspaceProxy proxy;
         proxy.setLocalWorkspace(&workspace);
         proxy.setLocalWorker(&first);
+        proxy.setLocalCommands(&commands);
         const auto localId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto remoteId = QUuid::createUuid().toString(QUuid::WithoutBraces);
 
@@ -3287,6 +3306,7 @@ private slots:
         proxy.observeRecording(localId, "dialog");
         QCOMPARE(first.recordingFor(localId).observerCount, 1);
         proxy.setLocalWorker(&second);
+        proxy.setLocalCommands(&secondCommands);
         QCOMPARE(first.recordingFor(localId).observerCount, 0);
         proxy.observeRecording(localId, "dialog");
         QCOMPARE(second.recordingFor(localId).observerCount, 1);
@@ -3295,22 +3315,24 @@ private slots:
         {
             workspace::WorkspaceProxy window;
             window.setLocalWorker(&second);
+            window.setLocalCommands(&secondCommands);
             window.observeRecording(localId, "window");
             QCOMPARE(second.recordingFor(localId).observerCount, 1);
         }
         QCOMPARE(second.recordingFor(localId).observerCount, 0);
 
         QVERIFY(!proxy.stopRecording("invalid"));
-        QVERIFY(proxy.lastError().contains("valid recording ID"));
-        QVERIFY(!second.lastError().isEmpty());
+        QVERIFY(proxy.lastError().contains("recording"));
+        QVERIFY(second.lastError().isEmpty());
         proxy.clearError();
         QVERIFY(proxy.lastError().isEmpty());
-        QVERIFY(!second.lastError().isEmpty());
+        QVERIFY(second.lastError().isEmpty());
         QVERIFY(!proxy.renameJob("missing", "Example"));
         QVERIFY(!proxy.lastError().isEmpty());
         QVERIFY(!proxy.lastError().contains("valid recording ID"));
 
         proxy.setLocalWorker(nullptr);
+        proxy.setLocalCommands(&noWorkerCommands);
         QCoreApplication::processEvents();
         QSignalSpy finished(&proxy, &workspace::WorkspaceProxy::commandFinished);
         const auto requestId = proxy.captureLocation("missing", "measurement", "FOH", 20, {}, {});
@@ -3575,6 +3597,7 @@ private slots:
         QQmlApplicationEngine engine;
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         provideTestAppearance(true);
         provideTestTheme(engine, true);
         qmlservices::provide(&m_noSources);
@@ -3634,6 +3657,7 @@ private slots:
         QQmlApplicationEngine engine;
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         provideTestAppearance(true);
         provideTestTheme(engine, true);
         qmlservices::provide(&m_noSources);
@@ -3737,6 +3761,7 @@ private slots:
         QQmlApplicationEngine engine;
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         provideTestAppearance(true);
         provideTestTheme(engine, true);
         qmlservices::provide(&m_noSources);
@@ -4126,6 +4151,7 @@ private slots:
         QQmlApplicationEngine engine;
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker.client);
+        provideTestHostCommands(&workspace, &worker.client);
         provideTestAppearance(false);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
@@ -4135,7 +4161,7 @@ private slots:
                 "ApplicationWindow { id: harness; width: 900; height: 700; visible: true;"
                 " property var backend: MeasurementWorkspace\n"
                 " Measurement.Recording { objectName: \"recordingSetup\";"
-                " backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker } }\n}\n")
+                " backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker; localCommands: HostCommands } }\n}\n")
                 .toUtf8(),
             QUrl::fromLocalFile(directory.filePath("recording-recovery.qml")));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -4335,6 +4361,7 @@ private slots:
         QQmlEngine engine;
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         provideTestAppearance(false);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
@@ -4350,7 +4377,7 @@ private slots:
                 width: 600; height: 600; visible: true
                 Checks.CapturedCheck {
                     anchors.fill: parent
-                    backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker }
+                    backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker; localCommands: HostCommands }
                 }
             }
         )",
@@ -4512,6 +4539,7 @@ private slots:
         QQmlApplicationEngine engine;
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlApplicationEngine::warnings, this,
                 [&](const QList<QQmlError>& errors) { warnings.append(errors); });

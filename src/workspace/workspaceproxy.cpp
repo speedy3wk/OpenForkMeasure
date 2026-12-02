@@ -61,6 +61,19 @@ void WorkspaceProxy::setLocalWorker(worker::WorkerClient* worker)
     emitAllChanged();
 }
 
+control::Commands* WorkspaceProxy::localCommands() const
+{
+    return m_localCommands;
+}
+
+void WorkspaceProxy::setLocalCommands(control::Commands* commands)
+{
+    if (m_localCommands == commands)
+        return;
+    m_localCommands = commands;
+    emit localCommandsChanged();
+}
+
 void WorkspaceProxy::connectWorkspace()
 {
     if (!m_workspace)
@@ -135,7 +148,7 @@ void WorkspaceProxy::connectRemoteHost()
                 emit recordingTimelineFinished(pending.requestId, pending.measurementId, pending.measurementPointId,
                                                result);
             });
-    connect(m_remoteHost, &remote::Client::workspaceCommandFinished, this,
+    connect(m_remoteHost, &remote::Client::commandFinished, this,
             [this](const QString& commandId, const QVariantMap& response) {
                 const auto pending = m_pendingOperations.take(commandId);
                 if (pending.isEmpty())
@@ -418,34 +431,40 @@ QString WorkspaceProxy::nextRequestId()
     return QStringLiteral("request-%1").arg(++m_requestCounter);
 }
 
-bool WorkspaceProxy::runCommand(const QString& operation, const QVariantMap& arguments,
-                                const std::function<bool()>& local, bool localOnly, LocalBackend backend)
+bool WorkspaceProxy::runCommand(const QString& operation, const QJsonObject& arguments)
 {
     const auto requestId = nextRequestId();
     m_lastRequestId = requestId;
     emit lastRequestIdChanged();
     if (!m_remoteHost) {
         clearError();
-        const bool available = hasLocalBackend(backend);
-        if (!available)
-            setError(backend == LocalBackend::Worker ? tr("The measurement worker is unavailable.")
-                                                     : tr("The measurement workspace is unavailable."));
-        const auto ok = available && local();
-        if (!ok && lastError().isEmpty())
-            setError(tr("The measurement action could not be completed."));
-        const auto error = ok ? QString() : lastError();
-        queueFinished(requestId, operation, ok ? QStringLiteral("completed") : QStringLiteral("failed"), error, {});
-        return ok;
-    }
-    if (localOnly) {
-        const auto message = tr("This action is only available on the measurement host.");
-        setError(message);
-        queueFinished(requestId, operation, QStringLiteral("denied"), message, {});
-        return false;
+        if (!m_localCommands) {
+            const auto error = tr("The host command service is unavailable.");
+            setError(error);
+            queueFinished(requestId, operation, QStringLiteral("unavailable"), error, {});
+            return false;
+        }
+        const auto result = m_localCommands->execute(operation, arguments, control::Origin::Local);
+        const auto state = result.state == CommandState::Completed || result.state == CommandState::Pending
+                               ? QStringLiteral("completed")
+                           : result.state == CommandState::Denied ? QStringLiteral("denied")
+                                                                  : QStringLiteral("failed");
+        if (state != QStringLiteral("completed"))
+            setError(result.error);
+        queueFinished(requestId, operation, state, result.error, result.result.toVariantMap());
+        return result.state == CommandState::Completed || result.state == CommandState::Pending;
     }
     m_remoteError.clear();
     emit lastErrorChanged();
-    const auto commandId = m_remoteHost->workspaceCommand(operation, arguments);
+    if (m_localCommands) {
+        const auto denial = m_localCommands->remoteDenial(operation);
+        if (denial) {
+            setError(denial->error);
+            queueFinished(requestId, operation, QStringLiteral("denied"), denial->error, {});
+            return false;
+        }
+    }
+    const auto commandId = m_remoteHost->command(operation, arguments.toVariantMap());
     if (commandId.isEmpty()) {
         const auto message = tr("Remote control is unavailable.");
         setError(message);
@@ -456,161 +475,36 @@ bool WorkspaceProxy::runCommand(const QString& operation, const QVariantMap& arg
     return true;
 }
 
-QVariantMap WorkspaceProxy::runPayload(const QString& operation, const QVariantMap& arguments,
-                                       const std::function<QVariantMap()>& local, bool localOnly, LocalBackend backend)
+QVariantMap WorkspaceProxy::runPayload(const QString& operation, const QJsonObject& arguments)
 {
     if (!m_remoteHost) {
         const auto requestId = nextRequestId();
         m_lastRequestId = requestId;
         emit lastRequestIdChanged();
-        const bool available = hasLocalBackend(backend);
-        const auto result = available ? local() : QVariantMap();
-        auto error = available                         ? result.value("error").toString()
-                     : backend == LocalBackend::Worker ? tr("The measurement worker is unavailable.")
-                                                       : tr("The measurement workspace is unavailable.");
-        if (available && result.isEmpty() && error.isEmpty())
-            error = m_workspace && !m_workspace->lastError().isEmpty()
-                        ? m_workspace->lastError()
-                        : tr("The measurement action could not be completed.");
-        if (!error.isEmpty() && lastError() != error)
-            setError(error);
-        queueFinished(requestId, operation, error.isEmpty() ? QStringLiteral("completed") : QStringLiteral("failed"),
-                      error, result);
+        const auto outcome =
+            m_localCommands ? m_localCommands->execute(operation, arguments, control::Origin::Local)
+                            : control::CommandResult{CommandState::Unavailable,
+                                                     tr("The host command service is unavailable."), {}};
+        if (!outcome.error.isEmpty())
+            setError(outcome.error);
+        const auto result = outcome.result.toVariantMap();
+        queueFinished(requestId, operation,
+                      outcome.state == CommandState::Completed || outcome.state == CommandState::Pending
+                          ? QStringLiteral("completed")
+                          : QStringLiteral("failed"),
+                      outcome.error, result);
         return result;
     }
     // A remote payload arrives with the reply; the caller correlates it through
     // lastRequestId and commandFinished.
-    runCommand(operation, arguments, []() { return true; }, localOnly);
+    runCommand(operation, arguments);
     return {};
 }
 
 QString WorkspaceProxy::call(const QString& operation, const QVariantMap& arguments)
 {
-    const auto str = [&arguments](const char* key) { return arguments.value(QLatin1String(key)).toString(); };
-    const auto map = [&arguments](const char* key) { return arguments.value(QLatin1String(key)).toMap(); };
-    const auto list = [&arguments](const char* key) { return arguments.value(QLatin1String(key)).toList(); };
-    const auto num = [&arguments](const char* key) { return arguments.value(QLatin1String(key)).toDouble(); };
-    const auto integer = [&arguments](const char* key) { return arguments.value(QLatin1String(key)).toInt(); };
-    const auto flag = [&arguments](const char* key) { return arguments.value(QLatin1String(key)).toBool(); };
-
-    if (operation == QLatin1String("createJob")) {
-        createJob(str("name"), str("profileId"), list("assessmentRules"), str("rationale"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("renameJob")) {
-        renameJob(str("jobId"), str("name"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("updateJobDetails")) {
-        updateJobDetails(str("jobId"), str("venue"), str("client"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("updateJobProfile")) {
-        updateJobProfile(str("jobId"), str("profileId"), list("assessmentRules"), str("rationale"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("saveProfile")) {
-        saveProfile(str("name"), list("assessmentRules"), str("rationale"), str("profileId"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("deleteProfile")) {
-        deleteProfile(str("profileId"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("addPoint")) {
-        addPoint(str("jobId"), str("name"), str("sourceId"), map("chain"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("updatePoint")) {
-        updatePoint(str("jobId"), str("jobPointId"), str("name"), str("sourceId"), map("chain"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("deletePoint")) {
-        deletePoint(str("jobId"), str("jobPointId"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("updateAudienceLocation")) {
-        updateAudienceLocation(str("jobId"), str("jobPointId"), map("location"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("archiveDraft")) {
-        archiveDraft(str("jobId"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("prepareMeasurement")) {
-        prepareMeasurement(str("jobId"), str("name"), str("operatorName"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("renameMeasurement")) {
-        renameMeasurement(str("measurementId"), str("displayName"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("cancelPreparation")) {
-        cancelPreparation(str("measurementId"), str("reason"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("prepareRecording")) {
-        prepareRecording(str("measurementId"), flag("confirmedUnvalidated"), flag("eventAudioEnabled"),
-                         qint64(num("eventAudioBudgetBytes")));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("importRecordedMeasurement")) {
-        importRecordedMeasurement(str("measurementId"), str("directory"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("startRecording")) {
-        startRecording(str("measurementId"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("stopRecording")) {
-        stopRecording(str("measurementId"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("inspectCapturedCheck")) {
-        inspectCapturedCheck(str("measurementPointId"), str("captureId"), str("directory"), flag("post"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("recordCapturedCheck")) {
-        recordCapturedCheck(str("measurementPointId"), str("captureId"), str("directory"), str("expectedDigest"),
-                            flag("post"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("captureCheck")) {
-        return captureCheck(str("measurementPointId"), str("phase"), num("referenceDb"), num("frequencyHz"),
-                            integer("durationSeconds"));
-    }
-    if (operation == QLatin1String("captureLocation")) {
-        return captureLocation(str("measurementPointId"), str("position"), str("locationName"),
-                               integer("durationSeconds"), map("signalSettings"), str("baselineId"));
-    }
-    if (operation == QLatin1String("inspectLocation")) {
-        inspectLocationCheck(str("measurementPointId"), str("captureId"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("applyLocation")) {
-        applyCapturedLocation(str("measurementPointId"), str("baselineId"), str("targetId"), flag("confirmed"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("applyCapturedGain")) {
-        applyCapturedGain(str("measurementPointId"), str("checkId"), flag("confirmed"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("setLocationEnabled")) {
-        setLocationEnabled(str("measurementPointId"), flag("enabled"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("deleteJob")) {
-        deleteJob(str("jobId"));
-        return m_lastRequestId;
-    }
-    if (operation == QLatin1String("deleteMeasurement")) {
-        deleteMeasurement(str("measurementId"));
-        return m_lastRequestId;
-    }
-
-    // An unknown operation is a programming error, not a user-facing failure.
-    Q_ASSERT_X(false, "WorkspaceProxy::call", qPrintable(operation));
-    return {};
+    runCommand(operation, QJsonObject::fromVariantMap(arguments));
+    return m_lastRequestId;
 }
 
 bool WorkspaceProxy::initialize()

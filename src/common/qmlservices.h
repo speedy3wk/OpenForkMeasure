@@ -28,6 +28,7 @@
 #include "audio/eventaudioplayer.h"
 #include "worker/workerclient.h"
 #include "workspace/workspace.h"
+#include "control/commands.h"
 #include "remote/remoteclient.h"
 #include "remote/server.h"
 #include "source/sourcelist.h"
@@ -53,7 +54,6 @@ public:
         }
         return instance;
     }
-
 private:
     static inline QPointer<T> s_instance;
 };
@@ -166,6 +166,19 @@ public:
     static worker::WorkerClient* create(QQmlEngine*, QJSEngine* engine)
     {
         return qmlservices::Instance<worker::WorkerClient>::create(engine);
+    }
+};
+
+struct HostCommandsSingleton {
+    Q_GADGET
+    QML_FOREIGN(control::Commands)
+    QML_SINGLETON
+    QML_NAMED_ELEMENT(HostCommands)
+
+public:
+    static control::Commands* create(QQmlEngine*, QJSEngine* engine)
+    {
+        return qmlservices::Instance<control::Commands>::create(engine);
     }
 };
 

@@ -80,7 +80,7 @@ Item {
             remoteProperties.checkGeneratorResult();
         }
 
-        function onWorkspaceCommandFinished(id, response) {
+        function onCommandFinished(id: string, response: var): void {
             if (id !== remoteProperties.generatorCommandId)
                 return;
             if (["pending", "completed"].indexOf(response.state) < 0) {
@@ -112,7 +112,7 @@ Item {
             }
             remoteProperties.generatorAcknowledged = false;
             remoteProperties.generatorCommandHost = targetHost;
-            remoteProperties.generatorCommandId = remoteProperties.generatorCommandHost.workspaceCommand("setGenerator", {
+            remoteProperties.generatorCommandId = remoteProperties.generatorCommandHost.command("setGenerator", {
                 field: remoteProperties.generatorField,
                 value: remoteProperties.generatorValue,
                 confirmed: true

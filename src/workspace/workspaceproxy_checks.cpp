@@ -12,192 +12,114 @@ namespace workspace
 QVariant WorkspaceProxy::inspectCapturedCheck(const QString& measurementPointId, const QString& captureId,
                                               const QString& directory, bool post)
 {
-    return runPayload(QStringLiteral("inspectCapturedCheck"),
-                      {{"measurementPointId", measurementPointId},
+    return runPayload(QStringLiteral("inspectCapturedCheck"), QJsonObject::fromVariantMap({{"measurementPointId", measurementPointId},
                        {"captureId", captureId},
                        {"directory", directory},
-                       {"post", post}},
-                      [this, measurementPointId, directory, post]() {
-                          return m_workspace->inspectGuidedCheck(measurementPointId, directory, post);
-                      });
+                       {"post", post}}));
 }
 
 bool WorkspaceProxy::recordCapturedCheck(const QString& measurementPointId, const QString& captureId,
                                          const QString& directory, const QString& expectedDigest, bool post)
 {
-    return runCommand(QStringLiteral("recordCapturedCheck"),
-                      {{"measurementPointId", measurementPointId},
+    return runCommand(QStringLiteral("recordCapturedCheck"), QJsonObject::fromVariantMap({{"measurementPointId", measurementPointId},
                        {"captureId", captureId},
                        {"directory", directory},
                        {"expectedDigest", expectedDigest},
-                       {"post", post}},
-                      [this, measurementPointId, directory, expectedDigest, post]() {
-                          return m_workspace->recordGuidedCheck(measurementPointId, directory, expectedDigest, post);
-                      });
+                       {"post", post}}));
 }
 
 QVariant WorkspaceProxy::inspectGuidedCheck(const QString& measurementPointId, const QString& directory, bool post)
 {
-    return runPayload(
-        QStringLiteral("inspectGuidedCheck"),
-        {{"measurementPointId", measurementPointId}, {"directory", directory}, {"post", post}},
-        [this, measurementPointId, directory, post]() {
-            return m_workspace->inspectGuidedCheck(measurementPointId, directory, post);
-        },
-        true);
+    return runPayload(QStringLiteral("inspectGuidedCheck"), QJsonObject::fromVariantMap({{"measurementPointId", measurementPointId}, {"directory", directory}, {"post", post}}));
 }
 
 bool WorkspaceProxy::recordGuidedCheck(const QString& measurementPointId, const QString& directory,
                                        const QString& expectedDigest, bool post)
 {
-    return runCommand(
-        QStringLiteral("recordGuidedCheck"),
-        {{"measurementPointId", measurementPointId},
+    return runCommand(QStringLiteral("recordGuidedCheck"), QJsonObject::fromVariantMap({{"measurementPointId", measurementPointId},
          {"directory", directory},
          {"expectedDigest", expectedDigest},
-         {"post", post}},
-        [this, measurementPointId, directory, expectedDigest, post]() {
-            return m_workspace->recordGuidedCheck(measurementPointId, directory, expectedDigest, post);
-        },
-        true);
+         {"post", post}}));
 }
 
 QVariant WorkspaceProxy::prepareAcousticCheck(const QString& measurementPointId, const QString& phase,
                                               double referenceDb, double frequencyHz, int durationSeconds)
 {
-    return runPayload(
-        QStringLiteral("prepareAcousticCheck"),
-        {{"measurementPointId", measurementPointId},
+    return runPayload(QStringLiteral("prepareAcousticCheck"), QJsonObject::fromVariantMap({{"measurementPointId", measurementPointId},
          {"phase", phase},
          {"referenceDb", referenceDb},
          {"frequencyHz", frequencyHz},
-         {"durationSeconds", durationSeconds}},
-        [this, measurementPointId, phase, referenceDb, frequencyHz, durationSeconds]() {
-            return m_workspace->prepareAcousticCheck(measurementPointId, phase, referenceDb, frequencyHz,
-                                                     durationSeconds);
-        },
-        true);
+         {"durationSeconds", durationSeconds}}));
 }
 
 QString WorkspaceProxy::captureCheck(const QString& measurementPointId, const QString& phase, double referenceDb,
                                      double frequencyHz, int durationSeconds)
 {
-    runCommand(QStringLiteral("captureCheck"),
-               {{"measurementPointId", measurementPointId},
+    runCommand(QStringLiteral("captureCheck"), QJsonObject::fromVariantMap({{"measurementPointId", measurementPointId},
                 {"phase", phase},
                 {"referenceDb", referenceDb},
                 {"frequencyHz", frequencyHz},
                 {"durationSeconds", durationSeconds},
-                {"confirmed", true}},
-               [this, measurementPointId, phase, referenceDb, frequencyHz, durationSeconds]() {
-                   if (!m_worker) {
-                       setError(tr("The measurement worker is unavailable."));
-                       return false;
-                   }
-                   const auto request = m_workspace->prepareAcousticCheck(measurementPointId, phase, referenceDb,
-                                                                          frequencyHz, durationSeconds);
-                   return !request.value("measurementId").toString().isEmpty() && m_worker->startRecording(request);
-               });
+                {"confirmed", true}}));
     return m_lastRequestId;
 }
 
 QVariant WorkspaceProxy::prepareSourceAcousticCheck(const QString& sourceId, double referenceDb, double frequencyHz,
                                                     int durationSeconds)
 {
-    return runPayload(
-        QStringLiteral("prepareSourceAcousticCheck"),
-        {{"sourceId", sourceId},
+    return runPayload(QStringLiteral("prepareSourceAcousticCheck"), QJsonObject::fromVariantMap({{"sourceId", sourceId},
          {"referenceDb", referenceDb},
          {"frequencyHz", frequencyHz},
-         {"durationSeconds", durationSeconds}},
-        [this, sourceId, referenceDb, frequencyHz, durationSeconds]() {
-            return m_workspace->prepareSourceAcousticCheck(sourceId, referenceDb, frequencyHz, durationSeconds);
-        },
-        true);
+         {"durationSeconds", durationSeconds}}));
 }
 
 QVariant WorkspaceProxy::inspectSourceAcousticCheck(const QString& sourceId, const QString& captureId)
 {
-    return runPayload(
-        QStringLiteral("inspectSourceAcousticCheck"), {{"sourceId", sourceId}, {"captureId", captureId}},
-        [this, sourceId, captureId]() { return m_workspace->inspectSourceAcousticCheck(sourceId, captureId); }, true);
+    return runPayload(QStringLiteral("inspectSourceAcousticCheck"), QJsonObject::fromVariantMap({{"sourceId", sourceId}, {"captureId", captureId}}));
 }
 
 bool WorkspaceProxy::applySourceAcousticGain(const QString& sourceId, const QString& captureId,
                                              const QString& expectedDigest, bool confirmed)
 {
-    return runCommand(
-        QStringLiteral("applySourceAcousticGain"),
-        {{"sourceId", sourceId},
+    return runCommand(QStringLiteral("applySourceAcousticGain"), QJsonObject::fromVariantMap({{"sourceId", sourceId},
          {"captureId", captureId},
          {"expectedDigest", expectedDigest},
-         {"confirmed", confirmed}},
-        [this, sourceId, captureId, expectedDigest, confirmed]() {
-            return m_workspace->applySourceAcousticGain(sourceId, captureId, expectedDigest, confirmed);
-        },
-        true);
+         {"confirmed", confirmed}}));
 }
 
 bool WorkspaceProxy::confirmSourceCalibration(const QString& sourceId, const QString& captureId,
                                               const QString& expectedDigest)
 {
-    return runCommand(
-        QStringLiteral("confirmSourceCalibration"),
-        {{"sourceId", sourceId}, {"captureId", captureId}, {"expectedDigest", expectedDigest}},
-        [this, sourceId, captureId, expectedDigest]() {
-            return m_workspace->confirmSourceCalibration(sourceId, captureId, expectedDigest);
-        },
-        true);
+    return runCommand(QStringLiteral("confirmSourceCalibration"), QJsonObject::fromVariantMap({{"sourceId", sourceId}, {"captureId", captureId}, {"expectedDigest", expectedDigest}}));
 }
 
 QVariant WorkspaceProxy::applyCapturedGain(const QString& measurementPointId, const QString& checkId, bool confirmed)
 {
-    return runPayload(QStringLiteral("applyCapturedGain"),
-                      {{"measurementPointId", measurementPointId}, {"checkId", checkId}, {"confirmed", confirmed}},
-                      [this, measurementPointId, checkId, confirmed]() {
-                          return m_workspace->applyCapturedGain(measurementPointId, checkId, confirmed);
-                      });
+    return runPayload(QStringLiteral("applyCapturedGain"), QJsonObject::fromVariantMap({{"measurementPointId", measurementPointId}, {"checkId", checkId}, {"confirmed", confirmed}}));
 }
 
 QVariant WorkspaceProxy::prepareLocationCheck(const QString& measurementPointId, const QString& position,
                                               const QString& locationName, int durationSeconds,
                                               const QVariantMap& signalSettings, const QString& baselineId)
 {
-    return runPayload(
-        QStringLiteral("prepareLocationCheck"),
-        {{"measurementPointId", measurementPointId},
+    return runPayload(QStringLiteral("prepareLocationCheck"), QJsonObject::fromVariantMap({{"measurementPointId", measurementPointId},
          {"position", position},
          {"locationName", locationName},
          {"durationSeconds", durationSeconds},
          {"signalSettings", signalSettings},
-         {"baselineId", baselineId}},
-        [this, measurementPointId, position, locationName, durationSeconds, signalSettings, baselineId]() {
-            return m_workspace->prepareLocationCheck(measurementPointId, position, locationName, durationSeconds,
-                                                     signalSettings, baselineId);
-        },
-        true);
+         {"baselineId", baselineId}}));
 }
 
 QString WorkspaceProxy::captureLocation(const QString& measurementPointId, const QString& position,
                                         const QString& locationName, int durationSeconds,
                                         const QVariantMap& signalSettings, const QString& baselineId)
 {
-    runCommand(QStringLiteral("captureLocation"),
-               {{"measurementPointId", measurementPointId},
+    runCommand(QStringLiteral("captureLocation"), QJsonObject::fromVariantMap({{"measurementPointId", measurementPointId},
                 {"position", position},
                 {"locationName", locationName},
                 {"durationSeconds", durationSeconds},
                 {"signalSettings", signalSettings},
-                {"baselineId", baselineId}},
-               [this, measurementPointId, position, locationName, durationSeconds, signalSettings, baselineId]() {
-                   if (!m_worker) {
-                       setError(tr("The measurement worker is unavailable."));
-                       return false;
-                   }
-                   const auto request = m_workspace->prepareLocationCheck(measurementPointId, position, locationName,
-                                                                          durationSeconds, signalSettings, baselineId);
-                   return !request.value("measurementId").toString().isEmpty() && m_worker->startRecording(request);
-               });
+                {"baselineId", baselineId}}));
     return m_lastRequestId;
 }
 
@@ -219,11 +141,7 @@ LocationCheckCapture LocationCheckCapture::fromVariantMap(const QVariantMap& cap
 
 LocationCheckCapture WorkspaceProxy::inspectLocationCheck(const QString& measurementPointId, const QString& captureId)
 {
-    return LocationCheckCapture::fromVariantMap(runPayload(
-        QStringLiteral("inspectLocation"), {{"measurementPointId", measurementPointId}, {"captureId", captureId}},
-        [this, measurementPointId, captureId]() {
-            return m_workspace->inspectLocationCheck(measurementPointId, captureId);
-        }));
+    return LocationCheckCapture::fromVariantMap(runPayload(QStringLiteral("inspectLocation"), QJsonObject::fromVariantMap({{"measurementPointId", measurementPointId}, {"captureId", captureId}})));
 }
 
 LocationCheckCapture WorkspaceProxy::locationCaptureFromReply(const QVariant& reply) const
@@ -234,15 +152,10 @@ LocationCheckCapture WorkspaceProxy::locationCaptureFromReply(const QVariant& re
 bool WorkspaceProxy::applyCapturedLocation(const QString& measurementPointId, const QString& baselineId,
                                            const QString& targetId, bool confirmed)
 {
-    return runCommand(
-        QStringLiteral("applyLocation"),
-        {{"measurementPointId", measurementPointId},
+    return runCommand(QStringLiteral("applyLocation"), QJsonObject::fromVariantMap({{"measurementPointId", measurementPointId},
          {"baselineId", baselineId},
          {"targetId", targetId},
-         {"confirmed", confirmed}},
-        [this, measurementPointId, baselineId, targetId, confirmed]() {
-            return !m_workspace->applyCapturedLocation(measurementPointId, baselineId, targetId, confirmed).isEmpty();
-        });
+         {"confirmed", confirmed}}));
 }
 
 LocationTransferPreview WorkspaceProxy::locationTransferPreview(const LocationCheckCapture& baseline,
@@ -269,11 +182,7 @@ LocationTransferPreview WorkspaceProxy::locationTransferPreview(const LocationCh
 
 bool WorkspaceProxy::setLocationEnabled(const QString& measurementPointId, bool enabled)
 {
-    return runCommand(QStringLiteral("setLocationEnabled"),
-                      {{"measurementPointId", measurementPointId}, {"enabled", enabled}},
-                      [this, measurementPointId, enabled]() {
-                          return !m_workspace->setLocationEnabled(measurementPointId, enabled).isEmpty();
-                      });
+    return runCommand(QStringLiteral("setLocationEnabled"), QJsonObject::fromVariantMap({{"measurementPointId", measurementPointId}, {"enabled", enabled}}));
 }
 
 } // namespace workspace

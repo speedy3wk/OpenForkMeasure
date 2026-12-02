@@ -10,13 +10,7 @@ namespace workspace
 
 QVariant WorkspaceProxy::clippingEvents(const QString& measurementId, const QString& measurementPointId)
 {
-    return runPayload(
-        QStringLiteral("clippingEvents"),
-        {{"measurementId", measurementId}, {"measurementPointId", measurementPointId}},
-        [this, measurementId, measurementPointId]() {
-            return m_workspace->clippingEvents(measurementId, measurementPointId);
-        },
-        true);
+    return runPayload(QStringLiteral("clippingEvents"), QJsonObject::fromVariantMap({{"measurementId", measurementId}, {"measurementPointId", measurementPointId}}));
 }
 
 QString WorkspaceProxy::clippingEventsAsync(const QString& measurementId, const QString& measurementPointId)
@@ -24,7 +18,7 @@ QString WorkspaceProxy::clippingEventsAsync(const QString& measurementId, const 
     // Local only, and the workspace's own request id is what its reply carries,
     // so it is returned unchanged rather than remapped.
     if (m_remoteHost) {
-        runCommand(QStringLiteral("clippingEvents"), {}, {}, true);
+        runCommand(QStringLiteral("clippingEvents"), QJsonObject::fromVariantMap({}));
         return {};
     }
     return m_workspace ? m_workspace->clippingEventsAsync(measurementId, measurementPointId) : QString();
@@ -36,7 +30,7 @@ QString WorkspaceProxy::inspectEventAudioAsync(const QString& measurementId, con
     // Local only, and the workspace's own request id is what its reply carries,
     // so it is returned unchanged rather than remapped.
     if (m_remoteHost) {
-        runCommand(QStringLiteral("inspectEventAudio"), {}, {}, true);
+        runCommand(QStringLiteral("inspectEventAudio"), QJsonObject::fromVariantMap({}));
         return {};
     }
     return m_workspace ? m_workspace->inspectEventAudioAsync(measurementId, measurementPointId, clipId, offset, limit)
@@ -47,37 +41,22 @@ bool WorkspaceProxy::recordOperatorAnnotation(const QString& measurementId, cons
                                               const QString& sampleFrame, const QString& author,
                                               const QString& category, const QString& text)
 {
-    return runCommand(
-        QStringLiteral("recordOperatorAnnotation"),
-        {{"measurementId", measurementId},
+    return runCommand(QStringLiteral("recordOperatorAnnotation"), QJsonObject::fromVariantMap({{"measurementId", measurementId},
          {"measurementPointId", measurementPointId},
          {"sampleFrame", sampleFrame},
          {"author", author},
          {"category", category},
-         {"text", text}},
-        [this, measurementId, measurementPointId, sampleFrame, author, category, text]() {
-            return m_workspace->recordOperatorAnnotation(measurementId, measurementPointId, sampleFrame, author,
-                                                         category, text);
-        },
-        true);
+         {"text", text}}));
 }
 
 QVariant WorkspaceProxy::operatorAnnotations(const QString& measurementId, int offset, int limit)
 {
-    return runPayload(
-        QStringLiteral("operatorAnnotations"), {{"measurementId", measurementId}, {"offset", offset}, {"limit", limit}},
-        [this, measurementId, offset, limit]() {
-            return m_workspace->operatorAnnotations(measurementId, offset, limit);
-        },
-        true);
+    return runPayload(QStringLiteral("operatorAnnotations"), QJsonObject::fromVariantMap({{"measurementId", measurementId}, {"offset", offset}, {"limit", limit}}));
 }
 
 QVariant WorkspaceProxy::assessRecording(const QString& measurementId, const QVariantList& points, bool live)
 {
-    return runPayload(
-        QStringLiteral("assessRecording"), {{"measurementId", measurementId}, {"points", points}, {"live", live}},
-        [this, measurementId, points, live]() { return m_workspace->assessRecording(measurementId, points, live); },
-        true);
+    return runPayload(QStringLiteral("assessRecording"), QJsonObject::fromVariantMap({{"measurementId", measurementId}, {"points", points}, {"live", live}}));
 }
 
 QVariant WorkspaceProxy::assessLiveRecording(const QString& measurementId, bool live)

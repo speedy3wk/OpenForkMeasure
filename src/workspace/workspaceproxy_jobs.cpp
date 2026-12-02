@@ -9,58 +9,40 @@ namespace workspace
 
 bool WorkspaceProxy::ensureDefaultJob()
 {
-    return runCommand(QStringLiteral("ensureDefaultJob"), {}, [this]() { return m_workspace->ensureDefaultJob(); });
+    return runCommand(QStringLiteral("ensureDefaultJob"), QJsonObject::fromVariantMap({}));
 }
 
 bool WorkspaceProxy::createJob(const QString& name, const QString& profileId, const QVariantList& assessmentRules,
                                const QString& rationale)
 {
-    return runCommand(
-        QStringLiteral("createJob"),
-        {{"name", name}, {"profileId", profileId}, {"assessmentRules", assessmentRules}, {"rationale", rationale}},
-        [this, name, profileId, assessmentRules, rationale]() {
-            return m_workspace->createJob(name, profileId, assessmentRules, rationale);
-        });
+    return runCommand(QStringLiteral("createJob"), QJsonObject::fromVariantMap({{"name", name}, {"profileId", profileId}, {"assessmentRules", assessmentRules}, {"rationale", rationale}}));
 }
 
 bool WorkspaceProxy::renameJob(const QString& jobId, const QString& name)
 {
-    return runCommand(QStringLiteral("renameJob"), {{"jobId", jobId}, {"name", name}},
-                      [this, jobId, name]() { return m_workspace->renameJob(jobId, name); });
+    return runCommand(QStringLiteral("renameJob"), QJsonObject::fromVariantMap({{"jobId", jobId}, {"name", name}}));
 }
 
 bool WorkspaceProxy::updateJobDetails(const QString& jobId, const QString& venue, const QString& client)
 {
-    return runCommand(QStringLiteral("updateJobDetails"), {{"jobId", jobId}, {"venue", venue}, {"client", client}},
-                      [this, jobId, venue, client]() { return m_workspace->updateJobDetails(jobId, venue, client); });
+    return runCommand(QStringLiteral("updateJobDetails"), QJsonObject::fromVariantMap({{"jobId", jobId}, {"venue", venue}, {"client", client}}));
 }
 
 bool WorkspaceProxy::updateJobProfile(const QString& jobId, const QString& profileId,
                                       const QVariantList& assessmentRules, const QString& rationale)
 {
-    return runCommand(
-        QStringLiteral("updateJobProfile"),
-        {{"jobId", jobId}, {"profileId", profileId}, {"assessmentRules", assessmentRules}, {"rationale", rationale}},
-        [this, jobId, profileId, assessmentRules, rationale]() {
-            return m_workspace->updateJobProfile(jobId, profileId, assessmentRules, rationale);
-        });
+    return runCommand(QStringLiteral("updateJobProfile"), QJsonObject::fromVariantMap({{"jobId", jobId}, {"profileId", profileId}, {"assessmentRules", assessmentRules}, {"rationale", rationale}}));
 }
 
 bool WorkspaceProxy::saveProfile(const QString& name, const QVariantList& assessmentRules, const QString& rationale,
                                  const QString& profileId)
 {
-    return runCommand(
-        QStringLiteral("saveProfile"),
-        {{"name", name}, {"assessmentRules", assessmentRules}, {"rationale", rationale}, {"profileId", profileId}},
-        [this, name, assessmentRules, rationale, profileId]() {
-            return m_workspace->saveProfile(name, assessmentRules, rationale, profileId);
-        });
+    return runCommand(QStringLiteral("saveProfile"), QJsonObject::fromVariantMap({{"name", name}, {"assessmentRules", assessmentRules}, {"rationale", rationale}, {"profileId", profileId}}));
 }
 
 bool WorkspaceProxy::deleteProfile(const QString& profileId)
 {
-    return runCommand(QStringLiteral("deleteProfile"), {{"profileId", profileId}},
-                      [this, profileId]() { return m_workspace->deleteProfile(profileId); });
+    return runCommand(QStringLiteral("deleteProfile"), QJsonObject::fromVariantMap({{"profileId", profileId}}));
 }
 
 QVariant WorkspaceProxy::reportLayout(const QString& layoutId)
@@ -75,122 +57,81 @@ QVariant WorkspaceProxy::reportLayout(const QString& layoutId)
 
 QString WorkspaceProxy::saveReportLayout(const QVariantMap& layout)
 {
-    QString id;
-    runCommand(
-        QStringLiteral("saveReportLayout"), {{"layout", layout}},
-        [this, layout, &id]() {
-            id = m_workspace->saveReportLayout(layout);
-            return !id.isEmpty();
-        },
-        true);
-    return id;
+    return runPayload(QStringLiteral("saveReportLayout"), QJsonObject::fromVariantMap({{"layout", layout}}))
+        .value("layoutId")
+        .toString();
 }
 
 bool WorkspaceProxy::deleteReportLayout(const QString& layoutId)
 {
-    return runCommand(
-        QStringLiteral("deleteReportLayout"), {{"layoutId", layoutId}},
-        [this, layoutId]() { return m_workspace->deleteReportLayout(layoutId); }, true);
+    return runCommand(QStringLiteral("deleteReportLayout"), QJsonObject::fromVariantMap({{"layoutId", layoutId}}));
 }
 
 bool WorkspaceProxy::addPoint(const QString& jobId, const QString& name, const QString& sourceId,
                               const QVariantMap& chain)
 {
-    return runCommand(
-        QStringLiteral("addPoint"), {{"jobId", jobId}, {"name", name}, {"sourceId", sourceId}, {"chain", chain}},
-        [this, jobId, name, sourceId, chain]() { return m_workspace->addPoint(jobId, name, sourceId, chain); });
+    return runCommand(QStringLiteral("addPoint"), QJsonObject::fromVariantMap({{"jobId", jobId}, {"name", name}, {"sourceId", sourceId}, {"chain", chain}}));
 }
 
 bool WorkspaceProxy::updatePoint(const QString& jobId, const QString& jobPointId, const QString& name,
                                  const QString& sourceId, const QVariantMap& chain)
 {
-    return runCommand(
-        QStringLiteral("updatePoint"),
-        {{"jobId", jobId}, {"jobPointId", jobPointId}, {"name", name}, {"sourceId", sourceId}, {"chain", chain}},
-        [this, jobId, jobPointId, name, sourceId, chain]() {
-            return m_workspace->updatePoint(jobId, jobPointId, name, sourceId, chain);
-        },
-        true);
+    return runCommand(QStringLiteral("updatePoint"), QJsonObject::fromVariantMap({{"jobId", jobId}, {"jobPointId", jobPointId}, {"name", name}, {"sourceId", sourceId}, {"chain", chain}}));
 }
 
 bool WorkspaceProxy::deletePoint(const QString& jobId, const QString& jobPointId)
 {
-    return runCommand(
-        QStringLiteral("deletePoint"), {{"jobId", jobId}, {"jobPointId", jobPointId}},
-        [this, jobId, jobPointId]() { return m_workspace->deletePoint(jobId, jobPointId); }, true);
+    return runCommand(QStringLiteral("deletePoint"), QJsonObject::fromVariantMap({{"jobId", jobId}, {"jobPointId", jobPointId}}));
 }
 
 bool WorkspaceProxy::updateAudienceLocation(const QString& jobId, const QString& jobPointId,
                                             const QVariantMap& location)
 {
-    return runCommand(QStringLiteral("updateAudienceLocation"),
-                      {{"jobId", jobId}, {"jobPointId", jobPointId}, {"location", location}},
-                      [this, jobId, jobPointId, location]() {
-                          return m_workspace->updateAudienceLocation(jobId, jobPointId, location);
-                      });
+    return runCommand(QStringLiteral("updateAudienceLocation"), QJsonObject::fromVariantMap({{"jobId", jobId}, {"jobPointId", jobPointId}, {"location", location}}));
 }
 
 bool WorkspaceProxy::archiveDraft(const QString& jobId)
 {
-    return runCommand(QStringLiteral("archiveDraft"), {{"jobId", jobId}},
-                      [this, jobId]() { return m_workspace->archiveDraft(jobId); });
+    return runCommand(QStringLiteral("archiveDraft"), QJsonObject::fromVariantMap({{"jobId", jobId}}));
 }
 
 bool WorkspaceProxy::prepareMeasurement(const QString& jobId, const QString& name, const QString& operatorName)
 {
-    return runCommand(
-        QStringLiteral("prepareMeasurement"), {{"jobId", jobId}, {"name", name}, {"operatorName", operatorName}},
-        [this, jobId, name, operatorName]() { return m_workspace->prepareMeasurement(jobId, name, operatorName); });
+    return runCommand(QStringLiteral("prepareMeasurement"), QJsonObject::fromVariantMap({{"jobId", jobId}, {"name", name}, {"operatorName", operatorName}}));
 }
 
 bool WorkspaceProxy::renameMeasurement(const QString& measurementId, const QString& displayName)
 {
-    return runCommand(
-        QStringLiteral("renameMeasurement"), {{"measurementId", measurementId}, {"displayName", displayName}},
-        [this, measurementId, displayName]() { return m_workspace->renameMeasurement(measurementId, displayName); });
+    return runCommand(QStringLiteral("renameMeasurement"), QJsonObject::fromVariantMap({{"measurementId", measurementId}, {"displayName", displayName}}));
 }
 
 bool WorkspaceProxy::cancelPreparation(const QString& measurementId, const QString& reason)
 {
-    return runCommand(
-        QStringLiteral("cancelPreparation"), {{"measurementId", measurementId}, {"reason", reason}},
-        [this, measurementId, reason]() { return m_workspace->cancelPreparation(measurementId, reason); });
+    return runCommand(QStringLiteral("cancelPreparation"), QJsonObject::fromVariantMap({{"measurementId", measurementId}, {"reason", reason}}));
 }
 
 QVariant WorkspaceProxy::prepareRecording(const QString& measurementId, bool confirmedUnvalidated,
                                           bool eventAudioEnabled, qint64 eventAudioBudgetBytes)
 {
-    return runPayload(QStringLiteral("prepareRecording"),
-                      {{"measurementId", measurementId},
+    return runPayload(QStringLiteral("prepareRecording"), QJsonObject::fromVariantMap({{"measurementId", measurementId},
                        {"confirmedUnvalidated", confirmedUnvalidated},
                        {"eventAudioEnabled", eventAudioEnabled},
-                       {"eventAudioBudgetBytes", eventAudioBudgetBytes}},
-                      [this, measurementId, confirmedUnvalidated, eventAudioEnabled, eventAudioBudgetBytes]() {
-                          return m_workspace->prepareRecording(measurementId, confirmedUnvalidated, eventAudioEnabled,
-                                                               eventAudioBudgetBytes);
-                      });
+                       {"eventAudioBudgetBytes", eventAudioBudgetBytes}}));
 }
 
 bool WorkspaceProxy::importRecordedMeasurement(const QString& measurementId, const QString& directory)
 {
-    return runCommand(QStringLiteral("importRecordedMeasurement"),
-                      {{"measurementId", measurementId}, {"directory", directory}}, [this, measurementId, directory]() {
-                          return m_workspace->importRecordedMeasurement(measurementId, directory);
-                      });
+    return runCommand(QStringLiteral("importRecordedMeasurement"), QJsonObject::fromVariantMap({{"measurementId", measurementId}, {"directory", directory}}));
 }
 
 QVariant WorkspaceProxy::recordingScaleSuggestion(const QString& measurementPointId)
 {
-    return runPayload(
-        QStringLiteral("recordingScaleSuggestion"), {{"measurementPointId", measurementPointId}},
-        [this, measurementPointId]() { return m_workspace->recordingScaleSuggestion(measurementPointId); }, true);
+    return runPayload(QStringLiteral("recordingScaleSuggestion"), QJsonObject::fromVariantMap({{"measurementPointId", measurementPointId}}));
 }
 
 QVariant WorkspaceProxy::recordingRequest(const QString& measurementId)
 {
-    return runPayload(
-        QStringLiteral("recordingRequest"), {{"measurementId", measurementId}},
-        [this, measurementId]() { return m_workspace->recordingRequest(measurementId); }, true);
+    return runPayload(QStringLiteral("recordingRequest"), QJsonObject::fromVariantMap({{"measurementId", measurementId}}));
 }
 
 QString WorkspaceProxy::recordingTimeline(const QString& measurementId, const QString& measurementPointId,

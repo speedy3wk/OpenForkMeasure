@@ -622,7 +622,7 @@ Item {
     }
 
     Connections {
-        function onWorkspaceCommandFinished(id: string, response: var): void {
+        function onCommandFinished(id: string, response: var): void {
             if (id !== pane.commandId)
                 return;
             pane.commandId = "";
@@ -655,7 +655,7 @@ Item {
             };
             if (bandIndex >= 0)
                 args.bandIndex = bandIndex;
-            pane.commandId = pane.host.workspaceCommand("setSource", args);
+            pane.commandId = pane.host.command("setSource", args);
             pane.message = pane.commandId ? qsTr("Waiting for host confirmation…") : qsTr("Host is unavailable.");
         }
 

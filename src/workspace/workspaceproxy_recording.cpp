@@ -11,35 +11,40 @@ bool WorkspaceProxy::startRecording(const QString& measurementId)
 {
     // The local request is built from the workspace; the remote host builds its
     // own from the same measurement id, so only the id crosses the wire.
-    return runCommand(
-        QStringLiteral("startRecording"), {{"measurementId", measurementId}, {"confirmed", true}},
-        [this, measurementId]() {
-            QVariantMap request;
-            if (!m_workspace) {
-                setError(tr("The measurement workspace is unavailable."));
-                return false;
-            }
-            if (!m_workspace->validateRecordingRequest(measurementId, request))
-                return false;
-            return m_worker && m_worker->startRecording(request);
-        },
-        false, LocalBackend::Worker);
+    return runCommand(QStringLiteral("startRecording"), QJsonObject::fromVariantMap({{"measurementId", measurementId}, {"confirmed", true}}));
 }
 
 bool WorkspaceProxy::startRecordingRequest(const QVariantMap& request)
 {
     const auto measurementId = request.value("measurementId").toString();
-    return runCommand(
-        QStringLiteral("startRecording"), {{"measurementId", measurementId}, {"confirmed", true}},
-        [this, request]() { return m_worker && m_worker->startRecording(request); }, false, LocalBackend::Worker);
+    const auto requestId = nextRequestId();
+    m_lastRequestId = requestId;
+    emit lastRequestIdChanged();
+    if (m_remoteHost) {
+        const auto id =
+            m_remoteHost->command("startRecording", {{"measurementId", measurementId}, {"confirmed", true}});
+        if (id.isEmpty()) {
+            const auto error = tr("Remote control is unavailable.");
+            setError(error);
+            queueFinished(requestId, "startRecording", "unavailable", error, {});
+            return false;
+        }
+        m_pendingOperations.insert(id, requestId + QLatin1Char('\n') + "startRecording");
+        return true;
+    }
+    clearError();
+    const bool ok = m_worker && m_worker->startRecording(request);
+    const auto error =
+        ok ? QString() : m_worker ? m_worker->lastError() : tr("The measurement worker is unavailable.");
+    if (!error.isEmpty())
+        setError(error);
+    queueFinished(requestId, "startRecording", ok ? "completed" : "failed", error, {});
+    return ok;
 }
 
 bool WorkspaceProxy::stopRecording(const QString& measurementId)
 {
-    return runCommand(
-        QStringLiteral("stopRecording"), {{"measurementId", measurementId}, {"confirmed", true}},
-        [this, measurementId]() { return m_worker && m_worker->stopRecording(measurementId); }, false,
-        LocalBackend::Worker);
+    return runCommand(QStringLiteral("stopRecording"), QJsonObject::fromVariantMap({{"measurementId", measurementId}, {"confirmed", true}}));
 }
 
 void WorkspaceProxy::observeRecording(const QString& measurementId, const QString& observerId)
@@ -118,16 +123,12 @@ bool WorkspaceProxy::sourceMayBeRecording(const QString& sourceId) const
 
 bool WorkspaceProxy::deleteJob(const QString& jobId)
 {
-    return runCommand(
-        QStringLiteral("deleteJob"), {{"jobId", jobId}}, [this, jobId]() { return m_workspace->deleteJob(jobId); },
-        true);
+    return runCommand(QStringLiteral("deleteJob"), QJsonObject::fromVariantMap({{"jobId", jobId}}));
 }
 
 bool WorkspaceProxy::deleteMeasurement(const QString& measurementId)
 {
-    return runCommand(
-        QStringLiteral("deleteMeasurement"), {{"measurementId", measurementId}},
-        [this, measurementId]() { return m_workspace->deleteMeasurement(measurementId); }, true);
+    return runCommand(QStringLiteral("deleteMeasurement"), QJsonObject::fromVariantMap({{"measurementId", measurementId}}));
 }
 
 } // namespace workspace

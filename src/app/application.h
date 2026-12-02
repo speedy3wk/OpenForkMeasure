@@ -43,6 +43,10 @@ namespace workspace
 {
 class Workspace;
 }
+namespace control
+{
+class Commands;
+}
 namespace worker
 {
 class WorkerClient;
@@ -96,6 +100,7 @@ public:
     Generator* generator() const { return m_generator.get(); }
     TargetTrace* targetTrace() const { return m_targetTrace; }
     workspace::Workspace* workspace() const { return m_workspace; }
+    control::Commands* commands() const { return m_commands; }
     worker::WorkerClient* worker() const { return m_worker; }
     audio::EventAudioPlayer* eventAudioPlayer() const { return m_eventAudioPlayer; }
     AutoSaver* autoSaver() const { return m_autoSaver; }
@@ -126,6 +131,7 @@ private:
     std::shared_ptr<Generator> m_generator;
     TargetTrace* m_targetTrace = nullptr;
     workspace::Workspace* m_workspace = nullptr;
+    control::Commands* m_commands = nullptr;
     worker::WorkerClient* m_worker = nullptr;
     audio::EventAudioPlayer* m_eventAudioPlayer = nullptr;
     AutoSaver* m_autoSaver = nullptr;

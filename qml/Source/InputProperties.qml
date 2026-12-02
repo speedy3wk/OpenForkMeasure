@@ -700,6 +700,7 @@ Item {
             backend: WorkspaceProxy {
                 localWorkspace: MeasurementWorkspace
                 localWorker: MeasurementWorker
+                localCommands: HostCommands
             }
 
             onOpened: sourceCalibrationSheet.open()

@@ -30,8 +30,8 @@
 #include "source/sourcewindowing.h"
 #include "source/standardline.h"
 #include "source/equalizer.h"
-#include "audio/client.h"
 #include "workspace/workspace.h"
+#include "control/commands.h"
 #include "report/reporttranslator.h"
 #include "worker/workerclient.h"
 #include <QDir>
@@ -47,75 +47,8 @@
 
 namespace remote
 {
-audio::DeviceInfo::List Server::devices() const
-{
-    return m_deviceListProvider ? m_deviceListProvider() : audio::Client::getInstance()->getDeviceList();
-}
-
 namespace
 {
-
-bool safeSourceLink(const Shared::Source& target, const Shared::Source& candidate)
-{
-    if (!candidate)
-        return true;
-    constexpr int maxGraphSteps = 8192;
-    QVector<QPair<Shared::Source, bool>> pending{{candidate, false}};
-    QSet<const Abstract::Source*> visiting, visited;
-    int steps = 0;
-    while (!pending.isEmpty()) {
-        if (++steps > maxGraphSteps)
-            return false;
-        const auto frame = pending.takeLast();
-        const auto node = frame.first;
-        if (!node)
-            continue;
-        if (frame.second) {
-            visiting.remove(node.get());
-            visited.insert(node.get());
-            continue;
-        }
-        if (node == target || visiting.contains(node.get()))
-            return false;
-        if (visited.contains(node.get()))
-            continue;
-        visiting.insert(node.get());
-        pending.append({node, true});
-        if (const auto composite = std::dynamic_pointer_cast<Union>(node)) {
-            for (const auto& input : composite->sources()) {
-                if (pending.size() >= maxGraphSteps)
-                    return false;
-                pending.append({input, false});
-            }
-        } else if (const auto window = std::dynamic_pointer_cast<Windowing>(node)) {
-            pending.append({window->source(), false});
-        }
-    }
-
-    // Union::setSource also walks Union-only paths without deduplication.
-    // Bound that existing walk before calling it, including shared DAG paths.
-    if (std::dynamic_pointer_cast<Union>(target)) {
-        QVector<Shared::Source> unions{candidate};
-        steps = 0;
-        while (!unions.isEmpty()) {
-            if (++steps > maxGraphSteps)
-                return false;
-            const auto node = unions.takeLast();
-            if (const auto composite = std::dynamic_pointer_cast<Union>(node)) {
-                for (const auto& input : composite->sources()) {
-                    if (++steps > maxGraphSteps)
-                        return false;
-                    if (std::dynamic_pointer_cast<Union>(input)) {
-                        if (unions.size() >= maxGraphSteps)
-                            return false;
-                        unions.append(input);
-                    }
-                }
-            }
-        }
-    }
-    return true;
-}
 
 QJsonValue withoutLocalPaths(const QJsonValue& value)
 {
@@ -248,6 +181,18 @@ void Server::setSourceList(const std::shared_ptr<SourceList>& list)
         return;
     }
     connectSourceList(list.get());
+}
+
+void Server::setHostCommands(control::Commands* commands)
+{
+    if (m_commands)
+        disconnect(m_commands, nullptr, this, nullptr);
+    m_commands = commands;
+    if (m_commands)
+        connect(m_commands, &control::Commands::checkRecordingsChanged, this, [this] {
+            if (m_workspace && m_worker)
+                syncObservedRecordings();
+        });
 }
 
 void Server::setWorkspaceServices(workspace::Workspace* workspace, worker::WorkerClient* worker)
@@ -714,257 +659,8 @@ QByteArray Server::reportRequest(const QJsonObject& message)
     return reportChunkReply(message, kind, transferId, it.value());
 }
 
-void Server::releaseStoppedChecks(const QString& measurementPointId, const QString& phase, const QString& keepId)
-{
-    for (auto it = m_acousticChecks.begin(); it != m_acousticChecks.end();) {
-        const auto recording = m_worker->recordingFor(it.key());
-        if (it.key() != keepId && it.value().value("measurementPointId").toString() == measurementPointId &&
-            it.value().value("phase").toString() == phase && recording.fresh &&
-            (recording.state == "stopped" || recording.state == "failed")) {
-            m_worker->releaseRecording(it.key(), QStringLiteral("remote-server"));
-            m_observedMeasurements.remove(it.key());
-            it = m_acousticChecks.erase(it);
-        } else {
-            ++it;
-        }
-    }
-}
-
 namespace
 {
-
-QString argString(const QJsonObject& args, const char* key)
-{
-    return args.value(QLatin1String(key)).toString();
-}
-
-bool confirmed(const QJsonObject& args)
-{
-    return args.value("confirmed") == QJsonValue(true);
-}
-
-bool integerIn(const QJsonValue& value, qsizetype low, qsizetype high)
-{
-    return value.isDouble() && value.toDouble() == double(value.toInt()) && value.toInt() >= low &&
-           value.toInt() <= high;
-}
-
-bool realIn(const QJsonValue& value, double low, double high)
-{
-    return value.isDouble() && std::isfinite(value.toDouble()) && value.toDouble() >= low && value.toDouble() <= high;
-}
-
-QByteArray commandReply(const QUuid& id, const QString& operation, const QString& state, const QString& error = {},
-                        const QVariantMap& result = {})
-{
-    return QJsonDocument(QJsonObject{{"message", "workspaceCommandResult"},
-                                     {"protocolVersion", PROTOCOL_VERSION},
-                                     {"commandId", id.toString(QUuid::WithoutBraces)},
-                                     {"operation", operation},
-                                     {"state", state},
-                                     {"error", error},
-                                     {"result", withoutLocalPaths(QJsonObject::fromVariantMap(result))}})
-        .toJson(QJsonDocument::Compact);
-}
-
-bool linkableSource(const Shared::Source& target, const Shared::Source& candidate)
-{
-    return candidate && !std::dynamic_pointer_cast<remote::Item>(candidate) &&
-           !std::dynamic_pointer_cast<Source::Group>(candidate) && safeSourceLink(target, candidate);
-}
-
-std::optional<bool> applyCommonSetting(const Shared::Source& target, const QString& field, const QJsonValue& value)
-{
-    if (field == "name" && value.isString() && !value.toString().trimmed().isEmpty() &&
-        value.toString().size() <= 200) {
-        if (const auto filter = std::dynamic_pointer_cast<FilterSource>(target))
-            filter->setAutoName(false);
-        if (const auto composite = std::dynamic_pointer_cast<Union>(target))
-            composite->setAutoName(false);
-        target->setName(value.toString().trimmed());
-        return true;
-    }
-    if (field == "color" && value.isString() && QColor(value.toString()).isValid()) {
-        target->setColor(QColor(value.toString()));
-        return true;
-    }
-    if (field == "active" && value.isBool()) {
-        target->setActive(value.toBool());
-        return true;
-    }
-    return std::nullopt;
-}
-
-std::optional<bool> applyStoredSetting(const Shared::Source& target, const QString& field, const QJsonValue& value)
-{
-    const auto stored = std::dynamic_pointer_cast<Stored>(target);
-    if (!stored)
-        return std::nullopt;
-    if (field == "notes" && value.isString() && value.toString().size() <= 4096)
-        stored->setNotes(value.toString());
-    else if (field == "polarity" && value.isBool())
-        stored->setPolarity(value.toBool());
-    else if (field == "inverse" && value.isBool())
-        stored->setInverse(value.toBool());
-    else if (field == "ignoreCoherence" && value.isBool())
-        stored->setIgnoreCoherence(value.toBool());
-    else if (field == "gain" && realIn(value, -30, 30))
-        stored->setGain(float(value.toDouble()));
-    else if (field == "delay" && realIn(value, -100, 100))
-        stored->setDelay(float(value.toDouble()));
-    else
-        return std::nullopt;
-    return true;
-}
-
-std::optional<bool> applyFilterSetting(const Shared::Source& target, const QString& field, const QJsonValue& value)
-{
-    const auto filter = std::dynamic_pointer_cast<FilterSource>(target);
-    if (!filter)
-        return std::nullopt;
-    if (field == "type" && integerIn(value, 0, filter->getAvailableTypes().size() - 1))
-        filter->setType(static_cast<Meta::Filter::Type>(value.toInt()));
-    else if (field == "mode" && !filter->limited() && integerIn(value, 0, filter->getAvailableModes().size() - 1))
-        filter->setMode(static_cast<Meta::Input::Mode>(value.toInt()));
-    else if (field == "order" && integerIn(value, 1, 10) && filter->getAvailableOrders().contains(value.toInt()))
-        filter->setOrder(value.toInt());
-    else if (field == "cornerFrequency" && realIn(value, 1, 96000))
-        filter->setCornerFrequency(float(value.toDouble()));
-    else if (field == "gain" && filter->isGainAvailable() && realIn(value, -90, 90))
-        filter->setGain(float(value.toDouble()));
-    else if (field == "q" && filter->isQAvailable() && realIn(value, 0.1, 20))
-        filter->setQ(float(value.toDouble()));
-    else if (field == "delay" && !filter->limited() && realIn(value, -100, 100))
-        filter->setDelay(float(value.toDouble()));
-    else if (field == "polarity" && !filter->limited() && value.isBool())
-        filter->setPolarity(value.toBool());
-    else if (field == "autoName" && value.isBool())
-        filter->setAutoName(value.toBool());
-    else
-        return std::nullopt;
-    return true;
-}
-
-std::optional<bool> applyUnionParameter(const std::shared_ptr<Union>& composite, const QString& field,
-                                        const QJsonValue& value)
-{
-    if (field == "operation" && integerIn(value, 0, 6)) {
-        composite->setOperation(static_cast<Union::Operation>(value.toInt()));
-        if (value.toInt() == int(Union::Apply))
-            composite->setType(Union::Vector);
-    } else if (field == "type" && composite->operation() != Union::Apply && integerIn(value, 0, 3)) {
-        composite->setType(static_cast<Union::Type>(value.toInt()));
-    } else if (field == "count" && integerIn(value, 2, 10)) {
-        composite->setCount(value.toInt());
-    } else if (field == "autoName" && value.isBool()) {
-        composite->setAutoName(value.toBool());
-    } else {
-        return std::nullopt;
-    }
-    return true;
-}
-
-std::optional<bool> applyWindowingParameter(const std::shared_ptr<Windowing>& window, const QString& field,
-                                            const QJsonValue& value)
-{
-    if (field == "domain" && integerIn(value, 0, 1))
-        window->setDomain(static_cast<Meta::Windowing::SourceDomain>(value.toInt()));
-    else if (field == "mode" && integerIn(value, 0, window->domain() == Meta::Windowing::Frequency ? 8 : 11))
-        window->setMode(static_cast<Meta::Windowing::Mode>(value.toInt()));
-    else if (field == "window" && integerIn(value, 0, window->getAvailableWindowTypes().size() - 1))
-        window->setWindowFunctionType(static_cast<WindowFunction::Type>(value.toInt()));
-    else if (field == "wide" && realIn(value, 0.1, 10000))
-        window->setWide(float(value.toDouble()));
-    else if (field == "offset" && realIn(value, -2000, 2000))
-        window->setOffset(float(value.toDouble()));
-    else if (field == "minFrequency" && realIn(value, 0, window->maxFrequency()))
-        window->setMinFrequency(float(value.toDouble()));
-    else if (field == "maxFrequency" && realIn(value, window->minFrequency(), 96000))
-        window->setMaxFrequency(float(value.toDouble()));
-    else
-        return std::nullopt;
-    return true;
-}
-
-std::optional<bool> applyStandardSetting(const Shared::Source& target, const QString& field, const QJsonValue& value)
-{
-    const auto standard = std::dynamic_pointer_cast<StandardLine>(target);
-    if (!standard)
-        return std::nullopt;
-    if (field == "mode" && integerIn(value, 0, standard->getAvailableModes().size() - 1))
-        standard->setMode(value.toInt());
-    else if (field == "transformMode" && integerIn(value, 0, standard->getAvailableTransformModes().size() - 1))
-        standard->setTransformMode(static_cast<Meta::Input::Mode>(value.toInt()));
-    else if (field == "loudness" && realIn(value, 20, 100))
-        standard->setLoudness(float(value.toDouble()));
-    else
-        return std::nullopt;
-    return true;
-}
-
-std::optional<bool> applyEqualizerSetting(const Shared::Source& target, const QString& field, const QJsonValue& value)
-{
-    const auto equalizer = std::dynamic_pointer_cast<Source::Equalizer>(target);
-    if (!equalizer)
-        return std::nullopt;
-    if (field == "mode" && integerIn(value, 0, equalizer->getAvailableModes().size() - 1))
-        equalizer->setMode(static_cast<Meta::Input::Mode>(value.toInt()));
-    else if (field == "size" && integerIn(value, 1, 32))
-        equalizer->setSize(value.toInt());
-    else
-        return std::nullopt;
-    return true;
-}
-
-std::optional<bool> applySampleRateSetting(const Shared::Source& target, const QString& field, const QJsonValue& value)
-{
-    const bool hasSampleRate = std::dynamic_pointer_cast<FilterSource>(target) ||
-                               std::dynamic_pointer_cast<StandardLine>(target) ||
-                               std::dynamic_pointer_cast<Source::Equalizer>(target);
-    if (!hasSampleRate || field != "sampleRate" || !integerIn(value, 44100, 192000) ||
-        !(value.toInt() == 44100 || value.toInt() == 48000 || value.toInt() == 96000 || value.toInt() == 192000))
-        return std::nullopt;
-    target->setSampleRate(value.toInt());
-    return true;
-}
-
-bool applyInputParameter(InputSource& source, const QString& field, const QJsonValue& value)
-{
-    if (field == "polarity" && value.isBool()) {
-        source.setPolarity(value.toBool());
-    } else if (field == "gain" && realIn(value, -90, 90)) {
-        source.setGain(float(value.toDouble()));
-        return source.configurationError().isEmpty();
-    } else if (field == "offset" && realIn(value, -90, 90)) {
-        source.setOffset(float(value.toDouble()));
-    } else if (field == "delay" && integerIn(value, -96000, 96000)) {
-        source.setDelay(value.toInt());
-    } else if (field == "average" && integerIn(value, 1, 100)) {
-        source.setAverage(value.toInt());
-    } else if (field == "mode" && integerIn(value, 0, source.getAvailableModes().size() - 1)) {
-        source.setMode(QVariant(value.toInt()));
-    } else if (field == "averageType" && integerIn(value, 0, 2)) {
-        source.setAverageType(QVariant(value.toInt()));
-    } else if (field == "levelResponse" && integerIn(value, 0, 1)) {
-        source.setLevelResponse(QVariant(value.toInt()));
-    } else if (field == "filtersFrequency" && integerIn(value, 0, 2)) {
-        source.setFiltersFrequency(QVariant(value.toInt()));
-    } else if (field == "window" && integerIn(value, 0, source.getAvailableWindowTypes().size() - 1)) {
-        source.setWindowFunctionType(QVariant(value.toInt()));
-    } else if (field == "inputFilter" && integerIn(value, 0, source.getAvailableInputFilters().size() - 1)) {
-        source.setInputFilter(QVariant(value.toInt()));
-    } else if (field == "calibration" && value.isBool() && (!value.toBool() || source.calibrationLoaded())) {
-        source.setCalibration(value.toBool());
-    } else if (field == "resetAverage" && value.isNull()) {
-        source.resetAverage();
-    } else if (field == "autoGain" && realIn(value, -140, 0)) {
-        source.applyAutoGain(float(value.toDouble()));
-        return source.configurationError().isEmpty();
-    } else {
-        return false;
-    }
-    return true;
-}
 
 QJsonArray deviceChannelsJson(const audio::DeviceInfo::List& devices, bool input)
 {
@@ -1326,643 +1022,17 @@ QByteArray errorReply(const QString& text)
 
 } // namespace
 
-struct Server::CommandOutcome {
-    bool ok = false;
-    bool pending = false;
-    QVariantMap result;
-    QString error;
-};
-
-QString Server::generatorChangeBlocker(const QJsonObject& args) const
+QByteArray commandReply(const QUuid& id, const QString& operation, const QString& state, const QString& error = {},
+                        const QVariantMap& result = {})
 {
-    if (!m_generatorEnable || !m_generator)
-        return tr("The server has not granted generator control.");
-    if (!confirmed(args))
-        return tr("Generator changes require explicit confirmation.");
-    const auto statusTime = QDateTime::fromString(m_worker->lastUpdateUtc(), Qt::ISODateWithMs);
-    if (m_worker->connectionState() != "ready" || !m_worker->statusSnapshot().hasActiveMeasurements ||
-        !statusTime.isValid() || statusTime.msecsTo(QDateTime::currentDateTimeUtc()) > 5000)
-        return tr("A current worker status is required for generator changes.");
-    if (m_worker->statusSnapshot().activeMeasurements != 0)
-        return tr("Generator changes are unavailable during an active recording.");
-    return {};
-}
-
-void Server::setGeneratorDevice(const QString& deviceId, CommandOutcome& out)
-{
-    bool found = false;
-    for (const auto& device : devices())
-        found |= device.id() == deviceId && !device.outputChannels().isEmpty();
-    if (!found) {
-        out.error = tr("Select an available host output device.");
-        return;
-    }
-    m_generator->setDeviceId(deviceId);
-    out.ok = out.pending = true;
-}
-
-void Server::setGeneratorChannels(const QJsonArray& requested, CommandOutcome& out)
-{
-    QStringList names;
-    for (const auto& device : devices())
-        if (device.id() == m_generator->deviceId() && !device.outputChannels().isEmpty())
-            names = device.outputChannels();
-    QSet<int> channels;
-    bool valid = !names.isEmpty() && requested.size() <= names.size();
-    for (const auto& channel : requested) {
-        const int index = channel.toInt(-1);
-        if (!channel.isDouble() || channel.toDouble() != index || index < 0 || index >= names.size() ||
-            channels.contains(index))
-            valid = false;
-        channels.insert(index);
-    }
-    if (!valid) {
-        out.error = tr("Select valid, distinct channels on the current host output device.");
-        return;
-    }
-    m_generator->setChannels(channels);
-    out.ok = out.pending = true;
-}
-
-void Server::setGeneratorSweep(const QJsonObject& sweep, CommandOutcome& out)
-{
-    const auto start = sweep.value("start");
-    const auto end = sweep.value("end");
-    if (!(start.isDouble() && end.isDouble() && start.toDouble() == double(start.toInt()) &&
-          end.toDouble() == double(end.toInt()) && start.toInt() >= 20 && end.toInt() <= 20000 &&
-          start.toInt() < end.toInt())) {
-        out.error = tr("Invalid sweep frequency range.");
-        return;
-    }
-    m_generator->setStartFrequency(start.toInt());
-    m_generator->setEndFrequency(end.toInt());
-    out.ok = out.pending = true;
-}
-
-bool Server::applyGeneratorValue(const QString& field, const QJsonValue& value)
-{
-    if (field == "enabled" && value.isBool())
-        m_generator->setEnabled(value.toBool());
-    else if (field == "gain" && value.isDouble() && value.toDouble() >= -140 && value.toDouble() <= 0)
-        m_generator->setGain(float(value.toDouble()));
-    else if (field == "frequency" && integerIn(value, 0, 192000))
-        m_generator->setFrequency(value.toInt());
-    else if (field == "type" && integerIn(value, 0, m_generator->getAvailableTypes().size() - 1))
-        m_generator->setType(value.toInt());
-    else if (field == "duration" && value.isDouble() && value.toDouble() >= 0.5 && value.toDouble() <= 60)
-        m_generator->setDuration(float(value.toDouble()));
-    else if (field == "evenPolarity" && value.isBool())
-        m_generator->setEvenPolarity(value.toBool());
-    else
-        return false;
-    return true;
-}
-
-void Server::commandSetGenerator(const QJsonObject& args, CommandOutcome& out)
-{
-    out.error = generatorChangeBlocker(args);
-    if (!out.error.isEmpty())
-        return;
-    const auto field = argString(args, "field");
-    const auto value = args.value("value");
-    if (field == "deviceId" && value.isString())
-        setGeneratorDevice(value.toString(), out);
-    else if (field == "channels" && value.isArray())
-        setGeneratorChannels(value.toArray(), out);
-    else if (field == "sweep" && value.isObject())
-        setGeneratorSweep(value.toObject(), out);
-    else if (applyGeneratorValue(field, value))
-        out.ok = out.pending = true;
-    else
-        out.error = tr("Invalid or unsupported generator setting.");
-}
-
-Shared::Source Server::sourceSettingTarget(const QJsonObject& args, const QUuid& sourceId) const
-{
-    auto target = m_sourceList->getByUUid(sourceId);
-    if (!args.contains("bandIndex"))
-        return target;
-    const auto parent = std::dynamic_pointer_cast<Source::Equalizer>(target);
-    const auto band = args.value("bandIndex");
-    const auto bandIndex = band.toInt(-1);
-    const QSet<QString> fields{"name", "color", "active", "type", "order", "cornerFrequency", "gain", "q", "autoName"};
-    if (!parent || !band.isDouble() || band.toDouble() != double(bandIndex) || bandIndex < 0 ||
-        bandIndex >= int(parent->size()) || !fields.contains(argString(args, "field")))
-        return {};
-    return parent->sourceList()->get_ref(bandIndex);
-}
-
-bool Server::frozenByPreparation(const QUuid& sourceId) const
-{
-    bool frozen = false;
-    for (const auto& entry : m_workspace->measurements()) {
-        const auto measurement = entry.toMap();
-        if (measurement.value("state").toString() != "preparing" &&
-            measurement.value("state").toString() != "recording-requested")
-            continue;
-        for (const auto& point : measurement.value("points").toList())
-            frozen |= QUuid(point.toMap().value("snapshot").toMap().value("sourceId").toString()) == sourceId;
-    }
-    return frozen;
-}
-
-QString Server::sourceChangeBlocker(const QJsonObject& args, const Shared::Source& target, bool frozen) const
-{
-    const auto statusTime = QDateTime::fromString(m_worker->lastUpdateUtc(), Qt::ISODateWithMs);
-    if (!target || std::dynamic_pointer_cast<remote::Item>(target))
-        return tr("Select an existing local host source.");
-    if (!confirmed(args))
-        return tr("Source changes require explicit confirmation.");
-    if (m_worker->connectionState() != "ready" || !statusTime.isValid() ||
-        statusTime.msecsTo(QDateTime::currentDateTimeUtc()) > 5000 ||
-        !m_worker->statusSnapshot().hasActiveMeasurements)
-        return tr("A current worker status is required for source changes.");
-    if (m_worker->statusSnapshot().activeMeasurements != 0 || frozen)
-        return tr("Source changes are locked by an active capture or frozen preparation.");
-    return {};
-}
-
-bool Server::storeSourceCopy(Abstract::Source& source)
-{
-    const auto saved = source.store();
-    if (!saved)
-        return false;
-    saved->setActive(true);
-    m_sourceList->appendItem(saved, true);
-    return true;
-}
-
-std::optional<bool> Server::applyUnionSetting(const Shared::Source& target, const QString& field,
-                                              const QJsonValue& value, CommandOutcome& out)
-{
-    const auto composite = std::dynamic_pointer_cast<Union>(target);
-    if (!composite)
-        return std::nullopt;
-    if (const auto handled = applyUnionParameter(composite, field, value))
-        return handled;
-    if (field != "input" || !value.isObject())
-        return std::nullopt;
-    const auto input = value.toObject();
-    const auto index = input.value("index").toInt(-1);
-    const auto inputId = input.value("sourceId").toString();
-    const auto id = QUuid(inputId);
-    const auto candidate = id.isNull() ? Shared::Source() : m_sourceList->getByUUid(id);
-    bool linked = false;
-    if (input.value("sourceId").isString() && index >= 0 && index < composite->count() &&
-        (inputId.isEmpty() || linkableSource(target, candidate)))
-        linked = composite->setSource(index, candidate);
-    if (!linked)
-        out.error = tr("Select an available host source without a cycle or an overly complex source graph.");
-    return linked;
-}
-
-std::optional<bool> Server::applyWindowingSetting(const Shared::Source& target, const QString& field,
-                                                  const QJsonValue& value, CommandOutcome& out)
-{
-    const auto window = std::dynamic_pointer_cast<Windowing>(target);
-    if (!window)
-        return std::nullopt;
-    if (const auto handled = applyWindowingParameter(window, field, value))
-        return handled;
-    if (field != "input" || !value.isString())
-        return std::nullopt;
-    const auto candidate = m_sourceList->getByUUid(QUuid(value.toString()));
-    const bool linked = value.toString().isEmpty() || linkableSource(target, candidate);
-    if (linked)
-        window->setSource(candidate);
-    else
-        out.error = tr("Select an available host source without a cycle or an overly complex source graph.");
-    return linked;
-}
-
-bool Server::applyInputSetting(const std::shared_ptr<InputSource>& source, const QString& field,
-                               const QJsonValue& value)
-{
-    if (applyInputParameter(*source, field, value))
-        return true;
-    if (field == "store" && value.isNull())
-        return storeSourceCopy(*source);
-    if (field == "deviceId" && value.isString()) {
-        for (const auto& device : devices()) {
-            if (device.id() == value.toString() && !device.inputChannels().isEmpty()) {
-                source->setDeviceId(device.id());
-                return source->deviceId() == device.id();
-            }
-        }
-    } else if ((field == "dataChanel" || field == "referenceChanel") && value.isDouble()) {
-        for (const auto& device : devices()) {
-            if (device.id() == source->deviceId() && integerIn(value, 0, device.inputChannels().size())) {
-                if (field == "dataChanel")
-                    source->setDataChanel(value.toInt());
-                else
-                    source->setReferenceChanel(value.toInt());
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-void Server::applySourceSetting(const Shared::Source& target, const QString& field, const QJsonValue& value,
-                                CommandOutcome& out)
-{
-    const auto source = std::dynamic_pointer_cast<InputSource>(target);
-    std::optional<bool> handled = applyCommonSetting(target, field, value);
-    if (!handled)
-        handled = applyStoredSetting(target, field, value);
-    if (!handled)
-        handled = applyFilterSetting(target, field, value);
-    if (!handled)
-        handled = applyUnionSetting(target, field, value, out);
-    if (!handled)
-        handled = applyWindowingSetting(target, field, value, out);
-    if (!handled)
-        handled = applyStandardSetting(target, field, value);
-    if (!handled)
-        handled = applyEqualizerSetting(target, field, value);
-    if (!handled)
-        handled = applySampleRateSetting(target, field, value);
-    if (!handled && field == "store" && value.isNull() &&
-        (std::dynamic_pointer_cast<FilterSource>(target) || std::dynamic_pointer_cast<Windowing>(target) ||
-         std::dynamic_pointer_cast<Union>(target)))
-        handled = storeSourceCopy(*target);
-    if (handled)
-        out.ok = *handled;
-    else if (!source)
-        out.error = tr("This host source does not support that control.");
-    else
-        out.ok = applyInputSetting(source, field, value);
-    if (!out.ok && out.error.isEmpty())
-        out.error =
-            ((field == "gain" || field == "autoGain") && source && !source->configurationError().isEmpty())
-                ? source->configurationError()
-                : tr("Invalid or unavailable source setting. Calibration files and archives must be managed locally on the host.");
-}
-
-void Server::commandSetSource(const QJsonObject& args, CommandOutcome& out)
-{
-    const auto sourceId = QUuid(argString(args, "sourceId"));
-    const auto target = sourceSettingTarget(args, sourceId);
-    const auto field = argString(args, "field");
-    const auto value = args.value("value");
-    const bool frozen = frozenByPreparation(sourceId);
-    out.error = sourceChangeBlocker(args, target, frozen);
-    if (out.error.isEmpty())
-        applySourceSetting(target, field, value, out);
-}
-
-void Server::commandCreateJob(const QJsonObject& args, CommandOutcome& out)
-{
-    QSet<QString> existing;
-    for (const auto& job : m_workspace->jobs())
-        existing.insert(job.toMap().value("id").toString());
-    out.ok =
-        m_workspace->createJob(argString(args, "name"), argString(args, "profileId"),
-                               args.value("assessmentRules").toArray().toVariantList(), argString(args, "rationale"));
-    if (!out.ok)
-        return;
-    for (const auto& job : m_workspace->jobs()) {
-        const auto id = job.toMap().value("id").toString();
-        if (!existing.contains(id))
-            out.result.insert("jobId", id);
-    }
-}
-
-void Server::commandSaveProfile(const QJsonObject& args, CommandOutcome& out)
-{
-    if (!args.value("assessmentRules").isArray() || !args.value("name").isString() ||
-        !args.value("rationale").isString() || (args.contains("profileId") && !args.value("profileId").isString()))
-        out.error = tr("Invalid saved profile settings.");
-    else
-        out.ok =
-            m_workspace->saveProfile(argString(args, "name"), args.value("assessmentRules").toArray().toVariantList(),
-                                     argString(args, "rationale"), argString(args, "profileId"));
-}
-
-void Server::commandAddPoint(const QJsonObject& args, CommandOutcome& out)
-{
-    const auto sourceId = QUuid(argString(args, "sourceId"));
-    const auto source = std::dynamic_pointer_cast<InputSource>(m_sourceList->getByUUid(sourceId));
-    if (!source) {
-        out.error = tr("Select an existing server input source.");
-        return;
-    }
-    auto chain = args.value("chain").toObject().toVariantMap();
-    chain.remove("sourceSnapshot");
-    chain.insert("sourceSnapshot", source->toJSON().toVariantMap());
-    out.ok = m_workspace->addPoint(argString(args, "jobId"), argString(args, "name"),
-                                   sourceId.toString(QUuid::WithoutBraces), chain);
-}
-
-void Server::commandPrepareMeasurement(const QJsonObject& args, CommandOutcome& out)
-{
-    QSet<QString> existing;
-    for (const auto& measurement : m_workspace->measurements())
-        existing.insert(measurement.toMap().value("id").toString());
-    out.ok = m_workspace->prepareMeasurement(argString(args, "jobId"), argString(args, "name"),
-                                             argString(args, "operatorName"));
-    if (!out.ok)
-        return;
-    for (const auto& measurement : m_workspace->measurements()) {
-        const auto id = measurement.toMap().value("id").toString();
-        if (!existing.contains(id))
-            out.result.insert("measurementId", id);
-    }
-}
-
-void Server::startCheckRecording(const QVariantMap& request, const QString& measurementPointId, const QString& phase,
-                                 CommandOutcome& out)
-{
-    const auto checkId = request.value("measurementId").toString();
-    out.ok = m_worker->startRecording(request);
-    if (!out.ok) {
-        out.error = m_worker->lastError();
-        return;
-    }
-    m_acousticChecks.insert(checkId, {{"measurementPointId", measurementPointId}, {"phase", phase}});
-    m_worker->observeRecording(checkId, QStringLiteral("remote-server"));
-    m_observedMeasurements.insert(checkId);
-    out.result = {{"captureId", checkId}};
-    out.pending = true;
-}
-
-void Server::forgetCheck(const QString& checkId)
-{
-    m_acousticChecks.remove(checkId);
-    m_worker->releaseRecording(checkId, QStringLiteral("remote-server"));
-    m_observedMeasurements.remove(checkId);
-}
-
-void Server::commandCaptureCheck(const QJsonObject& args, CommandOutcome& out)
-{
-    const auto measurementPointId = argString(args, "measurementPointId");
-    const auto phase = argString(args, "phase");
-    releaseStoppedChecks(measurementPointId, phase);
-    if (!confirmed(args) || m_worker->connectionState() != "ready") {
-        out.error = tr("An explicit confirmation and a ready worker are required.");
-        return;
-    }
-    if (m_acousticChecks.size() >= 8) {
-        out.error = tr("Too many pending acoustic checks.");
-        return;
-    }
-    const auto duration = args.value("durationSeconds");
-    bool alreadyRequested = false;
-    for (auto it = m_acousticChecks.cbegin(); it != m_acousticChecks.cend(); ++it)
-        alreadyRequested |= it.value().value("measurementPointId").toString() == measurementPointId &&
-                            it.value().value("phase").toString() == phase;
-    if (alreadyRequested) {
-        out.error = tr("A check for this point and phase is already pending.");
-    } else if (!args.value("referenceDb").isDouble() || !args.value("frequencyHz").isDouble() || !duration.isDouble() ||
-               duration.toDouble() != double(duration.toInt())) {
-        out.error = tr("Invalid acoustic check parameters.");
-    } else {
-        const auto request =
-            m_workspace->prepareAcousticCheck(measurementPointId, phase, args.value("referenceDb").toDouble(),
-                                              args.value("frequencyHz").toDouble(), duration.toInt());
-        if (!request.isEmpty())
-            startCheckRecording(request, measurementPointId, phase, out);
-    }
-}
-
-QString Server::latestCheckId(const QString& measurementPointId) const
-{
-    QString documentedCheck;
-    for (const auto& measurement : m_workspace->measurements())
-        for (const auto& point : measurement.toMap().value("points").toList()) {
-            const auto prepared = point.toMap();
-            if (prepared.value("id").toString() == measurementPointId) {
-                const auto checks = prepared.value("checks").toList();
-                if (!checks.isEmpty())
-                    documentedCheck = checks.last().toMap().value("id").toString();
-            }
-        }
-    return documentedCheck;
-}
-
-void Server::recordCapturedCheck(const QJsonObject& args, const QString& checkId, const QString& directory, bool post,
-                                 CommandOutcome& out)
-{
-    const auto measurementPointId = argString(args, "measurementPointId");
-    out.ok = m_workspace->recordGuidedCheck(measurementPointId, directory, argString(args, "expectedDigest"), post);
-    if (out.ok) {
-        const auto documentedCheck = latestCheckId(measurementPointId);
-        if (documentedCheck.isEmpty()) {
-            out.ok = false;
-            out.error = tr("The documented calibration check could not be reloaded.");
-        } else if (args.value("applyGain") == QJsonValue(true)) {
-            out.result = m_workspace->applyCapturedGain(measurementPointId, documentedCheck, true);
-            out.ok = !out.result.isEmpty();
-        } else {
-            out.result = {{"checkId", documentedCheck}};
-        }
-    }
-    if (out.ok)
-        forgetCheck(checkId);
-}
-
-void Server::commandCapturedCheck(const QString& operation, const QJsonObject& args, CommandOutcome& out)
-{
-    const auto checkId = argString(args, "captureId");
-    const auto check = m_acousticChecks.value(checkId);
-    const auto recording = m_worker->recordingFor(checkId);
-    if (check.isEmpty() || check.value("measurementPointId").toString() != argString(args, "measurementPointId") ||
-        !recording.fresh || recording.measurementId != checkId || recording.state != "stopped" ||
-        recording.directory.isEmpty()) {
-        out.error = tr("A fresh, completed check for the targeted point is required.");
-        return;
-    }
-    const auto measurementPointId = argString(args, "measurementPointId");
-    const auto directory = QDir(recording.directory).filePath(measurementPointId);
-    const auto post = check.value("phase").toString() == "post";
-    if (operation == "inspectCapturedCheck") {
-        out.result = m_workspace->inspectGuidedCheck(measurementPointId, directory, post);
-        out.ok = !out.result.isEmpty();
-    } else {
-        recordCapturedCheck(args, checkId, directory, post, out);
-    }
-}
-
-void Server::commandCaptureLocation(const QJsonObject& args, CommandOutcome& out)
-{
-    const auto measurementPointId = argString(args, "measurementPointId");
-    releaseStoppedChecks(measurementPointId, "location", argString(args, "baselineId"));
-    if (m_worker->connectionState() != "ready" || m_acousticChecks.size() >= 8 ||
-        !args.value("durationSeconds").isDouble() ||
-        args.value("durationSeconds").toDouble() != args.value("durationSeconds").toInt()) {
-        out.error = tr("A ready worker and a valid comparison duration are required.");
-        return;
-    }
-    const auto request = m_workspace->prepareLocationCheck(
-        measurementPointId, argString(args, "position"), argString(args, "locationName"),
-        args.value("durationSeconds").toInt(), args.value("signalSettings").toObject().toVariantMap(),
-        argString(args, "baselineId"));
-    if (!request.isEmpty())
-        startCheckRecording(request, measurementPointId, "location", out);
-}
-
-bool Server::locationCapturesReady(const QStringList& captureIds, const QString& measurementPointId) const
-{
-    bool valid = true;
-    for (const auto& id : captureIds) {
-        const auto check = m_acousticChecks.value(id);
-        const auto recording = m_worker->recordingFor(id);
-        valid &= check.value("measurementPointId").toString() == measurementPointId &&
-                 check.value("phase").toString() == "location" && recording.fresh && recording.state == "stopped";
-    }
-    return valid;
-}
-
-void Server::commandLocationCheck(const QString& operation, const QJsonObject& args, CommandOutcome& out)
-{
-    const auto measurementPointId = argString(args, "measurementPointId");
-    const auto ids = operation == "inspectLocation"
-                         ? QStringList{argString(args, "captureId")}
-                         : QStringList{argString(args, "baselineId"), argString(args, "targetId")};
-    if (!locationCapturesReady(ids, measurementPointId)) {
-        out.error = tr("Completed, verified location captures for this measurement are required.");
-        return;
-    }
-    out.result = operation == "inspectLocation"
-                     ? m_workspace->inspectLocationCheck(measurementPointId, argString(args, "captureId"))
-                     : m_workspace->applyCapturedLocation(measurementPointId, argString(args, "baselineId"),
-                                                          argString(args, "targetId"), confirmed(args));
-    out.ok = !out.result.isEmpty();
-    if (out.ok && operation == "applyLocation")
-        for (const auto& id : ids)
-            forgetCheck(id);
-}
-
-void Server::commandPrepareRecording(const QJsonObject& args, CommandOutcome& out)
-{
-    const auto enabled = args.value("eventAudioEnabled");
-    const auto budget = args.value("eventAudioBudgetBytes");
-    const bool invalidBudget =
-        args.contains("eventAudioBudgetBytes") && (!budget.isDouble() || !std::isfinite(budget.toDouble()) ||
-                                                   std::floor(budget.toDouble()) != budget.toDouble() ||
-                                                   budget.toDouble() < 48 || budget.toDouble() > 9007199254740991.0);
-    if ((args.contains("eventAudioEnabled") && !enabled.isBool()) || invalidBudget ||
-        (enabled == QJsonValue(true) && !args.contains("eventAudioBudgetBytes"))) {
-        out.error = tr("Invalid event-audio recording options.");
-        return;
-    }
-    out.result = m_workspace->prepareRecording(
-        argString(args, "measurementId"), args.value("confirmedUnvalidated") == QJsonValue(true),
-        enabled == QJsonValue(true), budget.isDouble() ? qint64(budget.toDouble()) : 1073741824LL);
-    out.ok = !out.result.isEmpty();
-}
-
-void Server::commandStartRecording(const QJsonObject& args, CommandOutcome& out)
-{
-    QVariantMap request;
-    const auto measurementId = argString(args, "measurementId");
-    if (!confirmed(args))
-        out.error = tr("Starting a recording requires explicit confirmation.");
-    else if (m_worker->connectionState() != "ready")
-        out.error = tr("The measurement worker is not ready.");
-    else if (m_workspace->validateRecordingRequest(measurementId, request)) {
-        out.ok = m_worker->startRecording(request);
-        out.pending = out.ok;
-        if (!out.ok)
-            out.error = m_worker->lastError();
-    }
-}
-
-void Server::commandStopRecording(const QJsonObject& args, CommandOutcome& out)
-{
-    const auto measurementId = argString(args, "measurementId");
-    const auto recording = m_worker->recordingFor(measurementId);
-    if (!confirmed(args))
-        out.error = tr("Stopping a recording requires explicit confirmation.");
-    else if (QUuid(measurementId).isNull() || !recording.fresh || recording.measurementId != measurementId ||
-             recording.state != "recording")
-        out.error = tr("A fresh recording status for the targeted measurement is required.");
-    else {
-        out.ok = m_worker->stopRecording(measurementId);
-        out.pending = out.ok;
-        if (!out.ok)
-            out.error = m_worker->lastError();
-    }
-}
-
-void Server::commandImportRecordedMeasurement(const QJsonObject& args, CommandOutcome& out)
-{
-    const auto measurementId = argString(args, "measurementId");
-    const auto recording = m_worker->recordingFor(measurementId);
-    if (!recording.fresh || recording.measurementId != measurementId ||
-        !QStringList{"stopped", "incomplete", "interrupted"}.contains(recording.state) || recording.directory.isEmpty())
-        out.error = tr("A fresh, ended server recording is required.");
-    else
-        out.ok = m_workspace->importRecordedMeasurement(measurementId, recording.directory);
-}
-
-void Server::commandSetLocationEnabled(const QJsonObject& args, CommandOutcome& out)
-{
-    if (!args.value("enabled").isBool()) {
-        out.error = tr("Select whether to enable the measured correction.");
-        return;
-    }
-    out.result = m_workspace->setLocationEnabled(argString(args, "measurementPointId"), args.value("enabled").toBool());
-    out.ok = !out.result.isEmpty();
-}
-
-void Server::runWorkspaceOperation(const QString& operation, const QJsonObject& args, CommandOutcome& out)
-{
-    if (operation == "setGenerator") {
-        commandSetGenerator(args, out);
-    } else if (operation == "setSource") {
-        commandSetSource(args, out);
-    } else if (operation == "createJob") {
-        commandCreateJob(args, out);
-    } else if (operation == "renameJob") {
-        out.ok = m_workspace->renameJob(argString(args, "jobId"), argString(args, "name"));
-    } else if (operation == "updateJobDetails") {
-        out.ok = m_workspace->updateJobDetails(argString(args, "jobId"), argString(args, "venue"),
-                                               argString(args, "client"));
-    } else if (operation == "updateJobProfile") {
-        out.ok = m_workspace->updateJobProfile(argString(args, "jobId"), argString(args, "profileId"),
-                                               args.value("assessmentRules").toArray().toVariantList(),
-                                               argString(args, "rationale"));
-    } else if (operation == "saveProfile") {
-        commandSaveProfile(args, out);
-    } else if (operation == "deleteProfile") {
-        out.ok = m_workspace->deleteProfile(argString(args, "profileId"));
-    } else if (operation == "updateAudienceLocation") {
-        out.ok = m_workspace->updateAudienceLocation(argString(args, "jobId"), argString(args, "jobPointId"),
-                                                     args.value("location").toObject().toVariantMap());
-    } else if (operation == "archiveDraft") {
-        out.ok = m_workspace->archiveDraft(argString(args, "jobId"));
-    } else if (operation == "cancelPreparation") {
-        out.ok = m_workspace->cancelPreparation(argString(args, "measurementId"), argString(args, "reason"));
-    } else if (operation == "addPoint") {
-        commandAddPoint(args, out);
-    } else if (operation == "prepareMeasurement") {
-        commandPrepareMeasurement(args, out);
-    } else if (operation == "captureCheck") {
-        commandCaptureCheck(args, out);
-    } else if (operation == "inspectCapturedCheck" || operation == "recordCapturedCheck") {
-        commandCapturedCheck(operation, args, out);
-    } else if (operation == "setLocationEnabled") {
-        commandSetLocationEnabled(args, out);
-    } else if (operation == "captureLocation") {
-        commandCaptureLocation(args, out);
-    } else if (operation == "inspectLocation" || operation == "applyLocation") {
-        commandLocationCheck(operation, args, out);
-    } else if (operation == "applyCapturedGain") {
-        out.result = m_workspace->applyCapturedGain(argString(args, "measurementPointId"), argString(args, "checkId"),
-                                                    confirmed(args));
-        out.ok = !out.result.isEmpty();
-    } else if (operation == "prepareRecording") {
-        commandPrepareRecording(args, out);
-    } else if (operation == "startRecording") {
-        commandStartRecording(args, out);
-    } else if (operation == "stopRecording") {
-        commandStopRecording(args, out);
-    } else if (operation == "importRecordedMeasurement") {
-        commandImportRecordedMeasurement(args, out);
-    } else {
-        out.error = tr("This operation is not permitted remotely.");
-    }
+    return QJsonDocument(QJsonObject{{"message", "commandResult"},
+                                     {"protocolVersion", PROTOCOL_VERSION},
+                                     {"commandId", id.toString(QUuid::WithoutBraces)},
+                                     {"operation", operation},
+                                     {"state", state},
+                                     {"error", error},
+                                     {"result", withoutLocalPaths(QJsonObject::fromVariantMap(result))}})
+        .toJson(QJsonDocument::Compact);
 }
 
 void Server::rememberCommandResult(const QUuid& id, const QByteArray& request, const QByteArray& response)
@@ -1973,7 +1043,7 @@ void Server::rememberCommandResult(const QUuid& id, const QByteArray& request, c
         m_commandResults.remove(m_commandOrder.takeFirst());
 }
 
-QByteArray Server::workspaceCommand(const QJsonObject& message)
+QByteArray Server::command(const QJsonObject& message)
 {
     const auto id = QUuid(message.value("commandId").toString());
     const auto operation = message.value("operation").toString();
@@ -1990,23 +1060,21 @@ QByteArray Server::workspaceCommand(const QJsonObject& message)
                    : commandReply(id, operation, "rejected",
                                   tr("Command identifier was already used for a different request."));
     }
-    if (operation == "deleteJob" || operation == "deleteMeasurement")
-        return commandReply(id, operation, "denied",
-                            tr("Measurements and jobs must be deleted locally on the measurement host."));
-    if (operation == "saveReportLayout" || operation == "deleteReportLayout")
-        return commandReply(id, operation, "denied",
-                            tr("Report layouts must be changed locally on the measurement host."));
+    if (operation == "setGenerator" && !m_generatorEnable)
+        return commandReply(id, operation, "rejected", tr("The server has not granted generator control."));
 
     QByteArray response;
-    if (!m_workspace || !m_worker || (!m_workspace->ready() && !m_workspace->initialize())) {
+    if (!m_commands) {
+        response = commandReply(id, operation, "unavailable", tr("Host commands are unavailable."));
+    } else if (!m_workspace || !m_worker || (!m_workspace->ready() && !m_workspace->initialize())) {
         response = commandReply(id, operation, "rejected", tr("Workspace unavailable."));
     } else {
-        CommandOutcome out;
-        runWorkspaceOperation(operation, args, out);
-        if (!out.ok && out.error.isEmpty())
-            out.error = m_workspace->lastError();
-        response = commandReply(id, operation, out.ok ? (out.pending ? "pending" : "completed") : "rejected", out.error,
-                                out.result);
+        const auto result = m_commands->execute(operation, args, control::Origin::Remote);
+        const auto state = result.state == CommandState::Pending    ? QStringLiteral("pending")
+                           : result.state == CommandState::Completed ? QStringLiteral("completed")
+                           : result.state == CommandState::Denied    ? QStringLiteral("denied")
+                                                                     : QStringLiteral("rejected");
+        response = commandReply(id, operation, state, result.error, result.result.toVariantMap());
     }
     rememberCommandResult(id, encoded, response);
     return response;
@@ -2050,11 +1118,6 @@ QSet<QString> Server::syncObservedRecordings()
 {
     QSet<QString> wanted;
     QSet<QString> knownMeasurements;
-    for (auto it = m_acousticChecks.cbegin(); it != m_acousticChecks.cend(); ++it) {
-        wanted.insert(it.key());
-        if (!m_observedMeasurements.contains(it.key()))
-            m_worker->observeRecording(it.key(), QStringLiteral("remote-server"));
-    }
     for (const auto& value : m_workspace->measurements()) {
         const auto measurement = value.toMap();
         knownMeasurements.insert(measurement.value("id").toString());
@@ -2127,14 +1190,12 @@ QByteArray Server::workspaceSnapshotReply()
 {
     const auto knownMeasurements = syncObservedRecordings();
     const auto recordings = recordingSnapshots(knownMeasurements);
-    const auto deviceList = devices();
+    const auto deviceList = m_commands ? m_commands->devices() : audio::DeviceInfo::List{};
     const auto inputDevices = deviceChannelsJson(deviceList, true);
     const auto outputDevices = deviceChannelsJson(deviceList, false);
     QJsonArray inputSources, analysisSources;
     collectSourceDescriptions(m_sourceList.get(), inputSources, analysisSources);
-    QVariantMap checks;
-    for (auto it = m_acousticChecks.cbegin(); it != m_acousticChecks.cend(); ++it)
-        checks.insert(it.key(), it.value());
+    const auto checks = m_commands ? m_commands->checkSnapshots().toVariantMap() : QVariantMap();
     const QJsonObject snapshot{{"message", "workspaceSnapshot"},
                                {"protocolVersion", PROTOCOL_VERSION},
                                {"jobs", QJsonArray::fromVariantList(m_workspace->jobs())},
@@ -2225,8 +1286,8 @@ QByteArray Server::tcpCallback([[maybe_unused]] const QHostAddress&& address, co
         return {};
     }
     auto message = document["message"].toString();
-    if (message == "workspaceCommand")
-        return workspaceCommand(document.object());
+    if (message == "command")
+        return command(document.object());
     if (message == "workspaceSnapshot") {
         const auto unavailable = prepareWorkspaceSnapshot();
         if (!unavailable.isEmpty())

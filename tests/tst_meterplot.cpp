@@ -1709,6 +1709,7 @@ private slots:
         qmlservices::provide(&generator);
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         provideTestAppearance(false);
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
         QQmlComponent component(&engine, "OpenForkMeasure.Source", "InputProperties");
@@ -5066,6 +5067,7 @@ private slots:
         qmlservices::provide(TargetTrace::getInstance());
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         qmlservices::provide(&autoSaver);
         qmlservices::provide(&remoteServer);
         qmlservices::provide(&remoteClient);
@@ -5161,6 +5163,7 @@ private slots:
         qmlservices::provide(TargetTrace::getInstance());
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         qmlservices::provide(&autoSaver);
         qmlservices::provide(&remoteServer);
         qmlservices::provide(&remoteClient);
@@ -6695,6 +6698,7 @@ private slots:
         qmlservices::provide(TargetTrace::getInstance());
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         qmlservices::provide(&autoSaver);
         qmlservices::provide(&remoteServer);
         qmlservices::provide(&remoteClient);
@@ -6868,6 +6872,7 @@ private slots:
         qmlservices::provide(target);
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         qmlservices::provide(&autoSaver);
         qmlservices::provide(&remoteServer);
         qmlservices::provide(&remoteClient);

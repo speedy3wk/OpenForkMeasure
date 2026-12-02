@@ -22,6 +22,7 @@
 #include <QJsonObject>
 
 #include "workspace/workspacevalues.h"
+#include "control/commands.h"
 #include "source/measurementtimelinesource.h"
 #include "source/sourcelist.h"
 
@@ -105,6 +106,8 @@ class WorkspaceProxy : public QObject
     Q_PROPERTY(workspace::Workspace* localWorkspace READ localWorkspace WRITE setLocalWorkspace NOTIFY
                    localWorkspaceChanged FINAL)
     Q_PROPERTY(worker::WorkerClient* localWorker READ localWorker WRITE setLocalWorker NOTIFY localWorkerChanged FINAL)
+    Q_PROPERTY(control::Commands* localCommands READ localCommands WRITE setLocalCommands NOTIFY localCommandsChanged
+                   FINAL)
     // Null selects the local workspace; a host selects the remote one.
     Q_PROPERTY(remote::Client* remoteHost READ remoteHost WRITE setRemoteHost NOTIFY remoteHostChanged FINAL)
     Q_PROPERTY(bool remote READ isRemote NOTIFY remoteHostChanged FINAL)
@@ -155,6 +158,8 @@ public:
 
     worker::WorkerClient* localWorker() const;
     void setLocalWorker(worker::WorkerClient* worker);
+    control::Commands* localCommands() const;
+    void setLocalCommands(control::Commands* commands);
 
     remote::Client* remoteHost() const;
     void setRemoteHost(remote::Client* host);
@@ -355,6 +360,7 @@ public:
 signals:
     void localWorkspaceChanged();
     void localWorkerChanged();
+    void localCommandsChanged();
     void remoteHostChanged();
     void lastRequestIdChanged();
     void readyChanged();
@@ -416,13 +422,10 @@ private:
     // and returns its payload; `remoteOperation` names the server operation.
     // `localOnly` commands are refused when a remote host is selected.
     // Returns whether the command was accepted; the request id is lastRequestId.
-    bool runCommand(const QString& operation, const QVariantMap& arguments, const std::function<bool()>& local,
-                    bool localOnly = false, LocalBackend backend = LocalBackend::Workspace);
+    bool runCommand(const QString& operation, const QJsonObject& arguments);
     // Same routing, but returns the payload directly for a local backend. A
     // remote payload arrives with the reply, correlated through lastRequestId.
-    QVariantMap runPayload(const QString& operation, const QVariantMap& arguments,
-                           const std::function<QVariantMap()>& local, bool localOnly = false,
-                           LocalBackend backend = LocalBackend::Workspace);
+    QVariantMap runPayload(const QString& operation, const QJsonObject& arguments);
 
     void setError(const QString& message);
     void emitFinished(const QString& requestId, const QString& operation, const QString& state, const QString& error,
@@ -434,6 +437,7 @@ private:
     QString registerExport(const QString& backendRequestId, const QString& error);
 
     Workspace* m_workspace = nullptr;
+    control::Commands* m_localCommands = nullptr;
     QPointer<worker::WorkerClient> m_worker;
     SourceList* m_timelineSourceList = nullptr;
     std::shared_ptr<source::MeasurementTimelineSource> m_timelineSource;

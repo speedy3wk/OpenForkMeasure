@@ -370,7 +370,7 @@ Client::Client(Settings* settings, QObject* parent)
         if (item && item->serverId() == m_peerId)
             requestChanged(item);
     });
-    connect(this, &Client::workspaceCommandFinished, this, [this](const QString& id, const QVariantMap& response) {
+    connect(this, &Client::commandFinished, this, [this](const QString& id, const QVariantMap& response) {
         if (!m_sourceCommands.remove(id))
             return;
         if (response.value("state").toString() == QLatin1String("completed"))
@@ -755,7 +755,7 @@ qint64 Client::recordingStatusAgeMs(const QString& measurementId) const
     return workerAge + requestAge;
 }
 
-QString Client::workspaceCommand(const QString& operation, const QVariantMap& arguments)
+QString Client::command(const QString& operation, const QVariantMap& arguments)
 {
     if (m_connectionState != "connected" || !m_workspaceSnapshotView->controlEnabled())
         return {};
@@ -787,24 +787,24 @@ QString Client::workspaceCommand(const QString& operation, const QVariantMap& ar
             if (generation != m_connectionGeneration) {
                 const QVariantMap result{{"state", "unknown"}, {"error", tr("Host changed before confirmation.")}};
                 finishRecordingCommand(measurementId, id, result);
-                emit workspaceCommandFinished(id, result);
+                emit commandFinished(id, result);
                 return;
             }
             const auto response = QJsonDocument::fromJson(data).object();
-            if (response.value("message") != QJsonValue("workspaceCommandResult") ||
+            if (response.value("message") != QJsonValue("commandResult") ||
                 response.value("protocolVersion").toInt() != PROTOCOL_VERSION ||
                 response.value("commandId").toString() != id || response.value("operation").toString() != operation ||
-                !QStringList{"pending", "completed", "denied", "rejected"}.contains(
+                !QStringList{"pending", "completed", "denied", "rejected", "unavailable"}.contains(
                     response.value("state").toString())) {
                 const QVariantMap result{{"state", "unknown"}, {"error", tr("Invalid command response.")}};
                 finishRecordingCommand(measurementId, id, result);
-                emit workspaceCommandFinished(id, result);
+                emit commandFinished(id, result);
                 requestWorkspace();
                 return;
             }
             const auto result = response.toVariantMap();
             finishRecordingCommand(measurementId, id, result);
-            emit workspaceCommandFinished(id, result);
+            emit commandFinished(id, result);
             requestWorkspace();
         },
         [this, id, measurementId]() {
@@ -812,9 +812,9 @@ QString Client::workspaceCommand(const QString& operation, const QVariantMap& ar
                 {"state", "unknown"},
                 {"error", tr("Connection lost before confirmation; check the recording status before retrying.")}};
             finishRecordingCommand(measurementId, id, result);
-            emit workspaceCommandFinished(id, result);
+            emit commandFinished(id, result);
         }};
-    const auto request = QJsonDocument(QJsonObject{{"message", "workspaceCommand"},
+    const auto request = QJsonDocument(QJsonObject{{"message", "command"},
                                                    {"protocolVersion", PROTOCOL_VERSION},
                                                    {"commandId", id},
                                                    {"operation", operation},
@@ -1221,7 +1221,7 @@ void Client::sendSourceCommand(const std::shared_ptr<Item>& item, const QString&
                                 {"field", field},
                                 {"value", value.toVariant()},
                                 {"confirmed", true}};
-    const auto id = workspaceCommand("setSource", arguments);
+    const auto id = command("setSource", arguments);
     if (id.isEmpty()) {
         const auto error = tr("The host is unavailable or source control is not granted.");
         qWarning().noquote() << "Remote source change:" << error;

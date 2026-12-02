@@ -1,0 +1,114 @@
+#ifndef CONTROL_COMMANDS_H
+#define CONTROL_COMMANDS_H
+
+#include <QObject>
+#include <QJsonObject>
+#include <QSet>
+#include <memory>
+#include <functional>
+#include <optional>
+
+#include "audio/deviceinfo.h"
+#include "shared/source_shared.h"
+#include "workspace/workspacevalues.h"
+
+class Generator;
+class InputSource;
+class SourceList;
+
+namespace worker
+{
+class WorkerClient;
+}
+namespace workspace
+{
+class Workspace;
+}
+
+namespace control
+{
+enum class Origin { Local, Remote };
+
+struct CommandResult {
+    CommandState::State state = CommandState::Unknown;
+    QString error;
+    QJsonObject result;
+};
+
+class Commands : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit Commands(workspace::Workspace* workspace, worker::WorkerClient* worker,
+                      std::shared_ptr<SourceList> sources, std::shared_ptr<Generator> generator,
+                      QObject* parent = nullptr);
+
+    CommandResult execute(const QString& operation, const QJsonObject& arguments, Origin origin);
+    std::optional<CommandResult> remoteDenial(const QString& operation) const;
+    QJsonObject checkSnapshots() const;
+    QSet<QString> activeCheckIds() const;
+    void setDeviceListProvider(std::function<audio::DeviceInfo::List()> provider);
+    audio::DeviceInfo::List devices() const;
+
+signals:
+    void checkRecordingsChanged();
+
+private:
+    QString generatorChangeBlocker(const QJsonObject& arguments) const;
+    CommandResult setGeneratorDevice(const QString& deviceId) const;
+    CommandResult setGeneratorChannels(const QJsonArray& requested) const;
+    CommandResult setGeneratorSweep(const QJsonObject& sweep) const;
+    bool applyGeneratorValue(const QString& field, const QJsonValue& value) const;
+    CommandResult commandSetGenerator(const QJsonObject& arguments);
+    Shared::Source sourceSettingTarget(const QJsonObject& arguments, const QUuid& sourceId) const;
+    bool frozenByPreparation(const QUuid& sourceId) const;
+    QString sourceChangeBlocker(const QJsonObject& arguments, const Shared::Source& target, bool frozen) const;
+    CommandResult applySourceSetting(const Shared::Source& target, const QString& field, const QJsonValue& value) const;
+    std::optional<bool> applyUnionSetting(const Shared::Source& target, const QString& field,
+                                          const QJsonValue& value, QString& error) const;
+    std::optional<bool> applyWindowingSetting(const Shared::Source& target, const QString& field,
+                                              const QJsonValue& value, QString& error) const;
+    bool applyInputSetting(const std::shared_ptr<InputSource>& source, const QString& field,
+                           const QJsonValue& value) const;
+    bool storeSourceCopy(Abstract::Source& source) const;
+    CommandResult commandSetSource(const QJsonObject& arguments) const;
+    CommandResult commandCreateJob(const QJsonObject& arguments);
+    CommandResult commandPrepareMeasurement(const QJsonObject& arguments);
+    CommandResult commandSaveProfile(const QJsonObject& arguments);
+    CommandResult commandAddPoint(const QJsonObject& arguments, Origin origin);
+    CommandResult startCheckRecording(const QVariantMap& request, const QString& measurementPointId,
+                                      const QString& phase);
+    void releaseStoppedChecks(const QString& measurementPointId, const QString& phase, const QString& keepId = {});
+    CommandResult commandCaptureCheck(const QJsonObject& arguments);
+    QString latestCheckId(const QString& measurementPointId) const;
+    CommandResult recordCapturedCheck(const QJsonObject& arguments, const QString& checkId, const QString& directory,
+                                      bool post);
+    CommandResult commandCapturedCheck(const QString& operation, const QJsonObject& arguments);
+    CommandResult commandCaptureLocation(const QJsonObject& arguments);
+    bool locationCapturesReady(const QStringList& captureIds, const QString& measurementPointId) const;
+    CommandResult commandLocationCheck(const QString& operation, const QJsonObject& arguments);
+    CommandResult commandPrepareRecording(const QJsonObject& arguments);
+    CommandResult commandStartRecording(const QJsonObject& arguments);
+    CommandResult commandStopRecording(const QJsonObject& arguments);
+    CommandResult commandImportRecordedMeasurement(const QJsonObject& arguments);
+    CommandResult commandSetLocationEnabled(const QJsonObject& arguments);
+    void forgetCheck(const QString& checkId);
+    QString commandError(const QString& fallback) const;
+
+    workspace::Workspace* m_workspace = nullptr;
+    worker::WorkerClient* m_worker = nullptr;
+    std::shared_ptr<SourceList> m_sources;
+    std::shared_ptr<Generator> m_generator;
+    QHash<QString, QVariantMap> m_acousticChecks;
+    std::function<audio::DeviceInfo::List()> m_deviceListProvider;
+};
+
+inline CommandResult commandCompleted(const QJsonObject& result = {}) { return {CommandState::Completed, {}, result}; }
+inline CommandResult commandPending(const QJsonObject& result = {}) { return {CommandState::Pending, {}, result}; }
+inline CommandResult commandFailed(const QString& error = {}) { return {CommandState::Failed, error, {}}; }
+inline CommandResult commandDenied(const QString& error) { return {CommandState::Denied, error, {}}; }
+
+} // namespace control
+
+#endif

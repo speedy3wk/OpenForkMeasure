@@ -727,6 +727,8 @@ One word has one meaning. Use these terms in the UI, code, tests and docs.
 | Recording | The running or finished capture of a measurement in the worker | `Recording` | — |
 | Check, Capture | A guided calibration or location check; its captured audio (`captureId`) | `CapturedCheck`, `LocationCheck` | — |
 | Workspace | The persistent store of jobs, measurements and profiles, plus its local/remote proxy | `workspace::Workspace`, `WorkspaceProxy` | — |
+| Host | The computer whose worker captures and records and which executes commands; Remote controllers connect to it | `control::Commands`, `remote::Server` | — |
+| Command | An operation the local UI or a Remote controller asks the host to execute; one implementation in `control::Commands` | `control::Commands::execute`, `HostCommands` | — |
 | Worker | The process that owns capture and recording | `worker::*` | — |
 | Window | A GUI window: the main window, `MeasurementsWindow` and `AnalysisWindow`; the content of the Measurements mode is `MeasurementsView` | `qml/Measurements`, `qml/Analysis` | — |
 | Windowing | The FFT window function, never a GUI window | `SourceWindowing`, `windowfunction.h` | — |
@@ -738,8 +740,8 @@ One word has one meaning. Use these terms in the UI, code, tests and docs.
 | Sheet / Dialog | A sheet edits or inspects; a dialog confirms or reports | `Design.Sheet`, `Design.Dialog`, `Design.ConfirmationDialog` | — |
 
 Namespaces follow the responsibility directories below (`workspace`, `worker`,
-`assessment`, `storage`, `report`, `math`, `audio`, `source`, `remote`, `app`,
-`common`). New namespaces are lower case.
+`assessment`, `storage`, `report`, `math`, `audio`, `source`, `control`,
+`remote`, `app`, `common`). New namespaces are lower case.
 
 ## Source layout
 
@@ -756,7 +758,8 @@ by whether a feature originated in Analyze or the Measurements UI:
 | `src/assessment/` | Metric catalog, assessment rules and profile definitions |
 | `src/report/` | Reports: view model, HTML templates and template engine, report layouts, report translation lookup |
 | `translations/` | Linguist catalogs of the report texts (`report_<language>.ts`) and the built-in profile texts (`profile_<language>.ts`), translator guide `TRANSLATING.md` |
-| `src/workspace/` | Jobs, points, frozen measurements and local/remote command routing |
+| `src/workspace/` | Jobs, points, frozen measurements and the WorkspaceProxy (state and command forwarding to the local host or a remote host) |
+| `src/control/` | Commands: the one implementation of every operation the local UI or a remote controller asks this host to execute (generator, sources, jobs, preparation, recording, checks); `remote` is transport and permissions only |
 | `src/model/` | Qt item models and QML-facing list models (source list model, meter table, target trace) |
 | `src/common/` | Application services and shared boundary helpers, including the timeline JSON projection |
 | `src/app/` | Startup: command line, single-instance guard and the shared service bootstrap for the windowed and headless entry points |
@@ -765,8 +768,8 @@ These are functional owners, not independent engines or a second app. Analysis,
 Measurements, reports and Remote reuse the same processing and source contracts.
 Keep numerical types independent of workspace maps and transport encoding;
 convert at the UI/JSON boundary, not inside DSP or rendering.
-The workspace and its proxy each span several implementation files of one class,
-with no additional service or routing layer. Embedded report and catalog URLs,
+The workspace and its proxy each span several implementation files of one class.
+Host operations are implemented once in `control::Commands`. Embedded report and catalog URLs,
 persisted formats and C++ QML type names do not depend on file locations.
 
 ## Engineering rules
@@ -774,6 +777,11 @@ persisted formats and C++ QML type names do not depend on file locations.
 - **One pipeline.** Extend OpenForkMeasure's existing acquisition, DSP and
   recording code. Displays, recordings and reports reuse the same
   implementation; never build a parallel engine or a second capture path.
+- **Data types and commands.** Inside the app, domain data is typed `Q_GADGET`
+  structs; `QJsonObject` is only used at storage, worker and remote boundaries
+  with one `fromJson`/`toJson` per struct; no `QVariantMap` in domain code;
+  frozen evidence stays verbatim JSON. Workspace operations have exactly one
+  implementation, `control::Commands`, used by the local UI and remote server.
 - **Timeline contract.** Sources publish immutable `EnergyTimeline` snapshots
   containing the sample rate and `EnergyInterval` sequence together. Consumers
   retain that snapshot; render synchronization never mutates a source cache.
