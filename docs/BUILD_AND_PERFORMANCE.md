@@ -377,7 +377,7 @@ export stays journaled in the Workspace like every export.
 `Client::exportReport` polls `reportStatus` 300 ms after `reportBegin`, then at
 intervals that grow by half up to 2 s, for at most 10 minutes (the host's
 `failed` text or a timeout ends the export with an error); three failed polls in a
-row end it too. It stops when `Client::cancelReportExport` (`WorkspaceProxy::cancelExport`,
+row end it too. It stops when `Client::cancelReportExport` (`HostProxy::cancelExport`,
 the Cancel button of the export sheet for a remote host) is called or the
 connection is dropped, and sends `reportEnd` for the transfer. A `ready` reply is
 validated: names are checked as safe file names, sizes and hashes

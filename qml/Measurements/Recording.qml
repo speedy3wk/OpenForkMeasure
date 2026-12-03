@@ -74,23 +74,20 @@ Design.Sheet {
         }
         return false;
     }
-    required property WorkspaceProxy backend
-    readonly property WorkspaceProxy measurementWorkspace: backend
-    property string pendingRequestId: ""
-    property string pendingAction: ""
+    required property HostProxy backend
+    readonly property HostProxy measurementWorkspace: backend
+    property int scaleSuggestionIndex: 0
     property bool remoteStarting: false
     readonly property Core.recordingCommand remoteRecordingCommand: backend.remote && measurement ? backend.recordingCommands.forMeasurement(measurement.id) : ({})
-    readonly property bool verifying: !!measurement && MeasurementWorkspace.recordingImports.indexOf(measurement.id) >= 0
+    readonly property bool verifying: !!measurement && backend.isPending(backendPendingRequestId)
+    property string backendPendingRequestId: ""
 
     signal recordingStarted(string measurementId)
     signal calibrationRequested(var point)
 
-    function runCommand(action: string, args: var): void {
-        if (pendingRequestId)
-            return;
+    function runCommand(action: string, args: var): string {
         archiveError = "";
-        pendingAction = action;
-        pendingRequestId = backend.call(action, args);
+        return backend.call(action, args);
     }
 
     function syncObservation() {
@@ -109,15 +106,9 @@ Design.Sheet {
         if (!fresh || !recording.valid || !measurement || !StateHelpers.recordingReviewable(recording.state) || measurementState === Core.MeasurementState.Recorded)
             return;
         archiveInspected = true;
-        if (backend.remote) {
-            runCommand("importRecordedMeasurement", {
-                measurementId: measurement.id
-            });
-            return;
-        }
-        // The archive is read off the UI thread; the result arrives in onRecordingImportFinished.
-        if (!MeasurementWorkspace.importRecordedMeasurementAsync(measurement.id, recording.directory))
-            archiveError = MeasurementWorkspace.lastError || qsTr("Archive verification failed. Retry reviewing this recording.");
+        backendPendingRequestId = runCommand("importRecordedMeasurement", {
+            measurementId: measurement.id
+        });
     }
 
     function updateRecording() {
@@ -197,14 +188,7 @@ Design.Sheet {
 
     function loadScales(measurement: var): void {
         dialog.measurement = measurement;
-        const suggestions = {};
-        if (!backend.remote && measurementState === Core.MeasurementState.Preparing) {
-            for (let i = 0; i < measurement.points.length; ++i) {
-                const point = measurement.points[i];
-                suggestions[point.id] = measurementWorkspace.recordingScaleSuggestion(point.id);
-            }
-        }
-        scaleSuggestions = suggestions;
+        scaleSuggestions = {};
         const initialScales = {};
         for (let i = 0; i < measurement.points.length; ++i) {
             const point = measurement.points[i];
@@ -212,6 +196,16 @@ Design.Sheet {
             initialScales[point.id] = Number.isFinite(value) && value > 0 ? value : 0;
         }
         scales = initialScales;
+        scaleSuggestionIndex = 0;
+        requestNextScaleSuggestion();
+    }
+
+    function requestNextScaleSuggestion(): void {
+        if (backend.remote || !measurement || measurementState !== Core.MeasurementState.Preparing || scaleSuggestionIndex >= measurement.points.length)
+            return;
+        backend.call("recordingScaleSuggestion", {
+            measurementPointId: measurement.points[scaleSuggestionIndex].id
+        });
     }
 
     function openFor(measurement) {
@@ -230,7 +224,11 @@ Design.Sheet {
         if (!measurement || !measurement.points)
             return;
         stateOverride = Core.MeasurementState.Unknown;
-        frozenRequest = !backend.remote && (measurement.state === Core.MeasurementState.RecordingRequested || measurement.state === Core.MeasurementState.Recorded) ? measurementWorkspace.recordingRequest(measurement.id) : {};
+        frozenRequest = {};
+        if (!backend.remote && (measurement.state === Core.MeasurementState.RecordingRequested || measurement.state === Core.MeasurementState.Recorded))
+            backend.call("recordingRequest", {
+                measurementId: measurement.id
+            });
         loadScales(measurement);
         confirmation.checked = false;
         eventAudio.checked = false;
@@ -285,11 +283,14 @@ Design.Sheet {
             enabled: dialog.backend.workerState === Core.ConnectionState.Ready
             visible: dialog.local && dialog.hasMeasurement && dialog.measurementState === Core.MeasurementState.RecordingRequested && (!dialog.recording.valid || (!dialog.recording.pendingCommand && (!dialog.recording.state || dialog.recording.state === Core.RecordingState.Failed)))
 
-            onClicked: dialog.backend.startRecording(dialog.measurement.id)
+            onClicked: dialog.runCommand("startRecording", {
+                measurementId: dialog.measurement.id,
+                confirmed: true
+            })
         },
         Design.Button {
             enabled: {
-                if (dialog.pendingRequestId || dialog.remoteStarting || dialog.remoteRecordingCommand.busy === true || !dialog.connected || !dialog.backend.workerStatus.measurementRecordingAvailable || !confirmation.checked || (eventAudio.checked && (!dialog.eventAudioSupported || !dialog.hasEventTrigger || eventBudget.currentIndex < 0)) || !dialog.measurement || dialog.measurement.points.length <= 0)
+                if (dialog.backend.busy || dialog.remoteStarting || dialog.remoteRecordingCommand.busy === true || !dialog.connected || !dialog.backend.workerStatus.measurementRecordingAvailable || !confirmation.checked || (eventAudio.checked && (!dialog.eventAudioSupported || !dialog.hasEventTrigger || eventBudget.currentIndex < 0)) || !dialog.measurement || dialog.measurement.points.length <= 0)
                     return false;
                 if (dialog.backend.remote)
                     return true;
@@ -306,23 +307,12 @@ Design.Sheet {
             visible: !dialog.monitoring
 
             onClicked: {
-                if (dialog.backend.remote) {
-                    dialog.runCommand("prepareRecording", {
-                        measurementId: dialog.measurement.id,
-                        confirmedUnvalidated: true,
-                        eventAudioEnabled: eventAudio.checked,
-                        eventAudioBudgetBytes: eventAudio.checked ? eventBudget.budgetMiB[eventBudget.currentIndex] * 1048576 : 1073741824
-                    });
-                    return;
-                }
-                const request = measurementWorkspace.prepareRecording(dialog.measurement.id, true, eventAudio.checked, eventAudio.checked ? eventBudget.budgetMiB[eventBudget.currentIndex] * 1048576 : 1073741824);
-                if (request.measurementId) {
-                    dialog.frozenRequest = request;
-                    // Queue the start first: observing the measurement polls the worker, which would
-                    // reject a measurement it has not been told to start yet.
-                    dialog.backend.startRecordingRequest(request);
-                    dialog.stateOverride = Core.MeasurementState.RecordingRequested;
-                }
+                dialog.runCommand("prepareRecording", {
+                    measurementId: dialog.measurement.id,
+                    confirmedUnvalidated: true,
+                    eventAudioEnabled: eventAudio.checked,
+                    eventAudioBudgetBytes: eventAudio.checked ? eventBudget.budgetMiB[eventBudget.currentIndex] * 1048576 : 1073741824
+                });
             }
         }
     ]
@@ -361,26 +351,42 @@ Design.Sheet {
         }
 
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
-            if (requestId !== dialog.pendingRequestId)
-                return;
-            dialog.pendingRequestId = "";
-            if (dialog.pendingAction === "prepareRecording" && StateHelpers.command(state) === Core.CommandState.Completed) {
+            if (requestId === dialog.backendPendingRequestId && StateHelpers.command(state) !== Core.CommandState.Completed)
+                dialog.backendPendingRequestId = "";
+            if (operation === "recordingScaleSuggestion" && StateHelpers.command(state) === Core.CommandState.Completed) {
+                if (dialog.measurement && dialog.scaleSuggestionIndex < dialog.measurement.points.length) {
+                    const pointId = dialog.measurement.points[dialog.scaleSuggestionIndex].id;
+                    const suggestions = Object.assign({}, dialog.scaleSuggestions);
+                    suggestions[pointId] = result || {};
+                    dialog.scaleSuggestions = suggestions;
+                    if (!(Number(dialog.scales[pointId]) > 0) && Number((result || {}).pascalsPerFullScale) > 0) {
+                        const updatedScales = Object.assign({}, dialog.scales);
+                        updatedScales[pointId] = Number(result.pascalsPerFullScale);
+                        dialog.scales = updatedScales;
+                    }
+                    dialog.scaleSuggestionIndex++;
+                    dialog.requestNextScaleSuggestion();
+                }
+            } else if (operation === "recordingRequest" && StateHelpers.command(state) === Core.CommandState.Completed) {
+                dialog.frozenRequest = result || {};
+            } else if (operation === "prepareRecording" && StateHelpers.command(state) === Core.CommandState.Completed) {
                 dialog.frozenRequest = result || {};
                 dialog.stateOverride = Core.MeasurementState.RecordingRequested;
                 dialog.runCommand("startRecording", {
                     measurementId: dialog.measurement.id,
                     confirmed: true
                 });
-            } else if (dialog.pendingAction === "startRecording" && StateHelpers.command(state) === Core.CommandState.Pending) {
+            } else if (operation === "startRecording" && StateHelpers.command(state) === Core.CommandState.Pending) {
                 dialog.remoteStarting = true;
                 dialog.archiveError = qsTr("Waiting for worker confirmation.");
                 dialog.updateRecording();
-            } else if (dialog.pendingAction === "stopRecording" && StateHelpers.command(state) === Core.CommandState.Pending) {
+            } else if (operation === "stopRecording" && StateHelpers.command(state) === Core.CommandState.Pending) {
                 dialog.archiveError = qsTr("Waiting for worker confirmation.");
             } else if (StateHelpers.command(state) !== Core.CommandState.Completed) {
                 dialog.remoteStarting = false;
                 dialog.archiveError = error || qsTr("Remote result unknown; check the worker before retrying.");
-            } else if (dialog.pendingAction === "importRecordedMeasurement") {
+            } else if (operation === "importRecordedMeasurement") {
+                dialog.backendPendingRequestId = "";
                 dialog.archiveError = "";
                 dialog.stateOverride = Core.MeasurementState.Recorded;
             }
@@ -401,7 +407,7 @@ Design.Sheet {
             }
         }
 
-        target: MeasurementWorkspace
+        target: backend
     }
 
     Timer {

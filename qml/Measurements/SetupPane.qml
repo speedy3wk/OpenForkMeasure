@@ -16,10 +16,8 @@ Design.Page {
     property string selectedMeasurementId: ""
     // The proxy hides whether this pane talks to the local workspace or a remote
     // host; the pane only ever sees one backend.
-    required property WorkspaceProxy backend
-    readonly property WorkspaceProxy measurementWorkspace: backend
-    property string pendingRequestId: ""
-    property string pendingAction: ""
+    required property HostProxy backend
+    readonly property HostProxy measurementWorkspace: backend
     property string newRemoteJobId: ""
     property bool awaitRemotePoint: false
     readonly property bool jobEditable: measurementWorkspace.ready && !!selectedJob && selectedJob.state === Core.JobState.Draft
@@ -117,18 +115,11 @@ Design.Page {
         availableSourceIds = ids;
     }
 
-    // Every command returns a request id; only the reply carrying that id is
-    // handled here, so a second pane issuing the same operation is unaffected.
     function runCommand(action: string, args: var): void {
-        if (pendingRequestId)
-            return;
-        pendingAction = action;
-        pendingRequestId = backend.call(action, args);
+        backend.call(action, args);
     }
 
     function resetContext(): void {
-        setupPane.pendingRequestId = "";
-        setupPane.pendingAction = "";
         setupPane.newRemoteJobId = "";
         setupPane.awaitRemotePoint = false;
         newJob.close();
@@ -214,27 +205,36 @@ Design.Page {
         }
 
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
-            if (requestId !== setupPane.pendingRequestId)
-                return;
-            setupPane.pendingRequestId = "";
             if (StateHelpers.command(state) !== Core.CommandState.Completed) {
-                if (setupPane.pendingAction === "addPoint" || setupPane.pendingAction === "updateAudienceLocation")
+                if (operation === "addPoint" || operation === "updateAudienceLocation")
                     pointError.text = error || qsTr("The request failed; refresh before retrying.");
                 return;
             }
-            if (setupPane.pendingAction === "createJob") {
+            if (operation === "createJob") {
                 setupPane.newRemoteJobId = (result || {}).jobId || "";
                 setupPane.selectedJobId = setupPane.newRemoteJobId;
                 newJob.close();
-            } else if (setupPane.pendingAction === "renameJob") {
+                const proceed = newJob.continueToMeasurement;
+                Qt.callLater(function () {
+                    setupPane.newRemoteJobId = "";
+                    pointDialog.openFor(proceed);
+                });
+            } else if (operation === "renameJob") {
                 renameJob.close();
-            } else if (setupPane.pendingAction === "updateJobDetails") {
+            } else if (operation === "updateJobDetails") {
                 jobDetailsEditor.close();
-            } else if (setupPane.pendingAction === "addPoint") {
-                setupPane.awaitRemotePoint = pointDialog.continueToMeasurement;
+            } else if (operation === "addPoint") {
+                const proceedToMeasurement = pointDialog.continueToMeasurement;
                 pointDialog.close();
-            } else if (setupPane.pendingAction === "updateAudienceLocation") {
+                if (proceedToMeasurement)
+                    Qt.callLater(measurementPreparation.prepareNew);
+            } else if (operation === "updateAudienceLocation") {
                 pointDialog.close();
+            } else if (operation === "deleteJob") {
+                jobDeletion.close();
+                if (setupPane.selectedMeasurementId)
+                    setupPane.measurementSelected("");
+                setupPane.selectFirstJob();
             }
         }
 
@@ -564,12 +564,9 @@ Design.Page {
                 enabled: !setupPane.backend.remote && setupPane.backend.ready
 
                 onClicked: {
-                    if (!setupPane.backend.deleteJob(jobDeletion.jobId))
-                        return;
-                    jobDeletion.close();
-                    if (setupPane.selectedMeasurementId)
-                        setupPane.measurementSelected("");
-                    setupPane.selectFirstJob();
+                    setupPane.runCommand("deleteJob", {
+                        jobId: jobDeletion.jobId
+                    });
                 }
             }
         ]
@@ -623,7 +620,7 @@ Design.Page {
                 objectName: "saveMeasurementJobName"
                 text: qsTr("Rename")
                 highlighted: true
-                enabled: !setupPane.pendingRequestId && renamedJobName.text.trim().length > 0
+                enabled: renamedJobName.text.trim().length > 0
 
                 onClicked: {
                     if (!enabled)
@@ -681,7 +678,7 @@ Design.Page {
                 objectName: "saveMeasurementJobDetails"
                 text: qsTr("Save")
                 highlighted: true
-                enabled: !setupPane.pendingRequestId
+                enabled: !setupPane.backend.busy
 
                 onClicked: {
                     if (!enabled)
@@ -754,30 +751,18 @@ Design.Page {
                 objectName: "createMeasurementJob"
                 text: qsTr("Create")
                 highlighted: true
-                enabled: !setupPane.pendingRequestId && jobName.text.trim().length > 0 && profileForm.valid
+                enabled: !setupPane.backend.busy && jobName.text.trim().length > 0 && profileForm.valid
 
                 onClicked: {
                     const rules = profileForm.rules;
                     const id = profileForm.profileId;
                     const rationale = profileForm.rationale;
-                    if (setupPane.backend.remote) {
-                        setupPane.runCommand("createJob", {
-                            name: jobName.text,
-                            profileId: id,
-                            assessmentRules: rules,
-                            rationale: rationale
-                        });
-                        return;
-                    }
-                    if (setupPane.backend.createJob(jobName.text, id, rules, rationale)) {
-                        const jobs = setupPane.measurementWorkspace.jobs;
-                        setupPane.selectedJobId = jobs[jobs.length - 1].id;
-                        const proceed = newJob.continueToMeasurement;
-                        newJob.close();
-                        Qt.callLater(function () {
-                            pointDialog.openFor(proceed);
-                        });
-                    }
+                    setupPane.runCommand("createJob", {
+                        name: jobName.text,
+                        profileId: id,
+                        assessmentRules: rules,
+                        rationale: rationale
+                    });
                 }
             }
         ]
@@ -902,7 +887,7 @@ Design.Page {
                 objectName: "saveAudienceLocations"
                 text: pointDialog.editing ? qsTr("Save") : qsTr("Add")
                 highlighted: true
-                enabled: !setupPane.pendingRequestId && pointName.text.trim().length > 0 && source.currentIndex >= 0 && microphone.text.trim().length > 0 && audioInterface.text.trim().length > 0 && calibrator.text.trim().length > 0
+                enabled: !setupPane.backend.busy && pointName.text.trim().length > 0 && source.currentIndex >= 0 && microphone.text.trim().length > 0 && audioInterface.text.trim().length > 0 && calibrator.text.trim().length > 0
 
                 onClicked: {
                     const selected = setupPane.backend.remote ? null : sources.getShared(source.currentIndex).data;
@@ -933,33 +918,22 @@ Design.Page {
                     };
                     const sourceId = setupPane.sourceUuidAt(source.currentIndex);
                     if (pointDialog.editing) {
-                        if (setupPane.backend.updatePoint(setupPane.selectedJobId, pointDialog.editingPointId, pointName.text, sourceId, chain)) {
-                            pointDialog.close();
-                        } else {
-                            pointError.text = setupPane.measurementWorkspace.lastError;
-                        }
-                        return;
-                    }
-                    if (setupPane.backend.remote) {
-                        setupPane.runCommand("addPoint", {
+                        setupPane.runCommand("updatePoint", {
                             jobId: setupPane.selectedJobId,
+                            jobPointId: pointDialog.editingPointId,
                             name: pointName.text,
                             sourceId: sourceId,
-                            chain: chain,
-                            location: chain.audienceLocation || {}
+                            chain: chain
                         });
                         return;
                     }
-                    if (setupPane.backend.addPoint(setupPane.selectedJobId, pointName.text, sourceId, chain)) {
-                        const proceed = pointDialog.continueToMeasurement;
-                        pointDialog.close();
-                        if (proceed)
-                            Qt.callLater(function () {
-                                measurementPreparation.prepareNew();
-                            });
-                    } else {
-                        pointError.text = setupPane.measurementWorkspace.lastError;
-                    }
+                    setupPane.runCommand("addPoint", {
+                        jobId: setupPane.selectedJobId,
+                        name: pointName.text,
+                        sourceId: sourceId,
+                        chain: chain,
+                        location: chain.audienceLocation || {}
+                    });
                 }
             }
         ]
@@ -1068,7 +1042,10 @@ Design.Page {
             if (!point)
                 return;
             // A refusal stays in the workspace error, which the measurements page shows once.
-            setupPane.backend.deletePoint(setupPane.selectedJobId, point.id);
+            setupPane.runCommand("deletePoint", {
+                jobId: setupPane.selectedJobId,
+                jobPointId: point.id
+            });
         }
     }
 

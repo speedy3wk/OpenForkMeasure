@@ -203,7 +203,7 @@ CommandResult Commands::execute(const QString& operation, const QJsonObject& arg
     if (operation == "recordingRequest")
         return payload(m_workspace->recordingRequest(argString(arguments, "measurementId")));
     if (operation == "startRecording")
-        return commandStartRecording(arguments);
+        return commandStartRecording(arguments, origin);
     if (operation == "stopRecording")
         return commandStopRecording(arguments);
     if (operation == "captureCheck")

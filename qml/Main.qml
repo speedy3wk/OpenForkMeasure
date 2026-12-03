@@ -46,23 +46,23 @@ Design.AppWindow {
     property var analysisWindows: []
     property bool measurementsMode: false
     readonly property bool unconfirmedRecording: {
-        const recordings = MeasurementWorker.recordings;
-        return MeasurementWorkspace.measurements.some(function (measurement: var): bool {
+        const recordings = Worker.recordings;
+        return localHost.measurements.some(function (measurement: var): bool {
             const recording = recordings.forMeasurement(measurement.id);
             return measurement.state === Core.MeasurementState.RecordingRequested && (!recording.valid || recording.fresh !== true);
         });
     }
     readonly property bool recordingNeedsAttention: {
-        const recordings = MeasurementWorker.recordings;
-        return MeasurementWorkspace.measurements.some(function (measurement: var): bool {
+        const recordings = Worker.recordings;
+        return localHost.measurements.some(function (measurement: var): bool {
             const recording = recordings.forMeasurement(measurement.id);
             return recording.valid && recording.state === Core.RecordingState.PersistenceError;
         });
     }
-    readonly property int workerState: MeasurementWorker.connectionState
-    readonly property int activeCheckCount: MeasurementWorker.activeCheckCount
-    readonly property int activeRecordingCount: MeasurementWorker.activeRecordingCount
-    readonly property bool recordingStateUnknown: applicationWindow.unconfirmedRecording || (!MeasurementWorker.statusFresh && MeasurementWorker.recordingMayBeActive)
+    readonly property int workerState: Worker.connectionState
+    readonly property int activeCheckCount: Worker.activeCheckCount
+    readonly property int activeRecordingCount: Worker.activeRecordingCount
+    readonly property bool recordingStateUnknown: applicationWindow.unconfirmedRecording || (!Worker.statusFresh && Worker.recordingMayBeActive)
     readonly property string workerStateText: {
         if (applicationWindow.recordingNeedsAttention)
             return qsTr("Recording needs attention");
@@ -72,9 +72,9 @@ Design.AppWindow {
             return qsTr("Capture state unknown");
         switch (applicationWindow.workerState) {
         case Core.ConnectionState.Ready:
-            if (!MeasurementWorker.statusFresh)
+            if (!Worker.statusFresh)
                 return qsTr("Worker status updating…");
-            if (MeasurementWorker.recordingMayBeActive && MeasurementWorker.status.activeMeasurements === 0)
+            if (Worker.recordingMayBeActive && Worker.status.activeMeasurements === 0)
                 return qsTr("Capture pending…");
             if (applicationWindow.activeRecordingCount === 1)
                 return qsTr("1 recording active");
@@ -82,9 +82,9 @@ Design.AppWindow {
                 return qsTr("%1 recordings active").arg(applicationWindow.activeRecordingCount);
             if (applicationWindow.activeCheckCount > 0)
                 return qsTr("Check active");
-            if (MeasurementWorker.status.state === Core.WorkerStatusState.Recording)
+            if (Worker.status.state === Core.WorkerStatusState.Recording)
                 return qsTr("Capture active");
-            if (MeasurementWorker.status.state === Core.WorkerStatusState.Observing)
+            if (Worker.status.state === Core.WorkerStatusState.Observing)
                 return qsTr("Live input active");
             return qsTr("Worker idle");
         case Core.ConnectionState.Connecting:
@@ -98,7 +98,7 @@ Design.AppWindow {
             return qsTr("Worker disconnected");
         }
     }
-    readonly property string workerStateKind: applicationWindow.recordingNeedsAttention ? "error" : applicationWindow.recordingStateUnknown ? "busy" : applicationWindow.workerState === Core.ConnectionState.Ready ? (!MeasurementWorker.statusFresh || (MeasurementWorker.recordingMayBeActive && MeasurementWorker.status.activeMeasurements === 0) ? "busy" : MeasurementWorker.status.state === Core.WorkerStatusState.Idle ? "idle" : "ready") : applicationWindow.workerState === Core.ConnectionState.Error ? "error" : applicationWindow.workerState === Core.ConnectionState.Disconnected ? "idle" : "busy"
+    readonly property string workerStateKind: applicationWindow.recordingNeedsAttention ? "error" : applicationWindow.recordingStateUnknown ? "busy" : applicationWindow.workerState === Core.ConnectionState.Ready ? (!Worker.statusFresh || (Worker.recordingMayBeActive && Worker.status.activeMeasurements === 0) ? "busy" : Worker.status.state === Core.WorkerStatusState.Idle ? "idle" : "ready") : applicationWindow.workerState === Core.ConnectionState.Error ? "error" : applicationWindow.workerState === Core.ConnectionState.Disconnected ? "idle" : "busy"
     property bool askBeforeClose: true
     property bool exitPending: false
 
@@ -114,7 +114,7 @@ Design.AppWindow {
             return;
         }
         applicationWindow.exitPending = true;
-        MeasurementWorker.prepareForAppExit();
+        Worker.prepareForAppExit();
     }
 
     // The new window starts like the given charts, whose settings are saved first so the copy is complete.
@@ -229,7 +229,7 @@ Design.AppWindow {
                     objectName: "workerStatusIndicator"
                     status: applicationWindow.workerStateKind
                     text: applicationWindow.workerStateText
-                    detail: MeasurementWorker.lastError
+                    detail: Worker.lastError
                 }
 
                 onClicked: {
@@ -285,7 +285,7 @@ Design.AppWindow {
         if (!applicationWindow.askBeforeClose) {
             return;
         }
-        if (MeasurementWorker.recordingMayBeActive || applicationWindow.unconfirmedRecording || applicationWindow.recordingNeedsAttention) {
+        if (Worker.recordingMayBeActive || applicationWindow.unconfirmedRecording || applicationWindow.recordingNeedsAttention) {
             close.accepted = false;
             recordingExitDialog.open();
             return;
@@ -302,6 +302,10 @@ Design.AppWindow {
 
         close.accepted = false;
         closeConfirmation.open();
+    }
+
+    HostProxy {
+        id: localHost
     }
 
     Binding {
@@ -334,7 +338,7 @@ Design.AppWindow {
             applicationWindow.close();
         }
 
-        target: MeasurementWorker
+        target: Worker
     }
 
     MainMenuDrawer {
@@ -555,7 +559,7 @@ Design.AppWindow {
 
             Design.Button {
                 objectName: "quitWithoutConfirmation"
-                visible: applicationWindow.recordingNeedsAttention === false && MeasurementWorker.connectionState !== Core.ConnectionState.Ready
+                visible: applicationWindow.recordingNeedsAttention === false && Worker.connectionState !== Core.ConnectionState.Ready
                 text: qsTr("Quit anyway")
 
                 onClicked: {

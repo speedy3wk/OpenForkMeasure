@@ -13,10 +13,8 @@ Item {
     id: pane
 
     property var job: null
-    required property WorkspaceProxy backend
-    readonly property WorkspaceProxy measurementWorkspace: backend
-    property string pendingRequestId: ""
-    property string pendingAction: ""
+    required property HostProxy backend
+    readonly property HostProxy measurementWorkspace: backend
     property string selectedMeasurementId: ""
     // Whether the shown measurement can be stopped now; the dashboard knows the recording's state.
     property bool stopAvailable: false
@@ -82,18 +80,11 @@ Item {
         prepareDialog.open();
     }
 
-    // Every command returns a request id; only the reply carrying that id is
-    // handled here, so a second pane issuing the same operation is unaffected.
     function runCommand(action: string, args: var): void {
-        if (pendingRequestId)
-            return;
-        pendingAction = action;
-        pendingRequestId = backend.call(action, args);
+        backend.call(action, args);
     }
 
     function resetContext(): void {
-        pane.pendingRequestId = "";
-        pane.pendingAction = "";
         prepareDialog.close();
         cancelDialog.close();
         gainConfirmation.close();
@@ -316,19 +307,17 @@ Item {
         }
 
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
-            if (requestId !== pane.pendingRequestId)
-                return;
-            pane.pendingRequestId = "";
             if (StateHelpers.command(state) !== Core.CommandState.Completed)
                 return;
-            if (pane.pendingAction === "prepareMeasurement") {
+            if (operation === "prepareMeasurement") {
                 const measurementId = (result || {}).measurementId;
                 prepareDialog.close();
                 if (measurementId)
                     pane.measurementSelected(measurementId);
-            } else if (pane.pendingAction === "cancelPreparation") {
+            } else if (operation === "cancelPreparation") {
                 cancelDialog.close();
-            } else if (pane.pendingAction === "applyCapturedGain" && gainConfirmation.point) {
+            } else if (operation === "applyCapturedGain" && gainConfirmation.point) {
+                gainConfirmation.close();
                 capturedDialog.point = gainConfirmation.point;
                 capturedDialog.finishAdjustment(result || {});
             }
@@ -922,24 +911,14 @@ Item {
                 objectName: "confirmAcousticGain"
                 text: qsTr("Apply and Recheck")
                 highlighted: true
-                enabled: !pane.pendingRequestId && !capturedDialog.busy && !locationDialog.busy
+                enabled: !pane.backend.busy && !capturedDialog.busy && !locationDialog.busy
 
                 onClicked: {
-                    if (pane.backend.remote) {
-                        pane.runCommand("applyCapturedGain", {
-                            measurementPointId: gainConfirmation.point.id,
-                            checkId: gainConfirmation.checkId,
-                            confirmed: true
-                        });
-                        gainConfirmation.close();
-                        return;
-                    }
-                    const measurement = pane.backend.applyCapturedGain(gainConfirmation.point.id, gainConfirmation.checkId, true);
-                    if (measurement.id) {
-                        gainConfirmation.close();
-                        capturedDialog.point = gainConfirmation.point;
-                        capturedDialog.finishAdjustment(measurement);
-                    }
+                    pane.runCommand("applyCapturedGain", {
+                        measurementPointId: gainConfirmation.point.id,
+                        checkId: gainConfirmation.checkId,
+                        confirmed: true
+                    });
                 }
             }
         ]
@@ -991,24 +970,16 @@ Item {
                 objectName: "confirmPreparation"
                 text: qsTr("Create")
                 highlighted: true
-                enabled: !pane.pendingRequestId && !!pane.job && measurementName.text.trim().length > 0 && operatorName.text.trim().length > 0
+                enabled: !pane.backend.busy && !!pane.job && measurementName.text.trim().length > 0 && operatorName.text.trim().length > 0
 
                 onClicked: {
                     if (!enabled)
                         return;
-                    if (pane.backend.remote) {
-                        pane.runCommand("prepareMeasurement", {
-                            jobId: pane.job.id,
-                            name: measurementName.text,
-                            operatorName: operatorName.text
-                        });
-                        return;
-                    }
-                    if (pane.backend.prepareMeasurement(pane.job.id, measurementName.text, operatorName.text)) {
-                        pane.measurementSelected(pane.measurementWorkspace.measurements[pane.measurementWorkspace.measurements.length - 1].id);
-                        measurementName.clear();
-                        prepareDialog.close();
-                    }
+                    pane.runCommand("prepareMeasurement", {
+                        jobId: pane.job.id,
+                        name: measurementName.text,
+                        operatorName: operatorName.text
+                    });
                 }
             }
         ]
@@ -1081,17 +1052,10 @@ Item {
                 destructive: true
 
                 onClicked: {
-                    if (pane.backend.remote) {
-                        pane.runCommand("cancelPreparation", {
-                            measurementId: cancelDialog.measurementId,
-                            reason: cancellationReason.text
-                        });
-                        return;
-                    }
-                    if (pane.backend.cancelPreparation(cancelDialog.measurementId, cancellationReason.text)) {
-                        cancellationReason.clear();
-                        cancelDialog.close();
-                    }
+                    pane.runCommand("cancelPreparation", {
+                        measurementId: cancelDialog.measurementId,
+                        reason: cancellationReason.text
+                    });
                 }
             }
         ]

@@ -42,7 +42,7 @@
 #include "audio/eventaudioplayer.h"
 #include "workspace/workspace.h"
 #include "source/calibrationchain.h"
-#include "workspace/workspaceproxy.h"
+#include "control/hostproxy.h"
 #include "report/measurementreport.h"
 #include "math/calibration.h"
 #include "math/locationcorrection.h"
@@ -280,23 +280,29 @@ public:
     QVariantMap recordings;
     bool remote = false;
     QList<Inspection> inspections;
-    Q_INVOKABLE QVariantMap recordingRequest(const QString& measurement) const
-    {
-        return {{"measurementId", measurement}, {"eventAudio", QVariantMap{{"enabled", true}}}};
-    }
-    Q_INVOKABLE QVariantMap operatorAnnotations(const QString&, int, int) const
-    {
-        return {{"annotations", QVariantList{}}, {"hasMore", false}};
-    }
-    Q_INVOKABLE QVariantMap clippingEvents(const QString&, const QString&) const
-    {
-        return {{"events", QVariantList{}}};
-    }
     QList<QStringList> clippingRequests;
-    Q_INVOKABLE QString clippingEventsAsync(const QString& measurement, const QString& point)
+    quint64 requestCounter = 0;
+    Q_INVOKABLE QString call(const QString& operation, const QVariantMap& arguments)
     {
-        clippingRequests.append({measurement, point});
-        return QString::number(clippingRequests.size());
+        const auto requestId = QStringLiteral("request-%1").arg(++requestCounter);
+        QVariantMap result;
+        if (operation == QLatin1String("recordingRequest")) {
+            result = {{"measurementId", arguments.value("measurementId")},
+                      {"eventAudio", QVariantMap{{"enabled", true}}}};
+        } else if (operation == QLatin1String("operatorAnnotations")) {
+            result = {{"annotations", QVariantList{}}, {"hasMore", false}};
+        } else if (operation == QLatin1String("clippingEvents")) {
+            clippingRequests.append({arguments.value("measurementId").toString(),
+                                     arguments.value("measurementPointId").toString()});
+            result = {{"events", QVariantList{}}};
+        }
+        QMetaObject::invokeMethod(
+            this,
+            [this, requestId, operation, result]() {
+                emit commandFinished(requestId, operation, QStringLiteral("completed"), QString(), result);
+            },
+            Qt::QueuedConnection);
+        return requestId;
     }
     Q_INVOKABLE QString inspectEventAudioAsync(const QString& measurement, const QString& point, const QString& clip,
                                                int, int)
@@ -307,6 +313,8 @@ public:
     }
     void finish(const QString& id, const QVariantMap& result) { emit eventAudioInspectionFinished(id, result); }
 signals:
+    void commandFinished(const QString& requestId, const QString& operation, const QString& state,
+                         const QString& error, const QVariantMap& result);
     void recordingsChanged();
     void eventAudioInspectionFinished(const QString& id, const QVariantMap& result);
     void clippingEventsFinished(const QString& id, const QVariantMap& result);
@@ -2359,8 +2367,8 @@ private slots:
         auto* firstDashboard = windows.first->findChild<QObject*>("measurementDashboard");
         auto* secondDashboard = windows.second->findChild<QObject*>("measurementDashboard");
         QVERIFY(firstDashboard && secondDashboard);
-        auto* firstBackend = firstDashboard->property("backend").value<workspace::WorkspaceProxy*>();
-        auto* secondBackend = secondDashboard->property("backend").value<workspace::WorkspaceProxy*>();
+        auto* firstBackend = firstDashboard->property("backend").value<control::HostProxy*>();
+        auto* secondBackend = secondDashboard->property("backend").value<control::HostProxy*>();
         QVERIFY(firstBackend && secondBackend);
         QTRY_VERIFY_WITH_TIMEOUT(firstDashboard->property("recording").value<workspace::Recording>().fresh, 5000);
         // Every window feeds its own meters from its own timeline source.
@@ -3206,7 +3214,7 @@ private slots:
         qmlservices::provide(&workspace);
         qmlservices::provide(&sources.list);
         provideTestAppearance(false);
-        workspace::WorkspaceProxy proxy;
+        control::HostProxy proxy;
         proxy.setLocalWorkspace(&workspace);
         proxy.setLocalCommands(
             provideTestHostCommands(&workspace, &testQmlServices().worker, &sources.list));
@@ -3225,12 +3233,14 @@ private slots:
         // Two captures of 40 independent estimates: 4.343 / sqrt(40) per capture, combined in quadrature.
         QVERIFY(std::abs(preview.randomErrorDb - std::hypot(4.3429448, 4.3429448) / std::sqrt(40.0)) < 1e-6);
         QVERIFY(!proxy.locationTransferPreview({}, targetCapture).available);
-        QSignalSpy finished(&proxy, &workspace::WorkspaceProxy::commandFinished);
-        const auto inspectedCapture = proxy.inspectLocationCheck(measurementPointId, baselineCapture.captureId);
-        QCOMPARE(inspectedCapture.captureId.isEmpty() ? proxy.lastError() : inspectedCapture.captureId,
-                 baselineCapture.captureId);
+        QSignalSpy finished(&proxy, &control::HostProxy::commandFinished);
+        const auto inspectRequest = proxy.call(
+            "inspectLocation", {{"measurementPointId", measurementPointId}, {"captureId", baselineCapture.captureId}});
+        QVERIFY(!inspectRequest.isEmpty());
         QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().at(0).toString(), inspectRequest);
         QCOMPARE(finished.first().at(2).toString(), QString("completed"));
+        QCOMPARE(proxy.locationCaptureFromReply(finished.first().at(4)).captureId, baselineCapture.captureId);
         QQmlEngine engine;
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
         QQmlComponent component(&engine, "OpenForkMeasure.Checks", "LocationCheck");
@@ -3262,11 +3272,11 @@ private slots:
         QVERIFY(apply);
         QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
         QVERIFY(editor->property("expanded").toBool());
-        QVERIFY(!editor->property("error").toString().isEmpty());
+        QTRY_VERIFY(!editor->property("error").toString().isEmpty());
         QCOMPARE(source, originalSource);
         QVERIFY(editor->setProperty("target", QVariant::fromValue(targetCapture)));
         QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
-        QVERIFY(!editor->property("expanded").toBool());
+        QTRY_VERIFY(!editor->property("expanded").toBool());
         // The synthetic transfer is flat, so every curve receives the same correction.
         const auto correction = math::LocationCorrection::fromJson(source.value("locationCorrection").toObject());
         QVERIFY(std::abs(correction.correctionDb(Weighting::A) - 3.5) < 1e-10);
@@ -3289,7 +3299,7 @@ private slots:
         control::Commands noWorkerCommands(&workspace, nullptr, sources, std::make_shared<Generator>(nullptr));
         remote::Client remote(nullptr);
         remote.setDiscoveryEnabled(false);
-        workspace::WorkspaceProxy proxy;
+        control::HostProxy proxy;
         proxy.setLocalWorkspace(&workspace);
         proxy.setLocalWorker(&first);
         proxy.setLocalCommands(&commands);
@@ -3313,7 +3323,7 @@ private slots:
         proxy.releaseRecording(localId, "dialog");
         QCOMPARE(second.recordingFor(localId).observerCount, 0);
         {
-            workspace::WorkspaceProxy window;
+            control::HostProxy window;
             window.setLocalWorker(&second);
             window.setLocalCommands(&secondCommands);
             window.observeRecording(localId, "window");
@@ -3321,21 +3331,34 @@ private slots:
         }
         QCOMPARE(second.recordingFor(localId).observerCount, 0);
 
-        QVERIFY(!proxy.stopRecording("invalid"));
+        QSignalSpy commandFinished(&proxy, &control::HostProxy::commandFinished);
+        const auto stopRequest =
+            proxy.call("stopRecording", {{"measurementId", QString("invalid")}, {"confirmed", true}});
+        QTRY_COMPARE(commandFinished.size(), 1);
+        QCOMPARE(commandFinished.first().at(0).toString(), stopRequest);
+        QCOMPARE(commandFinished.first().at(2).toString(), QString("failed"));
         QVERIFY(proxy.lastError().contains("recording"));
         QVERIFY(second.lastError().isEmpty());
         proxy.clearError();
         QVERIFY(proxy.lastError().isEmpty());
         QVERIFY(second.lastError().isEmpty());
-        QVERIFY(!proxy.renameJob("missing", "Example"));
+        commandFinished.clear();
+        proxy.call("renameJob", {{"jobId", QString("missing")}, {"name", QString("Example")}});
+        QTRY_COMPARE(commandFinished.size(), 1);
         QVERIFY(!proxy.lastError().isEmpty());
         QVERIFY(!proxy.lastError().contains("valid recording ID"));
 
         proxy.setLocalWorker(nullptr);
         proxy.setLocalCommands(&noWorkerCommands);
         QCoreApplication::processEvents();
-        QSignalSpy finished(&proxy, &workspace::WorkspaceProxy::commandFinished);
-        const auto requestId = proxy.captureLocation("missing", "measurement", "FOH", 20, {}, {});
+        QSignalSpy finished(&proxy, &control::HostProxy::commandFinished);
+        const auto requestId = proxy.call(
+            "captureLocation", {{"measurementPointId", QString("missing")},
+                                {"position", QString("measurement")},
+                                {"locationName", QString("FOH")},
+                                {"durationSeconds", 20},
+                                {"signalSettings", QVariantMap{}},
+                                {"confirmed", true}});
         QCOMPARE(finished.size(), 0);
         QTRY_COMPARE(finished.size(), 1);
         QCOMPARE(finished.first().at(0).toString(), requestId);
@@ -3352,23 +3375,29 @@ private slots:
         QVERIFY(!finished.first().at(3).toString().isEmpty());
 
         finished.clear();
-        const auto clipping = proxy.clippingEvents("missing", "missing");
-        QVERIFY(!clipping.toMap().value("error").toString().isEmpty());
+        const auto clippingId = proxy.call(
+            "clippingEvents",
+            {{"measurementId", QString("missing")}, {"measurementPointId", QString("missing")}});
+        QVERIFY(!clippingId.isEmpty());
         QTRY_COMPARE(finished.size(), 1);
         QCOMPARE(finished.first().at(2).toString(), QString("failed"));
-        QCOMPARE(finished.first().at(3).toString(), clipping.toMap().value("error").toString());
+        QVERIFY(!finished.first().at(3).toString().isEmpty());
 
-        QVERIFY(proxy.clippingEventsAsync("missing", "missing").isEmpty());
-        QVERIFY(!proxy.lastError().isEmpty());
-
-        workspace::WorkspaceProxy unavailable;
-        QSignalSpy unavailableFinished(&unavailable, &workspace::WorkspaceProxy::commandFinished);
-        QVERIFY(unavailable.prepareRecording("missing", true).toMap().isEmpty());
+        control::HostProxy unavailable;
+        unavailable.setLocalWorkspace(nullptr);
+        unavailable.setLocalWorker(nullptr);
+        unavailable.setLocalCommands(nullptr);
+        QSignalSpy unavailableFinished(&unavailable, &control::HostProxy::commandFinished);
+        const auto unavailableId = unavailable.call(
+            "prepareRecording",
+            {{"measurementId", QString("missing")}, {"confirmedUnvalidated", true}});
+        QVERIFY(!unavailableId.isEmpty());
         QTRY_COMPARE(unavailableFinished.size(), 1);
-        QCOMPARE(unavailableFinished.first().at(2).toString(), QString("failed"));
+        QCOMPARE(unavailableFinished.first().at(0).toString(), unavailableId);
+        QCOMPARE(unavailableFinished.first().at(2).toString(), QString("unavailable"));
         QVERIFY(!unavailableFinished.first().at(3).toString().isEmpty());
         unavailable.clearError();
-        QSignalSpy unavailableReports(&unavailable, &workspace::WorkspaceProxy::reportExportFinished);
+        QSignalSpy unavailableReports(&unavailable, &control::HostProxy::reportExportFinished);
         QVERIFY(!unavailable.exportReport("missing", {}, "en", true).isEmpty());
         QTRY_COMPARE(unavailableReports.size(), 1);
         QVERIFY(unavailableReports.first().at(1).toMap().value("error").toString().contains("workspace"));
@@ -3383,7 +3412,7 @@ private slots:
         worker::WorkerClient second(directory.filePath("second"), {}, {});
         remote::Client remote(nullptr);
         remote.setDiscoveryEnabled(false);
-        workspace::WorkspaceProxy proxy;
+        control::HostProxy proxy;
         proxy.setLocalWorkspace(&workspace);
         proxy.setLocalWorker(&first);
         provideTestQmlServices();
@@ -3397,7 +3426,7 @@ private slots:
             import OpenForkMeasure
             import OpenForkMeasure.Measurements as Measurement
             ApplicationWindow {
-                property WorkspaceProxy testBackend
+                property HostProxy testBackend
                 visible: true
                 width: 800
                 height: 600
@@ -3444,14 +3473,14 @@ private slots:
 
         remote::Client originalHost(nullptr);
         originalHost.setDiscoveryEnabled(false);
-        workspace::WorkspaceProxy proxy;
+        control::HostProxy proxy;
         proxy.setLocalWorker(&worker.client);
         proxy.setRemoteHost(&originalHost);
         bool incomingStoppedSeen = false;
         bool incomingAppearedInactive = false;
         QObject* calibration = nullptr;
         QObject* location = nullptr;
-        connect(&proxy, &workspace::WorkspaceProxy::remoteHostChanged, &proxy, [&]() {
+        connect(&proxy, &control::HostProxy::remoteHostChanged, &proxy, [&]() {
             emit proxy.recordingsChanged();
             incomingStoppedSeen = proxy.recordingFor(id).state == "stopped";
             if (incomingStoppedSeen && calibration && location)
@@ -3471,7 +3500,7 @@ private slots:
             import OpenForkMeasure.Checks as Checks
             ApplicationWindow {
                 id: window
-                required property WorkspaceProxy testBackend
+                required property HostProxy testBackend
                 Checks.CapturedCheck { objectName: "calibration"; backend: window.testBackend }
                 Checks.LocationCheck { objectName: "location"; backend: window.testBackend }
             }
@@ -3547,7 +3576,7 @@ private slots:
         QVERIFY(calibration);
         QVERIFY(location);
         QVERIFY(preparation);
-        auto* proxy = qvariant_cast<workspace::WorkspaceProxy*>(preparation->property("backend"));
+        auto* proxy = qvariant_cast<control::HostProxy*>(preparation->property("backend"));
         QVERIFY(proxy);
         auto* label = qobject_cast<QQuickItem*>(findVisual(window->contentItem(), "measurementContextWarning"));
         auto* dismiss = findVisual(window->contentItem(), "dismissMeasurementContextWarning");
@@ -3872,7 +3901,7 @@ private slots:
             QVariantList presets;
             QVERIFY(QMetaObject::invokeMethod(layouts.get(), "presets", Q_RETURN_ARG(QVariantList, presets),
                                               Q_ARG(QVariant, profile), Q_ARG(bool, history),
-                                              Q_ARG(workspace::WorkspaceProxy*, nullptr)));
+                                              Q_ARG(control::HostProxy*, nullptr)));
             QVERIFY(!presets.isEmpty());
             for (const auto& preset : presets) {
                 const auto chart = preset.toMap().value("charts").toList().first().toMap();
@@ -3900,7 +3929,7 @@ private slots:
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> layouts(component.create());
         QVERIFY(layouts);
-        workspace::WorkspaceProxy proxy;
+        control::HostProxy proxy;
         const auto leaves = [](const auto& self, const QVariantMap& node, QList<int>& charts) -> void {
             if (node.contains("chart"))
                 charts.append(node.value("chart").toInt());
@@ -3922,7 +3951,7 @@ private slots:
                 QVariantList presets;
                 QVERIFY(QMetaObject::invokeMethod(layouts.get(), "presets", Q_RETURN_ARG(QVariantList, presets),
                                                   Q_ARG(QVariant, profile), Q_ARG(bool, history),
-                                                  Q_ARG(workspace::WorkspaceProxy*, &proxy)));
+                                                  Q_ARG(control::HostProxy*, &proxy)));
                 // The first start offers one standard layout per profile.
                 QVERIFY2(presets.size() == 1, qPrintable(name));
                 const auto preset = presets.first().toMap();
@@ -3964,7 +3993,7 @@ private slots:
         QVariantList live;
         QVERIFY(QMetaObject::invokeMethod(layouts.get(), "presets", Q_RETURN_ARG(QVariantList, live),
                                           Q_ARG(QVariant, din->toObject().toVariantMap()), Q_ARG(bool, false),
-                                          Q_ARG(workspace::WorkspaceProxy*, &proxy)));
+                                          Q_ARG(control::HostProxy*, &proxy)));
         const auto lead = live.first().toMap().value("charts").toList().at(2).toMap();
         QCOMPARE(lead.value("0/0/type").toString(), QString("Leq Raster"));
         QCOMPARE(lead.value("0/0/maximum").toBool(), false);
@@ -4159,9 +4188,8 @@ private slots:
             QString(
                 "import QtQuick\nimport QtQuick.Controls\nimport OpenForkMeasure\nimport OpenForkMeasure.Measurements as Measurement\n"
                 "ApplicationWindow { id: harness; width: 900; height: 700; visible: true;"
-                " property var backend: MeasurementWorkspace\n"
                 " Measurement.Recording { objectName: \"recordingSetup\";"
-                " backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker; localCommands: HostCommands } }\n}\n")
+                " backend: HostProxy { } }\n}\n")
                 .toUtf8(),
             QUrl::fromLocalFile(directory.filePath("recording-recovery.qml")));
         QVERIFY(!engine.rootObjects().isEmpty());
@@ -4373,11 +4401,10 @@ private slots:
             import OpenForkMeasure.Checks as Checks
             ApplicationWindow {
                 id: testWindow
-                property var backend: MeasurementWorkspace
                 width: 600; height: 600; visible: true
                 Checks.CapturedCheck {
                     anchors.fill: parent
-                    backend: WorkspaceProxy { localWorkspace: MeasurementWorkspace; localWorker: MeasurementWorker; localCommands: HostCommands }
+                    backend: HostProxy { }
                 }
             }
         )",
@@ -4521,8 +4548,14 @@ private slots:
                                     "Synthetic capture test policy"));
         const auto job = workspace.jobs().first().toMap();
         const auto jobId = job.value("id").toString();
+        const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        auto input = std::make_shared<remote::InputItem>();
+        input->setUuid(QUuid(sourceId));
+        input->setName("Measurement Mic 2");
+        SourceList fixtureSources(nullptr, false);
+        fixtureSources.appendItem(Shared::Source(input), true);
         QVERIFY(workspace.addPoint(
-            jobId, "FOH", QUuid::createUuid().toString(),
+            jobId, "FOH", sourceId,
             {{"microphone", "Mic / 123"},
              {"interface", "Interface / 456"},
              {"calibrator", "Calibrator / 789"},
@@ -4545,7 +4578,7 @@ private slots:
                 [&](const QList<QQmlError>& errors) { warnings.append(errors); });
         provideTestAppearance(theme == "Dark");
         provideTestTheme(engine, theme == "Dark");
-        qmlservices::provide(&m_noSources);
+        qmlservices::provide(&fixtureSources);
         engine.loadFromModule("OpenForkMeasure.Measurements", "MeasurementsWindow");
         QVERIFY(!engine.rootObjects().isEmpty());
         auto* root = engine.rootObjects().first();
@@ -5063,7 +5096,7 @@ private slots:
         if (audience) {
             auto* dashboard = find("measurementDashboard");
             QVERIFY(dashboard);
-            auto* backend = dashboard->property("backend").value<workspace::WorkspaceProxy*>();
+            auto* backend = dashboard->property("backend").value<control::HostProxy*>();
             QVERIFY(backend);
             auto source = std::dynamic_pointer_cast<source::MeasurementTimelineSource>(
                 backend->timelineSourceList()->getByUUid(backend->timelineSourceId()));
@@ -5081,7 +5114,7 @@ private slots:
         if (verifyWhileRemote) {
             auto* dashboard = find("measurementDashboard");
             QVERIFY(dashboard);
-            auto* backend = qvariant_cast<workspace::WorkspaceProxy*>(dashboard->property("backend"));
+            auto* backend = qvariant_cast<control::HostProxy*>(dashboard->property("backend"));
             QVERIFY(backend);
             const auto priorTimeline = dashboard->property("archiveTimeline").toList();
             QVERIFY(dashboard->setProperty("timelineRequestId", "new-request"));
@@ -5139,7 +5172,7 @@ private slots:
         QTRY_COMPARE(historyLayout->property("cursorSeconds").toDouble(), half);
         QTRY_COMPARE(navigator->property("cursorSeconds").toDouble(), half);
         // The cursor reaches the History numerics: the timeline source reads the archive at that time.
-        auto* cursorBackend = qvariant_cast<workspace::WorkspaceProxy*>(shownDashboard->property("backend"));
+        auto* cursorBackend = qvariant_cast<control::HostProxy*>(shownDashboard->property("backend"));
         QVERIFY(cursorBackend);
         const auto cursorSource = std::dynamic_pointer_cast<source::MeasurementTimelineSource>(
             cursorBackend->timelineSourceList()->getByUUid(cursorBackend->timelineSourceId()));

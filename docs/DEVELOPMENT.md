@@ -533,7 +533,7 @@ is not changed by a layout.
   `{id, name, builtIn}` (built-in first), `reportLayout(id)` returns
   `{id, name, builtIn, sha256, layout}`, `saveReportLayout(layout)` creates (no
   id) or updates (id of a custom layout) and returns the id, and
-  `deleteReportLayout(id)` deletes a custom layout. `WorkspaceProxy` exposes the
+  `deleteReportLayout(id)` deletes a custom layout. `HostProxy` exposes the
   same list as the property `reportLayouts` and the typed invokables
   `reportLayout`, `saveReportLayout` and `deleteReportLayout`. Saving and deleting
   are local only: the proxy refuses them for a remote host and the host answers
@@ -637,7 +637,7 @@ language: the report language is chosen per report and stored in its snapshot.
   runs the same script.
 - `report::availableLanguages()` is `en` plus every shipped catalog, read from
   the resource listing. Workspace, remote client and remote host validate the
-  requested language with it, and `WorkspaceProxy::reportLanguages` offers the
+  requested language with it, and `HostProxy::reportLanguages` offers the
   `{code, name}` list (native language names) to the export sheet.
 - `REPORT_LANGUAGES` in
   [`cmake/ReportTranslations.cmake`](../cmake/ReportTranslations.cmake)
@@ -722,13 +722,13 @@ One word has one meaning. Use these terms in the UI, code, tests and docs.
 | Profile | A catalog or custom assessment profile with limits, rules and instructions (the UI never says "procedure") | `profile`, `assessment::profileCatalog()` | — |
 | Job | A measurement task: a profile plus its measurement points | `jobId`, `Workspace::createJob()` | — |
 | Point | A named measurement point of a job (`jobPointId`); a measurement freezes its own copy (`measurementPointId`) | `jobPointId`, `measurementPointId` | — |
-| Measurement | One individually prepared, calibrated and recorded run under a job, with a frozen profile and point snapshot | `measurementId`, `MeasurementWorkspace` | — |
+| Measurement | One individually prepared, calibrated and recorded run under a job, with a frozen profile and point snapshot | `measurementId`, `HostProxy::measurements` | — |
 | Preparation | The phase of a measurement before recording is requested | `prepareMeasurement()`, `SetupPane` | — |
 | Recording | The running or finished capture of a measurement in the worker | `Recording` | — |
 | Check, Capture | A guided calibration or location check; its captured audio (`captureId`) | `CapturedCheck`, `LocationCheck` | — |
-| Workspace | The persistent store of jobs, measurements and profiles, plus its local/remote proxy | `workspace::Workspace`, `WorkspaceProxy` | — |
-| Host | The computer whose worker captures and records and which executes commands; Remote controllers connect to it | `control::Commands`, `remote::Server` | — |
-| Command | An operation the local UI or a Remote controller asks the host to execute; one implementation in `control::Commands` | `control::Commands::execute`, `HostCommands` | — |
+| Workspace | The persistent store of jobs, measurements and profiles | `workspace::Workspace` | — |
+| Host | The computer whose worker captures and records and which executes commands; Remote controllers connect to it | `control::Commands`, `remote::Server`, `control::HostProxy` | — |
+| Command | An operation the local UI or a Remote controller asks the host to execute; one implementation in `control::Commands` | `control::Commands::execute`, `HostProxy::call` | — |
 | Worker | The process that owns capture and recording | `worker::*` | — |
 | Window | A GUI window: the main window, `MeasurementsWindow` and `AnalysisWindow`; the content of the Measurements mode is `MeasurementsView` | `qml/Measurements`, `qml/Analysis` | — |
 | Windowing | The FFT window function, never a GUI window | `SourceWindowing`, `windowfunction.h` | — |
@@ -758,8 +758,8 @@ by whether a feature originated in Analyze or the Measurements UI:
 | `src/assessment/` | Metric catalog, assessment rules and profile definitions |
 | `src/report/` | Reports: view model, HTML templates and template engine, report layouts, report translation lookup |
 | `translations/` | Linguist catalogs of the report texts (`report_<language>.ts`) and the built-in profile texts (`profile_<language>.ts`), translator guide `TRANSLATING.md` |
-| `src/workspace/` | Jobs, points, frozen measurements and the WorkspaceProxy (state and command forwarding to the local host or a remote host) |
-| `src/control/` | Commands: the one implementation of every operation the local UI or a remote controller asks this host to execute (generator, sources, jobs, preparation, recording, checks); `remote` is transport and permissions only |
+| `src/workspace/` | Jobs, points, frozen measurements and the persistent workspace store |
+| `src/control/` | `control::Commands`, the one implementation of every host operation, and `control::HostProxy`, the QML view of a local or remote host; `remote` is transport and permissions only |
 | `src/model/` | Qt item models and QML-facing list models (source list model, meter table, target trace) |
 | `src/common/` | Application services and shared boundary helpers, including the timeline JSON projection |
 | `src/app/` | Startup: command line, single-instance guard and the shared service bootstrap for the windowed and headless entry points |
@@ -768,7 +768,7 @@ These are functional owners, not independent engines or a second app. Analysis,
 Measurements, reports and Remote reuse the same processing and source contracts.
 Keep numerical types independent of workspace maps and transport encoding;
 convert at the UI/JSON boundary, not inside DSP or rendering.
-The workspace and its proxy each span several implementation files of one class.
+The workspace, Commands and HostProxy each span implementation files by area.
 Host operations are implemented once in `control::Commands`. Embedded report and catalog URLs,
 persisted formats and C++ QML type names do not depend on file locations.
 

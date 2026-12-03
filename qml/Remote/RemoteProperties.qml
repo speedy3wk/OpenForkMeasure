@@ -64,6 +64,10 @@ Item {
         generatorConfirmation.open();
     }
 
+    HostProxy {
+        id: generatorProxy
+    }
+
     Timer {
         id: generatorTimeout
 
@@ -80,20 +84,24 @@ Item {
             remoteProperties.checkGeneratorResult();
         }
 
-        function onCommandFinished(id: string, response: var): void {
+        target: remoteProperties.generatorCommandHost
+    }
+
+    Connections {
+        function onCommandFinished(id: string, operation: string, state: string, error: string, result: var): void {
             if (id !== remoteProperties.generatorCommandId)
                 return;
-            if (["pending", "completed"].indexOf(response.state) < 0) {
+            if (!["pending", "completed"].includes(state)) {
                 generatorTimeout.stop();
                 remoteProperties.generatorCommandId = "";
-                remoteProperties.generatorMessage = response.error || qsTr("Generator command failed.");
+                remoteProperties.generatorMessage = error || qsTr("Generator command failed.");
                 return;
             }
             remoteProperties.generatorAcknowledged = true;
             remoteProperties.checkGeneratorResult();
         }
 
-        target: remoteProperties.generatorCommandHost
+        target: generatorProxy
     }
 
     Design.Dialog {
@@ -112,7 +120,8 @@ Item {
             }
             remoteProperties.generatorAcknowledged = false;
             remoteProperties.generatorCommandHost = targetHost;
-            remoteProperties.generatorCommandId = remoteProperties.generatorCommandHost.command("setGenerator", {
+            generatorProxy.remoteHost = targetHost;
+            remoteProperties.generatorCommandId = generatorProxy.call("setGenerator", {
                 field: remoteProperties.generatorField,
                 value: remoteProperties.generatorValue,
                 confirmed: true

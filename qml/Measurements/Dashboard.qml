@@ -13,7 +13,7 @@ Design.Pane {
     id: dashboard
 
     property Measurement measurement: null
-    required property WorkspaceProxy backend
+    required property HostProxy backend
     property bool history: false
     property int pointIndex: 0
     property string selectedPointId: ""
@@ -83,6 +83,8 @@ Design.Pane {
     property string archivePointId: ""
     property string pendingRequestId: ""
     property string remoteCommandMessage: ""
+    property string assessmentRequestId: ""
+    property var liveAssessment: ({})
     property var timelineCache: ({})
     property var timelineCacheOrder: []
     readonly property int timelineCacheLimit: 10
@@ -116,10 +118,10 @@ Design.Pane {
         return stamp ? Math.max(0, nowSeconds - Math.floor(new Date(stamp).getTime() / 1000)) : 999;
     }
     readonly property bool stopVisible: hasMeasurement && measurementState === Core.MeasurementState.RecordingRequested && (!recording.valid || !StateHelpers.recordingEnded(recording.state))
-    readonly property bool stopEnabled: workerReady && recording.valid && recording.fresh === true && (backend.remote ? backend.controlEnabled && current && remoteRecordingCommand.busy !== true && !pendingRequestId && !["measurement-start", "measurement-stop"].includes(recording.pendingCommand) : (recording.state === Core.RecordingState.Recording || recording.state === Core.RecordingState.Starting || recording.state === Core.RecordingState.PersistenceError))
+    readonly property bool stopEnabled: workerReady && recording.valid && recording.fresh === true && (backend.remote ? backend.controlEnabled && current && remoteRecordingCommand.busy !== true && !backend.isPending(pendingRequestId) && !["measurement-start", "measurement-stop"].includes(recording.pendingCommand) : (recording.state === Core.RecordingState.Recording || recording.state === Core.RecordingState.Starting || recording.state === Core.RecordingState.PersistenceError))
     readonly property bool stopAvailable: stopVisible && stopEnabled
     readonly property bool current: measurement ? recording.valid && workerReady && recording.fresh === true && recording.state === Core.RecordingState.Recording && ageSeconds < 5 : observing && observation.available === true && ageSeconds < 5
-    readonly property var assessment: measurement ? measurementState === Core.MeasurementState.Recorded ? measurement.profileAssessment : recording.valid ? backend.remote ? recording.assessment || ({}) : backend.assessLiveRecording(measurement.id, current) : ({}) : ({})
+    readonly property var assessment: measurement ? measurementState === Core.MeasurementState.Recorded ? measurement.profileAssessment : recording.valid ? backend.remote ? recording.assessment || ({}) : liveAssessment : ({}) : ({})
     readonly property bool showingLiveRecording: recording.valid && !current && !history && recording.lastUpdateUtc.length > 0
     readonly property bool liveTimeRangeAvailable: !history
     readonly property list<profile> availableProfiles: backend.profiles
@@ -235,6 +237,15 @@ Design.Pane {
         refreshTimelineSource();
     }
 
+    function refreshAssessment(): void {
+        if (backend.remote || !measurement || !recording.valid || backend.isPending(assessmentRequestId))
+            return;
+        assessmentRequestId = backend.call("assessRecording", {
+            measurementId: measurement.id,
+            live: current
+        });
+    }
+
     function refreshTimelineSource(): void {
         // The dashboard loses its backend while the view is torn down.
         if (!dashboard.backend)
@@ -324,8 +335,11 @@ Design.Pane {
         viewTo = 0;
         chartCursor = NaN;
         navigatorCursor = NaN;
+        liveAssessment = {};
+        assessmentRequestId = "";
         timelineQuery.restart();
         refreshObservation();
+        refreshAssessment();
     }
     // Start observation after the dashboard's source model has constructed its delegates.
     Component.onCompleted: refreshObservation()
@@ -349,6 +363,7 @@ Design.Pane {
     Connections {
         function onRecordingsChanged(): void {
             dashboard.refreshTimelineSource();
+            dashboard.refreshAssessment();
         }
 
         function onWorkerStatusChanged(): void {
@@ -387,6 +402,12 @@ Design.Pane {
         }
 
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
+            if (requestId === dashboard.assessmentRequestId) {
+                dashboard.assessmentRequestId = "";
+                if (StateHelpers.command(state) === Core.CommandState.Completed)
+                    dashboard.liveAssessment = result || {};
+                return;
+            }
             if (requestId !== dashboard.pendingRequestId)
                 return;
             dashboard.pendingRequestId = "";
@@ -905,16 +926,15 @@ Design.Pane {
                         text: qsTr("Retry Verification")
                         highlighted: true
                         visible: dashboard.hasMeasurement && dashboard.measurementState === Core.MeasurementState.RecordingRequested && dashboard.recording.valid && StateHelpers.recordingReviewable(dashboard.recording.state)
-                        enabled: !dashboard.backend.remote || (dashboard.backend.controlEnabled && !dashboard.pendingRequestId)
+                        enabled: !dashboard.backend.remote || (dashboard.backend.controlEnabled && !dashboard.backend.isPending(dashboard.pendingRequestId))
 
                         onClicked: {
-                            if (!dashboard.backend.remote) {
+                            if (!dashboard.backend.remote)
                                 dashboard.verificationRequested();
-                            } else {
-                                dashboard.backend.importRecordedMeasurement(dashboard.measurement.id, "");
-                                dashboard.pendingRequestId = dashboard.backend.lastRequestId;
-                                dashboard.remoteCommandMessage = qsTr("Sending request…");
-                            }
+                            else
+                                dashboard.pendingRequestId = dashboard.backend.call("importRecordedMeasurement", {
+                                    measurementId: dashboard.measurement.id
+                                });
                         }
                     }
 
@@ -992,8 +1012,10 @@ Design.Pane {
                 dashboard.remoteCommandMessage = qsTr("The remote recording status changed; review it before retrying.");
                 return;
             }
-            dashboard.backend.stopRecording(targetMeasurementId);
-            dashboard.pendingRequestId = dashboard.backend.lastRequestId;
+            dashboard.pendingRequestId = dashboard.backend.call("stopRecording", {
+                measurementId: targetMeasurementId,
+                confirmed: true
+            });
             dashboard.remoteCommandMessage = "";
         }
     }

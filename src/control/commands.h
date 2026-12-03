@@ -89,7 +89,7 @@ private:
     bool locationCapturesReady(const QStringList& captureIds, const QString& measurementPointId) const;
     CommandResult commandLocationCheck(const QString& operation, const QJsonObject& arguments);
     CommandResult commandPrepareRecording(const QJsonObject& arguments);
-    CommandResult commandStartRecording(const QJsonObject& arguments);
+    CommandResult commandStartRecording(const QJsonObject& arguments, Origin origin);
     CommandResult commandStopRecording(const QJsonObject& arguments);
     CommandResult commandImportRecordedMeasurement(const QJsonObject& arguments);
     CommandResult commandSetLocationEnabled(const QJsonObject& arguments);

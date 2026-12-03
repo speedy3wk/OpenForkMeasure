@@ -8,11 +8,9 @@ import OpenForkMeasure.Design as Design
 Design.Sheet {
     id: library
 
-    required property WorkspaceProxy backend
-    readonly property WorkspaceProxy workspaceBackend: backend
+    required property HostProxy backend
+    readonly property HostProxy workspaceBackend: backend
     property bool canChoose: false
-    property string pendingRequestId: ""
-    property string action: ""
     readonly property list<profile> profiles: workspaceBackend ? workspaceBackend.profiles : []
     readonly property list<profile> builtInProfiles: profiles.filter(function (entry: profile): bool {
         return !entry.saved;
@@ -25,12 +23,10 @@ Design.Sheet {
     signal profileSelected(var profile)
 
     function command(operation: string, args: var): void {
-        action = operation;
-        pendingRequestId = backend.call(operation, args);
+        backend.call(operation, args);
     }
 
     function resetContext(): void {
-        library.pendingRequestId = "";
         editor.close();
         deletion.close();
         library.close();
@@ -79,7 +75,7 @@ Design.Sheet {
         Design.ToolButton {
             objectName: "newSavedMeasurementProfile"
             text: qsTr("New Profile…")
-            enabled: library.editable && !library.pendingRequestId
+            enabled: library.editable && !library.backend.busy
 
             onClicked: editor.openFor(({}), false)
         }
@@ -141,19 +137,15 @@ Design.Sheet {
                 objectName: "saveMeasurementProfileTemplate"
                 text: qsTr("Save")
                 highlighted: true
-                enabled: form.valid && name.text.trim().length > 0 && !library.pendingRequestId && library.editable
+                enabled: form.valid && name.text.trim().length > 0 && !library.backend.busy && library.editable
 
                 onClicked: {
-                    if (library.backend.remote) {
-                        library.command("saveProfile", {
-                            name: name.text,
-                            assessmentRules: form.rules,
-                            rationale: form.rationale,
-                            profileId: editor.profileId
-                        });
-                    } else if (library.backend.saveProfile(name.text, form.rules, form.rationale, editor.profileId)) {
-                        editor.close();
-                    }
+                    library.command("saveProfile", {
+                        name: name.text,
+                        assessmentRules: form.rules,
+                        rationale: form.rationale,
+                        profileId: editor.profileId
+                    });
                 }
             }
         ]
@@ -197,12 +189,9 @@ Design.Sheet {
         destructive: true
 
         onAccepted: {
-            if (library.backend.remote)
-                library.command("deleteProfile", {
-                    profileId: profileId
-                });
-            else
-                library.backend.deleteProfile(profileId);
+            library.command("deleteProfile", {
+                profileId: profileId
+            });
         }
     }
 
@@ -212,10 +201,7 @@ Design.Sheet {
         }
 
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
-            if (requestId !== library.pendingRequestId)
-                return;
-            library.pendingRequestId = "";
-            if (StateHelpers.command(state) === Core.CommandState.Completed && library.action === "saveProfile")
+            if (StateHelpers.command(state) === Core.CommandState.Completed && operation === "saveProfile")
                 editor.close();
         }
 
@@ -268,7 +254,7 @@ Design.Sheet {
                 objectName: "useMeasurementProfile_" + row.modelData.id
                 text: qsTr("Use")
                 visible: library.canChoose
-                enabled: library.backend.ready && !library.pendingRequestId
+                enabled: library.backend.ready && !library.backend.busy
 
                 onClicked: {
                     library.profileSelected(row.modelData);
@@ -287,7 +273,7 @@ Design.Sheet {
                 text: "⋯"
                 font.pointSize: Design.Theme.fontSizeTitle
                 visible: row.modelData.saved || row.modelData.id === "custom"
-                enabled: library.editable && !library.pendingRequestId
+                enabled: library.editable && !library.backend.busy
                 Accessible.name: qsTr("Actions for %1").arg(row.modelData.name)
 
                 onPressed: rowMenu.openerPressed()

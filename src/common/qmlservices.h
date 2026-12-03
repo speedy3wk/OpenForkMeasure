@@ -45,6 +45,7 @@ template <typename T> class Instance
 {
 public:
     static void set(T* instance) { s_instance = instance; }
+    static T* get() { return s_instance.data(); }
     static T* create(QJSEngine* engine)
     {
         T* instance = s_instance.data();
@@ -143,42 +144,16 @@ public:
     }
 };
 
-struct MeasurementWorkspaceSingleton {
-    Q_GADGET
-    QML_FOREIGN(workspace::Workspace)
-    QML_SINGLETON
-    QML_NAMED_ELEMENT(MeasurementWorkspace)
-
-public:
-    static workspace::Workspace* create(QQmlEngine*, QJSEngine* engine)
-    {
-        return qmlservices::Instance<workspace::Workspace>::create(engine);
-    }
-};
-
-struct MeasurementWorkerSingleton {
+struct WorkerSingleton {
     Q_GADGET
     QML_FOREIGN(worker::WorkerClient)
     QML_SINGLETON
-    QML_NAMED_ELEMENT(MeasurementWorker)
+    QML_NAMED_ELEMENT(Worker)
 
 public:
     static worker::WorkerClient* create(QQmlEngine*, QJSEngine* engine)
     {
         return qmlservices::Instance<worker::WorkerClient>::create(engine);
-    }
-};
-
-struct HostCommandsSingleton {
-    Q_GADGET
-    QML_FOREIGN(control::Commands)
-    QML_SINGLETON
-    QML_NAMED_ELEMENT(HostCommands)
-
-public:
-    static control::Commands* create(QQmlEngine*, QJSEngine* engine)
-    {
-        return qmlservices::Instance<control::Commands>::create(engine);
     }
 };
 

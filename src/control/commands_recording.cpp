@@ -39,18 +39,6 @@ bool confirmed(const QJsonObject& arguments)
     return arguments.value("confirmed") == QJsonValue(true);
 }
 
-bool integerIn(const QJsonValue& value, qsizetype low, qsizetype high)
-{
-    return value.isDouble() && value.toDouble() == double(value.toInt()) && value.toInt() >= low &&
-           value.toInt() <= high;
-}
-
-bool realIn(const QJsonValue& value, double low, double high)
-{
-    return value.isDouble() && std::isfinite(value.toDouble()) && value.toDouble() >= low && value.toDouble() <= high;
-}
-
-
 } // namespace
 
 CommandResult Commands::commandPrepareRecording(const QJsonObject& arguments)
@@ -73,7 +61,7 @@ CommandResult Commands::commandPrepareRecording(const QJsonObject& arguments)
                             : commandCompleted(QJsonObject::fromVariantMap(result));
 }
 
-CommandResult Commands::commandStartRecording(const QJsonObject& arguments)
+CommandResult Commands::commandStartRecording(const QJsonObject& arguments, Origin origin)
 {
     QVariantMap request;
     const auto measurementId = argString(arguments, "measurementId");
@@ -81,7 +69,20 @@ CommandResult Commands::commandStartRecording(const QJsonObject& arguments)
         return commandFailed(tr("Starting a recording requires explicit confirmation."));
     if (m_worker->connectionState() != "ready")
         return commandFailed(tr("The measurement worker is not ready."));
-    if (!m_workspace->validateRecordingRequest(measurementId, request))
+    const auto suppliedRequest = arguments.value("request").toObject().toVariantMap();
+    const auto suppliedCheck = arguments.value("request").toObject().value("fieldCheck").toObject();
+    const bool sourceCheckRequest =
+        origin == Origin::Local && !suppliedRequest.isEmpty() &&
+        suppliedRequest.value("measurementId").toString() == measurementId &&
+        suppliedRequest.value("confirmedUnvalidated").toBool() &&
+        suppliedCheck.value("captureId").toString() == measurementId &&
+        suppliedCheck.value("phase").toString() == QLatin1String("pre") &&
+        arguments.value("request").toObject().value("points").toArray().size() == 1;
+    if (sourceCheckRequest)
+        request = suppliedRequest;
+    else if (arguments.contains("request"))
+        return commandFailed(tr("The supplied recording request is invalid."));
+    else if (!m_workspace->validateRecordingRequest(measurementId, request))
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
     if (!m_worker->startRecording(request))
         return commandFailed(commandError(tr("The measurement action could not be completed.")));

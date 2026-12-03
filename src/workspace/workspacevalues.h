@@ -232,7 +232,7 @@ public:
 struct MetricCatalogEntry {
     Q_GADGET
     QML_VALUE_TYPE(metricCatalogEntry)
-    QML_UNCREATABLE("Metric catalog entries are provided by WorkspaceProxy")
+    QML_UNCREATABLE("Metric catalog entries are provided by HostProxy")
     Q_PROPERTY(QString id MEMBER id FINAL)
     Q_PROPERTY(QString label MEMBER label FINAL)
     Q_PROPERTY(QString unit MEMBER unit FINAL)
@@ -273,7 +273,7 @@ public:
 struct ReportLanguage {
     Q_GADGET
     QML_VALUE_TYPE(reportLanguage)
-    QML_UNCREATABLE("Report languages are provided by WorkspaceProxy")
+    QML_UNCREATABLE("Report languages are provided by HostProxy")
     Q_PROPERTY(QString code MEMBER code FINAL)
     Q_PROPERTY(QString name MEMBER name FINAL)
 
@@ -286,7 +286,7 @@ public:
 struct ReportLayoutEntry {
     Q_GADGET
     QML_VALUE_TYPE(reportLayoutEntry)
-    QML_UNCREATABLE("Report layouts are provided by WorkspaceProxy")
+    QML_UNCREATABLE("Report layouts are provided by HostProxy")
     Q_PROPERTY(QString id MEMBER id FINAL)
     Q_PROPERTY(QString name MEMBER name FINAL)
     Q_PROPERTY(bool builtIn MEMBER builtIn FINAL)
@@ -301,7 +301,7 @@ public:
 struct WorkerStatus {
     Q_GADGET
     QML_VALUE_TYPE(workerStatus)
-    QML_UNCREATABLE("Worker status is provided by WorkspaceProxy")
+    QML_UNCREATABLE("Worker status is provided by HostProxy")
 public:
     Q_PROPERTY(WorkerStatusState::State state READ stateValue FINAL)
     Q_PROPERTY(QString instanceId MEMBER instanceId FINAL)
@@ -373,7 +373,7 @@ public:
 struct RecordingCommands {
     Q_GADGET
     QML_VALUE_TYPE(recordingCommands)
-    QML_UNCREATABLE("Recording commands are provided by WorkspaceProxy")
+    QML_UNCREATABLE("Recording commands are provided by HostProxy")
     Q_PROPERTY(int count MEMBER count FINAL)
 
 public:
@@ -889,7 +889,7 @@ class Measurement : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Measurements are provided by WorkspaceProxy")
+    QML_UNCREATABLE("Measurements are provided by HostProxy")
 
 public:
     Q_PROPERTY(QString id READ id CONSTANT FINAL)
@@ -949,7 +949,7 @@ private:
 struct InputSourceEntry {
     Q_GADGET
     QML_VALUE_TYPE(inputSourceEntry)
-    QML_UNCREATABLE("Input sources are provided by WorkspaceProxy")
+    QML_UNCREATABLE("Input sources are provided by HostProxy")
     Q_PROPERTY(QString uuid MEMBER uuid FINAL)
     Q_PROPERTY(QString name MEMBER name FINAL)
     //! False for a group entry, which cannot be recorded on its own.

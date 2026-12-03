@@ -9,8 +9,8 @@ Design.InlineEditor {
     id: editor
 
     property Core.measurementPoint point: ({})
-    required property WorkspaceProxy backend
-    readonly property WorkspaceProxy workspaceBackend: backend
+    required property HostProxy backend
+    readonly property HostProxy workspaceBackend: backend
     property string operationId: ""
     property string pendingRequestId: ""
     property string action: ""
@@ -90,17 +90,16 @@ Design.InlineEditor {
             },
             baselineId: editor.measurementCapture.captureId
         };
-        if (backend.remote) {
-            action = "captureLocation";
-            pendingRequestId = backend.captureLocation(args.measurementPointId, args.position, args.locationName, args.durationSeconds, args.signalSettings, args.baselineId);
-            return;
-        }
-        const request = backend.prepareLocationCheck(args.measurementPointId, args.position, args.locationName, args.durationSeconds, args.signalSettings, args.baselineId);
-        const measurementId = request.measurementId;
-        if (measurementId && backend.startRecordingRequest(request))
-            operationId = measurementId;
-        else
-            takeError(backend.lastError);
+        action = "captureLocation";
+        pendingRequestId = backend.call("captureLocation", {
+            measurementPointId: args.measurementPointId,
+            position: args.position,
+            locationName: args.locationName,
+            durationSeconds: args.durationSeconds,
+            signalSettings: args.signalSettings,
+            baselineId: args.baselineId,
+            confirmed: true
+        });
     }
 
     // The sheet is the only place that shows its errors, so the shared workspace error is consumed here.
@@ -183,14 +182,10 @@ Design.InlineEditor {
     }
 
     function inspect(): void {
-        if (backend.remote) {
-            runCommand("inspectLocation", {
-                measurementPointId: point.id,
-                captureId: operationId
-            });
-            return;
-        }
-        acceptResult(workspaceBackend.inspectLocationCheck(point.id, operationId));
+        runCommand("inspectLocation", {
+            measurementPointId: point.id,
+            captureId: operationId
+        });
     }
 
     function acceptResult(result: locationCheckCapture): void {
@@ -243,7 +238,7 @@ Design.InlineEditor {
 
     objectName: "guidedLocationCorrection"
     scrollObjectName: "locationCheckScroll"
-    busy: activeCapture || !!pendingRequestId
+    busy: activeCapture || backend.isPending(pendingRequestId)
     title: qsTr("Location correction")
     subtitle: point.id ? qsTr("%1 · from the monitoring location to where the audience listens").arg(point.snapshot.name) : ""
 
@@ -284,7 +279,7 @@ Design.InlineEditor {
             objectName: "stopLocationCheck"
             text: qsTr("Stop")
             visible: editor.activeCapture
-            enabled: editor.fresh && !editor.pendingRequestId && editor.remoteRecordingCommand.busy !== true
+            enabled: editor.fresh && !editor.backend.isPending(editor.pendingRequestId) && editor.remoteRecordingCommand.busy !== true
 
             onClicked: editor.runCommand("stopRecording", {
                 measurementId: editor.operationId,
@@ -299,16 +294,12 @@ Design.InlineEditor {
             enabled: !editor.busy && editor.hasTarget && returned.checked
 
             onClicked: {
-                if (editor.backend.remote) {
-                    editor.runCommand("applyLocation", {
-                        measurementPointId: editor.point.id,
-                        baselineId: editor.measurementCapture.captureId,
-                        targetId: editor.target.captureId,
-                        confirmed: true
-                    });
-                    return;
-                }
-                editor.finish(editor.backend.applyCapturedLocation(editor.point.id, editor.measurementCapture.captureId, editor.target.captureId, true));
+                editor.runCommand("applyLocation", {
+                    measurementPointId: editor.point.id,
+                    baselineId: editor.measurementCapture.captureId,
+                    targetId: editor.target.captureId,
+                    confirmed: true
+                });
             }
         }
     ]

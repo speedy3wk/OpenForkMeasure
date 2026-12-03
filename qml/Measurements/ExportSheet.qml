@@ -16,7 +16,7 @@ Design.Sheet {
     property url destination: ""
     property var exportResult: null
     property bool recorded: false
-    required property WorkspaceProxy backend
+    required property HostProxy backend
     property string pendingRequestId: ""
     property string remoteError: ""
     property bool contextChanged: false
