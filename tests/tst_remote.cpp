@@ -3089,6 +3089,10 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QTRY_VERIFY_WITH_TIMEOUT(!calibration->property("operationId").toString().isEmpty(), 10000);
         const auto calibrationId = calibration->property("operationId").toString();
         QTRY_VERIFY_WITH_TIMEOUT(stopCheck->property("enabled").toBool(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(!worker.recordingFor(calibrationId).points.isEmpty() &&
+                                     worker.recordingFor(calibrationId).points.first().committedFrameCount.value_or(0) >
+                                         0,
+                                 10000);
         QSignalSpy commandReplies(host, &remote::Client::commandFinished);
         QVERIFY(QMetaObject::invokeMethod(stopCheck, "clicked"));
         // The proxy owns the remote command id, so the pane only tracks its own
