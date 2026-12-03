@@ -770,7 +770,7 @@ struct TimelineBucket {
         display.invalidSampleCount = invalid;
         display.clippedSampleCount = clipped;
         display.utcStartMs = utc;
-        display.quality = quality | (gapBefore ? math::EnergyInterval::GapBefore : 0);
+        display.quality = quality | (gapBefore ? math::EnergyInterval::GapBefore : math::EnergyInterval::None);
         display.a.available = aValid;
         display.a.sumSquaredFullScale = double(aEnergy * canonicalEnergyScale);
         display.c.available = cValid;

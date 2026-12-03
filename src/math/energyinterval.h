@@ -29,6 +29,7 @@ struct WeightedInterval {
 // recording archive so both describe the same measurement the same way.
 struct EnergyInterval {
     enum Quality : quint32 {
+        None = 0,
         GapBefore = 1,
         ClockUncertain = 2,
         DeviceDiscontinuity = 4,
