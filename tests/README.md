@@ -316,7 +316,9 @@ deciding value), the evidence bar (complete only with both checks, one complete 
 window, a steady input volume and no overload) and the level table (window headings and results, running
 level, a peak above its limit, a gap row). The archive test checks that the rows
 of a report timeline begin at multiples of the bucket length of the wall clock and
-carry the unweighted level.
+carry the unweighted level, and that with a time zone a row never crosses a
+30-minute clock window (a 13 s bin across 00:30:00) and its `windowLeqADb` at the
+window end is bit for bit the window's `observedLeqADb`.
 Native snapshots also cover a reset followed by different energy at identical
 sample positions and clearing the timeline when switching to rolling meters.
 Deactivation and input-error notifications expose an already-cleared timeline,

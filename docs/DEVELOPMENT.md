@@ -406,7 +406,12 @@ change structure, CSS and wording in the templates; C++ only prepares data.
   `levelTable`, …) that returns
   final strings and flags. Number, unit and date formatting stay in C++
   (`ReportContext`); the model contains no HTML. The one exception is the level
-  chart: its PNG data URI is passed as a raw value.
+  chart: its PNG data URI is passed as a raw value. Level values come from the
+  snapshot as the archive supplied them (`halfHourLeqA`, the report timeline's
+  per-row `windowLeqADb`); the view model applies the report correction only and
+  never re-derives an Leq from rows. The workspace builds the snapshot from the
+  typed `MeasurementData`/`RecordingPoint`; the frozen evidence JSON is copied
+  verbatim and never read back to drive the export.
 - **Sections.** `ReportLayout::sectionIds()` in
   [`reportlayout.cpp`](../src/report/reportlayout.cpp) is the only list of
   sections. The [report layout](#report-layouts) selects and orders them: each

@@ -781,10 +781,15 @@ choose; never below 10 s or beyond about 2,160 bins per point; a short recording
 keeps about 120 bins). A bin holds the whole archived intervals that start in the
 same bucket of the wall clock, so its rows begin at multiples of its length (the
 first one is shorter); an interval with an uncertain clock continues from the last
-trustworthy time. There is no sample-level resolution. The **level table**
+trustworthy time. A bin also ends at a 30-minute clock window boundary of the
+measurement time zone, so no bin belongs to two windows. There is no sample-level
+resolution. The **level table**
 lists one row per bin: LAeq, LCeq, LZeq and the LCpeak of the bin, and, for a
-profile with a clock-aligned rule, the running LAeq of the observed samples since
-the start of the 30-minute window with its margin to the limit. Each window starts
+profile with a clock-aligned rule, the running LAeq of the window up to the end of
+the bin with its margin to the limit. The archive supplies this running value with
+the same window state as the window result, so the last row of a window shows the
+window's observed LAeq; a window with a gap, a clock discontinuity or invalid
+samples shows no running value (–). Each window starts
 with a heading and ends with its assessed result; a gap is a row of its own and
 is never interpolated. A bin whose LCpeak is above the peak limit is marked, a
 bin whose LAeq is above the window limit is noted for information only.

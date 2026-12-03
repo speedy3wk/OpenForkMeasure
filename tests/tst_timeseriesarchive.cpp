@@ -411,6 +411,16 @@ private slots:
             row.remove("curves");
             QCOMPARE(row, rows.at(i).toObject());
         }
+        // Rows that cross no clock window are the same with a time zone, plus the window level.
+        QJsonObject windowed;
+        QVERIFY2(archive.reportTimeline(windowed, error, 0, QTimeZone::UTC), qPrintable(error));
+        QCOMPARE(windowed.value("rows").toArray().size(), rows.size());
+        for (qsizetype i = 0; i < rows.size(); ++i) {
+            auto row = windowed.value("rows").toArray().at(i).toObject();
+            QVERIFY(row.contains("windowLeqADb"));
+            row.remove("windowLeqADb");
+            QCOMPARE(row, rows.at(i).toObject());
+        }
     }
 
     // The rows of a report timeline begin at multiples of the bucket length of the wall clock, the first one shorter,
@@ -443,6 +453,59 @@ private slots:
         QCOMPARE(rows.at(1).toObject().value("startUtc").toString(), QStringLiteral("2025-01-01T00:00:10.000Z"));
         const double expected = 10 * std::log10(0.25) + 20 * std::log10(2.0 / 20e-6);
         QVERIFY(std::abs(rows.at(1).toObject().value("leqZDb").toDouble() - expected) < 1e-10);
+    }
+
+    // A 13 s row length does not divide the 30-minute window: the row holding 00:30:00 must still end there, and
+    // every row carries the archive's running window LAeq, which at the window end is the window's own LAeq.
+    void reportTimelineRowsEndAtClockWindows()
+    {
+        QTemporaryDir directory;
+        storage::TimeSeriesArchive archive(directory.path(), format());
+        QVERIFY(archive.open());
+        constexpr qint64 epoch = 1735689600000 + 600000;
+        constexpr qint64 boundary = 1735689600000 + 1800000;
+        constexpr quint64 seconds = 1560;
+        QVector<math::EnergyInterval> values;
+        for (quint64 i = 0; i < seconds; ++i)
+            values.append(profileInterval(48000, i * 48000, 48000, epoch,
+                                          epoch + qint64(i) * 1000 < boundary ? 0.01 : 0.09, 0.04));
+        QVERIFY(archive.append(values));
+        storage::SourceArchiveClosure closure;
+        closure.sourceId = QUuid::createUuid();
+        closure.sourceSnapshot = {{"name", "Report test"}};
+        closure.channelCount = 1;
+        closure.observedFrames = seconds * 48000;
+        QVERIFY(archive.finalize(closure));
+        QJsonObject timeline;
+        QString error;
+        QVERIFY2(archive.reportTimeline(timeline, error, 13, QTimeZone::UTC, true), qPrintable(error));
+        QCOMPARE(timeline.value("bucketSeconds").toDouble(), 13.0);
+        QJsonArray windows;
+        QVERIFY2(archive.halfHourLeqA(QTimeZone::UTC, windows, error), qPrintable(error));
+        QCOMPARE(windows.size(), 2);
+        const auto rows = timeline.value("rows").toArray();
+        qsizetype lastBefore = -1;
+        for (qsizetype i = 0; i < rows.size(); ++i) {
+            const auto row = rows.at(i).toObject();
+            const auto start =
+                QDateTime::fromString(row.value("startUtc").toString(), Qt::ISODateWithMs).toMSecsSinceEpoch();
+            const auto end = start + qint64(std::llround(row.value("recordedSeconds").toDouble() * 1000));
+            QVERIFY2(start >= boundary || end <= boundary, qPrintable(row.value("startUtc").toString()));
+            QVERIFY(row.value("windowLeqADb").isDouble());
+            if (start < boundary)
+                lastBefore = i;
+        }
+        QCOMPARE(rows.at(lastBefore).toObject().value("endSeconds").toDouble(), 1200.0);
+        // QJsonValue compares the doubles exactly: the same window state gives the same bits.
+        QCOMPARE(rows.at(lastBefore).toObject().value("windowLeqADb"),
+                 windows.at(0).toObject().value("observedLeqADb"));
+        QCOMPARE(rows.last().toObject().value("windowLeqADb"), windows.at(1).toObject().value("observedLeqADb"));
+        const auto firstAfter = rows.at(lastBefore + 1).toObject();
+        QCOMPARE(firstAfter.value("startUtc").toString(), QStringLiteral("2025-01-01T00:30:00.000Z"));
+        QVERIFY(std::abs(firstAfter.value("windowLeqADb").toDouble() - firstAfter.value("leqADb").toDouble()) < 1e-9);
+        QJsonObject untimed;
+        QVERIFY2(archive.reportTimeline(untimed, error, 13), qPrintable(error));
+        QVERIFY(!untimed.value("rows").toArray().first().toObject().contains("windowLeqADb"));
     }
 
     void clippingScanIsIncrementalAndMatchesFullScan()

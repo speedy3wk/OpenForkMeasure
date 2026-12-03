@@ -214,7 +214,7 @@ Workspace::TimelineRead Workspace::prepareRecordingTimeline(const QString& measu
         read.error = m_lastError;
         return read;
     }
-    read.digest = QByteArray::fromHex(point->toJson().value("lastDigest").toString().toLatin1());
+    read.digest = QByteArray::fromHex(point->lastDigest.toLatin1());
     if (read.digest.size() != 32) {
         fail(tr("The frozen recording archive digest is invalid."));
         read.error = m_lastError;
@@ -362,11 +362,11 @@ bool reportMeasurementMatchesState(const MeasurementData& measurement, bool reco
                     : (measurement.state == "preparing" || measurement.state == "cancelled") && !measurement.recording;
 }
 
-bool reportFieldChecksSupported(const QJsonObject& measurement, bool recorded)
+bool reportFieldChecksSupported(const MeasurementData& measurement, bool recorded)
 {
-    for (const auto& point : measurement.value("points").toArray()) {
-        for (const auto& check : point.toObject().value("checks").toArray()) {
-            const auto observation = check.toObject().value("observation").toObject();
+    for (const auto& point : measurement.points) {
+        for (const auto& check : point.checks) {
+            const auto& observation = check.capturedObservation;
             const auto kind = observation.value("kind").toString();
             if (kind != "captured-observation" ||
                 (observation.value("phase").toString() != "pre" &&
@@ -378,29 +378,20 @@ bool reportFieldChecksSupported(const QJsonObject& measurement, bool recorded)
     return true;
 }
 
-bool readReportJobName(QSqlDatabase& database, const QString& jobId, QString& jobName, QString& error)
+// The measurement job as the report snapshot records it.
+bool readReportJob(QSqlDatabase& database, const QString& jobId, QJsonObject& result, QString& error)
 {
     QSqlQuery job(database);
-    job.prepare("SELECT name FROM jobs WHERE id=?");
+    job.prepare("SELECT name,venue,client FROM jobs WHERE id=?");
     job.addBindValue(jobId);
     if (!job.exec() || !job.next()) {
         error = Workspace::tr("Cannot read the report's measurement job: %1").arg(job.lastError().text());
         return false;
     }
-    jobName = job.value(0).toString();
-    return true;
-}
-
-bool readReportJobDetails(QSqlDatabase& database, const QString& jobId, QJsonObject& details, QString& error)
-{
-    QSqlQuery job(database);
-    job.prepare("SELECT venue,client FROM jobs WHERE id=?");
-    job.addBindValue(jobId);
-    if (!job.exec() || !job.next()) {
-        error = Workspace::tr("Cannot read the report's measurement job: %1").arg(job.lastError().text());
-        return false;
-    }
-    details = {{"venue", job.value(0).toString()}, {"client", job.value(1).toString()}};
+    result = {{"id", jobId},
+              {"name", job.value(0).toString()},
+              {"venue", job.value(1).toString()},
+              {"client", job.value(2).toString()}};
     return true;
 }
 
@@ -435,7 +426,7 @@ bool readReportJournal(QSqlDatabase& database, const QString& jobId, const QStri
 }
 
 QJsonObject reportSnapshotBase(const QJsonObject& measurement, const QString& language, bool recorded,
-                               const QString& jobName, const QJsonArray& journal)
+                               const QJsonObject& job, const QJsonArray& journal)
 {
     const auto version = QCoreApplication::applicationVersion();
     return {{"schema", 1},
@@ -450,39 +441,38 @@ QJsonObject reportSnapshotBase(const QJsonObject& measurement, const QString& la
             {"software", QJsonObject{{"name", "OpenForkMeasure"},
                                      {"version", version.isEmpty() ? QJsonValue() : QJsonValue(version)},
                                      {"qtVersion", qVersion()}}},
-            {"job", QJsonObject{{"id", measurement.value("jobId")}, {"name", jobName}}},
+            {"job", job},
             {"measurement", measurement},
             {"journal", journal}};
 }
 
 // Verifies the frozen archive against the recording evidence before deriving the timeline from it.
-bool reportPointTimeline(const QString& measurementId, const QJsonObject& evidence, const QJsonObject& point,
+bool reportPointTimeline(const QString& measurementId, const QString& directory, const RecordingPoint& point,
                          quint64 binSeconds, QJsonObject& timeline, QString& error)
 {
-    const auto id = point.value("id").toString();
-    const auto path = QDir(evidence.value("directory").toString()).filePath(id);
+    const auto path = QDir(directory).filePath(point.id);
     if (!QFileInfo::exists(path)) {
-        timeline = QJsonObject{{"id", id},
+        timeline = QJsonObject{{"id", point.id},
                                {"available", false},
                                {"reason", "Original archive unavailable; frozen summary results are retained."}};
         return true;
     }
-    storage::TimeSeriesArchive archive(path,
-                                       {QUuid(measurementId), QUuid(id), quint32(point.value("sampleRate").toInt()),
-                                        point.value("pascalsPerFullScale").toDouble()});
+    storage::TimeSeriesArchive archive(path, {QUuid(measurementId), QUuid(point.id), quint32(point.rate.value_or(0)),
+                                              point.pressureScale.value_or(0)});
     if (!archive.open()) {
         error = Workspace::tr("Cannot verify the report timeline archive: %1").arg(archive.lastError());
         return false;
     }
     const auto recovery = archive.recovery();
-    if (!archive.closure() ||
-        QString::fromLatin1(recovery.lastDigest.toHex()) != point.value("lastDigest").toString() ||
-        QString::number(recovery.chunkCount) != point.value("chunkCount").toString()) {
+    if (!archive.closure() || QString::fromLatin1(recovery.lastDigest.toHex()) != point.lastDigest ||
+        !point.chunkCount || recovery.chunkCount != *point.chunkCount) {
         error = Workspace::tr("The report timeline archive differs from the frozen recording evidence.");
         return false;
     }
+    // The clock windows follow the frozen measurement time zone, as the recording's halfHourLeqA did.
+    const auto zone = point.timeZone && !point.timeZone->isNull() ? QTimeZone(point.timeZone->toUtf8()) : QTimeZone();
     QString readError;
-    if (!archive.reportTimeline(timeline, readError, binSeconds)) {
+    if (!archive.reportTimeline(timeline, readError, binSeconds, zone)) {
         error = Workspace::tr("Cannot calculate the report timeline: %1").arg(readError);
         return false;
     }
@@ -492,18 +482,18 @@ bool reportPointTimeline(const QString& measurementId, const QJsonObject& eviden
         return false;
     }
     timeline["clipping"] = clipping;
-    timeline["id"] = id;
+    timeline["id"] = point.id;
     timeline["available"] = true;
     return true;
 }
 
-bool reportTimelines(const QString& measurementId, const QJsonObject& measurement, quint64 binSeconds,
+bool reportTimelines(const QString& measurementId, const RecordingEvidence& evidence, quint64 binSeconds,
                      QJsonArray& timelines, QString& error)
 {
-    const auto evidence = measurement.value("recordingEvidence").toObject();
-    for (const auto& value : evidence.value("points").toArray()) {
+    const auto directory = evidence.toJson().value("directory").toString();
+    for (const auto& point : evidence.points) {
         QJsonObject timeline;
-        if (!reportPointTimeline(measurementId, evidence, value.toObject(), binSeconds, timeline, error))
+        if (!reportPointTimeline(measurementId, directory, point, binSeconds, timeline, error))
             return false;
         timelines.append(timeline);
     }
@@ -513,7 +503,7 @@ bool reportTimelines(const QString& measurementId, const QJsonObject& measuremen
 } // namespace
 
 bool Workspace::readExportSource(const QString& measurementId, bool recorded, MeasurementData& measurement,
-                                 QString& jobName)
+                                 QJsonObject& job)
 {
     QList<MeasurementData> measurements;
     if (!loadMeasurements(measurements, measurementId))
@@ -524,30 +514,23 @@ bool Workspace::readExportSource(const QString& measurementId, bool recorded, Me
     if (!reportMeasurementMatchesState(measurement, recorded))
         return fail(tr("The selected export does not match this measurement's verified evidence state."));
     QString error;
-    return readReportJobName(m_database, measurement.jobId, jobName, error) || fail(error);
+    return readReportJob(m_database, measurement.jobId, job, error) || fail(error);
 }
 
 bool Workspace::measurementReportBase(const QString& measurementId, const QString& language, bool recorded,
                                       QJsonObject& snapshot, MeasurementData& measurement)
 {
     return transact([&]() {
-        QString jobName, error;
-        if (!readExportSource(measurementId, recorded, measurement, jobName))
+        QJsonObject job;
+        if (!readExportSource(measurementId, recorded, measurement, job))
             return false;
-        const auto frozen = measurement.toJson();
-        if (!reportFieldChecksSupported(frozen, recorded))
+        if (!reportFieldChecksSupported(measurement, recorded))
             return fail(tr("A field-check record is not supported by this measurement report."));
         QJsonArray journal;
+        QString error;
         if (!readReportJournal(m_database, measurement.jobId, measurementId, journal, error))
             return fail(error);
-        QJsonObject details;
-        if (!readReportJobDetails(m_database, measurement.jobId, details, error))
-            return fail(error);
-        snapshot = reportSnapshotBase(frozen, language, recorded, jobName, journal);
-        auto job = snapshot.value("job").toObject();
-        for (auto it = details.begin(); it != details.end(); ++it)
-            job.insert(it.key(), it.value());
-        snapshot["job"] = job;
+        snapshot = reportSnapshotBase(measurement.toJson(), language, recorded, job, journal);
         return true;
     });
 }
@@ -813,8 +796,8 @@ QString stageReport(ReportExportJob& job)
     if (job.isReport() && job.recorded) {
         QJsonArray timelines;
         QString error;
-        if (!reportTimelines(job.measurementId, job.snapshot.value("measurement").toObject(),
-                             quint64(job.layout.historySeconds()), timelines, error))
+        if (!reportTimelines(job.measurementId, job.measurement.recordingEvidence, quint64(job.layout.historySeconds()),
+                             timelines, error))
             return error;
         job.snapshot["reportTimelines"] = timelines;
     }
@@ -865,17 +848,17 @@ bool Workspace::prepareExportSource(ReportExportJob& job)
         if (!measurementReportBase(job.measurementId, job.language, job.recorded, job.snapshot, job.measurement))
             return false;
         job.createdUtc = job.snapshot.value("createdUtc").toString();
-        job.jobId = job.snapshot.value("job").toObject().value("id").toString();
+        job.jobId = job.measurement.jobId;
         job.baseName = report::reportBaseName(job.snapshot.value("job").toObject().value("name").toString(),
                                               job.measurement.displayName, job.createdUtc);
         return true;
     }
-    QString jobName;
-    if (!transact([&]() { return readExportSource(job.measurementId, true, job.measurement, jobName); }))
+    QJsonObject source;
+    if (!transact([&]() { return readExportSource(job.measurementId, true, job.measurement, source); }))
         return false;
     job.createdUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     job.jobId = job.measurement.jobId;
-    job.baseName = report::reportBaseName(jobName, job.measurement.displayName, job.createdUtc,
+    job.baseName = report::reportBaseName(source.value("name").toString(), job.measurement.displayName, job.createdUtc,
                                           QStringLiteral("events"));
     return true;
 }

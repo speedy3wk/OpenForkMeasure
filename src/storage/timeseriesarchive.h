@@ -173,8 +173,11 @@ public:
     bool profileLevels(const QTimeZone& timeZone, QJsonObject& result, QString& error,
                        bool timeZoneCaptured = true) const;
     // Overview bins of at least preferredBucketSeconds (but at least 10 s and at most about 720 bins); a short
-    // recording keeps about 120 bins so its chart stays detailed.
-    bool reportTimeline(QJsonObject& result, QString& error, quint64 preferredBucketSeconds = 0) const;
+    // recording keeps about 120 bins so its chart stays detailed. With a valid time zone no bin crosses a
+    // 30-minute clock window and every bin carries windowLeqADb, the running LAeq of its clock window up to the
+    // bin's end as halfHourLeqA() computes it (null where that window has no valid value).
+    bool reportTimeline(QJsonObject& result, QString& error, quint64 preferredBucketSeconds = 0,
+                        const QTimeZone& timeZone = {}, bool timeZoneCaptured = true) const;
     // Read-only finalized-archive query. Requires finite 0 <= from < to and
     // 1..720 buckets; no negative "latest" sentinel. Empty coverage succeeds.
     // Boundaries are clipped to the requested range. Overlapping intervals'

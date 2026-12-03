@@ -5485,6 +5485,8 @@ private slots:
         const auto reportTimeline = reportTimelines.first().toObject();
         QVERIFY(reportTimeline.value("available").toBool());
         QVERIFY(!reportTimeline.value("rows").toArray().isEmpty());
+        // The frozen measurement time zone reaches the archive, which supplies the running window LAeq.
+        QVERIFY(reportTimeline.value("rows").toArray().first().toObject().contains("windowLeqADb"));
         QString html, renderError;
         QVERIFY(
             report::measurementReportHtml(recordedSnapshot, {}, exportedreport::defaultLayout(), html, renderError));

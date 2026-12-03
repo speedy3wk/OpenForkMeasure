@@ -295,7 +295,7 @@ private:
     bool validateMeasurementInputRate(const QJsonValue& sampleRate);
     bool insertPreparation(const QString& jobId, const QString& name, const QString& operatorName, const QString& id);
     bool loadMeasurements(QList<MeasurementData>& measurements, const QString& measurementId = {});
-    bool readExportSource(const QString& measurementId, bool recorded, MeasurementData& measurement, QString& jobName);
+    bool readExportSource(const QString& measurementId, bool recorded, MeasurementData& measurement, QJsonObject& job);
     bool measurementReportBase(const QString& measurementId, const QString& language, bool recorded,
                                QJsonObject& snapshot, MeasurementData& measurement);
     QString startExport(const std::shared_ptr<ReportExportJob>& job);

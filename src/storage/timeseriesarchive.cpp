@@ -712,6 +712,8 @@ struct TimelineBucket {
     qint64 utc = 0;
     //! Running values at the end of the last whole interval ending in this bucket.
     std::optional<math::TimelineCurveValues> curves;
+    //! Running LAeq of the bucket's clock window at the bucket end, for a report timeline with a time zone.
+    std::optional<double> windowLeqA;
 
     void consume(const math::EnergyInterval& interval, const TimeSeriesFormat& format, long double start,
                  long double finish, bool gap = false)
@@ -803,6 +805,8 @@ struct TimelineBucket {
             result.insert(it.key(), it.value());
         if (curves)
             result.insert("curves", common::timelineCurvesToJson(*curves));
+        if (windowLeqA)
+            result.insert("windowLeqADb", levelValue(*windowLeqA));
         return result;
     }
 };
@@ -1513,7 +1517,8 @@ bool TimeSeriesArchive::recoverLocationSpectrum()
     return true;
 }
 
-bool TimeSeriesArchive::reportTimeline(QJsonObject& result, QString& error, quint64 preferredBucketSeconds) const
+bool TimeSeriesArchive::reportTimeline(QJsonObject& result, QString& error, quint64 preferredBucketSeconds,
+                                       const QTimeZone& timeZone, bool timeZoneCaptured) const
 {
     result = {};
     error.clear();
@@ -1549,8 +1554,15 @@ bool TimeSeriesArchive::reportTimeline(QJsonObject& result, QString& error, quin
         previousClockKey = std::max(previousClockKey, quint64(std::max<qint64>(0, utcMs)) / bucketMilliseconds);
         return previousClockKey;
     };
+    // With a time zone the clock windows of halfHourLeqA() replay alongside: a bucket also ends where a window
+    // ends, and carries the window's running LAeq.
+    const bool windowed = timeZone.isValid();
+    ProfileState profile(false);
+    profile.zone = windowed ? timeZone.id() : QByteArray();
+    profile.captured = timeZoneCaptured;
     QJsonArray rows;
     quint64 bucket = 0;
+    qint64 window = 0;
     TimelineBucket aggregate;
     const auto flush = [&] {
         if (aggregate.count)
@@ -1562,14 +1574,24 @@ bool TimeSeriesArchive::reportTimeline(QJsonObject& result, QString& error, quin
             return false;
         for (const auto& interval : chunk.intervals) {
             const auto nextBucket = keyOf(interval);
-            if (aggregate.count && nextBucket != bucket) {
+            // The window start as ProfileState::consume() derives it.
+            const qint64 nextWindow = windowed && interval.utcStartMs > 0
+                                          ? math::ClockWindow::startUtcMs(interval.utcStartMs, timeZone, 30)
+                                          : 0;
+            if (aggregate.count && (nextBucket != bucket || (windowed && nextWindow != window))) {
                 flush();
                 aggregate = {};
             }
-            if (!aggregate.count)
+            if (!aggregate.count) {
                 bucket = nextBucket;
+                window = nextWindow;
+            }
             aggregate.consume(interval, m_format, interval.firstSample,
                               static_cast<long double>(interval.firstSample) + interval.sampleCount);
+            if (windowed) {
+                profile.consume({interval}, m_format, timeZone);
+                aggregate.windowLeqA = profile.validClockDb(profile.clocks[0], m_format);
+            }
         }
     }
     flush();

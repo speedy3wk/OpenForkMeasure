@@ -1701,7 +1701,7 @@ private slots:
     // limit and says where nothing was recorded.
     void levelTableGroupsIntervalsByWindow()
     {
-        const auto row = [](int second, double leq, double peak) {
+        const auto row = [](int second, double leq, double peak, double window) {
             return QJsonObject{{"startSeconds", second},
                                {"endSeconds", second + 10},
                                {"recordedSeconds", 10.0},
@@ -1711,7 +1711,8 @@ private slots:
                                {"leqADb", leq},
                                {"leqCDb", leq + 5},
                                {"leqZDb", leq + 6},
-                               {"lcpeakInterpolatedEstimateDb", peak}};
+                               {"lcpeakInterpolatedEstimateDb", peak},
+                               {"windowLeqADb", window}};
         };
         const QJsonArray rules{
             QJsonObject{{"metric", "clock30mA"}, {"limitDb", 99}, {"unit", "dB(A)"}},
@@ -1730,12 +1731,12 @@ private slots:
                                                                         {"lcpeakUtc", "2026-11-03T10:00:10.000Z"},
                                                                         {"clippedSamples", "0"}}}}};
         auto snapshot = recordedSnapshot("en", point, rules);
-        snapshot["reportTimelines"] = QJsonArray{
-            QJsonObject{{"id", "point"},
-                        {"available", true},
-                        {"bucketSeconds", 10},
-                        {"rows", QJsonArray{row(0, 90.0, 120.0), row(10, 90.0, 140.0), row(40, 100.0, 110.0)}},
-                        {"clipping", QJsonArray{}}}};
+        snapshot["reportTimelines"] = QJsonArray{QJsonObject{
+            {"id", "point"},
+            {"available", true},
+            {"bucketSeconds", 10},
+            {"rows", QJsonArray{row(0, 90.0, 120.0, 90.0), row(10, 90.0, 140.0, 90.0), row(40, 100.0, 110.0, 95.5)}},
+            {"clipping", QJsonArray{}}}};
         QString html, error;
         QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
         QVERIFY(html.contains("Window 1 | 10:00:00 - 10:30:00 | recorded from 10:00:00"));
@@ -1743,8 +1744,8 @@ private slots:
         QVERIFY(html.contains("Not recorded 10:00:20 - 10:00:40"));
         QVERIFY(html.contains("LCpeak &gt; 135.0"));
         QVERIFY(html.contains("LAeq &gt; 99.0 (info)"));
-        // The running level of the window after the third interval: two at 90 dB and one at 100 dB.
-        QVERIFY(html.contains(">96.0</td><td align=\"right\">+3.0</td>"));
+        // The running level of the window is the one the archive supplies, never derived again from the rows.
+        QVERIFY(html.contains(">95.5</td><td align=\"right\">+3.5</td>"));
         QVERIFY(html.contains("Recording ended 10:00:50"));
     }
 
