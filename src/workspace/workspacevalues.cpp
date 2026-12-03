@@ -101,6 +101,15 @@ CommandState::State CommandState::fromString(const QString& state)
     return Unknown;
 }
 
+RecordingImportState::State RecordingImportState::fromString(const QString& state)
+{
+    if (state == QStringLiteral("verifying"))
+        return Verifying;
+    if (state == QStringLiteral("failed"))
+        return Failed;
+    return Unknown;
+}
+
 namespace workspace
 {
 
@@ -128,7 +137,7 @@ bool StateHelpers::recordingEnded(const QVariant& state)
 
 bool StateHelpers::recordingReviewable(const QVariant& state)
 {
-    return Recording::isReviewable(state);
+    return Recording::isReviewable(RecordingState::fromValue(state));
 }
 
 bool StateHelpers::recordingConfirmed(const QVariant& state)
@@ -139,61 +148,6 @@ bool StateHelpers::recordingConfirmed(const QVariant& state)
 bool StateHelpers::recordingConfirmedText(const QVariant& state)
 {
     return Recording::isConfirmed(state);
-}
-
-VerificationTracker::VerificationTracker(QObject* parent) : QObject(parent) {}
-
-QString VerificationTracker::attemptFor(const QString& measurementId) const
-{
-    return m_attempts.value(measurementId);
-}
-
-void VerificationTracker::setAttempt(const QString& measurementId, const QString& directory)
-{
-    if (m_attempts.value(measurementId) == directory)
-        return;
-    m_attempts.insert(measurementId, directory);
-    touch();
-}
-
-void VerificationTracker::clearAttempt(const QString& measurementId)
-{
-    if (m_attempts.remove(measurementId) > 0)
-        touch();
-}
-
-QString VerificationTracker::errorFor(const QString& measurementId) const
-{
-    return m_errors.value(measurementId);
-}
-
-void VerificationTracker::setError(const QString& measurementId, const QString& error)
-{
-    if (error.isEmpty()) {
-        clearError(measurementId);
-        return;
-    }
-    if (m_errors.value(measurementId) == error)
-        return;
-    m_errors.insert(measurementId, error);
-    touch();
-}
-
-void VerificationTracker::clearError(const QString& measurementId)
-{
-    if (m_errors.remove(measurementId) > 0)
-        touch();
-}
-
-bool VerificationTracker::containsError(const QString& error) const
-{
-    return m_errors.values().contains(error);
-}
-
-void VerificationTracker::touch()
-{
-    ++m_revision;
-    emit changed();
 }
 
 LocationCorrection LocationCorrection::fromJson(const QJsonObject& correction)
@@ -770,11 +724,10 @@ bool Recording::isEnded(const QVariant& state)
            value == RecordingState::Interrupted;
 }
 
-bool Recording::isReviewable(const QVariant& state)
+bool Recording::isReviewable(RecordingState::State state)
 {
-    const auto value = RecordingState::fromValue(state);
-    return value == RecordingState::Stopped || value == RecordingState::Incomplete ||
-           value == RecordingState::Interrupted;
+    return state == RecordingState::Stopped || state == RecordingState::Incomplete ||
+           state == RecordingState::Interrupted;
 }
 
 bool Recording::isConfirmed(const QVariant& state)
@@ -845,6 +798,57 @@ Recording Recordings::forMeasurement(const QString& measurementId) const
         if (recording.measurementId == measurementId)
             return recording;
     return {};
+}
+
+RecordingImportStatus RecordingImportStatus::fromJson(const QJsonObject& status)
+{
+    RecordingImportStatus result;
+    result.measurementId = status.value("measurementId").toString();
+    result.state = status.value("state").toString();
+    result.error = status.value("error").toString();
+    return result;
+}
+
+QJsonObject RecordingImportStatus::toJson() const
+{
+    return {{"measurementId", measurementId}, {"state", state}, {"error", error}};
+}
+
+RecordingImportState::State RecordingImportStatus::stateValue() const
+{
+    return RecordingImportState::fromString(state);
+}
+
+RecordingImports RecordingImports::fromJson(const QJsonArray& imports)
+{
+    RecordingImports result;
+    result.entries.reserve(imports.size());
+    for (const auto& entry : imports)
+        result.entries.append(RecordingImportStatus::fromJson(entry.toObject()));
+    result.count = static_cast<int>(result.entries.size());
+    return result;
+}
+
+QJsonArray RecordingImports::toJson() const
+{
+    QJsonArray result;
+    for (const auto& entry : entries)
+        result.append(entry.toJson());
+    return result;
+}
+
+RecordingImportStatus RecordingImports::forMeasurement(const QString& measurementId) const
+{
+    for (const auto& entry : entries)
+        if (entry.measurementId == measurementId)
+            return entry;
+    return {};
+}
+
+bool RecordingImports::containsError(const QString& error) const
+{
+    return !error.isEmpty() &&
+           std::any_of(entries.cbegin(), entries.cend(), [&error](const auto& entry) { return entry.error == error; });
 }
 
 ProfileRule ProfileRule::fromJson(const QJsonObject& rule)

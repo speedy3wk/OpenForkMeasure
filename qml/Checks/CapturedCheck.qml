@@ -207,11 +207,12 @@ Design.InlineEditor {
         inspectionError = "";
         captureInspected = false;
         if (sourceOnly)
-            runCommand("prepareSourceAcousticCheck", {
+            runCommand("startSourceAcousticCheck", {
                 sourceId: calibrationSourceId,
                 referenceDb: referenceDb.value,
                 frequencyHz: frequencyHz.value,
-                durationSeconds: duration.value
+                durationSeconds: duration.value,
+                confirmed: true
             });
         else
             runCommand("captureCheck", {
@@ -396,17 +397,8 @@ Design.InlineEditor {
             if (requestId !== editor.pendingRequestId)
                 return;
             editor.pendingRequestId = "";
-            if (StateHelpers.command(state) === Core.CommandState.Pending && editor.pendingAction === "captureCheck") {
+            if (StateHelpers.command(state) === Core.CommandState.Pending && ["captureCheck", "startSourceAcousticCheck"].includes(editor.pendingAction)) {
                 editor.operationId = (result || {}).captureId || "";
-            } else if (StateHelpers.command(state) === Core.CommandState.Completed && editor.pendingAction === "prepareSourceAcousticCheck") {
-                editor.operationId = (result || {}).measurementId || "";
-                editor.runCommand("startRecording", {
-                    measurementId: editor.operationId,
-                    confirmed: true,
-                    request: result
-                });
-            } else if (StateHelpers.command(state) === Core.CommandState.Pending && editor.pendingAction === "startRecording") {
-                editor.inspectionError = "";
             } else if (StateHelpers.command(state) === Core.CommandState.Pending && editor.pendingAction === "stopRecording") {
                 editor.inspectionError = "";
             } else if (StateHelpers.command(state) !== Core.CommandState.Completed) {

@@ -696,7 +696,7 @@ private slots:
         QVERIFY(worker.startRecording(healthy));
         QTRY_COMPARE(worker.recordingFor(healthyId).measurementId, healthyId);
         QTest::qWait(150);
-        QVERIFY(worker.watchRecording(failingId));
+        QVERIFY(worker.observeRecording(failingId, "worker-input-test"));
         QTRY_COMPARE(worker.recordingFor(failingId).state, QString("failed"));
         QVERIFY(!worker.recordingFor(failingId).error.isEmpty());
         const auto point = failing.value("points").toArray().first().toObject().value("id").toString();
@@ -705,7 +705,7 @@ private slots:
         QVERIFY2(archive.open(), qPrintable(archive.lastError()));
         QVERIFY(archive.closure());
         QVERIFY(!archive.inputComplete());
-        QVERIFY(worker.watchRecording(healthyId));
+        QVERIFY(worker.observeRecording(healthyId, "worker-input-test"));
         QTRY_COMPARE(worker.recordingFor(healthyId).state, QString("recording"));
         QVERIFY(worker.stopRecording(healthyId));
         QTRY_COMPARE(worker.recordingFor(healthyId).state, QString("stopped"));
@@ -729,7 +729,7 @@ private slots:
         const auto specId = spec.value("measurementId").toString();
         QVERIFY(worker.startRecording(spec));
         QTRY_VERIFY(!worker.lastError().isEmpty());
-        QVERIFY(worker.watchRecording(specId));
+        QVERIFY(worker.observeRecording(specId, "worker-input-test"));
         QTRY_COMPARE(worker.recordingFor(specId).state, QString("failed"));
         QVERIFY(QFileInfo::exists(QDir(worker.recordingFor(specId).directory).filePath("measurement.json")));
         const auto point = points.first().toObject().value("id").toString();
@@ -801,7 +801,7 @@ private slots:
         QVERIFY(QDir().mkpath(manifest));
         QVERIFY(worker.stopRecording(id));
         QTRY_VERIFY(!worker.lastError().isEmpty());
-        QVERIFY(worker.watchRecording(id));
+        QVERIFY(worker.observeRecording(id, "worker-input-test"));
         QTRY_COMPARE(worker.recordingFor(id).state, QString("persistence-error"));
         QVERIFY(!worker.recordingFor(id).error.isEmpty());
     }
@@ -846,7 +846,7 @@ private slots:
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         QCOMPARE(worker.statusSnapshot().state, "recording");
         QCOMPARE(worker.statusSnapshot().activeDevices, 1);
-        QVERIFY(worker.watchRecording(measurementId));
+        QVERIFY(worker.observeRecording(measurementId, "worker-input-test"));
         QTRY_COMPARE(worker.recordingFor(measurementId).state, QString("recording"));
         QVERIFY(worker.stopRecording(measurementId));
         QTRY_COMPARE(worker.recordingFor(measurementId).state, QString("stopped"));
@@ -916,7 +916,7 @@ private slots:
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         QCOMPARE(worker.statusSnapshot().activeMeasurements, 1);
-        QVERIFY(worker.watchRecording(measurementId));
+        QVERIFY(worker.observeRecording(measurementId, "worker-input-test"));
         QTRY_COMPARE(worker.recordingFor(measurementId).state, QString("recording"));
         QVERIFY(chunkCount() > committedBeforeLoss);
         QVERIFY(worker.stopRecording(measurementId));
@@ -959,7 +959,7 @@ private slots:
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         QCOMPARE(worker.statusSnapshot().activeMeasurements, 0);
-        QVERIFY(worker.watchRecording(measurementId));
+        QVERIFY(worker.observeRecording(measurementId, "worker-input-test"));
         QTRY_COMPARE(worker.recordingFor(measurementId).state, QString("interrupted"));
         storage::TimeSeriesArchive archive(QDir(directory).filePath(measurementPointId),
                                            {QUuid(measurementId), QUuid(measurementPointId), 48000, 2.0});
@@ -1176,7 +1176,7 @@ private slots:
         reconnected.connectToWorker(false);
         QTRY_COMPARE(reconnected.connectionState(), QString("ready"));
         QCOMPARE(reconnected.statusSnapshot().activeMeasurements, 1);
-        QVERIFY(reconnected.watchRecording(measurementId));
+        QVERIFY(reconnected.observeRecording(measurementId, "worker-input-test"));
         QTRY_COMPARE(reconnected.recordingFor(measurementId).state, QString("recording"));
         const auto points = reconnected.recordingFor(measurementId).points;
         QVERIFY(!points.isEmpty());

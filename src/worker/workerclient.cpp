@@ -361,11 +361,6 @@ bool WorkerClient::stopRecording(const QString& measurementId)
     return recordingCommand("measurement-stop", {{"measurementId", measurementId}});
 }
 
-bool WorkerClient::watchRecording(const QString& measurementId)
-{
-    return recordingCommand("measurement-status", {{"measurementId", measurementId}});
-}
-
 void WorkerClient::dispatch()
 {
     if (m_statusWasFresh && !statusFresh()) {

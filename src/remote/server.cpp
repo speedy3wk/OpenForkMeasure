@@ -186,14 +186,7 @@ void Server::setSourceList(const std::shared_ptr<SourceList>& list)
 
 void Server::setHostCommands(control::Commands* commands)
 {
-    if (m_commands)
-        disconnect(m_commands, nullptr, this, nullptr);
     m_commands = commands;
-    if (m_commands)
-        connect(m_commands, &control::Commands::checkRecordingsChanged, this, [this] {
-            if (m_workspace && m_worker)
-                syncObservedRecordings();
-        });
 }
 
 void Server::setWorkspaceServices(workspace::Workspace* workspace, worker::WorkerClient* worker)
@@ -338,11 +331,6 @@ void Server::stop()
         return;
     m_timer.stop();
     m_network.stopTCPServer();
-    if (m_worker) {
-        for (const auto& measurement : std::as_const(m_observedMeasurements))
-            m_worker->releaseRecording(measurement, QStringLiteral("remote-server"));
-    }
-    m_observedMeasurements.clear();
     m_active = false;
     setControlEnabled(false);
     setGeneratorEnable(false);
@@ -1117,29 +1105,6 @@ QByteArray Server::recordingTimelineReply(const QJsonObject& request)
         .toJson(QJsonDocument::Compact);
 }
 
-QSet<QString> Server::syncObservedRecordings()
-{
-    QSet<QString> wanted;
-    QSet<QString> knownMeasurements;
-    for (const auto* measurement : m_workspace->measurements()) {
-        const auto id = measurement->id();
-        knownMeasurements.insert(id);
-        if (measurement->stateValue() == MeasurementState::RecordingRequested) {
-            if (!id.isEmpty()) {
-                wanted.insert(id);
-                if (!m_observedMeasurements.contains(id))
-                    m_worker->observeRecording(id, QStringLiteral("remote-server"));
-            }
-        }
-    }
-    for (const auto& id : std::as_const(m_observedMeasurements)) {
-        if (!wanted.contains(id))
-            m_worker->releaseRecording(id, QStringLiteral("remote-server"));
-    }
-    m_observedMeasurements = wanted;
-    return knownMeasurements;
-}
-
 QJsonObject Server::recordingSnapshots(const QSet<QString>& knownMeasurements) const
 {
     auto recordings = m_worker->recordingSnapshots();
@@ -1210,7 +1175,9 @@ QJsonArray Server::workspaceMeasurementsJson() const
 
 QByteArray Server::workspaceSnapshotReply()
 {
-    const auto knownMeasurements = syncObservedRecordings();
+    QSet<QString> knownMeasurements;
+    for (const auto* measurement : m_workspace->measurements())
+        knownMeasurements.insert(measurement->id());
     const auto recordings = recordingSnapshots(knownMeasurements);
     const auto deviceList = m_commands ? m_commands->devices() : audio::DeviceInfo::List{};
     const auto inputDevices = deviceChannelsJson(deviceList, true);
@@ -1253,6 +1220,7 @@ QByteArray Server::workspaceSnapshotReply()
                                                              "autoGain",
                                                              "store"}},
                                {"recordings", recordings},
+                               {"recordingImports", m_workspace->recordingImports().toJson()},
                                {"workerStatus", m_worker->statusSnapshot().toJson()},
                                {"workerState", m_worker->connectionState()},
                                {"lastUpdateUtc", m_worker->lastUpdateUtc()},

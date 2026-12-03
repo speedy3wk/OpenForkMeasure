@@ -128,7 +128,6 @@ private:
     QJsonArray workspaceProfilesJson() const;
     QJsonArray workspaceMeasurementsJson() const;
     QJsonArray reportLayoutsJson() const;
-    QSet<QString> syncObservedRecordings();
     QJsonObject recordingSnapshots(const QSet<QString>& knownMeasurements) const;
     QJsonObject generatorSnapshot(const QJsonArray& outputDevices) const;
     QByteArray recordingTimelineReply(const QJsonObject& request);
@@ -175,7 +174,6 @@ private:
     worker::WorkerClient* m_worker = nullptr;
     control::Commands* m_commands = nullptr;
     bool m_defaultJobEnsured = false;
-    QSet<QString> m_observedMeasurements;
     QHash<QUuid, QPair<QByteArray, QByteArray>> m_commandResults;
     QList<QUuid> m_commandOrder;
     QHash<QUuid, ReportTransfer> m_reportTransfers;

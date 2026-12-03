@@ -266,6 +266,7 @@ private slots:
     void compressedFramesAreRejectedWithoutExpansion();
     void persistentPairingRestartAndRevocation();
     void remoteSnapshotCreatesDefaultJobOnce();
+    void workspaceSnapshotTransportsRecordingImportStatus();
     void pairedObserverReadsServerWorkspaceAndCannotDelete();
     void generatorRequiresSeparateGrantAndReportsPending();
     void remoteLiveLeqPreservesUnavailableAndSilentValues();
@@ -319,6 +320,23 @@ void RemoteIdentityTest::compressedFramesAreRejectedWithoutExpansion()
     QCOMPARE(client.write(compressed), qint64(compressed.size()));
     QTRY_COMPARE_WITH_TIMEOUT(client.state(), QAbstractSocket::UnconnectedState, 10000);
     QCOMPARE(calls, 0);
+}
+
+void RemoteIdentityTest::workspaceSnapshotTransportsRecordingImportStatus()
+{
+    workspace::RecordingImportStatus failed;
+    failed.measurementId = QStringLiteral("measurement-id");
+    failed.state = QStringLiteral("failed");
+    failed.error = QStringLiteral("Archive verification failed.");
+    workspace::RecordingImports imports;
+    imports.entries.append(failed);
+    imports.count = static_cast<int>(imports.entries.size());
+
+    remote::WorkspaceSnapshot snapshot;
+    snapshot.updateFromJson({{"protocolVersion", remote::PROTOCOL_VERSION}, {"recordingImports", imports.toJson()}});
+    const auto status = snapshot.recordingImports().forMeasurement("measurement-id");
+    QCOMPARE(status.stateValue(), RecordingImportState::Failed);
+    QCOMPARE(status.error, QStringLiteral("Archive verification failed."));
 }
 
 void RemoteIdentityTest::persistentPairingRestartAndRevocation()
@@ -3238,7 +3256,8 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
     QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(measurementId).fresh, 10000);
     send(command("importRecordedMeasurement", {{"measurementId", measurementId}}));
     QTRY_COMPARE_WITH_TIMEOUT(replies, 7, 10000);
-    QCOMPARE(response.value("state").toString(), QStringLiteral("completed"));
+    const QStringList importStates{QStringLiteral("pending"), QStringLiteral("completed")};
+    QVERIFY(importStates.contains(response.value("state").toString()));
     {
         remote::Client manager(nullptr);
         manager.setDiscoveryEnabled(false);
@@ -3251,6 +3270,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QTRY_VERIFY_WITH_TIMEOUT(!host->workspaceSnapshotView()->measurementObjects().isEmpty(), 10000);
         QTRY_COMPARE_WITH_TIMEOUT(host->workspaceSnapshotView()->measurementObjects().first()->state(),
                                   QStringLiteral("recorded"), 10000);
+        QCOMPARE(host->workspaceSnapshotView()->recordingImports().count, 0);
         Settings settings("remote-history");
         Appearance appearance(&settings);
         AutoSaver autoSaver(settings.getGroup("autosaver"), clientSources);
@@ -3405,12 +3425,17 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
     QVERIFY(worker.stopRecording(eventMeasurementId));
     QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(eventMeasurementId).state, QStringLiteral("stopped"), 10000);
     QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(eventMeasurementId).fresh, 10000);
-    QVERIFY2(workspace.importRecordedMeasurement(eventMeasurementId, worker.recordingFor(eventMeasurementId).directory),
-             qPrintable(workspace.lastError()));
+    send(command("importRecordedMeasurement", {{"measurementId", eventMeasurementId}}));
+    ++boundaryReplies;
+    QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
+    QVERIFY(importStates.contains(response.value("state").toString()));
+    QTRY_COMPARE_WITH_TIMEOUT(testsupport::measurementJson(workspace).first().toMap().value("state").toString(),
+                              QStringLiteral("recorded"), 10000);
 
     send({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "workspaceSnapshot"}});
     ++boundaryReplies;
     QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
+    QVERIFY(response.value("recordingImports").isArray());
     QJsonObject remoteMeasurement;
     for (const auto& entry : response.value("measurements").toArray())
         if (entry.toObject().value("id") == eventMeasurementId)

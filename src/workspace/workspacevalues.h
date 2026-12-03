@@ -87,6 +87,15 @@ enum State { Unknown, Sending, Pending, Acknowledged, Confirmed, Failed, Complet
 Q_ENUM_NS(State)
 }
 
+namespace RecordingImportState
+{
+Q_NAMESPACE
+QML_NAMED_ELEMENT(RecordingImportState)
+enum State { Unknown, Verifying, Failed };
+Q_ENUM_NS(State)
+State fromString(const QString& state);
+}
+
 namespace WorkerStatusState
 {
 Q_NAMESPACE
@@ -111,36 +120,6 @@ public:
     Q_INVOKABLE static bool recordingReviewable(const QVariant& state);
     Q_INVOKABLE static bool recordingConfirmed(const QVariant& state);
     Q_INVOKABLE static bool recordingConfirmedText(const QVariant& state);
-};
-
-class VerificationTracker : public QObject
-{
-    Q_OBJECT
-    QML_ELEMENT
-
-    Q_PROPERTY(int revision READ revision NOTIFY changed FINAL)
-
-public:
-    explicit VerificationTracker(QObject* parent = nullptr);
-
-    int revision() const { return m_revision; }
-    Q_INVOKABLE QString attemptFor(const QString& measurementId) const;
-    Q_INVOKABLE void setAttempt(const QString& measurementId, const QString& directory);
-    Q_INVOKABLE void clearAttempt(const QString& measurementId);
-    Q_INVOKABLE QString errorFor(const QString& measurementId) const;
-    Q_INVOKABLE void setError(const QString& measurementId, const QString& error);
-    Q_INVOKABLE void clearError(const QString& measurementId);
-    Q_INVOKABLE bool containsError(const QString& error) const;
-
-signals:
-    void changed();
-
-private:
-    void touch();
-
-    int m_revision = 0;
-    QHash<QString, QString> m_attempts;
-    QHash<QString, QString> m_errors;
 };
 
 //! Location-transfer definition exposed to QML; raw JSON remains the storage format.
@@ -566,7 +545,7 @@ public:
     QJsonObject toJson() const;
     RecordingState::State stateValue() const;
     Q_INVOKABLE static bool isEnded(const QVariant& state);
-    Q_INVOKABLE static bool isReviewable(const QVariant& state);
+    static bool isReviewable(RecordingState::State state);
     Q_INVOKABLE static bool isConfirmed(const QVariant& state);
     Q_INVOKABLE QString stateText(bool current = true) const;
     bool isValid() const { return !measurementId.isEmpty(); }
@@ -614,6 +593,42 @@ public:
 
     int count = 0;
     QList<Recording> entries;
+};
+
+//! Verification progress or failure for a Measurement's archive.
+struct RecordingImportStatus {
+    Q_GADGET
+    QML_VALUE_TYPE(recordingImportStatus)
+    QML_STRUCTURED_VALUE
+    Q_PROPERTY(QString measurementId MEMBER measurementId FINAL)
+    Q_PROPERTY(RecordingImportState::State state READ stateValue FINAL)
+    Q_PROPERTY(QString error MEMBER error FINAL)
+
+public:
+    static RecordingImportStatus fromJson(const QJsonObject& status);
+    QJsonObject toJson() const;
+    RecordingImportState::State stateValue() const;
+
+    QString measurementId;
+    QString state;
+    QString error;
+};
+
+//! Host-side archive verification status keyed by measurement id.
+struct RecordingImports {
+    Q_GADGET
+    QML_VALUE_TYPE(recordingImports)
+    QML_UNCREATABLE("Recording verification status is provided by the host")
+    Q_PROPERTY(int count MEMBER count FINAL)
+
+public:
+    static RecordingImports fromJson(const QJsonArray& imports);
+    QJsonArray toJson() const;
+    Q_INVOKABLE workspace::RecordingImportStatus forMeasurement(const QString& measurementId) const;
+    Q_INVOKABLE bool containsError(const QString& error) const;
+
+    int count = 0;
+    QList<RecordingImportStatus> entries;
 };
 
 //! One rule inside a measurement or assessment profile.

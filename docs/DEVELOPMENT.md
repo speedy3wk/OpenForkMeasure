@@ -791,11 +791,22 @@ persisted formats and C++ QML type names do not depend on file locations.
   the request is unknown until a fresh worker snapshot confirms the result or
   the operator acknowledges the uncertainty against a current Host snapshot.
   Each Dashboard releases its own timeline context on a Host switch or close.
+- **Recording lifecycle.** Recording preparation, start, stop and archive
+  import use `control::Commands`, reached through `Host::call` in the local
+  UI or through the Remote server. Headless startup opens the Workspace before
+  listening. Commands observes pending Measurements and starts one asynchronous
+  verification when a fresh worker snapshot shows an ended Recording; this works without an open
+  window or connected Remote client. An explicit retry uses the same command,
+  and QML only displays Workspace progress and results. Workspace freezes
+  recording requests, reads archive evidence off-thread and journals the
+  verbatim result on its own thread; WorkerClient only transports worker
+  commands. Source acoustic checks prepare and start through one Commands
+  operation. QML must not call worker transport or Workspace import paths.
 - **Recording snapshots.** The worker and remote transports serialize typed
   recording status, points, and assessment projections. Frame counts retain
   their integer precision in C++ and use decimal strings on the wire. Imported
-  evidence is passed intact to the Workspace journal, including after an
-  asynchronous verification; a typed projection is never used to rewrite it.
+  evidence is passed intact from Workspace archive verification to its journal;
+  a typed projection is never used to rewrite it.
 - **Timeline contract.** Sources publish immutable `EnergyTimeline` snapshots
   containing the sample rate and `EnergyInterval` sequence together. Consumers
   retain that snapshot; render synchronization never mutates a source cache.

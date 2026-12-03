@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QJsonObject>
+#include <QPointer>
 #include <QSet>
 #include <memory>
 #include <functional>
@@ -43,6 +44,7 @@ public:
     explicit Commands(workspace::Workspace* workspace, worker::WorkerClient* worker,
                       std::shared_ptr<SourceList> sources, std::shared_ptr<Generator> generator,
                       QObject* parent = nullptr);
+    ~Commands() override;
 
     CommandResult execute(const QString& operation, const QJsonObject& arguments, Origin origin);
     static std::optional<CommandResult> remoteDenial(const QString& operation);
@@ -50,9 +52,6 @@ public:
     QSet<QString> activeCheckIds() const;
     void setDeviceListProvider(std::function<audio::DeviceInfo::List()> provider);
     audio::DeviceInfo::List devices() const;
-
-signals:
-    void checkRecordingsChanged();
 
 private:
     QString generatorChangeBlocker(const QJsonObject& arguments) const;
@@ -89,15 +88,19 @@ private:
     bool locationCapturesReady(const QStringList& captureIds, const QString& measurementPointId) const;
     CommandResult commandLocationCheck(const QString& operation, const QJsonObject& arguments);
     CommandResult commandPrepareRecording(const QJsonObject& arguments);
-    CommandResult commandStartRecording(const QJsonObject& arguments, Origin origin);
+    CommandResult commandStartRecording(const QJsonObject& arguments);
     CommandResult commandStopRecording(const QJsonObject& arguments);
     CommandResult commandImportRecordedMeasurement(const QJsonObject& arguments);
+    CommandResult commandStartSourceAcousticCheck(const QJsonObject& arguments);
     CommandResult commandSetLocationEnabled(const QJsonObject& arguments);
+    std::optional<workspace::Recording> reviewableRecording(const QString& measurementId) const;
+    CommandResult beginRecordingImport(const QString& measurementId, const workspace::Recording& recording);
+    void syncRecordingObservations();
     void forgetCheck(const QString& checkId);
     QString commandError(const QString& fallback) const;
 
-    workspace::Workspace* m_workspace = nullptr;
-    worker::WorkerClient* m_worker = nullptr;
+    QPointer<workspace::Workspace> m_workspace;
+    QPointer<worker::WorkerClient> m_worker;
     std::shared_ptr<SourceList> m_sources;
     std::shared_ptr<Generator> m_generator;
     struct ActiveCheck {
@@ -106,6 +109,8 @@ private:
     };
     QHash<QString, ActiveCheck> m_acousticChecks;
     std::function<audio::DeviceInfo::List()> m_deviceListProvider;
+    QSet<QString> m_observedRecordings;
+    QHash<QString, QString> m_automaticImportAttempts;
 };
 
 inline CommandResult commandCompleted(const QJsonObject& result = {})

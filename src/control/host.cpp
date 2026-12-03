@@ -105,7 +105,6 @@ void Host::connectWorkspace()
     connect(m_workspace, &workspace::Workspace::profilesChanged, this, &Host::profilesChanged);
     connect(m_workspace, &workspace::Workspace::reportLayoutsChanged, this, &Host::reportLayoutsChanged);
     connect(m_workspace, &workspace::Workspace::recordingImportsChanged, this, &Host::recordingImportsChanged);
-    connect(m_workspace, &workspace::Workspace::recordingImportFinished, this, &Host::recordingImportFinished);
     connect(m_workspace, &workspace::Workspace::operatorAnnotationsChanged, this, &Host::operatorAnnotationsChanged);
     connect(m_workspace, &workspace::Workspace::eventAudioInspectionFinished, this,
             [this](const QString& id, const QJsonObject& result) {
@@ -289,6 +288,7 @@ void Host::emitAllChanged()
     emit reportLayoutsChanged();
     emit metricCatalogChanged();
     emit inputSourcesChanged();
+    emit recordingImportsChanged();
     emit workerStateChanged();
     emit workerStatusChanged();
     emit recordingsChanged();
@@ -411,9 +411,11 @@ QList<workspace::InputSourceEntry> Host::inputSources() const
     return result;
 }
 
-QStringList Host::recordingImports() const
+workspace::RecordingImports Host::recordingImports() const
 {
-    return m_workspace ? m_workspace->recordingImports() : QStringList{};
+    if (m_remoteHost)
+        return m_remoteHost->workspaceSnapshotView()->recordingImports();
+    return m_workspace ? m_workspace->recordingImports() : workspace::RecordingImports();
 }
 
 SourceList* Host::timelineSourceList() const

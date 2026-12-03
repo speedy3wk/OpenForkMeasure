@@ -1900,7 +1900,10 @@ private slots:
                                    {"updatedUtc", now.addSecs(-1).toString(Qt::ISODateWithMs)}};
         QVERIFY(manifest.write(QJsonDocument(terminal).toJson()) > 0);
         manifest.close();
-        QVERIFY(!workspace.importRecordedMeasurement(measurementId, root));
+        QSignalSpy importFinished(&workspace, &workspace::Workspace::recordingImportFinished);
+        QVERIFY(workspace.importRecordedMeasurementAsync(measurementId, root));
+        QTRY_COMPARE(importFinished.count(), 1);
+        QVERIFY(!importFinished.constFirst().at(1).toBool());
         QVERIFY(workspace.lastError().contains("sample rate"));
         QCOMPARE(testsupport::measurementJson(workspace).first().toMap().value("state").toString(), "recording-requested");
         QVERIFY(chunk.open(QIODevice::ReadOnly));

@@ -49,7 +49,6 @@ CommandResult Commands::startCheckRecording(const QJsonObject& request, const QS
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
     m_acousticChecks.insert(checkId, {measurementPointId, phase});
     m_worker->observeRecording(checkId, QStringLiteral("host-commands"));
-    emit checkRecordingsChanged();
     return commandPending(QJsonObject{{"captureId", checkId}});
 }
 
@@ -59,7 +58,6 @@ void Commands::forgetCheck(const QString& checkId)
         return;
     if (m_worker)
         m_worker->releaseRecording(checkId, QStringLiteral("host-commands"));
-    emit checkRecordingsChanged();
 }
 
 void Commands::releaseStoppedChecks(const QString& measurementPointId, const QString& phase, const QString& keepId)
@@ -71,7 +69,6 @@ void Commands::releaseStoppedChecks(const QString& measurementPointId, const QSt
             const auto id = it.key();
             it = m_acousticChecks.erase(it);
             m_worker->releaseRecording(id, QStringLiteral("host-commands"));
-            emit checkRecordingsChanged();
         } else {
             ++it;
         }
@@ -102,6 +99,25 @@ CommandResult Commands::commandCaptureCheck(const QJsonObject& arguments)
     if (request.isEmpty())
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
     return startCheckRecording(request, measurementPointId, phase);
+}
+
+CommandResult Commands::commandStartSourceAcousticCheck(const QJsonObject& arguments)
+{
+    const auto sourceId = argString(arguments, "sourceId");
+    const auto duration = arguments.value("durationSeconds");
+    if (!confirmed(arguments) || m_worker->connectionState() != "ready")
+        return commandFailed(tr("An explicit confirmation and a ready worker are required."));
+    if (!arguments.value("referenceDb").isDouble() || !arguments.value("frequencyHz").isDouble() ||
+        !duration.isDouble() || duration.toDouble() != double(duration.toInt()))
+        return commandFailed(tr("Invalid acoustic check parameters."));
+    const auto request =
+        m_workspace->prepareSourceAcousticCheck(sourceId, arguments.value("referenceDb").toDouble(),
+                                                arguments.value("frequencyHz").toDouble(), duration.toInt());
+    if (request.isEmpty())
+        return commandFailed(commandError(tr("The measurement action could not be completed.")));
+    if (!m_worker->startRecording(request))
+        return commandFailed(commandError(tr("The measurement action could not be completed.")));
+    return commandPending(QJsonObject{{"captureId", request.value("measurementId")}});
 }
 
 QString Commands::latestCheckId(const QString& measurementPointId) const

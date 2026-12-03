@@ -50,10 +50,10 @@ Design.Sheet {
     readonly property int measurementState: stateOverride !== Core.MeasurementState.Unknown ? stateOverride : measurement ? StateHelpers.measurement(measurement.state) : Core.MeasurementState.Unknown
     readonly property bool monitoring: !!measurement && measurementState !== Core.MeasurementState.Preparing
     readonly property Core.recording recording: measurement ? backend.recordings.forMeasurement(measurement.id) : ({})
+    readonly property Core.recordingImportStatus recordingImport: measurement ? backend.recordingImports.forMeasurement(measurement.id) : ({})
     readonly property string observerId: "recording-dialog-" + Date.now() + "-" + Math.random()
     property string observedMeasurementId: ""
     property Host observedHost: null
-    property bool archiveInspected: false
     property string archiveError: ""
     property string lastMeasurementUpdate: ""
     property var scales: ({})
@@ -80,8 +80,8 @@ Design.Sheet {
     property int scaleSuggestionIndex: 0
     property bool remoteStarting: false
     readonly property Core.recordingCommand remoteRecordingCommand: backend.remote && measurement ? backend.recordingCommands.forMeasurement(measurement.id) : ({})
-    readonly property bool verifying: !!measurement && backend.isPending(backendPendingRequestId)
-    property string backendPendingRequestId: ""
+    readonly property bool verifying: recordingImport.state === Core.RecordingImportState.Verifying
+    property string archiveImportRequestId: ""
 
     signal recordingStarted(string measurementId)
     signal calibrationRequested(var point)
@@ -106,15 +106,6 @@ Design.Sheet {
         }
     }
 
-    function reviewArchive() {
-        if (!fresh || !recording.valid || !measurement || !StateHelpers.recordingReviewable(recording.state) || measurementState === Core.MeasurementState.Recorded)
-            return;
-        archiveInspected = true;
-        backendPendingRequestId = runCommand("importRecordedMeasurement", {
-            measurementId: measurement.id
-        });
-    }
-
     function updateRecording() {
         if (!recording.valid)
             return;
@@ -135,8 +126,6 @@ Design.Sheet {
             remoteStarting = false;
             archiveError = recording.lastError || recording.error || qsTr("Recording did not start.");
         }
-        if (visible && !archiveInspected)
-            reviewArchive();
     }
 
     function db(value, curve = "Z") {
@@ -240,7 +229,6 @@ Design.Sheet {
         diagnostics.checked = false;
         secondsSinceUpdate = 5;
         lastMeasurementUpdate = "";
-        archiveInspected = false;
         archiveError = "";
         open();
         scrollToTop();
@@ -279,6 +267,17 @@ Design.Sheet {
             enabled: dialog.backend.workerState === Core.ConnectionState.Disconnected || dialog.backend.workerState === Core.ConnectionState.Error
 
             onClicked: dialog.backend.connectWorker()
+        },
+        Design.Button {
+            objectName: "reviewRecordingArchive"
+            highlighted: true
+            text: dialog.recordingImport.state === Core.RecordingImportState.Failed ? qsTr("Retry Verification") : qsTr("Review Recording")
+            visible: dialog.hasMeasurement && dialog.measurementState === Core.MeasurementState.RecordingRequested && StateHelpers.recordingReviewable(dialog.recording.state) && !dialog.verifying
+            enabled: dialog.fresh && (dialog.local || dialog.backend.controlEnabled) && !dialog.backend.isPending(dialog.archiveImportRequestId)
+
+            onClicked: dialog.archiveImportRequestId = dialog.runCommand("importRecordedMeasurement", {
+                measurementId: dialog.measurement.id
+            })
         },
         Design.Button {
             objectName: "retryMeasurementRecording"
@@ -345,8 +344,14 @@ Design.Sheet {
         }
 
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
-            if (requestId === dialog.backendPendingRequestId && StateHelpers.command(state) !== Core.CommandState.Completed)
-                dialog.backendPendingRequestId = "";
+            if (operation === "importRecordedMeasurement") {
+                if (requestId === dialog.archiveImportRequestId) {
+                    dialog.archiveImportRequestId = "";
+                    if (StateHelpers.command(state) !== Core.CommandState.Pending && StateHelpers.command(state) !== Core.CommandState.Completed)
+                        dialog.archiveError = error || qsTr("Archive verification could not start.");
+                }
+                return;
+            }
             if (operation === "recordingScaleSuggestion" && StateHelpers.command(state) === Core.CommandState.Completed) {
                 if (dialog.measurement && dialog.scaleSuggestionIndex < dialog.measurement.points.length) {
                     const pointId = dialog.measurement.points[dialog.scaleSuggestionIndex].id;
@@ -379,29 +384,10 @@ Design.Sheet {
             } else if (StateHelpers.command(state) !== Core.CommandState.Completed) {
                 dialog.remoteStarting = false;
                 dialog.archiveError = dialog.recording.lastError || error || qsTr("Remote result unknown; check the worker before retrying.");
-            } else if (operation === "importRecordedMeasurement") {
-                dialog.backendPendingRequestId = "";
-                dialog.archiveError = "";
-                dialog.stateOverride = Core.MeasurementState.Recorded;
             }
         }
 
         target: dialog.backend
-    }
-
-    Connections {
-        function onRecordingImportFinished(measurementId: string, ok: bool, error: string): void {
-            if (!dialog.measurement || dialog.measurement.id !== measurementId)
-                return;
-            if (ok) {
-                dialog.archiveError = "";
-                dialog.stateOverride = Core.MeasurementState.Recorded;
-            } else {
-                dialog.archiveError = dialog.recording.lastError || error || qsTr("Archive verification failed. Retry reviewing this recording.");
-            }
-        }
-
-        target: backend
     }
 
     Timer {
@@ -732,7 +718,7 @@ Design.Sheet {
         Accessible.role: Accessible.AlertMessage
         Layout.fillWidth: true
         color: Design.Theme.danger
-        text: dialog.archiveError || (dialog.recording.valid ? dialog.recording.lastError || dialog.recording.error || "" : "") || measurementWorkspace.lastError || dialog.remoteRecordingCommand.message || ""
+        text: dialog.recordingImport.state === Core.RecordingImportState.Failed ? dialog.recordingImport.error : dialog.archiveError || (dialog.recording.valid ? dialog.recording.lastError || dialog.recording.error || "" : "") || measurementWorkspace.lastError || dialog.remoteRecordingCommand.message || ""
         visible: text.length > 0
         wrapMode: Text.WordWrap
     }

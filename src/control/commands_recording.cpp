@@ -41,6 +41,39 @@ bool confirmed(const QJsonObject& arguments)
 
 } // namespace
 
+void Commands::syncRecordingObservations()
+{
+    if (!m_workspace || !m_workspace->ready() || !m_worker)
+        return;
+
+    QSet<QString> wanted;
+    for (const auto* measurement : m_workspace->measurements())
+        if (measurement->stateValue() == MeasurementState::RecordingRequested)
+            wanted.insert(measurement->id());
+
+    for (const auto& measurementId : std::as_const(m_observedRecordings)) {
+        if (wanted.contains(measurementId))
+            continue;
+        m_worker->releaseRecording(measurementId, QStringLiteral("commands-recording-verification"));
+        m_automaticImportAttempts.remove(measurementId);
+    }
+    m_observedRecordings.intersect(wanted);
+
+    for (const auto& measurementId : std::as_const(wanted)) {
+        if (!m_observedRecordings.contains(measurementId)) {
+            m_observedRecordings.insert(measurementId);
+            if (!m_worker->observeRecording(measurementId, QStringLiteral("commands-recording-verification"))) {
+                m_observedRecordings.remove(measurementId);
+                continue;
+            }
+        }
+        const auto recording = reviewableRecording(measurementId);
+        const auto attempted = m_automaticImportAttempts.constFind(measurementId);
+        if (recording && (attempted == m_automaticImportAttempts.cend() || *attempted != recording->directory))
+            beginRecordingImport(measurementId, *recording);
+    }
+}
+
 CommandResult Commands::commandPrepareRecording(const QJsonObject& arguments)
 {
     const auto enabled = arguments.value("eventAudioEnabled");
@@ -59,27 +92,17 @@ CommandResult Commands::commandPrepareRecording(const QJsonObject& arguments)
                             : commandCompleted(result);
 }
 
-CommandResult Commands::commandStartRecording(const QJsonObject& arguments, Origin origin)
+CommandResult Commands::commandStartRecording(const QJsonObject& arguments)
 {
     QJsonObject request;
     const auto measurementId = argString(arguments, "measurementId");
     if (!confirmed(arguments))
         return commandFailed(tr("Starting a recording requires explicit confirmation."));
+    if (arguments.contains("request"))
+        return commandFailed(tr("The supplied recording request is invalid."));
     if (m_worker->connectionState() != "ready")
         return commandFailed(tr("The measurement worker is not ready."));
-    const auto suppliedRequest = arguments.value("request").toObject();
-    const auto suppliedCheck = suppliedRequest.value("fieldCheck").toObject();
-    const bool sourceCheckRequest = origin == Origin::Local && !suppliedRequest.isEmpty() &&
-                                    suppliedRequest.value("measurementId").toString() == measurementId &&
-                                    suppliedRequest.value("confirmedUnvalidated").toBool() &&
-                                    suppliedCheck.value("captureId").toString() == measurementId &&
-                                    suppliedCheck.value("phase").toString() == QLatin1String("pre") &&
-                                    suppliedRequest.value("points").toArray().size() == 1;
-    if (sourceCheckRequest)
-        request = suppliedRequest;
-    else if (arguments.contains("request"))
-        return commandFailed(tr("The supplied recording request is invalid."));
-    else if (!m_workspace->validateRecordingRequest(measurementId, request))
+    if (!m_workspace->validateRecordingRequest(measurementId, request))
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
     if (!m_worker->startRecording(request))
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
@@ -92,8 +115,8 @@ CommandResult Commands::commandStopRecording(const QJsonObject& arguments)
     const auto recording = m_worker->recordingFor(measurementId);
     if (!confirmed(arguments))
         return commandFailed(tr("Stopping a recording requires explicit confirmation."));
-    if (QUuid(measurementId).isNull() || !recording.fresh || recording.measurementId != measurementId ||
-        recording.state != "recording")
+    if (m_worker->connectionState() != "ready" || QUuid(measurementId).isNull() || !recording.fresh ||
+        recording.measurementId != measurementId || recording.state != "recording")
         return commandFailed(tr("A fresh recording status for the targeted measurement is required."));
     if (!m_worker->stopRecording(measurementId))
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
@@ -103,13 +126,41 @@ CommandResult Commands::commandStopRecording(const QJsonObject& arguments)
 CommandResult Commands::commandImportRecordedMeasurement(const QJsonObject& arguments)
 {
     const auto measurementId = argString(arguments, "measurementId");
-    const auto recording = m_worker->recordingFor(measurementId);
+    if (arguments.contains("directory") || QUuid(measurementId).isNull())
+        return commandFailed(
+            tr("A valid measurement ID is required; the recording directory is selected by the host."));
+    const auto* measurement = m_workspace->measurement(measurementId);
+    if (!measurement)
+        return commandFailed(tr("This Measurement is no longer available."));
+    if (measurement->stateValue() == MeasurementState::Recorded)
+        return commandCompleted();
+    if (measurement->stateValue() != MeasurementState::RecordingRequested)
+        return commandFailed(tr("This Measurement has no pending Recording to verify."));
+
+    const auto recording = reviewableRecording(measurementId);
+    return recording ? beginRecordingImport(measurementId, *recording)
+                     : commandFailed(tr("A fresh, ended server recording is required."));
+}
+
+std::optional<workspace::Recording> Commands::reviewableRecording(const QString& measurementId) const
+{
+    if (m_worker->connectionState() != QLatin1String("ready"))
+        return std::nullopt;
+    auto recording = m_worker->recordingFor(measurementId);
     if (!recording.fresh || recording.measurementId != measurementId ||
-        !QStringList{"stopped", "incomplete", "interrupted"}.contains(recording.state) || recording.directory.isEmpty())
-        return commandFailed(tr("A fresh, ended server recording is required."));
-    return m_workspace->importRecordedMeasurement(measurementId, recording.directory)
-               ? commandCompleted()
-               : commandFailed(commandError(tr("The measurement action could not be completed.")));
+        !workspace::Recording::isReviewable(recording.stateValue()))
+        return std::nullopt;
+    return recording;
+}
+
+CommandResult Commands::beginRecordingImport(const QString& measurementId, const workspace::Recording& recording)
+{
+    m_automaticImportAttempts.insert(measurementId, recording.directory);
+    if (!m_workspace->importRecordedMeasurementAsync(measurementId, recording.directory)) {
+        const auto error = m_workspace->lastError();
+        return commandFailed(error.isEmpty() ? tr("The recording archive could not be verified.") : error);
+    }
+    return commandPending();
 }
 
 CommandResult Commands::commandSetLocationEnabled(const QJsonObject& arguments)

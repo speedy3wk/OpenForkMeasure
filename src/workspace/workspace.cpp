@@ -135,6 +135,17 @@ void Workspace::replaceMeasurements(QList<MeasurementData> measurements)
     for (auto* obsolete : std::as_const(existing))
         obsolete->deleteLater();
     m_measurements = std::move(next);
+    bool importsChanged = false;
+    for (auto it = m_recordingImports.begin(); it != m_recordingImports.end();) {
+        if (measurement(it.key())) {
+            ++it;
+        } else {
+            it = m_recordingImports.erase(it);
+            importsChanged = true;
+        }
+    }
+    if (importsChanged)
+        emit recordingImportsChanged();
 }
 
 QList<Job> Workspace::jobEntries() const

@@ -57,8 +57,7 @@ public:
     void setGuidedCheckStartGuard(const GuidedCheckStartGuard& guard);
     void setApplicationSuspended(bool suspended);
     bool startRecording(const QJsonObject& measurement);
-    Q_INVOKABLE bool stopRecording(const QString& measurementId);
-    Q_INVOKABLE bool watchRecording(const QString& measurementId);
+    bool stopRecording(const QString& measurementId);
 
     Q_INVOKABLE void connectToWorker(bool launchIfNeeded = true);
     Q_INVOKABLE void disconnectFromWorker();

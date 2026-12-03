@@ -491,6 +491,10 @@ bool Application::startRemoteServer(QString& error)
         error = tr("The remote server is unavailable.");
         return false;
     }
+    if (!m_workspace->initialize()) {
+        error = m_workspace->lastError();
+        return false;
+    }
     if (m_options.remoteControl)
         m_server->setControlEnabled(true);
     if (m_options.remoteGenerator)

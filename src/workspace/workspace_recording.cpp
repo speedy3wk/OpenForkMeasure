@@ -950,31 +950,25 @@ bool Workspace::commitRecordingImport(const RecordingImport& input, const QJsonO
     return reload();
 }
 
-bool Workspace::importRecordedMeasurement(const QString& measurementId, const QString& directory)
-{
-    RecordingImport input;
-    if (!prepareRecordingImport(measurementId, directory, input))
-        return false;
-    QJsonObject evidence;
-    QString failure;
-    if (!collectRecordingEvidence(input, evidence, failure))
-        return fail(failure);
-    return commitRecordingImport(input, evidence);
-}
-
 bool Workspace::importRecordedMeasurementAsync(const QString& measurementId, const QString& directory)
 {
+    const auto existing = m_recordingImports.constFind(measurementId);
+    if (existing != m_recordingImports.cend() && existing->state == QLatin1String("verifying"))
+        return true;
+
+    RecordingImport input;
+    if (!prepareRecordingImport(measurementId, directory, input)) {
+        m_recordingImports.insert(measurementId, {measurementId, QStringLiteral("failed"), lastError()});
+        emit recordingImportsChanged();
+        return false;
+    }
+
+    m_recordingImports.insert(measurementId, {measurementId, QStringLiteral("verifying"), {}});
+    emit recordingImportsChanged();
     struct ImportResult {
         QJsonObject evidence;
         QString error;
     };
-    if (m_recordingImports.contains(measurementId))
-        return true;
-    RecordingImport input;
-    if (!prepareRecordingImport(measurementId, directory, input))
-        return false;
-    m_recordingImports.append(measurementId);
-    emit recordingImportsChanged();
     auto promise = std::make_shared<QPromise<ImportResult>>();
     promise->start();
     auto* watcher = new QFutureWatcher<ImportResult>(this);
@@ -986,7 +980,11 @@ bool Workspace::importRecordedMeasurementAsync(const QString& measurementId, con
         const auto error = ok ? QString() : collected ? lastError() : result.error;
         if (!collected)
             fail(error);
-        m_recordingImports.removeAll(input.measurementId);
+        if (ok) {
+            m_recordingImports.remove(input.measurementId);
+        } else {
+            m_recordingImports.insert(input.measurementId, {input.measurementId, QStringLiteral("failed"), error});
+        }
         emit recordingImportsChanged();
         emit recordingImportFinished(input.measurementId, ok, error);
     });
@@ -999,6 +997,20 @@ bool Workspace::importRecordedMeasurementAsync(const QString& measurementId, con
         promise->finish();
     });
     return true;
+}
+
+RecordingImports Workspace::recordingImports() const
+{
+    RecordingImports result;
+    result.entries.reserve(m_recordingImports.size());
+    for (auto it = m_recordingImports.cbegin(); it != m_recordingImports.cend(); ++it)
+        result.entries.append(it.value());
+    std::sort(result.entries.begin(), result.entries.end(),
+              [](const RecordingImportStatus& left, const RecordingImportStatus& right) {
+                  return left.measurementId < right.measurementId;
+              });
+    result.count = static_cast<int>(result.entries.size());
+    return result;
 }
 
 QJsonObject Workspace::prepareRecording(const QString& measurementId, bool confirmedUnvalidated, bool eventAudioEnabled,

@@ -12,6 +12,13 @@ and removes it on exit, so tests never touch the real user folders.
 Covered behavior:
 
 - Leq constant-level and energetic averaging
+- Recording lifecycle through Host and Commands: explicit start/stop
+  confirmation, rejection of caller-supplied frozen requests, fresh worker
+  status before stop/import, source acoustic check preparation and start in one
+  command, automatic archive verification without a window, host observation
+  independent of Measurement windows, off-thread
+  verification failure and retry through the same Host command, remote archive
+  status snapshots, and preservation of the Measurement when verification fails
 - FIFO float/complex averaging excludes NaN and infinity on insertion and
   eviction; transfer magnitude and phase recover after a silent reference
   without resetting the average

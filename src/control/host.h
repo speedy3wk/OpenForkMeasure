@@ -113,7 +113,7 @@ class Host : public QObject
     // application, also for a remote host, which rejects a language it lacks.
     Q_PROPERTY(QList<workspace::ReportLanguage> reportLanguages READ reportLanguages CONSTANT FINAL)
     Q_PROPERTY(QList<workspace::InputSourceEntry> inputSources READ inputSources NOTIFY inputSourcesChanged FINAL)
-    Q_PROPERTY(QStringList recordingImports READ recordingImports NOTIFY recordingImportsChanged FINAL)
+    Q_PROPERTY(workspace::RecordingImports recordingImports READ recordingImports NOTIFY recordingImportsChanged FINAL)
     Q_PROPERTY(SourceList* timelineSourceList READ timelineSourceList CONSTANT FINAL)
     Q_PROPERTY(QUuid timelineSourceId READ timelineSourceId CONSTANT FINAL)
 
@@ -156,7 +156,7 @@ public:
     QList<workspace::MetricCatalogEntry> metricCatalog() const;
     QList<workspace::ReportLanguage> reportLanguages() const;
     QList<workspace::InputSourceEntry> inputSources() const;
-    QStringList recordingImports() const;
+    workspace::RecordingImports recordingImports() const;
     SourceList* timelineSourceList() const;
     QUuid timelineSourceId() const;
 
@@ -266,7 +266,6 @@ signals:
     void metricCatalogChanged();
     void inputSourcesChanged();
     void recordingImportsChanged();
-    void recordingImportFinished(const QString& measurementId, bool ok, const QString& error);
     void workerStateChanged();
     void workerStatusChanged();
     void recordingsChanged();

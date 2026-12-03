@@ -170,6 +170,7 @@ class WorkspaceSnapshot : public QObject
     Q_PROPERTY(QStringList sourceControls READ sourceControls NOTIFY changed FINAL)
     Q_PROPERTY(QStringList availableChartTypes READ availableChartTypes NOTIFY changed FINAL)
     Q_PROPERTY(workspace::Recordings recordings READ recordings NOTIFY changed FINAL)
+    Q_PROPERTY(workspace::RecordingImports recordingImports READ recordingImports NOTIFY changed FINAL)
     Q_PROPERTY(workspace::WorkerStatus workerStatus READ workerStatus NOTIFY changed FINAL)
     Q_PROPERTY(ConnectionState::State workerState READ workerStateValue NOTIFY changed FINAL)
     Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY changed FINAL)
@@ -198,6 +199,7 @@ public:
     const QStringList& sourceControls() const { return m_sourceControls; }
     const QStringList& availableChartTypes() const { return m_availableChartTypes; }
     const workspace::Recordings& recordings() const { return m_recordings; }
+    const workspace::RecordingImports& recordingImports() const { return m_recordingImports; }
     const workspace::WorkerStatus& workerStatus() const { return m_workerStatus; }
     const QString& workerState() const { return m_workerState; }
     ConnectionState::State workerStateValue() const { return ConnectionState::fromString(m_workerState); }
@@ -225,6 +227,7 @@ private:
     QStringList m_sourceControls;
     QStringList m_availableChartTypes;
     workspace::Recordings m_recordings;
+    workspace::RecordingImports m_recordingImports;
     workspace::WorkerStatus m_workerStatus;
     QString m_workerState;
     QString m_lastUpdateUtc;

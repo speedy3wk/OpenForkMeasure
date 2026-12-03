@@ -282,7 +282,7 @@ private slots:
         QVERIFY(client.observeRecording(legacy, "overview"));
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
-        QVERIFY(client.watchRecording(legacy));
+        QVERIFY(client.observeRecording(legacy, "legacy"));
         QTRY_VERIFY(polls.value(first) >= 2 && polls.value(second) >= 2 && polls.value(legacy) >= 2);
         QCOMPARE(client.recordingFor(legacy).measurementId, legacy);
         QCOMPARE(client.property("recordings").value<workspace::Recordings>().count, 3);
@@ -353,13 +353,13 @@ private slots:
         QVERIFY(client.lastError().contains("pending or active"));
         QTRY_COMPARE(starts, 1);
         QVERIFY(client.recordingMayBeActive());
-        QVERIFY(client.watchRecording(missing));
+        QVERIFY(client.observeRecording(missing, "missing"));
         QVERIFY(client.stopRecording(active));
-        QVERIFY(client.watchRecording(other));
+        QVERIFY(client.observeRecording(other, "other-watch"));
         respond(peer, heldStart, {{"measurementId", active}, {"state", "recording"}});
         QTRY_VERIFY(stopped);
         QTRY_VERIFY(client.recordingFor(other).fresh);
-        QCOMPARE(client.recordingFor(missing).lastError, QString("Missing recording"));
+        QTRY_COMPARE_WITH_TIMEOUT(client.recordingFor(missing).lastError, QString("Missing recording"), 10000);
         QVERIFY(!client.recordingFor(missing).fresh);
         QCOMPARE(client.recordingFor(active).state, "stopped");
         QCOMPARE(client.recordingFor(other).measurementId, other);
@@ -380,7 +380,7 @@ private slots:
         worker::WorkerClient client(directory.path(), "", {});
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
-        QVERIFY(client.watchRecording(requested));
+        QVERIFY(client.observeRecording(requested, "requested"));
         QTRY_COMPARE(client.connectionState(), "error");
         QVERIFY(client.lastError().contains("invalid recording state"));
         QVERIFY(!client.recordingFor(wrong).isValid());
@@ -440,7 +440,7 @@ private slots:
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
         if (queued) {
-            QVERIFY(client.watchRecording(blocking));
+            QVERIFY(client.observeRecording(blocking, "blocking"));
             QTRY_VERIFY(!heldRequest.isEmpty());
         }
         QTest::qWait(350);
@@ -451,8 +451,8 @@ private slots:
         QCOMPARE(measurementMethods.first(), "measurement-start");
         QVERIFY(errors.isEmpty());
         QVERIFY(client.recordingFor(measurementId).fresh);
-        QVERIFY(client.watchRecording(unknown));
-        QTRY_COMPARE(client.recordingFor(unknown).lastError, QString("Unknown measurement"));
+        QVERIFY(client.observeRecording(unknown, "unknown"));
+        QTRY_COMPARE_WITH_TIMEOUT(client.recordingFor(unknown).lastError, QString("Unknown measurement"), 10000);
         QVERIFY(!errors.isEmpty());
     }
 

@@ -133,6 +133,7 @@ void WorkspaceSnapshot::clear()
     m_sourceControls.clear();
     m_availableChartTypes.clear();
     m_recordings = {};
+    m_recordingImports = {};
     m_workerStatus = {};
     m_workerState.clear();
     m_lastUpdateUtc.clear();
@@ -255,6 +256,7 @@ void WorkspaceSnapshot::updateFromJson(const QJsonObject& snapshot)
     for (const auto& entry : snapshot.value("availableChartTypes").toArray())
         m_availableChartTypes.append(entry.toString());
     m_recordings = workspace::Recordings::fromJson(snapshot.value("recordings").toObject());
+    m_recordingImports = workspace::RecordingImports::fromJson(snapshot.value("recordingImports").toArray());
     m_workerStatus = workspace::WorkerStatus::fromJson(snapshot.value("workerStatus").toObject());
     m_workerState = snapshot.value("workerState").toString();
     m_lastUpdateUtc = snapshot.value("lastUpdateUtc").toString();

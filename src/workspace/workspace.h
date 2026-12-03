@@ -30,6 +30,10 @@ namespace storage
 struct EventAudioInventory;
 struct EventAudioEvidence;
 }
+namespace control
+{
+class Commands;
+}
 
 class QDir;
 class QFileInfo;
@@ -52,6 +56,7 @@ class Workspace : public QObject
     Q_PROPERTY(QList<workspace::ReportLayoutEntry> reportLayouts READ reportLayouts NOTIFY reportLayoutsChanged)
     Q_PROPERTY(QList<workspace::MetricCatalogEntry> metricCatalog READ metricCatalogEntries CONSTANT)
     Q_PROPERTY(QQmlListProperty<workspace::Measurement> measurements READ measurementEntries NOTIFY measurementsChanged)
+    Q_PROPERTY(workspace::RecordingImports recordingImports READ recordingImports NOTIFY recordingImportsChanged FINAL)
 
 public:
     explicit Workspace(const QString& databasePath, QObject* parent = nullptr);
@@ -202,29 +207,9 @@ public:
     QJsonObject prepareRecording(const QString& measurementId, bool confirmedUnvalidated,
                                  bool eventAudioEnabled = false, qint64 eventAudioBudgetBytes = 1073741824LL);
     QJsonObject recordingRequest(const QString& measurementId);
-    bool validateRecordingRequest(const QString& measurementId, QJsonObject& request);
-    Q_INVOKABLE bool importRecordedMeasurement(const QString& measurementId, const QString& directory);
-    //! Verifies the archive of a stopped recording off the workspace thread; the result arrives through
-    //! recordingImportFinished. False when the import cannot start, with lastError set.
-    Q_INVOKABLE bool importRecordedMeasurementAsync(const QString& measurementId, const QString& directory);
-    Q_PROPERTY(QStringList recordingImports READ recordingImports NOTIFY recordingImportsChanged FINAL)
-    QStringList recordingImports() const { return m_recordingImports; }
-    //! What a recording import reads from workspace state; the archive read needs nothing else.
-    struct RecordingImport {
-        QString measurementId;
-        QString root;
-        QJsonObject request;
-        QByteArray manifestBytes;
-        QJsonObject manifest;
-        QDateTime started;
-        QDateTime ended;
-        QTimeZone zone;
-        bool timeZoneCaptured = false;
-    };
-    bool prepareRecordingImport(const QString& measurementId, const QString& directory, RecordingImport& input);
-    //! Touches no workspace state; safe on any thread.
-    static bool collectRecordingEvidence(const RecordingImport& input, QJsonObject& evidence, QString& failure);
-    bool commitRecordingImport(const RecordingImport& input, const QJsonObject& evidence);
+    //! One asynchronous archive verification path. Commands supplies the fresh worker-owned directory.
+    bool importRecordedMeasurementAsync(const QString& measurementId, const QString& directory);
+    workspace::RecordingImports recordingImports() const;
     QJsonObject recordingTimeline(const QString& measurementId, const QString& measurementPointId, double fromSeconds,
                                   double toSeconds, int maxBuckets);
     //! Everything an archive read needs, resolved from workspace state so the read itself can run on a worker thread.
@@ -266,10 +251,10 @@ signals:
     void measurementsChanged();
     void profilesChanged();
     void reportLayoutsChanged();
-    void eventAudioInspectionFinished(const QString& requestId, const QJsonObject& result);
-    void clippingEventsFinished(const QString& requestId, const QJsonObject& result);
     void recordingImportsChanged();
     void recordingImportFinished(const QString& measurementId, bool ok, const QString& error);
+    void eventAudioInspectionFinished(const QString& requestId, const QJsonObject& result);
+    void clippingEventsFinished(const QString& requestId, const QJsonObject& result);
     // One reply per exportReportAsync or exportEventAudioAsync: `kind` ("report" or "event-audio"),
     // `directory` and `clipCount`; a report adds reportId, pdf, snapshot, snapshotSha256, pages and
     // eventAudioIncluded. A failure carries a non-empty error.
@@ -278,6 +263,23 @@ signals:
 
 private:
     friend class audio::EventAudioPlayer;
+    friend class control::Commands;
+    //! What archive verification reads from workspace state.
+    struct RecordingImport {
+        QString measurementId;
+        QString root;
+        QJsonObject request;
+        QByteArray manifestBytes;
+        QJsonObject manifest;
+        QDateTime started;
+        QDateTime ended;
+        QTimeZone zone;
+        bool timeZoneCaptured = false;
+    };
+    bool validateRecordingRequest(const QString& measurementId, QJsonObject& request);
+    bool prepareRecordingImport(const QString& measurementId, const QString& directory, RecordingImport& input);
+    static bool collectRecordingEvidence(const RecordingImport& input, QJsonObject& evidence, QString& failure);
+    bool commitRecordingImport(const RecordingImport& input, const QJsonObject& evidence);
     static QJsonObject locationSnapshot(QJsonObject location, const QString& pointName);
     // Takes over the current source settings; a changed gain drops the retained acoustic calibration.
     static void followSource(QJsonObject& chain, const QJsonObject& source, const QString& pointName);
@@ -400,8 +402,8 @@ private:
     QThreadPool m_exportPool;
     std::function<void()> m_exportStagingHook;
     int m_clippingScansRunning = 0;
-    QStringList m_recordingImports;
     QHash<QString, storage::TimeSeriesArchive::ClippingScan> m_clippingScans;
+    QHash<QString, workspace::RecordingImportStatus> m_recordingImports;
 };
 
 } // namespace workspace

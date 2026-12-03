@@ -44,6 +44,7 @@
 #include "workspacejson.h"
 #include "source/calibrationchain.h"
 #include "control/host.h"
+#include "control/commands.h"
 #include "report/measurementreport.h"
 #include "math/calibration.h"
 #include "math/locationcorrection.h"
@@ -112,6 +113,26 @@ QJsonObject shortReportLayout()
 }
 
 } // namespace
+
+static bool importRecordingAsync(workspace::Workspace& workspace, const QString& measurementId,
+                                 const QString& directory, QString* failure = nullptr)
+{
+    QSignalSpy finished(&workspace, &workspace::Workspace::recordingImportFinished);
+    if (!workspace.importRecordedMeasurementAsync(measurementId, directory)) {
+        if (failure)
+            *failure = workspace.lastError();
+        return false;
+    }
+    if (finished.isEmpty() && !finished.wait(30000)) {
+        if (failure)
+            *failure = QStringLiteral("Recording archive verification did not finish.");
+        return false;
+    }
+    const auto result = finished.constFirst();
+    if (failure)
+        *failure = result.at(2).toString();
+    return result.at(1).toBool();
+}
 
 // Real source list with a remote Measurement item whose live snapshot the tests control.
 class ObservationSources
@@ -398,8 +419,9 @@ void recordEventFixture(workspace::Workspace& workspace, const QString& director
     recordEventFixtureFiles(workspace, directory, fixture, recordingDirectory);
     if (QTest::currentTestFailed())
         return;
-    QVERIFY2(workspace.importRecordedMeasurement(fixture.measurementId, recordingDirectory),
-             qPrintable(workspace.lastError()));
+    QString importError;
+    QVERIFY2(importRecordingAsync(workspace, fixture.measurementId, recordingDirectory, &importError),
+             qPrintable(importError));
     const auto clips = workspace.exportableEventClips(fixture.measurementId).clips;
     QCOMPARE(clips.size(), 1);
     fixture.clipId = clips.first().clipId;
@@ -741,7 +763,8 @@ private slots:
             QCOMPARE(metadata.write("damaged"), qint64(7));
             metadata.close();
         }
-        QVERIFY2(workspace.importRecordedMeasurement(measurementId, root), qPrintable(workspace.lastError()));
+        QString importError;
+        QVERIFY2(importRecordingAsync(workspace, measurementId, root, &importError), qPrintable(importError));
         const auto frozen = testsupport::measurementJson(workspace)
                                 .first()
                                 .toMap()
@@ -1486,8 +1509,9 @@ private slots:
         if (!closureWritten)
             QVERIFY(
                 QFile::remove(QDir(recordingDirectory).filePath(fixture.measurementPointId + "/source-closure.ofmsc")));
-        QVERIFY2(workspace.importRecordedMeasurement(fixture.measurementId, recordingDirectory),
-                 qPrintable(workspace.lastError()));
+        QString importError;
+        QVERIFY2(importRecordingAsync(workspace, fixture.measurementId, recordingDirectory, &importError),
+                 qPrintable(importError));
         const auto evidence = testsupport::measurementJson(workspace).first().toMap().value("recordingEvidence").toMap();
         QVERIFY(evidence.value("workerError").toString().isEmpty());
         const auto point = evidence.value("points").toList().first().toMap();
@@ -2521,7 +2545,7 @@ private slots:
         QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
     }
 
-    void everyWindowOnAMeasurementObservesItUntilItCloses()
+    void closingMeasurementWindowsDoesNotReleaseHostObservation()
     {
         LiveMeasurements fixture;
         prepareLiveMeasurements(fixture);
@@ -2539,7 +2563,7 @@ private slots:
         QVERIFY(windows.first->setProperty("selectedMeasurementId", fixture.ids[1]));
         QTRY_COMPARE_WITH_TIMEOUT(meterText(windows.firstWindow), "97.5", 5000);
         QCOMPARE(windows.second->property("selectedMeasurementId").toString(), fixture.ids[1]);
-        QTRY_COMPARE(fixture.worker.observerCount(fixture.ids[1]), 2);
+        QTRY_COMPARE(fixture.worker.observerCount(fixture.ids[1]), 1);
         windows.first.reset();
         windows.firstWindow = nullptr;
         QTRY_COMPARE(fixture.worker.observerCount(fixture.ids[1]), 1);
@@ -2562,9 +2586,11 @@ private slots:
         QPointer<QQuickWindow> extra(qobject_cast<QQuickWindow*>(createdWindow.value<QObject*>()));
         QVERIFY(extra);
         extra->show();
-        QTRY_COMPARE(fixture.worker.observerCount(fixture.ids[1]), 2);
+        QTRY_COMPARE(fixture.worker.observerCount(fixture.ids[1]), 1);
         QVERIFY(extra->close());
         QTRY_VERIFY(extra.isNull());
+        windows.second.reset();
+        windows.secondWindow = nullptr;
         QTRY_COMPARE(fixture.worker.observerCount(fixture.ids[1]), 1);
         QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
     }
@@ -2687,20 +2713,19 @@ private slots:
             return;
         auto* pane = windows.second->findChild<QObject*>("measurementsView");
         QVERIFY(pane);
+        auto* otherPane = windows.first->findChild<QObject*>("measurementsView");
+        QVERIFY(otherPane);
         // A stopped recording is verified from its archive; a missing archive is an error of that measurement.
         auto snapshot = fixture.worker.snapshots.value(fixture.ids[1]).toMap();
         snapshot["state"] = "stopped";
         snapshot["directory"] = fixture.directory.filePath("missing-archive-1");
         fixture.worker.update(fixture.ids[1], snapshot);
-        auto* verification = pane->findChild<QObject*>("verificationTracker");
-        QVERIFY(verification);
         const auto verificationError = [&](const QString& id) {
-            QString error;
-            QMetaObject::invokeMethod(verification, "errorFor", Q_RETURN_ARG(QString, error), Q_ARG(QString, id));
-            return error;
+            return fixture.workspace.recordingImports().forMeasurement(id).error;
         };
         QTRY_VERIFY(!verificationError(fixture.ids[1]).isEmpty());
         QVERIFY(verificationError(fixture.ids[0]).isEmpty());
+        QCOMPARE(otherPane->property("visibleError").toString(), QString());
         const auto firstError = verificationError(fixture.ids[1]);
         auto otherSnapshot = fixture.worker.snapshots.value(fixture.ids[0]).toMap();
         otherSnapshot["state"] = "stopped";
@@ -2713,6 +2738,88 @@ private slots:
         QCOMPARE(verificationError(fixture.ids[1]), firstError);
         QCOMPARE(pane->property("visibleError").toString(), firstError);
         QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
+    }
+
+    void hostAutomaticallyVerifiesEndedRecordingWithoutAWindow()
+    {
+        QTemporaryDir directory;
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        RecordedEventFixture fixture;
+        QString recordingDirectory;
+        recordEventFixtureFiles(workspace, directory.path(), fixture, recordingDirectory);
+        if (QTest::currentTestFailed())
+            return;
+
+        TestWorkerServer worker;
+        worker.update(fixture.measurementId, {{"state", "stopped"}, {"directory", recordingDirectory}});
+        QVERIFY(worker.start());
+        QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("ready"), 10000);
+        QSignalSpy imported(&workspace, &workspace::Workspace::recordingImportFinished);
+        control::Commands commands(&workspace, &worker.client, {}, {});
+
+        QTRY_COMPARE_WITH_TIMEOUT(imported.count(), 1, 10000);
+        QVERIFY(imported.constFirst().at(1).toBool());
+        QCOMPARE(workspace.measurement(fixture.measurementId)->stateValue(), MeasurementState::Recorded);
+        QCOMPARE(workspace.recordingImports().forMeasurement(fixture.measurementId).stateValue(),
+                 RecordingImportState::Unknown);
+    }
+
+    void hostRecordingVerificationFailureCanBeRetriedThroughTheSameCommand()
+    {
+        QTemporaryDir directory;
+        workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+        RecordedEventFixture fixture;
+        QString recordingDirectory;
+        recordEventFixtureFiles(workspace, directory.path(), fixture, recordingDirectory);
+        if (QTest::currentTestFailed())
+            return;
+
+        const auto chunkPath =
+            QDir(recordingDirectory).filePath(fixture.measurementPointId + "/00000000000000000000.ofmts");
+        QFile chunk(chunkPath);
+        QVERIFY(chunk.open(QIODevice::ReadOnly));
+        const auto originalChunk = chunk.readAll();
+        chunk.close();
+        QVERIFY(chunk.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(chunk.write("damaged"), qint64(7));
+        chunk.close();
+
+        TestWorkerServer worker;
+        worker.update(fixture.measurementId, {{"state", "stopped"}, {"directory", recordingDirectory}});
+        QVERIFY(worker.start());
+        QTRY_COMPARE_WITH_TIMEOUT(worker.client.connectionState(), QString("ready"), 10000);
+        QSignalSpy imported(&workspace, &workspace::Workspace::recordingImportFinished);
+        QSignalSpy statusesChanged(&workspace, &workspace::Workspace::recordingImportsChanged);
+        control::Commands commands(&workspace, &worker.client, {}, {});
+        control::Host host(&workspace, &worker.client, &commands, nullptr);
+
+        QTRY_COMPARE_WITH_TIMEOUT(imported.count(), 1, 10000);
+        QVERIFY(!imported.constFirst().at(1).toBool());
+        const auto failed = workspace.recordingImports().forMeasurement(fixture.measurementId);
+        QCOMPARE(failed.stateValue(), RecordingImportState::Failed);
+        QVERIFY(!failed.error.isEmpty());
+        QCOMPARE(workspace.measurement(fixture.measurementId)->stateValue(), MeasurementState::RecordingRequested);
+        const auto failureUpdates = statusesChanged.count();
+
+        QVERIFY(worker.client.observeRecording(fixture.measurementId, QStringLiteral("retry-test")));
+        QTest::qWait(350);
+        QCOMPARE(imported.count(), 1);
+        QCOMPARE(statusesChanged.count(), failureUpdates);
+
+        QVERIFY(chunk.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(chunk.write(originalChunk), originalChunk.size());
+        chunk.close();
+        QSignalSpy commandsFinished(&host, &control::Host::commandFinished);
+        const auto requestId = host.call("importRecordedMeasurement", {{"measurementId", fixture.measurementId}});
+        QTRY_VERIFY_WITH_TIMEOUT(!commandsFinished.isEmpty(), 10000);
+        QCOMPARE(commandsFinished.constFirst().at(0).toString(), requestId);
+        QCOMPARE(commandsFinished.constFirst().at(2).toString(), QStringLiteral("pending"));
+        QCOMPARE(workspace.recordingImports().forMeasurement(fixture.measurementId).stateValue(),
+                 RecordingImportState::Verifying);
+        QTRY_COMPARE_WITH_TIMEOUT(imported.count(), 2, 10000);
+        QVERIFY(imported.constLast().at(1).toBool());
+        QCOMPARE(workspace.measurement(fixture.measurementId)->stateValue(), MeasurementState::Recorded);
+        worker.client.releaseRecording(fixture.measurementId, QStringLiteral("retry-test"));
     }
 
     // Writes the live view of both themes for the documentation when a screenshot folder is set.
@@ -3338,6 +3445,31 @@ private slots:
         QCOMPARE(second.recordingFor(localId).observerCount, 0);
 
         QSignalSpy commandFinished(&proxy, &control::Host::commandFinished);
+        const auto unconfirmedStart = proxy.call("startRecording", {{"measurementId", localId}, {"confirmed", false}});
+        QTRY_COMPARE(commandFinished.size(), 1);
+        QCOMPARE(commandFinished.first().at(0).toString(), unconfirmedStart);
+        QCOMPARE(commandFinished.first().at(2).toString(), QString("failed"));
+        QVERIFY(commandFinished.first().at(3).toString().contains("explicit confirmation"));
+
+        commandFinished.clear();
+        const auto suppliedStart = proxy.call(
+            "startRecording", {{"measurementId", localId},
+                               {"confirmed", true},
+                               {"request", QJsonObject{{"measurementId", localId}, {"confirmedUnvalidated", true}}}});
+        QTRY_COMPARE(commandFinished.size(), 1);
+        QCOMPARE(commandFinished.first().at(0).toString(), suppliedStart);
+        QCOMPARE(commandFinished.first().at(2).toString(), QString("failed"));
+        QVERIFY(commandFinished.first().at(3).toString().contains("supplied recording request"));
+
+        commandFinished.clear();
+        const auto importWithoutWorkspaceMeasurement =
+            proxy.call("importRecordedMeasurement", {{"measurementId", localId}});
+        QTRY_COMPARE(commandFinished.size(), 1);
+        QCOMPARE(commandFinished.first().at(0).toString(), importWithoutWorkspaceMeasurement);
+        QCOMPARE(commandFinished.first().at(2).toString(), QString("failed"));
+        QVERIFY(commandFinished.first().at(3).toString().contains("no longer available"));
+
+        commandFinished.clear();
         const auto stopRequest =
             proxy.call("stopRecording", {{"measurementId", QString("invalid")}, {"confirmed", true}});
         QTRY_COMPARE(commandFinished.size(), 1);
@@ -4249,7 +4381,7 @@ private slots:
         rawPoint["lcpeakInterpolatedEstimateDb"] = 140.0;
         rawPoint["lcpeakThresholdExceeded"] = true;
         worker.update(id, {{"state", "failed"}, {"points", QVariantList{rawPoint}}});
-        worker.client.watchRecording(id);
+        worker.client.observeRecording(id, "recording-diagnostics-test");
         QTRY_COMPARE_WITH_TIMEOUT(worker.client.recordingFor(id).points.size(), 1, 5000);
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
@@ -4954,7 +5086,26 @@ private slots:
         QTRY_COMPARE(find("measurementRecordingStatus")->property("text").toString(), QString("Recording"));
         QVERIFY(!workspace.recordingRequest(testsupport::measurementJson(workspace).first().toMap().value("id").toString())
                      .contains("shortLeqWindowMinutes"));
-        QVERIFY(!workspace.importRecordedMeasurement(recordedId, worker.recordingFor(recordedId).directory));
+        auto* lifecycleHost = qmlservices::Instance<control::Host>::get();
+        QVERIFY(lifecycleHost);
+        QSignalSpy lifecycleCommands(lifecycleHost, &control::Host::commandFinished);
+        const auto lifecycleReply = [&lifecycleCommands](const QString& requestId) {
+            for (const auto& reply : lifecycleCommands)
+                if (reply.at(0).toString() == requestId)
+                    return reply;
+            return QList<QVariant>{};
+        };
+        const auto importWhileRecording =
+            lifecycleHost->call("importRecordedMeasurement", {{"measurementId", recordedId}});
+        QTRY_VERIFY(!lifecycleReply(importWhileRecording).isEmpty());
+        QCOMPARE(lifecycleReply(importWhileRecording).at(2).toString(), QString("failed"));
+        QVERIFY(lifecycleReply(importWhileRecording).at(3).toString().contains("ended"));
+        const auto unconfirmedStop =
+            lifecycleHost->call("stopRecording", {{"measurementId", recordedId}, {"confirmed", false}});
+        QTRY_VERIFY(!lifecycleReply(unconfirmedStop).isEmpty());
+        QCOMPARE(lifecycleReply(unconfirmedStop).at(2).toString(), QString("failed"));
+        QVERIFY(lifecycleReply(unconfirmedStop).at(3).toString().contains("explicit confirmation"));
+        QCOMPARE(worker.recordingFor(recordedId).state, QString("recording"));
         QVERIFY(worker.recordingMayBeActive());
         QCOMPARE(testsupport::measurementJson(workspace).first().toMap().value("state").toString(), "recording-requested");
         QVERIFY(!find("capturedPreCheck")->property("visible").toBool());
@@ -5033,7 +5184,7 @@ private slots:
             QVERIFY(recorded.inputComplete());
             QVERIFY(recorded.recovery().nextSample > 0);
             QCOMPARE(recorded.recovery().sumSquaredFullScale, double(recorded.recovery().nextSample) * 0.25);
-            QVERIFY(!workspace.importRecordedMeasurement(measurementId, recordingDirectory));
+            QVERIFY(!importRecordingAsync(workspace, measurementId, recordingDirectory));
         }
         QFile manifestFile(QDir(recordingDirectory).filePath("measurement.json"));
         QVERIFY(manifestFile.open(QIODevice::ReadOnly));
@@ -5047,26 +5198,12 @@ private slots:
         QVERIFY(manifestFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
         QCOMPARE(manifestFile.write(changedManifest), changedManifest.size());
         manifestFile.close();
-        QVERIFY(!workspace.importRecordedMeasurement(measurementId, recordingDirectory));
-        // A manifest that does not match is refused before any archive is read.
-        QVERIFY(!workspace.importRecordedMeasurementAsync(measurementId, recordingDirectory));
-        QVERIFY(workspace.recordingImports().isEmpty());
+        QVERIFY(!importRecordingAsync(workspace, measurementId, recordingDirectory));
         QCOMPARE(testsupport::measurementJson(workspace).first().toMap().value("state").toString(), "recorded");
         QVERIFY(manifestFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
         QCOMPARE(manifestFile.write(originalManifest), originalManifest.size());
         manifestFile.close();
-        QVERIFY(workspace.importRecordedMeasurement(measurementId, recordingDirectory));
-        {
-            // The archive is read on a pool thread; a second request joins the running one.
-            QSignalSpy imported(&workspace, &workspace::Workspace::recordingImportFinished);
-            QVERIFY(workspace.importRecordedMeasurementAsync(measurementId, recordingDirectory));
-            QCOMPARE(workspace.recordingImports(), QStringList{measurementId});
-            QVERIFY(workspace.importRecordedMeasurementAsync(measurementId, recordingDirectory));
-            QTRY_COMPARE(imported.size(), 1);
-            QCOMPARE(imported.first().at(0).toString(), measurementId);
-            QVERIFY2(imported.first().at(1).toBool(), qPrintable(imported.first().at(2).toString()));
-            QVERIFY(workspace.recordingImports().isEmpty());
-        }
+        QVERIFY(importRecordingAsync(workspace, measurementId, recordingDirectory));
         QCOMPARE(testsupport::measurementJson(workspace).first().toMap().value("state").toString(), "recorded");
         const auto sealed = testsupport::measurementJson(workspace).first().toMap().value("recordingEvidence").toMap();
         const auto sealedPoint = sealed.value("points").toList().first().toMap();
@@ -5251,7 +5388,7 @@ private slots:
         }
         QCOMPARE(testsupport::measurementJson(workspace).first().toMap().value("profileAssessment").toMap(), comparison);
         QVERIFY(!sealed.value("manifestSha256").toString().isEmpty());
-        QVERIFY(workspace.importRecordedMeasurement(measurementId, recordingDirectory));
+        QVERIFY(importRecordingAsync(workspace, measurementId, recordingDirectory));
         const auto missingPostReport =
             workspace.exportRecordedReport(measurementId, QUrl::fromLocalFile(directory.path()), "de");
         QVERIFY(!missingPostReport.isEmpty());

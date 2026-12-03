@@ -46,6 +46,24 @@ Commands::Commands(workspace::Workspace* workspace, worker::WorkerClient* worker
     : QObject(parent), m_workspace(workspace), m_worker(worker), m_sources(std::move(sources)),
       m_generator(std::move(generator))
 {
+    if (m_workspace) {
+        connect(m_workspace, &workspace::Workspace::readyChanged, this, &Commands::syncRecordingObservations);
+        connect(m_workspace, &workspace::Workspace::measurementsChanged, this, &Commands::syncRecordingObservations);
+    }
+    if (m_worker) {
+        connect(m_worker, &worker::WorkerClient::connectionStateChanged, this, &Commands::syncRecordingObservations);
+        connect(m_worker, &worker::WorkerClient::statusChanged, this, &Commands::syncRecordingObservations);
+        connect(m_worker, &worker::WorkerClient::recordingsChanged, this, &Commands::syncRecordingObservations);
+    }
+    syncRecordingObservations();
+}
+
+Commands::~Commands()
+{
+    if (!m_worker)
+        return;
+    for (const auto& measurementId : std::as_const(m_observedRecordings))
+        m_worker->releaseRecording(measurementId, QStringLiteral("commands-recording-verification"));
 }
 
 void Commands::setDeviceListProvider(std::function<audio::DeviceInfo::List()> provider)
@@ -97,7 +115,7 @@ std::optional<CommandResult> Commands::remoteDenial(const QString& operation)
         "inspectGuidedCheck",
         "recordGuidedCheck",
         "prepareAcousticCheck",
-        "prepareSourceAcousticCheck",
+        "startSourceAcousticCheck",
         "inspectSourceAcousticCheck",
         "applySourceAcousticGain",
         "confirmSourceCalibration",
@@ -127,6 +145,7 @@ CommandResult Commands::execute(const QString& operation, const QJsonObject& arg
                                          "setSource",
                                          "captureCheck",
                                          "captureLocation",
+                                         "startSourceAcousticCheck",
                                          "startRecording",
                                          "stopRecording",
                                          "importRecordedMeasurement"};
@@ -207,7 +226,7 @@ CommandResult Commands::execute(const QString& operation, const QJsonObject& arg
     if (operation == "recordingRequest")
         return payload(m_workspace->recordingRequest(argString(arguments, "measurementId")));
     if (operation == "startRecording")
-        return commandStartRecording(arguments, origin);
+        return commandStartRecording(arguments);
     if (operation == "stopRecording")
         return commandStopRecording(arguments);
     if (operation == "captureCheck")
@@ -237,10 +256,8 @@ CommandResult Commands::execute(const QString& operation, const QJsonObject& arg
             argString(arguments, "measurementPointId"), argString(arguments, "phase"),
             arguments.value("referenceDb").toDouble(), arguments.value("frequencyHz").toDouble(),
             arguments.value("durationSeconds").toInt()));
-    if (operation == "prepareSourceAcousticCheck")
-        return payload(m_workspace->prepareSourceAcousticCheck(
-            argString(arguments, "sourceId"), arguments.value("referenceDb").toDouble(),
-            arguments.value("frequencyHz").toDouble(), arguments.value("durationSeconds").toInt()));
+    if (operation == "startSourceAcousticCheck")
+        return commandStartSourceAcousticCheck(arguments);
     if (operation == "inspectSourceAcousticCheck")
         return payload(m_workspace->inspectSourceAcousticCheck(argString(arguments, "sourceId"),
                                                                argString(arguments, "captureId")));

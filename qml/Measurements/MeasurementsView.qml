@@ -25,7 +25,6 @@ Design.Pane {
     property string selectedMeasurementId: ""
     property string selectedPointId: ""
     property string renameRequestId: ""
-    property var verificationRequests: ({})
     property int page: MeasurementsView.Overview
     // The measurement tab last shown. Leaving the measurement pages returns to Summary.
     property int measurementPage: MeasurementsView.Summary
@@ -37,8 +36,6 @@ Design.Pane {
     property string deletionId: ""
     property string deletionName: ""
     property int nowSeconds: Math.floor(Date.now() / 1000)
-    readonly property string observerId: "measurements-view-" + Date.now() + "-" + Math.random()
-    property var observedIds: []
     property string contextWarning: ""
     property var remoteHostContext: null
     property string remoteMeasurementId: ""
@@ -49,6 +46,7 @@ Design.Pane {
     property bool remoteInitialPagePending: false
     property RemoteClient remoteReportConnection: null
     readonly property string currentRemoteMeasurementId: remoteMeasurementId || selectedRemoteMeasurementId
+    readonly property Core.recordingImportStatus selectedRecordingImport: workspaceProxy.recordingImports.forMeasurement(currentRemoteMeasurementId || selectedMeasurementId)
     readonly property bool remoteContext: !!currentRemoteMeasurementId || remotePreparationContext
     readonly property bool hasRemoteBackend: Boolean(remoteBackend && remoteBackend.serverId)
     readonly property int remoteConnectionState: remoteBackend ? remoteBackend.connectionState : Core.ConnectionState.Unknown
@@ -103,11 +101,14 @@ Design.Pane {
         return entries;
     }
     readonly property string visibleError: {
-        return verificationTracker.revision < 0 ? "" : remoteMeasurementId ? "" : verificationTracker.errorFor(selectedMeasurementId) || (verificationTracker.containsError(localProxy.lastError) ? "" : localProxy.lastError);
+        if (selectedRecordingImport.state === Core.RecordingImportState.Failed)
+            return selectedRecordingImport.error;
+        const error = measurementsView.localProxy.lastError;
+        return measurementsView.remoteContext || measurementsView.localProxy.recordingImports.containsError(error) ? "" : error;
     }
     readonly property string notice: contextWarning || visibleError
     // A failed verification stays until it is retried; every other notice can be dismissed.
-    readonly property bool noticeDismissible: contextWarning.length > 0 || (visibleError.length > 0 && visibleError === localProxy.lastError)
+    readonly property bool noticeDismissible: contextWarning.length > 0 || (visibleError.length > 0 && selectedRecordingImport.state !== Core.RecordingImportState.Failed)
     readonly property var selectedJob: {
         const jobs = localProxy.jobs;
         for (let i = 0; i < jobs.length; ++i) {
@@ -335,60 +336,6 @@ Design.Pane {
             page = pageForMeasurement(remoteSelectedMeasurement);
             remoteInitialPagePending = false;
         }
-    }
-
-    function updateSubscriptions(): void {
-        const ids = [];
-        if (!measurementsView.remoteMeasurementId) {
-            const list = localProxy.measurements;
-            for (let i = 0; i < list.length; ++i) {
-                if (list[i].state === Core.MeasurementState.RecordingRequested)
-                    ids.push(list[i].id);
-            }
-        }
-        for (const id of measurementsView.observedIds)
-            if (ids.indexOf(id) < 0)
-                localProxy.releaseRecording(id, measurementsView.observerId);
-        for (const id of ids)
-            if (measurementsView.observedIds.indexOf(id) < 0)
-                localProxy.observeRecording(id, measurementsView.observerId);
-        measurementsView.observedIds = ids;
-    }
-
-    function verifyCompleted(): void {
-        if (measurementsView.remoteMeasurementId || localProxy.workerState !== Core.ConnectionState.Ready)
-            return;
-        const list = localProxy.measurements;
-        for (let i = 0; i < list.length; ++i) {
-            const measurement = list[i];
-            if (measurement.state !== Core.MeasurementState.RecordingRequested)
-                continue;
-            const recording = localProxy.recordings.forMeasurement(measurement.id);
-            if (!recording.valid || recording.fresh !== true || !StateHelpers.recordingReviewable(recording.state) || !recording.directory)
-                continue;
-            if (verificationTracker.attemptFor(measurement.id) === recording.directory)
-                continue;
-            verificationTracker.setAttempt(measurement.id, recording.directory);
-            const requestId = localProxy.call("importRecordedMeasurement", {
-                measurementId: measurement.id
-            });
-            verificationRequests[requestId] = measurement.id;
-        }
-    }
-
-    function finishVerification(measurementId: string, ok: bool, error: string): void {
-        if (ok) {
-            verificationTracker.clearError(measurementId);
-            if (measurementsView.selectedMeasurementId === measurementId && measurementsView.page === MeasurementsView.Live)
-                measurementsView.showPage(MeasurementsView.History);
-        } else {
-            verificationTracker.setError(measurementId, error);
-        }
-    }
-
-    function retryVerification(id) {
-        verificationTracker.clearAttempt(id);
-        verifyCompleted();
     }
 
     function beginPreparation() {
@@ -650,7 +597,6 @@ Design.Pane {
     }
     onCurrentRemoteMeasurementIdChanged: selectFirstPoint()
     onRemoteMeasurementIdChanged: {
-        updateSubscriptions();
         remoteInitialPagePending = !!remoteMeasurementId;
         if (remoteMeasurementId) {
             page = MeasurementsView.Live;
@@ -663,7 +609,6 @@ Design.Pane {
             localProxy.call("ensureDefaultJob", {});
         selectFirstJob();
         rememberPreparation();
-        updateSubscriptions();
         if (selectedMeasurementId)
             selectMeasurement(selectedMeasurementId);
         if (remoteMeasurementId) {
@@ -671,21 +616,11 @@ Design.Pane {
             initializeRemotePage();
         }
     }
-    Component.onDestruction: {
-        for (const id of observedIds)
-            localProxy.releaseRecording(id, observerId);
-    }
 
     FontMetrics {
         id: navigationMetrics
 
         font: measurementsView.font
-    }
-
-    VerificationTracker {
-        id: verificationTracker
-
-        objectName: "verificationTracker"
     }
 
     RecordingTimes {
@@ -729,10 +664,8 @@ Design.Pane {
                 measurementsView.selectedMeasurementId = "";
                 measurementsView.page = MeasurementsView.Overview;
             }
-            Qt.callLater(measurementsView.updateSubscriptions);
             if (measurementsView.page === MeasurementsView.Live && measurementsView.selectedMeasurement && measurementsView.selectedMeasurement.state === Core.MeasurementState.Recorded)
                 measurementsView.showPage(MeasurementsView.History);
-            Qt.callLater(measurementsView.verifyCompleted);
         }
 
         target: localProxy
@@ -740,37 +673,11 @@ Design.Pane {
 
     Connections {
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
-            const measurementId = measurementsView.verificationRequests[requestId];
-            if (measurementId) {
-                delete measurementsView.verificationRequests[requestId];
-                measurementsView.finishVerification(measurementId, StateHelpers.command(state) === Core.CommandState.Completed, error);
-                return;
-            }
             if (requestId !== measurementsView.renameRequestId)
                 return;
             measurementsView.renameRequestId = "";
             if (StateHelpers.command(state) === Core.CommandState.Completed)
                 rename.close();
-        }
-
-        target: localProxy
-    }
-
-    Connections {
-        function onRecordingImportFinished(measurementId: string, ok: bool, error: string): void {
-            measurementsView.finishVerification(measurementId, ok, error);
-        }
-
-        target: localProxy
-    }
-
-    Connections {
-        function onRecordingsChanged() {
-            Qt.callLater(measurementsView.verifyCompleted);
-        }
-
-        function onWorkerStateChanged() {
-            Qt.callLater(measurementsView.verifyCompleted);
         }
 
         target: localProxy
@@ -1648,7 +1555,7 @@ Design.Pane {
                                         objectName: "recordingVerifying"
                                         Layout.fillWidth: true
                                         Layout.leftMargin: cardHeader.x + cardTitle.x
-                                        visible: localProxy.recordingImports.indexOf(card.modelData.id) >= 0
+                                        visible: measurementsView.localProxy.recordingImports.forMeasurement(card.modelData.id).state === Core.RecordingImportState.Verifying
                                         text: qsTr("Verifying the recording archive… long recordings take a while.")
                                         color: Design.Theme.secondary
                                         wrapMode: Text.WordWrap
@@ -1657,12 +1564,8 @@ Design.Pane {
                                     Design.Label {
                                         Layout.fillWidth: true
                                         Layout.leftMargin: cardHeader.x + cardTitle.x
-                                        visible: {
-                                            return verificationTracker.revision >= 0 && verificationTracker.errorFor(card.modelData.id).length > 0;
-                                        }
-                                        text: {
-                                            return verificationTracker.revision < 0 ? "" : verificationTracker.errorFor(card.modelData.id);
-                                        }
+                                        visible: measurementsView.localProxy.recordingImports.forMeasurement(card.modelData.id).state === Core.RecordingImportState.Failed
+                                        text: measurementsView.localProxy.recordingImports.forMeasurement(card.modelData.id).error
                                         color: Design.Theme.danger
                                         wrapMode: Text.WordWrap
                                     }
@@ -2003,7 +1906,6 @@ Design.Pane {
                     eventMarkers: eventReview.point && point.id === eventReview.point.id ? eventReview.markers : []
                     markerCoverage: eventReview.markerCoverage
 
-                    onVerificationRequested: measurementsView.retryVerification(measurementsView.selectedMeasurementId)
                     onHistoryRequested: measurementsView.showPage(MeasurementsView.History)
                     onEventRequested: function (marker) {
                         measurementsView.showPage(MeasurementsView.Events);

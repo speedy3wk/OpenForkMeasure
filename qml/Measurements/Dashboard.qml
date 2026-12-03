@@ -32,6 +32,7 @@ Design.Pane {
     readonly property bool observationArea: !history && !measurement && !backend.remote
     readonly property bool hasMeasurement: Boolean(measurement && measurement.id)
     readonly property int measurementState: measurement ? measurement.state : Core.MeasurementState.Unknown
+    readonly property Core.recordingImportStatus recordingImport: measurement ? backend.recordingImports.forMeasurement(measurement.id) : ({})
     readonly property bool localWorkerUnavailable: backend.remote === false && backend.workerState !== Core.ConnectionState.Ready
     // The recording live tab reads peaks and live Leq meters from the recorded
     // local source, which receives the same samples as the recording.
@@ -194,7 +195,6 @@ Design.Pane {
     // content keeps its inset.
     readonly property int contentInset: 16
 
-    signal verificationRequested
     signal historyRequested
     signal eventRequested(var marker)
 
@@ -911,18 +911,15 @@ Design.Pane {
                         id: retryVerification
 
                         objectName: "importRecordedMeasurement"
-                        text: qsTr("Retry Verification")
+                        text: dashboard.recordingImport.state === Core.RecordingImportState.Failed ? qsTr("Retry Verification") : qsTr("Review Recording")
                         highlighted: true
-                        visible: dashboard.hasMeasurement && dashboard.measurementState === Core.MeasurementState.RecordingRequested && dashboard.recording.valid && StateHelpers.recordingReviewable(dashboard.recording.state)
-                        enabled: !dashboard.backend.remote || (dashboard.backend.controlEnabled && !dashboard.backend.isPending(dashboard.pendingRequestId))
+                        visible: dashboard.hasMeasurement && dashboard.measurementState === Core.MeasurementState.RecordingRequested && dashboard.recording.valid && dashboard.recording.fresh && StateHelpers.recordingReviewable(dashboard.recording.state) && dashboard.recordingImport.state !== Core.RecordingImportState.Verifying
+                        enabled: (!dashboard.backend.remote || dashboard.backend.controlEnabled) && !dashboard.backend.isPending(dashboard.pendingRequestId)
 
                         onClicked: {
-                            if (!dashboard.backend.remote)
-                                dashboard.verificationRequested();
-                            else
-                                dashboard.pendingRequestId = dashboard.backend.call("importRecordedMeasurement", {
-                                    measurementId: dashboard.measurement.id
-                                });
+                            dashboard.pendingRequestId = dashboard.backend.call("importRecordedMeasurement", {
+                                measurementId: dashboard.measurement.id
+                            });
                         }
                     }
 
