@@ -37,6 +37,7 @@ Source {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.rightMargin: 10
+        anchors.verticalCenter: parent.verticalCenter
 
         // These one-time side effects allocate a missing color and connect a notification callback.
         Component.onCompleted: {
