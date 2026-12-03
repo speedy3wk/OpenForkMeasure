@@ -326,6 +326,15 @@ public:
             Qt::QueuedConnection);
         return requestId;
     }
+    Q_INVOKABLE QString clippingEventsAsync(const QString& measurement, const QString& point)
+    {
+        const auto requestId = QStringLiteral("clipping-%1").arg(++requestCounter);
+        clippingRequests.append({measurement, point});
+        QMetaObject::invokeMethod(
+            this, [this, requestId]() { emit clippingEventsFinished(requestId, {{"events", QVariantList{}}}); },
+            Qt::QueuedConnection);
+        return requestId;
+    }
     Q_INVOKABLE QString inspectEventAudioAsync(const QString& measurement, const QString& point, const QString& clip,
                                                int, int)
     {

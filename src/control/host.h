@@ -221,6 +221,7 @@ public:
                             const control::LocationCheckCapture& target) const;
 
     // Events and reports.
+    Q_INVOKABLE QString clippingEventsAsync(const QString& measurementId, const QString& measurementPointId);
     Q_INVOKABLE QString inspectEventAudioAsync(const QString& measurementId, const QString& measurementPointId,
                                                const QString& clipId = {}, int offset = 0, int limit = 50);
     Q_INVOKABLE QJsonObject previewProfileAtLocation(const workspace::Profile& profile, QJsonObject point,

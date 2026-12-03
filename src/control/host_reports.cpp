@@ -25,6 +25,13 @@ QList<workspace::EventClipSelection> clipSelection(const QVariantList& clips)
 
 } // namespace
 
+QString Host::clippingEventsAsync(const QString& measurementId, const QString& measurementPointId)
+{
+    if (m_remoteHost)
+        return {};
+    return m_workspace ? m_workspace->clippingEventsAsync(measurementId, measurementPointId) : QString();
+}
+
 QString Host::inspectEventAudioAsync(const QString& measurementId, const QString& measurementPointId,
                                      const QString& clipId, int offset, int limit)
 {

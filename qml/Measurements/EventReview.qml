@@ -32,6 +32,7 @@ Item {
     property string recordingRequestId: ""
     property string clippingRequestId: ""
     property string clippingContext: ""
+    property bool clippingPendingRetry: false
     property string annotationRequestId: ""
     property string noteRequestId: ""
     property bool pendingVerification: false
@@ -205,6 +206,7 @@ Item {
         clippingEvents = [];
         clippingRequestId = "";
         clippingContext = "";
+        clippingPendingRetry = false;
         noteSampleRate = 0;
         noteFrame.text = "";
         noteAuthor.text = measurement ? measurement.operatorName || "" : "";
@@ -233,10 +235,8 @@ Item {
         if (!localRecording || !point || !workspaceBackend || clippingRequestId)
             return;
         clippingContext = currentContextKey();
-        clippingRequestId = workspaceBackend.call("clippingEvents", {
-            measurementId: measurement.id,
-            measurementPointId: point.id
-        });
+        clippingRequestId = workspaceBackend.clippingEventsAsync(measurement.id, point.id);
+        clippingPendingRetry = !clippingRequestId;
     }
 
     // Parses m:ss or h:mm:ss into a source frame; empty means "now".
@@ -378,6 +378,17 @@ Item {
     Component.onCompleted: Qt.callLater(syncContext)
 
     Connections {
+        function onClippingEventsFinished(requestId: string, result: var): void {
+            if (requestId === review.clippingRequestId) {
+                review.clippingRequestId = "";
+                if (review.clippingContext === review.currentContextKey() && !result.error)
+                    review.clippingEvents = result.events || [];
+            } else if (review.clippingPendingRetry) {
+                review.clippingPendingRetry = false;
+                review.loadClipping();
+            }
+        }
+
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
             const completed = StateHelpers.command(state) === Core.CommandState.Completed;
             if (requestId === review.recordingRequestId) {
@@ -395,10 +406,6 @@ Item {
                 review.loadAnnotations(0);
                 if (review.active && review.audioEnabled && review.recordingConfirmed)
                     review.loadClips(0);
-            } else if (requestId === review.clippingRequestId) {
-                review.clippingRequestId = "";
-                if (review.clippingContext === review.currentContextKey() && completed)
-                    review.clippingEvents = (result || {}).events || [];
             } else if (requestId === review.annotationRequestId) {
                 review.annotationRequestId = "";
                 if (!completed) {

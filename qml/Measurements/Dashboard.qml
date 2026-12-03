@@ -270,6 +270,10 @@ Design.Pane {
         dashboard.backend.updateTimelineSource(dashboard.point, intervals, dashboard.history, dashboard.appliedLocationCorrection, dashboard.timelineContextId);
     }
 
+    function timelineLoadPending(): bool {
+        return history && archiveAvailable && Boolean(point.id) && duration > 0 && !(archivePointId === point.id && archiveTimeline.length > 0);
+    }
+
     function refreshTimeline(): void {
         timelineRequestId = "";
         if (!history || !archiveAvailable || !point.id || duration <= 0) {
@@ -313,6 +317,7 @@ Design.Pane {
     }
     onHistoryChanged: {
         refreshTimelineSource();
+        loadingTimeline = timelineLoadPending();
         timelineQuery.restart();
         refreshObservation();
     }
@@ -328,6 +333,7 @@ Design.Pane {
             archiveTimeline = [];
             timelineRequestId = "";
             archivePointId = "";
+            loadingTimeline = timelineLoadPending();
             timelineQuery.restart();
         }
     }
@@ -345,6 +351,7 @@ Design.Pane {
         navigatorCursor = NaN;
         liveAssessment = {};
         assessmentRequestId = "";
+        loadingTimeline = timelineLoadPending();
         timelineQuery.restart();
         refreshObservation();
         refreshAssessment();
