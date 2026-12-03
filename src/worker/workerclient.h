@@ -11,7 +11,6 @@
 #include <QSet>
 #include <QQueue>
 #include <functional>
-#include <optional>
 
 #include "workspace/workspacevalues.h"
 
@@ -27,7 +26,6 @@ class WorkerClient : public QObject
     Q_PROPERTY(QString lastUpdateUtc READ lastUpdateUtc NOTIFY statusChanged)
     Q_PROPERTY(bool statusFresh READ statusFresh NOTIFY statusChanged FINAL)
     Q_PROPERTY(bool launchSupported READ launchSupported CONSTANT)
-    Q_PROPERTY(workspace::Recording recording READ recordingSnapshot NOTIFY recordingChanged)
     Q_PROPERTY(workspace::Recordings recordings READ recordingSnapshots NOTIFY recordingsChanged FINAL)
     Q_PROPERTY(bool recordingMayBeActive READ recordingMayBeActive NOTIFY statusChanged)
     Q_PROPERTY(int activeCheckCount READ activeCheckCount NOTIFY statusChanged FINAL)
@@ -41,16 +39,12 @@ public:
     QString connectionState() const;
     ConnectionState::State connectionStateValue() const;
     QString lastError() const;
-    QVariantMap status() const;
     workspace::WorkerStatus statusSnapshot() const;
     QString lastUpdateUtc() const;
     bool statusFresh() const;
     bool launchSupported() const;
-    QVariantMap recording() const;
-    workspace::Recording recordingSnapshot() const;
-    QVariantMap recordings() const;
     workspace::Recordings recordingSnapshots() const;
-    QVariantMap recordingFor(QString measurementId) const;
+    workspace::Recording recordingFor(const QString& measurementId) const;
     qint64 recordingAgeMs(const QString& measurementId) const;
     Q_INVOKABLE bool observeRecording(QString measurementId, QString observerId);
     Q_INVOKABLE void releaseRecording(QString measurementId, QString observerId);
@@ -62,9 +56,8 @@ public:
     using GuidedCheckStartGuard = std::function<bool(QString&)>;
     void setGuidedCheckStartGuard(const GuidedCheckStartGuard& guard);
     void setApplicationSuspended(bool suspended);
-    Q_INVOKABLE bool startRecording(const QVariantMap& measurement);
-    Q_INVOKABLE bool stopRecording(const QString& measurementId);
-    Q_INVOKABLE bool watchRecording(const QString& measurementId);
+    bool startRecording(const QJsonObject& measurement);
+    bool stopRecording(const QString& measurementId);
 
     Q_INVOKABLE void connectToWorker(bool launchIfNeeded = true);
     Q_INVOKABLE void disconnectFromWorker();
@@ -76,7 +69,6 @@ signals:
     void lastErrorChanged();
     void statusChanged();
     void workerLaunched(qint64 processId);
-    void recordingChanged();
     void recordingsChanged();
     void exitPreparationFinished(bool success, const QString& error);
 
@@ -97,10 +89,8 @@ private:
     void fail(const QString& message);
     bool recordingCommand(const QString& method, const QJsonObject& arguments);
     void dispatch();
-    void publishRecording(const QString& measurementId, QVariantMap snapshot,
-                          std::optional<workspace::Recording> typedSnapshot = std::nullopt);
+    void publishRecording(const QString& measurementId, workspace::Recording snapshot);
     void updateObservation(const QString& measurementId);
-    void focusRecording(const QString& measurementId);
     void clearRequests();
     void finishExitPreparation(const QString& error = {});
     QString requestMeasurement(const QString& method, const QJsonObject& arguments) const;
@@ -118,7 +108,7 @@ private:
     QByteArray m_buffer;
     QString m_state = "disconnected";
     QString m_lastError;
-    QVariantMap m_status;
+    workspace::WorkerStatus m_status;
     QString m_lastUpdateUtc;
     QString m_instanceId;
     QString m_pendingId;
@@ -131,19 +121,14 @@ private:
     bool m_shutdownRequested = false;
     bool m_exitPreparationPending = false;
     bool m_exitPrepared = false;
-    QVariantMap m_recording;
-    QVariantMap m_recordings;
-    mutable QHash<QString, workspace::Recording> m_cachedRecordingsById;
+    QHash<QString, workspace::Recording> m_recordings;
     mutable workspace::Recordings m_cachedRecordingSnapshots;
-    mutable QSet<QString> m_dirtyRecordingIds;
     mutable bool m_recordingSnapshotsDirty = true;
     bool m_recordingsNotifyPending = false;
-    bool m_legacyRecordingDirty = false;
     QHash<QString, QSet<QString>> m_observers;
     QHash<QString, QElapsedTimer> m_recordingAges;
     QSet<QString> m_startedMeasurements;
     QSet<QString> m_startingMeasurements;
-    QString m_legacyMeasurement;
     QString m_lastPolledMeasurement;
     struct Command {
         QString method;

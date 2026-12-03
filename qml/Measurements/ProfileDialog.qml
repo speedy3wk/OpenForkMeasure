@@ -8,10 +8,9 @@ import OpenForkMeasure.Design as Design
 Design.Sheet {
     id: dialog
 
-    required property WorkspaceProxy backend
-    readonly property WorkspaceProxy workspaceBackend: backend
+    required property Host backend
+    readonly property Host workspaceBackend: backend
     property string jobId: ""
-    property string pendingRequestId: ""
 
     function openFor(job: var, profile: var): void {
         jobId = job.id;
@@ -21,7 +20,6 @@ Design.Sheet {
     }
 
     function resetContext(): void {
-        dialog.pendingRequestId = "";
         dialog.close();
     }
 
@@ -40,15 +38,15 @@ Design.Sheet {
             objectName: "applyMeasurementProfile"
             text: qsTr("Apply")
             highlighted: true
-            enabled: form.valid && !dialog.pendingRequestId && dialog.backend.ready
+            enabled: form.valid && !dialog.backend.busy && dialog.backend.ready
 
             onClicked: {
-                if (dialog.backend.remote) {
-                    dialog.backend.updateJobProfile(dialog.jobId, form.profileId, form.rules, form.rationale);
-                    dialog.pendingRequestId = dialog.backend.lastRequestId;
-                } else if (dialog.backend.updateJobProfile(dialog.jobId, form.profileId, form.rules, form.rationale)) {
-                    dialog.close();
-                }
+                dialog.backend.call("updateJobProfile", {
+                    jobId: dialog.jobId,
+                    profileId: form.profileId,
+                    assessmentRules: form.rules,
+                    rationale: form.rationale
+                });
             }
         }
     ]
@@ -73,15 +71,8 @@ Design.Sheet {
     }
 
     Connections {
-        function onRemoteHostChanged(): void {
-            dialog.resetContext();
-        }
-
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
-            if (requestId !== dialog.pendingRequestId)
-                return;
-            dialog.pendingRequestId = "";
-            if (StateHelpers.command(state) === Core.CommandState.Completed)
+            if (operation === "updateJobProfile" && StateHelpers.command(state) === Core.CommandState.Completed)
                 dialog.close();
         }
 

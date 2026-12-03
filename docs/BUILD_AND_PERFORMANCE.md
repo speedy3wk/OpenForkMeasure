@@ -45,6 +45,8 @@ contains arm64 objects with `LC_BUILD_VERSION` platform IOS and minimum 18.0.
 
 Cursor shadows use `QtQuick.Effects.MultiEffect`; Qt5Compat is not used and
 not deployed. The regression suite passes with Metal and OpenGL on macOS/Qt 6.12.
+On Metal, the app-based test targets generate and copy `lib.metallib`, so
+building `OpenForkMeasureTests` does not require an app build first.
 
 macOS deployment passes the selected Qt installation's library directory to
 `macdeployqt`, including optional frameworks in split Homebrew installations.
@@ -377,7 +379,7 @@ export stays journaled in the Workspace like every export.
 `Client::exportReport` polls `reportStatus` 300 ms after `reportBegin`, then at
 intervals that grow by half up to 2 s, for at most 10 minutes (the host's
 `failed` text or a timeout ends the export with an error); three failed polls in a
-row end it too. It stops when `Client::cancelReportExport` (`WorkspaceProxy::cancelExport`,
+row end it too. It stops when `Client::cancelReportExport` (`Host::cancelExport`,
 the Cancel button of the export sheet for a remote host) is called or the
 connection is dropped, and sends `reportEnd` for the transfer. A `ready` reply is
 validated: names are checked as safe file names, sizes and hashes

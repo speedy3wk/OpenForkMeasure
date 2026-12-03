@@ -54,16 +54,16 @@ bool inputGainChanged(const QJsonObject& evidence)
     return !evidence.value("changes").toArray().isEmpty() || evidence.value("omittedChanges").toInt() > 0;
 }
 
-QJsonObject inputGainAt(const QVariantMap& preview, const char* key)
+QJsonObject inputGainAt(const QJsonObject& preview, const char* key)
 {
-    return QJsonObject::fromVariantMap(preview.value("inputGain").toMap().value(key).toMap());
+    return preview.value("inputGain").toObject().value(key).toObject();
 }
 
-void describeInputGain(QVariantMap& preview, const QJsonObject& evidence)
+void describeInputGain(QJsonObject& preview, const QJsonObject& evidence)
 {
     if (evidence.isEmpty())
         return;
-    preview["inputGain"] = evidence.toVariantMap();
+    preview["inputGain"] = evidence;
     preview["inputGainText"] = audio::inputgain::describe(evidence.value("end").toObject());
 }
 
@@ -78,17 +78,15 @@ bool onlyGainChanged(QJsonObject before, QJsonObject after)
 }
 
 // Calibration chain of a captured calibrator observation or inspection preview.
-QJsonObject observedChain(const QVariantMap& observation)
+QJsonObject observedChain(const QJsonObject& observation)
 {
-    return calibrationchain::of(
-        QJsonObject::fromVariantMap(observation.value("sourceSnapshot").toMap()),
-        observation.value("sampleRate").toInt(),
-        QJsonObject::fromVariantMap(observation.value("inputGain").toMap().value("end").toMap()));
+    return calibrationchain::of(observation.value("sourceSnapshot").toObject(), observation.value("sampleRate").toInt(),
+                                observation.value("inputGain").toObject().value("end").toObject());
 }
 
-bool currentPreCheck(const QVariantMap& entry)
+bool currentPreCheck(const FieldCheck& check)
 {
-    return !entry.value("outdated").toBool() && entry.value("observation").toMap().value("phase") == "pre";
+    return !check.outdated && check.observation.phase == "pre";
 }
 
 // Aggregates the intervals of a capture into windows of at least one second; the first second is
@@ -162,10 +160,18 @@ void Workspace::refreshCalibrationStates()
         return;
     if (!syncPreparedSources())
         qWarning().noquote() << "Cannot follow source changes in a preparation:" << m_lastError;
-    if (describeCalibrationStates(m_measurements)) {
-        syncMeasurementEntries();
-        emit measurementsChanged();
+    bool changed = false;
+    for (auto* entry : std::as_const(m_measurements)) {
+        if (entry->stateValue() != MeasurementState::Preparing)
+            continue;
+        auto measurement = entry->data();
+        if (describeCalibrationState(measurement)) {
+            entry->update(std::move(measurement));
+            changed = true;
+        }
     }
+    if (changed)
+        emit measurementsChanged();
 }
 
 // A prepared point is calibrated while a current pre-check or the source's last calibration capture
@@ -173,77 +179,59 @@ void Workspace::refreshCalibrationStates()
 // gets calibrationState (calibrated, outdated: a calibration exists but the chain changed, missing),
 // calibrationChanges (what changed since), calibrationUtc (when the matching calibration was captured) and
 // quickAlignment (only an undocumented calibrator alignment, e.g. from Analysis, matches the chain).
-bool Workspace::describeCalibrationStates(QVariantList& measurements) const
+bool Workspace::describeCalibrationState(MeasurementData& measurement) const
 {
-    if (!m_calibrationStateReader)
+    if (!m_calibrationStateReader || measurement.state != "preparing")
         return false;
     bool changed = false;
-    for (auto& measurementValue : measurements) {
-        auto measurement = measurementValue.toMap();
-        if (measurement.value("state").toString() != "preparing")
+    for (auto& point : measurement.points) {
+        const auto state = m_calibrationStateReader(point.snapshot.sourceId);
+        if (state.isEmpty())
             continue;
-        auto points = measurement.value("points").toList();
-        bool measurementChanged = false;
-        for (auto& pointValue : points) {
-            auto point = pointValue.toMap();
-            const auto state = m_calibrationStateReader(point.value("snapshot").toMap().value("sourceId").toString());
-            if (state.isEmpty())
-                continue;
-            const auto chain = state.value("chain").toObject();
-            const auto record = state.value("lastCalibration").toObject();
-            const bool documentedRecord = !record.value("captureId").toString().isEmpty();
-            QString calibratedUtc, lastUtc;
-            QJsonObject lastChain;
-            bool calibrated = false;
-            if (documentedRecord) {
-                lastChain = record.value("chain").toObject();
-                lastUtc = record.value("utc").toString();
-                calibrated = lastChain == chain;
-                if (calibrated)
-                    calibratedUtc = lastUtc;
-            }
-            for (const auto& check : point.value("checks").toList()) {
-                const auto entry = check.toMap();
-                if (!currentPreCheck(entry))
-                    continue;
-                const auto observation = entry.value("observation").toMap();
-                const auto observed = observedChain(observation);
-                const auto observedUtc = observation.value("observedUtc").toString();
-                if (lastChain.isEmpty() || observedUtc > lastUtc) {
-                    lastChain = observed;
-                    lastUtc = observedUtc;
-                }
-                if (observed != chain)
-                    continue;
-                calibrated = true;
-                calibratedUtc = std::max(calibratedUtc, observedUtc);
-            }
-            const bool outdated = !calibrated && !lastChain.isEmpty();
-            const QString calibrationState = calibrated ? "calibrated" : outdated ? "outdated" : "missing";
-            const QString calibrationChanges =
-                outdated ? calibrationchain::changes(lastChain, chain).join(" · ") : QString();
-            const bool quickAlignment =
-                !calibrated && !record.isEmpty() && !documentedRecord && record.value("chain").toObject() == chain;
-            const QString status = calibrated ? "unassessed" : "missing";
-            if (point.value("preCheckStatus").toString() == status &&
-                point.value("calibrationState").toString() == calibrationState &&
-                point.value("calibrationChanges").toString() == calibrationChanges &&
-                point.value("calibrationUtc").toString() == calibratedUtc &&
-                point.value("quickAlignment").toBool() == quickAlignment)
-                continue;
-            point["preCheckStatus"] = status;
-            point["calibrationState"] = calibrationState;
-            point["calibrationChanges"] = calibrationChanges;
-            point["calibrationUtc"] = calibratedUtc;
-            point["quickAlignment"] = quickAlignment;
-            pointValue = point;
-            measurementChanged = true;
+        const auto chain = state.value("chain").toObject();
+        const auto record = state.value("lastCalibration").toObject();
+        const bool documentedRecord = !record.value("captureId").toString().isEmpty();
+        QString calibratedUtc, lastUtc;
+        QJsonObject lastChain;
+        bool calibrated = false;
+        if (documentedRecord) {
+            lastChain = record.value("chain").toObject();
+            lastUtc = record.value("utc").toString();
+            calibrated = lastChain == chain;
+            if (calibrated)
+                calibratedUtc = lastUtc;
         }
-        if (measurementChanged) {
-            measurement["points"] = points;
-            measurementValue = measurement;
-            changed = true;
+        for (const auto& check : std::as_const(point.checks)) {
+            if (!currentPreCheck(check))
+                continue;
+            const auto observed = observedChain(check.capturedObservation);
+            const auto& observedUtc = check.observation.observedUtc;
+            if (lastChain.isEmpty() || observedUtc > lastUtc) {
+                lastChain = observed;
+                lastUtc = observedUtc;
+            }
+            if (observed != chain)
+                continue;
+            calibrated = true;
+            calibratedUtc = std::max(calibratedUtc, observedUtc);
         }
+        const bool outdated = !calibrated && !lastChain.isEmpty();
+        const QString calibrationState = calibrated ? "calibrated" : outdated ? "outdated" : "missing";
+        const QString calibrationChanges =
+            outdated ? calibrationchain::changes(lastChain, chain).join(" · ") : QString();
+        const bool quickAlignment =
+            !calibrated && !record.isEmpty() && !documentedRecord && record.value("chain").toObject() == chain;
+        const QString status = calibrated ? "unassessed" : "missing";
+        if (point.preCheckStatus == status && point.calibrationState == calibrationState &&
+            point.calibrationChanges == calibrationChanges && point.calibrationUtc == calibratedUtc &&
+            point.quickAlignment == quickAlignment)
+            continue;
+        point.preCheckStatus = status;
+        point.calibrationState = calibrationState;
+        point.calibrationChanges = calibrationChanges;
+        point.calibrationUtc = calibratedUtc;
+        point.quickAlignment = quickAlignment;
+        changed = true;
     }
     return changed;
 }
@@ -387,7 +375,7 @@ bool Workspace::syncPreparedSources(const QString& measurementId, bool outdateCh
                         const auto observation = QJsonDocument::fromJson(checks.value(1).toString().toUtf8()).object();
                         const auto id = checks.value(0).toString();
                         if (!live.isEmpty() && observation.value("phase") == "pre" &&
-                            !outdated.contains(QJsonValue(id)) && observedChain(observation.toVariantMap()) != live) {
+                            !outdated.contains(QJsonValue(id)) && observedChain(observation) != live) {
                             outdated.append(id);
                             update.outdated.append(id);
                         }
@@ -430,26 +418,22 @@ bool Workspace::adoptSourceCalibrations(const QString& measurementId)
 {
     if (!m_calibrationStateReader)
         return true;
-    QVariantList measurements;
+    QList<MeasurementData> measurements;
     if (!loadMeasurements(measurements, measurementId) || measurements.size() != 1)
         return false;
-    for (const auto& pointValue : measurements.first().toMap().value("points").toList()) {
-        const auto point = pointValue.toMap();
-        const auto checks = point.value("checks").toList();
-        if (std::any_of(checks.cbegin(), checks.cend(),
-                        [&](const QVariant& check) { return currentPreCheck(check.toMap()); }))
+    for (const auto& point : std::as_const(measurements).first().points) {
+        if (std::any_of(point.checks.cbegin(), point.checks.cend(), currentPreCheck))
             continue;
-        const auto state = m_calibrationStateReader(point.value("snapshot").toMap().value("sourceId").toString());
+        const auto state = m_calibrationStateReader(point.snapshot.sourceId);
         const auto record = state.value("lastCalibration").toObject();
         const auto captureId = record.value("captureId").toString();
         if (captureId.isEmpty() || record.value("chain").toObject() != state.value("chain").toObject())
             continue;
-        QVariantMap documentation;
-        const auto preview = inspectSourceCalibration(point.value("id").toString(), captureId, documentation);
+        QJsonObject documentation;
+        const auto preview = inspectSourceCalibration(point.id, captureId, documentation);
         // The recording does not depend on it; without a documented pre-check the report says so.
-        if (preview.isEmpty() ||
-            !recordCapturedCheck(point.value("id").toString(), captureId, preview.value("digest").toString(),
-                                 documentation, false, CheckOrigin::SourceCalibration))
+        if (preview.isEmpty() || !recordCapturedCheck(point.id, captureId, preview.value("digest").toString(),
+                                                      documentation, false, CheckOrigin::SourceCalibration))
             qWarning().noquote() << "Cannot document the source calibration for this measurement:" << m_lastError;
         clearError();
     }
@@ -466,9 +450,9 @@ void Workspace::setTestSignalReader(const TestSignalReader& reader)
     m_testSignalReader = reader;
 }
 
-QVariantMap Workspace::testSignalSettings() const
+QJsonObject Workspace::testSignalSettings() const
 {
-    return m_testSignalReader ? m_testSignalReader() : QVariantMap();
+    return m_testSignalReader ? m_testSignalReader() : QJsonObject();
 }
 
 void Workspace::setInputChannelNamer(const InputChannelNamer& namer)
@@ -476,18 +460,17 @@ void Workspace::setInputChannelNamer(const InputChannelNamer& namer)
     m_inputChannelNamer = namer;
 }
 
-QString Workspace::inputChannelName(const QVariantMap& sourceSnapshot) const
+QString Workspace::inputChannelName(const SourceSnapshot& sourceSnapshot) const
 {
     return formatInputChannelName(sourceSnapshot, m_inputChannelNamer);
 }
 
-QString Workspace::formatInputChannelName(const QVariantMap& sourceSnapshot, const InputChannelNamer& namer)
+QString Workspace::formatInputChannelName(const SourceSnapshot& sourceSnapshot, const InputChannelNamer& namer)
 {
-    bool ok = false;
-    const auto channel = sourceSnapshot.value("dataChanel").toInt(&ok);
-    if (!ok || channel < 0)
+    const auto channel = sourceSnapshot.dataChanel;
+    if (!sourceSnapshot.hasDataChanel || channel < 0)
         return {};
-    const auto device = sourceSnapshot.value("deviceName").toString();
+    const auto& device = sourceSnapshot.deviceName;
     auto name = namer ? namer(device, channel) : QString();
     if (name.isEmpty())
         name = tr("Input %1").arg(channel + 1);
@@ -499,9 +482,9 @@ void Workspace::setLocationAdjuster(const LocationAdjuster& adjuster)
     m_locationAdjuster = adjuster;
 }
 
-QVariantMap Workspace::prepareLocationCheck(const QString& measurementPointId, const QString& position,
+QJsonObject Workspace::prepareLocationCheck(const QString& measurementPointId, const QString& position,
                                             const QString& locationName, int durationSeconds,
-                                            const QVariantMap& signalSettings, const QString& baselineId)
+                                            const QJsonObject& signalSettings, const QString& baselineId)
 {
     clearError();
     const bool internal = signalSettings.value("kind").toString() == "internal-pink-noise";
@@ -511,8 +494,7 @@ QVariantMap Workspace::prepareLocationCheck(const QString& measurementPointId, c
         (internal &&
          (!signal.contains("type") || signal.value("type").toInt() != 0 || !signal.value("enabled").toBool())) ||
         (!internal && (signal.value("kind").toString() != "external-pink-noise" ||
-                       signal.value("unchangedConfirmed").metaType().id() != QMetaType::Bool ||
-                       !signal.value("unchangedConfirmed").toBool()))) {
+                       !signal.value("unchangedConfirmed").isBool() || !signal.value("unchangedConfirmed").toBool()))) {
         fail(tr("Select a location, an unchanged test signal and a 15-120 second comparison."));
         return {};
     }
@@ -546,8 +528,8 @@ QVariantMap Workspace::prepareLocationCheck(const QString& measurementPointId, c
                     return false;
                 if (baseline.value("position").toString() != "measurement" ||
                     baseline.value("durationSeconds").toInt() != durationSeconds ||
-                    baseline.value("signalSettings").toMap() != signal ||
-                    baseline.value("sourceSnapshot").toMap() != source.toVariantMap())
+                    baseline.value("signalSettings").toObject() != signal ||
+                    baseline.value("sourceSnapshot").toObject() != source)
                     return fail(tr("Keep the source, test signal and duration unchanged between both locations."));
             } else if (!baselineId.isEmpty()) {
                 return fail(tr("A measurement-location capture cannot reference another capture."));
@@ -565,7 +547,7 @@ QVariantMap Workspace::prepareLocationCheck(const QString& measurementPointId, c
                                                      {"position", position},
                                                      {"locationName", locationName.trimmed()},
                                                      {"durationSeconds", durationSeconds},
-                                                     {"signalSettings", QJsonObject::fromVariantMap(signal)},
+                                                     {"signalSettings", signal},
                                                      {"baselineId", baselineId}}}};
             if (QJsonDocument(request).toJson(QJsonDocument::Compact).size() + 1024 >
                 worker::inputprotocol::MaximumControlBytes)
@@ -575,7 +557,7 @@ QVariantMap Workspace::prepareLocationCheck(const QString& measurementPointId, c
                 {{"measurementId", measurementId}, {"measurementPointId", measurementPointId}, {"request", request}});
         }))
         return {};
-    return request.toVariantMap();
+    return request;
 }
 
 struct Workspace::LocationCapture {
@@ -730,7 +712,7 @@ bool Workspace::verifyLocationStability(const QString& measurementPointId, const
     return true;
 }
 
-QVariantMap Workspace::inspectLocationCheck(const QString& measurementPointId, const QString& captureId)
+QJsonObject Workspace::inspectLocationCheck(const QString& measurementPointId, const QString& captureId)
 {
     clearError();
     if (!m_ready || QUuid(captureId).isNull() || QUuid(captureId).toString(QUuid::WithoutBraces) != captureId) {
@@ -743,7 +725,7 @@ QVariantMap Workspace::inspectLocationCheck(const QString& measurementPointId, c
         return {};
     const auto& spec = capture.spec;
     const auto& check = capture.check;
-    const auto signal = check.value("signalSettings").toObject().toVariantMap();
+    const auto signal = check.value("signalSettings").toObject();
     if (signal.value("kind").toString() == "internal-pink-noise" && signal != testSignalSettings()) {
         fail(tr("The generator changed during the comparison. Repeat both positions with unchanged settings."));
         return {};
@@ -770,18 +752,18 @@ QVariantMap Workspace::inspectLocationCheck(const QString& measurementPointId, c
             {"locationName", check.value("locationName").toString()},
             {"durationSeconds", check.value("durationSeconds").toInt()},
             {"observedSeconds", capture.actualDuration},
-            {"signalSettings", check.value("signalSettings").toObject().toVariantMap()},
-            {"sourceSnapshot", spec.value("sourceSnapshot").toObject().toVariantMap()},
+            {"signalSettings", signal},
+            {"sourceSnapshot", spec.value("sourceSnapshot")},
             {"baselineId", check.value("baselineId").toString()},
             {"leqADb", capture.levels.value("leqADb").toDouble()},
             {"leqCDb", capture.levels.value("leqCDb").toDouble()},
             {"spectrum", capture.spectrum},
             {"startedUtc", capture.manifest.value("startedUtc").toString()},
             {"endedUtc", capture.manifest.value("updatedUtc").toString()},
-            {"inputGain", capture.inputGain.toVariantMap()}};
+            {"inputGain", capture.inputGain}};
 }
 
-QVariantMap Workspace::applyCapturedLocation(const QString& measurementPointId, const QString& baselineId,
+QJsonObject Workspace::applyCapturedLocation(const QString& measurementPointId, const QString& baselineId,
                                              const QString& targetId, bool confirmed)
 {
     clearError();
@@ -807,7 +789,8 @@ QVariantMap Workspace::applyCapturedLocation(const QString& measurementPointId, 
         fail(tr("Use the two ordered captures with identical source and test-signal settings."));
         return {};
     }
-    if (baseline.value("inputGain").toMap().contains("end") && target.value("inputGain").toMap().contains("start") &&
+    if (baseline.value("inputGain").toObject().contains("end") &&
+        target.value("inputGain").toObject().contains("start") &&
         inputGainAt(baseline, "end") != inputGainAt(target, "start")) {
         fail(tr("The input volume changed between the two positions. Repeat both positions."));
         return {};
@@ -815,8 +798,8 @@ QVariantMap Workspace::applyCapturedLocation(const QString& measurementPointId, 
     // The transfer is measured per third-octave band, so every weighting curve
     // is corrected from the same measurement instead of only A and C.
     const auto transfer = math::LocationCorrection::transfer(
-        math::LocationCorrection::bandsFromJson(QJsonArray::fromVariantList(baseline.value("spectrum").toList())),
-        math::LocationCorrection::bandsFromJson(QJsonArray::fromVariantList(target.value("spectrum").toList())));
+        math::LocationCorrection::bandsFromJson(baseline.value("spectrum").toArray()),
+        math::LocationCorrection::bandsFromJson(target.value("spectrum").toArray()));
     QJsonArray bands;
     for (const auto& band : transfer)
         bands.append(QJsonObject{
@@ -825,19 +808,17 @@ QVariantMap Workspace::applyCapturedLocation(const QString& measurementPointId, 
         fail(tr("Both captures need a third-octave spectrum. Repeat both positions."));
         return {};
     }
-    const QJsonObject location{
-        {"enabled", true},
-        {"method", "transfer"},
-        {"measurementLocation", baseline.value("locationName").toString()},
-        {"referenceLocation", target.value("locationName").toString()},
-        {"bands", bands},
-        {"evidence", baselineId + " / " + targetId},
-        {"captures", QJsonArray{QJsonObject::fromVariantMap(baseline), QJsonObject::fromVariantMap(target)}}};
-    return updateLocationCorrection(measurementPointId, location,
-                                    QJsonObject::fromVariantMap(baseline.value("sourceSnapshot").toMap()));
+    const QJsonObject location{{"enabled", true},
+                               {"method", "transfer"},
+                               {"measurementLocation", baseline.value("locationName").toString()},
+                               {"referenceLocation", target.value("locationName").toString()},
+                               {"bands", bands},
+                               {"evidence", baselineId + " / " + targetId},
+                               {"captures", QJsonArray{baseline, target}}};
+    return updateLocationCorrection(measurementPointId, location, baseline.value("sourceSnapshot").toObject());
 }
 
-QVariantMap Workspace::setLocationEnabled(const QString& measurementPointId, bool enabled)
+QJsonObject Workspace::setLocationEnabled(const QString& measurementPointId, bool enabled)
 {
     clearError();
     QSqlQuery query(m_database);
@@ -858,7 +839,7 @@ QVariantMap Workspace::setLocationEnabled(const QString& measurementPointId, boo
     return updateLocationCorrection(measurementPointId, location, source);
 }
 
-QVariantMap Workspace::updateLocationCorrection(const QString& measurementPointId, const QJsonObject& location,
+QJsonObject Workspace::updateLocationCorrection(const QString& measurementPointId, const QJsonObject& location,
                                                 const QJsonObject& expectedSource)
 {
     const auto problem = assessment::validateAudienceLocation(location);
@@ -939,15 +920,14 @@ QVariantMap Workspace::updateLocationCorrection(const QString& measurementPointI
     }
     if (!reload())
         return {};
-    for (const auto& value : m_measurements)
-        if (value.toMap().value("id").toString() == measurementId)
-            return value.toMap();
+    if (const auto* updated = measurement(measurementId))
+        return updated->data().toJson();
     fail(tr("Cannot reload the measurement."));
     return {};
 }
 
-QVariantMap Workspace::inspectGuidedCapture(const QString& measurementPointId, const QString& directory, bool post,
-                                            QVariantMap& documentation)
+QJsonObject Workspace::inspectGuidedCapture(const QString& measurementPointId, const QString& directory, bool post,
+                                            QJsonObject& documentation)
 {
     const auto preview = inspectCapturedCheck(measurementPointId, directory, post);
     if (preview.isEmpty())
@@ -982,7 +962,7 @@ QVariantMap Workspace::inspectGuidedCapture(const QString& measurementPointId, c
         ended.toMSecsSinceEpoch() - started.toMSecsSinceEpoch() + 1000 <
             preview.value("durationSeconds").toDouble() * 1000 ||
         request.value("fieldCheck").toObject().value("captureId").toString() !=
-            preview.value("evidence").toMap().value("measurement").toString() ||
+            preview.value("evidence").toObject().value("measurement").toString() ||
         root.value("measurementId") != request.value("measurementId")) {
         fail(tr("The guided capture manifest does not match this check."));
         return {};
@@ -990,7 +970,7 @@ QVariantMap Workspace::inspectGuidedCapture(const QString& measurementPointId, c
     QSqlQuery requested(m_database);
     requested.prepare("SELECT payload FROM events WHERE kind='acoustic-check-requested' AND "
                       "job_id=(SELECT job_id FROM measurements WHERE id=?)");
-    requested.addBindValue(preview.value("evidence").toMap().value("measurement"));
+    requested.addBindValue(preview.value("evidence").toObject().value("measurement").toString());
     if (!requested.exec()) {
         fail(tr("Cannot verify the guided capture request."));
         return {};
@@ -1029,20 +1009,20 @@ QVariantMap Workspace::inspectGuidedCapture(const QString& measurementPointId, c
                      {"observedUtc", root.value("startedUtc").toString()},
                      {"confirmedForThisMeasurement", true}};
     if (!inputGain.isEmpty())
-        documentation["inputGain"] = inputGain.toVariantMap();
+        documentation["inputGain"] = inputGain;
     return result;
 }
 
-QVariantMap Workspace::inspectGuidedCheck(const QString& measurementPointId, const QString& directory, bool post)
+QJsonObject Workspace::inspectGuidedCheck(const QString& measurementPointId, const QString& directory, bool post)
 {
-    QVariantMap documentation;
+    QJsonObject documentation;
     return inspectGuidedCapture(measurementPointId, directory, post, documentation);
 }
 
 bool Workspace::recordGuidedCheck(const QString& measurementPointId, const QString& directory,
                                   const QString& expectedDigest, bool post)
 {
-    QVariantMap documentation;
+    QJsonObject documentation;
     if (inspectGuidedCapture(measurementPointId, directory, post, documentation).isEmpty())
         return false;
     return recordCapturedCheck(measurementPointId, directory, expectedDigest, documentation, post, CheckOrigin::Guided);
@@ -1229,7 +1209,7 @@ bool restoreSourceGain(const Workspace::AcousticGainAdjuster& adjuster, const Ga
 
 } // namespace
 
-QVariantMap Workspace::applyCapturedGain(const QString& measurementPointId, const QString& checkId, bool confirmed)
+QJsonObject Workspace::applyCapturedGain(const QString& measurementPointId, const QString& checkId, bool confirmed)
 {
     clearError();
     if (!m_ready || !m_acousticGainAdjuster || !confirmed) {
@@ -1273,26 +1253,23 @@ QVariantMap Workspace::applyCapturedGain(const QString& measurementPointId, cons
     }
     if (!reload())
         return {};
-    for (const auto& value : m_measurements) {
-        const auto measurement = value.toMap();
-        if (measurement.value("id").toString() == adjustment.measurementId)
-            return measurement;
-    }
+    if (const auto* updated = measurement(adjustment.measurementId))
+        return updated->data().toJson();
     fail(tr("Cannot reload the measurement."));
     return {};
 }
 
-QVariantMap Workspace::inspectCapturedPreCheck(const QString& measurementPointId, const QString& directory)
+QJsonObject Workspace::inspectCapturedPreCheck(const QString& measurementPointId, const QString& directory)
 {
     return inspectCapturedCheck(measurementPointId, directory, false);
 }
 
-QVariantMap Workspace::inspectCapturedPostCheck(const QString& measurementPointId, const QString& directory)
+QJsonObject Workspace::inspectCapturedPostCheck(const QString& measurementPointId, const QString& directory)
 {
     return inspectCapturedCheck(measurementPointId, directory, true);
 }
 
-QVariantMap Workspace::inspectCapturedCheck(const QString& measurementPointId, const QString& directory, bool post)
+QJsonObject Workspace::inspectCapturedCheck(const QString& measurementPointId, const QString& directory, bool post)
 {
     clearError();
     if (!m_ready) {
@@ -1360,7 +1337,7 @@ QVariantMap Workspace::inspectCapturedCheck(const QString& measurementPointId, c
                                   requiredScale, profile.object(), chain.value("audienceLocation").toObject());
 }
 
-QVariantMap Workspace::inspectAcousticArchive(const QString& directory, const QString& measurementId,
+QJsonObject Workspace::inspectAcousticArchive(const QString& directory, const QString& measurementId,
                                               const QString& measurementPointId, const QString& sourceId,
                                               const QJsonObject& source, bool post, double requiredScale,
                                               const QJsonObject& profile, const QJsonObject& location)
@@ -1401,9 +1378,9 @@ QVariantMap Workspace::inspectAcousticArchive(const QString& directory, const QS
     }
     const auto evidence = archive.fieldCheckEvidence();
     const auto bytes = QJsonDocument(evidence).toJson(QJsonDocument::Compact);
-    QVariantMap preview{
+    QJsonObject preview{
         {"digest", QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())},
-        {"evidence", evidence.toVariantMap()},
+        {"evidence", evidence},
         {"durationSeconds", check->energy.durationSeconds},
         {"inputComplete", archive.inputComplete()},
         {"levelsAvailable", check->levelsAvailable},
@@ -1411,10 +1388,10 @@ QVariantMap Workspace::inspectAcousticArchive(const QString& directory, const QS
         {"referenceDb", check->configuration.referenceDb},
         {"frequencyHz", check->configuration.nominalFrequencyHz},
         {"sourceId", start->sourceId.toString(QUuid::WithoutBraces)},
-        {"sourceSnapshot", start->sourceSnapshot.toVariantMap()},
-        {"channel", start->channel},
-        {"channels", start->channelCount},
-        {"sampleRate", first.format.sampleRate},
+        {"sourceSnapshot", start->sourceSnapshot},
+        {"channel", static_cast<qint64>(start->channel)},
+        {"channels", static_cast<qint64>(start->channelCount)},
+        {"sampleRate", static_cast<qint64>(first.format.sampleRate)},
         {"pascalsPerFullScale", first.format.pascalsPerFullScale}};
     if (!post && archive.inputComplete() && check->levelsAvailable && check->stabilityAvailable) {
         const auto scale = first.format.pascalsPerFullScale * std::pow(10.0, -check->deviationDb / 20.0);
@@ -1422,7 +1399,7 @@ QVariantMap Workspace::inspectAcousticArchive(const QString& directory, const QS
         if (std::isfinite(gain) && gain >= -90 && gain <= 90) {
             preview["suggestedGainDb"] = gain;
             // The calibrator fixes the clip level, so the range is shown before the correction is applied.
-            preview["measurementRange"] = assessment::measurementRange(profile, location, scale).toVariantMap();
+            preview["measurementRange"] = assessment::measurementRange(profile, location, scale);
         }
     }
     return preview;
@@ -1433,7 +1410,7 @@ void Workspace::setCalibrationSourceResolver(const RecordingSourceResolver& reso
     m_calibrationSourceResolver = resolver;
 }
 
-QVariantMap Workspace::prepareSourceAcousticCheck(const QString& sourceId, double referenceDb, double frequencyHz,
+QJsonObject Workspace::prepareSourceAcousticCheck(const QString& sourceId, double referenceDb, double frequencyHz,
                                                   int durationSeconds)
 {
     clearError();
@@ -1481,10 +1458,10 @@ QVariantMap Workspace::prepareSourceAcousticCheck(const QString& sourceId, doubl
         return {};
     }
     m_sourceAcousticRequests.insert(sourceId, request);
-    return request.toVariantMap();
+    return request;
 }
 
-QVariantMap Workspace::inspectSourceAcousticCheck(const QString& sourceId, const QString& captureId)
+QJsonObject Workspace::inspectSourceAcousticCheck(const QString& sourceId, const QString& captureId)
 {
     clearError();
     const auto request = m_sourceAcousticRequests.value(sourceId);
@@ -1553,7 +1530,7 @@ bool Workspace::applySourceAcousticGain(const QString& sourceId, const QString& 
     if (expectedDigest.isEmpty() || preview.value("digest").toString() != expectedDigest ||
         !preview.value("inputComplete").toBool() || !preview.value("levelsAvailable").toBool() ||
         !preview.value("stabilityAvailable").toBool() ||
-        preview.value("evidence").toMap().value("stabilityRangeDb").toDouble() > 0.5 ||
+        preview.value("evidence").toObject().value("stabilityRangeDb").toDouble() > 0.5 ||
         !preview.contains("suggestedGainDb"))
         return fail(tr("A complete, unclipped and stable calibration matching the inspected result is required."));
     const auto spec = m_sourceAcousticRequests.value(sourceId).value("points").toArray().first().toObject();
@@ -1584,8 +1561,8 @@ bool Workspace::applySourceAcousticGain(const QString& sourceId, const QString& 
     return true;
 }
 
-QVariantMap Workspace::inspectSourceCalibration(const QString& measurementPointId, const QString& captureId,
-                                                QVariantMap& documentation)
+QJsonObject Workspace::inspectSourceCalibration(const QString& measurementPointId, const QString& captureId,
+                                                QJsonObject& documentation)
 {
     if (!m_ready || !m_recordingSourceResolver || QUuid(captureId).isNull() ||
         QUuid(captureId).toString(QUuid::WithoutBraces) != captureId) {
@@ -1666,9 +1643,9 @@ QVariantMap Workspace::inspectSourceCalibration(const QString& measurementPointI
         fail(tr("The source calibration stopped before its selected duration."));
         return {};
     }
-    const auto evidence = preview.value("evidence").toMap();
+    const auto evidence = preview.value("evidence").toObject();
     if (!preview.value("inputComplete").toBool() || !preview.value("levelsAvailable").toBool() ||
-        !preview.value("stabilityAvailable").toBool() || evidence.value("clippedSampleCount").toLongLong() != 0 ||
+        !preview.value("stabilityAvailable").toBool() || evidence.value("clippedSampleCount").toString() != "0" ||
         evidence.value("stabilityRangeDb").toDouble() > 0.5 ||
         !(std::abs(evidence.value("deviationDb").toDouble()) < NegligibleCalibrationDeviationDb)) {
         fail(tr("The source calibration must be complete, unclipped, stable and match the calibrator."));
@@ -1693,7 +1670,7 @@ QVariantMap Workspace::inspectSourceCalibration(const QString& measurementPointI
                      {"observedUtc", manifest.value("startedUtc").toString()},
                      {"confirmedForThisMeasurement", true}};
     if (!inputGain.isEmpty())
-        documentation["inputGain"] = inputGain.toVariantMap();
+        documentation["inputGain"] = inputGain;
     return result;
 }
 
@@ -1706,10 +1683,10 @@ bool Workspace::confirmSourceCalibration(const QString& sourceId, const QString&
     const auto preview = inspectSourceAcousticCheck(sourceId, captureId);
     if (preview.isEmpty())
         return false;
-    const auto evidence = preview.value("evidence").toMap();
+    const auto evidence = preview.value("evidence").toObject();
     if (expectedDigest.isEmpty() || preview.value("digest").toString() != expectedDigest ||
         !preview.value("inputComplete").toBool() || !preview.value("levelsAvailable").toBool() ||
-        !preview.value("stabilityAvailable").toBool() || evidence.value("clippedSampleCount").toLongLong() != 0 ||
+        !preview.value("stabilityAvailable").toBool() || evidence.value("clippedSampleCount").toString() != "0" ||
         evidence.value("stabilityRangeDb").toDouble() > 0.5 ||
         !(std::abs(evidence.value("deviationDb").toDouble()) < NegligibleCalibrationDeviationDb))
         return fail(tr("A complete, unclipped and stable calibration matching the calibrator is required."));
@@ -1723,19 +1700,19 @@ bool Workspace::confirmSourceCalibration(const QString& sourceId, const QString&
 }
 
 bool Workspace::recordCapturedPreCheck(const QString& measurementPointId, const QString& directory,
-                                       const QString& expectedDigest, const QVariantMap& documentation)
+                                       const QString& expectedDigest, const QJsonObject& documentation)
 {
     return recordCapturedCheck(measurementPointId, directory, expectedDigest, documentation, false);
 }
 
 bool Workspace::recordCapturedPostCheck(const QString& measurementPointId, const QString& directory,
-                                        const QString& expectedDigest, const QVariantMap& documentation)
+                                        const QString& expectedDigest, const QJsonObject& documentation)
 {
     return recordCapturedCheck(measurementPointId, directory, expectedDigest, documentation, true);
 }
 
 bool Workspace::recordCapturedCheck(const QString& measurementPointId, const QString& capture,
-                                    const QString& expectedDigest, const QVariantMap& documentation, bool post,
+                                    const QString& expectedDigest, const QJsonObject& documentation, bool post,
                                     CheckOrigin origin)
 {
     const bool adopted = origin == CheckOrigin::SourceCalibration;
@@ -1744,7 +1721,7 @@ bool Workspace::recordCapturedCheck(const QString& measurementPointId, const QSt
         if (documentation.value(key).toString().trimmed().isEmpty())
             return fail(tr("An operator, calibrator identification and protocol reference are required."));
     }
-    if (documentation.value("confirmedForThisMeasurement").metaType().id() != QMetaType::Bool ||
+    if (!documentation.value("confirmedForThisMeasurement").isBool() ||
         !documentation.value("confirmedForThisMeasurement").toBool())
         return fail(tr("Confirm that this acoustic check was performed for this individual measurement."));
     const auto observed = QDateTime::fromString(documentation.value("observedUtc").toString(), Qt::ISODateWithMs);
@@ -1752,7 +1729,7 @@ bool Workspace::recordCapturedCheck(const QString& measurementPointId, const QSt
         return fail(tr("The observation time must include a UTC offset."));
     const auto checkId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     if (!transact([&]() {
-            QVariantMap adoptedDocumentation;
+            QJsonObject adoptedDocumentation;
             const auto inspected = adopted ? inspectSourceCalibration(measurementPointId, capture, adoptedDocumentation)
                                            : inspectCapturedCheck(measurementPointId, capture, post);
             if (inspected.isEmpty())
@@ -1802,7 +1779,7 @@ bool Workspace::recordCapturedCheck(const QString& measurementPointId, const QSt
             }
             if (duplicate.lastError().isValid())
                 return fail(tr("Cannot finish reading earlier field checks: %1").arg(duplicate.lastError().text()));
-            QJsonObject record = QJsonObject::fromVariantMap(inspected);
+            auto record = inspected;
             record.remove("digest");
             for (const auto* key : {"measurementRange", "captureId", "operatorName", "calibrator", "observedUtc"})
                 record.remove(key);
@@ -1815,8 +1792,8 @@ bool Workspace::recordCapturedCheck(const QString& measurementPointId, const QSt
             record.insert("observedUtc", observed.toUTC().toString(Qt::ISODateWithMs));
             for (const auto* key : {"operatorName", "calibrator", "evidenceReference"})
                 record.insert(key, documentation.value(key).toString().trimmed());
-            if (documentation.value("inputGain").toMap().contains("end"))
-                record.insert("inputGain", QJsonObject::fromVariantMap(documentation.value("inputGain").toMap()));
+            if (documentation.value("inputGain").toObject().contains("end"))
+                record.insert("inputGain", documentation.value("inputGain"));
             record.insert("timeProvenance", origin != CheckOrigin::Declared
                                                 ? "worker-system-clock-not-independent-clock-validation"
                                                 : "operator-declared-not-native-clock");

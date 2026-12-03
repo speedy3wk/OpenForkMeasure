@@ -37,6 +37,7 @@ Source {
 
     RowLayout {
         width: parent.width
+        anchors.verticalCenter: parent.verticalCenter
 
         MulticolorCheckBox {
             id: checkbox

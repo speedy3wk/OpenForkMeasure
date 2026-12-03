@@ -38,33 +38,27 @@ ViewLayoutOptions ViewLayoutOptions::fromJson(const QJsonObject& options)
     return result;
 }
 
-ViewLayoutPreset ViewLayoutPreset::fromVariantMap(const QVariantMap& preset)
+ViewLayoutPreset ViewLayoutPreset::fromJson(const QJsonObject& preset)
 {
     ViewLayoutPreset result;
-    result.rawMap = preset;
     result.id = preset.value("id").toString();
     result.name = preset.value("name").toString();
     result.builtin = preset.value("builtin").toBool();
-    result.node = QJsonObject::fromVariantMap(preset.value("node").toMap());
-    result.charts = QJsonArray::fromVariantList(preset.value("charts").toList());
+    result.node = preset.value("node").toObject();
+    result.charts = preset.value("charts").toArray();
+    result.options = preset.value("options").toObject();
     return result;
 }
 
-QVariantMap ViewLayoutPreset::toVariantMap() const
+QJsonObject ViewLayoutPreset::toJson() const
 {
-    if (!rawMap.isEmpty())
-        return rawMap;
-    return {{"id", id},
-            {"name", name},
-            {"builtin", builtin},
-            {"node", node.toVariantMap()},
-            {"charts", charts.toVariantList()}};
+    return {{"id", id}, {"name", name}, {"builtin", builtin}, {"node", node}, {"charts", charts}, {"options", options}};
 }
 
 bool ViewLayoutPreset::operator==(const ViewLayoutPreset& other) const
 {
     return id == other.id && name == other.name && builtin == other.builtin && node == other.node &&
-           charts == other.charts && rawMap == other.rawMap;
+           charts == other.charts && options == other.options;
 }
 namespace
 {
@@ -194,7 +188,7 @@ QString factoryPrefix()
 
 // Factory chart ids are derived from the scope, so a factory layout always
 // addresses the same chart settings and re-applying it restores them.
-bool expandFactoryNode(const QVariantMap& node, const QString& seed, const QVariantList& charts, QJsonObject& result,
+bool expandFactoryNode(const QJsonObject& node, const QString& seed, const QJsonArray& charts, QJsonObject& result,
                        QJsonObject& settings, int depth = 0)
 {
     static const QUuid space(QStringLiteral("{8f8b2a0c-6a4e-4f0e-9d55-0f7c5b8e1a31}"));
@@ -202,25 +196,24 @@ bool expandFactoryNode(const QVariantMap& node, const QString& seed, const QVari
     if (depth > 16)
         return false;
     if (node.contains(QStringLiteral("chart"))) {
-        bool ok = false;
-        const int index = node.value(QStringLiteral("chart")).toInt(&ok);
-        if (!ok || index < 0 || index >= charts.size() || settings.contains(id))
+        const int index = node.value(QStringLiteral("chart")).toInt(-1);
+        if (index < 0 || index >= charts.size() || settings.contains(id))
             return false;
         result = chartNode(id);
-        settings.insert(id, QJsonObject::fromVariantMap(charts.at(index).toMap()));
+        settings.insert(id, charts.at(index).toObject());
         return true;
     }
     QJsonObject first;
     QJsonObject second;
-    if (!expandFactoryNode(node.value(QStringLiteral("first")).toMap(), seed + QStringLiteral("/1"), charts, first,
+    if (!expandFactoryNode(node.value(QStringLiteral("first")).toObject(), seed + QStringLiteral("/1"), charts, first,
                            settings, depth + 1) ||
-        !expandFactoryNode(node.value(QStringLiteral("second")).toMap(), seed + QStringLiteral("/2"), charts, second,
+        !expandFactoryNode(node.value(QStringLiteral("second")).toObject(), seed + QStringLiteral("/2"), charts, second,
                            settings, depth + 1))
         return false;
     result = {{"kind", "split"},
               {"id", id},
               {"orientation", node.value(QStringLiteral("orientation")).toString()},
-              {"ratio", node.value(QStringLiteral("ratio"), 0.5).toDouble()},
+              {"ratio", node.value(QStringLiteral("ratio")).toDouble(0.5)},
               {"first", first},
               {"second", second}};
     return true;
@@ -360,7 +353,7 @@ void ViewLayout::scheduleFactoryCheck()
         Qt::QueuedConnection);
 }
 
-void ViewLayout::setFactoryPresets(const QVariantList& presets)
+void ViewLayout::setFactoryPresetEntries(const QList<ViewLayoutPreset>& presets)
 {
     if (m_factorySpec == presets)
         return;
@@ -375,24 +368,21 @@ QJsonArray ViewLayout::factoryLayouts() const
 {
     static const QRegularExpression validId(QStringLiteral("^[A-Za-z0-9_-]+$"));
     QJsonArray result;
-    for (const auto& entry : m_factorySpec) {
-        const auto spec = entry.toMap();
-        const auto id = spec.value(QStringLiteral("id")).toString();
+    for (const auto& spec : m_factorySpec) {
+        const auto& id = spec.id;
         QJsonObject layout;
         QJsonObject charts;
         if (!validId.match(id).hasMatch() ||
-            !expandFactoryNode(spec.value(QStringLiteral("node")).toMap(), m_prefix + QLatin1Char('/') + id,
-                               spec.value(QStringLiteral("charts")).toList(), layout, charts) ||
+            !expandFactoryNode(spec.node, m_prefix + QLatin1Char('/') + id, spec.charts, layout, charts) ||
             layoutCharts(layout).isEmpty()) {
             qWarning().noquote() << "Chart layout: ignoring the invalid factory layout" << id;
             continue;
         }
-        result.append(
-            QJsonObject{{"id", factoryPrefix() + id},
-                        {"name", spec.value(QStringLiteral("name")).toString()},
-                        {"layout", layout},
-                        {"charts", charts},
-                        {"options", QJsonObject::fromVariantMap(spec.value(QStringLiteral("options")).toMap())}});
+        result.append(QJsonObject{{"id", factoryPrefix() + id},
+                                  {"name", spec.name},
+                                  {"layout", layout},
+                                  {"charts", charts},
+                                  {"options", spec.options}});
     }
     return result;
 }
@@ -400,29 +390,21 @@ QJsonArray ViewLayout::factoryLayouts() const
 QList<ViewLayoutPreset> ViewLayout::presetEntries() const
 {
     QList<ViewLayoutPreset> result;
-    const auto values = presets();
-    result.reserve(values.size());
-    for (const auto& value : values)
-        result.append(ViewLayoutPreset::fromVariantMap(value.toMap()));
+    const auto factory = factoryLayouts();
+    result.reserve(factory.size() + m_presets.size());
+    for (const auto& value : factory) {
+        auto entry = ViewLayoutPreset::fromJson(value.toObject());
+        entry.builtin = true;
+        result.append(std::move(entry));
+    }
+    for (const auto& value : m_presets)
+        result.append(ViewLayoutPreset::fromJson(value.toObject()));
     return result;
 }
 
 QList<ViewLayoutPreset> ViewLayout::factoryPresetEntries() const
 {
-    QList<ViewLayoutPreset> result;
-    result.reserve(m_factorySpec.size());
-    for (const auto& value : m_factorySpec)
-        result.append(ViewLayoutPreset::fromVariantMap(value.toMap()));
-    return result;
-}
-
-void ViewLayout::setFactoryPresetEntries(const QList<ViewLayoutPreset>& presets)
-{
-    QVariantList result;
-    result.reserve(presets.size());
-    for (const auto& preset : presets)
-        result.append(preset.toVariantMap());
-    setFactoryPresets(result);
+    return m_factorySpec;
 }
 
 QJsonObject ViewLayout::findPreset(const QString& id) const
@@ -874,13 +856,11 @@ bool ViewLayout::validateReferences(const QJsonObject& preset)
         if (!charts.value(id).isObject())
             return fail(tr("The saved layout is missing chart settings."));
         const auto values = charts.value(id).toObject();
-        const auto selection = values.value("selectedSources").toString();
-        if (!selection.isEmpty()) {
-            QJsonParseError error;
-            const auto document = QJsonDocument::fromJson(selection.toUtf8(), &error);
-            if (error.error != QJsonParseError::NoError || !document.isArray())
+        const auto selection = values.value("selectedSources");
+        if (!selection.isUndefined()) {
+            if (!selection.isArray())
                 return fail(tr("The saved layout has an invalid trace selection."));
-            for (const auto& source : document.array()) {
+            for (const auto& source : selection.toArray()) {
                 const QUuid sourceId(source.toString());
                 if (!source.isString() || sourceId.isNull() || !m_sources || !m_sources->getByUUid(sourceId))
                     return fail(tr("A trace used by this layout is unavailable. The current layout was not changed."));

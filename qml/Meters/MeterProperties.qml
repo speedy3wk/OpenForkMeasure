@@ -32,10 +32,9 @@ Item {
     readonly property int middleWidth: 160
     readonly property int narrowWidth: 120
     readonly property string meterType: meter?.type ?? ""
-    // Measurement views offer sound level types only; source and scale are fixed there.
-    readonly property bool measurementsContext: meter?.measurementsMode ?? false
-    readonly property bool usesSource: !measurementsContext && meterType !== "Time"
-    readonly property bool usesScale: !measurementsContext && (meterType === "RMS" || meterType === "Peak")
+    readonly property int capabilities: meterProperties.meter?.capabilities ?? 0
+    readonly property bool usesSource: (meterProperties.capabilities & MeterPlot.SourceSelection) !== 0 && meterProperties.meterType !== "Time"
+    readonly property bool usesScale: (meterProperties.capabilities & MeterPlot.ScaleSelection) !== 0 && (meterProperties.meterType === "RMS" || meterProperties.meterType === "Peak")
     readonly property bool usesWeighting: ["RMS", "Peak", "Crest", "Leq", "Leq Raster", "LE", "LEX,8h"].includes(meterType)
     readonly property bool usesTime: meterType !== "" && !["LE", "LEX,8h", "Time", "THD+N", "Gain", "Delay"].includes(meterType)
     readonly property bool usesThreshold: usesWeighting

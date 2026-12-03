@@ -47,13 +47,13 @@ recording and archive owners. The tests verify the software's processing, not a 
 | Individual preparation, rename, cancellation, frozen point/profile snapshots | [Measurement persistence](../src/workspace/workspace_measurements.cpp), [Measurements](../qml/Measurements/MeasurementList.qml) | Independent measurements under a job with immutable evidence. | Workspace / UI tests |
 | Built-in profiles and custom template save/edit/delete | [Assessment](../src/assessment/assessment.cpp), [catalog](../src/assessment/profiles/catalog.json), [Profile library](../qml/Measurements/ProfileLibrary.qml) | Template edits do not rewrite existing preparations or their profile snapshots. | [Assessment tests](../tests/tst_assessment.cpp), Workspace / UI tests |
 | Custom metric editing and availability | Assessment, [Profile form](../qml/Measurements/ProfileForm.qml) | The editor uses the shared metric catalog for available recording metrics and comparison operators. Unavailable saved metrics stay listed and are not shown as available measurements. | Assessment / UI tests |
-| Guided pre/post checks and the app-wide source calibration as pre-check | [Check persistence](../src/workspace/workspace_capturedchecks.cpp), [Captured check](../qml/Measurements/CapturedCheck.qml) | Checks are captured evidence only. `recordGuidedCheck` has local and Remote callers; `confirmSourceCalibration` is local only. | Workspace / UI / [Remote tests](../tests/tst_remote.cpp) |
-| Guided acoustic checks and gain adjustment with repeated pre-check | Check persistence, shared [Calibration](../src/math/calibration.h), Captured check | Guarded gain change, rollback and fresh preparation. Calibration and location correction sheets fit their current step and scroll with the actions in view. | Workspace / [field-check tests](../tests/tst_fieldcheckaccumulator.cpp) / UI tests |
-| A/C location comparison, application and enable/disable | Check persistence, [Input source](../src/source/inputsource.cpp), [Location check](../qml/Measurements/LocationCheck.qml) | One source correction, applied once. Location checks are made through New measurement and its guided checks. | Workspace / [chart tests](../tests/tst_meterplot.cpp) / UI tests |
+| Guided pre/post checks and app-wide source calibration | [Host checks](../src/control/commands_checks.cpp), [Check persistence](../src/workspace/workspace_capturedchecks.cpp), [Captured check](../qml/Checks/CapturedCheck.qml) | Local, Remote and headless capture use one Commands flow for confirmation, worker readiness, observation, fresh completion and capture limits. Workspace validates and persists evidence; source calibration remains local-only. | Workspace / UI / [Remote tests](../tests/tst_remote.cpp) |
+| Guided acoustic checks and gain adjustment with repeated pre-check | Host checks, Check persistence, shared [Calibration](../src/math/calibration.h), Captured check | Guarded gain change, rollback and fresh preparation. Remote `recordCapturedCheck` can apply its captured gain; recording then requires a fresh pre-check. Calibration and location correction sheets fit their current step and scroll with the actions in view. | Workspace / [field-check tests](../tests/tst_fieldcheckaccumulator.cpp) / UI tests |
+| A/C location comparison, application and enable/disable | Host checks, Check persistence, [Input source](../src/source/inputsource.cpp), [Location check](../qml/Checks/LocationCheck.qml) | One source correction, applied once. Local, Remote and headless captures share the bounded Commands lifecycle; Workspace keeps location-specific evidence and correction rules. Location checks are made through New measurement and its guided checks. | Workspace / [chart tests](../tests/tst_meterplot.cpp) / UI tests |
 | Source binding, capture and bounded concurrent recording | [Input registry](../src/audio/inputstreamregistry.cpp), [Recording](../src/worker/recording.cpp), [SourceArchiveConsumer](../src/audio/capture/sourcearchiveconsumer.cpp) | Uses the input registry and a single queue consumer. The worker-wide limit is four measurements / eight points. | [Input tests](../tests/tst_workerinput.cpp), [source tests](../tests/tst_sourcecapture.cpp), [registry tests](../tests/tst_inputstreamregistry.cpp) |
-| Recording setup, frozen start request, stop, reconnect, retry and archive review | [Recording persistence](../src/workspace/workspace_recording.cpp), [WorkerClient](../src/worker/workerclient.cpp), [Recording dialog](../qml/Measurements/Recording.qml) | Failure and recovery controls stay available: a rejected start can leave the dialog in monitoring state. Raw diagnostics show readings/coverage, not fixed 99/135 dB comparisons independent of the selected profile. | UI / [client tests](../tests/tst_workerclient.cpp) / [worker tests](../tests/tst_measurementworker.cpp) |
+| Recording preparation, confirmed start/stop, reconnect, retry and archive review | [`control::Host` and `control::Commands`](../src/control/commands_recording.cpp), [Workspace recording evidence](../src/workspace/workspace_recording.cpp), [WorkerClient](../src/worker/workerclient.cpp), [Recording dialog](../qml/Measurements/Recording.qml) | Local UI, Remote control and headless operation share the Host → Commands path. Commands automatically starts one asynchronous verification from a fresh ended Recording, without depending on a window or connected Remote client. Workspace freezes the request, scans archive evidence off-thread and journals the verbatim result; status and failures reach every view through typed snapshots. Retry uses the same command. | UI / [client tests](../tests/tst_workerclient.cpp) / [worker tests](../tests/tst_measurementworker.cpp) / [Remote tests](../tests/tst_remote.cpp) |
 | Observation without recording | Input source, [Dashboard](../qml/Measurements/Dashboard.qml) | Bounded display-only history, no archive or new input. It is not recorded evidence. | UI / chart tests |
-| Recorded Live, profile preview and independent measurement windows | WorkerClient measurement subscriptions, Dashboard / [Measurements view](../qml/Measurements/MeasurementsView.qml) | Selected-measurement freshness and targeted Stop. Display-profile overrides do not edit the frozen recording. Closing a view releases its subscription, not capture. | UI / chart / client tests |
+| Recorded Live, profile preview and independent measurement windows | WorkerClient measurement subscriptions, Dashboard / [Measurements view](../qml/MeasurementsView.qml) | Selected-measurement freshness and targeted Stop. Overview cards refresh live assessments only while visible, at most once per second. Display-profile overrides do not edit the frozen recording. Closing a view releases its subscription, not capture. | UI / chart / client tests |
 | Finalized archive import, assessment, history and bounded timelines | Recording persistence, [TimeSeriesArchive](../src/storage/timeseriesarchive.cpp), Assessment, [TimelinePlot](../src/chart/timelineplot.cpp) | Digest verification; coverage and quality are reported. Committed Live and finalized History are separate. | [Archive tests](../tests/tst_timeseriesarchive.cpp), Workspace / UI tests |
 | Measurement report: PDF, JSON and manifest export | [Report persistence](../src/workspace/workspace_reports.cpp), [report view model](../src/report/measurementreport.cpp), [report templates](../src/report/templates), Measurements | One frozen snapshot/export pipeline with rollback and archive re-verification. Archive reads, rendering and hashing run on a worker thread; the UI thread only prepares the request and publishes the result. | [Report tests](../tests/tst_measurementreport.cpp), Workspace tests |
 | Measurement/job/archive deletion and recovery | Measurement persistence, local Measurements / Preparation actions | Host-local only, with identity/path/lock guards and staged cleanup. The same transaction covers owned event clips and refuses changed or unowned evidence. | Workspace / Remote tests |
@@ -226,6 +226,9 @@ referenced trace is unavailable, applying the preset leaves the current view
 unchanged and reports the missing reference. The current view and source
 autosave are restored after a normal close and restart, including changes made
 after selecting a preset; those changes do not overwrite the preset.
+If a chart's selection in the current view cannot be read, the app logs the
+problem and saves the chart's default selection instead. The rest of the
+layout remains unchanged, and the view can still be saved or closed.
 
 In live measurement properties, clicking the delay-finder value (or using
 **Apply estimated delay**) applies it to the source's signal processing.
@@ -337,7 +340,7 @@ preparation selection and measured location corrections belong in
 ## Generator automation
 
 For sine signals, **Octave Down** and **Octave Up** halve or double the
-selected generator's actual frequency, locally or remotely. The frequency
+local generator's actual frequency. The frequency
 field stays synchronized with later generator changes.
 
 The generator properties automate the usual system-tuning routines with the
@@ -781,10 +784,15 @@ choose; never below 10 s or beyond about 2,160 bins per point; a short recording
 keeps about 120 bins). A bin holds the whole archived intervals that start in the
 same bucket of the wall clock, so its rows begin at multiples of its length (the
 first one is shorter); an interval with an uncertain clock continues from the last
-trustworthy time. There is no sample-level resolution. The **level table**
+trustworthy time. A bin also ends at a 30-minute clock window boundary of the
+measurement time zone, so no bin belongs to two windows. There is no sample-level
+resolution. The **level table**
 lists one row per bin: LAeq, LCeq, LZeq and the LCpeak of the bin, and, for a
-profile with a clock-aligned rule, the running LAeq of the observed samples since
-the start of the 30-minute window with its margin to the limit. Each window starts
+profile with a clock-aligned rule, the running LAeq of the window up to the end of
+the bin with its margin to the limit. The archive supplies this running value with
+the same window state as the window result, so the last row of a window shows the
+window's observed LAeq; a window with a gap, a clock discontinuity or invalid
+samples shows no running value (–). Each window starts
 with a heading and ends with its assessed result; a gap is a row of its own and
 is never interpolated. A bin whose LCpeak is above the peak limit is marked, a
 bin whose LAeq is above the window limit is noted for information only.
@@ -1089,7 +1097,9 @@ When no measurements are listed, navigation stays grouped at the top while
 input status and methods remain at the bottom.
 
 **Events** shows local, paginated clip metadata for the selected measurement
-point and the measurement's operator notes labelled by point. Event clips are
+point and the measurement's operator notes labelled by point. The clip list
+loads automatically once the running recording is confirmed, including when
+returning to a measurement. Event clips are
 captured only if enabled in recording setup and at least one supported
 profile trigger exists. The recording setup exposes the per-measurement audio
 budget. Notes can be recorded independently of event audio, at a verified
@@ -1375,6 +1385,9 @@ view changes and windows. An unknown result blocks another request until an
 updated worker status is available and the operator reviews it in
 Live. Reviewing does not itself start or stop recording; retrying requires a
 separate confirmation. A queued request is not presented as completed.
+Waiting for start/stop confirmation uses the neutral progress display, not the
+error label; actual failures and unknown outcomes remain visible. New captures
+are queued for start before the host begins polling their recording status.
 If the selected host changes before a command is confirmed, its result is
 unknown: a warning remains in that measurement window until dismissed. A
 guided check that may still be running also warns on a host change; check the

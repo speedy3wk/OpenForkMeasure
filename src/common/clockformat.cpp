@@ -19,13 +19,38 @@
 #include "math/energyinterval.h"
 
 #include <QDateTime>
+#include <QElapsedTimer>
+#include <QHash>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QVariantMap>
 #include <cmath>
 
 QTimeZone ClockFormat::zone(const QByteArray& id)
 {
-    const QTimeZone requested(id);
-    return !id.isEmpty() && requested.isValid() ? requested : QTimeZone::systemTimeZone();
+    static QMutex mutex;
+    static QHash<QByteArray, QTimeZone> zones;
+    static QElapsedTimer systemZoneAge;
+    static QTimeZone systemZone;
+
+    QMutexLocker lock(&mutex);
+    if (!id.isEmpty()) {
+        const auto cached = zones.constFind(id);
+        if (cached != zones.cend())
+            return cached.value();
+
+        const QTimeZone requested(id);
+        if (requested.isValid()) {
+            zones.insert(id, requested);
+            return requested;
+        }
+    }
+
+    if (!systemZoneAge.isValid() || systemZoneAge.elapsed() >= 1000) {
+        systemZone = QTimeZone::systemTimeZone();
+        systemZoneAge.restart();
+    }
+    return systemZone;
 }
 
 QString ClockFormat::text(qint64 epochSeconds, const QTimeZone& zone, bool seconds)

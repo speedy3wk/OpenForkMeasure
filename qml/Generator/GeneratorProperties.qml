@@ -25,16 +25,12 @@ import OpenForkMeasure.Design as Design
 Item {
     id: control
 
-    property var currentGenerator: (RemoteClient.controlledGenerator && RemoteClient.controlledGenerator.data ? RemoteClient.controlledGenerator.data : GeneratorModel)
+    readonly property GeneratorModel currentGenerator: GeneratorModel
     readonly property AutoShotStateMachine autoShot: GeneratorModel.autoShot
-    readonly property bool localGenerator: currentGenerator === GeneratorModel
 
     function setGeneratorFrequency(frequency: int): void {
         control.currentGenerator.frequency = frequency;
     }
-
-    onLocalGeneratorChanged: if (!localGenerator && autoShot)
-        autoShot.stop()
 
     Design.ScrollView {
         id: generatorScroll
@@ -56,7 +52,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: childrenRect.height
                 spacing: 8
-                enabled: !control.localGenerator || !control.autoShot.busy
+                enabled: !control.autoShot.busy
 
                 //generator type
                 DropDown {
@@ -197,34 +193,6 @@ Item {
 
                     onClicked: control.setGeneratorFrequency(frequencySpinBox.value * 2)
                 }
-
-                DropDown {
-                    id: selectTarget
-
-                    // QStringList::indexOf returns qsizetype, which the compiler cannot
-                    // narrow into the int currentIndex; search the list explicitly.
-                    function generatorIndex(): int {
-                        const generator = RemoteClient.controlledGenerator;
-                        const host = generator && generator.data ? generator.data.host : "Local";
-                        const list = RemoteClient.generatorsList;
-                        for (let i = 0; i < list.length; ++i) {
-                            if (list[i] === host)
-                                return i;
-                        }
-                        return -1;
-                    }
-
-                    enabled: !control.currentGenerator.enabled
-                    model: RemoteClient.generatorsList
-                    currentIndex: selectTarget.generatorIndex()
-                    Design.ToolTip.visible: hovered
-                    Design.ToolTip.text: qsTr("Controlled generator")
-                    width: 240
-
-                    onActivated: function (index: int) {
-                        RemoteClient.selectGenerator(valueAt(index));
-                    }
-                }
             }
 
             Flow {
@@ -249,7 +217,6 @@ Item {
                     objectName: "generatorOutputDevice"
                     textRole: "name"
                     valueRole: "id"
-                    enabled: selectTarget.currentIndex === 0
                     width: Math.max(260, Math.min(420, control.width * 0.38))
                     currentIndex: deviceModel.indexOf(GeneratorModel.deviceId)
                     displayText: deviceSelect.currentIndex >= 0 ? deviceSelect.currentText : deviceSelect.count > 0 ? qsTr("Select output device") : qsTr("No output devices")
@@ -283,7 +250,6 @@ Item {
                     text: qsTr("even inv")
                     width: 96
                     checkable: true
-                    enabled: selectTarget.currentIndex === 0
                     checked: GeneratorModel.evenPolarity
                     Design.ToolTip.visible: hovered
                     Design.ToolTip.text: qsTr("inverse polarity at even channels")
@@ -296,7 +262,6 @@ Item {
 
                     tooltip: qsTr("show only selected sources")
                     dataObject: GeneratorModel
-                    enabled: selectTarget.currentIndex === 0
                     width: 240
                 }
             }
@@ -305,7 +270,6 @@ Item {
                 objectName: "analysisAutoShotSettings"
                 Layout.fillWidth: true
                 spacing: Design.Theme.spacingSmall
-                visible: control.localGenerator
 
                 Design.Divider {
                 }

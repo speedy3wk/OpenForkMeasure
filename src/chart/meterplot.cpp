@@ -79,7 +79,8 @@ MeterPlot::MeterPlot(QObject* parent)
         if (m_settings)
             m_settings->setValue(QStringLiteral("threshold"), m_threshold);
     });
-    connect(this, &MeterPlot::measurementsModeChanged, this, &MeterPlot::choicesChanged);
+    connect(this, &MeterPlot::capabilitiesChanged, this, &MeterPlot::choicesChanged);
+    connect(this, &MeterPlot::historyModeChanged, this, &MeterPlot::choicesChanged);
 
     updateThreshold();
 }
@@ -662,68 +663,45 @@ void MeterPlot::setHistoryMode(bool historyMode)
     if (m_historyMode && !getAvailableTimes().contains(m_rasterTime) && m_type == LeqRaster)
         m_rasterTime = QStringLiteral(" 30 min");
     emit historyModeChanged();
-    emit measurementsModeChanged();
     emit titleChanged();
     emit valueChanged();
 }
 
-bool MeterPlot::measurementsMode() const
+int MeterPlot::capabilities() const
 {
-    return m_measurementsMode;
+    return m_capabilities;
 }
 
-void MeterPlot::setMeasurementsMode(bool measurementsMode)
+void MeterPlot::setCapabilities(int capabilities)
 {
-    if (m_measurementsMode == measurementsMode)
+    if (m_capabilities == capabilities)
         return;
-    m_measurementsMode = measurementsMode;
-    if (m_measurementsMode) {
+    m_capabilities = capabilities;
+    if (!supports(ScaleSelection))
         setMode(SPL);
-        if (!getAvailableTypes().contains(typeName()))
-            setType(RMS);
-    }
-    emit measurementsModeChanged();
+    if (!getAvailableTypes().contains(typeName()))
+        setType(RMS);
+    emit capabilitiesChanged();
 }
 
-QVariantList MeterPlot::rules() const
+bool MeterPlot::supports(Capability capability) const
 {
-    return m_rules;
+    const auto requested = static_cast<int>(capability);
+    return (m_capabilities & requested) == requested;
 }
 
-QList<workspace::ProfileRule> MeterPlot::ruleEntries() const
-{
-    QList<workspace::ProfileRule> result;
-    result.reserve(m_rules.size());
-    for (const auto& entry : m_rules)
-        result.append(workspace::ProfileRule::fromVariantMap(entry.toMap()));
-    return result;
-}
-
-void MeterPlot::setRuleEntries(const QList<workspace::ProfileRule>& rules)
-{
-    QVariantList result;
-    result.reserve(rules.size());
-    for (const auto& rule : rules)
-        result.append(rule.toVariantMap());
-    setRules(result);
-}
-
-void MeterPlot::setRules(const QVariantList& rules)
+void MeterPlot::setRules(const QList<workspace::ProfileRule>& rules)
 {
     if (m_rules == rules)
         return;
     m_rules = rules;
     m_profileRules.clear();
-    for (const auto& entry : rules) {
-        const auto rule = entry.toMap();
-        const auto meter = assessment::meterConfiguration(rule.value(QStringLiteral("metric")).toString(),
-                                                          rule.value(QStringLiteral("windowMinutes")).toInt());
-        bool limitValid = false;
-        const auto limit = rule.value(QStringLiteral("limitDb")).toFloat(&limitValid);
-        if (meter.isEmpty() || !limitValid)
+    for (const auto& rule : rules) {
+        const auto meter = assessment::meterConfiguration(rule.metric, rule.windowMinutes);
+        if (meter.isEmpty() || !rule.hasLimitDb || !std::isfinite(rule.limitDb))
             continue;
-        m_profileRules.push_back({rule.value(QStringLiteral("label"), rule.value(QStringLiteral("metric"))).toString(),
-                                  limit, meter.value("type").toString(), meter.value("curve").toString(),
+        m_profileRules.push_back({rule.label.isNull() ? rule.metric : rule.label, static_cast<float>(rule.limitDb),
+                                  meter.value("type").toString(), meter.value("curve").toString(),
                                   meter.value("time").toString(), meter.value("maximum").toBool(),
                                   meter.value("interpolated").toBool()});
     }
@@ -776,7 +754,7 @@ QString MeterPlot::profileName() const
     if (!m_profileName.isEmpty())
         return m_profileName;
     for (const auto& entry : m_rules) {
-        const auto name = entry.toMap().value(QStringLiteral("profileName")).toString();
+        const auto& name = entry.profileName;
         if (!name.isEmpty())
             return name;
     }
@@ -877,7 +855,7 @@ void MeterPlot::setSettings(Settings* newSettings)
     setInterpolated(
         m_settings->reactValue<MeterPlot, bool>("interpolated", this, &MeterPlot::interpolatedChanged, interpolated())
             .toBool());
-    if (m_measurementsMode)
+    if (!supports(ScaleSelection))
         setMode(SPL);
 }
 
@@ -922,7 +900,7 @@ QStringList MeterPlot::getAvailableTypes() const
     static const Type order[] = {RMS, Peak, Leq, LeqRaster, LE, LEX, Crest, Time, THDN, Gain, Delay};
     QStringList typeList;
     for (const auto type : order) {
-        if (m_measurementsMode && (type == THDN || type == Gain || type == Delay))
+        if (!supports(AnalysisSpecificTypes) && (type == THDN || type == Gain || type == Delay))
             continue;
         // A recorded archive has neither a clock reading nor a crest factor.
         if (m_historyMode && (type == Time || type == Crest))

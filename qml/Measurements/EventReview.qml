@@ -11,7 +11,7 @@ Item {
     id: review
 
     property var measurement: null
-    // The backend interface: WorkspaceProxy in the app, a double in tests.
+    // The backend interface: Host in the app, a double in tests.
     property var backend: null
     readonly property var workspaceBackend: backend
     readonly property bool remote: !!backend && backend.remote === true
@@ -29,8 +29,11 @@ Item {
     property string inspectionKind: ""
     property string inspectionClipId: ""
     property string inspectionContext: ""
+    property string recordingRequestId: ""
     property string clippingRequestId: ""
     property string clippingContext: ""
+    property string annotationRequestId: ""
+    property string noteRequestId: ""
     property bool pendingVerification: false
     property string selectedClipId: ""
     property var verifiedClip: null
@@ -70,7 +73,7 @@ Item {
         const recording = entry || ({
                 valid: false
             });
-        return recording.valid !== false && recording.fresh === true && StateHelpers.recordingConfirmedText(String(recording.state));
+        return recording.valid !== false && recording.fresh === true && StateHelpers.recordingConfirmed(recording.state);
     }
     readonly property bool playerBusy: !!player && (player.state === Core.EventAudioPlayerState.Preparing || player.state === Core.EventAudioPlayerState.Playing || player.state === Core.EventAudioPlayerState.Stopping)
     readonly property var outputChannels: {
@@ -198,6 +201,7 @@ Item {
         annotationError = "";
         noteMessage = "";
         audioEnabled = false;
+        recordingRequestId = "";
         clippingEvents = [];
         clippingRequestId = "";
         clippingContext = "";
@@ -209,23 +213,9 @@ Item {
         resetOutputs();
         if (!localRecording || !point || !workspaceBackend)
             return;
-        const requestMethod = workspaceBackend.recordingRequest;
-        if (typeof requestMethod !== "function")
-            return;
-        const request = requestMethod.call(workspaceBackend, id);
-        if (!request.measurementId) {
-            contextError = workspaceBackend.lastError || qsTr("The recording request is unavailable.");
-            return;
-        }
-        audioEnabled = !!request.eventAudio && request.eventAudio.enabled === true;
-        const requested = (request.points || []).find(function (p) {
-            return p.id === point.id;
+        recordingRequestId = workspaceBackend.call("recordingRequest", {
+            measurementId: id
         });
-        noteSampleRate = requested ? Number(requested.sampleRate) || 0 : 0;
-        loadClipping();
-        loadAnnotations(0);
-        if (active && audioEnabled && recordingConfirmed)
-            loadClips(0);
     }
 
     function loadClips(offset) {
@@ -242,11 +232,11 @@ Item {
     function loadClipping() {
         if (!localRecording || !point || !workspaceBackend || clippingRequestId)
             return;
-        const id = workspaceBackend.clippingEventsAsync(measurement.id, point.id);
-        if (id) {
-            clippingRequestId = id;
-            clippingContext = currentContextKey();
-        }
+        clippingContext = currentContextKey();
+        clippingRequestId = workspaceBackend.call("clippingEvents", {
+            measurementId: measurement.id,
+            measurementPointId: point.id
+        });
     }
 
     // Parses m:ss or h:mm:ss into a source frame; empty means "now".
@@ -262,19 +252,14 @@ Item {
     }
 
     function loadAnnotations(offset) {
-        if (!localRecording || !workspaceBackend)
+        if (!localRecording || !workspaceBackend || annotationRequestId)
             return;
-        const result = workspaceBackend.operatorAnnotations(measurement.id, offset, pageSize);
-        if (result.error) {
-            annotationError = result.error;
-            annotations = [];
-            moreAnnotations = false;
-            return;
-        }
-        annotationError = "";
         annotationOffset = offset;
-        annotations = result.annotations || [];
-        moreAnnotations = result.hasMore === true;
+        annotationRequestId = workspaceBackend.call("operatorAnnotations", {
+            measurementId: measurement.id,
+            offset: offset,
+            limit: pageSize
+        });
     }
 
     function selectClip(id) {
@@ -359,14 +344,14 @@ Item {
             noteMessage = qsTr("Enter the position as m:ss or h:mm:ss, or leave it empty for now.");
             return;
         }
-        if (workspaceBackend.recordOperatorAnnotation(measurement.id, point.id, frame, noteAuthor.text, noteCategory.text, noteText.text)) {
-            noteMessage = qsTr("Operator note saved.");
-            noteFrame.text = "";
-            noteCategory.text = "";
-            noteText.text = "";
-        } else {
-            noteMessage = workspaceBackend.lastError || qsTr("The operator note could not be saved.");
-        }
+        noteRequestId = workspaceBackend.call("recordOperatorAnnotation", {
+            measurementId: measurement.id,
+            measurementPointId: point.id,
+            sampleFrame: frame,
+            author: noteAuthor.text,
+            category: noteCategory.text,
+            text: noteText.text
+        });
     }
 
     function triggerText(clip) {
@@ -393,6 +378,55 @@ Item {
     Component.onCompleted: Qt.callLater(syncContext)
 
     Connections {
+        function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
+            const completed = StateHelpers.command(state) === Core.CommandState.Completed;
+            if (requestId === review.recordingRequestId) {
+                review.recordingRequestId = "";
+                if (!completed || !(result || {}).measurementId) {
+                    review.contextError = error || qsTr("The recording request is unavailable.");
+                    return;
+                }
+                review.audioEnabled = !!result.eventAudio && result.eventAudio.enabled === true;
+                const requested = (result.points || []).find(function (candidate): bool {
+                    return candidate.id === review.point.id;
+                });
+                review.noteSampleRate = requested ? Number(requested.sampleRate) || 0 : 0;
+                review.loadClipping();
+                review.loadAnnotations(0);
+                if (review.active && review.audioEnabled && review.recordingConfirmed)
+                    review.loadClips(0);
+            } else if (requestId === review.clippingRequestId) {
+                review.clippingRequestId = "";
+                if (review.clippingContext === review.currentContextKey() && completed)
+                    review.clippingEvents = (result || {}).events || [];
+            } else if (requestId === review.annotationRequestId) {
+                review.annotationRequestId = "";
+                if (!completed) {
+                    review.annotationError = error || qsTr("Operator annotations are unavailable.");
+                    review.annotations = [];
+                    review.moreAnnotations = false;
+                    return;
+                }
+                review.annotationError = "";
+                review.annotations = (result || {}).annotations || [];
+                review.moreAnnotations = (result || {}).hasMore === true;
+            } else if (requestId === review.noteRequestId) {
+                review.noteRequestId = "";
+                if (!completed) {
+                    review.noteMessage = error || qsTr("The operator note could not be saved.");
+                    return;
+                }
+                review.noteMessage = qsTr("Operator note saved.");
+                if (review.active && typeof noteFrame !== "undefined") {
+                    noteFrame.text = "";
+                    if (typeof noteCategory !== "undefined")
+                        noteCategory.text = "";
+                    if (typeof noteText !== "undefined")
+                        noteText.text = "";
+                }
+            }
+        }
+
         function onEventAudioInspectionFinished(id, result) {
             if (id !== review.inspectionId || review.inspectionContext !== review.currentContextKey())
                 return;
@@ -442,16 +476,6 @@ Item {
         function onOperatorAnnotationsChanged(measurementId) {
             if (review.measurement && measurementId === review.measurement.id)
                 review.loadAnnotations(review.annotationOffset);
-        }
-
-        function onClippingEventsFinished(id: string, result: var) {
-            if (id !== review.clippingRequestId)
-                return;
-            review.clippingRequestId = "";
-            if (review.clippingContext !== review.currentContextKey())
-                return;
-            if (!result.error)
-                review.clippingEvents = result.events || [];
         }
 
         target: review.workspaceBackend

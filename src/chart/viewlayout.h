@@ -66,10 +66,11 @@ struct ViewLayoutPreset {
     Q_PROPERTY(bool builtin MEMBER builtin FINAL)
     Q_PROPERTY(QJsonObject node MEMBER node FINAL)
     Q_PROPERTY(QJsonArray charts MEMBER charts FINAL)
+    Q_PROPERTY(QJsonObject options MEMBER options FINAL)
 
 public:
-    static ViewLayoutPreset fromVariantMap(const QVariantMap& preset);
-    QVariantMap toVariantMap() const;
+    static ViewLayoutPreset fromJson(const QJsonObject& preset);
+    QJsonObject toJson() const;
     bool operator==(const ViewLayoutPreset& other) const;
     bool operator!=(const ViewLayoutPreset& other) const { return !(*this == other); }
 
@@ -78,7 +79,7 @@ public:
     bool builtin = false;
     QJsonObject node;
     QJsonArray charts;
-    QVariantMap rawMap;
+    QJsonObject options;
 };
 
 class ViewLayout : public QObject
@@ -122,13 +123,11 @@ public:
     void setSettingsPrefix(const QString& prefix);
     bool fixedSources() const { return m_fixedSources; }
     void setFixedSources(bool fixed);
-    QVariantList factoryPresets() const { return m_factorySpec; }
     QList<ViewLayoutPreset> factoryPresetEntries() const;
     //! Read-only layouts shipped with the app. Each entry has an id, a name,
     //! a compact layout tree ({"chart": index} or {"orientation", "ratio",
     //! "first", "second"}) and a "charts" list of chart settings. The first
     //! one is the first-start and reset layout of this scope.
-    void setFactoryPresets(const QVariantList& presets);
     void setFactoryPresetEntries(const QList<ViewLayoutPreset>& presets);
 
     Q_INVOKABLE QStringList chartIds() const;
@@ -193,7 +192,7 @@ private:
     QJsonObject m_options;
     QString m_prefix;
     QJsonArray m_presets;
-    QVariantList m_factorySpec;
+    QList<ViewLayoutPreset> m_factorySpec;
     QStringList m_quickIds;
     QString m_currentPresetId;
     QString m_error;

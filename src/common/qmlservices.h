@@ -28,6 +28,8 @@
 #include "audio/eventaudioplayer.h"
 #include "worker/workerclient.h"
 #include "workspace/workspace.h"
+#include "control/commands.h"
+#include "control/host.h"
 #include "remote/remoteclient.h"
 #include "remote/server.h"
 #include "source/sourcelist.h"
@@ -44,6 +46,7 @@ template <typename T> class Instance
 {
 public:
     static void set(T* instance) { s_instance = instance; }
+    static T* get() { return s_instance.data(); }
     static T* create(QJSEngine* engine)
     {
         T* instance = s_instance.data();
@@ -143,24 +146,11 @@ public:
     }
 };
 
-struct MeasurementWorkspaceSingleton {
-    Q_GADGET
-    QML_FOREIGN(workspace::Workspace)
-    QML_SINGLETON
-    QML_NAMED_ELEMENT(MeasurementWorkspace)
-
-public:
-    static workspace::Workspace* create(QQmlEngine*, QJSEngine* engine)
-    {
-        return qmlservices::Instance<workspace::Workspace>::create(engine);
-    }
-};
-
-struct MeasurementWorkerSingleton {
+struct WorkerSingleton {
     Q_GADGET
     QML_FOREIGN(worker::WorkerClient)
     QML_SINGLETON
-    QML_NAMED_ELEMENT(MeasurementWorker)
+    QML_NAMED_ELEMENT(Worker)
 
 public:
     static worker::WorkerClient* create(QQmlEngine*, QJSEngine* engine)
@@ -218,6 +208,19 @@ public:
     static remote::Client* create(QQmlEngine*, QJSEngine* engine)
     {
         return qmlservices::Instance<remote::Client>::create(engine);
+    }
+};
+
+struct LocalHostSingleton {
+    Q_GADGET
+    QML_FOREIGN(control::Host)
+    QML_SINGLETON
+    QML_NAMED_ELEMENT(LocalHost)
+
+public:
+    static control::Host* create(QQmlEngine*, QJSEngine* engine)
+    {
+        return qmlservices::Instance<control::Host>::create(engine);
     }
 };
 

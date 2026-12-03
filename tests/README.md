@@ -1,8 +1,8 @@
 # Tests
 
 The suite covers DSP, measurement, recording, remote and UI behavior with
-synthetic data. `ctest` runs 31 suites; on Unix with Bash and Python 3 it also
-tests the QML report. Build `OpenForkMeasureTests` first.
+synthetic data. `ctest` runs the configured suites; on Unix with Bash and
+Python 3 it also tests the QML report. Build `OpenForkMeasureTests` first.
 
 Suites that use settings, autosave or remote state call
 `testisolation::isolateAppData()` (`testisolation.h`). It redirects the
@@ -11,11 +11,34 @@ and removes it on exit, so tests never touch the real user folders.
 
 Covered behavior:
 
+- Event-audio lists load automatically after worker confirmation for both typed
+  and text recording states, including after leaving and returning to a measurement;
+  stale point responses do not replace the current list.
 - Leq constant-level and energetic averaging
+- Recording lifecycle through Host and Commands: explicit start/stop
+  confirmation, rejection of caller-supplied frozen requests, fresh worker
+  status before stop/import, source acoustic check preparation and start in one
+  command, automatic archive verification without a window, host observation
+  independent of Measurement windows, off-thread
+  verification failure and retry through the same Host command, remote archive
+  status snapshots, and preservation of the Measurement when verification fails
+- Recording setup keeps pending confirmation out of the error label, starts
+  without premature worker-status errors, and retains visible start rejection
+  with retry of the unchanged frozen request
+- Check capture through the shared Host → Commands flow: confirmation and
+  whole-second request validation, worker readiness, duplicate rejection,
+  fresh stopped-capture checks before inspection/persistence,
+  local and Remote guided-check persistence, bounded cross-subject ownership,
+  release on close/retry, location capture → inspect → apply through Host,
+  and the local-only source-calibration policy. Workspace tests continue to
+  cover durable evidence validation independently.
 - FIFO float/complex averaging excludes NaN and infinity on insertion and
   eviction; transfer magnitude and phase recover after a silent reference
   without resetting the average
 - Z-weighting pass-through
+- Shared calibration level offsets preserve the previous floating-point
+  operation order bit-for-bit across representative pressure scales and
+  detector Leq/Fast/Slow results
 - Log (LTW) transform bit-identical to the original accumulation across
   windows, norms, alignments, denominators and buffer wrap; `logBenchmark`
   times one transform
@@ -53,6 +76,10 @@ Covered behavior:
   `"Measurement"` sources to `InputSource`, resolving `Union`/`Windowing`/`Group`
   references, and keeping `StandardLine` `FFT14` defaults) plus `.txt`, `.cal`,
   `.csv`, `.frd` and `.wav` exports
+- Analysis and Measurements Numeric tiles expose their intended controls and
+  meter types through view capabilities; trace selections persist as typed
+  source-ID lists and remain validated in layout snapshots; an unreadable
+  current selection does not block saving and closing the view
 - Weighting and meter name mappings
 - Calibration CSV/TSV parsing, sorting, clamping, and interpolation
 - Remote TCP frame headers, fragmented input and bounded payload handling
@@ -246,8 +273,14 @@ reset keep the running windows. Numeric-to-Timeline switches retain the
 measurement viewport, corrections and limit; fixed-source properties hide
 dashboard-managed time controls without removing Analysis controls. Initial
 observation skips stored traces and preserves explicit deselection on source
-list changes. Remote point editing/removal is disabled in QML and denied by the workspace
-proxy. Event tests click the timeline markers inside the shared split layout.
+list changes. Remote point editing/removal is disabled in QML and denied by the
+Host. Local and remote Host snapshots are compared as the same typed records,
+two windows share one Host object while retaining scoped timeline sources, and
+switching the view releases old subscriptions without routing late command
+results into the new Host. Recording commands stay busy when disconnect leaves
+their outcome unknown; the remote tests require a current snapshot before
+review and verify that worker confirmation updates the pending count. Event
+tests click the timeline markers inside the shared split layout.
 
 Input-volume tests cover the worker documenting a changed system volume
 without stopping the capture, its import into recording evidence, the report
@@ -296,7 +329,9 @@ deciding value), the evidence bar (complete only with both checks, one complete 
 window, a steady input volume and no overload) and the level table (window headings and results, running
 level, a peak above its limit, a gap row). The archive test checks that the rows
 of a report timeline begin at multiples of the bucket length of the wall clock and
-carry the unweighted level.
+carry the unweighted level, and that with a time zone a row never crosses a
+30-minute clock window (a 13 s bin across 00:30:00) and its `windowLeqADb` at the
+window end is bit for bit the window's `observedLeqADb`.
 Native snapshots also cover a reset followed by different energy at identical
 sample positions and clearing the timeline when switching to rolling meters.
 Deactivation and input-error notifications expose an already-cleared timeline,

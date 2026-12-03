@@ -2,6 +2,7 @@
 #define SOURCE_MEASUREMENTTIMELINESOURCE_H
 
 #include "abstract/source.h"
+#include "workspace/workspacevalues.h"
 
 #include <atomic>
 #include <deque>
@@ -22,8 +23,8 @@ public:
     Shared::Source clone() const override;
     bool cloneable() const override;
 
-    bool update(const QVariantMap& point, const QVariantList& intervals, bool historical = false,
-                const QVariantMap& location = {});
+    bool update(const workspace::RecordingPoint& point, const QJsonArray& intervals, bool historical = false,
+                const workspace::LocationCorrection& location = {});
     Abstract::StatisticReading levelStatistic(Abstract::LevelStatistic statistic, Weighting::Curve curve,
                                               Meter::Time time, unsigned int minutes) const override;
     bool resetLevelStatistics() override;
@@ -63,7 +64,7 @@ private slots:
 
 private:
     struct Snapshot : math::EnergyTimeline {
-        QVariantMap point;
+        workspace::RecordingPoint point;
         bool historical = false;
     };
 

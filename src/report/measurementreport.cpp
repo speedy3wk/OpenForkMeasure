@@ -1157,7 +1157,8 @@ std::optional<double> ruleLimit(const ReportContext& ctx, const char* metric)
 
 // The level table of a point: one row per interval of the overview timeline. With a clock-aligned window rule
 // the rows are grouped by window, each window starting with a heading and closing with its assessed result,
-// and every row carries the running level of its window. Gaps are rows of their own, never interpolated.
+// and every row carries the running level of its window as the archive supplies it (windowLeqADb). Gaps are rows of
+// their own, never interpolated.
 Model levelTable(const ReportContext& ctx, const PointReport& report, const QJsonArray& timelineRows,
                  double correctionA, double correctionC)
 {
@@ -1193,7 +1194,6 @@ Model levelTable(const ReportContext& ctx, const PointReport& report, const QJso
                      {"provisional", provisional}};
     };
     int current = -1;
-    double energy = 0, observedSeconds = 0;
     bool hasNotes = false;
     QDateTime firstRow, lastRowEnd;
     const auto closeWindow = [&] {
@@ -1241,7 +1241,6 @@ Model levelTable(const ReportContext& ctx, const PointReport& report, const QJso
     };
     const auto openWindow = [&](int index, const QDateTime& firstStart) {
         current = index;
-        energy = observedSeconds = 0;
         const auto& window = windows.at(index);
         rows.append(separator("head",
                               ctx.translate("report", "Window %1 | %2 - %3 | recorded from %4")
@@ -1271,17 +1270,11 @@ Model levelTable(const ReportContext& ctx, const PointReport& report, const QJso
                 "gap",
                 ctx.translate("report", "Not recorded %1 - %2").arg(clockText(previousEndTime), clockText(start))));
         first = false;
-        const bool clean = entry.value("inputClean").toBool() || clippedRow(entry);
         const auto a = entry.value("leqADb");
-        double running = std::numeric_limits<double>::quiet_NaN();
-        if (windowed && current >= 0) {
-            if (clean && finiteLevel(a)) {
-                energy += std::pow(10.0, (a.toDouble() + correctionA) / 10.0) * recordedSeconds;
-                observedSeconds += recordedSeconds;
-            }
-            if (observedSeconds > 0)
-                running = 10.0 * std::log10(energy / observedSeconds);
-        }
+        const auto windowLeq = entry.value("windowLeqADb");
+        const double running = windowed && current >= 0 && finiteLevel(windowLeq)
+                                   ? windowLeq.toDouble() + correctionA
+                                   : std::numeric_limits<double>::quiet_NaN();
         const auto peakValue = entry.value("lcpeakInterpolatedEstimateDb");
         const bool overPeak = peakLimit && finiteLevel(peakValue) && peakValue.toDouble() + correctionC > *peakLimit;
         const bool overLeq = leqLimit && finiteLevel(a) && a.toDouble() + correctionA > *leqLimit;

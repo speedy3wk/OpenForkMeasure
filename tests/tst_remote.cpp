@@ -1,6 +1,7 @@
 #include <QtTest>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QSslServer>
 #include <QSslSocket>
@@ -15,11 +16,13 @@
 #include <QSqlQuery>
 #include <QStandardPaths>
 #include <QThread>
+#include <QTimer>
 #include <algorithm>
 #include <atomic>
 #include <utility>
 
 #include "remote/identity.h"
+#include "assessment/assessment.h"
 #include "remote/network.h"
 #include "remote/tcpreceiver.h"
 #include "remote/server.h"
@@ -29,7 +32,8 @@
 #include "source/sourcelist.h"
 #include "source/inputsource.h"
 #include "workspace/workspace.h"
-#include "workspace/workspaceproxy.h"
+#include "workspacejson.h"
+#include "control/host.h"
 #include "worker/workerclient.h"
 #include "worker/workerserver.h"
 #include "audio/stream.h"
@@ -107,7 +111,57 @@ static QQuickItem* findVisual(QQuickItem* item, const QString& name)
         if (auto* match = findVisual(child, name))
             return match;
     }
+
     return nullptr;
+}
+
+static control::Commands* attachHostCommands(remote::Server& server, workspace::Workspace* workspace,
+                                             worker::WorkerClient* worker, std::shared_ptr<SourceList> sources = {},
+                                             std::shared_ptr<Generator> generator = {})
+{
+    auto* commands = new control::Commands(workspace, worker, std::move(sources), std::move(generator), &server);
+    server.setHostCommands(commands);
+    return commands;
+}
+
+static void setSyntheticWorkerInput(worker::WorkerServer& server, const std::function<float()>& level,
+                                    int intervalMs = 5, int framesPerPacket = 240)
+{
+    server.setInputOpener(
+        [level, intervalMs, framesPerPacket](const QString&, InputDevice* endpoint, const audio::Format& format) {
+            const auto amplitude = level();
+            if (amplitude <= 0)
+                return static_cast<audio::Stream*>(nullptr);
+            auto* stream = new audio::Stream(format);
+            auto* timer = new QTimer(stream);
+            auto frame = std::make_shared<quint64>(0);
+            auto seed = std::make_shared<quint32>(0x12345678);
+            auto samples = std::make_shared<std::vector<float>>(std::size_t(framesPerPacket));
+            const auto start = QDateTime::currentMSecsSinceEpoch();
+            endpoint->open(QIODevice::WriteOnly);
+            QObject::connect(timer, &QTimer::timeout, stream,
+                             [endpoint, frame, seed, start, amplitude, samples, rate = format.sampleRate]() {
+                                 for (auto& sample : *samples) {
+                                     *seed = *seed * 1664525u + 1013904223u;
+                                     const auto noise = float((*seed >> 8) & 0x00ffffffu) / 8388607.5f - 1.0f;
+                                     sample = noise * amplitude;
+                                 }
+                                 const audio::InputTiming timing{
+                                     *frame, qint64(*frame * 1000000000 / rate), start + qint64(*frame * 1000 / rate),
+                                     audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |
+                                         audio::InputTiming::UtcTimeValid};
+                                 endpoint->writePacket(reinterpret_cast<const char*>(samples->data()),
+                                                       qint64(samples->size() * sizeof(float)), timing);
+                                 *frame += samples->size();
+                             });
+            QObject::connect(stream, &audio::Stream::closeMe, stream, [stream, timer, endpoint]() {
+                timer->stop();
+                endpoint->close();
+                stream->deleteLater();
+            });
+            timer->start(intervalMs);
+            return stream;
+        });
 }
 
 // A measurement host with one prepared measurement. `hold()` keeps every asynchronous export in its staging
@@ -143,14 +197,15 @@ struct ReportHost {
         if (!remote::Identity::parsePairingCode(code, pairing) || !workspace.initialize() ||
             !workspace.createJob("Report host", "custom"))
             return false;
-        const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+        const auto jobId = testsupport::jobJson(workspace).first().toMap().value("id").toString();
         if (!workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(QUuid::WithoutBraces),
                                 {{"microphone", "Mic"}, {"interface", "Input"}, {"calibrator", "Calibrator"}}) ||
             !workspace.prepareMeasurement(jobId, "Report host measurement", "Operator"))
             return false;
-        measurementId = workspace.measurements().first().toMap().value("id").toString();
+        measurementId = testsupport::measurementJson(workspace).first().toMap().value("id").toString();
         auto sources = std::make_shared<SourceList>(nullptr, false);
         service.setSourceList(sources);
+        attachHostCommands(service, &workspace, &worker, sources, generator);
         service.setWorkspaceServices(&workspace, &worker);
         service.setReportStorageDirectory(reports);
         server.setTcpCallback([this](const QHostAddress&& address, const QByteArray&& data) {
@@ -253,11 +308,14 @@ private slots:
     void compressedFramesAreRejectedWithoutExpansion();
     void persistentPairingRestartAndRevocation();
     void remoteSnapshotCreatesDefaultJobOnce();
+    void workspaceSnapshotTransportsRecordingImportStatus();
     void pairedObserverReadsServerWorkspaceAndCannotDelete();
     void generatorRequiresSeparateGrantAndReportsPending();
     void remoteLiveLeqPreservesUnavailableAndSilentValues();
     void remoteTimelinePreservesSamplesAndWeightings();
     void remoteDelayUsesSourceSamplesAndRate();
+    void checkCaptureOwnershipIsBounded();
+    void locationCaptureUsesHostCommands();
     void recordingContinuesAcrossNetworkLoss();
     void reportRejectsCorruptAndOversizedChunks();
     void reportExportRunsOnTheLowPriorityPoolAndKeepsTheHostResponsive();
@@ -267,6 +325,8 @@ private slots:
     void unpairedPeerCannotPollReportStatus();
     void clientPollsCancelsAndGivesUp();
     void proxyImmediateFailuresAreQueued();
+    void hostCommandsUseOneImplementation();
+    void hostProxyCompletesLocalAndRemoteCommands();
     void remoteCommandFailureSurfacesAndClears();
     void cleanupTestCase();
 };
@@ -306,6 +366,23 @@ void RemoteIdentityTest::compressedFramesAreRejectedWithoutExpansion()
     QCOMPARE(calls, 0);
 }
 
+void RemoteIdentityTest::workspaceSnapshotTransportsRecordingImportStatus()
+{
+    workspace::RecordingImportStatus failed;
+    failed.measurementId = QStringLiteral("measurement-id");
+    failed.state = QStringLiteral("failed");
+    failed.error = QStringLiteral("Archive verification failed.");
+    workspace::RecordingImports imports;
+    imports.entries.append(failed);
+    imports.count = static_cast<int>(imports.entries.size());
+
+    remote::WorkspaceSnapshot snapshot;
+    snapshot.updateFromJson({{"protocolVersion", remote::PROTOCOL_VERSION}, {"recordingImports", imports.toJson()}});
+    const auto status = snapshot.recordingImports().forMeasurement("measurement-id");
+    QCOMPARE(status.stateValue(), RecordingImportState::Failed);
+    QCOMPARE(status.error, QStringLiteral("Archive verification failed."));
+}
+
 void RemoteIdentityTest::persistentPairingRestartAndRevocation()
 {
     QTemporaryDir state(QDir(QCoreApplication::applicationDirPath()).filePath("remote-pairing-XXXXXX"));
@@ -320,6 +397,7 @@ void RemoteIdentityTest::persistentPairingRestartAndRevocation()
     server.setIdentityDirectory(identity);
     server.setListenPort(0);
     server.setSourceList(sources);
+    attachHostCommands(server, &workspace, &worker, sources);
     server.setWorkspaceServices(&workspace, &worker);
     QVERIFY2(server.start(), qPrintable(server.lastError()));
     const auto port = server.listenPort();
@@ -372,6 +450,7 @@ void RemoteIdentityTest::persistentPairingRestartAndRevocation()
     changedServer.setIdentityDirectory(QDir(state.path()).filePath("changed-server"));
     changedServer.setListenPort(port);
     changedServer.setSourceList(sources);
+    attachHostCommands(changedServer, &workspace, &worker, sources);
     changedServer.setWorkspaceServices(&workspace, &worker);
     QVERIFY(changedServer.start());
     client.disconnectHost(peer);
@@ -404,7 +483,7 @@ void RemoteIdentityTest::generatorRequiresSeparateGrantAndReportsPending()
     worker::WorkerClient worker(workerDirectory, QString(), {});
     worker.connectToWorker(false);
     QTRY_COMPARE_WITH_TIMEOUT(worker.connectionState(), QStringLiteral("ready"), 10000);
-    QTRY_VERIFY_WITH_TIMEOUT(worker.status().contains("activeMeasurements"), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(worker.statusSnapshot().hasActiveMeasurements, 10000);
     auto generator = std::make_shared<Generator>(nullptr);
     remote::Server service(generator);
     auto sources = std::make_shared<SourceList>(nullptr, false);
@@ -430,7 +509,8 @@ void RemoteIdentityTest::generatorRequiresSeparateGrantAndReportsPending()
     audio::DeviceInfo input(inputSource->deviceId(), "synthetic");
     input.setName("Host input");
     input.setInputChannels({"Mic", "Reference"});
-    service.setDeviceListProvider([output, input] { return audio::DeviceInfo::List{output, input}; });
+    auto* commands = attachHostCommands(service, &workspace, &worker, sources, generator);
+    commands->setDeviceListProvider([output, input] { return audio::DeviceInfo::List{output, input}; });
     service.setWorkspaceServices(&workspace, &worker);
     remote::Network server, client;
     QVERIFY(server.configureServer(certificate, privateKey, pairing.secret, 0));
@@ -444,7 +524,7 @@ void RemoteIdentityTest::generatorRequiresSeparateGrantAndReportsPending()
     int replies = 0;
     auto request = [&](QJsonObject arguments, const QString& operation = "setGenerator") {
         const QJsonObject message{{"protocolVersion", remote::PROTOCOL_VERSION},
-                                  {"message", "workspaceCommand"},
+                                  {"message", "command"},
                                   {"commandId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
                                   {"operation", operation},
                                   {"arguments", arguments}};
@@ -636,13 +716,59 @@ void RemoteIdentityTest::generatorRequiresSeparateGrantAndReportsPending()
     }
     for (const auto& kind : {"input", "stored", "filter", "union", "windowing", "standard", "equalizer"})
         QVERIFY2(kinds.contains(kind), kind);
+
+    service.setIdentityDirectory(QDir(state.path()).filePath("client-command-server"));
+    service.setListenPort(0);
+    QVERIFY2(service.start(), qPrintable(service.lastError()));
+    {
+        remote::Client manager(nullptr);
+        manager.setDiscoveryEnabled(false);
+        auto clientSources = std::make_shared<SourceList>(nullptr, false);
+        manager.setSourceList(clientSources);
+        manager.addHost("127.0.0.1", service.listenPort(), service.pairingCode());
+        auto* host = qobject_cast<remote::Client*>(manager.hosts().first().value<QObject*>());
+        QVERIFY(host);
+        QTRY_VERIFY2_WITH_TIMEOUT(host->connectionState() == QStringLiteral("connected"), qPrintable(host->lastError()),
+                                  10000);
+        QTRY_VERIFY_WITH_TIMEOUT(host->workspaceSnapshotView()->controlEnabled(), 10000);
+        const auto findRemoteInput = [&]() {
+            for (const auto& source : *clientSources) {
+                const auto item = std::dynamic_pointer_cast<remote::InputItem>(source);
+                if (item && item->sourceId() == inputSource->uuid())
+                    return item;
+            }
+            return std::shared_ptr<remote::InputItem>{};
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(findRemoteInput(), 10000);
+        auto* remoteInput = findRemoteInput().get();
+        QVERIFY(remoteInput);
+
+        QSignalSpy commandReplies(host, &remote::Client::commandFinished);
+        remoteInput->resetAverage();
+        QTRY_COMPARE_WITH_TIMEOUT(commandReplies.count(), 1, 10000);
+        QCOMPARE(commandReplies.first().at(1).toMap().value("state").toString(), QStringLiteral("completed"));
+
+        const auto sourceCount = sources->size();
+        QVERIFY(!remoteInput->store());
+        QTRY_COMPARE_WITH_TIMEOUT(commandReplies.count(), 2, 10000);
+        QCOMPARE(commandReplies.at(1).at(1).toMap().value("state").toString(), QStringLiteral("completed"));
+        QTRY_COMPARE_WITH_TIMEOUT(sources->size(), static_cast<qsizetype>(sourceCount + 1), 10000);
+
+        remoteInput->applyAutoGain(94 - 140);
+        QTRY_COMPARE_WITH_TIMEOUT(commandReplies.count(), 3, 10000);
+        const auto autoGainReply = commandReplies.at(2).at(1).toMap();
+        QCOMPARE(autoGainReply.value("state").toString(), QStringLiteral("rejected"));
+        QVERIFY(autoGainReply.value("error").toString().contains("settle"));
+        QVERIFY(inputSource->configurationError().contains("settle"));
+    }
+
     QVERIFY(workspace.createJob("Frozen source", "custom"));
-    const auto job = workspace.jobs().first().toMap().value("id").toString();
+    const auto job = testsupport::jobJson(workspace).first().toMap().value("id").toString();
     QVERIFY(workspace.addPoint(job, "Point", sourceId,
                                {{"microphone", "Mic"},
                                 {"interface", "Input"},
                                 {"calibrator", "Calibrator"},
-                                {"sourceSnapshot", inputSource->toJSON().toVariantMap()}}));
+                                {"sourceSnapshot", inputSource->toJSON()}}));
     QVERIFY(workspace.prepareMeasurement(job, "Frozen", "Operator"));
     request({{"sourceId", sourceId}, {"field", "gain"}, {"value", 13}, {"confirmed", true}}, "setSource");
     QTRY_COMPARE_WITH_TIMEOUT(replies, snapshotReplies + 1, 10000);
@@ -812,10 +938,25 @@ void RemoteIdentityTest::remoteSnapshotCreatesDefaultJobOnce()
     QTemporaryDir directory;
     workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
     worker::WorkerClient worker(directory.filePath("worker"), {}, {});
+    remote::Server unavailable({});
+    unavailable.setSourceList(std::make_shared<SourceList>(nullptr, false));
+    unavailable.setControlEnabled(true);
+    unavailable.setWorkspaceServices(&workspace, &worker);
+    const auto unavailableReply = QJsonDocument::fromJson(unavailable.tcpCallback(
+        QHostAddress(QHostAddress::LocalHost),
+        QJsonDocument(QJsonObject{{"protocolVersion", remote::PROTOCOL_VERSION},
+                                  {"message", "command"},
+                                  {"commandId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+                                  {"operation", "renameJob"},
+                                  {"arguments", QJsonObject{}}})
+            .toJson(QJsonDocument::Compact)));
+    QCOMPARE(unavailableReply.object().value("state").toString(), QStringLiteral("unavailable"));
     remote::Server service({});
-    service.setSourceList(std::make_shared<SourceList>(nullptr, false));
+    auto sources = std::make_shared<SourceList>(nullptr, false);
+    service.setSourceList(sources);
+    auto* commands = attachHostCommands(service, &workspace, &worker, sources);
     service.setWorkspaceServices(&workspace, &worker);
-    service.setDeviceListProvider([] { return audio::DeviceInfo::List{}; });
+    commands->setDeviceListProvider([] { return audio::DeviceInfo::List{}; });
     const auto request =
         QJsonDocument(QJsonObject{{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "workspaceSnapshot"}})
             .toJson(QJsonDocument::Compact);
@@ -833,7 +974,6 @@ void RemoteIdentityTest::remoteSnapshotCreatesDefaultJobOnce()
     QVERIFY(workspace.renameJob(id, "Renamed"));
     QCOMPARE(snapshot().value("jobs").toArray().first().toObject().value("name").toString(), QString("Renamed"));
     QVERIFY(workspace.deleteJob(id));
-    service.setWorkspaceServices(&workspace, &worker);
     QVERIFY(snapshot().value("jobs").toArray().isEmpty());
 }
 
@@ -854,12 +994,12 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     workspace::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
     QVERIFY(workspace.initialize());
     QVERIFY(workspace.createJob("Paired observer test", "custom"));
-    const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+    const auto jobId = testsupport::jobJson(workspace).first().toMap().value("id").toString();
     const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     QVERIFY(workspace.addPoint(jobId, "Point", sourceId,
                                {{"microphone", "Mic"}, {"interface", "Input"}, {"calibrator", "Calibrator"}}));
     QVERIFY(workspace.prepareMeasurement(jobId, "Remote report", "Operator"));
-    const auto measurementId = workspace.measurements().first().toMap().value("id").toString();
+    const auto measurementId = testsupport::measurementJson(workspace).first().toMap().value("id").toString();
     worker::WorkerClient worker(QDir(state.path()).filePath("worker"), QString(), {});
     auto generatorFixture = std::make_shared<Generator>(nullptr);
     remote::Server service(generatorFixture);
@@ -878,8 +1018,9 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     audio::DeviceInfo outputFixture(generatorFixture->deviceId(), "synthetic");
     outputFixture.setName("Synthetic host output");
     outputFixture.setOutputChannels({"Host left", "Host right"});
-    service.setDeviceListProvider([outputFixture] { return audio::DeviceInfo::List{outputFixture}; });
     service.setSourceList(sources);
+    auto* commands = attachHostCommands(service, &workspace, &worker, sources, generatorFixture);
+    commands->setDeviceListProvider([outputFixture] { return audio::DeviceInfo::List{outputFixture}; });
     service.setWorkspaceServices(&workspace, &worker);
     service.setReportStorageDirectory(QDir(state.path()).filePath("reports"));
     remote::Network server, client;
@@ -907,11 +1048,11 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QTRY_COMPARE_WITH_TIMEOUT(replies, 1, 10000);
     QCOMPARE(response.value("message").toString(), QStringLiteral("workspaceSnapshot"));
     QVERIFY(response.value("profileTemplatesAvailable").toBool());
-    QCOMPARE(response.value("metricCatalog").toArray(), QJsonArray::fromVariantList(workspace.metricCatalog()));
+    QCOMPARE(response.value("metricCatalog").toArray(), assessment::metricCatalog());
     QCOMPARE(response.value("jobs").toArray().size(), 1);
     QCOMPARE(response.value("jobs").toArray().first().toObject().value("name").toString(),
              QStringLiteral("Paired observer test"));
-    QCOMPARE(response.value("reportLayouts").toArray(), QJsonArray::fromVariantList(workspace.reportLayoutDetails()));
+    QCOMPARE(response.value("reportLayouts").toArray(), workspace.reportLayoutDetails());
     QCOMPARE(response.value("reportLayouts").toArray().first().toObject().value("id").toString(), QString("default"));
 
     request({{"protocolVersion", remote::PROTOCOL_VERSION},
@@ -928,27 +1069,28 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
              {"message", "command"},
              {"data", QJsonObject{{"name", "deleteMeasurement"}}}});
     QTRY_COMPARE_WITH_TIMEOUT(replies, 3, 10000);
-    QCOMPARE(response.value("message").toString(), QStringLiteral("error"));
-    QCOMPARE(workspace.jobs().size(), 1);
+    QCOMPARE(response.value("message").toString(), QStringLiteral("commandResult"));
+    QCOMPARE(response.value("state").toString(), QStringLiteral("denied"));
+    QCOMPARE(testsupport::jobJson(workspace).size(), 1);
     const auto commandId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QJsonObject command{{"protocolVersion", remote::PROTOCOL_VERSION},
-                              {"message", "workspaceCommand"},
+                              {"message", "command"},
                               {"commandId", commandId},
                               {"operation", "createJob"},
                               {"arguments", QJsonObject{{"name", "Remote job"}, {"profileId", "custom"}}}};
     request(command);
     QTRY_COMPARE_WITH_TIMEOUT(replies, 4, 10000);
     QCOMPARE(response.value("state").toString(), QStringLiteral("denied"));
-    QCOMPARE(workspace.jobs().size(), 1);
+    QCOMPARE(testsupport::jobJson(workspace).size(), 1);
     service.setControlEnabled(true);
     request(command);
     QTRY_COMPARE_WITH_TIMEOUT(replies, 5, 10000);
     QCOMPARE(response.value("state").toString(), QStringLiteral("completed"));
-    QCOMPARE(workspace.jobs().size(), 2);
+    QCOMPARE(testsupport::jobJson(workspace).size(), 2);
     request(command);
     QTRY_COMPARE_WITH_TIMEOUT(replies, 6, 10000);
     QCOMPARE(response.value("state").toString(), QStringLiteral("completed"));
-    QCOMPARE(workspace.jobs().size(), 2);
+    QCOMPARE(testsupport::jobJson(workspace).size(), 2);
     auto reused = command;
     reused["operation"] = "deleteMeasurement";
     request(reused);
@@ -958,7 +1100,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     request(reused);
     QTRY_COMPARE_WITH_TIMEOUT(replies, 8, 10000);
     QCOMPARE(response.value("state").toString(), QStringLiteral("denied"));
-    QCOMPARE(workspace.jobs().size(), 2);
+    QCOMPARE(testsupport::jobJson(workspace).size(), 2);
 
     request({{"protocolVersion", remote::PROTOCOL_VERSION},
              {"message", "reportBegin"},
@@ -1041,11 +1183,11 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QVERIFY(response.value("string").toString().contains("only on the measurement host"));
     QCOMPARE(failures, 0);
 
-    const auto frozenProfile = workspace.measurements().first().toMap().value("profile").toMap();
-    const auto profileCount = workspace.profiles().size();
+    const auto frozenProfile = testsupport::measurementJson(workspace).first().toMap().value("profile").toMap();
+    const auto profileCount = testsupport::profileJson(workspace).size();
     const auto sendPlanningCommand = [&](const QString& operation, const QJsonObject& arguments) {
         request({{"protocolVersion", remote::PROTOCOL_VERSION},
-                 {"message", "workspaceCommand"},
+                 {"message", "command"},
                  {"commandId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
                  {"operation", operation},
                  {"arguments", arguments}});
@@ -1055,7 +1197,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     sendPlanningCommand("renameJob", {{"jobId", jobId}, {"name", "Remote rename"}});
     QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
     QCOMPARE(response.value("state").toString(), "denied");
-    QCOMPARE(workspace.jobs().first().toMap().value("name").toString(), QString("Paired observer test"));
+    QCOMPARE(testsupport::jobJson(workspace).first().toMap().value("name").toString(), QString("Paired observer test"));
     service.setControlEnabled(true);
     sendPlanningCommand("renameJob", {{"jobId", jobId}, {"name", ""}});
     QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
@@ -1063,19 +1205,19 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     sendPlanningCommand("renameJob", {{"jobId", jobId}, {"name", "Remote rename"}});
     QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
     QCOMPARE(response.value("state").toString(), "completed");
-    QCOMPARE(workspace.jobs().first().toMap().value("name").toString(), QString("Remote rename"));
+    QCOMPARE(testsupport::jobJson(workspace).first().toMap().value("name").toString(), QString("Remote rename"));
     sendPlanningCommand("updateJobDetails", {{"jobId", jobId}, {"venue", "Remote hall"}, {"client", "Remote client"}});
     QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
     QCOMPARE(response.value("state").toString(), "completed");
-    QCOMPARE(workspace.jobs().first().toMap().value("venue").toString(), QString("Remote hall"));
-    QCOMPARE(workspace.jobs().first().toMap().value("client").toString(), QString("Remote client"));
-    QCOMPARE(workspace.measurements().first().toMap().value("profile").toMap(), frozenProfile);
+    QCOMPARE(testsupport::jobJson(workspace).first().toMap().value("venue").toString(), QString("Remote hall"));
+    QCOMPARE(testsupport::jobJson(workspace).first().toMap().value("client").toString(), QString("Remote client"));
+    QCOMPARE(testsupport::measurementJson(workspace).first().toMap().value("profile").toMap(), frozenProfile);
     sendPlanningCommand(
         "saveProfile",
         {{"name", "Remote template"}, {"assessmentRules", QJsonArray{}}, {"rationale", ""}, {"profileId", 42}});
     QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
     QCOMPARE(response.value("state").toString(), "rejected");
-    QCOMPARE(workspace.profiles().size(), profileCount);
+    QCOMPARE(testsupport::profileJson(workspace).size(), profileCount);
     service.setControlEnabled(false);
     sendPlanningCommand("saveProfile",
                         {{"name", "Remote template"}, {"assessmentRules", QJsonArray{}}, {"rationale", ""}});
@@ -1086,31 +1228,33 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
                         {{"name", "Remote template"}, {"assessmentRules", QJsonArray{}}, {"rationale", ""}});
     QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
     QCOMPARE(response.value("state").toString(), "completed");
-    QCOMPARE(workspace.profiles().size(), profileCount + 1);
-    const auto templateId = workspace.profiles().last().toMap().value("id").toString();
+    QCOMPARE(testsupport::profileJson(workspace).size(), profileCount + 1);
+    const auto templateId = testsupport::profileJson(workspace).last().toMap().value("id").toString();
     sendPlanningCommand("updateJobProfile", {{"jobId", jobId}, {"profileId", templateId}});
     QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
     QCOMPARE(response.value("state").toString(), "completed");
-    QCOMPARE(workspace.jobs().first().toMap().value("profile").toMap().value("templateId").toString(), templateId);
-    QCOMPARE(workspace.measurements().first().toMap().value("profile").toMap(), frozenProfile);
+    QCOMPARE(testsupport::jobJson(workspace).first().toMap().value("profile").toMap().value("templateId").toString(),
+             templateId);
+    QCOMPARE(testsupport::measurementJson(workspace).first().toMap().value("profile").toMap(), frozenProfile);
     sendPlanningCommand("deleteProfile", {{"profileId", templateId}});
     QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
     QCOMPARE(response.value("state").toString(), "completed");
-    QCOMPARE(workspace.profiles().size(), profileCount);
-    QCOMPARE(workspace.jobs().first().toMap().value("profile").toMap().value("templateId").toString(), templateId);
+    QCOMPARE(testsupport::profileJson(workspace).size(), profileCount);
+    QCOMPARE(testsupport::jobJson(workspace).first().toMap().value("profile").toMap().value("templateId").toString(),
+             templateId);
     for (const auto& operation : {QString("deleteJob"), QString("deleteMeasurement")}) {
         sendPlanningCommand(operation, {{"jobId", jobId}, {"measurementId", measurementId}});
         QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
         QCOMPARE(response.value("state").toString(), "denied");
-        QCOMPARE(workspace.jobs().size(), 2);
-        QCOMPARE(workspace.measurements().size(), 1);
+        QCOMPARE(testsupport::jobJson(workspace).size(), 2);
+        QCOMPARE(testsupport::measurementJson(workspace).size(), 1);
     }
     // Report layouts are listed to a remote client but changed and deleted only on the host.
     const auto layoutId = workspace.saveReportLayout(
         {{"schema", 1},
          {"name", "Remote layout"},
-         {"sections", QVariantList{QVariantMap{{"id", "integrity"}}, QVariantMap{{"id", "summary"}},
-                                   QVariantMap{{"id", "metadata"}}}}});
+         {"sections", QJsonArray{QJsonObject{{"id", "integrity"}}, QJsonObject{{"id", "summary"}},
+                                 QJsonObject{{"id", "metadata"}}}}});
     QVERIFY2(!layoutId.isEmpty(), qPrintable(workspace.lastError()));
     for (const auto& operation : {QString("deleteReportLayout"), QString("saveReportLayout")}) {
         sendPlanningCommand(operation, {{"layoutId", layoutId}, {"layout", QJsonObject{{"name", "Remote"}}}});
@@ -1185,6 +1329,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     auto otherSources = std::make_shared<SourceList>(nullptr, false);
     otherSources->appendItem(Shared::Source(source));
     otherService.setSourceList(otherSources);
+    attachHostCommands(otherService, &workspace, &worker, otherSources);
     otherService.setWorkspaceServices(&workspace, &worker);
     remote::Network otherServer;
     QSslCertificate otherCertificate;
@@ -1212,8 +1357,8 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QVERIFY(firstHost && secondHost);
     QTRY_COMPARE_WITH_TIMEOUT(firstHost->connectionState(), QStringLiteral("connected"), 10000);
     QTRY_COMPARE_WITH_TIMEOUT(secondHost->connectionState(), QStringLiteral("connected"), 10000);
-    QTRY_VERIFY_WITH_TIMEOUT(!firstHost->workspaceSnapshot().value("measurements").toList().isEmpty(), 10000);
-    QTRY_VERIFY_WITH_TIMEOUT(!secondHost->workspaceSnapshot().value("measurements").toList().isEmpty(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!firstHost->workspaceSnapshotView()->measurementObjects().isEmpty(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!secondHost->workspaceSnapshotView()->measurementObjects().isEmpty(), 10000);
     QTRY_VERIFY_WITH_TIMEOUT(clientSources->size() >= 3, 10000);
     QList<std::shared_ptr<remote::Item>> reusedSourceItems;
     for (const auto& item : *clientSources) {
@@ -1227,21 +1372,21 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     workspace::Workspace otherWorkspace(QDir(state.path()).filePath("other-workspace.sqlite"));
     QVERIFY(otherWorkspace.initialize());
     QVERIFY(otherWorkspace.createJob("Other host job", "custom"));
-    const auto otherJob = otherWorkspace.jobs().first().toMap().value("id").toString();
+    const auto otherJob = testsupport::jobJson(otherWorkspace).first().toMap().value("id").toString();
     QVERIFY(otherWorkspace.addPoint(otherJob, "Other point", sourceId,
                                     {{"microphone", "Mic"}, {"interface", "Input"}, {"calibrator", "Calibrator"}}));
     QVERIFY(otherWorkspace.prepareMeasurement(otherJob, "Other host measurement", "Operator"));
-    const auto otherMeasurement = otherWorkspace.measurements().first().toMap().value("id").toString();
+    const auto otherMeasurement = testsupport::measurementJson(otherWorkspace).first().toMap().value("id").toString();
     QVERIFY(otherMeasurement != measurementId);
+    attachHostCommands(otherService, &otherWorkspace, &worker, otherSources);
     otherService.setWorkspaceServices(&otherWorkspace, &worker);
-    QTRY_COMPARE_WITH_TIMEOUT(
-        secondHost->workspaceSnapshot().value("measurements").toList().first().toMap().value("id").toString(),
-        otherMeasurement, 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(secondHost->workspaceSnapshotView()->measurementObjects().first()->id(), otherMeasurement,
+                              10000);
 
     workspace::Workspace localWorkspace(QDir(state.path()).filePath("local-workspace.sqlite"));
     QVERIFY(localWorkspace.initialize());
     QVERIFY(localWorkspace.createJob("Local job", "custom"));
-    const auto localJob = localWorkspace.jobs().first().toMap().value("id").toString();
+    const auto localJob = testsupport::jobJson(localWorkspace).first().toMap().value("id").toString();
     QVERIFY(localWorkspace.addPoint(localJob, "Local point", sourceId,
                                     {{"microphone", "Mic"}, {"interface", "Input"}, {"calibrator", "Calibrator"}}));
     QVERIFY(localWorkspace.prepareMeasurement(localJob, "Local measurement", "Operator"));
@@ -1258,6 +1403,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     qmlservices::provide(&service);
     qmlservices::provide(&localWorkspace);
     qmlservices::provide(&worker);
+    provideTestHostCommands(&workspace, &worker);
     provideTestAppearance(false);
     qmlservices::provide(clientSources.get());
 
@@ -1282,24 +1428,15 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QCOMPARE(grant->property("checked").toBool(), true);
     service.setControlEnabled(false);
     QTRY_COMPARE(grant->property("checked").toBool(), false);
-    QTRY_COMPARE_WITH_TIMEOUT(firstHost->workspaceSnapshot().value("controlEnabled").toBool(), false, 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(firstHost->workspaceSnapshotView()->controlEnabled(), false, 10000);
     manager.selectHost(firstHost);
     auto* generatorToggle = remoteView->findChild<QObject*>("remoteGeneratorToggle");
     QVERIFY(generatorToggle);
     QVERIFY(!generatorToggle->property("enabled").toBool());
     auto* generatorDevice = remoteView->findChild<QObject*>("remoteGeneratorDevice");
     QVERIFY(generatorDevice && !generatorDevice->property("enabled").toBool());
-    QTRY_VERIFY_WITH_TIMEOUT(
-        !firstHost->workspaceSnapshot().value("generator").toMap().value("devices").toList().isEmpty(), 10000);
-    QTRY_COMPARE_WITH_TIMEOUT(firstHost->workspaceSnapshot()
-                                  .value("generator")
-                                  .toMap()
-                                  .value("devices")
-                                  .toList()
-                                  .first()
-                                  .toMap()
-                                  .value("name")
-                                  .toString(),
+    QTRY_VERIFY_WITH_TIMEOUT(!firstHost->workspaceSnapshotView()->generator().devices.isEmpty(), 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(firstHost->workspaceSnapshotView()->generator().devices.first().name,
                               QStringLiteral("Synthetic host output"), 10000);
 
     QQmlComponent windowComponent(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
@@ -1329,8 +1466,8 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QCOMPARE(countVisual(firstQuickWindow->contentItem(), "localMeasurementCard"), 0);
     QCOMPARE(countVisual(secondQuickWindow->contentItem(), "localMeasurementCard"), 0);
     service.setControlEnabled(true);
-    QTRY_COMPARE_WITH_TIMEOUT(firstHost->workspaceSnapshot().value("controlEnabled").toBool(), true, 10000);
-    QCOMPARE(secondHost->workspaceSnapshot().value("controlEnabled").toBool(), false);
+    QTRY_COMPARE_WITH_TIMEOUT(firstHost->workspaceSnapshotView()->controlEnabled(), true, 10000);
+    QCOMPARE(secondHost->workspaceSnapshotView()->controlEnabled(), false);
     service.setGeneratorEnable(true);
     QTRY_VERIFY_WITH_TIMEOUT(generatorDevice->property("enabled").toBool(), 10000);
     auto* remotePanel = qobject_cast<QQuickItem*>(remoteView.get());
@@ -1516,7 +1653,7 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QVERIFY(mainWindow->setProperty("page", static_cast<int>(MeasurementPage::Overview)));
     auto* remoteNew = findVisual(mainQuickWindow->contentItem(), "newRemoteMeasurement");
     QVERIFY(remoteNew);
-    const auto secondJobId = workspace.jobs().last().toMap().value("id").toString();
+    const auto secondJobId = testsupport::jobJson(workspace).last().toMap().value("id").toString();
     QVERIFY(secondJobId != jobId);
     QVERIFY(QMetaObject::invokeMethod(mainPane, "selectJob", Q_ARG(QVariant, secondJobId)));
     QVERIFY(QMetaObject::invokeMethod(remoteNew, "clicked"));
@@ -1542,10 +1679,10 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QVERIFY(mainWindow->findChild<QObject*>("measurementJobName")->setProperty("text", "Remote UI job"));
     auto* profile = mainWindow->findChild<QObject*>("measurementJobProfile");
     QVERIFY(profile);
-    const auto profiles = firstHost->workspaceSnapshot().value("profiles").toList();
+    const auto& profiles = firstHost->workspaceSnapshotView()->profiles();
     int customIndex = -1;
     for (int i = 0; i < profiles.size(); ++i)
-        if (profiles[i].toMap().value("id").toString() == "custom")
+        if (profiles[i].id == "custom")
             customIndex = i;
     QVERIFY(customIndex >= 0);
     QVERIFY(profile->setProperty("currentIndex", customIndex));
@@ -1565,13 +1702,20 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QVERIFY(pointSource->setProperty("currentIndex", 0));
     auto* savePoint = mainWindow->findChild<QObject*>("saveAudienceLocations");
     QTRY_VERIFY(savePoint && savePoint->property("enabled").toBool());
+    auto* setupPane = mainWindow->findChild<QObject*>("setupPane");
+    QVERIFY(setupPane);
+    auto* setupHost = setupPane->property("backend").value<control::Host*>();
+    QVERIFY(setupHost);
+    QSignalSpy pointCommands(setupHost, &control::Host::commandFinished);
     QVERIFY(QMetaObject::invokeMethod(savePoint, "clicked"));
+    QTRY_COMPARE(pointCommands.size(), 1);
+    QCOMPARE(pointCommands.first().at(2).toString(), QString("completed"));
     QTRY_VERIFY_WITH_TIMEOUT(!pointDialog->property("visible").toBool(), 10000);
     QTRY_VERIFY_WITH_TIMEOUT(
         [&] {
-            for (const auto& job : firstHost->workspaceSnapshot().value("jobs").toList())
-                if (job.toMap().value("name").toString() == "Remote UI job")
-                    return job.toMap().value("points").toList().size() == 1;
+            for (const auto& job : firstHost->workspaceSnapshotView()->jobs())
+                if (job.name == "Remote UI job")
+                    return job.points.size() == 1;
             return false;
         }(),
         10000);
@@ -1604,10 +1748,10 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QVERIFY(!guidedStart->property("enabled").toBool());
     QVERIFY(QMetaObject::invokeMethod(guidedDialog, "close"));
     QVERIFY2(qmlWarnings.isEmpty(), qPrintable(qmlWarnings.isEmpty() ? QString() : qmlWarnings.first().toString()));
+    attachHostCommands(otherService, &workspace, &worker, otherSources);
     otherService.setWorkspaceServices(&workspace, &worker);
-    QTRY_COMPARE_WITH_TIMEOUT(
-        secondHost->workspaceSnapshot().value("measurements").toList().first().toMap().value("id").toString(),
-        measurementId, 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(secondHost->workspaceSnapshotView()->measurementObjects().first()->id(), measurementId,
+                              10000);
     qmlservices::provide(&appearance);
     QQmlComponent appComponent(&engine, "OpenForkMeasure.App", "Main");
     QVERIFY2(appComponent.isReady(), qPrintable(appComponent.errorString()));
@@ -1766,6 +1910,35 @@ void RemoteIdentityTest::remoteDelayUsesSourceSamplesAndRate()
     QCOMPARE(plot.value(), QStringLiteral("10.0"));
 }
 
+void RemoteIdentityTest::hostCommandsUseOneImplementation()
+{
+    QTemporaryDir directory;
+    auto sources = std::make_shared<SourceList>(nullptr, false);
+    workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
+    QVERIFY(workspace.initialize());
+    worker::WorkerClient worker(directory.filePath("worker"), {}, {});
+    control::Commands hostCommands(&workspace, &worker, sources, std::make_shared<Generator>(nullptr));
+    QVERIFY(workspace.createJob("Original", "custom"));
+    const auto jobId = testsupport::jobJson(workspace).first().toMap().value("id").toString();
+    const QJsonObject rename{{"jobId", jobId}, {"name", "Renamed"}};
+    QCOMPARE(hostCommands.execute("renameJob", rename, control::Origin::Local).state, CommandState::Completed);
+    QCOMPARE(hostCommands.execute("renameJob", rename, control::Origin::Remote).state, CommandState::Completed);
+    QCOMPARE(hostCommands.execute("startSourceAcousticCheck", {}, control::Origin::Remote).state, CommandState::Denied);
+    QCOMPARE(hostCommands.execute("deleteJob", QJsonObject{{"jobId", jobId}}, control::Origin::Remote).state,
+             CommandState::Denied);
+    QCOMPARE(hostCommands.execute("deleteJob", QJsonObject{{"jobId", jobId}}, control::Origin::Local).state,
+             CommandState::Completed);
+
+    control::Host proxy(&workspace, &worker, &hostCommands, sources.get());
+    QSignalSpy finished(&proxy, &control::Host::commandFinished);
+    const auto requestId = proxy.call(
+        "stopRecording", {{"measurementId", QUuid::createUuid().toString(QUuid::WithoutBraces)}, {"confirmed", true}});
+    QTRY_COMPARE(finished.size(), 1);
+    QCOMPARE(finished.first().at(0).toString(), requestId);
+    QCOMPARE(finished.first().at(2).toString(), QString("failed"));
+    QVERIFY(proxy.lastError().contains("fresh recording status"));
+}
+
 void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
 {
     QTemporaryDir directory;
@@ -1776,22 +1949,20 @@ void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
     worker::WorkerClient worker(directory.filePath("worker"), {}, {});
     remote::Client host(nullptr);
     host.setDiscoveryEnabled(false);
-    workspace::WorkspaceProxy proxy;
-    proxy.setLocalWorkspace(&workspace);
-    proxy.setLocalWorker(&worker);
-    const QVariantMap source{{"dataChanel", 1}, {"deviceName", "USB Audio"}};
-    QCOMPARE(proxy.inputChannelName(source), QString::fromUtf8("Local mic 2 · USB Audio"));
-    proxy.setRemoteHost(&host);
+    auto sources = std::make_shared<SourceList>(nullptr, false);
+    control::Commands hostCommands(&workspace, &worker, sources, std::make_shared<Generator>(nullptr));
+    control::Host localProxy(&workspace, &worker, &hostCommands, sources.get());
+    control::Host proxy(&host);
+    const auto source = workspace::SourceSnapshot::fromJson({{"dataChanel", 1}, {"deviceName", "USB Audio"}});
+    QCOMPARE(localProxy.inputChannelName(source), QString::fromUtf8("Local mic 2 · USB Audio"));
     QCOMPARE(proxy.inputChannelName(source), QString::fromUtf8("Input 2 · USB Audio"));
 
-    QSignalSpy commands(&proxy, &workspace::WorkspaceProxy::commandFinished);
-    QVERIFY(!proxy.renameJob("missing", "First"));
-    const auto firstId = proxy.lastRequestId();
+    QSignalSpy commands(&proxy, &control::Host::commandFinished);
+    const auto firstId = proxy.call("renameJob", {{"jobId", "missing"}, {"name", "First"}});
     QCOMPARE(commands.size(), 0);
     QTRY_COMPARE(commands.size(), 1);
     QCOMPARE(commands.takeFirst().at(0).toString(), firstId);
-    QVERIFY(!proxy.renameJob("missing", "Retry"));
-    const auto secondId = proxy.lastRequestId();
+    const auto secondId = proxy.call("renameJob", {{"jobId", "missing"}, {"name", "Retry"}});
     QVERIFY(secondId != firstId);
     QCOMPARE(commands.size(), 0);
     QTRY_COMPARE(commands.size(), 1);
@@ -1799,8 +1970,7 @@ void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
     QCOMPARE(reply.at(0).toString(), secondId);
     QCOMPARE(reply.at(2).toString(), QString("unavailable"));
     QVERIFY(!reply.at(3).toString().isEmpty());
-    QVERIFY(!proxy.deleteJob("missing"));
-    const auto deniedId = proxy.lastRequestId();
+    const auto deniedId = proxy.call("deleteJob", {{"jobId", "missing"}});
     QCOMPARE(commands.size(), 0);
     QTRY_COMPARE(commands.size(), 1);
     reply = commands.takeFirst();
@@ -1808,22 +1978,25 @@ void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
     QCOMPARE(reply.at(2).toString(), QString("denied"));
     // Report layouts are managed on the host: the proxy refuses to change them for a remote host.
     commands.clear();
-    QVERIFY(!proxy.deleteReportLayout(QUuid::createUuid().toString(QUuid::WithoutBraces)));
-    QVERIFY(proxy.saveReportLayout({{"name", "Remote"}}).isEmpty());
+    const auto deleteLayoutId =
+        proxy.call("deleteReportLayout", {{"layoutId", QUuid::createUuid().toString(QUuid::WithoutBraces)}});
+    const auto saveLayoutId = proxy.call("saveReportLayout", {{"layout", QVariantMap{{"name", QString("Remote")}}}});
+    QVERIFY(!deleteLayoutId.isEmpty());
+    QVERIFY(!saveLayoutId.isEmpty());
     QTRY_COMPARE(commands.size(), 2);
     QCOMPARE(commands.at(0).at(2).toString(), QString("denied"));
     QCOMPARE(commands.at(1).at(2).toString(), QString("denied"));
     QVERIFY(proxy.reportLayouts().isEmpty());
-    QVERIFY(proxy.reportLayout("default").toMap().isEmpty());
+    QVERIFY(proxy.reportLayout("default").isEmpty());
     QCOMPARE(workspace.reportLayouts().size(), 1);
 
-    QSignalSpy timelines(&proxy, &workspace::WorkspaceProxy::recordingTimelineFinished);
+    QSignalSpy timelines(&proxy, &control::Host::recordingTimelineFinished);
     const auto timelineId = proxy.recordingTimeline("measurement", "point", 0, 10, 360);
     QCOMPARE(timelines.size(), 0);
     QTRY_COMPARE(timelines.size(), 1);
     QCOMPARE(timelines.first().at(0).toString(), timelineId);
-    QVERIFY(!timelines.first().at(3).toMap().value("error").toString().isEmpty());
-    QSignalSpy reports(&proxy, &workspace::WorkspaceProxy::reportExportFinished);
+    QVERIFY(!timelines.first().at(3).toJsonObject().value("error").toString().isEmpty());
+    QSignalSpy reports(&proxy, &control::Host::reportExportFinished);
     const auto reportId = proxy.exportReport("measurement", QUrl::fromLocalFile(directory.path()), "en", false);
     QCOMPARE(reports.size(), 0);
     QTRY_COMPARE(reports.size(), 1);
@@ -1838,17 +2011,19 @@ void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
     QVERIFY(reports.first().at(1).toMap().value("error").toString().contains("measurement host"));
     QVERIFY(proxy.exportableEventClips("measurement").toMap().value("clips").toList().isEmpty());
 
+    qmlservices::provide(&workspace);
     proxy.clearError();
-    const auto profile = workspace.profiles().first().toMap();
-    const QVariantMap point{{"leqADb", 93.0}, {"sampledPeakCDb", 120.0}};
+    const auto profile = workspace.profileEntries().first();
+    const QJsonObject point{{"leqADb", 93.0}, {"sampledPeakCDb", 120.0}};
     const auto expected = workspace.previewProfile(profile, point, true);
-    QVERIFY(!expected.value("rules").toList().isEmpty());
-    QCOMPARE(proxy.previewProfile(profile, point, true), expected);
+    QVERIFY(!expected.value("rules").toArray().isEmpty());
+    QCOMPARE(proxy.previewProfileAtLocation(profile, point, {}, true), expected);
     QVERIFY(proxy.lastError().isEmpty());
 
     provideTestQmlServices();
     qmlservices::provide(&workspace);
     qmlservices::provide(&worker);
+    provideTestHostCommands(&workspace, &worker);
     provideTestAppearance(false);
     QQmlEngine engine;
     QSignalSpy warnings(&engine, &QQmlEngine::warnings);
@@ -1857,21 +2032,85 @@ void RemoteIdentityTest::proxyImmediateFailuresAreQueued()
     std::unique_ptr<QObject> pane(component.createWithInitialProperties({{"backend", QVariant::fromValue(&proxy)}}));
     QVERIFY2(pane, qPrintable(component.errorString()));
     const QVariant args = QVariantMap{{"jobId", "missing"}, {"name", "Retry"}};
+    QSignalSpy paneCommands(&proxy, &control::Host::commandFinished);
     for (int attempt = 0; attempt < 2; ++attempt) {
         QVERIFY(QMetaObject::invokeMethod(pane.get(), "runCommand", Q_ARG(QString, QString("renameJob")),
                                           Q_ARG(QVariant, args)));
-        QVERIFY(!pane->property("pendingRequestId").toString().isEmpty());
-        QTRY_VERIFY(pane->property("pendingRequestId").toString().isEmpty());
+        QTRY_COMPARE(paneCommands.size(), attempt + 1);
     }
     QVERIFY(warnings.isEmpty());
 
-    workspace::WorkspaceProxy unavailable;
-    QSignalSpy initialization(&unavailable, &workspace::WorkspaceProxy::commandFinished);
+    control::Host unavailable(nullptr, nullptr, nullptr, nullptr);
     QVERIFY(!unavailable.initialize());
-    QCOMPARE(initialization.size(), 0);
-    QTRY_COMPARE(initialization.size(), 1);
-    QCOMPARE(initialization.first().at(2).toString(), QString("failed"));
-    QVERIFY(!initialization.first().at(3).toString().isEmpty());
+    QVERIFY(unavailable.lastError().contains("unavailable"));
+}
+
+void RemoteIdentityTest::hostProxyCompletesLocalAndRemoteCommands()
+{
+    QTemporaryDir state(QDir(QCoreApplication::applicationDirPath()).filePath("host-proxy-command-XXXXXX"));
+    QVERIFY(state.isValid());
+    workspace::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
+    QVERIFY(workspace.initialize());
+    worker::WorkerClient worker(QDir(state.path()).filePath("worker"), {}, {});
+    auto sources = std::make_shared<SourceList>(nullptr, false);
+    auto generator = std::make_shared<Generator>(nullptr);
+    control::Commands commands(&workspace, &worker, sources, generator);
+
+    QSslCertificate certificate;
+    QSslKey key;
+    QString error;
+    QVERIFY2(remote::Identity::loadOrCreate(QDir(state.path()).filePath("identity"), certificate, key, error),
+             qPrintable(error));
+    const auto pairingCode = remote::Identity::createPairingCode(certificate);
+    remote::PairingCode pairing;
+    QVERIFY(remote::Identity::parsePairingCode(pairingCode, pairing));
+    remote::Network server;
+    QVERIFY(server.configureServer(certificate, key, pairing.secret, 0));
+    remote::Server service(generator);
+    service.setSourceList(sources);
+    attachHostCommands(service, &workspace, &worker, sources, generator);
+    service.setWorkspaceServices(&workspace, &worker);
+    service.setControlEnabled(true);
+    server.setTcpCallback([&service](const QHostAddress&& address, const QByteArray&& data) {
+        return service.tcpCallback(std::move(address), std::move(data));
+    });
+    QVERIFY(server.startTCPServer());
+
+    remote::Client client(nullptr);
+    client.setDiscoveryEnabled(false);
+    client.setSourceList(std::make_shared<SourceList>(nullptr, false));
+    client.connectHost("127.0.0.1", server.port(), pairingCode);
+    QTRY_COMPARE_WITH_TIMEOUT(client.connectionState(), QStringLiteral("connected"), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(client.workspaceSnapshotView()->controlEnabled(), 10000);
+
+    control::Host local(&workspace, &worker, &commands, sources.get());
+    QSignalSpy localFinished(&local, &control::Host::commandFinished);
+    QVERIFY(workspace.createJob("Original", "custom"));
+    const auto jobId = testsupport::jobJson(workspace).first().toMap().value("id").toString();
+    const auto localId = local.call("renameJob", {{"jobId", jobId}, {"name", QStringLiteral("Local rename")}});
+    QVERIFY(local.isPending(localId));
+    QVERIFY(local.busy());
+    QCOMPARE(local.pendingCount(), 1);
+    QTRY_COMPARE(localFinished.size(), 1);
+    QCOMPARE(localFinished.first().at(0).toString(), localId);
+    QCOMPARE(localFinished.first().at(2).toString(), QStringLiteral("completed"));
+    QVERIFY(!local.isPending(localId));
+    QVERIFY(!local.busy());
+    QCOMPARE(local.pendingCount(), 0);
+
+    control::Host remoteProxy(&client);
+    QSignalSpy remoteFinished(&remoteProxy, &control::Host::commandFinished);
+    const auto remoteId = remoteProxy.call("renameJob", {{"jobId", jobId}, {"name", QStringLiteral("Remote rename")}});
+    QVERIFY(remoteProxy.isPending(remoteId));
+    QVERIFY(remoteProxy.busy());
+    QCOMPARE(remoteProxy.pendingCount(), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(remoteFinished.size(), 1, 10000);
+    QCOMPARE(remoteFinished.first().at(0).toString(), remoteId);
+    QCOMPARE(remoteFinished.first().at(1).toString(), QStringLiteral("renameJob"));
+    QCOMPARE(remoteFinished.first().at(2).toString(), QStringLiteral("completed"));
+    QVERIFY(!remoteProxy.isPending(remoteId));
+    QVERIFY(!remoteProxy.busy());
+    QCOMPARE(remoteProxy.pendingCount(), 0);
 }
 
 void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
@@ -1890,14 +2129,14 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     workspace::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
     QVERIFY(workspace.initialize());
     QVERIFY(workspace.createJob("Remote error", "custom"));
-    const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+    const auto jobId = testsupport::jobJson(workspace).first().toMap().value("id").toString();
     QVERIFY(workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(),
                                {{"microphone", "Mic"},
                                 {"interface", "Input"},
                                 {"calibrator", "Calibrator"},
-                                {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+                                {"sourceSnapshot", QJsonObject{{"gain", 0}}}}));
     QVERIFY(workspace.prepareMeasurement(jobId, "Measurement", "Operator"));
-    const auto measurementId = workspace.measurements().first().toMap().value("id").toString();
+    const auto measurementId = testsupport::measurementJson(workspace).first().toMap().value("id").toString();
 
     QSslCertificate certificate;
     QSslKey key;
@@ -1909,7 +2148,9 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     QVERIFY(remote::Identity::parsePairingCode(pairingCode, pairing));
     auto generator = std::make_shared<Generator>(nullptr);
     remote::Server service(generator);
-    service.setSourceList(std::make_shared<SourceList>(nullptr, false));
+    auto serviceSources = std::make_shared<SourceList>(nullptr, false);
+    service.setSourceList(serviceSources);
+    attachHostCommands(service, &workspace, &worker, serviceSources, generator);
     service.setWorkspaceServices(&workspace, &worker);
     service.setControlEnabled(true);
     remote::Network server, client;
@@ -1917,8 +2158,8 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     // Reject every renameJob so the QML error path is exercised.
     server.setTcpCallback([&](const QHostAddress&& address, const QByteArray&& data) {
         const auto request = QJsonDocument::fromJson(data).object();
-        if (request.value("message") == "workspaceCommand" && request.value("operation") == "renameJob") {
-            return QJsonDocument(QJsonObject{{"message", "workspaceCommandResult"},
+        if (request.value("message") == "command" && request.value("operation") == "renameJob") {
+            return QJsonDocument(QJsonObject{{"message", "commandResult"},
                                              {"protocolVersion", remote::PROTOCOL_VERSION},
                                              {"commandId", request.value("commandId")},
                                              {"operation", "renameJob"},
@@ -1939,37 +2180,10 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     auto* host = qobject_cast<remote::Client*>(manager.hosts().first().value<QObject*>());
     QVERIFY(host);
     QTRY_COMPARE_WITH_TIMEOUT(host->connectionState(), QString("connected"), 10000);
-    QTRY_VERIFY_WITH_TIMEOUT(!host->workspaceSnapshot().value("measurements").toList().isEmpty(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!host->workspaceSnapshotView()->measurementObjects().isEmpty(), 10000);
 
-    workspace::WorkspaceProxy transition;
-    transition.setLocalWorkspace(&workspace);
-    transition.setLocalWorker(&worker);
-    transition.setRemoteHost(host);
-    QSignalSpy transitionCommands(&transition, &workspace::WorkspaceProxy::commandFinished);
-    QSignalSpy transitionTimelines(&transition, &workspace::WorkspaceProxy::recordingTimelineFinished);
-    QSignalSpy transitionReports(&transition, &workspace::WorkspaceProxy::reportExportFinished);
-    QVERIFY(transition.renameJob(jobId, "Pending"));
-    const auto pendingCommand = transition.lastRequestId();
-    const auto measurementPointId =
-        workspace.measurements().first().toMap().value("points").toList().first().toMap().value("id").toString();
-    const auto pendingTimeline = transition.recordingTimeline(measurementId, measurementPointId, 0, 10, 360);
-    const auto pendingReport = transition.exportReport(measurementId, QUrl::fromLocalFile(state.path()), "en", false);
-    QCOMPARE(transitionCommands.size(), 0);
-    QCOMPARE(transitionTimelines.size(), 0);
-    QCOMPARE(transitionReports.size(), 0);
-    transition.setRemoteHost(nullptr);
-    QCOMPARE(transitionCommands.size(), 1);
-    QCOMPARE(transitionCommands.first().at(0).toString(), pendingCommand);
-    QCOMPARE(transitionCommands.first().at(2).toString(), QString("unknown"));
-    QVERIFY(transitionCommands.first().at(3).toString().contains("original host"));
-    QCOMPARE(transitionTimelines.size(), 1);
-    QCOMPARE(transitionTimelines.first().at(0).toString(), pendingTimeline);
-    QCOMPARE(transitionTimelines.first().at(1).toString(), measurementId);
-    QCOMPARE(transitionTimelines.first().at(2).toString(), measurementPointId);
-    QVERIFY(!transitionTimelines.first().at(3).toMap().value("error").toString().isEmpty());
-    QCOMPARE(transitionReports.size(), 1);
-    QCOMPARE(transitionReports.first().at(0).toString(), pendingReport);
-    QVERIFY(!transitionReports.first().at(1).toMap().value("error").toString().isEmpty());
+    control::Host transition(host);
+    QSignalSpy transitionCommands(&transition, &control::Host::commandFinished);
 
     provideTestQmlServices();
     QQmlEngine engine;
@@ -1977,6 +2191,7 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     qmlservices::provide(&service);
     qmlservices::provide(&workspace);
     qmlservices::provide(&worker);
+    provideTestHostCommands(&workspace, &worker);
     qmlservices::provide(clientSources.get());
     provideTestAppearance(false);
     QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
@@ -2004,24 +2219,36 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
         QVERIFY(setupItem);
         setupItem->setParentItem(quickWindow->contentItem());
         QTRY_VERIFY(setup->property("jobEditable").toBool());
-        const auto jobPointId =
-            workspace.jobs().first().toMap().value("points").toList().first().toMap().value("id").toString();
+        const auto jobPointId = testsupport::jobJson(workspace)
+                                    .first()
+                                    .toMap()
+                                    .value("points")
+                                    .toList()
+                                    .first()
+                                    .toMap()
+                                    .value("id")
+                                    .toString();
         QObject* edit = nullptr;
         QObject* remove = nullptr;
         QTRY_VERIFY((edit = findVisual(setupItem, "editMeasurementPoint-" + jobPointId)) &&
                     (remove = findVisual(setupItem, "deleteMeasurementPoint-" + jobPointId)));
         QVERIFY(!edit->property("enabled").toBool());
         QVERIFY(!remove->property("enabled").toBool());
-        auto* backend =
-            qobject_cast<workspace::WorkspaceProxy*>(preparation->property("measurementWorkspace").value<QObject*>());
+        auto* backend = qobject_cast<control::Host*>(preparation->property("measurementWorkspace").value<QObject*>());
         QVERIFY(backend);
-        QSignalSpy denied(backend, &workspace::WorkspaceProxy::commandFinished);
-        QVERIFY(!backend->updatePoint(jobId, jobPointId, "Remote edit", {}, {}));
-        QVERIFY(!backend->deletePoint(jobId, jobPointId));
+        QSignalSpy denied(backend, &control::Host::commandFinished);
+        QVERIFY(!backend
+                     ->call("updatePoint", {{"jobId", jobId},
+                                            {"jobPointId", jobPointId},
+                                            {"name", QString("Remote edit")},
+                                            {"sourceId", QString()},
+                                            {"chain", QVariantMap{}}})
+                     .isEmpty());
+        QVERIFY(!backend->call("deletePoint", {{"jobId", jobId}, {"jobPointId", jobPointId}}).isEmpty());
         QTRY_COMPARE(denied.size(), 2);
         for (const auto& reply : denied) {
             QCOMPARE(reply.at(2).toString(), QString("denied"));
-            QVERIFY(reply.at(3).toString().contains("measurement host"));
+            QVERIFY(reply.at(3).toString().contains("not permitted remotely"));
         }
     }
 
@@ -2039,31 +2266,25 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
     QTRY_VERIFY_WITH_TIMEOUT(workspaceBackend->property("lastError").toString().isEmpty() ||
                                  !workspaceBackend->property("lastError").toString().contains("not allowed"),
                              10000);
-    QTRY_VERIFY_WITH_TIMEOUT(preparation->property("pendingRequestId").toString().isEmpty(), 10000);
     QTest::qWait(100);
-    QCOMPARE(transitionCommands.size(), 1);
-    QCOMPARE(transitionTimelines.size(), 1);
-    QCOMPARE(transitionReports.size(), 1);
+    QCOMPARE(transitionCommands.size(), 0);
 
     auto* profile = window->findChild<QObject*>("measurementProfileDialog");
     QVERIFY(profile);
-    const QVariant job = workspace.jobs().first().toMap();
+    const QVariant job = testsupport::jobJson(workspace).first().toMap();
     QVERIFY(QMetaObject::invokeMethod(profile, "openFor", Q_ARG(QVariant, job), Q_ARG(QVariant, QVariant())));
     QTRY_VERIFY(profile->property("visible").toBool());
-    QVERIFY(profile->setProperty("pendingRequestId", "old-profile-request"));
     QVERIFY(preparation->setProperty("awaitRemotePoint", true));
     remote::Client otherHost(nullptr);
     otherHost.setDiscoveryEnabled(false);
     QVERIFY(window->setProperty("remoteHostContext", QVariant::fromValue(static_cast<QObject*>(&otherHost))));
     QTRY_VERIFY(!profile->property("visible").toBool());
-    QVERIFY(profile->property("pendingRequestId").toString().isEmpty());
     QVERIFY(!preparation->property("awaitRemotePoint").toBool());
     window.reset();
 
-    transition.setRemoteHost(host);
     transitionCommands.clear();
-    QVERIFY(transition.renameJob(jobId, "Before host removal"));
-    const auto removedHostCommand = transition.lastRequestId();
+    const auto removedHostCommand =
+        transition.call("renameJob", {{"jobId", jobId}, {"name", QString("Before host removal")}});
     manager.removeHost(host);
     QTRY_VERIFY(transition.remoteHost() == nullptr);
     QTRY_COMPARE(transitionCommands.size(), 1);
@@ -2445,6 +2666,229 @@ void RemoteIdentityTest::clientPollsCancelsAndGivesUp()
     QCOMPARE(host.journaledReports(), 5);
 }
 
+void RemoteIdentityTest::checkCaptureOwnershipIsBounded()
+{
+    QTemporaryDir state;
+    QVERIFY(state.isValid());
+    worker::WorkerServer server(QDir(state.path()).filePath("worker"));
+    auto failNextStart = std::make_shared<std::atomic_bool>(false);
+    setSyntheticWorkerInput(server, [failNextStart]() { return failNextStart->exchange(false) ? 0.0f : 0.1f; }, 1);
+    QCOMPARE(server.start(), worker::WorkerServer::StartResult::Started);
+
+    worker::WorkerClient worker(QDir(state.path()).filePath("worker"), {}, {});
+    worker.connectToWorker(false);
+    QTRY_COMPARE_WITH_TIMEOUT(worker.connectionState(), QStringLiteral("ready"), 10000);
+
+    workspace::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
+    workspace.setRecordingSourceResolver([](const QString&, const QJsonObject&, QJsonObject& binding, QString&) {
+        binding = {{"device", "synthetic"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
+        return true;
+    });
+    QVERIFY(workspace.initialize());
+    QVERIFY(workspace.createJob("Check capacity", "custom"));
+    const auto jobId = testsupport::jobJson(workspace).first().toMap().value("id").toString();
+    const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QJsonObject sourceSnapshot{{"gain", 0}, {"dataChannel", 1}};
+    for (int index = 0; index < 9; ++index)
+        QVERIFY(workspace.addPoint(jobId, QString("Point %1").arg(index + 1), sourceId,
+                                   {{"microphone", "Mic"},
+                                    {"interface", "Input"},
+                                    {"calibrator", "Calibrator"},
+                                    {"sourceSnapshot", sourceSnapshot}}));
+    QVERIFY(workspace.prepareMeasurement(jobId, "Check capacity", "Operator"));
+    const auto points = testsupport::measurementJson(workspace).first().toMap().value("points").toList();
+    QCOMPARE(points.size(), 9);
+    auto sources = std::make_shared<SourceList>(nullptr, false);
+    control::Commands commands(&workspace, &worker, sources, std::make_shared<Generator>(nullptr));
+
+    const auto startCheck = [&](int index) {
+        return commands.execute("captureCheck",
+                                {{"measurementPointId", points.at(index).toMap().value("id").toString()},
+                                 {"phase", "pre"},
+                                 {"referenceDb", 94},
+                                 {"frequencyHz", 1000},
+                                 {"durationSeconds", 3},
+                                 {"confirmed", true}},
+                                control::Origin::Local);
+    };
+    QStringList captureIds;
+    for (int batchStart = 0; batchStart < 8; batchStart += 4) {
+        const auto firstCapture = captureIds.size();
+        for (int index = batchStart; index < batchStart + 4; ++index) {
+            const auto started = startCheck(index);
+            QCOMPARE(started.state, CommandState::Pending);
+            const auto captureId = started.result.value("captureId").toString();
+            QVERIFY(!QUuid(captureId).isNull());
+            captureIds.append(captureId);
+        }
+        const auto batchIsComplete = [&]() {
+            for (auto index = firstCapture; index < captureIds.size(); ++index) {
+                const auto recording = worker.recordingFor(captureIds.at(index));
+                if (recording.state != QStringLiteral("stopped") || !recording.fresh)
+                    return false;
+            }
+            return true;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(batchIsComplete(), 20000);
+    }
+    QCOMPARE(commands.checkSnapshots().size(), 8);
+    const auto full = startCheck(8);
+    QCOMPARE(full.state, CommandState::Failed);
+    QVERIFY(full.error.contains("Too many pending check captures"));
+
+    const auto retry = startCheck(0);
+    QCOMPARE(retry.state, CommandState::Pending);
+    const auto retryId = retry.result.value("captureId").toString();
+    QVERIFY(!QUuid(retryId).isNull());
+    captureIds.append(retryId);
+    QCOMPARE(commands.checkSnapshots().size(), 8);
+
+    const auto releasedId = captureIds.at(1);
+    QCOMPARE(commands.execute("releaseCheckCapture", {{"captureId", releasedId}}, control::Origin::Local).state,
+             CommandState::Completed);
+    QTRY_COMPARE_WITH_TIMEOUT(commands.checkSnapshots().size(), 7, 10000);
+    const auto archiveDirectory = worker.recordingFor(releasedId).directory;
+    QVERIFY(!archiveDirectory.isEmpty());
+    QVERIFY(QFileInfo::exists(QDir(archiveDirectory).filePath("measurement.json")));
+
+    const auto newSubject = startCheck(8);
+    QCOMPARE(newSubject.state, CommandState::Pending);
+    const auto newSubjectId = newSubject.result.value("captureId").toString();
+    captureIds.append(newSubjectId);
+    QCOMPARE(commands.checkSnapshots().size(), 8);
+
+    for (const auto& captureId : std::as_const(captureIds))
+        QCOMPARE(commands.execute("releaseCheckCapture", {{"captureId", captureId}}, control::Origin::Local).state,
+                 CommandState::Completed);
+    QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(retryId).state == QStringLiteral("recording"), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(newSubjectId).state == QStringLiteral("recording"), 10000);
+    QVERIFY(worker.stopRecording(retryId));
+    QVERIFY(worker.stopRecording(newSubjectId));
+    QTRY_COMPARE_WITH_TIMEOUT(commands.checkSnapshots().size(), 0, 10000);
+    failNextStart->store(true);
+    const auto failedStart = startCheck(8);
+    QCOMPARE(failedStart.state, CommandState::Pending);
+    const auto failedId = failedStart.result.value("captureId").toString();
+    QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(failedId).state == QStringLiteral("failed") ||
+                                 worker.recordingFor(failedId).state == QStringLiteral("incomplete"),
+                             10000);
+    QTRY_COMPARE_WITH_TIMEOUT(commands.checkSnapshots().size(), 0, 10000);
+}
+
+void RemoteIdentityTest::locationCaptureUsesHostCommands()
+{
+    QTemporaryDir state;
+    QVERIFY(state.isValid());
+    worker::WorkerServer server(QDir(state.path()).filePath("worker"));
+    auto captureIndex = std::make_shared<std::atomic_int>(0);
+    setSyntheticWorkerInput(
+        server, [captureIndex]() { return captureIndex->fetch_add(1) == 0 ? 0.1f : 0.14f; }, 80, 3840);
+    QCOMPARE(server.start(), worker::WorkerServer::StartResult::Started);
+
+    worker::WorkerClient worker(QDir(state.path()).filePath("worker"), {}, {});
+    worker.connectToWorker(false);
+    QTRY_COMPARE_WITH_TIMEOUT(worker.connectionState(), QStringLiteral("ready"), 10000);
+
+    workspace::Workspace workspace(QDir(state.path()).filePath("workspace.sqlite"));
+    QJsonObject source{{"gain", 0}, {"dataChannel", 1}};
+    workspace.setRecordingSourceResolver(
+        [&](const QString&, const QJsonObject& expected, QJsonObject& binding, QString& error) {
+            if (expected != source) {
+                error = "The source changed.";
+                return false;
+            }
+            binding = {{"device", "synthetic"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
+            return true;
+        });
+    workspace.setLocationAdjuster([&](const QString&, const QJsonObject& expected, const QJsonObject& correction,
+                                      QJsonObject& updated, QString& error) {
+        if (expected != source) {
+            error = "The source changed.";
+            return false;
+        }
+        source["locationCorrection"] = correction;
+        updated = source;
+        return true;
+    });
+    QVERIFY(workspace.initialize());
+    QVERIFY(workspace.createJob("Location Host flow", "custom"));
+    const auto jobId = testsupport::jobJson(workspace).first().toMap().value("id").toString();
+    const auto sourceId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    QVERIFY(workspace.addPoint(
+        jobId, "Monitoring", sourceId,
+        {{"microphone", "Mic"}, {"interface", "Input"}, {"calibrator", "Calibrator"}, {"sourceSnapshot", source}}));
+    QVERIFY(workspace.prepareMeasurement(jobId, "Location Host flow", "Operator"));
+    const auto measurementPointId = testsupport::measurementJson(workspace)
+                                        .first()
+                                        .toMap()
+                                        .value("points")
+                                        .toList()
+                                        .first()
+                                        .toMap()
+                                        .value("id")
+                                        .toString();
+
+    auto sources = std::make_shared<SourceList>(nullptr, false);
+    control::Commands commands(&workspace, &worker, sources, std::make_shared<Generator>(nullptr));
+    control::Host host(&workspace, &worker, &commands, sources.get());
+    QSignalSpy finished(&host, &control::Host::commandFinished);
+    const QJsonObject signal{{"kind", "external-pink-noise"}, {"unchangedConfirmed", true}};
+    const auto captureAt = [&](const QString& position, const QString& baselineId, const QString& name,
+                               QString& captureId) {
+        const auto previous = finished.size();
+        const auto requestId = host.call("captureLocation", {{"measurementPointId", measurementPointId},
+                                                             {"position", position},
+                                                             {"locationName", name},
+                                                             {"durationSeconds", 15},
+                                                             {"signalSettings", signal},
+                                                             {"baselineId", baselineId},
+                                                             {"confirmed", true}});
+        QVERIFY(!requestId.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(finished.size() > previous, 10000);
+        QCOMPARE(finished.at(previous).at(0).toString(), requestId);
+        QCOMPARE(finished.at(previous).at(2).toString(), QStringLiteral("pending"));
+        captureId = finished.at(previous).at(4).toMap().value("captureId").toString();
+        QVERIFY(!QUuid(captureId).isNull());
+        QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(captureId).state, QStringLiteral("stopped"), 120000);
+        QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(captureId).fresh, 10000);
+    };
+    const auto inspectAt = [&](const QString& captureId, QVariantMap& result) {
+        const auto previous = finished.size();
+        const auto requestId =
+            host.call("inspectLocation", {{"measurementPointId", measurementPointId}, {"captureId", captureId}});
+        QVERIFY(!requestId.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(finished.size() > previous, 10000);
+        QCOMPARE(finished.at(previous).at(0).toString(), requestId);
+        QCOMPARE(finished.at(previous).at(2).toString(), QStringLiteral("completed"));
+        result = finished.at(previous).at(4).toMap();
+    };
+
+    QString baselineId;
+    captureAt("measurement", {}, "Monitoring", baselineId);
+    QVariantMap baseline;
+    inspectAt(baselineId, baseline);
+    QCOMPARE(baseline.value("captureId").toString(), baselineId);
+    QString targetId;
+    captureAt("target", baselineId, "Audience", targetId);
+    QVariantMap target;
+    inspectAt(targetId, target);
+    QCOMPARE(target.value("captureId").toString(), targetId);
+
+    const auto previous = finished.size();
+    const auto applyId = host.call("applyLocation", {{"measurementPointId", measurementPointId},
+                                                     {"baselineId", baselineId},
+                                                     {"targetId", targetId},
+                                                     {"confirmed", true}});
+    QVERIFY(!applyId.isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(finished.size() > previous, 10000);
+    QCOMPARE(finished.at(previous).at(0).toString(), applyId);
+    QCOMPARE(finished.at(previous).at(2).toString(), QStringLiteral("completed"));
+    QCOMPARE(finished.at(previous).at(4).toMap().value("id").metaType().id(), QMetaType::QString);
+    QVERIFY(!source.value("locationCorrection").toObject().isEmpty());
+    QVERIFY(commands.checkSnapshots().isEmpty());
+    QVERIFY(QFileInfo::exists(QDir(worker.recordingFor(baselineId).directory).filePath("measurement.json")));
+}
+
 void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
 {
     QTemporaryDir state(QDir(QCoreApplication::applicationDirPath()).filePath("remote-recording-XXXXXX"));
@@ -2455,24 +2899,24 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         auto* stream = new audio::Stream(format);
         auto* timer = new QTimer(stream);
         auto frame = std::make_shared<quint64>(0);
+        auto samples = std::make_shared<std::vector<float>>(3840, 0.1f);
         const auto start = QDateTime::currentMSecsSinceEpoch();
         endpoint->open(QIODevice::WriteOnly);
-        QObject::connect(timer, &QTimer::timeout, stream, [endpoint, frame, start]() {
-            float samples[240];
-            std::fill(std::begin(samples), std::end(samples), 0.1f);
+        QObject::connect(timer, &QTimer::timeout, stream, [endpoint, frame, start, samples]() {
             const audio::InputTiming timing{
                 *frame, qint64(*frame * 1000000000 / 48000), start + qint64(*frame * 1000 / 48000),
                 audio::InputTiming::DevicePositionValid | audio::InputTiming::MonotonicTimeValid |
                     audio::InputTiming::UtcTimeValid};
-            endpoint->writePacket(reinterpret_cast<const char*>(samples), sizeof(samples), timing);
-            *frame += 240;
+            endpoint->writePacket(reinterpret_cast<const char*>(samples->data()),
+                                  qint64(samples->size() * sizeof(float)), timing);
+            *frame += samples->size();
         });
         QObject::connect(stream, &audio::Stream::closeMe, stream, [stream, timer, endpoint]() {
             timer->stop();
             endpoint->close();
             stream->deleteLater();
         });
-        timer->start(5);
+        timer->start(80);
         return stream;
     });
     QCOMPARE(workerServer.start(), worker::WorkerServer::StartResult::Started);
@@ -2489,16 +2933,22 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         binding = {{"device", "synthetic"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
         return true;
     });
+    workspace.setAcousticGainAdjuster([](const QString&, const QJsonObject& original, double gainDb,
+                                         const std::optional<QJsonObject>&, QJsonObject& updated, QString&) {
+        updated = original;
+        updated["gain"] = gainDb;
+        return true;
+    });
     QVERIFY(workspace.initialize());
     QVERIFY(workspace.createJob("Recording continuity", "custom"));
-    const auto jobId = workspace.jobs().first().toMap().value("id").toString();
+    const auto jobId = testsupport::jobJson(workspace).first().toMap().value("id").toString();
     QVERIFY(workspace.addPoint(jobId, "Point", QUuid::createUuid().toString(),
                                {{"microphone", "Mic"},
                                 {"interface", "Input"},
                                 {"calibrator", "Calibrator"},
-                                {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+                                {"sourceSnapshot", QJsonObject{{"gain", 0}}}}));
     QVERIFY(workspace.prepareMeasurement(jobId, "Recording", "Operator"));
-    const auto measurement = workspace.measurements().first().toMap();
+    const auto measurement = testsupport::measurementJson(workspace).first().toMap();
     const auto measurementId = measurement.value("id").toString();
     const auto measurementPointId = measurement.value("points").toList().first().toMap().value("id").toString();
     QSslCertificate certificate;
@@ -2511,7 +2961,9 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
     QVERIFY(remote::Identity::parsePairingCode(pairingCode, pairing));
     auto generator = std::make_shared<Generator>(nullptr);
     remote::Server service(generator);
-    service.setSourceList(std::make_shared<SourceList>(nullptr, false));
+    auto serviceSources = std::make_shared<SourceList>(nullptr, false);
+    service.setSourceList(serviceSources);
+    attachHostCommands(service, &workspace, &worker, serviceSources, generator);
     service.setWorkspaceServices(&workspace, &worker);
     service.setControlEnabled(true);
     service.setGeneratorEnable(true);
@@ -2526,13 +2978,13 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
     int delayNextSnapshotMs = 0;
     server.setTcpCallback([&](const QHostAddress&& address, const QByteArray&& data) {
         const auto request = QJsonDocument::fromJson(data).object();
-        if (request.value("message") == "workspaceCommand" && request.value("operation") == "stopRecording" &&
+        if (request.value("message") == "command" && request.value("operation") == "stopRecording" &&
             request.value("arguments").toObject().value("measurementId").toString() == measurementId &&
             simulatedStopReply != StopReply::Normal) {
             const auto reply = std::exchange(simulatedStopReply, StopReply::Normal);
             if (reply == StopReply::Invalid)
                 return QByteArray("{}");
-            return QJsonDocument(QJsonObject{{"message", "workspaceCommandResult"},
+            return QJsonDocument(QJsonObject{{"message", "commandResult"},
                                              {"protocolVersion", remote::PROTOCOL_VERSION},
                                              {"commandId", request.value("commandId")},
                                              {"operation", "stopRecording"},
@@ -2586,7 +3038,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
     };
     auto command = [&](const QString& operation, const QJsonObject& arguments) {
         return QJsonObject{{"protocolVersion", remote::PROTOCOL_VERSION},
-                           {"message", "workspaceCommand"},
+                           {"message", "command"},
                            {"commandId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
                            {"operation", operation},
                            {"arguments", arguments}};
@@ -2600,9 +3052,8 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         auto* host = qobject_cast<remote::Client*>(manager.hosts().first().value<QObject*>());
         QVERIFY(host);
         QTRY_COMPARE_WITH_TIMEOUT(host->connectionState(), QString("connected"), 10000);
-        QTRY_VERIFY_WITH_TIMEOUT(!host->workspaceSnapshot().value("measurements").toList().isEmpty(), 10000);
-        const auto remotePoint =
-            host->workspaceSnapshot().value("measurements").toList().first().toMap().value("points").toList().first();
+        QTRY_VERIFY_WITH_TIMEOUT(!host->workspaceSnapshotView()->measurementObjects().isEmpty(), 10000);
+        const auto remotePoint = host->workspaceSnapshotView()->measurementObjects().first()->points().first();
         provideTestQmlServices();
         QQmlEngine engine;
         QList<QQmlError> warnings;
@@ -2611,6 +3062,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         qmlservices::provide(&service);
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         qmlservices::provide(clientSources.get());
         provideTestAppearance(false);
         QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
@@ -2625,21 +3077,19 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         auto* calibration = window->findChild<QObject*>("capturedCheckDialog");
         auto* location = window->findChild<QObject*>("guidedLocationCorrection");
         QVERIFY(calibration && location);
-        QVERIFY(QMetaObject::invokeMethod(
-            calibration, "openFor",
-            Q_ARG(workspace::MeasurementPoint, workspace::MeasurementPoint::fromVariantMap(remotePoint.toMap())),
-            Q_ARG(QString, QString("pre"))));
+        QVERIFY(QMetaObject::invokeMethod(calibration, "openFor", Q_ARG(workspace::MeasurementPoint, remotePoint),
+                                          Q_ARG(QString, QString("pre"))));
         auto* duration = calibration->findChild<QObject*>("acousticDuration");
         auto* startCheck = calibration->findChild<QObject*>("startAcousticCheck");
         auto* stopCheck = calibration->findChild<QObject*>("stopAcousticCheck");
         QVERIFY(duration && startCheck && stopCheck);
-        QVERIFY(duration->setProperty("value", 30));
+        QVERIFY(duration->setProperty("value", 3));
         QTRY_VERIFY_WITH_TIMEOUT(startCheck->property("enabled").toBool(), 10000);
         QVERIFY(QMetaObject::invokeMethod(startCheck, "clicked"));
         QTRY_VERIFY_WITH_TIMEOUT(!calibration->property("operationId").toString().isEmpty(), 10000);
         const auto calibrationId = calibration->property("operationId").toString();
         QTRY_VERIFY_WITH_TIMEOUT(stopCheck->property("enabled").toBool(), 10000);
-        QSignalSpy commandReplies(host, &remote::Client::workspaceCommandFinished);
+        QSignalSpy commandReplies(host, &remote::Client::commandFinished);
         QVERIFY(QMetaObject::invokeMethod(stopCheck, "clicked"));
         // The proxy owns the remote command id, so the pane only tracks its own
         // request id; the reply itself still has to arrive as pending.
@@ -2648,13 +3098,12 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QTRY_VERIFY_WITH_TIMEOUT(!commandReplies.isEmpty(), 10000);
         QCOMPARE(commandReplies.first().at(1).toMap().value("state").toString(), QString("pending"));
         QVERIFY(calibration->property("inspectionError").toString().isEmpty());
-        QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(calibrationId).value("state").toString(), QString("stopped"),
-                                  10000);
+        QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(calibrationId).state, QString("stopped"), 10000);
         QTRY_VERIFY_WITH_TIMEOUT(!calibration->property("busy").toBool(), 10000);
         QTRY_VERIFY_WITH_TIMEOUT(calibration->property("inspectionError").toString().contains("selected duration"),
                                  10000);
         QVERIFY(!calibration->property("preview").toMap().contains("digest"));
-        QTRY_COMPARE_WITH_TIMEOUT(worker.status().value("activeMeasurements").toInt(), 0, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(worker.statusSnapshot().activeMeasurements, 0, 10000);
         QTRY_VERIFY_WITH_TIMEOUT(startCheck->property("enabled").toBool(), 10000);
         QVERIFY(duration->setProperty("value", 3));
         QVERIFY(QMetaObject::invokeMethod(startCheck, "clicked"));
@@ -2667,7 +3116,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QTRY_VERIFY_WITH_TIMEOUT(saveCheck->property("enabled").toBool(), 10000);
         QVERIFY(QMetaObject::invokeMethod(saveCheck, "clicked"));
         QTRY_VERIFY_WITH_TIMEOUT(!calibration->property("visible").toBool(), 10000);
-        QCOMPARE(workspace.measurements()
+        QCOMPARE(testsupport::measurementJson(workspace)
                      .first()
                      .toMap()
                      .value("points")
@@ -2679,9 +3128,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
                      .size(),
                  1);
 
-        QVERIFY(QMetaObject::invokeMethod(
-            location, "openFor",
-            Q_ARG(workspace::MeasurementPoint, workspace::MeasurementPoint::fromVariantMap(remotePoint.toMap()))));
+        QVERIFY(QMetaObject::invokeMethod(location, "openFor", Q_ARG(workspace::MeasurementPoint, remotePoint)));
         auto* unchanged = location->findChild<QObject*>("locationSignalUnchanged");
         auto* startLocation = location->findChild<QObject*>("startLocationCheck");
         auto* stopLocation = location->findChild<QObject*>("stopLocationCheck");
@@ -2692,6 +3139,16 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QTRY_VERIFY_WITH_TIMEOUT(!location->property("operationId").toString().isEmpty(), 10000);
         const auto locationId = location->property("operationId").toString();
         QTRY_VERIFY_WITH_TIMEOUT(stopLocation->property("enabled").toBool(), 10000);
+        send(command("captureLocation",
+                     {{"measurementPointId", remotePoint.id},
+                      {"position", "measurement"},
+                      {"locationName", remotePoint.snapshot.name},
+                      {"durationSeconds", 15},
+                      {"signalSettings", QJsonObject{{"kind", "external-pink-noise"}, {"unchangedConfirmed", true}}},
+                      {"confirmed", true}}));
+        QTRY_COMPARE_WITH_TIMEOUT(replies, 1, 10000);
+        QCOMPARE(response.value("state").toString(), QStringLiteral("rejected"));
+        QVERIFY(response.value("error").toString().contains("already pending"));
         commandReplies.clear();
         QVERIFY(QMetaObject::invokeMethod(stopLocation, "clicked"));
         QVERIFY(!location->property("pendingRequestId").toString().isEmpty());
@@ -2702,7 +3159,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         const auto locationError = location->property("error").toString();
         QVERIFY2(locationError.isEmpty() || locationError.contains("shorter than 20 seconds"),
                  qPrintable(locationError));
-        QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(locationId).value("state").toString(), QString("stopped"), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(locationId).state, QString("stopped"), 10000);
         const auto locationScreenshots = qEnvironmentVariable("OPENFORKMEASURE_TEST_SCREENSHOTS");
         if (!locationScreenshots.isEmpty()) {
             QTest::qWait(1500);
@@ -2710,6 +3167,103 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         }
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
+    replies = 0;
+    send(command("captureLocation",
+                 {{"measurementPointId", measurementPointId},
+                  {"position", "measurement"},
+                  {"locationName", "FOH"},
+                  {"durationSeconds", 15},
+                  {"signalSettings", QJsonObject{{"kind", "external-pink-noise"}, {"unchangedConfirmed", true}}},
+                  {"confirmed", false}}));
+    QTRY_COMPARE_WITH_TIMEOUT(replies, 1, 10000);
+    QCOMPARE(response.value("state").toString(), QStringLiteral("rejected"));
+    QVERIFY(response.value("error").toString().contains("explicit confirmation"));
+    replies = 0;
+    send(command("captureCheck", {{"measurementPointId", measurementPointId},
+                                  {"phase", "pre"},
+                                  {"referenceDb", 94},
+                                  {"frequencyHz", 1000},
+                                  {"durationSeconds", 3},
+                                  {"confirmed", false}}));
+    QTRY_COMPARE_WITH_TIMEOUT(replies, 1, 10000);
+    QCOMPARE(response.value("state").toString(), QStringLiteral("rejected"));
+    QVERIFY(response.value("error").toString().contains("explicit confirmation"));
+    send(command("captureCheck", {{"measurementPointId", measurementPointId},
+                                  {"phase", "pre"},
+                                  {"referenceDb", 94},
+                                  {"frequencyHz", 1000},
+                                  {"durationSeconds", 3.5},
+                                  {"confirmed", true}}));
+    QTRY_COMPARE_WITH_TIMEOUT(replies, 2, 10000);
+    QCOMPARE(response.value("state").toString(), QStringLiteral("rejected"));
+    QVERIFY(response.value("error").toString().contains("whole-second duration"));
+    send(command("captureCheck", {{"measurementPointId", measurementPointId},
+                                  {"phase", "pre"},
+                                  {"referenceDb", 94},
+                                  {"frequencyHz", 1000},
+                                  {"durationSeconds", 3},
+                                  {"confirmed", true}}));
+    QTRY_COMPARE_WITH_TIMEOUT(replies, 3, 10000);
+    QCOMPARE(response.value("state").toString(), QStringLiteral("pending"));
+    const auto checkId = response.value("result").toObject().value("captureId").toString();
+    QVERIFY(!QUuid(checkId).isNull());
+    send(command("captureCheck", {{"measurementPointId", measurementPointId},
+                                  {"phase", "pre"},
+                                  {"referenceDb", 94},
+                                  {"frequencyHz", 1000},
+                                  {"durationSeconds", 3},
+                                  {"confirmed", true}}));
+    QTRY_COMPARE_WITH_TIMEOUT(replies, 4, 10000);
+    QCOMPARE(response.value("state").toString(), QStringLiteral("rejected"));
+    QVERIFY(response.value("error").toString().contains("already pending"));
+    QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(checkId).state, QStringLiteral("stopped"), 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(checkId).fresh, 10000);
+    worker.disconnectFromWorker();
+    QTRY_VERIFY_WITH_TIMEOUT(worker.connectionState() != QStringLiteral("ready"), 10000);
+    send(command("inspectCapturedCheck", {{"measurementPointId", measurementPointId}, {"captureId", checkId}}));
+    QTRY_COMPARE_WITH_TIMEOUT(replies, 5, 10000);
+    QCOMPARE(response.value("state").toString(), QStringLiteral("rejected"));
+    QVERIFY(response.value("error").toString().contains("fresh, completed check capture"));
+    worker.connectToWorker(false);
+    QTRY_COMPARE_WITH_TIMEOUT(worker.connectionState(), QStringLiteral("ready"), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(checkId).fresh, 10000);
+    send(command("inspectCapturedCheck", {{"measurementPointId", measurementPointId},
+                                          {"captureId", QUuid::createUuid().toString(QUuid::WithoutBraces)}}));
+    QTRY_COMPARE_WITH_TIMEOUT(replies, 6, 10000);
+    QCOMPARE(response.value("state").toString(), QStringLiteral("rejected"));
+    QVERIFY(response.value("error").toString().contains("fresh, completed check capture"));
+    send(command("inspectCapturedCheck", {{"measurementPointId", measurementPointId}, {"captureId", checkId}}));
+    QTRY_COMPARE_WITH_TIMEOUT(replies, 7, 10000);
+    QCOMPARE(response.value("state").toString(), QStringLiteral("completed"));
+    const auto digest = response.value("result").toObject().value("digest").toString();
+    QVERIFY(!digest.isEmpty());
+    send(command("recordCapturedCheck", {{"measurementPointId", measurementPointId},
+                                         {"captureId", checkId},
+                                         {"expectedDigest", digest},
+                                         {"applyGain", true}}));
+    QTRY_COMPARE_WITH_TIMEOUT(replies, 8, 10000);
+    QCOMPARE(response.value("state").toString(), QStringLiteral("completed"));
+    QCOMPARE(response.value("result").toObject().value("id").toString(), measurementId);
+    QVERIFY(std::abs(response.value("result")
+                         .toObject()
+                         .value("points")
+                         .toArray()
+                         .first()
+                         .toObject()
+                         .value("snapshot")
+                         .toObject()
+                         .value("chain")
+                         .toObject()
+                         .value("sourceSnapshot")
+                         .toObject()
+                         .value("gain")
+                         .toDouble()) > 0.1);
+    replies = 0;
+    send(command("prepareRecording", {{"measurementId", measurementId}, {"confirmedUnvalidated", true}}));
+    QTRY_COMPARE_WITH_TIMEOUT(replies, 1, 10000);
+    QCOMPARE(response.value("state").toString(), QStringLiteral("rejected"));
+    QVERIFY(response.value("error").toString().contains("repeat the captured pre-check"));
+    replies = 0;
     send(command("captureCheck", {{"measurementPointId", measurementPointId},
                                   {"phase", "pre"},
                                   {"referenceDb", 94},
@@ -2718,18 +3272,18 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
                                   {"confirmed", true}}));
     QTRY_COMPARE_WITH_TIMEOUT(replies, 1, 10000);
     QCOMPARE(response.value("state").toString(), QStringLiteral("pending"));
-    const auto checkId = response.value("result").toObject().value("captureId").toString();
-    QVERIFY(!QUuid(checkId).isNull());
-    QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(checkId).value("state").toString(), QStringLiteral("stopped"), 15000);
-    QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(checkId).value("fresh").toBool(), 10000);
-    send(command("inspectCapturedCheck", {{"measurementPointId", measurementPointId}, {"captureId", checkId}}));
-    QTRY_COMPARE_WITH_TIMEOUT(replies, 2, 10000);
+    const auto followupCheckId = response.value("result").toObject().value("captureId").toString();
+    QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(followupCheckId).state, QStringLiteral("stopped"), 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(followupCheckId).fresh, 10000);
+    replies = 0;
+    send(command("inspectCapturedCheck", {{"measurementPointId", measurementPointId}, {"captureId", followupCheckId}}));
+    QTRY_COMPARE_WITH_TIMEOUT(replies, 1, 10000);
     QCOMPARE(response.value("state").toString(), QStringLiteral("completed"));
-    const auto digest = response.value("result").toObject().value("digest").toString();
-    QVERIFY(!digest.isEmpty());
-    send(command("recordCapturedCheck",
-                 {{"measurementPointId", measurementPointId}, {"captureId", checkId}, {"expectedDigest", digest}}));
-    QTRY_COMPARE_WITH_TIMEOUT(replies, 3, 10000);
+    const auto followupDigest = response.value("result").toObject().value("digest").toString();
+    send(command("recordCapturedCheck", {{"measurementPointId", measurementPointId},
+                                         {"captureId", followupCheckId},
+                                         {"expectedDigest", followupDigest}}));
+    QTRY_COMPARE_WITH_TIMEOUT(replies, 2, 10000);
     QCOMPARE(response.value("state").toString(), QStringLiteral("completed"));
     replies = 0;
     send(command("prepareRecording", {{"measurementId", measurementId}, {"confirmedUnvalidated", true}}));
@@ -2746,9 +3300,8 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
     send(start);
     QTRY_COMPARE_WITH_TIMEOUT(replies, 4, 10000);
     QCOMPARE(response.value("state").toString(), QStringLiteral("pending"));
-    QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(measurementId).value("state").toString(), QStringLiteral("recording"),
-                              10000);
-    QTRY_VERIFY_WITH_TIMEOUT(worker.status().value("activeMeasurements").toInt() > 0, 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(measurementId).state, QStringLiteral("recording"), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(worker.statusSnapshot().activeMeasurements > 0, 10000);
     send(command("setGenerator", {{"field", "gain"}, {"value", -33}, {"confirmed", true}}));
     QTRY_COMPARE_WITH_TIMEOUT(replies, 5, 10000);
     QCOMPARE(response.value("state").toString(), QStringLiteral("rejected"));
@@ -2764,14 +3317,8 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         auto* host = qobject_cast<remote::Client*>(manager.hosts().first().value<QObject*>());
         QVERIFY(host);
         QTRY_COMPARE_WITH_TIMEOUT(host->connectionState(), QStringLiteral("connected"), 10000);
-        QTRY_VERIFY_WITH_TIMEOUT(host->workspaceSnapshot()
-                                         .value("recordings")
-                                         .toMap()
-                                         .value(measurementId)
-                                         .toMap()
-                                         .value("state")
-                                         .toString() == "recording",
-                                 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            host->workspaceSnapshotView()->recordings().forMeasurement(measurementId).state == "recording", 10000);
         provideTestQmlServices();
         QQmlEngine engine;
         QList<QQmlError> qmlWarnings;
@@ -2781,6 +3328,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         qmlservices::provide(&service);
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         qmlservices::provide(clientSources.get());
         provideTestAppearance(false);
         QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
@@ -2838,17 +3386,13 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(location->setProperty("operationId", measurementId));
         for (const int offset : {-600, 600}) {
             simulatedClockOffsetSeconds = offset;
-            QTRY_VERIFY_WITH_TIMEOUT(qAbs(QDateTime::fromString(host->workspaceSnapshot()
-                                                                    .value("recordings")
-                                                                    .toMap()
-                                                                    .value(measurementId)
-                                                                    .toMap()
-                                                                    .value("lastUpdateUtc")
-                                                                    .toString(),
-                                                                Qt::ISODateWithMs)
-                                              .secsTo(QDateTime::currentDateTimeUtc()) +
-                                          offset) < 10,
-                                     10000);
+            QTRY_VERIFY_WITH_TIMEOUT(
+                qAbs(QDateTime::fromString(
+                         host->workspaceSnapshotView()->recordings().forMeasurement(measurementId).lastUpdateUtc,
+                         Qt::ISODateWithMs)
+                         .secsTo(QDateTime::currentDateTimeUtc()) +
+                     offset) < 10,
+                10000);
             QTRY_VERIFY_WITH_TIMEOUT(dashboard->property("current").toBool(), 3000);
             QTRY_VERIFY(calibration->property("captureFresh").toBool());
             QTRY_VERIFY(location->property("fresh").toBool());
@@ -2858,16 +3402,12 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(calibration->setProperty("operationId", ""));
         QVERIFY(location->setProperty("operationId", ""));
         simulatedClockOffsetSeconds = 0;
-        QTRY_VERIFY_WITH_TIMEOUT(qAbs(QDateTime::fromString(host->workspaceSnapshot()
-                                                                .value("recordings")
-                                                                .toMap()
-                                                                .value(measurementId)
-                                                                .toMap()
-                                                                .value("lastUpdateUtc")
-                                                                .toString(),
-                                                            Qt::ISODateWithMs)
-                                          .secsTo(QDateTime::currentDateTimeUtc())) < 5,
-                                 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            qAbs(QDateTime::fromString(
+                     host->workspaceSnapshotView()->recordings().forMeasurement(measurementId).lastUpdateUtc,
+                     Qt::ISODateWithMs)
+                     .secsTo(QDateTime::currentDateTimeUtc())) < 5,
+            10000);
         bool invalidatedOnReconnect = false;
         const auto reconnectCheck = connect(host, &remote::Client::connectionStateChanged, this, [&]() {
             if (host->connectionState() == "connected")
@@ -2881,13 +3421,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QSignalSpy snapshots(host, &remote::Client::workspaceSnapshotChanged);
         delayNextSnapshotMs = 750;
         QTRY_VERIFY_WITH_TIMEOUT(!snapshots.isEmpty(), 10000);
-        const auto hostAge = host->workspaceSnapshot()
-                                 .value("recordings")
-                                 .toMap()
-                                 .value(measurementId)
-                                 .toMap()
-                                 .value("statusAgeMs")
-                                 .toLongLong();
+        const auto hostAge = host->workspaceSnapshotView()->recordings().forMeasurement(measurementId).statusAgeMs;
         QVERIFY(hostAge >= 0 && hostAge < 4000);
         QVERIFY(host->recordingStatusAgeMs(measurementId) >= hostAge + 700);
         QCOMPARE(host->recordingStatusAgeMs("missing"), qint64(-1));
@@ -2907,10 +3441,8 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY2(openConfirmation && openConfirmation->property("visible").toBool(),
                  "Remote confirmation must remain open across workspace snapshots");
         QVERIFY(QMetaObject::invokeMethod(openConfirmation.data(), "accept"));
-        QVERIFY(host->rawRecordingCommands().value(measurementId).toMap().isEmpty());
-        QVERIFY(
-            host->workspaceCommand("stopRecording", {{"measurementId", measurementId}, {"confirmed", true}}).isEmpty());
-        QCOMPARE(worker.recordingFor(measurementId).value("state").toString(), QString("recording"));
+        QVERIFY(host->host()->recordingCommands().forMeasurement(measurementId).id.isEmpty());
+        QCOMPARE(worker.recordingFor(measurementId).state, QString("recording"));
         simulateStaleStatus = false;
         QTRY_VERIFY_WITH_TIMEOUT(findVisual(navigationQuickWindow->contentItem(), "remoteStop") &&
                                      findVisual(navigationQuickWindow->contentItem(), "remoteStop")->isEnabled(),
@@ -2924,14 +3456,13 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         openConfirmation = confirmation;
         QVERIFY(openConfirmation && openConfirmation->property("visible").toBool());
         simulateUnavailableWorker = true;
-        QTRY_COMPARE_WITH_TIMEOUT(host->workspaceSnapshot().value("workerState").toString(), QString("disconnected"),
-                                  10000);
+        QTRY_COMPARE_WITH_TIMEOUT(host->workspaceSnapshotView()->workerState(), QString("disconnected"), 10000);
         QTest::qWait(100);
         QVERIFY(openConfirmation && openConfirmation->property("visible").toBool());
         remoteStop = findVisual(navigationQuickWindow->contentItem(), "remoteStop");
         QVERIFY(remoteStop && !remoteStop->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(openConfirmation.data(), "accept"));
-        QVERIFY(host->rawRecordingCommands().value(measurementId).toMap().isEmpty());
+        QVERIFY(host->host()->recordingCommands().forMeasurement(measurementId).id.isEmpty());
         simulateUnavailableWorker = false;
         QTRY_VERIFY_WITH_TIMEOUT(findVisual(navigationQuickWindow->contentItem(), "remoteStop") &&
                                      findVisual(navigationQuickWindow->contentItem(), "remoteStop")->isEnabled(),
@@ -2944,17 +3475,13 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(remoteCard);
         confirmation = remoteCard->findChild<QObject*>("remoteRecordingConfirmation");
         QVERIFY(confirmation && QMetaObject::invokeMethod(confirmation, "accept"));
-        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
-                 QString("sending"));
-        QVERIFY(
-            host->workspaceCommand("stopRecording", {{"measurementId", measurementId}, {"confirmed", true}}).isEmpty());
+        QCOMPARE(host->host()->recordingCommands().forMeasurement(measurementId).state, QString("sending"));
         auto* pinnedStop = findVisual(dashboard, "stopMeasurementRecording");
         QVERIFY(pinnedStop && !pinnedStop->isEnabled());
         host->workspaceSnapshotChanged();
-        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
-                 QString("sending"));
+        QCOMPARE(host->host()->recordingCommands().forMeasurement(measurementId).state, QString("sending"));
         QVERIFY(QMetaObject::invokeMethod(pane, "selectMeasurement", Q_ARG(QVariant, measurementId)));
-        QTRY_COMPARE_WITH_TIMEOUT(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
+        QTRY_COMPARE_WITH_TIMEOUT(host->host()->recordingCommands().forMeasurement(measurementId).state,
                                   QString("pending"), 10000);
         snapshots.clear();
         QTRY_VERIFY_WITH_TIMEOUT(!snapshots.isEmpty(), 10000);
@@ -2970,46 +3497,34 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(remoteStop && !remoteStop->isEnabled());
 
         simulateUnavailableWorker = true;
-        QTRY_COMPARE_WITH_TIMEOUT(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
+        QTRY_COMPARE_WITH_TIMEOUT(host->host()->recordingCommands().forMeasurement(measurementId).state,
                                   QString("unknown"), 10000);
-        QVERIFY(!host->acknowledgeUnknownRecordingCommand(measurementId));
+        QVERIFY(!host->host()->acknowledgeUnknownRecordingCommand(measurementId));
         manager.disconnectHost(host);
         QCOMPARE(host->connectionState(), QString("offline"));
-        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
-                 QString("unknown"));
-        QVERIFY(!host->acknowledgeUnknownRecordingCommand(measurementId));
+        QCOMPARE(host->host()->recordingCommands().forMeasurement(measurementId).state, QString("unknown"));
+        QVERIFY(!host->host()->acknowledgeUnknownRecordingCommand(measurementId));
+        QCOMPARE(host->host()->pendingCount(), 1);
         simulateUnavailableWorker = false;
         manager.reconnectHost(host);
         QTRY_COMPARE_WITH_TIMEOUT(host->connectionState(), QString("connected"), 10000);
-        QTRY_VERIFY_WITH_TIMEOUT(host->rawRecordingCommands().value(measurementId).toMap().value("reviewable").toBool(),
-                                 10000);
-        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
-                 QString("unknown"));
+        QTRY_VERIFY_WITH_TIMEOUT(host->host()->recordingCommands().forMeasurement(measurementId).reviewable, 10000);
+        QCOMPARE(host->host()->recordingCommands().forMeasurement(measurementId).state, QString("unknown"));
 
         simulateStoppedStatus = true;
         simulateStaleStatus = true;
-        QTRY_COMPARE_WITH_TIMEOUT(host->workspaceSnapshot()
-                                      .value("recordings")
-                                      .toMap()
-                                      .value(measurementId)
-                                      .toMap()
-                                      .value("state")
-                                      .toString(),
+        QTRY_COMPARE_WITH_TIMEOUT(host->workspaceSnapshotView()->recordings().forMeasurement(measurementId).state,
                                   QString("stopped"), 10000);
-        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
-                 QString("unknown"));
+        QCOMPARE(host->host()->recordingCommands().forMeasurement(measurementId).state, QString("unknown"));
         simulateStaleStatus = false;
-        QTRY_COMPARE_WITH_TIMEOUT(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
+        QSignalSpy pendingCountChanges(host->host(), &control::Host::pendingCountChanged);
+        QTRY_COMPARE_WITH_TIMEOUT(host->host()->recordingCommands().forMeasurement(measurementId).state,
                                   QString("confirmed"), 10000);
-        QVERIFY(!host->rawRecordingCommands().value(measurementId).toMap().value("busy").toBool());
+        QVERIFY(!host->host()->recordingCommands().forMeasurement(measurementId).busy);
+        QCOMPARE(host->host()->pendingCount(), 0);
+        QCOMPARE(pendingCountChanges.size(), 1);
         simulateStoppedStatus = false;
-        QTRY_COMPARE_WITH_TIMEOUT(host->workspaceSnapshot()
-                                      .value("recordings")
-                                      .toMap()
-                                      .value(measurementId)
-                                      .toMap()
-                                      .value("state")
-                                      .toString(),
+        QTRY_COMPARE_WITH_TIMEOUT(host->workspaceSnapshotView()->recordings().forMeasurement(measurementId).state,
                                   QString("recording"), 10000);
         remoteStop = findVisual(navigationQuickWindow->contentItem(), "remoteStop");
         QVERIFY(remoteStop && remoteStop->isEnabled());
@@ -3022,9 +3537,9 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(confirmation && QMetaObject::invokeMethod(confirmation, "accept"));
         simulateUnavailableWorker = true;
         QVERIFY(QMetaObject::invokeMethod(pane, "selectMeasurement", Q_ARG(QVariant, measurementId)));
-        QTRY_COMPARE_WITH_TIMEOUT(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
+        QTRY_COMPARE_WITH_TIMEOUT(host->host()->recordingCommands().forMeasurement(measurementId).state,
                                   QString("unknown"), 10000);
-        QVERIFY(!host->acknowledgeUnknownRecordingCommand(measurementId));
+        QVERIFY(!host->host()->acknowledgeUnknownRecordingCommand(measurementId));
         QVERIFY(QMetaObject::invokeMethod(pane, "selectRemoteMeasurement",
                                           Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject*>(host))),
                                           Q_ARG(QVariant, measurementId)));
@@ -3047,8 +3562,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(retryConfirmation);
         QVERIFY(QMetaObject::invokeMethod(pane, "selectMeasurement", Q_ARG(QVariant, measurementId)));
         QVERIFY(QMetaObject::invokeMethod(retryConfirmation, "accept"));
-        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
-                 QString("unknown"));
+        QCOMPARE(host->host()->recordingCommands().forMeasurement(measurementId).state, QString("unknown"));
         QVERIFY(QMetaObject::invokeMethod(pane, "selectRemoteMeasurement",
                                           Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject*>(host))),
                                           Q_ARG(QVariant, measurementId)));
@@ -3056,8 +3570,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(QMetaObject::invokeMethod(review, "clicked"));
         QTest::keyClick(navigationQuickWindow, Qt::Key_Escape);
         QTRY_VERIFY(!retryConfirmation->property("visible").toBool());
-        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
-                 QString("unknown"));
+        QCOMPARE(host->host()->recordingCommands().forMeasurement(measurementId).state, QString("unknown"));
         QVERIFY(QMetaObject::invokeMethod(review, "clicked"));
         const auto originalSize = navigationQuickWindow->size();
         const auto originalFont = navigationWindow->property("font").value<QFont>();
@@ -3088,10 +3601,9 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(QMetaObject::invokeMethod(retryConfirmation, "accept"));
         QVERIFY(navigationWindow->setProperty("font", originalFont));
         navigationQuickWindow->resize(originalSize);
-        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
-                 QString("acknowledged"));
-        QVERIFY(!host->rawRecordingCommands().value(measurementId).toMap().value("busy").toBool());
-        QCOMPARE(worker.recordingFor(measurementId).value("state").toString(), QString("recording"));
+        QCOMPARE(host->host()->recordingCommands().forMeasurement(measurementId).state, QString("acknowledged"));
+        QVERIFY(!host->host()->recordingCommands().forMeasurement(measurementId).busy);
+        QCOMPARE(worker.recordingFor(measurementId).state, QString("recording"));
         auto* navigationDashboard = findVisual(navigationQuickWindow->contentItem(), "measurementDashboard");
         QVERIFY(navigationDashboard);
         auto* dashboardStop = findVisual(navigationDashboard, "stopMeasurementRecording");
@@ -3102,9 +3614,8 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(QMetaObject::invokeMethod(pane, "selectMeasurement", Q_ARG(QVariant, measurementId)));
         QVERIFY(QMetaObject::invokeMethod(stopConfirmation, "accept"));
         QTest::qWait(300);
-        QCOMPARE(worker.recordingFor(measurementId).value("state").toString(), QString("recording"));
-        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
-                 QString("acknowledged"));
+        QCOMPARE(worker.recordingFor(measurementId).state, QString("recording"));
+        QCOMPARE(host->host()->recordingCommands().forMeasurement(measurementId).state, QString("acknowledged"));
         QVERIFY(QMetaObject::invokeMethod(pane, "selectRemoteMeasurement",
                                           Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject*>(host))),
                                           Q_ARG(QVariant, measurementId)));
@@ -3114,30 +3625,29 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QTRY_VERIFY_WITH_TIMEOUT(!navigationDashboard->property("current").toBool(), 10000);
         QVERIFY(!dashboardStop->isEnabled());
         QVERIFY(QMetaObject::invokeMethod(stopConfirmation, "accept"));
-        QCOMPARE(host->rawRecordingCommands().value(measurementId).toMap().value("state").toString(),
-                 QString("acknowledged"));
+        QCOMPARE(host->host()->recordingCommands().forMeasurement(measurementId).state, QString("acknowledged"));
         simulateStaleStatus = false;
         QTRY_VERIFY_WITH_TIMEOUT(navigationDashboard->property("current").toBool(), 10000);
         QVERIFY2(qmlWarnings.isEmpty(), qPrintable(qmlWarnings.isEmpty() ? QString() : qmlWarnings.first().toString()));
     }
     server.stopTCPServer();
     QTest::qWait(500);
-    QCOMPARE(worker.recordingFor(measurementId).value("state").toString(), QStringLiteral("recording"));
+    QCOMPARE(worker.recordingFor(measurementId).state, QStringLiteral("recording"));
     QVERIFY(server.startTCPServer());
     send(start);
     QTRY_COMPARE_WITH_TIMEOUT(replies, 5, 10000);
     QCOMPARE(response.value("state").toString(), QStringLiteral("pending"));
-    QCOMPARE(worker.recordingFor(measurementId).value("state").toString(), QStringLiteral("recording"));
-    QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(measurementId).value("fresh").toBool(), 10000);
+    QCOMPARE(worker.recordingFor(measurementId).state, QStringLiteral("recording"));
+    QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(measurementId).fresh, 10000);
     send(command("stopRecording", {{"measurementId", measurementId}, {"confirmed", true}}));
     QTRY_COMPARE_WITH_TIMEOUT(replies, 6, 10000);
     QCOMPARE(response.value("state").toString(), QStringLiteral("pending"));
-    QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(measurementId).value("state").toString(), QStringLiteral("stopped"),
-                              10000);
-    QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(measurementId).value("fresh").toBool(), 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(measurementId).state, QStringLiteral("stopped"), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(measurementId).fresh, 10000);
     send(command("importRecordedMeasurement", {{"measurementId", measurementId}}));
     QTRY_COMPARE_WITH_TIMEOUT(replies, 7, 10000);
-    QCOMPARE(response.value("state").toString(), QStringLiteral("completed"));
+    const QStringList importStates{QStringLiteral("pending"), QStringLiteral("completed")};
+    QVERIFY(importStates.contains(response.value("state").toString()));
     {
         remote::Client manager(nullptr);
         manager.setDiscoveryEnabled(false);
@@ -3147,10 +3657,10 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         auto* host = qobject_cast<remote::Client*>(manager.hosts().first().value<QObject*>());
         QVERIFY(host);
         QTRY_COMPARE_WITH_TIMEOUT(host->connectionState(), QStringLiteral("connected"), 10000);
-        QTRY_VERIFY_WITH_TIMEOUT(!host->workspaceSnapshot().value("measurements").toList().isEmpty(), 10000);
-        QTRY_COMPARE_WITH_TIMEOUT(
-            host->workspaceSnapshot().value("measurements").toList().first().toMap().value("state").toString(),
-            QStringLiteral("recorded"), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(!host->workspaceSnapshotView()->measurementObjects().isEmpty(), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(host->workspaceSnapshotView()->measurementObjects().first()->state(),
+                                  QStringLiteral("recorded"), 10000);
+        QCOMPARE(host->workspaceSnapshotView()->recordingImports().count, 0);
         Settings settings("remote-history");
         Appearance appearance(&settings);
         AutoSaver autoSaver(settings.getGroup("autosaver"), clientSources);
@@ -3161,6 +3671,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         qmlservices::provide(&service);
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
+        provideTestHostCommands(&workspace, &worker);
         qmlservices::provide(clientSources.get());
         qmlservices::provide(&appearance);
         qmlservices::provide(&settings);
@@ -3236,11 +3747,11 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
-    const QVariantList eventRules{
-        QVariantMap{{"id", "peak"}, {"metric", "sampledPeakCDb"}, {"comparison", "less-or-equal"}, {"limitDb", 50.0}}};
+    const QJsonArray eventRules{
+        QJsonObject{{"id", "peak"}, {"metric", "sampledPeakCDb"}, {"comparison", "less-or-equal"}, {"limitDb", 50.0}}};
     QVERIFY(workspace.createJob("Remote event boundary", "custom", eventRules, "Synthetic threshold"));
     QString eventJob;
-    for (const auto& entry : workspace.jobs()) {
+    for (const auto& entry : testsupport::jobJson(workspace)) {
         const auto job = entry.toMap();
         if (job.value("name").toString() == "Remote event boundary")
             eventJob = job.value("id").toString();
@@ -3250,10 +3761,10 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
                                {{"microphone", "Mic"},
                                 {"interface", "Input"},
                                 {"calibrator", "Calibrator"},
-                                {"sourceSnapshot", QVariantMap{{"gain", 0}}}}));
+                                {"sourceSnapshot", QJsonObject{{"gain", 0}}}}));
     QVERIFY(workspace.prepareMeasurement(eventJob, "Event recording", "Operator"));
     QVariantMap eventMeasurement;
-    for (const auto& entry : workspace.measurements())
+    for (const auto& entry : testsupport::measurementJson(workspace))
         if (entry.toMap().value("jobId").toString() == eventJob)
             eventMeasurement = entry.toMap();
     const auto eventMeasurementId = eventMeasurement.value("id").toString();
@@ -3279,7 +3790,8 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
         QCOMPARE(response.value("state").toString(), QString("rejected"));
         QVERIFY(response.value("error").toString().contains("event-audio"));
-        QCOMPARE(workspace.measurements().last().toMap().value("state").toString(), QString("preparing"));
+        QCOMPARE(testsupport::measurementJson(workspace).last().toMap().value("state").toString(),
+                 QString("preparing"));
     }
     auto audioArguments = recordingArguments;
     audioArguments.insert("eventAudioEnabled", true);
@@ -3296,23 +3808,25 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
     QCOMPARE(response.value("state").toString(), QString("completed"));
     const auto eventRequest = workspace.recordingRequest(eventMeasurementId);
     QVERIFY2(!eventRequest.isEmpty(), qPrintable(workspace.lastError()));
-    QCOMPARE(eventRequest.value("eventAudio").toMap().value("enabled").toBool(), true);
-    QCOMPARE(eventRequest.value("eventAudio").toMap().value("budgetBytes").toString(), QString("1048576"));
+    QCOMPARE(eventRequest.value("eventAudio").toObject().value("enabled").toBool(), true);
+    QCOMPARE(eventRequest.value("eventAudio").toObject().value("budgetBytes").toString(), QString("1048576"));
     QVERIFY(worker.startRecording(eventRequest));
-    QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(eventMeasurementId).value("state").toString(),
-                              QStringLiteral("recording"), 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(eventMeasurementId).state, QStringLiteral("recording"), 10000);
     QTest::qWait(300);
     QVERIFY(worker.stopRecording(eventMeasurementId));
-    QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(eventMeasurementId).value("state").toString(),
-                              QStringLiteral("stopped"), 10000);
-    QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(eventMeasurementId).value("fresh").toBool(), 10000);
-    QVERIFY2(workspace.importRecordedMeasurement(eventMeasurementId,
-                                                 worker.recordingFor(eventMeasurementId).value("directory").toString()),
-             qPrintable(workspace.lastError()));
+    QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(eventMeasurementId).state, QStringLiteral("stopped"), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(worker.recordingFor(eventMeasurementId).fresh, 10000);
+    send(command("importRecordedMeasurement", {{"measurementId", eventMeasurementId}}));
+    ++boundaryReplies;
+    QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
+    QVERIFY(importStates.contains(response.value("state").toString()));
+    QTRY_COMPARE_WITH_TIMEOUT(testsupport::measurementJson(workspace).first().toMap().value("state").toString(),
+                              QStringLiteral("recorded"), 10000);
 
     send({{"protocolVersion", remote::PROTOCOL_VERSION}, {"message", "workspaceSnapshot"}});
     ++boundaryReplies;
     QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
+    QVERIFY(response.value("recordingImports").isArray());
     QJsonObject remoteMeasurement;
     for (const auto& entry : response.value("measurements").toArray())
         if (entry.toObject().value("id") == eventMeasurementId)
@@ -3376,7 +3890,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         {{"measurementId", eventMeasurementId}, {"measurementPointId", eventPointId}, {"clipId", clip.value("id")}}));
     ++boundaryReplies;
     QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
-    QCOMPARE(response.value("state").toString(), QStringLiteral("rejected"));
+    QCOMPARE(response.value("state").toString(), QStringLiteral("denied"));
     QCOMPARE(failures, 0);
 }
 

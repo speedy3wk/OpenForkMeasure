@@ -20,20 +20,20 @@ namespace testsupport
 inline bool recordCapturedPreCheck(workspace::Workspace& workspace, const QString& measurementPointId,
                                    const QString& directory, QVariantMap documentation, float level = 0.0025f)
 {
-    QVariantMap point;
+    const workspace::MeasurementPoint* point = nullptr;
     QString measurementId;
-    for (const auto& measurement : workspace.measurements()) {
-        for (const auto& entry : measurement.toMap().value("points").toList()) {
-            if (entry.toMap().value("id").toString() == measurementPointId) {
-                point = entry.toMap();
-                measurementId = measurement.toMap().value("id").toString();
+    for (const auto* measurement : workspace.measurements()) {
+        for (const auto& entry : measurement->data().points) {
+            if (entry.id == measurementPointId) {
+                point = &entry;
+                measurementId = measurement->id();
             }
         }
     }
-    if (point.isEmpty())
+    if (!point)
         return false;
     const auto path = QDir(directory).filePath("pre-check-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
-    const auto snapshot = QJsonObject::fromVariantMap(point.value("snapshot").toMap());
+    const auto& snapshot = point->snapshot;
     constexpr int rate = 8000;
     constexpr double scale = 200;
     {
@@ -41,8 +41,7 @@ inline bool recordCapturedPreCheck(workspace::Workspace& workspace, const QStrin
         if (!archive.open())
             return false;
         storage::SourceArchiveStart start{
-            QUuid(snapshot.value("sourceId").toString()),
-            snapshot.value("chain").toObject().value("sourceSnapshot").toObject(), 2, 1,
+            QUuid(snapshot.sourceId), snapshot.chain.sourceSnapshot.toJson(), 2, 1,
             math::FieldCheckConfiguration{math::FieldCheckConfiguration::Phase::Pre, 94.0, 1.0}};
         if (!archive.recordSourceStart(start))
             return false;
@@ -76,7 +75,7 @@ inline bool recordCapturedPreCheck(workspace::Workspace& workspace, const QStrin
                                             .toString(Qt::ISODateWithMs));
     documentation.insert("confirmedForThisMeasurement", true);
     return workspace.recordCapturedPreCheck(measurementPointId, path, inspected.value("digest").toString(),
-                                            documentation);
+                                            QJsonObject::fromVariantMap(documentation));
 }
 
 } // namespace testsupport

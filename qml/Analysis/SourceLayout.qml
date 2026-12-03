@@ -78,7 +78,10 @@ ListView {
     }
 
     objectName: "analysisTraceList"
-    spacing: 0
+    // Leaves room for the highlight frame, which extends spacingTiny above and below the row.
+    spacing: Design.Theme.spacingSmall
+    topMargin: Design.Theme.spacingTiny
+    bottomMargin: Design.Theme.spacingTiny
     interactive: !sideList.dragProxy.dragging
     reuseItems: false
     clip: true
@@ -360,8 +363,7 @@ ListView {
                     font.family: Design.Theme.iconFontFamily
                     text: "\uf24d"
                     anchors.right: spacer.left
-                    anchors.top: parent.top
-                    anchors.topMargin: 0
+                    anchors.verticalCenter: parent.verticalCenter
                     flat: true
                     width: 32
                     height: 32
@@ -402,8 +404,7 @@ ListView {
                     font.family: Design.Theme.iconFontFamily
                     text: "\ue801"
                     anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.topMargin: 0
+                    anchors.verticalCenter: parent.verticalCenter
                     flat: true
                     width: 32
                     height: 32
@@ -541,12 +542,22 @@ ListView {
     }
     ScrollIndicator.vertical: ScrollIndicator {
     }
-    highlight: Rectangle {
+    highlight: Item {
         z: 2
-        border.color: sideList.sources ? sideList.sources.highlightColor : "transparent"
-        border.width: Design.Theme.borderWidthHairline
         visible: sideList.sources && sideList.sources.selectedIndex >= 0
-        color: "transparent"
+
+        // The ListView sizes the highlight to the row; only the frame extends past it.
+        Rectangle {
+            border.color: sideList.sources ? sideList.sources.highlightColor : "transparent"
+            border.width: Design.Theme.borderWidthHairline
+            color: "transparent"
+
+            anchors {
+                fill: parent
+                topMargin: -Design.Theme.spacingTiny
+                bottomMargin: -Design.Theme.spacingTiny
+            }
+        }
     }
 
     onSourcesChanged: selectedTraceIds = []

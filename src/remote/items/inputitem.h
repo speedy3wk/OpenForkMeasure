@@ -67,8 +67,8 @@ public:
     Q_INVOKABLE void resetAverage() noexcept override;
     Q_INVOKABLE Shared::Source store() override;
     Q_INVOKABLE void applyAutoGain(const float reference) override;
-    Q_INVOKABLE QJsonObject liveObservation() const { return QJsonObject::fromVariantMap(m_liveObservation); }
-    void setLiveObservation(const QVariantMap& snapshot) { m_liveObservation = snapshot; }
+    Q_INVOKABLE QJsonObject liveObservation() const { return m_liveObservation; }
+    void setLiveObservation(const QJsonObject& snapshot) { m_liveObservation = snapshot; }
     math::Leq::LiveValue liveLeq(Weighting::Curve curve, const QString& time) const override;
     math::Leq::LiveValue liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const override;
     void setLiveLeq(const QJsonObject& values);
@@ -100,7 +100,7 @@ signals:
 private:
     long m_estimated, m_estimatedDelta;
     bool m_hasEstimatedDelay = false;
-    QVariantMap m_liveObservation;
+    QJsonObject m_liveObservation;
     QJsonObject m_liveLeq;
     QJsonObject m_liveLeqWindows;
     QByteArray m_timeZoneId;

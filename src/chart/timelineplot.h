@@ -185,10 +185,10 @@ public:
     explicit TimelinePlot(Settings* settings, QQuickItem* parent = Q_NULLPTR);
 
     //! Evaluated profile rules; they supply limits, curve corrections and default curves.
-    Q_PROPERTY(QList<workspace::ProfileRule> rules READ ruleEntries WRITE setRuleEntries NOTIFY rulesChanged FINAL)
+    Q_PROPERTY(QList<workspace::ProfileRule> rules READ rules WRITE setRules NOTIFY rulesChanged FINAL)
     //! Measured location transfer; every curve is corrected from the same bands.
-    Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrectionValue WRITE
-                   setLocationCorrectionValue NOTIFY correctionChanged)
+    Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrection WRITE setLocationCorrection
+                   NOTIFY correctionChanged)
     Q_PROPERTY(
         QString unavailableReason READ unavailableReason WRITE setUnavailableReason NOTIFY unavailableReasonChanged)
     Q_PROPERTY(bool autoRange READ autoRange WRITE setAutoRange NOTIFY autoRangeChanged)
@@ -209,21 +209,11 @@ public:
     //! The time axis currently shows the wall clock.
     Q_PROPERTY(bool clockAxis READ clockAxis NOTIFY clockChanged FINAL)
 
-    QVariantList rules() const { return m_rules; }
-    void setRules(const QVariantList& rules);
-    QList<workspace::ProfileRule> ruleEntries() const;
-    void setRuleEntries(const QList<workspace::ProfileRule>& rules);
+    QList<workspace::ProfileRule> rules() const { return m_rules; }
+    void setRules(const QList<workspace::ProfileRule>& rules);
 
-    QVariantMap locationCorrection() const { return m_locationCorrection; }
-    workspace::LocationCorrection locationCorrectionValue() const
-    {
-        return workspace::LocationCorrection::fromVariantMap(m_locationCorrection);
-    }
-    void setLocationCorrection(const QVariantMap& location);
-    void setLocationCorrectionValue(const workspace::LocationCorrection& location)
-    {
-        setLocationCorrection(location.toVariantMap());
-    }
+    workspace::LocationCorrection locationCorrection() const { return m_locationCorrection; }
+    void setLocationCorrection(const workspace::LocationCorrection& location);
 
     QString unavailableReason() const;
     void setUnavailableReason(const QString& reason);
@@ -258,14 +248,14 @@ public:
     Q_INVOKABLE void resetCurves();
     static QString curveName(int curve);
     //! The curve a rule assesses, or -1.
-    static int ruleCurve(const QVariantMap& rule);
+    static int ruleCurve(const workspace::ProfileRule& rule);
     static bool runningCurve(int curve);
     QColor curveColor(int curve, const QColor& sourceColor) const;
     static float curveOpacity(int curve);
     double curveCorrection(int curve) const;
     QVector<TimelineLimit> limits() const { return m_limits; }
     //! The provisional raster window rule with its remaining time, if any.
-    QVariantMap provisionRule() const;
+    const workspace::ProfileRule* provisionRule() const;
 
     Q_INVOKABLE void setViewport(double fromSeconds, double toSeconds);
     //! Shows a linked cursor at a time without a mouse position; a non-finite time clears it.
@@ -319,9 +309,9 @@ private:
     TimelinePoint pointFromInterval(const math::EnergyInterval& interval, const math::TimelineCurveValues* curves,
                                     unsigned int sampleRate, quint64 previousEnd) const;
 
-    QVariantList m_rules;
+    QList<workspace::ProfileRule> m_rules;
     QVector<TimelineLimit> m_limits;
-    QVariantMap m_locationCorrection;
+    workspace::LocationCorrection m_locationCorrection;
     QHash<int, double> m_correctionDb;
     QString m_unavailableReason;
     bool m_autoRange = true;

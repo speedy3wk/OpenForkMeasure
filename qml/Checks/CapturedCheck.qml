@@ -13,27 +13,23 @@ Design.InlineEditor {
     property var preview: null
     readonly property bool hasPreview: preview !== null
     readonly property bool waitingForFreeSource: sourceBlocked && captureActive === false && busy === false
-    required property WorkspaceProxy backend
-    readonly property WorkspaceProxy measurementWorkspace: backend
+    required property Host backend
+    property Host captureHost: backend
+    readonly property Host measurementWorkspace: backend
     property string calibrationSourceId: ""
     property string calibrationSourceName: ""
     property bool sourceLocked: false
     readonly property bool sourceOnly: calibrationSourceId !== ""
-    readonly property string capturePointId: sourceOnly ? calibrationSourceId : point.id
     readonly property string inputSourceId: sourceOnly ? calibrationSourceId : point.snapshot.sourceId
     property string phase: "pre"
     property string operationId: ""
     property string inspectionError: ""
-    // Local archive directory of the finished guided capture.
-    property string captureDirectory: ""
     property string pendingRequestId: ""
     property string pendingAction: ""
     property bool adjusting: false
     property string savedCheckId: ""
     property bool captureInspected: false
     property double currentTimeMs: Date.now()
-    readonly property string observerId: "guided-calibration-" + Date.now() + "-" + Math.random()
-    property string observedId: ""
     readonly property Core.recording capture: operationId ? backend.recordings.forMeasurement(operationId) : ({})
     readonly property Core.recordingCommand remoteRecordingCommand: backend.remote && operationId ? backend.recordingCommands.forMeasurement(operationId) : ({})
     readonly property var liveCheck: capture.valid && capture.points && capture.points.length ? capture.points[0].fieldCheck : null
@@ -112,6 +108,8 @@ Design.InlineEditor {
     function openConfigured(nextPoint: Core.measurementPoint, nextPhase: string, sourceId: string, sourceName: string): void {
         if (busy)
             return;
+        releaseCapture();
+        captureHost = backend;
         if (sourceId && measurementWorkspace)
             measurementWorkspace.clearError();
         point = nextPoint;
@@ -124,7 +122,6 @@ Design.InlineEditor {
         captureInspected = false;
         adjusting = false;
         savedCheckId = "";
-        captureDirectory = "";
         const known = nextPoint.snapshot.chain.acousticCalibration;
         if (known.available && Number.isFinite(known.referenceDb) && Number.isFinite(known.frequencyHz)) {
             referenceDb.value = known.referenceDb;
@@ -138,27 +135,23 @@ Design.InlineEditor {
         open();
     }
 
-    function syncObservation(): void {
-        const id = visible && capture.valid && capture.state ? operationId : "";
-        if (observedId && observedId !== id) {
-            backend.releaseRecording(observedId, observerId);
-            observedId = "";
-        }
-        if (id && !observedId) {
-            observedId = id;
-            backend.observeRecording(id, observerId);
-        }
-    }
-
     function resetContext(): void {
         const mayBeRunning = editor.operationId !== "" && !editor.captureInspected;
         editor.pendingRequestId = "";
-        editor.operationId = "";
-        editor.observedId = "";
+        editor.releaseCapture();
         editor.preview = null;
         editor.close();
         if (mayBeRunning)
             editor.contextWarning(qsTr("The calibration check may still be running on the original host. Review it before starting another."));
+    }
+
+    function releaseCapture(): void {
+        const captureId = operationId;
+        operationId = "";
+        if (captureId)
+            captureHost.call("releaseCheckCapture", {
+                captureId: captureId
+            });
     }
 
     function runCommand(action: string, args: var): void {
@@ -169,45 +162,49 @@ Design.InlineEditor {
 
     function inspect(): void {
         inspectionError = "";
-        if (backend.remote) {
-            runCommand("inspectCapturedCheck", {
-                measurementPointId: point.id,
+        if (sourceOnly) {
+            runCommand("inspectSourceAcousticCheck", {
+                sourceId: calibrationSourceId,
                 captureId: operationId
             });
             return;
         }
-        preview = sourceOnly ? measurementWorkspace.inspectSourceAcousticCheck(calibrationSourceId, operationId) : measurementWorkspace.inspectCapturedCheck(point.id, operationId, captureDirectory, phase === "post");
-        if (!preview.digest) {
-            preview = null;
-            inspectionError = measurementWorkspace.lastError;
-        }
+        runCommand("inspectCapturedCheck", {
+            measurementPointId: point.id,
+            captureId: operationId
+        });
     }
 
     function inspectFinishedCapture(): void {
         if (!visible || !captureFresh || captureInspected || capture.state !== Core.RecordingState.Stopped)
             return;
         captureInspected = true;
-        if (!backend.remote)
-            captureDirectory = capture.directory + "/" + capturePointId;
         inspect();
     }
 
     function startCapture(): void {
-        operationId = "";
+        releaseCapture();
         preview = null;
         savedCheckId = "";
         inspectionError = "";
         captureInspected = false;
-        if (backend.remote) {
-            pendingAction = "captureCheck";
-            pendingRequestId = backend.captureCheck(point.id, phase, referenceDb.value, frequencyHz.value, duration.value);
-            return;
-        }
-        const request = sourceOnly ? backend.prepareSourceAcousticCheck(calibrationSourceId, referenceDb.value, frequencyHz.value, duration.value) : backend.prepareAcousticCheck(point.id, phase, referenceDb.value, frequencyHz.value, duration.value);
-        if (request.measurementId && backend.startRecordingRequest(request))
-            operationId = request.measurementId;
+        if (sourceOnly)
+            runCommand("startSourceAcousticCheck", {
+                sourceId: calibrationSourceId,
+                referenceDb: referenceDb.value,
+                frequencyHz: frequencyHz.value,
+                durationSeconds: duration.value,
+                confirmed: true
+            });
         else
-            inspectionError = backend.lastError;
+            runCommand("captureCheck", {
+                measurementPointId: point.id,
+                phase: phase,
+                referenceDb: referenceDb.value,
+                frequencyHz: frequencyHz.value,
+                durationSeconds: duration.value,
+                confirmed: true
+            });
     }
 
     function finishAdjustment(measurement: var): void {
@@ -234,48 +231,40 @@ Design.InlineEditor {
         if (sourceOnly) {
             // A capture matching the calibrator becomes the source's calibration, valid wherever it is used.
             if (!adjust && deviationNegligible) {
-                if (measurementWorkspace.confirmSourceCalibration(calibrationSourceId, operationId, preview.digest))
-                    close();
-                else
-                    inspectionError = measurementWorkspace.lastError;
+                runCommand("confirmSourceCalibration", {
+                    sourceId: calibrationSourceId,
+                    captureId: operationId,
+                    expectedDigest: preview.digest
+                });
             } else if (!adjust) {
                 close();
-            } else if (measurementWorkspace.applySourceAcousticGain(calibrationSourceId, operationId, preview.digest, true)) {
-                Qt.callLater(startCapture);
             } else {
-                inspectionError = measurementWorkspace.lastError;
+                runCommand("applySourceAcousticGain", {
+                    sourceId: calibrationSourceId,
+                    captureId: operationId,
+                    expectedDigest: preview.digest,
+                    confirmed: true
+                });
             }
             return;
         }
         adjusting = adjust;
         if (adjust && savedCheckId) {
-            if (backend.remote)
-                runCommand("applyCapturedGain", {
-                    measurementPointId: point.id,
-                    checkId: savedCheckId,
-                    confirmed: true
-                });
-            else
-                finishAdjustment(measurementWorkspace.applyCapturedGain(point.id, savedCheckId, true));
-            return;
-        }
-        if (backend.remote) {
-            runCommand("recordCapturedCheck", {
+            runCommand("applyCapturedGain", {
                 measurementPointId: point.id,
-                captureId: operationId,
-                expectedDigest: preview.digest
+                checkId: savedCheckId,
+                confirmed: true
             });
             return;
         }
-        const saved = measurementWorkspace.recordCapturedCheck(point.id, operationId, captureDirectory, preview.digest, phase === "post");
-        if (!saved) {
-            inspectionError = measurementWorkspace.lastError;
-            return;
-        }
-        if (!adjust) {
-            close();
-            return;
-        }
+        runCommand("recordCapturedCheck", {
+            measurementPointId: point.id,
+            captureId: operationId,
+            expectedDigest: preview.digest
+        });
+    }
+
+    function latestRecordedCheckId(): string {
         let measurement = null;
         const list = measurementWorkspace.measurements;
         for (let i = 0; i < list.length && !measurement; ++i) {
@@ -296,12 +285,7 @@ Design.InlineEditor {
                 }
             }
         }
-        if (!updatedPoint || !updatedPoint.checks.length) {
-            inspectionError = qsTr("The documented calibration check is unavailable. Refresh this preparation.");
-            return;
-        }
-        savedCheckId = updatedPoint.checks[updatedPoint.checks.length - 1].id;
-        finishAdjustment(measurementWorkspace.applyCapturedGain(point.id, savedCheckId, true));
+        return updatedPoint && updatedPoint.checks.length ? updatedPoint.checks[updatedPoint.checks.length - 1].id : "";
     }
 
     // Workspace data stays a QVariantMap; reading fields by key keeps these bindings compiled.
@@ -323,7 +307,7 @@ Design.InlineEditor {
     }
 
     objectName: "capturedCheckDialog"
-    busy: captureActive || !!pendingRequestId
+    busy: captureActive || backend.isPending(pendingRequestId)
     title: phase === "post" ? qsTr("Final calibration check") : qsTr("Microphone calibration")
     scrollObjectName: "capturedCheckScroll"
     subtitle: sourceOnly ? calibrationSourceName : point.snapshot.chain.calibrator ? qsTr("%1 · %2").arg(point.snapshot.name, point.snapshot.chain.calibrator) : point.snapshot.name
@@ -348,7 +332,7 @@ Design.InlineEditor {
             objectName: "stopAcousticCheck"
             text: qsTr("Stop")
             visible: editor.captureActive
-            enabled: editor.captureFresh && !editor.pendingRequestId && editor.remoteRecordingCommand.busy !== true
+            enabled: editor.captureFresh && !editor.backend.isPending(editor.pendingRequestId) && editor.remoteRecordingCommand.busy !== true
 
             onClicked: editor.runCommand("stopRecording", {
                 measurementId: editor.operationId,
@@ -375,25 +359,13 @@ Design.InlineEditor {
         }
     ]
 
-    onVisibleChanged: Qt.callLater(syncObservation)
-    onBackendChanged: Qt.callLater(syncObservation)
-    onCaptureChanged: Qt.callLater(syncObservation)
-    Component.onDestruction: if (observedId)
-        backend.releaseRecording(observedId, observerId)
+    onBackendChanged: if (operationId)
+        Qt.callLater(resetContext)
+    onClosed: editor.releaseCapture()
 
     Connections {
-        function onRemoteHostChanged(): void {
-            editor.resetContext();
-        }
-
-        function onLocalWorkerChanged(): void {
-            editor.observedId = "";
-            Qt.callLater(editor.syncObservation);
-        }
-
         function onRecordingsChanged() {
             editor.currentTimeMs = Date.now();
-            Qt.callLater(editor.syncObservation);
             editor.inspectFinishedCapture();
         }
 
@@ -401,17 +373,17 @@ Design.InlineEditor {
             if (requestId !== editor.pendingRequestId)
                 return;
             editor.pendingRequestId = "";
-            if (StateHelpers.command(state) === Core.CommandState.Pending && editor.pendingAction === "captureCheck") {
+            if (StateHelpers.command(state) === Core.CommandState.Pending && ["captureCheck", "startSourceAcousticCheck"].includes(editor.pendingAction)) {
                 editor.operationId = (result || {}).captureId || "";
             } else if (StateHelpers.command(state) === Core.CommandState.Pending && editor.pendingAction === "stopRecording") {
                 editor.inspectionError = "";
             } else if (StateHelpers.command(state) !== Core.CommandState.Completed) {
                 editor.inspectionError = error || qsTr("Capture state is unknown. Refresh before retrying.");
-            } else if (editor.pendingAction === "inspectCapturedCheck") {
+            } else if (editor.pendingAction === "inspectCapturedCheck" || editor.pendingAction === "inspectSourceAcousticCheck") {
                 editor.preview = result;
             } else if (editor.pendingAction === "recordCapturedCheck") {
                 if (editor.adjusting) {
-                    editor.savedCheckId = (result || {}).checkId || "";
+                    editor.savedCheckId = (result || {}).checkId || editor.latestRecordedCheckId();
                     if (!editor.savedCheckId)
                         editor.inspectionError = qsTr("The host did not return the documented check. Refresh this preparation.");
                     else
@@ -425,6 +397,10 @@ Design.InlineEditor {
                 }
             } else if (editor.pendingAction === "applyCapturedGain") {
                 editor.finishAdjustment(result || {});
+            } else if (editor.pendingAction === "confirmSourceCalibration") {
+                editor.close();
+            } else if (editor.pendingAction === "applySourceAcousticGain") {
+                Qt.callLater(editor.startCapture);
             }
         }
 

@@ -6,6 +6,7 @@
 #include <QLocalSocket>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <cmath>
 #include <functional>
 #include <memory>
 
@@ -76,6 +77,19 @@ class WorkerClientTest : public QObject
     Q_OBJECT
 
 private slots:
+    void recordingPointWirePreservesCountsAndUnavailableLevels()
+    {
+        const QJsonObject wire{{"id", "point"},       {"committedFrames", "9007199254740993"},
+                               {"sampleRate", 48000}, {"lcpeakPeakSample", QJsonValue::Null},
+                               {"leqADb", "-inf"},    {"leqCDb", QJsonValue::Null}};
+        const auto point = workspace::RecordingPoint::fromJson(wire);
+        QVERIFY(point.committedFrameCount.has_value());
+        QCOMPARE(*point.committedFrameCount, quint64(9007199254740993ULL));
+        QVERIFY(std::isinf(point.level("leqADb")) && point.level("leqADb") < 0);
+        QVERIFY(std::isnan(point.level("leqCDb")));
+        QCOMPARE(point.toJson(), wire);
+    }
+
     void resumeReconnectsWithFreshStatus_data()
     {
         QTest::addColumn<bool>("expireBeforeSuspension");
@@ -184,11 +198,11 @@ private slots:
             ++guarded;
             return true;
         });
-        QVERIFY(client.startRecording({{"measurementId", checkId}, {"fieldCheck", QVariantMap{{"phase", "pre"}}}}));
+        QVERIFY(client.startRecording({{"measurementId", checkId}, {"fieldCheck", QJsonObject{{"phase", "pre"}}}}));
         QCOMPARE(guarded, 1);
         QVERIFY(client.guidedCheckMayBeActive());
         QTRY_VERIFY(active);
-        QTRY_VERIFY(client.status().value("activeCheckIds").toList().contains(checkId));
+        QTRY_VERIFY(client.statusSnapshot().activeCheckIds.contains(checkId));
         QVERIFY(client.guidedCheckMayBeActive());
         QVERIFY(client.stopRecording(checkId));
         QTRY_VERIFY(!active);
@@ -227,13 +241,13 @@ private slots:
         worker::WorkerClient client(directory.path(), "", {});
         QVERIFY(client.sourceMayBeRecording(idleSource));
         client.connectToWorker(false);
-        QTRY_COMPARE(client.status().value("activeMeasurements").toInt(), 1);
+        QTRY_COMPARE(client.statusSnapshot().activeMeasurements, 1);
         QVERIFY(client.sourceMayBeRecording(activeSource));
         QVERIFY(!client.sourceMayBeRecording(preparingSource));
         QVERIFY(!client.sourceMayBeRecording(idleSource));
         const auto measurementId = QUuid::createUuid().toString();
         QVERIFY(client.startRecording(
-            {{"measurementId", measurementId}, {"points", QVariantList{QVariantMap{{"sourceId", preparingSource}}}}}));
+            {{"measurementId", measurementId}, {"points", QJsonArray{QJsonObject{{"sourceId", preparingSource}}}}}));
         QVERIFY(client.sourceMayBeRecording(preparingSource));
         QVERIFY(!client.sourceMayBeRecording(idleSource));
         QVERIFY(connection);
@@ -260,33 +274,34 @@ private slots:
         QVERIFY(client.observeRecording(first, "overview"));
         QVERIFY(client.observeRecording(first, "detail"));
         QVERIFY(client.observeRecording(first, "detail"));
-        QCOMPARE(client.recordingFor(first).value("observerCount").toInt(), 2);
+        QCOMPARE(client.recordingFor(first).observerCount, 2);
         QVERIFY(client.observeRecording(second, "overview"));
+        QVERIFY(client.observeRecording(legacy, "overview"));
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
-        QVERIFY(client.watchRecording(legacy));
+        QVERIFY(client.observeRecording(legacy, "legacy"));
         QTRY_VERIFY(polls.value(first) >= 2 && polls.value(second) >= 2 && polls.value(legacy) >= 2);
-        QCOMPARE(client.recording().value("measurementId").toString(), legacy);
+        QCOMPARE(client.recordingFor(legacy).measurementId, legacy);
         QCOMPARE(client.property("recordings").value<workspace::Recordings>().count, 3);
-        QVERIFY(client.recordingFor(first).value("fresh").toBool());
-        QVERIFY(!client.recordingFor(first).value("lastUpdateUtc").toString().isEmpty());
+        QVERIFY(client.recordingFor(first).fresh);
+        QVERIFY(!client.recordingFor(first).lastUpdateUtc.isEmpty());
         QVERIFY(!client.startRecording({{"measurementId", first}}));
         QVERIFY(client.lastError().contains("pending or active"));
         client.releaseRecording(first, "detail");
-        QCOMPARE(client.recordingFor(first).value("observerCount").toInt(), 1);
+        QCOMPARE(client.recordingFor(first).observerCount, 1);
         const auto before = polls.value(first);
         QTRY_VERIFY(polls.value(first) > before);
         client.releaseRecording(first, "overview");
         client.releaseRecording(first, "overview");
-        QVERIFY(!client.recordingFor(first).value("observing").toBool());
+        QVERIFY(!client.recordingFor(first).observing);
         QTest::qWait(300);
         const auto released = polls.value(first);
         const auto secondBefore = polls.value(second);
         QTRY_VERIFY(polls.value(second) > secondBefore);
         QCOMPARE(polls.value(first), released);
         client.disconnectFromWorker();
-        QVERIFY(!client.recordingFor(second).value("fresh").toBool());
-        QVERIFY(!client.recordingFor(second).value("lastError").toString().isEmpty());
+        QVERIFY(!client.recordingFor(second).fresh);
+        QVERIFY(!client.recordingFor(second).lastError.isEmpty());
         QVERIFY(client.recordingMayBeActive());
     }
 
@@ -335,17 +350,17 @@ private slots:
         QVERIFY(client.lastError().contains("pending or active"));
         QTRY_COMPARE(starts, 1);
         QVERIFY(client.recordingMayBeActive());
-        QVERIFY(client.watchRecording(missing));
+        QVERIFY(client.observeRecording(missing, "missing"));
         QVERIFY(client.stopRecording(active));
-        QVERIFY(client.watchRecording(other));
+        QVERIFY(client.observeRecording(other, "other-watch"));
         respond(peer, heldStart, {{"measurementId", active}, {"state", "recording"}});
         QTRY_VERIFY(stopped);
-        QTRY_VERIFY(client.recordingFor(other).value("fresh").toBool());
-        QCOMPARE(client.recordingFor(missing).value("lastError").toString(), QString("Missing recording"));
-        QVERIFY(!client.recordingFor(missing).value("fresh").toBool());
-        QCOMPARE(client.recordingFor(active).value("state").toString(), "stopped");
-        QCOMPARE(client.recording().value("measurementId").toString(), other);
-        QVERIFY(client.recordingFor(other).value("observing").toBool());
+        QTRY_VERIFY(client.recordingFor(other).fresh);
+        QTRY_COMPARE_WITH_TIMEOUT(client.recordingFor(missing).lastError, QString("Missing recording"), 10000);
+        QVERIFY(!client.recordingFor(missing).fresh);
+        QCOMPARE(client.recordingFor(active).state, "stopped");
+        QCOMPARE(client.recordingFor(other).measurementId, other);
+        QVERIFY(client.recordingFor(other).observing);
         QCOMPARE(client.connectionState(), "ready");
         QCOMPARE(starts, 1);
     }
@@ -362,11 +377,11 @@ private slots:
         worker::WorkerClient client(directory.path(), "", {});
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
-        QVERIFY(client.watchRecording(requested));
+        QVERIFY(client.observeRecording(requested, "requested"));
         QTRY_COMPARE(client.connectionState(), "error");
         QVERIFY(client.lastError().contains("invalid recording state"));
-        QVERIFY(client.recordingFor(wrong).isEmpty());
-        QVERIFY(!client.recordingFor(requested).value("fresh").toBool());
+        QVERIFY(!client.recordingFor(wrong).isValid());
+        QVERIFY(!client.recordingFor(requested).fresh);
         QVERIFY(client.recordingMayBeActive());
     }
 
@@ -422,7 +437,7 @@ private slots:
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
         if (queued) {
-            QVERIFY(client.watchRecording(blocking));
+            QVERIFY(client.observeRecording(blocking, "blocking"));
             QTRY_VERIFY(!heldRequest.isEmpty());
         }
         QTest::qWait(350);
@@ -432,9 +447,9 @@ private slots:
         QTRY_VERIFY(measurementMethods.contains("measurement-status"));
         QCOMPARE(measurementMethods.first(), "measurement-start");
         QVERIFY(errors.isEmpty());
-        QVERIFY(client.recordingFor(measurementId).value("fresh").toBool());
-        QVERIFY(client.watchRecording(unknown));
-        QTRY_COMPARE(client.recordingFor(unknown).value("lastError").toString(), QString("Unknown measurement"));
+        QVERIFY(client.recordingFor(measurementId).fresh);
+        QVERIFY(client.observeRecording(unknown, "unknown"));
+        QTRY_COMPARE_WITH_TIMEOUT(client.recordingFor(unknown).lastError, QString("Unknown measurement"), 10000);
         QVERIFY(!errors.isEmpty());
     }
 
@@ -470,9 +485,9 @@ private slots:
         QTRY_VERIFY(polls > 0);
         QVERIFY(client.stopRecording(stopped));
         QTRY_VERIFY_WITH_TIMEOUT(stopConfirmed, 2000);
-        QTRY_COMPARE(client.recordingFor(stopped).value("state").toString(), "stopped");
+        QTRY_COMPARE(client.recordingFor(stopped).state, "stopped");
         QCOMPARE(maximumOutstanding, 1);
-        QVERIFY(client.recordingFor(watched).value("observing").toBool());
+        QVERIFY(client.recordingFor(watched).observing);
     }
 
     void multiPointTimelinesCanExceedTheOutgoingRequestLimit()
@@ -507,20 +522,12 @@ private slots:
         worker::WorkerClient client(directory.path(), "", {});
         QVERIFY(client.observeRecording(measurementId, "overview"));
         client.connectToWorker(false);
-        QTRY_VERIFY(client.recordingFor(measurementId).value("fresh").toBool());
+        QTRY_VERIFY(client.recordingFor(measurementId).fresh);
         QCOMPARE(client.connectionState(), "ready");
-        const auto points = client.recordingFor(measurementId).value("points").toList();
+        const auto points = client.recordingFor(measurementId).points;
         QCOMPARE(points.size(), 2);
-        QCOMPARE(points.first().toMap().value("timeline").toList().size(), 360);
-        QCOMPARE(points.last()
-                     .toMap()
-                     .value("timeline")
-                     .toList()
-                     .last()
-                     .toMap()
-                     .value("lcpeakInterpolatedEstimateDb")
-                     .toDouble(),
-                 75);
+        QCOMPARE(points.first().timeline.size(), 360);
+        QCOMPARE(points.last().timeline.last().toObject().value("lcpeakInterpolatedEstimateDb").toDouble(), 75);
     }
 
     void launchCapabilityMatchesQtPlatformSupport()
@@ -533,7 +540,7 @@ private slots:
             client.connectToWorker(true);
             QCOMPARE(client.connectionState(), "error");
             QVERIFY(!client.lastError().isEmpty());
-            QVERIFY(client.status().isEmpty());
+            QVERIFY(client.statusSnapshot().state.isEmpty());
         }
     }
 
@@ -547,9 +554,9 @@ private slots:
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
         QCOMPARE(launches.count(), 0);
-        QCOMPARE(client.status().value("captureAvailable").toBool(), false);
-        QCOMPARE(client.status().value("state").toString(), "idle");
-        QCOMPARE(client.status().value("activeMeasurements").toInt(), 0);
+        QCOMPARE(client.statusSnapshot().captureAvailable, false);
+        QCOMPARE(client.statusSnapshot().state, "idle");
+        QCOMPARE(client.statusSnapshot().activeMeasurements, 0);
         QVERIFY(!client.lastUpdateUtc().isEmpty());
         const auto firstUpdate = client.lastUpdateUtc();
         QTRY_VERIFY(client.lastUpdateUtc() != firstUpdate);
@@ -558,7 +565,7 @@ private slots:
         QVERIFY(client.shutdownIdleWorker());
         QTRY_COMPARE(client.connectionState(), "disconnected");
         QTRY_VERIFY(!shutdown.isEmpty());
-        QVERIFY(client.status().isEmpty());
+        QVERIFY(client.statusSnapshot().state.isEmpty());
         QVERIFY(client.lastUpdateUtc().isEmpty());
     }
 
@@ -660,17 +667,17 @@ private slots:
             worker::WorkerClient first(directory.path(), "must-not-be-launched", {});
             first.connectToWorker(false);
             QTRY_COMPARE(first.connectionState(), "ready");
-            instance = first.status().value("instanceId").toString();
+            instance = first.statusSnapshot().instanceId;
         }
         worker::WorkerClient second(directory.path(), "must-not-be-launched", {});
         second.connectToWorker(false);
         QTRY_COMPARE(second.connectionState(), "ready");
-        QCOMPARE(second.status().value("instanceId").toString(), instance);
+        QCOMPARE(second.statusSnapshot().instanceId, instance);
         second.disconnectFromWorker();
-        QVERIFY(second.status().isEmpty());
+        QVERIFY(second.statusSnapshot().state.isEmpty());
         second.connectToWorker(false);
         QTRY_COMPARE(second.connectionState(), "ready");
-        QCOMPARE(second.status().value("instanceId").toString(), instance);
+        QCOMPARE(second.statusSnapshot().instanceId, instance);
     }
 
     void reconnectsToANewOwnerWithoutDisplayingStaleStatus()
@@ -681,15 +688,15 @@ private slots:
         worker::WorkerClient client(directory.path(), "must-not-be-launched", {});
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "ready");
-        const auto firstInstance = client.status().value("instanceId").toString();
+        const auto firstInstance = client.statusSnapshot().instanceId;
         server.reset();
         QTRY_COMPARE(client.connectionState(), "reconnecting");
-        QVERIFY(client.status().isEmpty());
+        QVERIFY(client.statusSnapshot().state.isEmpty());
         QVERIFY(client.lastUpdateUtc().isEmpty());
         server = std::make_unique<worker::WorkerServer>(directory.path());
         QCOMPARE(server->start(), worker::WorkerServer::StartResult::Started);
         QTRY_COMPARE(client.connectionState(), "ready");
-        QVERIFY(client.status().value("instanceId").toString() != firstInstance);
+        QVERIFY(client.statusSnapshot().instanceId != firstInstance);
         QVERIFY(client.lastError().isEmpty());
     }
 
@@ -707,14 +714,14 @@ private slots:
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "error");
         QVERIFY(client.lastError().contains("malformed"));
-        QVERIFY(client.status().isEmpty());
+        QVERIFY(client.statusSnapshot().state.isEmpty());
         QVERIFY(key.open(QIODevice::WriteOnly | QIODevice::Truncate));
         QCOMPARE(key.write(QByteArray(64, '0')), 64);
         key.close();
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "error");
         QVERIFY(client.lastError().contains("unauthorized"));
-        QVERIFY(client.status().isEmpty());
+        QVERIFY(client.statusSnapshot().state.isEmpty());
     }
 
     void failedCompanionLaunchCannotBecomeAReadyWorker()
@@ -724,7 +731,7 @@ private slots:
         client.connectToWorker();
         QTRY_COMPARE(client.connectionState(), "error");
         QVERIFY(!client.lastError().isEmpty());
-        QVERIFY(client.status().isEmpty());
+        QVERIFY(client.statusSnapshot().state.isEmpty());
     }
 
     void malformedAndOversizedServerRepliesAreRejected_data()
@@ -757,7 +764,7 @@ private slots:
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "error");
         QVERIFY(!client.lastError().isEmpty());
-        QVERIFY(client.status().isEmpty());
+        QVERIFY(client.statusSnapshot().state.isEmpty());
     }
 
     void unsupportedStatusIsNeverPublished_data()
@@ -801,7 +808,7 @@ private slots:
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "error");
         QVERIFY(client.lastError().contains("unsupported or invalid"));
-        QVERIFY(client.status().isEmpty());
+        QVERIFY(client.statusSnapshot().state.isEmpty());
         QVERIFY(client.lastUpdateUtc().isEmpty());
     }
 
@@ -837,7 +844,7 @@ private slots:
         QVERIFY(client.shutdownIdleWorker());
         QTRY_COMPARE(client.connectionState(), "error");
         QVERIFY(client.lastError().contains("before idle shutdown was confirmed"));
-        QVERIFY(client.status().isEmpty());
+        QVERIFY(client.statusSnapshot().state.isEmpty());
         QTest::qWait(300);
         QCOMPARE(authentications, 1);
     }
@@ -854,7 +861,7 @@ private slots:
         });
         client.connectToWorker(false);
         QTRY_COMPARE(client.connectionState(), "disconnected");
-        QVERIFY(client.status().isEmpty());
+        QVERIFY(client.statusSnapshot().state.isEmpty());
         QVERIFY(client.lastUpdateUtc().isEmpty());
     }
 
@@ -875,7 +882,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(client.connectionState(), "error", 12500);
         QVERIFY(elapsed.elapsed() < 12500);
         QVERIFY(!client.lastError().isEmpty());
-        QVERIFY(client.status().isEmpty());
+        QVERIFY(client.statusSnapshot().state.isEmpty());
     }
 
     void anUnansweredRequestHasAnExplicitDeadlineError()
@@ -892,7 +899,7 @@ private slots:
         client.connectToWorker(false);
         QTRY_COMPARE_WITH_TIMEOUT(client.connectionState(), "error", 6500);
         QVERIFY(client.lastError().contains("not responding"));
-        QVERIFY(client.status().isEmpty());
+        QVERIFY(client.statusSnapshot().state.isEmpty());
     }
 };
 

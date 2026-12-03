@@ -43,7 +43,7 @@ Item {
     property var chartTypes: ["Spectrum", "Magnitude", "Phase", "Impulse", "Step", "Coherence", "Group Delay", "Phase Delay", "Spectrogram", "Level", "Timeline", "Numeric", "Crest Factor", "Nyquist"]
     property alias type: variablePlot.type
     property alias sourceId: numericGrid.sourceId
-    property alias measurementsMode: numericGrid.measurementsMode
+    property alias meterCapabilities: numericGrid.meterCapabilities
     property alias historyMode: numericGrid.historyMode
     property alias rules: numericGrid.rules
     property alias profileName: numericGrid.profileName
@@ -561,7 +561,7 @@ Item {
             }
 
             LegendEntry {
-                readonly property var applied: timelineLegend.plot ? timelineLegend.plot.locationCorrection : ({})
+                readonly property locationCorrection applied: timelineLegend.plot ? timelineLegend.plot.locationCorrection : ({})
 
                 objectName: "timelineLegendCorrection"
                 visible: applied !== null && applied.enabled === true && applied.method === "transfer"

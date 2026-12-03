@@ -98,8 +98,7 @@ EnergyAccumulatorResult EnergyAccumulator::resultFromTotals(unsigned int sampleR
 double EnergyAccumulator::levelFromMeanSquare(double meanSquare, double pascalsPerFullScale)
 {
     return meanSquare == 0 ? -std::numeric_limits<double>::infinity()
-                           : 10.0 * std::log10(meanSquare) +
-                                 20.0 * (std::log10(pascalsPerFullScale) - std::log10(referencePressurePa));
+                           : 10.0 * std::log10(meanSquare) + Calibration::levelOffsetDb(pascalsPerFullScale);
 }
 
 EnergyAccumulatorResult EnergyAccumulator::result() const

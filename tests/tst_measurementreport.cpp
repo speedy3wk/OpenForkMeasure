@@ -24,6 +24,7 @@
 #include <QUuid>
 
 #include "workspace/workspace.h"
+#include "workspacejson.h"
 #include "assessment/assessment.h"
 #include "assessment/assessmenttext.h"
 #include "report/measurementreport.h"
@@ -48,12 +49,12 @@ static void setTemplatesEnabled(bool enabled)
 namespace
 {
 
-QVariantMap chain()
+QJsonObject chain()
 {
     return {{"microphone", "Mic <test> & \"serial\""},
             {"interface", "Interface / 456"},
             {"calibrator", "Calibrator / 789"},
-            {"sourceSnapshot", QVariantMap{{"gain", 0}, {"dataChanel", 1}}}};
+            {"sourceSnapshot", QJsonObject{{"gain", 0}, {"dataChanel", 1}}}};
 }
 
 using exportedreport::defaultLayout;
@@ -70,7 +71,7 @@ QVariantMap observation()
 {
     QTest::qWait(5);
     return {{"operatorName", "Operator {{title}} <b>literal</b>"},
-            {"calibrator", chain().value("calibrator")},
+            {"calibrator", chain().value("calibrator").toString()},
             {"evidenceReference", "Protocol / first"},
             {"observedUtc", QDateTime::currentDateTimeUtc().addMSecs(-2).toString(Qt::ISODateWithMs)},
             {"referenceDb", 94.0},
@@ -97,11 +98,11 @@ QString prepare(workspace::Workspace& workspace)
 {
     if (!workspace.initialize() || !workspace.createJob("Job {{points}} <script>literal</script>", "custom"))
         return {};
-    const auto job = workspace.jobs().last().toMap().value("id").toString();
+    const auto job = testsupport::jobJson(workspace).last().toMap().value("id").toString();
     if (!workspace.addPoint(job, "FOH", QUuid::createUuid().toString(), chain()) ||
         !workspace.prepareMeasurement(job, "Individual measurement", "Operator"))
         return {};
-    return workspace.measurements().last().toMap().value("id").toString();
+    return testsupport::measurementJson(workspace).last().toMap().value("id").toString();
 }
 
 // Golden fixtures in tests/data/report: <name>.snapshot.json is the frozen snapshot, <name>.html the expected report.
@@ -1390,11 +1391,12 @@ private slots:
         workspace::Workspace workspace(databasePath);
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
-        const auto point = workspace.measurements().last().toMap().value("points").toList().first().toMap();
+        const auto point =
+            testsupport::measurementJson(workspace).last().toMap().value("points").toList().first().toMap();
         const auto measurementPointId = point.value("id").toString();
         QVERIFY2(testsupport::recordCapturedPreCheck(workspace, measurementPointId, directory.path(), observation()),
                  qPrintable(workspace.lastError()));
-        const auto originalId = workspace.measurements()
+        const auto originalId = testsupport::measurementJson(workspace)
                                     .last()
                                     .toMap()
                                     .value("points")
@@ -1408,18 +1410,18 @@ private slots:
                                     .value("id")
                                     .toString();
         // A separate measurement's journal and operator declarations must not leak into this export.
-        const auto jobId = workspace.jobs().last().toMap().value("id").toString();
+        const auto jobId = testsupport::jobJson(workspace).last().toMap().value("id").toString();
         QVERIFY(workspace.prepareMeasurement(jobId, "Other measurement / private", "Other operator"));
         QVERIFY(workspace.updateJobDetails(jobId, "Town hall", "Culture office"));
         const auto report =
             workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), language);
         QVERIFY2(!report.isEmpty(), qPrintable(workspace.lastError()));
-        QVERIFY(report.value("pages").toInt() > 1);
-        const auto exportedPath = report.value("directory").toUrl().toLocalFile();
+        QVERIFY(report.pages > 1);
+        const auto exportedPath = report.directory.toLocalFile();
         const auto snapshotBytes = readFile(exportedreport::snapshotPath(exportedPath));
         const auto snapshot = QJsonDocument::fromJson(snapshotBytes).object();
         const auto digest = QCryptographicHash::hash(snapshotBytes, QCryptographicHash::Sha256).toHex();
-        QCOMPARE(report.value("snapshotSha256").toByteArray(), digest);
+        QCOMPARE(report.snapshotSha256, digest);
         QCOMPARE(snapshot.value("schema").toInt(), 1);
         QCOMPARE(snapshot.value("kind").toString(), "unvalidated-measurement-report");
         QCOMPARE(snapshot.value("language").toString(), language);
@@ -1445,7 +1447,7 @@ private slots:
         const auto manifest = QJsonDocument::fromJson(readFile(QDir(exportedPath).filePath("manifest.json"))).object();
         QCOMPARE(manifest.value("reportId"), snapshot.value("reportId"));
         QCOMPARE(manifest.value("snapshotSha256").toString().toLatin1(), digest);
-        QCOMPARE(manifest.value("pdfPages").toInt(), report.value("pages").toInt());
+        QCOMPARE(manifest.value("pdfPages").toInt(), report.pages);
         QCOMPARE(manifest.value("signed").toBool(), false);
         const auto rendering = manifest.value("rendering").toObject();
         QCOMPARE(rendering.keys(), QStringList({"catalogSha256", "language", "layout", "layoutId", "layoutSha256",
@@ -1467,7 +1469,7 @@ private slots:
             QCOMPARE(entry.value("sha256").toString().toLatin1(),
                      QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
         }
-        const auto pdf = readFile(report.value("pdf").toUrl().toLocalFile());
+        const auto pdf = readFile(report.pdf.toLocalFile());
         QVERIFY(pdf.startsWith("%PDF-"));
         QVERIFY(pdf.contains("%%EOF"));
         QString html, error;
@@ -1492,7 +1494,7 @@ private slots:
         const auto second =
             workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), language);
         QVERIFY(!second.isEmpty());
-        QVERIFY(second.value("reportId") != report.value("reportId"));
+        QVERIFY(second.reportId != report.reportId);
         QCOMPARE(readFile(exportedreport::snapshotPath(exportedPath)), snapshotBytes);
         QString renderedAgain;
         QVERIFY(report::measurementReportHtml(snapshot, digest, defaultLayout(), renderedAgain, error));
@@ -1522,7 +1524,7 @@ private slots:
         const auto evidenceDirectory = qEnvironmentVariable("OPENFORKMEASURE_TEST_REPORTS");
         if (!evidenceDirectory.isEmpty()) {
             const auto prefix = QDir(evidenceDirectory).filePath("measurement-report-" + language);
-            QVERIFY(QFile::copy(report.value("pdf").toUrl().toLocalFile(), prefix + ".pdf"));
+            QVERIFY(QFile::copy(report.pdf.toLocalFile(), prefix + ".pdf"));
             QVERIFY(QFile::copy(exportedreport::snapshotPath(exportedPath), prefix + ".json"));
         }
     }
@@ -1700,7 +1702,7 @@ private slots:
     // limit and says where nothing was recorded.
     void levelTableGroupsIntervalsByWindow()
     {
-        const auto row = [](int second, double leq, double peak) {
+        const auto row = [](int second, double leq, double peak, double window) {
             return QJsonObject{{"startSeconds", second},
                                {"endSeconds", second + 10},
                                {"recordedSeconds", 10.0},
@@ -1710,7 +1712,8 @@ private slots:
                                {"leqADb", leq},
                                {"leqCDb", leq + 5},
                                {"leqZDb", leq + 6},
-                               {"lcpeakInterpolatedEstimateDb", peak}};
+                               {"lcpeakInterpolatedEstimateDb", peak},
+                               {"windowLeqADb", window}};
         };
         const QJsonArray rules{
             QJsonObject{{"metric", "clock30mA"}, {"limitDb", 99}, {"unit", "dB(A)"}},
@@ -1729,12 +1732,12 @@ private slots:
                                                                         {"lcpeakUtc", "2026-11-03T10:00:10.000Z"},
                                                                         {"clippedSamples", "0"}}}}};
         auto snapshot = recordedSnapshot("en", point, rules);
-        snapshot["reportTimelines"] = QJsonArray{
-            QJsonObject{{"id", "point"},
-                        {"available", true},
-                        {"bucketSeconds", 10},
-                        {"rows", QJsonArray{row(0, 90.0, 120.0), row(10, 90.0, 140.0), row(40, 100.0, 110.0)}},
-                        {"clipping", QJsonArray{}}}};
+        snapshot["reportTimelines"] = QJsonArray{QJsonObject{
+            {"id", "point"},
+            {"available", true},
+            {"bucketSeconds", 10},
+            {"rows", QJsonArray{row(0, 90.0, 120.0, 90.0), row(10, 90.0, 140.0, 90.0), row(40, 100.0, 110.0, 95.5)}},
+            {"clipping", QJsonArray{}}}};
         QString html, error;
         QVERIFY2(report::measurementReportHtml(snapshot, {}, defaultLayout(), html, error), qPrintable(error));
         QVERIFY(html.contains("Window 1 | 10:00:00 - 10:30:00 | recorded from 10:00:00"));
@@ -1742,8 +1745,8 @@ private slots:
         QVERIFY(html.contains("Not recorded 10:00:20 - 10:00:40"));
         QVERIFY(html.contains("LCpeak &gt; 135.0"));
         QVERIFY(html.contains("LAeq &gt; 99.0 (info)"));
-        // The running level of the window after the third interval: two at 90 dB and one at 100 dB.
-        QVERIFY(html.contains(">96.0</td><td align=\"right\">+3.0</td>"));
+        // The running level of the window is the one the archive supplies, never derived again from the rows.
+        QVERIFY(html.contains(">95.5</td><td align=\"right\">+3.5</td>"));
         QVERIFY(html.contains("Recording ended 10:00:50"));
     }
 
@@ -2339,22 +2342,22 @@ private slots:
         const auto layoutId = workspace.saveReportLayout(
             {{"name", "Short"},
              {"schema", 1},
-             {"sections", QVariantList{QVariantMap{{"id", "integrity"}}, QVariantMap{{"id", "summary"}},
-                                       QVariantMap{{"id", "metadata"}}, QVariantMap{{"id", "points"}}}},
-             {"options", QVariantMap{{"points", QVariantMap{{"chain", false}}}}}});
+             {"sections", QJsonArray{QJsonObject{{"id", "integrity"}}, QJsonObject{{"id", "summary"}},
+                                     QJsonObject{{"id", "metadata"}}, QJsonObject{{"id", "points"}}}},
+             {"options", QJsonObject{{"points", QJsonObject{{"chain", false}}}}}});
         QVERIFY2(!layoutId.isEmpty(), qPrintable(workspace.lastError()));
         QVERIFY(workspace.exportMeasurementReport(measurementId, target, "en", "missing-layout").isEmpty());
         QVERIFY(!workspace.lastError().isEmpty());
 
         const auto exported = workspace.exportMeasurementReport(measurementId, target, "en", layoutId);
         QVERIFY2(!exported.isEmpty(), qPrintable(workspace.lastError()));
-        const auto folder = exported.value("directory").toUrl().toLocalFile();
+        const auto folder = exported.directory.toLocalFile();
         const auto manifest = QJsonDocument::fromJson(readFile(QDir(folder).filePath("manifest.json"))).object();
         const auto rendering = manifest.value("rendering").toObject();
         const auto stored = workspace.reportLayout(layoutId);
         QCOMPARE(rendering.value("layoutId").toString(), layoutId);
         QCOMPARE(rendering.value("layoutSha256").toString(), stored.value("sha256").toString());
-        QCOMPARE(rendering.value("layout").toObject().toVariantMap(), stored.value("layout").toMap());
+        QCOMPARE(rendering.value("layout").toObject(), stored.value("layout").toObject());
 
         // The snapshot, the manifest's layout and the templates reproduce the exported report.
         report::ReportLayout layout;
@@ -2363,8 +2366,8 @@ private slots:
                  qPrintable(error));
         QCOMPARE(QString::fromLatin1(layout.sha256()), rendering.value("layoutSha256").toString());
         const auto snapshotBytes = readFile(exportedreport::snapshotPath(folder));
-        QVERIFY2(report::measurementReportHtml(QJsonDocument::fromJson(snapshotBytes).object(),
-                                               exported.value("snapshotSha256").toByteArray(), layout, html, error),
+        QVERIFY2(report::measurementReportHtml(QJsonDocument::fromJson(snapshotBytes).object(), exported.snapshotSha256,
+                                               layout, html, error),
                  qPrintable(error));
         QVERIFY(html.indexOf("Export &amp; traceability") < html.indexOf("Event / job"));
         QVERIFY(!html.contains("Measurement chain"));
@@ -2373,8 +2376,7 @@ private slots:
         const auto explicitDefault = workspace.exportMeasurementReport(measurementId, target, "en", "default");
         QVERIFY2(!explicitDefault.isEmpty(), qPrintable(workspace.lastError()));
         const auto defaultManifest =
-            QJsonDocument::fromJson(
-                readFile(QDir(explicitDefault.value("directory").toUrl().toLocalFile()).filePath("manifest.json")))
+            QJsonDocument::fromJson(readFile(QDir(explicitDefault.directory.toLocalFile()).filePath("manifest.json")))
                 .object();
         QCOMPARE(defaultManifest.value("rendering").toObject().value("layoutId").toString(), QString("default"));
     }
@@ -2463,7 +2465,7 @@ private slots:
         QVERIFY(QDir().mkpath(target));
         const auto first = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(target), "en");
         QVERIFY2(!first.isEmpty(), qPrintable(workspace.lastError()));
-        const auto folder = first.value("directory").toUrl().toLocalFile();
+        const auto folder = first.directory.toLocalFile();
         const auto snapshot = QJsonDocument::fromJson(readFile(exportedreport::snapshotPath(folder))).object();
         const auto base = report::reportBaseName("Job {{points}} <script>literal</script>", "Individual measurement",
                                                  snapshot.value("createdUtc").toString());
@@ -2471,8 +2473,8 @@ private slots:
         QCOMPARE(QFileInfo(folder).fileName(), base);
         QCOMPARE(QDir(folder).entryList(QDir::Files | QDir::Hidden, QDir::Name),
                  QStringList({base + ".json", base + ".pdf", "manifest.json"}));
-        QCOMPARE(first.value("pdf").toUrl().toLocalFile(), QDir(folder).filePath(base + ".pdf"));
-        QCOMPARE(snapshot.value("reportId").toString(), first.value("reportId").toString());
+        QCOMPARE(first.pdf.toLocalFile(), QDir(folder).filePath(base + ".pdf"));
+        QCOMPARE(snapshot.value("reportId").toString(), first.reportId);
         const auto manifest = QJsonDocument::fromJson(readFile(QDir(folder).filePath("manifest.json"))).object();
         QStringList listed;
         for (const auto& file : manifest.value("files").toArray())
@@ -2485,7 +2487,7 @@ private slots:
         // A second export in the same minute takes the next free suffix; it never overwrites the first.
         const auto second = workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(target), "en");
         QVERIFY2(!second.isEmpty(), qPrintable(workspace.lastError()));
-        const auto secondFolder = second.value("directory").toUrl().toLocalFile();
+        const auto secondFolder = second.directory.toLocalFile();
         const auto secondSnapshot =
             QJsonDocument::fromJson(readFile(exportedreport::snapshotPath(secondFolder))).object();
         const auto secondBase =
@@ -2493,7 +2495,7 @@ private slots:
                                    secondSnapshot.value("createdUtc").toString());
         QCOMPARE(QFileInfo(secondFolder).fileName(), secondBase == base ? base + "-2" : secondBase);
         QVERIFY(QFileInfo::exists(folder));
-        QVERIFY(first.value("reportId") != second.value("reportId"));
+        QVERIFY(first.reportId != second.reportId);
     }
 
     // The export runs on a pool thread of the workspace, not on the thread that started it; destroying the
@@ -2552,11 +2554,11 @@ private slots:
         QVERIFY(workspace.lastError().contains("already running"));
         QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
         QCOMPARE(finished.first().at(0).toString(), requestId);
-        const auto result = finished.first().at(1).toMap();
-        QVERIFY2(result.value("error").toString().isEmpty(), qPrintable(result.value("error").toString()));
-        QVERIFY(result.value("pages").toInt() > 0);
-        QVERIFY(QFileInfo::exists(result.value("pdf").toUrl().toLocalFile()));
-        QVERIFY(QFileInfo::exists(result.value("snapshot").toUrl().toLocalFile()));
+        const auto result = finished.first().at(1).value<workspace::ReportExportResult>();
+        QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+        QVERIFY(result.pages > 0);
+        QVERIFY(QFileInfo::exists(result.pdf.toLocalFile()));
+        QVERIFY(QFileInfo::exists(result.snapshot.toLocalFile()));
         QCOMPARE(exportedreport::folders(directory.path()).size(), 1);
         QVERIFY(QDir(directory.path()).entryList({".ofm-report-*"}, QDir::Dirs | QDir::Hidden).isEmpty());
         int journaled = 0;
@@ -2565,7 +2567,7 @@ private slots:
             QVERIFY(query.exec("SELECT payload FROM events WHERE kind='measurement-report-exported'"));
             while (query.next()) {
                 const auto payload = QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object();
-                QCOMPARE(payload.value("reportId").toString(), result.value("reportId").toString());
+                QCOMPARE(payload.value("reportId").toString(), result.reportId);
                 QCOMPARE(payload.value("manifest").toObject().value("files").toArray().size(), 2);
                 ++journaled;
             }
@@ -2587,7 +2589,8 @@ private slots:
             !workspace.exportReportAsync(measurementId, QUrl::fromLocalFile(directory.path()), "en", false).isEmpty());
         QVERIFY(workspace.cancelPreparation(measurementId, "Cancelled during export"));
         QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 20000);
-        QVERIFY(finished.first().at(1).toMap().value("error").toString().contains("changed during the report export"));
+        QVERIFY(finished.first().at(1).value<workspace::ReportExportResult>().error.contains(
+            "changed during the report export"));
         QVERIFY(exportedreport::folders(directory.path()).isEmpty());
         QTRY_VERIFY(QDir(directory.path()).entryList({".ofm-report-*"}, QDir::Dirs | QDir::Hidden).isEmpty());
     }
@@ -2598,7 +2601,8 @@ private slots:
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
-        const auto point = workspace.measurements().last().toMap().value("points").toList().first().toMap();
+        const auto point =
+            testsupport::measurementJson(workspace).last().toMap().value("points").toList().first().toMap();
         const auto measurementPointId = point.value("id").toString();
         const auto archivePath = directory.filePath("capture");
         const auto observed = QDateTime::currentDateTimeUtc();
@@ -2606,10 +2610,9 @@ private slots:
             storage::TimeSeriesArchive archive(archivePath,
                                                {QUuid(measurementId), QUuid(measurementPointId), 48000, 2.0});
             QVERIFY(archive.open());
-            const storage::SourceArchiveStart start{
-                QUuid(point.value("snapshot").toMap().value("sourceId").toString()),
-                QJsonObject::fromVariantMap(chain().value("sourceSnapshot").toMap()), 2, 1,
-                math::FieldCheckConfiguration{}};
+            const storage::SourceArchiveStart start{QUuid(point.value("snapshot").toMap().value("sourceId").toString()),
+                                                    chain().value("sourceSnapshot").toObject(), 2, 1,
+                                                    math::FieldCheckConfiguration{}};
             QVERIFY(archive.recordSourceStart(start));
             const float sample = 1.0f;
             math::FieldCheckAccumulator accumulator(48000, 2.0, *start.fieldCheck);
@@ -2635,14 +2638,12 @@ private slots:
         const auto preview = workspace.inspectCapturedPreCheck(measurementPointId, archivePath);
         QVERIFY(!preview.isEmpty());
         QVERIFY(workspace.recordCapturedPreCheck(measurementPointId, archivePath, preview.value("digest").toString(),
-                                                 documentation));
+                                                 QJsonObject::fromVariantMap(documentation)));
         const auto exported =
             workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en");
         QVERIFY2(!exported.isEmpty(), qPrintable(workspace.lastError()));
         const auto snapshot =
-            QJsonDocument::fromJson(
-                readFile(exportedreport::snapshotPath(exported.value("directory").toUrl().toLocalFile())))
-                .object();
+            QJsonDocument::fromJson(readFile(exportedreport::snapshotPath(exported.directory.toLocalFile()))).object();
         const auto retained = snapshot.value("measurement")
                                   .toObject()
                                   .value("points")
@@ -2655,10 +2656,9 @@ private slots:
                                   .toObject()
                                   .value("observation")
                                   .toObject();
-        QCOMPARE(retained.value("evidence").toObject().toVariantMap(), preview.value("evidence").toMap());
+        QCOMPARE(retained.value("evidence").toObject(), preview.value("evidence").toObject());
         QString html, error;
-        QVERIFY(report::measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), defaultLayout(),
-                                              html, error));
+        QVERIFY(report::measurementReportHtml(snapshot, exported.snapshotSha256, defaultLayout(), html, error));
         QTextDocument document;
         document.setHtml(html);
         const auto plain = document.toPlainText();
@@ -2676,10 +2676,10 @@ private slots:
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Job", "custom"));
-        const auto job = workspace.jobs().last().toMap().value("id").toString();
+        const auto job = testsupport::jobJson(workspace).last().toMap().value("id").toString();
         const auto sourceId = QUuid::createUuid().toString();
         QVERIFY2(workspace.addPoint(job, "FOH", sourceId, chain()), qPrintable(workspace.lastError()));
-        const auto point = workspace.jobs().last().toMap().value("points").toList().first().toMap();
+        const auto point = testsupport::jobJson(workspace).last().toMap().value("points").toList().first().toMap();
         const auto jobPointId = point.value("id").toString();
         QVERIFY(!jobPointId.isEmpty());
 
@@ -2689,7 +2689,7 @@ private slots:
         edited["microphone"] = "Other mic";
         QVERIFY2(workspace.updatePoint(job, jobPointId, "Front row", newSourceId, edited),
                  qPrintable(workspace.lastError()));
-        const auto updated = workspace.jobs().last().toMap().value("points").toList().first().toMap();
+        const auto updated = testsupport::jobJson(workspace).last().toMap().value("points").toList().first().toMap();
         QCOMPARE(updated.value("id").toString(), jobPointId);
         QCOMPARE(updated.value("name").toString(), QString("Front row"));
         QCOMPARE(updated.value("sourceId").toString(), QUuid(newSourceId).toString(QUuid::WithoutBraces));
@@ -2700,11 +2700,11 @@ private slots:
         incomplete["calibrator"] = "  ";
         QVERIFY(!workspace.updatePoint(job, jobPointId, "Front row", newSourceId, incomplete));
         QVERIFY(!workspace.lastError().isEmpty());
-        QCOMPARE(workspace.jobs().last().toMap().value("points").toList().size(), 1);
+        QCOMPARE(testsupport::jobJson(workspace).last().toMap().value("points").toList().size(), 1);
 
         // Deleting removes the point from the job.
         QVERIFY2(workspace.deletePoint(job, jobPointId), qPrintable(workspace.lastError()));
-        QVERIFY(workspace.jobs().last().toMap().value("points").toList().isEmpty());
+        QVERIFY(testsupport::jobJson(workspace).last().toMap().value("points").toList().isEmpty());
         // Deleting again reports a missing point instead of succeeding silently.
         QVERIFY(!workspace.deletePoint(job, jobPointId));
     }
@@ -2715,12 +2715,19 @@ private slots:
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
-        const auto job = workspace.jobs().last().toMap().value("id").toString();
-        const auto jobPointId =
-            workspace.jobs().last().toMap().value("points").toList().first().toMap().value("id").toString();
+        const auto job = testsupport::jobJson(workspace).last().toMap().value("id").toString();
+        const auto jobPointId = testsupport::jobJson(workspace)
+                                    .last()
+                                    .toMap()
+                                    .value("points")
+                                    .toList()
+                                    .first()
+                                    .toMap()
+                                    .value("id")
+                                    .toString();
         QVERIFY(!workspace.deletePoint(job, jobPointId));
         QVERIFY(workspace.lastError().contains("unrecorded measurement"));
-        QCOMPARE(workspace.jobs().last().toMap().value("points").toList().size(), 1);
+        QCOMPARE(testsupport::jobJson(workspace).last().toMap().value("points").toList().size(), 1);
     }
 
     void recordingNeedsRunningInputs()
@@ -2757,7 +2764,8 @@ private slots:
         QVERIFY(workspace.prepareRecording(measurementId, true, false, 0).isEmpty());
         QVERIFY(workspace.lastError().contains("could not be switched on: no device"));
         QCOMPARE(activated.size(), 1);
-        QCOMPARE(workspace.measurements().last().toMap().value("state").toString(), QString("preparing"));
+        QCOMPARE(testsupport::measurementJson(workspace).last().toMap().value("state").toString(),
+                 QString("preparing"));
     }
 
     void preparationFollowsAPointThatGetsAnotherInput()
@@ -2766,14 +2774,22 @@ private slots:
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
-        const auto job = workspace.jobs().last().toMap().value("id").toString();
-        const auto jobPointId =
-            workspace.jobs().last().toMap().value("points").toList().first().toMap().value("id").toString();
+        const auto job = testsupport::jobJson(workspace).last().toMap().value("id").toString();
+        const auto jobPointId = testsupport::jobJson(workspace)
+                                    .last()
+                                    .toMap()
+                                    .value("points")
+                                    .toList()
+                                    .first()
+                                    .toMap()
+                                    .value("id")
+                                    .toString();
         const auto newSourceId = QUuid::createUuid().toString();
         auto edited = chain();
-        edited["sourceSnapshot"] = QVariantMap{{"name", "Replacement"}, {"gain", 0}};
+        edited["sourceSnapshot"] = QJsonObject{{"name", "Replacement"}, {"gain", 0}};
         QVERIFY2(workspace.updatePoint(job, jobPointId, "FOH", newSourceId, edited), qPrintable(workspace.lastError()));
-        const auto point = workspace.measurements().last().toMap().value("points").toList().first().toMap();
+        const auto point =
+            testsupport::measurementJson(workspace).last().toMap().value("points").toList().first().toMap();
         QCOMPARE(point.value("snapshot").toMap().value("sourceId").toString(),
                  QUuid(newSourceId).toString(QUuid::WithoutBraces));
         QCOMPARE(point.value("snapshot")
@@ -2793,14 +2809,21 @@ private slots:
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         const auto measurementId = prepare(workspace);
         QVERIFY(!measurementId.isEmpty());
-        const auto job = workspace.jobs().last().toMap().value("id").toString();
-        const auto jobPointId =
-            workspace.jobs().last().toMap().value("points").toList().first().toMap().value("id").toString();
+        const auto job = testsupport::jobJson(workspace).last().toMap().value("id").toString();
+        const auto jobPointId = testsupport::jobJson(workspace)
+                                    .last()
+                                    .toMap()
+                                    .value("points")
+                                    .toList()
+                                    .first()
+                                    .toMap()
+                                    .value("id")
+                                    .toString();
         QVERIFY(workspace.cancelPreparation(measurementId, "Test"));
         QVERIFY2(workspace.deletePoint(job, jobPointId), qPrintable(workspace.lastError()));
-        QVERIFY(workspace.jobs().last().toMap().value("points").toList().isEmpty());
+        QVERIFY(testsupport::jobJson(workspace).last().toMap().value("points").toList().isEmpty());
         // The cancelled measurement keeps its own snapshot of the deleted point.
-        const auto measurement = workspace.measurements().last().toMap();
+        const auto measurement = testsupport::measurementJson(workspace).last().toMap();
         QCOMPARE(measurement.value("points").toList().size(), 1);
         QCOMPARE(
             measurement.value("points").toList().first().toMap().value("snapshot").toMap().value("name").toString(),
@@ -2809,7 +2832,7 @@ private slots:
         QVERIFY2(workspace.addPoint(job, "FOH", QUuid::createUuid().toString(), chain()),
                  qPrintable(workspace.lastError()));
         QVERIFY2(workspace.prepareMeasurement(job, "Second", "Operator"), qPrintable(workspace.lastError()));
-        QCOMPARE(workspace.measurements().last().toMap().value("points").toList().size(), 1);
+        QCOMPARE(testsupport::measurementJson(workspace).last().toMap().value("points").toList().size(), 1);
     }
 
     void preparationRefusesAPointWhoseSourceIsGone()
@@ -2818,7 +2841,7 @@ private slots:
         workspace::Workspace workspace(directory.filePath("workspace.sqlite"));
         QVERIFY(workspace.initialize());
         QVERIFY(workspace.createJob("Job", "custom"));
-        const auto job = workspace.jobs().last().toMap().value("id").toString();
+        const auto job = testsupport::jobJson(workspace).last().toMap().value("id").toString();
         QVERIFY2(workspace.addPoint(job, "FOH", QUuid::createUuid().toString(), chain()),
                  qPrintable(workspace.lastError()));
         workspace.setSourceSnapshotReader([](const QString&, QJsonObject&, QString& error) {
@@ -2841,12 +2864,9 @@ private slots:
             workspace.exportMeasurementReport(measurementId, QUrl::fromLocalFile(directory.path()), "en");
         QVERIFY2(!exported.isEmpty(), qPrintable(workspace.lastError()));
         const auto snapshot =
-            QJsonDocument::fromJson(
-                readFile(exportedreport::snapshotPath(exported.value("directory").toUrl().toLocalFile())))
-                .object();
+            QJsonDocument::fromJson(readFile(exportedreport::snapshotPath(exported.directory.toLocalFile()))).object();
         QString html, error;
-        QVERIFY(report::measurementReportHtml(snapshot, exported.value("snapshotSha256").toByteArray(), defaultLayout(),
-                                              html, error));
+        QVERIFY(report::measurementReportHtml(snapshot, exported.snapshotSha256, defaultLayout(), html, error));
         QVERIFY(html.contains("Pre-check") && html.contains("? missing"));
         QVERIFY(html.contains("CANCELLED / NO RECORDING"));
         QVERIFY(html.contains("Cancelled &lt;test&gt;"));
@@ -2896,8 +2916,14 @@ private slots:
                 if (scenario == "unknown-check") {
                     query.prepare(
                         "INSERT INTO field_checks VALUES('unknown',?,?,'{\"kind\":\"future-kind\"}',NULL,'')");
-                    query.addBindValue(
-                        workspace.measurements().last().toMap().value("points").toList().first().toMap().value("id"));
+                    query.addBindValue(testsupport::measurementJson(workspace)
+                                           .last()
+                                           .toMap()
+                                           .value("points")
+                                           .toList()
+                                           .first()
+                                           .toMap()
+                                           .value("id"));
                     query.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
                     QVERIFY(query.exec());
                 }

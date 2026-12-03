@@ -41,10 +41,10 @@ Item {
     readonly property string changesSinceCalibration: localInput?.changesSinceCalibration ?? ""
     readonly property bool autoShotLocked: isLocal && GeneratorModel.autoShot.lockedSource === String(dataObjectData.uuid)
     readonly property string setupSourceId: String(dataObjectData.uuid).replace(/[{}]/g, "")
-    readonly property workerStatus setupWorkerStatus: MeasurementWorker.status
-    readonly property recordings setupWorkerRecordings: MeasurementWorker.recordings
-    readonly property string setupWorkerState: MeasurementWorker.connectionState
-    readonly property bool sourceBusy: setupWorkerState && setupWorkerStatus && setupWorkerRecordings && MeasurementWorker.sourceMayBeRecording(setupSourceId)
+    readonly property workerStatus setupWorkerStatus: Worker.status
+    readonly property recordings setupWorkerRecordings: Worker.recordings
+    readonly property string setupWorkerState: Worker.connectionState
+    readonly property bool sourceBusy: setupWorkerState && setupWorkerStatus && setupWorkerRecordings && Worker.sourceMayBeRecording(setupSourceId)
 
     function applyEstimatedDelay(): void {
         inputProperties.dataObjectData.delay = inputProperties.dataObjectData.estimated;
@@ -696,11 +696,8 @@ Item {
             sourceLocked: inputProperties.autoShotLocked
             maximumHeight: Math.max(0, sourceCalibrationSheet.parent.height - 32)
 
-            // Analysis always works on the local measurement computer.
-            backend: WorkspaceProxy {
-                localWorkspace: MeasurementWorkspace
-                localWorker: MeasurementWorker
-            }
+            // Analysis always works on the local host.
+            backend: LocalHost
 
             onOpened: sourceCalibrationSheet.open()
             onClosed: sourceCalibrationSheet.close()

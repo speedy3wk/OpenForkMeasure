@@ -36,6 +36,11 @@ public:
         return 20.0 * std::log10(pascalsPerFullScale / referencePressurePa) - splOffsetDb;
     }
 
+    static double levelOffsetDb(double pascalsPerFullScale)
+    {
+        return 20.0 * (std::log10(pascalsPerFullScale) - std::log10(referencePressurePa));
+    }
+
     static Points parse(QTextStream& stream);
     static CalibrationCorrection correctionAt(const Points& points, float frequency);
 };

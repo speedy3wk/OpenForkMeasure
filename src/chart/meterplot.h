@@ -47,13 +47,21 @@ public:
         LE = 0x09,
         LEX = 0x0A,
     };
+    enum Capability {
+        SourceSelection = 0x01,
+        ScaleSelection = 0x02,
+        AnalysisSpecificTypes = 0x04,
+        FullAnalysis = SourceSelection | ScaleSelection | AnalysisSpecificTypes,
+    };
+
     Q_OBJECT
     QML_ELEMENT
     Q_ENUM(Type);
+    Q_ENUM(Capability)
 
     Q_PROPERTY(QStringList availableCurves READ getAvailableCurves CONSTANT)
     Q_PROPERTY(QStringList availableTimes READ getAvailableTimes NOTIFY typeChanged)
-    Q_PROPERTY(QStringList availableTypes READ getAvailableTypes NOTIFY measurementsModeChanged)
+    Q_PROPERTY(QStringList availableTypes READ getAvailableTypes NOTIFY choicesChanged)
 
     Q_PROPERTY(QUuid source READ source WRITE setSource NOTIFY sourceChanged FINAL)
     Q_PROPERTY(SourceList* list READ sourceList WRITE setSourceList NOTIFY sourceListChanged FINAL)
@@ -81,13 +89,11 @@ public:
     //! Peak maximum refined between samples.
     Q_PROPERTY(bool interpolated READ interpolated WRITE setInterpolated NOTIFY interpolatedChanged FINAL)
     Q_PROPERTY(bool resettable READ resettable NOTIFY titleChanged FINAL)
-    //! Measurement views: sound level types only, always SPL.
     //! A verified recording: no clock or crest meters, and level meters need the History cursor.
     Q_PROPERTY(bool historyMode READ historyMode WRITE setHistoryMode NOTIFY historyModeChanged FINAL)
-    Q_PROPERTY(
-        bool measurementsMode READ measurementsMode WRITE setMeasurementsMode NOTIFY measurementsModeChanged FINAL)
+    Q_PROPERTY(int capabilities READ capabilities WRITE setCapabilities NOTIFY capabilitiesChanged FINAL)
     //! Profile rules and display name of the view.
-    Q_PROPERTY(QList<workspace::ProfileRule> rules READ ruleEntries WRITE setRuleEntries NOTIFY rulesChanged FINAL)
+    Q_PROPERTY(QList<workspace::ProfileRule> rules READ rules WRITE setRules NOTIFY rulesChanged FINAL)
     Q_PROPERTY(bool profileMatched READ profileMatched NOTIFY profileChanged FINAL)
     Q_PROPERTY(QString profileLabel READ profileLabel NOTIFY profileChanged FINAL)
     Q_PROPERTY(QString profileName READ profileName WRITE setProfileName NOTIFY profileNameChanged FINAL)
@@ -147,12 +153,11 @@ public:
 
     bool historyMode() const;
     void setHistoryMode(bool historyMode);
-    bool measurementsMode() const;
-    void setMeasurementsMode(bool measurementsMode);
-    QVariantList rules() const;
-    void setRules(const QVariantList& rules);
-    QList<workspace::ProfileRule> ruleEntries() const;
-    void setRuleEntries(const QList<workspace::ProfileRule>& rules);
+    int capabilities() const;
+    void setCapabilities(int capabilities);
+    bool supports(Capability capability) const;
+    QList<workspace::ProfileRule> rules() const { return m_rules; }
+    void setRules(const QList<workspace::ProfileRule>& rules);
     bool profileMatched() const;
     QString profileLabel() const;
     QString profileName() const;
@@ -183,7 +188,7 @@ signals:
 
     void maximumChanged(bool);
     void interpolatedChanged(bool);
-    void measurementsModeChanged();
+    void capabilitiesChanged();
     void historyModeChanged();
     void profileNameChanged();
     void rulesChanged();
@@ -243,9 +248,9 @@ private:
     float m_threshold;
     bool m_maximum = false;
     bool m_interpolated = false;
-    bool m_measurementsMode = false;
+    int m_capabilities = FullAnalysis;
     bool m_historyMode = false;
-    QVariantList m_rules;
+    QList<workspace::ProfileRule> m_rules;
     QString m_profileName;
     std::vector<ProfileRule> m_profileRules;
 

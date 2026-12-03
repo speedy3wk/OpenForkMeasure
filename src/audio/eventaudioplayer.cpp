@@ -239,14 +239,9 @@ EventAudioPlayer::EventAudioPlayer(workspace::Workspace* workspace, const QStrin
         connect(m_workspace, &workspace::Workspace::measurementsChanged, this, [this]() {
             if (!busy())
                 return;
-            const auto measurements = m_workspace->measurements();
-            const auto current =
-                std::find_if(measurements.cbegin(), measurements.cend(), [this](const QVariant& entry) {
-                    return entry.toMap().value("id").toString() == m_measurementId;
-                });
-            if (current == measurements.cend() || current->toMap().value("state").toString() != m_measurementState ||
-                (m_measurementState == "recorded" &&
-                 current->toMap().value("recordingEvidence").toMap() != m_recordingEvidence))
+            const auto* current = m_workspace->measurement(m_measurementId);
+            if (!current || current->state() != m_measurementState ||
+                (m_measurementState == "recorded" && current->data().recordingEvidence.toJson() != m_recordingEvidence))
                 stop();
         });
     }
@@ -318,19 +313,19 @@ bool EventAudioPlayer::fail(const QString& message)
 
 QJsonArray EventAudioPlayer::outputDevices() const
 {
-    QVariantList result;
+    QJsonArray result;
     if (!m_services.devices || !m_services.deviceKey)
         return {};
     for (const auto& device : m_services.devices()) {
         if (device.id().isEmpty() || device.name().isEmpty() || device.outputChannels().isEmpty() ||
             device.outputChannels().size() > MaximumOutputChannels || m_services.deviceKey(device.id()).isEmpty())
             continue;
-        result.append(QVariantMap{{"id", device.id()},
+        result.append(QJsonObject{{"id", device.id()},
                                   {"name", device.name()},
                                   {"backend", device.pluginName()},
-                                  {"channels", device.outputChannels()}});
+                                  {"channels", QJsonArray::fromStringList(device.outputChannels())}});
     }
-    return QJsonArray::fromVariantList(result);
+    return result;
 }
 
 bool EventAudioPlayer::selectedDeviceAvailable() const
@@ -406,10 +401,8 @@ bool EventAudioPlayer::play(const QString& measurementId, const QString& measure
     m_measurementId = measurementId;
     m_clipId = clipId;
     m_measurementState = measurementState;
-    m_recordingEvidence.clear();
-    for (const auto& entry : m_workspace->measurements())
-        if (entry.toMap().value("id").toString() == measurementId)
-            m_recordingEvidence = entry.toMap().value("recordingEvidence").toMap();
+    const auto* entry = m_workspace->measurement(measurementId);
+    m_recordingEvidence = entry ? entry->data().recordingEvidence.toJson() : QJsonObject();
     m_gain = float(std::pow(10.0, volumeDb / 20.0));
     m_cancel = std::make_shared<std::atomic<bool>>(false);
     const auto cancel = m_cancel;

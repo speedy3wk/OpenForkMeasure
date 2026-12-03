@@ -158,7 +158,7 @@ QJsonObject InputSource::toJSON() const noexcept
     data["offset"] = offset();
     const auto location = locationCorrection();
     if (!location.isEmpty())
-        data["locationCorrection"] = QJsonObject::fromVariantMap(location);
+        data["locationCorrection"] = location.toJson();
     data["averageType"] = averageType();
     data["average"] = static_cast<int>(average());
     data["filtersFrequency"] = static_cast<int>(filtersFrequency());
@@ -200,7 +200,14 @@ void InputSource::fromJSON(QJsonObject data, const SourceList* list) noexcept
 
     setGain(data["gain"].toDouble(gain()));
     setOffset(data["offset"].toDouble(offset()));
-    setLocationCorrection(data.value("locationCorrection").toObject().toVariantMap());
+    const auto location = data.value("locationCorrection").toObject();
+    if (!location.contains("enabled") || location.value("enabled").isBool()) {
+        setLocationCorrection(workspace::LocationCorrection::fromJson(location));
+    } else {
+        m_configurationError = assessment::validateAudienceLocation(location);
+        emit configurationErrorChanged();
+        qWarning().noquote() << "Input location correction:" << m_configurationError;
+    }
     setDelay(castUInt(data["delay"], delay()));
     setAverage(castUInt(data["average"], average()));
     setDataChanel(castUInt(data["dataChanel"], dataChanel()));
@@ -369,28 +376,18 @@ QString InputSource::changesSinceCalibration() const
     return calibrationchain::changes(m_lastCalibration.value("chain").toObject(), calibrationChain()).join(" · ");
 }
 
-QVariantMap InputSource::locationCorrection() const
+workspace::LocationCorrection InputSource::locationCorrection() const
 {
     std::lock_guard<std::mutex> guard(m_locationMutex);
     return m_locationCorrection;
 }
 
-workspace::LocationCorrection InputSource::locationCorrectionValue() const
-{
-    return workspace::LocationCorrection::fromVariantMap(locationCorrection());
-}
-
-void InputSource::setLocationCorrection(const QVariantMap& location)
+void InputSource::setLocationCorrection(const workspace::LocationCorrection& location)
 {
     applyLocationCorrection(location);
 }
 
-void InputSource::setLocationCorrectionValue(const workspace::LocationCorrection& location)
-{
-    setLocationCorrection(location.toVariantMap());
-}
-
-bool InputSource::applyLocationCorrection(const QVariantMap& location)
+bool InputSource::applyLocationCorrection(const workspace::LocationCorrection& location)
 {
     if (location == locationCorrection()) {
         if (!m_configurationError.isEmpty()) {
@@ -401,8 +398,8 @@ bool InputSource::applyLocationCorrection(const QVariantMap& location)
     }
     if (!configurationChangeAllowed())
         return false;
-    const auto problem =
-        location.isEmpty() ? QString() : assessment::validateAudienceLocation(QJsonObject::fromVariantMap(location));
+    const auto correction = location.acoustics();
+    const auto problem = location.isEmpty() ? QString() : assessment::validateAudienceLocation(correction);
     if (!problem.isEmpty()) {
         m_configurationError = problem;
         emit configurationErrorChanged();
@@ -413,7 +410,7 @@ bool InputSource::applyLocationCorrection(const QVariantMap& location)
         std::lock_guard<std::mutex> guard(m_locationMutex);
         m_locationCorrection = location;
     }
-    setSplCorrections(math::LocationCorrection::fromJson(QJsonObject::fromVariantMap(location)));
+    setSplCorrections(correction);
     emit locationCorrectionChanged();
     emit levelChanged();
     return true;
@@ -633,18 +630,17 @@ QJsonObject InputSource::liveObservation() const
     const auto c = m_levelMeters.m_leq.find(Weighting::C);
     if (!active() || m_error || levelResponse() != Meter::Exponential || a == m_levelMeters.m_leq.end() ||
         c == m_levelMeters.m_leq.end())
-        return QJsonObject::fromVariantMap(
-            {{"available", false}, {"reason", tr("Observe an active input with exponential Fast/Slow.")}});
-    const auto db = [](double value) -> QVariant {
+        return {{"available", false}, {"reason", tr("Observe an active input with exponential Fast/Slow.")}};
+    const auto db = [](double value) -> QJsonValue {
         if (value == -std::numeric_limits<double>::infinity())
             return QString("-inf");
-        return std::isfinite(value) ? QVariant(value + math::Calibration::splOffsetDb) : QVariant();
+        return std::isfinite(value) ? QJsonValue(value + math::Calibration::splOffsetDb) : QJsonValue();
     };
     const auto live = a->second.livePreview("  1 min");
     const auto history = sampleTimelineLocked();
     const auto running = runningCurvesLocked();
     Q_ASSERT(running.size() == history.size());
-    QVariantList timeline;
+    QJsonArray timeline;
     const auto count = history.size();
     const auto samplesPerSecond = std::max(1u, sampleRate());
     const auto layout = math::TimelineBuckets::forLive(samplesPerSecond, count, 360);
@@ -690,28 +686,27 @@ QJsonObject InputSource::liveObservation() const
         // Running values hold after the bucket's last interval; LCpeak is the bucket's maximum.
         auto curves = running[end - 1];
         curves.values[math::TimelineCurveValues::PeakC] = peakC;
-        timeline.append(common::timelineIntervalToJson(bucket, samplesPerSecond, curves).toVariantMap());
+        timeline.append(common::timelineIntervalToJson(bucket, samplesPerSecond, curves));
         if (timeline.size() > 360)
             timeline.removeFirst();
         begin = end;
     }
-    return QJsonObject::fromVariantMap(
-        {{"available", true},
-         {"observation", true},
-         {"sourceId", uuid().toString(QUuid::WithoutBraces)},
-         {"audienceLocation", locationCorrection()},
-         {"sourceName", name()},
-         {"updatedUtc",
-          live.sampleUtcMs > 0
-              ? QDateTime::fromMSecsSinceEpoch(live.sampleUtcMs, QTimeZone::UTC).toString(Qt::ISODateWithMs)
-              : QString()},
-         {"leqADb", db(a->second.sampleValue("  1 min"))},
-         {"fastADb", db(level(Weighting::A, Meter::Fast))},
-         {"slowADb", db(level(Weighting::A, Meter::Slow))},
-         {"fastCDb", db(level(Weighting::C, Meter::Fast))},
-         {"slowCDb", db(level(Weighting::C, Meter::Slow))},
-         {"sampleRate", sampleRate()},
-         {"timeline", timeline}});
+    return {{"available", true},
+            {"observation", true},
+            {"sourceId", uuid().toString(QUuid::WithoutBraces)},
+            {"audienceLocation", locationCorrection().toJson()},
+            {"sourceName", name()},
+            {"updatedUtc",
+             live.sampleUtcMs > 0
+                 ? QDateTime::fromMSecsSinceEpoch(live.sampleUtcMs, QTimeZone::UTC).toString(Qt::ISODateWithMs)
+                 : QString()},
+            {"leqADb", db(a->second.sampleValue("  1 min"))},
+            {"fastADb", db(level(Weighting::A, Meter::Fast))},
+            {"slowADb", db(level(Weighting::A, Meter::Slow))},
+            {"fastCDb", db(level(Weighting::C, Meter::Fast))},
+            {"slowCDb", db(level(Weighting::C, Meter::Slow))},
+            {"sampleRate", static_cast<qint64>(sampleRate())},
+            {"timeline", timeline}};
 }
 float InputSource::measurementPeak() const
 {

@@ -15,15 +15,15 @@ Item {
     property Settings viewSettings: null
     property bool selectionReady: false
     readonly property VariableChart variableChart: view.variableChart
-    readonly property bool liveSpectral: workspace.fixedSourceId.length > 0 && workspace.spectralTypes.includes(view.type)
+    readonly property bool liveSpectral: panel.workspace.hasFixedSource && panel.workspace.spectralTypes.includes(view.type)
 
     function ownsProperties(object: var): bool {
         return view.ownsProperties(object);
     }
 
     function saveSelection(): void {
-        if (selectionReady && viewSettings && variableChart.plot && !workspace.fixedSourceId)
-            viewSettings.setValue("selectedSources", JSON.stringify(variableChart.selectedSourceIds()));
+        if (panel.selectionReady && panel.viewSettings && panel.variableChart.plot && !panel.workspace.hasFixedSource)
+            panel.variableChart.saveSelectedSourceIds();
     }
 
     function persist(): bool {
@@ -35,15 +35,14 @@ Item {
     }
 
     function configureTimeline(): void {
-        if (!panel.workspace.fixedSourceId || !panel.variableChart || !panel.variableChart.plot)
+        if (!panel.workspace.hasFixedSource || !panel.variableChart || !panel.variableChart.plot)
             return;
         if (panel.liveSpectral) {
-            const live = panel.workspace.liveSourceId;
-            panel.variableChart.setSelectedSourceIds(live ? [live] : []);
+            panel.variableChart.selectOnlySource(panel.workspace.liveSource);
             return;
         }
         const plot = panel.variableChart.plot as TimelinePlot;
-        panel.variableChart.setSelectedSourceIds([panel.workspace.fixedSourceId]);
+        panel.variableChart.selectOnlySource(panel.workspace.fixedSource.data);
         if (plot) {
             plot.setHomeViewport(panel.workspace.rangeStart, panel.workspace.rangeEnd);
             if (panel.workspace.viewEnd > panel.workspace.viewStart)
@@ -86,20 +85,9 @@ Item {
         Qt.callLater(function () {
             if (!panel || !panel.viewSettings)
                 return;
-            const saved = panel.viewSettings.value("selectedSources", "");
-            if (saved && panel.variableChart.plot && !panel.workspace.fixedSourceId) {
-                let ids;
-                try {
-                    ids = JSON.parse(saved);
-                } catch (error) {
-                    Notifier.showError(qsTr("The saved chart trace selection is invalid."));
-                    return;
-                }
-                if (!Array.isArray(ids) || !panel.variableChart.setSelectedSourceIds(ids)) {
-                    Notifier.showError(qsTr("The saved chart trace selection is invalid."));
-                    return;
-                }
-            }
+            // An unreadable selection is logged by the chart; its default selection stays usable.
+            if (panel.variableChart.plot && !panel.workspace.hasFixedSource)
+                panel.variableChart.restoreSelectedSourceIds();
             panel.selectionReady = true;
             panel.configureTimeline();
             panel.saveSelection();
@@ -114,9 +102,9 @@ Item {
         calculatorComponent: panel.workspace.calculatorComponent
         sourceList: panel.liveSpectral ? panel.workspace.liveSourceList : panel.workspace.sourceList
         numericSourceList: panel.workspace.sourceList
-        sourceId: panel.workspace.fixedSourceId
+        sourceId: panel.workspace.fixedSource.uuid
         chartTypes: panel.workspace.chartTypes
-        measurementsMode: panel.workspace.measurementsMode
+        meterCapabilities: panel.workspace.meterCapabilities
         historyMode: panel.workspace.history
         rules: panel.workspace.scopedRules
         profileName: panel.workspace.profileName
@@ -128,9 +116,9 @@ Item {
 
         onTypeChanged: {
             if (panel.viewSettings) {
-                panel.viewSettings.setValue("type", type);
-                if (type === "Numeric")
-                    panel.viewSettings.setValue("selectedSources", "[]");
+                panel.viewSettings.setValue("type", view.type);
+                if (view.type === "Numeric")
+                    panel.variableChart.saveSelectedSourceIds();
             }
             Qt.callLater(panel.configureTimeline);
         }
@@ -194,11 +182,11 @@ Item {
             panel.configureTimeline();
         }
 
-        function onFixedSourceIdChanged(): void {
+        function onFixedSourceChanged(): void {
             panel.configureTimeline();
         }
 
-        function onLiveSourceIdChanged(): void {
+        function onLiveSourceChanged(): void {
             panel.configureTimeline();
         }
 
@@ -211,7 +199,7 @@ Item {
         objectName: "analysisChartTraceDrop-" + panel.chartId
         anchors.fill: parent
         z: 4
-        enabled: view.type !== "Numeric" && !panel.workspace.fixedSourceId
+        enabled: view.type !== "Numeric" && !panel.workspace.hasFixedSource
 
         onEntered: function (event) {
             if (!(event.source as Elements.TraceDragProxy))

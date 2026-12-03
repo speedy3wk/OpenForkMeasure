@@ -58,12 +58,24 @@ QString savedProfileProblem(const QJsonObject& profile)
     return assessment::validateProfile(definition);
 }
 
+const QList<Profile>& builtInProfiles()
+{
+    static const auto profiles = []() {
+        QList<Profile> result;
+        for (const auto& entry : assessment::profileCatalog())
+            result.append(Profile::fromJson(entry.toObject()));
+        return result;
+    }();
+    return profiles;
+}
+
 } // namespace
 
 Workspace::Workspace(const QString& databasePath, QObject* parent) : QObject(parent), m_databasePath(databasePath)
 {
     m_exportPool.setMaxThreadCount(1);
     m_exportPool.setThreadPriority(QThread::LowPriority);
+    connect(this, &Workspace::reportLayoutsChanged, this, [this]() { m_reportLayoutEntriesDirty = true; });
 }
 
 Workspace::~Workspace()
@@ -88,111 +100,96 @@ QString Workspace::lastError() const
 {
     return m_lastError;
 }
-QVariantList Workspace::jobs() const
+const Measurement* Workspace::measurement(const QString& id) const
 {
-    return m_jobs;
-}
-QVariantList Workspace::measurements() const
-{
-    return m_measurements;
+    const auto it = std::find_if(m_measurements.cbegin(), m_measurements.cend(),
+                                 [&](const Measurement* entry) { return entry->id() == id; });
+    return it == m_measurements.cend() ? nullptr : *it;
 }
 
 QQmlListProperty<Measurement> Workspace::measurementEntries()
 {
-    return {this, &m_measurementEntries,
+    return {this, &m_measurements,
             [](QQmlListProperty<Measurement>* list) { return static_cast<QList<Measurement*>*>(list->data)->size(); },
             [](QQmlListProperty<Measurement>* list, qsizetype index) {
                 return static_cast<QList<Measurement*>*>(list->data)->at(index);
             }};
 }
 
-void Workspace::syncMeasurementEntries()
+void Workspace::replaceMeasurements(QList<MeasurementData> measurements)
 {
     QHash<QString, Measurement*> existing;
-    existing.reserve(m_measurementEntries.size());
-    for (auto* measurement : std::as_const(m_measurementEntries))
+    existing.reserve(m_measurements.size());
+    for (auto* measurement : std::as_const(m_measurements))
         existing.insert(measurement->id(), measurement);
     QList<Measurement*> next;
-    next.reserve(m_measurements.size());
-    for (const auto& entry : m_measurements) {
-        const auto map = entry.toMap();
-        auto* measurement = existing.take(map.value("id").toString());
+    next.reserve(measurements.size());
+    for (auto& entry : measurements) {
+        auto* measurement = existing.take(entry.id);
         if (!measurement)
             measurement = new Measurement(this);
-        measurement->updateFromVariantMap(map);
+        describeCalibrationState(entry);
+        measurement->update(std::move(entry));
         next.append(measurement);
     }
     for (auto* obsolete : std::as_const(existing))
         obsolete->deleteLater();
-    m_measurementEntries = std::move(next);
-}
-
-QVariantList Workspace::profiles() const
-{
-    auto catalog = assessment::profileCatalog().toVariantList();
-    catalog.append(m_savedProfiles);
-    return catalog;
+    m_measurements = std::move(next);
+    bool importsChanged = false;
+    for (auto it = m_recordingImports.begin(); it != m_recordingImports.end();) {
+        if (measurement(it.key())) {
+            ++it;
+        } else {
+            it = m_recordingImports.erase(it);
+            importsChanged = true;
+        }
+    }
+    if (importsChanged)
+        emit recordingImportsChanged();
 }
 
 QList<Job> Workspace::jobEntries() const
 {
-    QList<Job> result;
-    result.reserve(m_jobs.size());
-    for (const auto& entry : m_jobs)
-        result.append(Job::fromVariantMap(entry.toMap()));
-    return result;
+    return m_jobs;
 }
 
 QList<Profile> Workspace::profileEntries() const
 {
-    QList<Profile> result;
-    const auto entries = profiles();
-    result.reserve(entries.size());
-    for (const auto& entry : entries)
-        result.append(Profile::fromVariantMap(entry.toMap()));
-    return result;
-}
-
-QList<ReportLayoutEntry> Workspace::reportLayoutEntries() const
-{
-    QList<ReportLayoutEntry> result;
-    const auto entries = reportLayouts();
-    result.reserve(entries.size());
-    for (const auto& entry : entries) {
-        const auto layout = entry.toMap();
-        result.append(
-            {layout.value("id").toString(), layout.value("name").toString(), layout.value("builtIn").toBool()});
-    }
-    return result;
+    auto profiles = builtInProfiles();
+    profiles.append(m_savedProfiles);
+    return profiles;
 }
 
 QList<MetricCatalogEntry> Workspace::metricCatalogEntries() const
 {
-    QList<MetricCatalogEntry> result;
-    const auto entries = metricCatalog();
-    result.reserve(entries.size());
-    for (const auto& entry : entries) {
-        const auto map = entry.toMap();
-        MetricCatalogEntry metric;
-        metric.id = map.value("id").toString();
-        metric.label = map.value("label").toString();
-        metric.unit = map.value("unit").toString();
-        metric.correction = map.value("correction").toString();
-        metric.basis = map.value("basis").toString();
-        metric.customRule = map.value("customRule").toBool();
-        metric.audienceRule = map.value("audienceRule").toBool();
-        metric.recordingAvailable = map.value("recordingAvailable").toBool();
-        metric.observationAvailable = map.value("observationAvailable").toBool();
-        metric.eventTriggerAvailable = map.value("eventTriggerAvailable").toBool();
-        metric.eventTriggerBasis = map.value("eventTriggerBasis").toString();
-        metric.observationBasis = map.value("observationBasis").toString();
-        metric.windowConfiguration = map.value("windowConfiguration").toString();
-        metric.assessmentBasis = map.value("assessmentBasis").toString();
-        for (const auto& value : map.value("windowOptionsMinutes").toList())
-            metric.windowOptionsMinutes.append(value.toInt());
-        result.append(metric);
+    if (m_cachedMetricCatalogEntries.isEmpty()) {
+        QList<MetricCatalogEntry> result;
+        const auto entries = assessment::metricCatalog();
+        result.reserve(entries.size());
+        for (const auto& entry : entries) {
+            const auto obj = entry.toObject();
+            MetricCatalogEntry metric;
+            metric.id = obj.value("id").toString();
+            metric.label = obj.value("label").toString();
+            metric.unit = obj.value("unit").toString();
+            metric.correction = obj.value("correction").toString();
+            metric.basis = obj.value("basis").toString();
+            metric.customRule = obj.value("customRule").toBool();
+            metric.audienceRule = obj.value("audienceRule").toBool();
+            metric.recordingAvailable = obj.value("recordingAvailable").toBool();
+            metric.observationAvailable = obj.value("observationAvailable").toBool();
+            metric.eventTriggerAvailable = obj.value("eventTriggerAvailable").toBool();
+            metric.eventTriggerBasis = obj.value("eventTriggerBasis").toString();
+            metric.observationBasis = obj.value("observationBasis").toString();
+            metric.windowConfiguration = obj.value("windowConfiguration").toString();
+            metric.assessmentBasis = obj.value("assessmentBasis").toString();
+            for (const auto& value : obj.value("windowOptionsMinutes").toArray())
+                metric.windowOptionsMinutes.append(value.toInt());
+            result.append(metric);
+        }
+        m_cachedMetricCatalogEntries = std::move(result);
     }
-    return result;
+    return m_cachedMetricCatalogEntries;
 }
 
 QStringList Workspace::availableChartTypes(const QString& profileId) const
@@ -208,11 +205,6 @@ QStringList Workspace::availableChartTypes(const QString& profileId) const
         }
     }
     return assessment::availableChartTypes(profile);
-}
-
-QVariantList Workspace::metricCatalog() const
-{
-    return assessment::metricCatalog().toVariantList();
 }
 
 bool Workspace::fail(const QString& message)
@@ -345,7 +337,7 @@ bool Workspace::reload()
             return fail(tr("The workspace schema is damaged: %1").arg(schemaQuery.lastError().text()));
         schemaQuery.finish();
     }
-    QVariantList loaded;
+    QList<Job> loaded;
     QSqlQuery jobsQuery(m_database);
     if (!jobsQuery.exec(
             "SELECT id,name,profile,created_utc,state,venue,client FROM jobs WHERE deleted_utc IS NULL ORDER BY created_utc,rowid"))
@@ -355,7 +347,15 @@ bool Workspace::reload()
         const auto profile = QJsonDocument::fromJson(jobsQuery.value(2).toString().toUtf8(), &parseError);
         if (parseError.error != QJsonParseError::NoError || !profile.isObject())
             return fail(tr("The stored rule profile is damaged."));
-        QVariantList points;
+        Job job;
+        job.id = jobsQuery.value(0).toString();
+        job.name = jobsQuery.value(1).toString();
+        job.profileSnapshot = profile.object();
+        job.profile = Profile::fromJson(job.profileSnapshot);
+        job.createdUtc = jobsQuery.value(3).toString();
+        job.state = jobsQuery.value(4).toString();
+        job.venue = jobsQuery.value(5).toString();
+        job.client = jobsQuery.value(6).toString();
         QSqlQuery pointsQuery(m_database);
         pointsQuery.prepare(
             "SELECT id,name,source_id,chain FROM points WHERE job_id=? AND deleted_utc IS NULL ORDER BY created_utc,id");
@@ -366,28 +366,23 @@ bool Workspace::reload()
             const auto chain = QJsonDocument::fromJson(pointsQuery.value(3).toString().toUtf8(), &parseError);
             if (parseError.error != QJsonParseError::NoError || !chain.isObject())
                 return fail(tr("The stored measurement chain is damaged."));
-            points.append(QVariantMap{{"id", pointsQuery.value(0)},
-                                      {"name", pointsQuery.value(1)},
-                                      {"sourceId", pointsQuery.value(2)},
-                                      {"chain", chain.object().toVariantMap()}});
+            JobPoint point;
+            point.id = pointsQuery.value(0).toString();
+            point.name = pointsQuery.value(1).toString();
+            point.sourceId = pointsQuery.value(2).toString();
+            point.chain = MeasurementChain::fromJson(chain.object());
+            job.points.append(std::move(point));
         }
         if (pointsQuery.lastError().isValid())
             return fail(tr("Cannot finish reading measurement points: %1").arg(pointsQuery.lastError().text()));
-        loaded.append(QVariantMap{{"id", jobsQuery.value(0)},
-                                  {"name", jobsQuery.value(1)},
-                                  {"profile", profile.object().toVariantMap()},
-                                  {"createdUtc", jobsQuery.value(3)},
-                                  {"state", jobsQuery.value(4)},
-                                  {"venue", jobsQuery.value(5)},
-                                  {"client", jobsQuery.value(6)},
-                                  {"points", points}});
+        loaded.append(std::move(job));
     }
     if (jobsQuery.lastError().isValid())
         return fail(tr("Cannot finish reading measurement jobs: %1").arg(jobsQuery.lastError().text()));
-    QVariantList measurements;
+    QList<MeasurementData> measurements;
     if (!loadMeasurements(measurements))
         return false;
-    QVariantList savedProfiles;
+    QList<Profile> savedProfiles;
     QSqlQuery profilesQuery(m_database);
     if (!profilesQuery.exec("SELECT id,definition FROM saved_profiles ORDER BY rowid"))
         return fail(tr("Cannot read saved profiles: %1").arg(profilesQuery.lastError().text()));
@@ -398,26 +393,24 @@ bool Workspace::reload()
         if (error.error != QJsonParseError::NoError || !document.isObject() || !problem.isEmpty() ||
             document.object().value("id") != "custom" || QUuid(profilesQuery.value(0).toString()).isNull())
             return fail(tr("A saved profile is damaged: %1").arg(problem));
-        auto profile = document.object().toVariantMap();
-        profile["id"] = profilesQuery.value(0);
-        profile["saved"] = true;
-        savedProfiles.append(profile);
+        auto profile = Profile::fromJson(document.object());
+        profile.id = profilesQuery.value(0).toString();
+        profile.saved = true;
+        savedProfiles.append(std::move(profile));
     }
     if (profilesQuery.lastError().isValid())
         return fail(tr("Cannot finish reading saved profiles: %1").arg(profilesQuery.lastError().text()));
     QVector<report::ReportLayout> savedReportLayouts;
     if (!loadSavedReportLayouts(savedReportLayouts))
         return false;
-    m_jobs = loaded;
-    describeCalibrationStates(measurements);
-    m_measurements = measurements;
-    m_savedProfiles = savedProfiles;
-    m_savedReportLayouts = savedReportLayouts;
+    m_jobs = std::move(loaded);
+    m_savedProfiles = std::move(savedProfiles);
+    m_savedReportLayouts = std::move(savedReportLayouts);
+    replaceMeasurements(std::move(measurements));
     if (!m_ready) {
         m_ready = true;
         emit readyChanged();
     }
-    syncMeasurementEntries();
     emit jobsChanged();
     emit measurementsChanged();
     emit profilesChanged();
@@ -456,37 +449,43 @@ bool Workspace::appendEvent(const QString& jobId, const QString& kind, const QJs
     return true;
 }
 
-bool Workspace::selectProfile(const QString& profileId, const QVariantList& assessmentRules, const QString& rationale,
-                              QVariantMap& selectedProfile)
+bool Workspace::selectProfile(const QString& profileId, const QJsonArray& assessmentRules, const QString& rationale,
+                              Profile& selectedProfile)
 {
-    for (const auto& entry : profiles()) {
-        const auto profile = entry.toMap();
-        if (profile.value("id").toString() == profileId)
-            selectedProfile = profile;
-    }
-    if (selectedProfile.isEmpty())
+    const auto find = [&](const QList<Profile>& profiles) {
+        const auto it = std::find_if(profiles.cbegin(), profiles.cend(),
+                                     [&](const Profile& profile) { return profile.id == profileId; });
+        if (it == profiles.cend())
+            return false;
+        selectedProfile = *it;
+        return true;
+    };
+    if (!find(builtInProfiles()) && !find(m_savedProfiles))
         return fail(tr("Select an available rule profile."));
-    if (selectedProfile.take("saved").toBool()) {
-        selectedProfile["templateId"] = profileId;
-        selectedProfile["id"] = "custom";
+    if (selectedProfile.saved) {
+        selectedProfile.saved = false;
+        selectedProfile.templateId = profileId;
+        selectedProfile.id = "custom";
     } else if (profileId == "custom" && assessmentRules.isEmpty()) {
-        selectedProfile["name"] = tr("Free measurement");
+        selectedProfile.name = tr("Free measurement");
     }
     if (!assessmentRules.isEmpty()) {
-        if (selectedProfile.value("id") != "custom" || rationale.trimmed().isEmpty())
+        if (selectedProfile.id != "custom" || rationale.trimmed().isEmpty())
             return fail(tr("Custom thresholds require the custom profile and a documented rationale."));
-        selectedProfile["assessmentRules"] = assessmentRules;
-        selectedProfile["source"] = rationale.trimmed();
-        const auto error = assessment::validateProfile(QJsonObject::fromVariantMap(selectedProfile));
+        auto candidate = selectedProfile.toJson();
+        candidate["assessmentRules"] = assessmentRules;
+        candidate["source"] = rationale.trimmed();
+        const auto error = assessment::validateProfile(candidate);
         if (!error.isEmpty())
             return fail(tr("Invalid assessment profile: %1").arg(error));
+        selectedProfile = Profile::fromJson(candidate);
     } else if (!rationale.trimmed().isEmpty()) {
         return fail(tr("A custom assessment rationale needs at least one threshold."));
     }
     return true;
 }
 
-bool Workspace::saveProfile(const QString& name, const QVariantList& rules, const QString& rationale,
+bool Workspace::saveProfile(const QString& name, const QJsonArray& rules, const QString& rationale,
                             const QString& profileId)
 {
     clearError();
@@ -494,7 +493,7 @@ bool Workspace::saveProfile(const QString& name, const QVariantList& rules, cons
         return fail(tr("The workspace is not ready."));
     if (name.trimmed().isEmpty() || name.trimmed().size() > 200)
         return fail(tr("Enter a profile name containing 1-200 characters."));
-    QVariantMap profile;
+    Profile profile;
     if (!selectProfile("custom", rules, rationale, profile))
         return false;
     const auto id = profileId.isEmpty() ? newId() : profileId;
@@ -519,14 +518,15 @@ bool Workspace::saveProfile(const QString& name, const QVariantList& rules, cons
                 revision = previous + 1;
                 query.finish();
             }
-            profile["name"] = name.trimmed();
-            profile["templateRevision"] = revision;
-            const auto problem = savedProfileProblem(QJsonObject::fromVariantMap(profile));
+            profile.name = name.trimmed();
+            profile.templateRevision = revision;
+            const auto definition = profile.toJson();
+            const auto problem = savedProfileProblem(definition);
             if (!problem.isEmpty())
                 return fail(tr("Invalid saved profile: %1").arg(problem));
             query.prepare(profileId.isEmpty() ? "INSERT INTO saved_profiles(definition,id) VALUES(?,?)"
                                               : "UPDATE saved_profiles SET definition=? WHERE id=?");
-            query.addBindValue(json(QJsonObject::fromVariantMap(profile)));
+            query.addBindValue(json(definition));
             query.addBindValue(id);
             if (!query.exec() || query.numRowsAffected() != 1)
                 return fail(tr("Cannot save the profile: %1").arg(query.lastError().text()));
@@ -558,7 +558,7 @@ bool Workspace::ensureDefaultJob()
     clearError();
     if (!m_ready)
         return fail(tr("Initialize the workspace before creating a job."));
-    QVariantMap profile;
+    Profile profile;
     if (!selectProfile("custom", {}, {}, profile))
         return false;
     const auto id = newId();
@@ -569,7 +569,7 @@ bool Workspace::ensureDefaultJob()
                           "SELECT ?,?,?,?,'draft' WHERE NOT EXISTS(SELECT 1 FROM jobs)");
             query.addBindValue(id);
             query.addBindValue(tr("General"));
-            query.addBindValue(json(QJsonObject::fromVariantMap(profile)));
+            query.addBindValue(json(profile.toJson()));
             query.addBindValue(utcNow());
             if (!query.exec())
                 return fail(tr("Cannot create the default measurement job: %1").arg(query.lastError().text()));
@@ -580,7 +580,7 @@ bool Workspace::ensureDefaultJob()
     return created || m_jobs.isEmpty() ? reload() : true;
 }
 
-bool Workspace::createJob(const QString& name, const QString& profileId, const QVariantList& assessmentRules,
+bool Workspace::createJob(const QString& name, const QString& profileId, const QJsonArray& assessmentRules,
                           const QString& rationale)
 {
     clearError();
@@ -588,7 +588,7 @@ bool Workspace::createJob(const QString& name, const QString& profileId, const Q
         return fail(tr("Initialize the workspace before creating a job."));
     if (name.trimmed().isEmpty())
         return fail(tr("A job name is required."));
-    QVariantMap selectedProfile;
+    Profile selectedProfile;
     if (!selectProfile(profileId, assessmentRules, rationale, selectedProfile))
         return false;
     const auto id = newId();
@@ -597,7 +597,7 @@ bool Workspace::createJob(const QString& name, const QString& profileId, const Q
             query.prepare("INSERT INTO jobs(id,name,profile,created_utc,state) VALUES(?,?,?,?,'draft')");
             query.addBindValue(id);
             query.addBindValue(name.trimmed());
-            query.addBindValue(json(QJsonObject::fromVariantMap(selectedProfile)));
+            query.addBindValue(json(selectedProfile.toJson()));
             query.addBindValue(utcNow());
             if (!query.exec())
                 return fail(tr("Cannot create measurement job: %1").arg(query.lastError().text()));
@@ -659,23 +659,24 @@ bool Workspace::updateJobDetails(const QString& jobId, const QString& venue, con
     return reload();
 }
 
-bool Workspace::updateJobProfile(const QString& jobId, const QString& profileId, const QVariantList& rules,
+bool Workspace::updateJobProfile(const QString& jobId, const QString& profileId, const QJsonArray& rules,
                                  const QString& rationale)
 {
     clearError();
-    QVariantMap profile;
+    Profile profile;
     if (!requireDraft(jobId) || !selectProfile(profileId, rules, rationale, profile))
         return false;
+    const auto snapshot = profile.toJson();
     if (!transact([&]() {
             if (!requireDraft(jobId))
                 return false;
             QSqlQuery query(m_database);
             query.prepare("UPDATE jobs SET profile=? WHERE id=? AND state='draft'");
-            query.addBindValue(json(QJsonObject::fromVariantMap(profile)));
+            query.addBindValue(json(snapshot));
             query.addBindValue(jobId);
             if (!query.exec() || query.numRowsAffected() != 1)
                 return fail(tr("Cannot update measurement profile: %1").arg(query.lastError().text()));
-            return appendEvent(jobId, "job-profile-updated", {{"profile", QJsonObject::fromVariantMap(profile)}});
+            return appendEvent(jobId, "job-profile-updated", {{"profile", snapshot}});
         }))
         return false;
     return reload();
@@ -697,7 +698,7 @@ bool Workspace::requireDraft(const QString& jobId)
     return true;
 }
 
-bool Workspace::addPoint(const QString& jobId, const QString& name, const QString& sourceId, const QVariantMap& chain)
+bool Workspace::addPoint(const QString& jobId, const QString& name, const QString& sourceId, const QJsonObject& chain)
 {
     clearError();
     if (!requireDraft(jobId))
@@ -709,8 +710,7 @@ bool Workspace::addPoint(const QString& jobId, const QString& name, const QStrin
             return fail(tr("Document the microphone, audio interface and calibrator before adding a point."));
     }
     if (chain.contains("audienceLocation")) {
-        const auto problem =
-            assessment::validateAudienceLocation(QJsonObject::fromVariantMap(chain.value("audienceLocation").toMap()));
+        const auto problem = assessment::validateAudienceLocation(chain.value("audienceLocation").toObject());
         if (!problem.isEmpty())
             return fail(problem);
     }
@@ -724,7 +724,7 @@ bool Workspace::addPoint(const QString& jobId, const QString& name, const QStrin
             query.addBindValue(jobId);
             query.addBindValue(name.trimmed());
             query.addBindValue(QUuid(sourceId).toString(QUuid::WithoutBraces));
-            query.addBindValue(json(QJsonObject::fromVariantMap(chain)));
+            query.addBindValue(json(chain));
             query.addBindValue(utcNow());
             if (!query.exec())
                 return fail(tr("Cannot add measurement point: %1").arg(query.lastError().text()));
@@ -761,7 +761,7 @@ bool Workspace::archiveDraft(const QString& jobId)
 }
 
 bool Workspace::updatePoint(const QString& jobId, const QString& jobPointId, const QString& name,
-                            const QString& sourceId, const QVariantMap& chain)
+                            const QString& sourceId, const QJsonObject& chain)
 {
     clearError();
     if (!requireDraft(jobId))
@@ -773,8 +773,7 @@ bool Workspace::updatePoint(const QString& jobId, const QString& jobPointId, con
             return fail(tr("Document the microphone, audio interface and calibrator before saving a point."));
     }
     if (chain.contains("audienceLocation")) {
-        const auto problem =
-            assessment::validateAudienceLocation(QJsonObject::fromVariantMap(chain.value("audienceLocation").toMap()));
+        const auto problem = assessment::validateAudienceLocation(chain.value("audienceLocation").toObject());
         if (!problem.isEmpty())
             return fail(problem);
     }
@@ -794,14 +793,13 @@ bool Workspace::updatePoint(const QString& jobId, const QString& jobPointId, con
                 "UPDATE points SET name=?,source_id=?,chain=? WHERE id=? AND job_id=? AND deleted_utc IS NULL");
             query.addBindValue(name.trimmed());
             query.addBindValue(newSourceId);
-            query.addBindValue(json(QJsonObject::fromVariantMap(chain)));
+            query.addBindValue(json(chain));
             query.addBindValue(jobPointId);
             query.addBindValue(jobId);
             if (!query.exec() || query.numRowsAffected() != 1)
                 return fail(tr("Select an existing measurement point."));
             query.finish();
-            if (previousSourceId != newSourceId &&
-                !movePreparationsToSource(jobId, jobPointId, newSourceId, QJsonObject::fromVariantMap(chain)))
+            if (previousSourceId != newSourceId && !movePreparationsToSource(jobId, jobPointId, newSourceId, chain))
                 return false;
             return appendEvent(jobId, "point-updated", {{"jobPointId", jobPointId}});
         }))
@@ -859,11 +857,10 @@ bool Workspace::deletePoint(const QString& jobId, const QString& jobPointId)
     return reload();
 }
 
-bool Workspace::updateAudienceLocation(const QString& jobId, const QString& jobPointId, const QVariantMap& location)
+bool Workspace::updateAudienceLocation(const QString& jobId, const QString& jobPointId, const QJsonObject& location)
 {
     clearError();
-    const auto jsonLocation = QJsonObject::fromVariantMap(location);
-    const auto problem = assessment::validateAudienceLocation(jsonLocation);
+    const auto problem = assessment::validateAudienceLocation(location);
     if (!problem.isEmpty())
         return fail(problem);
     if (!requireDraft(jobId))
@@ -882,7 +879,7 @@ bool Workspace::updateAudienceLocation(const QString& jobId, const QString& jobP
             if (error.error != QJsonParseError::NoError || !document.isObject())
                 return fail(tr("The measurement point's chain is damaged."));
             auto chain = document.object();
-            chain["audienceLocation"] = jsonLocation;
+            chain["audienceLocation"] = location;
             query.finish();
             query.prepare("UPDATE points SET chain=? WHERE id=? AND job_id=? AND deleted_utc IS NULL");
             query.addBindValue(json(chain));
@@ -891,7 +888,7 @@ bool Workspace::updateAudienceLocation(const QString& jobId, const QString& jobP
             if (!query.exec() || query.numRowsAffected() != 1)
                 return fail(tr("Cannot update the audience measurement locations: %1").arg(query.lastError().text()));
             return appendEvent(jobId, "point-location-updated",
-                               {{"jobPointId", jobPointId}, {"audienceLocation", jsonLocation}});
+                               {{"jobPointId", jobPointId}, {"audienceLocation", location}});
         }))
         return false;
     return reload();

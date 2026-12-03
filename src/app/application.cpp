@@ -43,6 +43,8 @@
 #include "worker/workerclient.h"
 #include "worker/workerserver.h"
 #include "workspace/workspace.h"
+#include "control/commands.h"
+#include "control/host.h"
 
 namespace app
 {
@@ -59,6 +61,8 @@ Application::~Application()
     delete m_autoSaver;
     delete m_client;
     delete m_server;
+    delete m_host;
+    delete m_commands;
     delete m_workspace;
     delete m_worker;
     delete m_targetTrace;
@@ -115,6 +119,8 @@ void Application::wireServices()
     m_targetTrace = new TargetTrace(m_settings->getGroup("targettrace"));
     Notifier::getInstance();
     m_workspace = new workspace::Workspace(QDir(dataDirectory).filePath("workspace/workspace.sqlite"));
+    m_commands = new control::Commands(m_workspace, m_worker, m_sourceList, m_generator);
+    m_host = new control::Host(m_workspace, m_worker, m_commands, m_sourceList.get());
 
     wireWorkspaceResolvers();
 
@@ -146,7 +152,7 @@ void Application::wireServices()
             return false;
         }
         if (QFileInfo::exists(worker::WorkerServer::keyPath(m_workerDirectory)) &&
-            (m_worker->connectionState() != "ready" || !m_worker->status().value("exclusiveCheckPlayback").toBool())) {
+            (m_worker->connectionState() != "ready" || !m_worker->statusSnapshot().exclusiveCheckPlayback)) {
             error = tr("The worker has not confirmed safe playback ownership.");
             return false;
         }
@@ -174,6 +180,7 @@ void Application::wireServices()
 
     m_server = new remote::Server(m_generator);
     m_server->setSourceList(m_sourceList);
+    m_server->setHostCommands(m_commands);
     m_server->setWorkspaceServices(m_workspace, m_worker);
     if (m_options.remotePort > 0)
         m_server->setPort(m_options.remotePort);
@@ -287,21 +294,17 @@ void Application::wireRecordingPositionReader()
     m_workspace->setRecordingPositionReader([this](const QString& measurementId, const QString& measurementPointId,
                                                    quint64& frame, quint32& sampleRate, QString& error) {
         const auto recording = m_worker->recordingFor(measurementId);
-        if (!recording.value("fresh").toBool() || recording.value("measurementId").toString() != measurementId ||
-            !QStringList{"recording", "stopped", "incomplete"}.contains(recording.value("state").toString())) {
+        if (!recording.fresh || recording.measurementId != measurementId ||
+            !QStringList{"recording", "stopped", "incomplete"}.contains(recording.state)) {
             error = tr("The current recording status is unavailable or unconfirmed.");
             return false;
         }
-        for (const auto& entry : recording.value("points").toList()) {
-            const auto point = entry.toMap();
-            if (point.value("id").toString() != measurementPointId)
+        for (const auto& point : recording.points) {
+            if (point.id != measurementPointId)
                 continue;
-            bool ok = false, rateOk = false;
-            const auto text = point.value("committedFrames").toString();
-            frame = text.toULongLong(&ok);
-            const auto rate = point.value("sampleRate").toInt(&rateOk);
-            if (ok && text == QString::number(frame) && rateOk && rate > 0 && rate <= 1536000 &&
-                point.value("sampleRate").toDouble() == rate) {
+            const auto rate = point.rate.value_or(0);
+            if (point.committedFrameCount && rate > 0 && rate <= 1536000) {
+                frame = *point.committedFrameCount;
                 sampleRate = quint32(rate);
                 return true;
             }
@@ -371,7 +374,7 @@ void Application::wireSourceAccessors()
             error = tr("The source changed. Repeat preparation and the location comparison.");
             return false;
         }
-        if (!source->applyLocationCorrection(location.toVariantMap())) {
+        if (!source->applyLocationCorrection(workspace::LocationCorrection::fromJson(location))) {
             error = source->configurationError();
             return false;
         }
@@ -390,17 +393,13 @@ void Application::wireMeasurementDeletionGuard()
                 return false;
             }
         }
-        const auto measurements = m_workspace->measurements();
         for (const auto& id : ids) {
             const auto snapshot = m_worker->recordingFor(id);
-            const auto state = snapshot.value("state").toString();
-            bool requested = false;
-            for (const auto& value : measurements)
-                requested |= value.toMap().value("id").toString() == id &&
-                             value.toMap().value("state").toString() == "recording-requested";
+            const auto& state = snapshot.state;
+            const auto* entry = m_workspace->measurement(id);
+            const bool requested = entry && entry->stateValue() == MeasurementState::RecordingRequested;
             const bool associatedCheck = id != ids.first();
-            if (associatedCheck && m_worker->recordingMayBeActive() &&
-                (snapshot.isEmpty() || !snapshot.value("fresh").toBool())) {
+            if (associatedCheck && m_worker->recordingMayBeActive() && (!snapshot.isValid() || !snapshot.fresh)) {
                 m_worker->observeRecording(id, "measurement-deletion");
                 error = tr(
                     "The associated check's capture status is being verified. Try deleting again once its stop is confirmed.");
@@ -408,10 +407,9 @@ void Application::wireMeasurementDeletionGuard()
             }
             m_worker->releaseRecording(id, "measurement-deletion");
             if (state == "recording" || state == "starting" || state == "persistence-error" ||
-                !snapshot.value("pendingCommand").toString().isEmpty() ||
-                (associatedCheck && m_worker->connectionState() != "ready") ||
+                !snapshot.pendingCommand.isEmpty() || (associatedCheck && m_worker->connectionState() != "ready") ||
                 (requested &&
-                 (snapshot.isEmpty() || !snapshot.value("fresh").toBool() ||
+                 (!snapshot.isValid() || !snapshot.fresh ||
                   (state != "stopped" && state != "incomplete" && state != "failed" && state != "interrupted"))) ||
                 (m_worker->connectionState() != "ready" && m_worker->recordingMayBeActive())) {
                 error = tr(
@@ -473,10 +471,10 @@ void Application::wireGeneratorSignals()
     m_workspace->setTestSignalReader([generator, signalRevision]() {
         auto channels = generator->channels().values();
         std::sort(channels.begin(), channels.end());
-        QVariantList selectedChannels;
+        QJsonArray selectedChannels;
         for (const auto channel : channels)
-            selectedChannels.append(channel);
-        return QVariantMap{{"kind", "internal-pink-noise"},
+            selectedChannels.append(static_cast<qint64>(channel));
+        return QJsonObject{{"kind", "internal-pink-noise"},
                            {"type", generator->getType()},
                            {"enabled", generator->getEnabled()},
                            {"gainDb", generator->gain()},
@@ -491,6 +489,10 @@ bool Application::startRemoteServer(QString& error)
 {
     if (!m_server) {
         error = tr("The remote server is unavailable.");
+        return false;
+    }
+    if (!m_workspace->initialize()) {
+        error = m_workspace->lastError();
         return false;
     }
     if (m_options.remoteControl)

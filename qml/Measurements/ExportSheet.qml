@@ -16,7 +16,8 @@ Design.Sheet {
     property url destination: ""
     property var exportResult: null
     property bool recorded: false
-    required property WorkspaceProxy backend
+    required property Host backend
+    property Host exportHost: null
     property string pendingRequestId: ""
     property string remoteError: ""
     property bool contextChanged: false
@@ -73,6 +74,7 @@ Design.Sheet {
     }
 
     function reset(id: string, nextMode: string, recordedMeasurement: bool): void {
+        exportHost = backend;
         mode = nextMode;
         measurementId = id;
         recorded = recordedMeasurement;
@@ -162,15 +164,19 @@ Design.Sheet {
         }
     ]
 
-    Connections {
-        function onRemoteHostChanged(): void {
-            if (!dialog.visible)
-                return;
-            dialog.contextChanged = true;
-            dialog.remoteError = qsTr("The measurement host changed. Close this export and open it again for the selected host.");
-            dialog.exportResult = null;
-        }
+    onBackendChanged: {
+        if (!dialog.visible || !dialog.exportHost || dialog.backend === dialog.exportHost)
+            return;
+        const requestId = dialog.pendingRequestId;
+        dialog.pendingRequestId = "";
+        if (requestId && dialog.exportHost.remote)
+            dialog.exportHost.cancelExport(requestId);
+        dialog.contextChanged = true;
+        dialog.remoteError = qsTr("The measurement host changed. Close this export and open it again for the selected host.");
+        dialog.exportResult = null;
+    }
 
+    Connections {
         function onReportExportFinished(requestId: string, result: var): void {
             if (requestId !== dialog.pendingRequestId)
                 return;
