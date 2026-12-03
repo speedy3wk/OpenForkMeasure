@@ -2,10 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 #include <vector>
 
+#include "math/calibration.h"
 #include "math/rollingleq.h"
 #include "math/zleveldetector.h"
 
@@ -13,11 +16,53 @@ using math::EnergyAccumulator;
 using math::RollingLeqSet;
 using math::ZLevelDetector;
 
+namespace
+{
+
+std::uint64_t doubleBits(double value)
+{
+    std::uint64_t bits = 0;
+    std::memcpy(&bits, &value, sizeof(bits));
+    return bits;
+}
+
+} // namespace
+
 class ZLevelDetectorTest : public QObject
 {
     Q_OBJECT
 
 private slots:
+    void calibrationMatchesPreviousLevelFormulaBitExactly()
+    {
+        for (const double pascalsPerFullScale : {2.0e-5, 0.125, 1.0, 123.456, 1.0e100}) {
+            const double previousOffset =
+                20.0 * (std::log10(pascalsPerFullScale) - std::log10(EnergyAccumulator::referencePressurePa));
+            QCOMPARE(doubleBits(math::Calibration::levelOffsetDb(pascalsPerFullScale)), doubleBits(previousOffset));
+        }
+
+        constexpr unsigned int sampleRate = 48000;
+        constexpr double pascalsPerFullScale = 0.125;
+        ZLevelDetector detector(sampleRate, pascalsPerFullScale);
+        std::vector<float> samples(sampleRate);
+        for (std::size_t index = 0; index < samples.size(); ++index)
+            samples[index] = static_cast<float>(0.5 * std::sin(2.0 * std::acos(-1.0) * 1000.0 * index / sampleRate));
+        detector.addSamples(samples.data(), samples.size());
+
+        const auto result = detector.result();
+        QVERIFY(result.valid);
+        const double previousOffset =
+            20.0 * (std::log10(pascalsPerFullScale) - std::log10(EnergyAccumulator::referencePressurePa));
+        const double previousLeq =
+            10.0 * std::log10(result.energy.sumSquaredFullScale / static_cast<double>(result.energy.sampleCount)) +
+            previousOffset;
+        const double previousFast = 10.0 * std::log10(result.fastSquaredFullScale) + previousOffset;
+        const double previousSlow = 10.0 * std::log10(result.slowSquaredFullScale) + previousOffset;
+        QCOMPARE(doubleBits(result.energy.leqDb), doubleBits(previousLeq));
+        QCOMPARE(doubleBits(result.fastDb), doubleBits(previousFast));
+        QCOMPARE(doubleBits(result.slowDb), doubleBits(previousSlow));
+    }
+
     void doseIntegratesEverySlowSampleIndependentlyOfBlockSize()
     {
         constexpr unsigned rate = 8000;

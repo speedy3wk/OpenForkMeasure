@@ -46,7 +46,7 @@ MeterTile {
 
         objectName: "numericMeterTraceDrop"
         anchors.fill: parent
-        enabled: !!control.dataSource && control.dataSource.type !== "Time" && !control.dataSource.measurementsMode
+        enabled: !!control.dataSource && control.dataSource.type !== "Time" && (control.dataSource.capabilities & MeterPlot.SourceSelection) !== 0
 
         onEntered: function (event) {
             const drag = event.source as TraceDragProxy;

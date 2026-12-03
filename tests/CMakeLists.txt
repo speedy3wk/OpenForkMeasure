@@ -184,6 +184,8 @@ function(openforkmeasure_add_app_test target)
     # renderer error, and the modal error popup swallows the synthetic mouse
     # events these tests drive the UI with.
     if(OPENFORKMEASURE_METAL_LIBRARY)
+        # Test-only builds must generate the source library before this copy.
+        add_dependencies(${target} OpenForkMeasureMetalShaders)
         add_custom_command(TARGET ${target} POST_BUILD
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different
                 "${OPENFORKMEASURE_METAL_LIBRARY}"

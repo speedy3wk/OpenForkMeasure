@@ -856,13 +856,11 @@ bool ViewLayout::validateReferences(const QJsonObject& preset)
         if (!charts.value(id).isObject())
             return fail(tr("The saved layout is missing chart settings."));
         const auto values = charts.value(id).toObject();
-        const auto selection = values.value("selectedSources").toString();
-        if (!selection.isEmpty()) {
-            QJsonParseError error;
-            const auto document = QJsonDocument::fromJson(selection.toUtf8(), &error);
-            if (error.error != QJsonParseError::NoError || !document.isArray())
+        const auto selection = values.value("selectedSources");
+        if (!selection.isUndefined()) {
+            if (!selection.isArray())
                 return fail(tr("The saved layout has an invalid trace selection."));
-            for (const auto& source : document.array()) {
+            for (const auto& source : selection.toArray()) {
                 const QUuid sourceId(source.toString());
                 if (!source.isString() || sourceId.isNull() || !m_sources || !m_sources->getByUUid(sourceId))
                     return fail(tr("A trace used by this layout is unavailable. The current layout was not changed."));

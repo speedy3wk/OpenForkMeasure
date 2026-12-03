@@ -449,9 +449,9 @@ SourceList* Host::timelineSourceListFor(const QString& contextId)
     return timelineContext(contextId).sourceList;
 }
 
-QUuid Host::timelineSourceIdFor(const QString& contextId)
+Shared::Source Host::timelineSourceFor(const QString& contextId)
 {
-    return timelineContext(contextId).source->uuid();
+    return Shared::Source(timelineContext(contextId).source);
 }
 
 void Host::releaseTimelineContext(const QString& contextId)

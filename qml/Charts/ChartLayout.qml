@@ -27,20 +27,21 @@ Item {
     id: chartsLayout
 
     required property Elements.PropertiesBar propertiesBar
-    property Settings settings: ApplicationSettings
-    property string settingsPrefix: "analysis"
-    property SourceList sourceList: Sources
-    property string fixedSourceId: ""
+    final property Settings settings: ApplicationSettings
+    final property string settingsPrefix: "analysis"
+    final property SourceList sourceList: Sources
+    final property sourceShared fixedSource
+    final readonly property bool hasFixedSource: chartsLayout.fixedSource.data !== null
     // Spectral charts of a measurement view draw this live source from the shared list.
-    property SourceList liveSourceList: Sources
-    property string liveSourceId: ""
-    readonly property list<string> spectralTypes: ["Spectrum", "Spectrogram"]
-    property list<string> chartTypes: ["Spectrum", "Magnitude", "Phase", "Impulse", "Step", "Coherence", "Group Delay", "Phase Delay", "Spectrogram", "Level", "Timeline", "Numeric", "Crest Factor", "Nyquist"]
+    final property SourceList liveSourceList: Sources
+    final property AbstractSource liveSource: null
+    final readonly property list<string> spectralTypes: ["Spectrum", "Spectrogram"]
+    final property list<string> chartTypes: ["Spectrum", "Magnitude", "Phase", "Impulse", "Step", "Coherence", "Group Delay", "Phase Delay", "Spectrogram", "Level", "Timeline", "Numeric", "Crest Factor", "Nyquist"]
     property list<string> initialTypes: ["Spectrum"]
     // Built-in layouts for this scope; the first is the first-start and reset layout.
     property var factoryPresets: []
-    // Measurement views: numeric tiles offer sound level types only.
-    property bool measurementsMode: false
+    // Chart type availability is the area capability source for Numeric tiles.
+    final readonly property int meterCapabilities: chartsLayout.chartTypes.includes("Magnitude") ? MeterPlot.FullAnalysis : 0
     // The charts show a verified recording rather than a live source.
     property bool history: false
     property list<profileRule> rules: []
@@ -52,16 +53,16 @@ Item {
     readonly property list<profileRule> scopedRules: rulesMatchScope ? rules : []
     property Component equalizerComponent: null
     property Component calculatorComponent: null
-    property real rangeStart: 0
-    property real rangeEnd: 1
+    final property real rangeStart: 0
+    final property real rangeEnd: 1
     // The range a timeline shows inside its home range; NaN shows the home range.
-    property real viewStart: NaN
-    property real viewEnd: NaN
+    final property real viewStart: NaN
+    final property real viewEnd: NaN
     // Linked cursor of the timelines in seconds: set by the owner to show it, reported back while
     // the mouse is over a timeline (NaN when it leaves).
-    property real cursorSeconds: NaN
-    property locationCorrection locationCorrection: ({})
-    property string unavailableReason: ""
+    final property real cursorSeconds: NaN
+    final property locationCorrection locationCorrection: ({})
+    final property string unavailableReason: ""
     property var eventMarkers: []
     property alias viewState: analysisViewState
     readonly property int count: analysisViewState.count
@@ -620,7 +621,7 @@ Item {
 
         objectName: "analysisViewState"
         settingsPrefix: chartsLayout.settingsPrefix
-        fixedSources: chartsLayout.fixedSourceId.length > 0
+        fixedSources: chartsLayout.hasFixedSource
         factoryPresets: chartsLayout.factoryPresets
         settings: chartsLayout.settings
         sources: chartsLayout.sourceList

@@ -36,7 +36,7 @@ void MeterTableModel::resize()
         for (auto& cell : row) {
             if (!cell) {
                 cell = std::make_shared<Chart::MeterPlot>(this);
-                cell->setMeasurementsMode(m_measurementsMode);
+                cell->setCapabilities(m_capabilities);
                 cell->setHistoryMode(m_historyMode);
                 cell->setRules(m_rules);
                 cell->setProfileName(m_profileName);
@@ -176,20 +176,20 @@ void MeterTableModel::setProfileName(const QString& profileName)
     emit profileNameChanged();
 }
 
-bool MeterTableModel::measurementsMode() const
+int MeterTableModel::capabilities() const
 {
-    return m_measurementsMode;
+    return m_capabilities;
 }
 
-void MeterTableModel::setMeasurementsMode(bool newMeasurementsMode)
+void MeterTableModel::setCapabilities(int capabilities)
 {
-    if (m_measurementsMode == newMeasurementsMode)
+    if (m_capabilities == capabilities)
         return;
-    m_measurementsMode = newMeasurementsMode;
+    m_capabilities = capabilities;
     for (auto& row : m_data)
         for (auto& cell : row)
-            cell->setMeasurementsMode(m_measurementsMode);
-    emit measurementsModeChanged();
+            cell->setCapabilities(m_capabilities);
+    emit capabilitiesChanged();
 }
 
 bool MeterTableModel::historyMode() const

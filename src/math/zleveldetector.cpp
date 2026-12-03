@@ -10,8 +10,7 @@ namespace math
 
 LevelDetector::LevelDetector(unsigned int sampleRate, double pascalsPerFullScale, Weighting::Curve curve)
     : m_energy(sampleRate, pascalsPerFullScale), m_fast(curve, Meter::Fast, Meter::Exponential),
-      m_slow(curve, Meter::Slow, Meter::Exponential),
-      m_calibrationDb(20.0 * (std::log10(pascalsPerFullScale) - std::log10(EnergyAccumulator::referencePressurePa))),
+      m_slow(curve, Meter::Slow, Meter::Exponential), m_calibrationDb(Calibration::levelOffsetDb(pascalsPerFullScale)),
       m_curve(curve), m_sampleSeconds(1.0 / sampleRate)
 {
     m_fast.setSampleRate(sampleRate);

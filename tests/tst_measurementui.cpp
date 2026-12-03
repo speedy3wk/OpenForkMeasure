@@ -2405,8 +2405,8 @@ private slots:
         QVERIFY(firstBackend && secondBackend);
         QTRY_VERIFY_WITH_TIMEOUT(firstDashboard->property("recording").value<workspace::Recording>().fresh, 5000);
         // Every window feeds its own meters from its own timeline source.
-        const auto firstTimelineId = QUuid::fromString(firstDashboard->property("timelineSourceId").toString());
-        const auto secondTimelineId = QUuid::fromString(secondDashboard->property("timelineSourceId").toString());
+        const auto firstTimelineId = firstDashboard->property("timelineSource").value<Shared::Source>().uuid();
+        const auto secondTimelineId = secondDashboard->property("timelineSource").value<Shared::Source>().uuid();
         QCOMPARE(firstModel->sourceId(), firstTimelineId);
         QCOMPARE(firstMeter->source(), firstTimelineId);
         QCOMPARE(secondModel->sourceId(), secondTimelineId);
@@ -4165,7 +4165,7 @@ private slots:
                 objectName: "levels"
                 width: 1000
                 height: 200
-                measurementsMode: true
+                meterCapabilities: 0
                 rules: [
                     {metric: "leqADb", label: "LAeq", limitDb: 99, profileName: "DIN"},
                     {metric: "lcpeakInterpolatedEstimateDb", label: "LCpeak", limitDb: 135}
@@ -4184,7 +4184,7 @@ private slots:
         QCOMPARE(model->rows(), MeterTableModel::DefaultRows);
         auto* leq = model->data(model->index(0, 0), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         QVERIFY(leq);
-        QVERIFY(leq->measurementsMode());
+        QVERIFY(!leq->supports(Chart::MeterPlot::SourceSelection));
         QVERIFY(!leq->getAvailableTypes().contains("Gain"));
         QVERIFY(!leq->profileMatched());
         leq->setThreshold(70.0f);
@@ -4235,7 +4235,7 @@ private slots:
                     objectName: "profilePanel"
                     width: parent.width
                     height: 200
-                    measurementsMode: true
+                    meterCapabilities: 0
                     rules: [
                         {metric: "clock30mA", label: "LAeq,30min", limitDb: 99},
                         {metric: "lcpeakInterpolatedEstimateDb", label: "LCpeak", limitDb: 135}
@@ -5277,7 +5277,7 @@ private slots:
             auto* dashboard = find("measurementDashboard");
             QVERIFY(dashboard);
             auto* timelineList = dashboard->property("timelineSourceList").value<SourceList*>();
-            const auto timelineId = QUuid::fromString(dashboard->property("timelineSourceId").toString());
+            const auto timelineId = dashboard->property("timelineSource").value<Shared::Source>().uuid();
             QVERIFY(timelineList);
             auto source =
                 std::dynamic_pointer_cast<source::MeasurementTimelineSource>(timelineList->getByUUid(timelineId));
@@ -5354,7 +5354,7 @@ private slots:
         QTRY_COMPARE(navigator->property("cursorSeconds").toDouble(), half);
         // The cursor reaches the History numerics: the timeline source reads the archive at that time.
         auto* cursorTimelineList = shownDashboard->property("timelineSourceList").value<SourceList*>();
-        const auto cursorTimelineId = QUuid::fromString(shownDashboard->property("timelineSourceId").toString());
+        const auto cursorTimelineId = shownDashboard->property("timelineSource").value<Shared::Source>().uuid();
         QVERIFY(cursorTimelineList);
         const auto cursorSource = std::dynamic_pointer_cast<source::MeasurementTimelineSource>(
             cursorTimelineList->getByUUid(cursorTimelineId));

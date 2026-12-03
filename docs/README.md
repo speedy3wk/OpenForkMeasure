@@ -226,6 +226,9 @@ referenced trace is unavailable, applying the preset leaves the current view
 unchanged and reports the missing reference. The current view and source
 autosave are restored after a normal close and restart, including changes made
 after selecting a preset; those changes do not overwrite the preset.
+If a chart's selection in the current view cannot be read, the app logs the
+problem and saves the chart's default selection instead. The rest of the
+layout remains unchanged, and the view can still be saved or closed.
 
 In live measurement properties, clicking the delay-finder value (or using
 **Apply estimated delay**) applies it to the source's signal processing.

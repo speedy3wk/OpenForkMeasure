@@ -69,8 +69,11 @@ public:
     Q_INVOKABLE void removeDataSource(const Shared::Source& source);
     Q_INVOKABLE void setSourceZIndex(const QUuid& source, int index);
     Q_INVOKABLE QString urlForGrab(QUrl url) const;
-    Q_INVOKABLE QStringList selectedSourceIds() const;
-    Q_INVOKABLE bool setSelectedSourceIds(const QStringList& ids);
+    QStringList selectedSourceIds() const;
+    bool setSelectedSourceIds(const QStringList& ids);
+    Q_INVOKABLE void selectOnlySource(Abstract::Source* source);
+    Q_INVOKABLE void saveSelectedSourceIds();
+    Q_INVOKABLE bool restoreSelectedSourceIds();
     Q_INVOKABLE bool showSource(const Shared::Source& source);
     Q_INVOKABLE void persistPlotSettings();
     Q_INVOKABLE QString frequencyNote(double frequency, double referencePitch) const;

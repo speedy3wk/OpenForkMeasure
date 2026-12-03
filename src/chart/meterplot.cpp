@@ -79,7 +79,8 @@ MeterPlot::MeterPlot(QObject* parent)
         if (m_settings)
             m_settings->setValue(QStringLiteral("threshold"), m_threshold);
     });
-    connect(this, &MeterPlot::measurementsModeChanged, this, &MeterPlot::choicesChanged);
+    connect(this, &MeterPlot::capabilitiesChanged, this, &MeterPlot::choicesChanged);
+    connect(this, &MeterPlot::historyModeChanged, this, &MeterPlot::choicesChanged);
 
     updateThreshold();
 }
@@ -662,27 +663,31 @@ void MeterPlot::setHistoryMode(bool historyMode)
     if (m_historyMode && !getAvailableTimes().contains(m_rasterTime) && m_type == LeqRaster)
         m_rasterTime = QStringLiteral(" 30 min");
     emit historyModeChanged();
-    emit measurementsModeChanged();
     emit titleChanged();
     emit valueChanged();
 }
 
-bool MeterPlot::measurementsMode() const
+int MeterPlot::capabilities() const
 {
-    return m_measurementsMode;
+    return m_capabilities;
 }
 
-void MeterPlot::setMeasurementsMode(bool measurementsMode)
+void MeterPlot::setCapabilities(int capabilities)
 {
-    if (m_measurementsMode == measurementsMode)
+    if (m_capabilities == capabilities)
         return;
-    m_measurementsMode = measurementsMode;
-    if (m_measurementsMode) {
+    m_capabilities = capabilities;
+    if (!supports(ScaleSelection))
         setMode(SPL);
-        if (!getAvailableTypes().contains(typeName()))
-            setType(RMS);
-    }
-    emit measurementsModeChanged();
+    if (!getAvailableTypes().contains(typeName()))
+        setType(RMS);
+    emit capabilitiesChanged();
+}
+
+bool MeterPlot::supports(Capability capability) const
+{
+    const auto requested = static_cast<int>(capability);
+    return (m_capabilities & requested) == requested;
 }
 
 void MeterPlot::setRules(const QList<workspace::ProfileRule>& rules)
@@ -850,7 +855,7 @@ void MeterPlot::setSettings(Settings* newSettings)
     setInterpolated(
         m_settings->reactValue<MeterPlot, bool>("interpolated", this, &MeterPlot::interpolatedChanged, interpolated())
             .toBool());
-    if (m_measurementsMode)
+    if (!supports(ScaleSelection))
         setMode(SPL);
 }
 
@@ -895,7 +900,7 @@ QStringList MeterPlot::getAvailableTypes() const
     static const Type order[] = {RMS, Peak, Leq, LeqRaster, LE, LEX, Crest, Time, THDN, Gain, Delay};
     QStringList typeList;
     for (const auto type : order) {
-        if (m_measurementsMode && (type == THDN || type == Gain || type == Delay))
+        if (!supports(AnalysisSpecificTypes) && (type == THDN || type == Gain || type == Delay))
             continue;
         // A recorded archive has neither a clock reading nor a crest factor.
         if (m_historyMode && (type == Time || type == Crest))

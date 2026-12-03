@@ -202,6 +202,10 @@ findings. Keep it that way:
   [`Main.qml`](../qml/Main.qml). `Elements` holds shared domain components and
   may use the core and `Design`. Tests that load components without `Main.qml`
   set `Theme.dark` with `provideTestTheme()`.
+- Numeric meter capabilities follow the chart types available in that view;
+  do not mirror the Analysis/Measurements area toggle into meter state.
+  Pass fixed and live chart sources by typed reference. Persist trace
+  selections as lists of strings, not as serialized JSON text.
 - C++ types are registered declaratively in the `OpenForkMeasure` module
   (`QML_ELEMENT`, `QML_NAMED_ELEMENT`, `QML_UNCREATABLE`); add their headers
   to the `qt_add_qml_module(OpenForkMeasureCore …)` source list in the root
@@ -840,7 +844,9 @@ persisted formats and C++ QML type names do not depend on file locations.
   the app states its limits and reports list the user's equipment.
 - **Calibration.** Use `math::Calibration` for the 140 dB SPL convention:
   `Pa/fullscale = 20e-6 * 10^((140 + gainDb) / 20)`, applied to raw recorder
-  samples exactly once.
+  samples exactly once. The shared level offset retains the established
+  floating-point operation order and is checked bit-for-bit by the level
+  detector tests.
 - **Bit-exact optimization.** Performance work must not change results: keep
   the order of floating-point operations, use no fast-math, FMA contraction or
   approximations, and prove equality against the previous implementation with

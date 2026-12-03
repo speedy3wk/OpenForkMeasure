@@ -196,7 +196,7 @@ public:
                                           bool historical, const workspace::LocationCorrection& location,
                                           const QString& contextId = {});
     Q_INVOKABLE SourceList* timelineSourceListFor(const QString& contextId);
-    Q_INVOKABLE QUuid timelineSourceIdFor(const QString& contextId);
+    Q_INVOKABLE Shared::Source timelineSourceFor(const QString& contextId);
     Q_INVOKABLE void releaseTimelineContext(const QString& contextId);
     //! The live local recording's point and timeline come straight from the worker
     //! snapshot; the timeline never passes through QML.

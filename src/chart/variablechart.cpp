@@ -290,6 +290,53 @@ bool VariableChart::setSelectedSourceIds(const QStringList& ids)
     return true;
 }
 
+void VariableChart::selectOnlySource(Abstract::Source* source)
+{
+    if (!m_plot) {
+        qWarning("Cannot select traces on a chart without a plot.");
+        return;
+    }
+    m_plot->setSelected(source ? QList<QUuid>{source->uuid()} : QList<QUuid>{});
+}
+
+void VariableChart::saveSelectedSourceIds()
+{
+    if (!m_settings) {
+        qWarning("Cannot save trace selection without chart settings.");
+        return;
+    }
+    // INI settings can read a one-element QStringList back as a scalar.
+    QVariantList stored;
+    for (const auto& id : selectedSourceIds())
+        stored.append(id);
+    m_settings->setValue("selectedSources", stored);
+}
+
+bool VariableChart::restoreSelectedSourceIds()
+{
+    if (!m_settings) {
+        qWarning("Cannot restore trace selection without chart settings.");
+        return false;
+    }
+    const auto stored = m_settings->value("selectedSources");
+    if (!stored.isValid())
+        return true;
+    if (stored.metaType() != QMetaType::fromType<QStringList>() &&
+        stored.metaType() != QMetaType::fromType<QVariantList>()) {
+        qWarning("Invalid saved analysis trace selection.");
+        return false;
+    }
+    QStringList ids;
+    for (const auto& entry : stored.toList()) {
+        if (entry.metaType() != QMetaType::fromType<QString>()) {
+            qWarning("Invalid saved analysis trace selection.");
+            return false;
+        }
+        ids.append(entry.toString());
+    }
+    return setSelectedSourceIds(ids);
+}
+
 namespace
 {
 void appendTraceIds(const SourceList* list, QList<QUuid>& ids);

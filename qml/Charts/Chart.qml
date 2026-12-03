@@ -43,7 +43,7 @@ Item {
     property var chartTypes: ["Spectrum", "Magnitude", "Phase", "Impulse", "Step", "Coherence", "Group Delay", "Phase Delay", "Spectrogram", "Level", "Timeline", "Numeric", "Crest Factor", "Nyquist"]
     property alias type: variablePlot.type
     property alias sourceId: numericGrid.sourceId
-    property alias measurementsMode: numericGrid.measurementsMode
+    property alias meterCapabilities: numericGrid.meterCapabilities
     property alias historyMode: numericGrid.historyMode
     property alias rules: numericGrid.rules
     property alias profileName: numericGrid.profileName

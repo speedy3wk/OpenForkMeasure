@@ -1,8 +1,8 @@
 # Tests
 
 The suite covers DSP, measurement, recording, remote and UI behavior with
-synthetic data. `ctest` runs 31 suites; on Unix with Bash and Python 3 it also
-tests the QML report. Build `OpenForkMeasureTests` first.
+synthetic data. `ctest` runs the configured suites; on Unix with Bash and
+Python 3 it also tests the QML report. Build `OpenForkMeasureTests` first.
 
 Suites that use settings, autosave or remote state call
 `testisolation::isolateAppData()` (`testisolation.h`). It redirects the
@@ -30,6 +30,9 @@ Covered behavior:
   eviction; transfer magnitude and phase recover after a silent reference
   without resetting the average
 - Z-weighting pass-through
+- Shared calibration level offsets preserve the previous floating-point
+  operation order bit-for-bit across representative pressure scales and
+  detector Leq/Fast/Slow results
 - Log (LTW) transform bit-identical to the original accumulation across
   windows, norms, alignments, denominators and buffer wrap; `logBenchmark`
   times one transform
@@ -67,6 +70,10 @@ Covered behavior:
   `"Measurement"` sources to `InputSource`, resolving `Union`/`Windowing`/`Group`
   references, and keeping `StandardLine` `FFT14` defaults) plus `.txt`, `.cal`,
   `.csv`, `.frd` and `.wav` exports
+- Analysis and Measurements Numeric tiles expose their intended controls and
+  meter types through view capabilities; trace selections persist as typed
+  source-ID lists and remain validated in layout snapshots; an unreadable
+  current selection does not block saving and closing the view
 - Weighting and meter name mappings
 - Calibration CSV/TSV parsing, sorting, clamping, and interpolation
 - Remote TCP frame headers, fragmented input and bounded payload handling

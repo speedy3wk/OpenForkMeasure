@@ -45,6 +45,8 @@ contains arm64 objects with `LC_BUILD_VERSION` platform IOS and minimum 18.0.
 
 Cursor shadows use `QtQuick.Effects.MultiEffect`; Qt5Compat is not used and
 not deployed. The regression suite passes with Metal and OpenGL on macOS/Qt 6.12.
+On Metal, the app-based test targets generate and copy `lib.metallib`, so
+building `OpenForkMeasureTests` does not require an app build first.
 
 macOS deployment passes the selected Qt installation's library directory to
 `macdeployqt`, including optional frameworks in split Homebrew installations.

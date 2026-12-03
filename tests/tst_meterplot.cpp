@@ -197,6 +197,27 @@ class MeterPlotTest : public QObject
     std::shared_ptr<Generator> m_navigationGenerator;
 
 private slots:
+    void meterCapabilitiesExposeAreaAppropriateControlsAndTypes()
+    {
+        Chart::MeterPlot analysis;
+        QVERIFY(analysis.supports(Chart::MeterPlot::SourceSelection));
+        QVERIFY(analysis.supports(Chart::MeterPlot::ScaleSelection));
+        QVERIFY(analysis.supports(Chart::MeterPlot::AnalysisSpecificTypes));
+        QVERIFY(analysis.getAvailableTypes().contains("THD+N"));
+        QVERIFY(analysis.getAvailableTypes().contains("Gain"));
+        QVERIFY(analysis.getAvailableTypes().contains("Delay"));
+
+        Chart::MeterPlot measurements;
+        measurements.setCapabilities(0);
+        QVERIFY(!measurements.supports(Chart::MeterPlot::SourceSelection));
+        QVERIFY(!measurements.supports(Chart::MeterPlot::ScaleSelection));
+        QVERIFY(!measurements.supports(Chart::MeterPlot::AnalysisSpecificTypes));
+        QVERIFY(!measurements.getAvailableTypes().contains("THD+N"));
+        QVERIFY(!measurements.getAvailableTypes().contains("Gain"));
+        QVERIFY(!measurements.getAvailableTypes().contains("Delay"));
+        QCOMPARE(measurements.mode(), Chart::LevelObject::SPL);
+    }
+
     void nativeTimelinePublishesResetsAtTheSameSamplePosition()
     {
         InputSource source(nullptr, false);
@@ -634,7 +655,7 @@ private slots:
                                                                                   {"complete", false}}}}}};
         QVERIFY(source->update(recordingPoint(point), {}, true));
         Chart::MeterPlot meter;
-        meter.setMeasurementsMode(true);
+        meter.setCapabilities(0);
         meter.setSourceList(&sources);
         QList<workspace::ProfileRule> rules{
             profileRule("clock30mA", 99.0, "LAeq,30min"), profileRule("lcpeakInterpolatedEstimateDb", 135.0, "LCpeak"),
@@ -727,7 +748,7 @@ private slots:
         chart->setValue("type", "Numeric");
         chart->setValue("0/0/metric", "clock30mA");
         chart->setValue("0/0/source", QUuid::createUuid());
-        chart->setValue("selectedSources", "[\"" + QUuid::createUuid().toString() + "\"]");
+        chart->setValue("selectedSources", QStringList{QUuid::createUuid().toString()});
         QVERIFY(layout.savePreset("History"));
         QVERIFY(layout.applyPreset(layout.currentPresetId()));
         QCOMPARE(chart->value("0/0/metric").toString(), QString("clock30mA"));
@@ -939,7 +960,7 @@ private slots:
         sources.appendItem(Shared::Source(source));
 
         Chart::MeterPlot meter;
-        meter.setMeasurementsMode(true);
+        meter.setCapabilities(0);
         meter.setHistoryMode(true);
         meter.setSourceList(&sources);
         meter.setSource(source->uuid());
@@ -3570,6 +3591,65 @@ private slots:
         QVERIFY(warnings.isEmpty());
     }
 
+    void chartRecoversWithoutAUsableSavedSelection_data()
+    {
+        QTest::addColumn<QString>("savedSelection");
+        QTest::newRow("missing") << QString();
+        QTest::newRow("old-format") << QString("[]");
+    }
+
+    void chartRecoversWithoutAUsableSavedSelection()
+    {
+        QFETCH(QString, savedSelection);
+        provideTestQmlServices();
+        provideTestAppearance(false);
+        Settings settings("initial-chart-selection-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        SourceList sources(nullptr, false);
+        const auto trace = Shared::Source(std::make_shared<Stored>());
+        sources.appendItem(trace);
+        QString selectionKey;
+        if (!savedSelection.isEmpty()) {
+            Chart::ViewLayout viewLayout;
+            viewLayout.setSettings(&settings);
+            selectionKey = "analysis/charts/" + viewLayout.chartIds().first() + "/selectedSources";
+            settings.setValue(selectionKey, savedSelection);
+            QTest::ignoreMessage(QtWarningMsg, "Invalid saved analysis trace selection.");
+        }
+
+        QQmlEngine engine;
+        QSignalSpy errors(Notifier::getInstance(), &Notifier::errorReported);
+        QQmlComponent barComponent(&engine, "OpenForkMeasure.Elements", "PropertiesBar");
+        std::unique_ptr<QObject> bar(barComponent.create());
+        QVERIFY2(bar, qPrintable(barComponent.errorString()));
+        QQmlComponent layoutComponent(&engine, "OpenForkMeasure.Charts", "ChartLayout");
+        const QVariantMap properties{{"propertiesBar", QVariant::fromValue(bar.get())},
+                                     {"settings", QVariant::fromValue(&settings)},
+                                     {"sourceList", QVariant::fromValue(&sources)}};
+        for (const bool fresh : {true, false}) {
+            std::unique_ptr<QObject> layout(layoutComponent.createWithInitialProperties(properties));
+            QVERIFY2(layout, qPrintable(layoutComponent.errorString()));
+            auto* viewLayout = layout->findChild<Chart::ViewLayout*>("analysisViewState");
+            QVERIFY(viewLayout && !viewLayout->chartIds().isEmpty());
+            auto* panel = layout->findChild<QQuickItem*>("analysisChart-" + viewLayout->chartIds().first());
+            QVERIFY(panel);
+            QTRY_VERIFY(panel->property("selectionReady").toBool() || !errors.isEmpty());
+            QVERIFY2(errors.isEmpty(), qPrintable(errors.isEmpty() ? QString() : errors.first().first().toString()));
+            auto* chart = panel->findChild<Chart::VariableChart*>();
+            QVERIFY(chart);
+            if (fresh) {
+                QCOMPARE(chart->selectedSourceIds(), QStringList{trace.uuid().toString()});
+                QVariant prepared;
+                QVERIFY(QMetaObject::invokeMethod(layout.get(), "preparePreset", Q_RETURN_ARG(QVariant, prepared)));
+                QVERIFY(prepared.toBool());
+                if (!selectionKey.isEmpty())
+                    QCOMPARE(settings.value(selectionKey).toStringList(), chart->selectedSourceIds());
+                QVERIFY(chart->setSelectedSourceIds({}));
+            } else {
+                QVERIFY(chart->selectedSourceIds().isEmpty());
+            }
+        }
+    }
+
     void fixedSourceTimelineReconfiguresAfterTypeChange()
     {
         provideTestQmlServices();
@@ -3598,9 +3678,9 @@ private slots:
             {{"propertiesBar", QVariant::fromValue(bar.get())},
              {"settings", QVariant::fromValue(&settings)},
              {"sourceList", QVariant::fromValue(&sources)},
-             {"fixedSourceId", source->uuid().toString(QUuid::WithoutBraces)},
+             {"fixedSource", QVariant::fromValue(Shared::Source(source))},
              {"liveSourceList", QVariant::fromValue(&liveSources)},
-             {"liveSourceId", live.uuid().toString(QUuid::WithoutBraces)},
+             {"liveSource", QVariant::fromValue(live.get())},
              {"chartTypes", QStringList{"Timeline", "Numeric", "Spectrum"}},
              {"initialTypes", QStringList{"Numeric"}},
              {"rangeStart", 120.0},
@@ -4022,8 +4102,7 @@ private slots:
         chart->setValue("type", "Numeric");
         chart->setValue("xmin", 32);
         chart->setValue("0/0/source", source->uuid());
-        const auto selected =
-            QString::fromUtf8(QJsonDocument(QJsonArray{source->uuid().toString()}).toJson(QJsonDocument::Compact));
+        const QStringList selected{source->uuid().toString()};
         chart->setValue("selectedSources", selected);
         QVERIFY(layout.savePreset("FOH"));
         const auto presetId = layout.currentPresetId();
@@ -4268,7 +4347,7 @@ private slots:
         auto* chart = settings.getScopedGroup("analysis/charts/" + layout.chartIds().first(), &layout);
         QVERIFY(chart);
         chart->setValue("type", "Numeric");
-        chart->setValue("selectedSources", "[]");
+        chart->setValue("selectedSources", QStringList{});
         chart->setValue("0/0/source", source->uuid());
         QVERIFY(layout.savePreset("Numeric"));
         const auto presetId = layout.currentPresetId();
@@ -4373,6 +4452,10 @@ private slots:
         QCOMPARE(picker->property("currentText").toString(), second->name());
         meter->setSource(first.uuid());
         QTRY_COMPARE(picker->property("currentText").toString(), first->name());
+        model.setCapabilities(Chart::MeterPlot::ScaleSelection);
+        QTRY_VERIFY(!picker->isVisible());
+        model.setCapabilities(Chart::MeterPlot::FullAnalysis);
+        QTRY_VERIFY(picker->isVisible());
     }
 
     void numericMeterModelNotifiesDimensionChanges()
@@ -4987,13 +5070,11 @@ private slots:
                 auto* chartSettings = settings.getScopedGroup("analysis/charts/" + first, &layout);
                 QVERIFY(chartSettings);
                 chartSettings->setValue("type", "Spectrum");
-                chartSettings->setValue(
-                    "selectedSources",
-                    QString::fromUtf8(
-                        QJsonDocument(QJsonArray{source->uuid().toString()}).toJson(QJsonDocument::Compact)));
                 Chart::VariableChart chart;
                 chart.setSettings(chartSettings);
                 chart.setTypeByString("Spectrogram");
+                QVERIFY(chart.setSelectedSourceIds({source->uuid().toString()}));
+                chart.saveSelectedSourceIds();
                 QVERIFY(chart.plot()->setProperty("historySeconds", 60));
                 QVERIFY(chart.plot()->setProperty("floor", -110));
                 QVERIFY(settings.flush());
@@ -5008,14 +5089,12 @@ private slots:
                 QCOMPARE(layout.chartIds().last(), settings.value("restart-hiddenChart").toString());
                 auto* chartSettings = settings.getScopedGroup("analysis/charts/" + layout.chartIds().first(), &layout);
                 QVERIFY(chartSettings);
-                const auto selected =
-                    QJsonDocument::fromJson(chartSettings->value("selectedSources").toString().toUtf8()).array();
-                QCOMPARE(selected.size(), 1);
-                QCOMPARE(QUuid(selected.first().toString()), sources->get(0).uuid());
                 QCOMPARE(chartSettings->value("type").toString(), QString("Spectrogram"));
                 Chart::VariableChart chart;
                 chart.setTypeByString(chartSettings->value("type").toString());
                 chart.setSettings(chartSettings);
+                QVERIFY(chart.restoreSelectedSourceIds());
+                QCOMPARE(chart.selectedSourceIds(), QStringList{sources->get(0).uuid().toString()});
                 QCOMPARE(chart.plot()->property("historySeconds").toInt(), 60);
                 QCOMPARE(chart.plot()->property("floor").toInt(), -110);
             }

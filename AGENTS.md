@@ -36,6 +36,8 @@ full CTest suite.
   `src/common/qmlservices.h`. Area-specific views use shared functional UI
   modules, not separate chart or generator implementations. No context
   properties, no `qmlRegisterType`.
+- Numeric meter capabilities derive from the view's available chart types;
+  do not mirror the Analysis/Measurements area toggle into meter state.
 - **QML conventions.** Keep the Qt object-property order, `pragma
   ComponentBehavior: Bound`, explicit `required property` delegate inputs and
   typed lookups. Run both QML text/format gates. Add `FINAL` only where an

@@ -72,10 +72,7 @@ Design.Pane {
     readonly property string layoutScope: "measurement/" + (history ? "history/" : "live/") + String(activeProfile.id || "none").replace(/[^A-Za-z0-9_-]/g, "_")
     // Archive and worker level snapshots have no spectral data; local live views
     // also offer the spectral charts of the observed or recorded source.
-    readonly property string liveSourceId: {
-        const source = dashboard.observing ? dashboard.observedSource as InputSource : dashboard.recordingSource;
-        return source ? String(source.uuid).replace(/[{}]/g, "") : "";
-    }
+    readonly property InputSource liveSource: dashboard.observing ? dashboard.observedSource as InputSource : dashboard.recordingSource
     readonly property list<string> chartTypes: history || backend.remote ? ["Timeline", "Numeric"] : ["Timeline", "Numeric", "Spectrum", "Spectrogram"]
     // Rules for the numeric tiles, named after the profile for the properties bar.
     readonly property var factoryLayouts: measurementLayouts.presets(activeProfile, history, backend)
@@ -88,7 +85,7 @@ Design.Pane {
     property Host timelineHost: null
     readonly property string timelineContextId: "dashboard-" + Date.now() + "-" + Math.random()
     readonly property SourceList timelineSourceList: backend.timelineSourceListFor(timelineContextId)
-    readonly property string timelineSourceId: String(backend.timelineSourceIdFor(timelineContextId))
+    readonly property Core.sourceShared timelineSource: backend.timelineSourceFor(timelineContextId)
     property var liveAssessment: ({})
     property bool loadingTimeline: false
     readonly property Core.recordingCommand remoteRecordingCommand: backend.remote && measurement ? backend.recordingCommands.forMeasurement(measurement.id) : ({})
@@ -833,9 +830,8 @@ Design.Pane {
                     initialTypes: ["Numeric", "Timeline"]
                     chartTypes: dashboard.chartTypes
                     sourceList: dashboard.timelineSourceList
-                    fixedSourceId: dashboard.timelineSourceId.replace(/[{}]/g, "")
-                    liveSourceId: dashboard.liveSourceId
-                    measurementsMode: true
+                    fixedSource: dashboard.timelineSource
+                    liveSource: dashboard.liveSource
                     history: dashboard.history
                     rules: dashboard.rules
                     profileName: dashboard.activeProfile.name || ""
