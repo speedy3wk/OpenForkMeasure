@@ -1097,7 +1097,9 @@ When no measurements are listed, navigation stays grouped at the top while
 input status and methods remain at the bottom.
 
 **Events** shows local, paginated clip metadata for the selected measurement
-point and the measurement's operator notes labelled by point. Event clips are
+point and the measurement's operator notes labelled by point. The clip list
+loads automatically once the running recording is confirmed, including when
+returning to a measurement. Event clips are
 captured only if enabled in recording setup and at least one supported
 profile trigger exists. The recording setup exposes the per-measurement audio
 budget. Notes can be recorded independently of event audio, at a verified

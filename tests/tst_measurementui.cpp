@@ -1795,10 +1795,22 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 
+    void eventReviewWaitsForTheWorkersConfirmation_data()
+    {
+        QTest::addColumn<bool>("typedState");
+        QTest::newRow("text-state") << false;
+        QTest::newRow("typed-state") << true;
+    }
+
     void eventReviewWaitsForTheWorkersConfirmation()
     {
+        QFETCH(bool, typedState);
         EventReviewWorkspace backend;
-        backend.recordings = {{"measurement", QVariantMap{{"state", "interrupted"}, {"fresh", true}}}};
+        const QVariant interrupted = typedState ? QVariant::fromValue(RecordingState::Interrupted)
+                                               : QVariant(QStringLiteral("interrupted"));
+        const QVariant recording = typedState ? QVariant::fromValue(RecordingState::Recording)
+                                             : QVariant(QStringLiteral("recording"));
+        backend.recordings = {{"measurement", QVariantMap{{"state", interrupted}, {"fresh", true}}}};
         provideTestQmlServices();
         QQmlEngine engine;
         provideTestAppearance(false);
@@ -1818,11 +1830,22 @@ private slots:
         QVERIFY(!root->property("recordingConfirmed").toBool());
         QCOMPARE(backend.inspections.size(), 0);
         // The recording becomes confirmed: the clip list loads without waiting for the next poll.
-        backend.recordings = {{"measurement", QVariantMap{{"state", "recording"}, {"fresh", true}}}};
+        backend.recordings = {{"measurement", QVariantMap{{"state", recording}, {"fresh", true}}}};
         emit backend.recordingsChanged();
         QTRY_VERIFY(root->property("recordingConfirmed").toBool());
         QTRY_COMPARE(backend.inspections.size(), 1);
         QVERIFY(root->property("recordingConfirmed").toBool());
+
+        backend.finish(backend.inspections.last().id, {{"clips", QVariantList{}}, {"offset", 0}, {"total", 0}});
+        QTRY_VERIFY(root->property("clipsLoaded").toBool());
+        QVERIFY(root->setProperty("active", false));
+        QVERIFY(root->setProperty("measurement", QVariant::fromValue(nullptr)));
+        QTRY_VERIFY(!root->property("clipsLoaded").toBool());
+        QVERIFY(root->setProperty("measurement", measurement));
+        QTRY_VERIFY(root->property("audioEnabled").toBool());
+        QCOMPARE(backend.inspections.size(), 1);
+        QVERIFY(root->setProperty("active", true));
+        QTRY_COMPARE(backend.inspections.size(), 2);
     }
 
     void observingAndHistoryAreDistinct_data()

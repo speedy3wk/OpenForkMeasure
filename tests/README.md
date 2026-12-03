@@ -11,6 +11,9 @@ and removes it on exit, so tests never touch the real user folders.
 
 Covered behavior:
 
+- Event-audio lists load automatically after worker confirmation for both typed
+  and text recording states, including after leaving and returning to a measurement;
+  stale point responses do not replace the current list.
 - Leq constant-level and energetic averaging
 - Recording lifecycle through Host and Commands: explicit start/stop
   confirmation, rejection of caller-supplied frozen requests, fresh worker

@@ -73,7 +73,7 @@ Item {
         const recording = entry || ({
                 valid: false
             });
-        return recording.valid !== false && recording.fresh === true && StateHelpers.recordingConfirmedText(String(recording.state));
+        return recording.valid !== false && recording.fresh === true && StateHelpers.recordingConfirmed(recording.state);
     }
     readonly property bool playerBusy: !!player && (player.state === Core.EventAudioPlayerState.Preparing || player.state === Core.EventAudioPlayerState.Playing || player.state === Core.EventAudioPlayerState.Stopping)
     readonly property var outputChannels: {
