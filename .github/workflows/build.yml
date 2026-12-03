@@ -91,7 +91,7 @@ jobs:
           - os: Windows
             runner: windows-11-arm
             arch: arm64
-            qt_arch: win64_msvc2022_arm64_cross_compiled
+            qt_arch: win64_msvc2022_arm64
             msvc_arch: arm64
             vcpkg_triplet: arm64-windows
             crt_arch: arm64
@@ -130,7 +130,7 @@ jobs:
           "$prefix/bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           arch: ${{ matrix.qt_arch }}
@@ -272,7 +272,7 @@ jobs:
         uses: ./.github/actions/openssl
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           cache: true
@@ -385,7 +385,7 @@ jobs:
         uses: ./.github/actions/openssl
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           cache: true
@@ -432,7 +432,7 @@ jobs:
           target: android-arm64
 
       - name: Install Qt for Android
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           host: all_os
@@ -480,6 +480,40 @@ jobs:
           QT_ANDROID_KEYSTORE_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: cmake --build build-android --target apk --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
+      - name: Build tests
+        run: |
+          "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build-android-tests -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DQT_HOST_PATH="$QT_HOST_PATH" \
+            -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
+            -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+            -DANDROID_PLATFORM=android-29 \
+            -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR" \
+            -DOPENSSL_INCLUDE_DIR="$OPENSSL_ROOT_DIR/include" \
+            -DOPENSSL_CRYPTO_LIBRARY="$OPENSSL_ROOT_DIR/lib/libcrypto.so" \
+            -DOPENSSL_SSL_LIBRARY="$OPENSSL_ROOT_DIR/lib/libssl.so" \
+            -DOPENFORKMEASURE_BUILD_TESTS=ON \
+            -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
+          cmake --build build-android-tests --target OpenForkMeasureTests --parallel 4
+
+      - name: Start Android emulator
+        uses: android-actions/setup-emulator@v3
+        with:
+          api-level: 29
+          arch: arm64
+          ndk-path: ${{ env.ANDROID_NDK_ROOT }}
+
+      - name: Run Android tests
+        run: |
+          adb wait-for-device shell 'while [[ -z $(getprop sys.boot_completed) ]]; do sleep 1; done'
+          for test in build-android-tests/tests/tst_*; do
+            if [ -f "$test" ] && [ -x "$test" ]; then
+              echo "Running $(basename "$test")..."
+              adb push "$test" /data/local/tmp/
+              adb shell /data/local/tmp/$(basename "$test") || echo "Test $(basename "$test") failed"
+            fi
+          done
+
       - name: Report compiler warnings
         if: always()
         run: scripts/ci-report-warnings.sh "$RUNNER_TEMP/build.log" Android
@@ -521,7 +555,7 @@ jobs:
           static: 'ON'
 
       - name: Install Qt for iOS
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           target: ios

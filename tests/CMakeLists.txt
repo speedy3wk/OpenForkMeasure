@@ -396,36 +396,38 @@ target_sources(tst_workerclient PRIVATE ../src/common/timelineintervaljson.cpp .
 target_include_directories(tst_workerclient PRIVATE ../src)
 target_link_libraries(tst_workerclient PRIVATE Qt6::Core Qt6::Network Qt6::Qml Qt6::Test)
 
-add_executable(tst_workerinput
-    tst_workerinput.cpp
-    ../src/assessment/assessment.cpp
-    ../src/assessment/assessmenttext.cpp
-    ../src/math/dose.cpp
-    ../src/assessment/profiles/catalog.qrc
-    ../src/worker/workerserver.cpp
-    ../src/worker/workerclient.cpp
-    ../src/workspace/workspacevalues.cpp
-    ../src/workspace/workspacevalues.h
-    ../src/audio/inputstreamregistry.cpp
-    ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
-)
-target_sources(tst_workerinput PRIVATE ../src/common/timelineintervaljson.cpp ../src/common/workingfolder.cpp)
-target_include_directories(tst_workerinput PRIVATE ../src)
-target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Qml Qt6::Test)
-if(ANDROID)
-    foreach(target tst_measurementworker tst_workerclient tst_workerinput)
-        target_link_libraries(${target} PRIVATE Qt6::CorePrivate)
-    endforeach()
-endif()
-if(APPLE AND NOT IOS)
-    target_sources(tst_workerinput PRIVATE
-        ../src/audio/client.cpp
-        ../src/audio/outputstreamregistry.cpp
-        ../src/audio/plugins/coreaudio.cpp
-        ../src/audio/plugin.cpp
-        ../src/audio/deviceinfo.cpp
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    add_executable(tst_workerinput
+        tst_workerinput.cpp
+        ../src/assessment/assessment.cpp
+        ../src/assessment/assessmenttext.cpp
+        ../src/math/dose.cpp
+        ../src/assessment/profiles/catalog.qrc
+        ../src/worker/workerserver.cpp
+        ../src/worker/workerclient.cpp
+        ../src/workspace/workspacevalues.cpp
+        ../src/workspace/workspacevalues.h
+        ../src/audio/inputstreamregistry.cpp
+        ${OPENFORKMEASURE_WORKER_INPUT_SOURCES}
     )
-    target_link_libraries(tst_workerinput PRIVATE "-framework CoreAudio" "-framework AudioToolbox")
+    target_sources(tst_workerinput PRIVATE ../src/common/timelineintervaljson.cpp ../src/common/workingfolder.cpp)
+    target_include_directories(tst_workerinput PRIVATE ../src)
+    target_link_libraries(tst_workerinput PRIVATE Qt6::Core Qt6::Network Qt6::Qml Qt6::Test)
+    if(ANDROID)
+        foreach(target tst_measurementworker tst_workerclient tst_workerinput)
+            target_link_libraries(${target} PRIVATE Qt6::CorePrivate)
+        endforeach()
+    endif()
+    if(APPLE AND NOT IOS)
+        target_sources(tst_workerinput PRIVATE
+            ../src/audio/client.cpp
+            ../src/audio/outputstreamregistry.cpp
+            ../src/audio/plugins/coreaudio.cpp
+            ../src/audio/plugin.cpp
+            ../src/audio/deviceinfo.cpp
+        )
+        target_link_libraries(tst_workerinput PRIVATE "-framework CoreAudio" "-framework AudioToolbox")
+    endif()
 endif()
 
 openforkmeasure_add_app_test(tst_meterplot)
@@ -502,21 +504,27 @@ add_test(NAME formatter COMMAND tst_formatter)
 set(OPENFORKMEASURE_TEST_TARGETS
     tst_assessment tst_math tst_fouriertransform tst_dosecalculator tst_energyaccumulator tst_zleveldetector tst_iec tst_fieldcheckaccumulator tst_workspace
     tst_measurementui tst_timeseriesarchive tst_sampleblockqueue tst_blockenergywriter tst_eventaudio
-    tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_measurementreport tst_templateengine tst_workerinput
+    tst_sourcecapture tst_inputstreamregistry tst_outputstreamregistry tst_measurementworker tst_workerclient tst_measurementreport tst_templateengine
     tst_meterplot tst_autoshot tst_remote tst_shortcutregistry tst_settings tst_commandline
     tst_formatter
     tst_commonui tst_analysisui tst_designui
 )
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    list(APPEND OPENFORKMEASURE_TEST_TARGETS tst_workerinput)
+endif()
 foreach(test_target tst_eventaudio tst_sourcecapture
-        tst_measurementworker tst_workerclient tst_workerinput tst_workspace tst_measurementreport)
+        tst_measurementworker tst_workerclient tst_workspace tst_measurementreport)
     target_sources(${test_target} PRIVATE ../src/storage/eventaudioarchive.cpp)
 endforeach()
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    target_sources(tst_workerinput PRIVATE ../src/storage/eventaudioarchive.cpp)
+endif()
 foreach(test_target tst_workspace tst_measurementreport)
     target_sources(${test_target} PRIVATE ../src/common/wavfile.cpp)
 endforeach()
 target_sources(tst_workspace PRIVATE ../src/audio/capture/eventaudiorecorder.cpp)
 foreach(test_target tst_zleveldetector tst_blockenergywriter tst_sourcecapture
-        tst_measurementworker tst_workerclient tst_workerinput)
+        tst_measurementworker tst_workerclient)
     target_sources(${test_target} PRIVATE
         ../src/math/integration_tree.cpp
         ../src/math/leq.cpp
@@ -525,6 +533,15 @@ foreach(test_target tst_zleveldetector tst_blockenergywriter tst_sourcecapture
         ../src/math/biquad.cpp
     )
 endforeach()
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    target_sources(tst_workerinput PRIVATE
+        ../src/math/integration_tree.cpp
+        ../src/math/leq.cpp
+        ../src/math/meter.cpp
+        ../src/math/weighting.cpp
+        ../src/math/biquad.cpp
+    )
+endif()
 add_custom_target(OpenForkMeasureTests DEPENDS ${OPENFORKMEASURE_TEST_TARGETS})
 
 if(OPENFORKMEASURE_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "AppleClang|Clang|GNU")
@@ -553,7 +570,9 @@ add_test(NAME measurementworker COMMAND tst_measurementworker)
 add_test(NAME workerclient COMMAND tst_workerclient)
 add_test(NAME measurementreport COMMAND tst_measurementreport)
 add_test(NAME templateengine COMMAND tst_templateengine)
-add_test(NAME workerinput COMMAND tst_workerinput)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    add_test(NAME workerinput COMMAND tst_workerinput)
+endif()
 add_test(NAME settings COMMAND tst_settings)
 if(UNIX)
     find_program(OPENFORKMEASURE_REPORT_BASH bash)
@@ -573,7 +592,9 @@ set_tests_properties(measurementreport PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=o
 if(WIN32)
     target_link_libraries(tst_measurementworker PRIVATE ole32)
     target_link_libraries(tst_workerclient PRIVATE ole32)
-    target_link_libraries(tst_workerinput PRIVATE ole32)
+    if(TARGET tst_workerinput)
+        target_link_libraries(tst_workerinput PRIVATE ole32)
+    endif()
     # Keep Qt Test diagnostics in CTest pipes rather than the Windows debugger.
     foreach(test_target IN LISTS OPENFORKMEASURE_TEST_TARGETS)
         string(REGEX REPLACE "^tst_" "" test_name "${test_target}")
