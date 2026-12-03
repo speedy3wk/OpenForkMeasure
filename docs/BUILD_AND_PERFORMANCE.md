@@ -73,7 +73,7 @@ are never cancelled.
 | `desktop` | Linux x86_64/aarch64, Windows x64/arm64 (MSVC) | Release, OpenGL | tests, `all_qmllint` (Linux), application |
 | `macos` | macOS x86_64/arm64 | Release, Metal | tests, application |
 | `sanitizers` | Linux | Debug, ASan/UBSan | tests |
-| `android` | Linux | Release arm64 APK, API 29 | compile only, no emulator |
+| `android` | Linux | Release arm64 APK and test executables, API 29 | compile only, no emulator |
 | `ios` | macOS | Xcode Release, Metal, iOS 18 | compile only, unsigned |
 
 The Release test builds check what is shipped; the sanitizer job keeps debug
@@ -110,8 +110,9 @@ floor.
 Windows selects MSVC with the matching Qt MSVC 2022 ABI package and defines
 `NOMINMAX` for application and tests so Windows SDK macros do not rewrite chart
 methods or standard-library min/max calls.
-Tests are built and run before the full application, so native test failures
-are reported without waiting for chart compilation. Windows tests force Qt's
+Native tests are built and run before the full application, so test failures
+are reported without waiting for chart compilation. Android test executables
+are built but not run in CI. Windows tests force Qt's
 stderr logging; otherwise Qt Test may send failure details only to the Windows
 debugger when run through CTest.
 Archive write-failure tests block the exact next output path with a directory,

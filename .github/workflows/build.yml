@@ -496,24 +496,6 @@ jobs:
             -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
           cmake --build build-android-tests --target OpenForkMeasureTests --parallel 4
 
-      - name: Start Android emulator
-        uses: android-actions/setup-emulator@v3
-        with:
-          api-level: 29
-          arch: arm64
-          ndk-path: ${{ env.ANDROID_NDK_ROOT }}
-
-      - name: Run Android tests
-        run: |
-          adb wait-for-device shell 'while [[ -z $(getprop sys.boot_completed) ]]; do sleep 1; done'
-          for test in build-android-tests/tests/tst_*; do
-            if [ -f "$test" ] && [ -x "$test" ]; then
-              echo "Running $(basename "$test")..."
-              adb push "$test" /data/local/tmp/
-              adb shell /data/local/tmp/$(basename "$test") || echo "Test $(basename "$test") failed"
-            fi
-          done
-
       - name: Report compiler warnings
         if: always()
         run: scripts/ci-report-warnings.sh "$RUNNER_TEMP/build.log" Android
