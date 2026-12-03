@@ -1429,7 +1429,7 @@ Design.Pane {
                                 readonly property string timeText: modelData.state === Core.MeasurementState.Recorded && modelData.recordingEvidence ? recordingTimes.span(modelData.recordingEvidence.startedUtc, modelData.recordingEvidence.endedUtc) : running && recording && recording.startedUtc ? recordingTimes.running(recording.startedUtc, measurementsView.nowSeconds * 1000) : ""
 
                                 function requestAssessment(): void {
-                                    if (!recording || modelData.state === Core.MeasurementState.Preparing || modelData.state === Core.MeasurementState.Cancelled || localProxy.isPending(assessmentRequestId))
+                                    if (!measurementsView.visible || !running || !recording || localProxy.isPending(assessmentRequestId))
                                         return;
                                     assessmentRequestId = localProxy.call("assessRecording", {
                                         measurementId: modelData.id,
@@ -1447,11 +1447,30 @@ Design.Pane {
                                 Accessible.role: Accessible.Button
                                 Accessible.name: (modelData.displayName || modelData.name) + ", " + measurementsView.measurementState(modelData)
 
-                                Component.onCompleted: requestAssessment()
+                                Component.onCompleted: {
+                                    if (visible)
+                                        requestAssessment();
+                                }
+                                onVisibleChanged: {
+                                    if (visible && running)
+                                        requestAssessment();
+                                    else
+                                        assessmentRefresh.stop();
+                                }
+
+                                Timer {
+                                    id: assessmentRefresh
+
+                                    interval: 1000
+                                    repeat: false
+
+                                    onTriggered: card.requestAssessment()
+                                }
 
                                 Connections {
                                     function onRecordingsChanged(): void {
-                                        card.requestAssessment();
+                                        if (card.visible && card.running && !assessmentRefresh.running)
+                                            assessmentRefresh.start();
                                     }
 
                                     function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {

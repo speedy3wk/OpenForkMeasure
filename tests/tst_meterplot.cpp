@@ -1265,6 +1265,13 @@ private slots:
         QVERIFY(format.text(ClockFormat::unavailable, 10, "Europe/Berlin").isEmpty());
     }
 
+    void clockFormatUsesSystemZoneForMissingOrUnknownIds()
+    {
+        const auto systemZone = QTimeZone::systemTimeZone();
+        QVERIFY(ClockFormat::zone({}) == systemZone);
+        QVERIFY(ClockFormat::zone("Unknown/Zone") == systemZone);
+    }
+
     void timelinePlotReadoutLegendAndReset()
     {
         QQuickItem parent;
