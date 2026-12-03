@@ -800,8 +800,10 @@ persisted formats and C++ QML type names do not depend on file locations.
   and QML only displays Workspace progress and results. Workspace freezes
   recording requests, reads archive evidence off-thread and journals the
   verbatim result on its own thread; WorkerClient only transports worker
-  commands. Source acoustic checks prepare and start through one Commands
-  operation. QML must not call worker transport or Workspace import paths.
+  commands. Guided acoustic, source calibration and location captures share
+  the Commands confirmation, readiness, observation and fresh-completion flow;
+  Workspace retains check-specific evidence validation and persistence. QML
+  must not call worker transport or Workspace capture/persistence paths.
 - **Recording snapshots.** The worker and remote transports serialize typed
   recording status, points, and assessment projections. Frame counts retain
   their integer precision in C++ and use decimal strings on the wire. Imported

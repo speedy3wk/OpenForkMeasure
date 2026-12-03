@@ -54,6 +54,9 @@ Commands::Commands(workspace::Workspace* workspace, worker::WorkerClient* worker
         connect(m_worker, &worker::WorkerClient::connectionStateChanged, this, &Commands::syncRecordingObservations);
         connect(m_worker, &worker::WorkerClient::statusChanged, this, &Commands::syncRecordingObservations);
         connect(m_worker, &worker::WorkerClient::recordingsChanged, this, &Commands::syncRecordingObservations);
+        connect(m_worker, &worker::WorkerClient::connectionStateChanged, this, &Commands::releaseTerminalCheckCaptures);
+        connect(m_worker, &worker::WorkerClient::statusChanged, this, &Commands::releaseTerminalCheckCaptures);
+        connect(m_worker, &worker::WorkerClient::recordingsChanged, this, &Commands::releaseTerminalCheckCaptures);
     }
     syncRecordingObservations();
 }
@@ -64,6 +67,8 @@ Commands::~Commands()
         return;
     for (const auto& measurementId : std::as_const(m_observedRecordings))
         m_worker->releaseRecording(measurementId, QStringLiteral("commands-recording-verification"));
+    for (auto it = m_checkCaptures.cbegin(); it != m_checkCaptures.cend(); ++it)
+        m_worker->releaseRecording(it.key(), QStringLiteral("host-check-captures"));
 }
 
 void Commands::setDeviceListProvider(std::function<audio::DeviceInfo::List()> provider)
@@ -88,17 +93,11 @@ QString Commands::commandError(const QString& fallback) const
 QJsonObject Commands::checkSnapshots() const
 {
     QJsonObject checks;
-    for (auto it = m_acousticChecks.cbegin(); it != m_acousticChecks.cend(); ++it)
-        checks.insert(it.key(), QJsonObject{{"measurementPointId", it->measurementPointId}, {"phase", it->phase}});
+    for (auto it = m_checkCaptures.cbegin(); it != m_checkCaptures.cend(); ++it) {
+        if (it->kind != CheckCaptureKind::SourceAcoustic)
+            checks.insert(it.key(), QJsonObject{{"measurementPointId", it->subjectId}, {"phase", it->phase}});
+    }
     return checks;
-}
-
-QSet<QString> Commands::activeCheckIds() const
-{
-    QSet<QString> ids;
-    for (auto it = m_acousticChecks.cbegin(); it != m_acousticChecks.cend(); ++it)
-        ids.insert(it.key());
-    return ids;
 }
 
 std::optional<CommandResult> Commands::remoteDenial(const QString& operation)
@@ -112,14 +111,10 @@ std::optional<CommandResult> Commands::remoteDenial(const QString& operation)
         "renameMeasurement",
         "recordingScaleSuggestion",
         "recordingRequest",
-        "inspectGuidedCheck",
-        "recordGuidedCheck",
-        "prepareAcousticCheck",
         "startSourceAcousticCheck",
         "inspectSourceAcousticCheck",
         "applySourceAcousticGain",
         "confirmSourceCalibration",
-        "prepareLocationCheck",
         "clippingEvents",
         "recordOperatorAnnotation",
         "operatorAnnotations",
@@ -145,14 +140,19 @@ CommandResult Commands::execute(const QString& operation, const QJsonObject& arg
                                          "setSource",
                                          "captureCheck",
                                          "captureLocation",
+                                         "releaseCheckCapture",
                                          "startSourceAcousticCheck",
+                                         "inspectCapturedCheck",
+                                         "recordCapturedCheck",
+                                         "inspectSourceAcousticCheck",
+                                         "applySourceAcousticGain",
+                                         "confirmSourceCalibration",
+                                         "inspectLocation",
+                                         "applyLocation",
                                          "startRecording",
                                          "stopRecording",
                                          "importRecordedMeasurement"};
-    const QSet<QString> remoteCheckOperations{"inspectCapturedCheck", "recordCapturedCheck", "inspectLocation",
-                                              "applyLocation"};
-    if (!m_worker && (workerOperations.contains(operation) ||
-                      (origin == Origin::Remote && remoteCheckOperations.contains(operation))))
+    if (!m_worker && workerOperations.contains(operation))
         return commandFailed(tr("The measurement worker is unavailable."));
 
     const auto boolean = [this](bool ok) {
@@ -231,69 +231,23 @@ CommandResult Commands::execute(const QString& operation, const QJsonObject& arg
         return commandStopRecording(arguments);
     if (operation == "captureCheck")
         return commandCaptureCheck(arguments);
-    if (operation == "inspectCapturedCheck" || operation == "recordCapturedCheck") {
-        if (origin == Origin::Local) {
-            const auto measurementPointId = argString(arguments, "measurementPointId");
-            const auto directory = argString(arguments, "directory");
-            const auto post = arguments.value("post").toBool();
-            if (operation == "inspectCapturedCheck")
-                return payload(m_workspace->inspectGuidedCheck(measurementPointId, directory, post));
-            return boolean(m_workspace->recordGuidedCheck(measurementPointId, directory,
-                                                          argString(arguments, "expectedDigest"), post));
-        }
+    if (operation == "releaseCheckCapture")
+        return commandReleaseCheckCapture(arguments);
+    if (operation == "inspectCapturedCheck" || operation == "recordCapturedCheck")
         return commandCapturedCheck(operation, arguments);
-    }
-    if (operation == "inspectGuidedCheck")
-        return payload(m_workspace->inspectGuidedCheck(argString(arguments, "measurementPointId"),
-                                                       argString(arguments, "directory"),
-                                                       arguments.value("post").toBool()));
-    if (operation == "recordGuidedCheck")
-        return boolean(m_workspace->recordGuidedCheck(
-            argString(arguments, "measurementPointId"), argString(arguments, "directory"),
-            argString(arguments, "expectedDigest"), arguments.value("post").toBool()));
-    if (operation == "prepareAcousticCheck")
-        return payload(m_workspace->prepareAcousticCheck(
-            argString(arguments, "measurementPointId"), argString(arguments, "phase"),
-            arguments.value("referenceDb").toDouble(), arguments.value("frequencyHz").toDouble(),
-            arguments.value("durationSeconds").toInt()));
     if (operation == "startSourceAcousticCheck")
         return commandStartSourceAcousticCheck(arguments);
-    if (operation == "inspectSourceAcousticCheck")
-        return payload(m_workspace->inspectSourceAcousticCheck(argString(arguments, "sourceId"),
-                                                               argString(arguments, "captureId")));
-    if (operation == "applySourceAcousticGain")
-        return boolean(
-            m_workspace->applySourceAcousticGain(argString(arguments, "sourceId"), argString(arguments, "captureId"),
-                                                 argString(arguments, "expectedDigest"), confirmed(arguments)));
-    if (operation == "confirmSourceCalibration")
-        return boolean(m_workspace->confirmSourceCalibration(argString(arguments, "sourceId"),
-                                                             argString(arguments, "captureId"),
-                                                             argString(arguments, "expectedDigest")));
+    if (operation == "inspectSourceAcousticCheck" || operation == "applySourceAcousticGain" ||
+        operation == "confirmSourceCalibration")
+        return commandSourceAcousticCheck(operation, arguments);
     if (operation == "applyCapturedGain") {
         return payload(m_workspace->applyCapturedGain(argString(arguments, "measurementPointId"),
                                                       argString(arguments, "checkId"), confirmed(arguments)));
     }
     if (operation == "captureLocation")
         return commandCaptureLocation(arguments);
-    if (operation == "prepareLocationCheck")
-        return payload(m_workspace->prepareLocationCheck(
-            argString(arguments, "measurementPointId"), argString(arguments, "position"),
-            argString(arguments, "locationName"), arguments.value("durationSeconds").toInt(),
-            arguments.value("signalSettings").toObject(), argString(arguments, "baselineId")));
-    if (operation == "inspectLocation" || operation == "applyLocation") {
-        if (origin == Origin::Local) {
-            const auto result =
-                operation == "inspectLocation"
-                    ? m_workspace->inspectLocationCheck(argString(arguments, "measurementPointId"),
-                                                        argString(arguments, "captureId"))
-                    : m_workspace->applyCapturedLocation(argString(arguments, "measurementPointId"),
-                                                         argString(arguments, "baselineId"),
-                                                         argString(arguments, "targetId"), confirmed(arguments));
-            return result.isEmpty() ? commandFailed(commandError(tr("The measurement action could not be completed.")))
-                                    : commandCompleted(result);
-        }
+    if (operation == "inspectLocation" || operation == "applyLocation")
         return commandLocationCheck(operation, arguments);
-    }
     if (operation == "setLocationEnabled")
         return commandSetLocationEnabled(arguments);
     if (operation == "deleteJob")

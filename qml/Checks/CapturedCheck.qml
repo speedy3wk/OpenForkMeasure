@@ -14,27 +14,22 @@ Design.InlineEditor {
     readonly property bool hasPreview: preview !== null
     readonly property bool waitingForFreeSource: sourceBlocked && captureActive === false && busy === false
     required property Host backend
+    property Host captureHost: backend
     readonly property Host measurementWorkspace: backend
     property string calibrationSourceId: ""
     property string calibrationSourceName: ""
     property bool sourceLocked: false
     readonly property bool sourceOnly: calibrationSourceId !== ""
-    readonly property string capturePointId: sourceOnly ? calibrationSourceId : point.id
     readonly property string inputSourceId: sourceOnly ? calibrationSourceId : point.snapshot.sourceId
     property string phase: "pre"
     property string operationId: ""
     property string inspectionError: ""
-    // Local archive directory of the finished guided capture.
-    property string captureDirectory: ""
     property string pendingRequestId: ""
     property string pendingAction: ""
     property bool adjusting: false
     property string savedCheckId: ""
     property bool captureInspected: false
     property double currentTimeMs: Date.now()
-    readonly property string observerId: "guided-calibration-" + Date.now() + "-" + Math.random()
-    property string observedId: ""
-    property Host observedHost: null
     readonly property Core.recording capture: operationId ? backend.recordings.forMeasurement(operationId) : ({})
     readonly property Core.recordingCommand remoteRecordingCommand: backend.remote && operationId ? backend.recordingCommands.forMeasurement(operationId) : ({})
     readonly property var liveCheck: capture.valid && capture.points && capture.points.length ? capture.points[0].fieldCheck : null
@@ -113,6 +108,8 @@ Design.InlineEditor {
     function openConfigured(nextPoint: Core.measurementPoint, nextPhase: string, sourceId: string, sourceName: string): void {
         if (busy)
             return;
+        releaseCapture();
+        captureHost = backend;
         if (sourceId && measurementWorkspace)
             measurementWorkspace.clearError();
         point = nextPoint;
@@ -125,7 +122,6 @@ Design.InlineEditor {
         captureInspected = false;
         adjusting = false;
         savedCheckId = "";
-        captureDirectory = "";
         const known = nextPoint.snapshot.chain.acousticCalibration;
         if (known.available && Number.isFinite(known.referenceDb) && Number.isFinite(known.frequencyHz)) {
             referenceDb.value = known.referenceDb;
@@ -139,33 +135,23 @@ Design.InlineEditor {
         open();
     }
 
-    function syncObservation(): void {
-        const id = visible && capture.valid && capture.state ? operationId : "";
-        if (observedId && (observedId !== id || observedHost !== backend)) {
-            if (observedHost)
-                observedHost.releaseRecording(observedId, observerId);
-            observedId = "";
-            observedHost = null;
-        }
-        if (id && !observedId) {
-            observedId = id;
-            observedHost = backend;
-            backend.observeRecording(id, observerId);
-        }
-    }
-
     function resetContext(): void {
         const mayBeRunning = editor.operationId !== "" && !editor.captureInspected;
-        if (editor.observedId && editor.observedHost)
-            editor.observedHost.releaseRecording(editor.observedId, editor.observerId);
         editor.pendingRequestId = "";
-        editor.operationId = "";
-        editor.observedId = "";
-        editor.observedHost = null;
+        editor.releaseCapture();
         editor.preview = null;
         editor.close();
         if (mayBeRunning)
             editor.contextWarning(qsTr("The calibration check may still be running on the original host. Review it before starting another."));
+    }
+
+    function releaseCapture(): void {
+        const captureId = operationId;
+        operationId = "";
+        if (captureId)
+            captureHost.call("releaseCheckCapture", {
+                captureId: captureId
+            });
     }
 
     function runCommand(action: string, args: var): void {
@@ -185,9 +171,7 @@ Design.InlineEditor {
         }
         runCommand("inspectCapturedCheck", {
             measurementPointId: point.id,
-            captureId: operationId,
-            directory: captureDirectory,
-            post: phase === "post"
+            captureId: operationId
         });
     }
 
@@ -195,13 +179,11 @@ Design.InlineEditor {
         if (!visible || !captureFresh || captureInspected || capture.state !== Core.RecordingState.Stopped)
             return;
         captureInspected = true;
-        if (!backend.remote)
-            captureDirectory = capture.directory + "/" + capturePointId;
         inspect();
     }
 
     function startCapture(): void {
-        operationId = "";
+        releaseCapture();
         preview = null;
         savedCheckId = "";
         inspectionError = "";
@@ -278,9 +260,7 @@ Design.InlineEditor {
         runCommand("recordCapturedCheck", {
             measurementPointId: point.id,
             captureId: operationId,
-            directory: captureDirectory,
-            expectedDigest: preview.digest,
-            post: phase === "post"
+            expectedDigest: preview.digest
         });
     }
 
@@ -379,17 +359,13 @@ Design.InlineEditor {
         }
     ]
 
-    onVisibleChanged: Qt.callLater(syncObservation)
-    onBackendChanged: operationId && !captureInspected ? Qt.callLater(resetContext) : Qt.callLater(syncObservation)
-    onCaptureChanged: Qt.callLater(syncObservation)
-    Component.onDestruction: if (observedId)
-        if (observedHost)
-            observedHost.releaseRecording(observedId, observerId)
+    onBackendChanged: if (operationId)
+        Qt.callLater(resetContext)
+    onClosed: editor.releaseCapture()
 
     Connections {
         function onRecordingsChanged() {
             editor.currentTimeMs = Date.now();
-            Qt.callLater(editor.syncObservation);
             editor.inspectFinishedCapture();
         }
 

@@ -629,17 +629,7 @@ QString Host::routeCommand(const QString& operation, const QJsonObject& argument
             queueFinished(requestId, operation, QStringLiteral("unavailable"), error, {});
             return requestId;
         }
-        auto commandArguments = arguments;
-        if (operation == QLatin1String("inspectCapturedCheck") || operation == QLatin1String("recordCapturedCheck")) {
-            if (!commandArguments.contains("directory") || commandArguments.value("directory").toString().isEmpty()) {
-                const auto captureId = commandArguments.value("captureId").toString();
-                const auto pointId = commandArguments.value("measurementPointId").toString();
-                const auto directory = m_worker ? m_worker->recordingFor(captureId).directory : QString();
-                if (!directory.isEmpty() && !pointId.isEmpty())
-                    commandArguments.insert("directory", directory + "/" + pointId);
-            }
-        }
-        const auto result = m_localCommands->execute(operation, commandArguments, control::Origin::Local);
+        const auto result = m_localCommands->execute(operation, arguments, control::Origin::Local);
         const auto state = result.state == CommandState::Pending       ? QStringLiteral("pending")
                            : result.state == CommandState::Completed   ? QStringLiteral("completed")
                            : result.state == CommandState::Denied      ? QStringLiteral("denied")

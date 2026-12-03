@@ -49,7 +49,6 @@ public:
     CommandResult execute(const QString& operation, const QJsonObject& arguments, Origin origin);
     static std::optional<CommandResult> remoteDenial(const QString& operation);
     QJsonObject checkSnapshots() const;
-    QSet<QString> activeCheckIds() const;
     void setDeviceListProvider(std::function<audio::DeviceInfo::List()> provider);
     audio::DeviceInfo::List devices() const;
 
@@ -76,17 +75,22 @@ private:
     CommandResult commandPrepareMeasurement(const QJsonObject& arguments);
     CommandResult commandSaveProfile(const QJsonObject& arguments);
     CommandResult commandAddPoint(const QJsonObject& arguments, Origin origin);
-    CommandResult startCheckRecording(const QJsonObject& request, const QString& measurementPointId,
-                                      const QString& phase);
-    void releaseStoppedChecks(const QString& measurementPointId, const QString& phase, const QString& keepId = {});
+    enum class CheckCaptureKind { Acoustic, SourceAcoustic, Location };
+    CommandResult startCheckCapture(const QJsonObject& arguments, CheckCaptureKind kind, const QString& subjectId,
+                                    const QString& phase, const QString& keepId,
+                                    const std::function<QJsonObject()>& prepare);
+    void releaseTerminalCheckCaptures();
+    void releaseCompletedCheckCaptures(const QString& subjectId, CheckCaptureKind kind, const QString& phase,
+                                       const QString& keepId = {});
+    bool completedCheckCapture(const QString& captureId, CheckCaptureKind kind, const QString& subjectId,
+                               workspace::Recording& recording) const;
+    CommandResult commandReleaseCheckCapture(const QJsonObject& arguments);
     CommandResult commandCaptureCheck(const QJsonObject& arguments);
     QString latestCheckId(const QString& measurementPointId) const;
-    CommandResult recordCapturedCheck(const QJsonObject& arguments, const QString& checkId, const QString& directory,
-                                      bool post);
     CommandResult commandCapturedCheck(const QString& operation, const QJsonObject& arguments);
     CommandResult commandCaptureLocation(const QJsonObject& arguments);
-    bool locationCapturesReady(const QStringList& captureIds, const QString& measurementPointId) const;
     CommandResult commandLocationCheck(const QString& operation, const QJsonObject& arguments);
+    CommandResult commandSourceAcousticCheck(const QString& operation, const QJsonObject& arguments);
     CommandResult commandPrepareRecording(const QJsonObject& arguments);
     CommandResult commandStartRecording(const QJsonObject& arguments);
     CommandResult commandStopRecording(const QJsonObject& arguments);
@@ -104,10 +108,12 @@ private:
     std::shared_ptr<SourceList> m_sources;
     std::shared_ptr<Generator> m_generator;
     struct ActiveCheck {
-        QString measurementPointId;
+        QString subjectId;
+        CheckCaptureKind kind = CheckCaptureKind::Acoustic;
         QString phase;
+        bool releaseRequested = false;
     };
-    QHash<QString, ActiveCheck> m_acousticChecks;
+    QHash<QString, ActiveCheck> m_checkCaptures;
     std::function<audio::DeviceInfo::List()> m_deviceListProvider;
     QSet<QString> m_observedRecordings;
     QHash<QString, QString> m_automaticImportAttempts;

@@ -19,6 +19,13 @@ Covered behavior:
   independent of Measurement windows, off-thread
   verification failure and retry through the same Host command, remote archive
   status snapshots, and preservation of the Measurement when verification fails
+- Check capture through the shared Host → Commands flow: confirmation and
+  whole-second request validation, worker readiness, duplicate rejection,
+  fresh stopped-capture checks before inspection/persistence,
+  local and Remote guided-check persistence, bounded cross-subject ownership,
+  release on close/retry, location capture → inspect → apply through Host,
+  and the local-only source-calibration policy. Workspace tests continue to
+  cover durable evidence validation independently.
 - FIFO float/complex averaging excludes NaN and infinity on insertion and
   eviction; transfer magnitude and phase recover after a silent reference
   without resetting the average

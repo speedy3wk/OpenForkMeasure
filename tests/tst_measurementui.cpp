@@ -3360,9 +3360,8 @@ private slots:
         QVERIFY(!inspectRequest.isEmpty());
         QTRY_COMPARE(finished.size(), 1);
         QCOMPARE(finished.first().at(0).toString(), inspectRequest);
-        QCOMPARE(finished.first().at(2).toString(), QString("completed"));
-        QCOMPARE(proxy.locationCaptureFromReply(QJsonObject::fromVariantMap(finished.first().at(4).toMap())).captureId,
-                 baselineCapture.captureId);
+        QCOMPARE(finished.first().at(2).toString(), QString("failed"));
+        QVERIFY(finished.first().at(3).toString().contains("Fresh, completed location captures"));
         QQmlEngine engine;
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
         QQmlComponent component(&engine, "OpenForkMeasure.Checks", "LocationCheck");
@@ -3398,7 +3397,11 @@ private slots:
         QCOMPARE(source, originalSource);
         QVERIFY(editor->setProperty("target", QVariant::fromValue(targetCapture)));
         QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
-        QTRY_VERIFY(!editor->property("expanded").toBool());
+        QTRY_VERIFY(!editor->property("error").toString().isEmpty());
+        QVERIFY(workspace
+                    .applyCapturedLocation(measurementPointId, baselineCapture.captureId, targetCapture.captureId, true)
+                    .value("id")
+                    .isString());
         // The synthetic transfer is flat, so every curve receives the same correction.
         const auto correction = math::LocationCorrection::fromJson(source.value("locationCorrection").toObject());
         QVERIFY(std::abs(correction.correctionDb(Weighting::A) - 3.5) < 1e-10);
@@ -5428,7 +5431,7 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(postCheckId).state, QString("stopped"), 12000);
         QTRY_VERIFY(find("capturedCheckDialog")->property("preview").toMap().contains("digest"));
         const auto postPreview = find("capturedCheckDialog")->property("preview").toMap();
-        const auto postArchivePath = find("capturedCheckDialog")->property("captureDirectory").toString();
+        const auto postArchivePath = QDir(worker.recordingFor(postCheckId).directory).filePath(measurementPointId);
         QVERIFY(workspace.inspectCapturedPreCheck(measurementPointId, postArchivePath).isEmpty());
         auto earlyCaptured = QJsonObject{{"operatorName", "Early"},
                                          {"calibrator", "Calibrator / 789"},
