@@ -224,7 +224,7 @@ public:
     Q_INVOKABLE QString inspectEventAudioAsync(const QString& measurementId, const QString& measurementPointId,
                                                const QString& clipId = {}, int offset = 0, int limit = 50);
     Q_INVOKABLE QJsonObject previewProfileAtLocation(const workspace::Profile& profile, QJsonObject point,
-                                                    const workspace::LocationCorrection& location, bool current);
+                                                     const workspace::LocationCorrection& location, bool current);
     // One report entry point for both backends; the reply arrives through reportExportFinished so the
     // caller does not branch on the backend. Always returns a request ID. `clips` add verified event
     // audio on a local workspace; a remote host rejects them. `layoutId` selects a report layout of the

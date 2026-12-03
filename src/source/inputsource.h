@@ -55,8 +55,8 @@ class InputSource : public Abstract::Source, public Meta::Input
     //meta properties
     Q_PROPERTY(float gain READ gain WRITE setGain NOTIFY gainChanged)
     Q_PROPERTY(float offset READ offset WRITE setOffset NOTIFY offsetChanged)
-    Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrection WRITE
-                   setLocationCorrection NOTIFY locationCorrectionChanged)
+    Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrection WRITE setLocationCorrection
+                   NOTIFY locationCorrectionChanged)
     Q_PROPERTY(QString configurationError READ configurationError NOTIFY configurationErrorChanged FINAL)
     Q_PROPERTY(QString inputGain READ inputGainText NOTIFY inputGainChanged FINAL)
     Q_PROPERTY(QString changesSinceCalibration READ changesSinceCalibration NOTIFY calibrationStateChanged FINAL)

@@ -1512,7 +1512,8 @@ private slots:
         QString importError;
         QVERIFY2(importRecordingAsync(workspace, fixture.measurementId, recordingDirectory, &importError),
                  qPrintable(importError));
-        const auto evidence = testsupport::measurementJson(workspace).first().toMap().value("recordingEvidence").toMap();
+        const auto evidence =
+            testsupport::measurementJson(workspace).first().toMap().value("recordingEvidence").toMap();
         QVERIFY(evidence.value("workerError").toString().isEmpty());
         const auto point = evidence.value("points").toList().first().toMap();
         QVERIFY(point.value("inputComplete").toBool());
@@ -1541,13 +1542,12 @@ private slots:
         QList<workspace::EventClipSelection> tooMany;
         for (int index = 0; index < 4097; ++index)
             tooMany.append(clip);
-        const QList<QList<workspace::EventClipSelection>> invalid{
-            {},
-            {clip, clip},
-            {{fixture.measurementPointId, otherId}},
-            {{otherId, fixture.clipId}},
-            {{fixture.measurementPointId, "not-an-id"}},
-            tooMany};
+        const QList<QList<workspace::EventClipSelection>> invalid{{},
+                                                                  {clip, clip},
+                                                                  {{fixture.measurementPointId, otherId}},
+                                                                  {{otherId, fixture.clipId}},
+                                                                  {{fixture.measurementPointId, "not-an-id"}},
+                                                                  tooMany};
         for (const auto& selection : invalid) {
             QVERIFY(workspace.exportEventAudioAsync(fixture.measurementId, targetUrl, selection).isEmpty());
             QVERIFY(!workspace.lastError().isEmpty());
@@ -1908,7 +1908,8 @@ private slots:
         QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, dragEnd.toPoint(), 10);
         QTRY_VERIFY(viewState->property("layout") != layoutBeforeDrag);
         // Without an explicit choice, observation shows the job profile as reference.
-        const auto jobProfileId = testsupport::jobJson(workspace).first().toMap().value("profile").toMap().value("id").toString();
+        const auto jobProfileId =
+            testsupport::jobJson(workspace).first().toMap().value("profile").toMap().value("id").toString();
         QVERIFY(!jobProfileId.isEmpty());
         QCOMPARE(dashboard->property("activeProfile").value<workspace::Profile>().id, jobProfileId);
         QTRY_COMPARE(dashboard->property("rules").toList().first().toMap().value("status").toString(), "over-limit");
@@ -2310,7 +2311,8 @@ private slots:
         jobSelector = findVisual(window->contentItem(), "measurementJobSelector", true);
         QVERIFY(jobSelector->setProperty("currentIndex", 1));
         QVERIFY(QMetaObject::invokeMethod(jobSelector, "activated", Q_ARG(int, 1)));
-        QCOMPARE(first->property("selectedJobId").toString(), testsupport::jobJson(workspace).last().toMap().value("id").toString());
+        QCOMPARE(first->property("selectedJobId").toString(),
+                 testsupport::jobJson(workspace).last().toMap().value("id").toString());
         QVERIFY(first->setProperty("selectedJobId", jobId));
         QTRY_COMPARE(jobSelector->property("currentIndex").toInt(), 0);
         QVERIFY(first->setProperty("selectedMeasurementId", firstId));
@@ -2351,8 +2353,15 @@ private slots:
             binding = {{"device", "fixture"}, {"channel", 0}, {"channels", 1}, {"sampleRate", 48000}};
             return true;
         });
-        const auto measurementPointId =
-            testsupport::measurementJson(workspace).first().toMap().value("points").toList().first().toMap().value("id").toString();
+        const auto measurementPointId = testsupport::measurementJson(workspace)
+                                            .first()
+                                            .toMap()
+                                            .value("points")
+                                            .toList()
+                                            .first()
+                                            .toMap()
+                                            .value("id")
+                                            .toString();
         QVERIFY(!workspace.prepareRecording(secondId, true).isEmpty());
         auto* secondWindow = qobject_cast<QQuickWindow*>(second.get());
         QVERIFY(secondWindow);
@@ -3026,7 +3035,15 @@ private slots:
             window, Qt::LeftButton, Qt::NoModifier,
             saveLocation->mapToScene(QPointF(saveLocation->width() / 2, saveLocation->height() / 2)).toPoint());
         QTRY_COMPARE(testsupport::jobJson(workspace).last().toMap().value("points").toList().size(), 1);
-        QCOMPARE(testsupport::jobJson(workspace).last().toMap().value("points").toList().first().toMap().value("name").toString(),
+        QCOMPARE(testsupport::jobJson(workspace)
+                     .last()
+                     .toMap()
+                     .value("points")
+                     .toList()
+                     .first()
+                     .toMap()
+                     .value("name")
+                     .toString(),
                  QString("FOH"));
         QTRY_VERIFY(!locationEditor->property("visible").toBool());
         QCOMPARE(root->property("page").toInt(), static_cast<int>(MeasurementPage::Setup));
@@ -3051,7 +3068,7 @@ private slots:
         const QVariantMap extraRule{
             {"id", "extra-slow"}, {"metric", "slowMaximumADb"}, {"limitDb", 1000}, {"comparison", "less-or-equal"}};
         QVERIFY(workspace.createJob("Profile editing", "custom", {QJsonObject::fromVariantMap(extraRule)},
-                                     "Operator policy"));
+                                    "Operator policy"));
         const auto jobId = testsupport::jobJson(workspace).first().toMap().value("id").toString();
         QVERIFY(workspace.addPoint(jobId, "FOH", QUuid::createUuid().toString(),
                                    {{"microphone", "Test mic"},
@@ -3141,7 +3158,8 @@ private slots:
         QVERIFY(profileControl("measurementJobProfile")->setProperty("currentIndex", dinIndex));
         QVERIFY(QMetaObject::invokeMethod(profileControl("applyMeasurementProfile"), "clicked"));
         QTRY_VERIFY(!profileDialog->property("visible").toBool());
-        QCOMPARE(testsupport::jobJson(workspace).first().toMap().value("profile").toMap().value("id").toString(), "din15905-5-2022");
+        QCOMPARE(testsupport::jobJson(workspace).first().toMap().value("profile").toMap().value("id").toString(),
+                 "din15905-5-2022");
         QVERIFY(!findVisual(window->contentItem(), "editAudienceLocations"));
         auto* prepare = findVisual(window->contentItem(), "newLocalMeasurement", true);
         QVERIFY(prepare);
@@ -3164,7 +3182,8 @@ private slots:
         QTRY_VERIFY(!testsupport::measurementJson(workspace).isEmpty());
         QVERIFY(!find("audienceCorrectionA"));
         QVERIFY(!find("audienceMicrophoneLocation"));
-        const auto point = testsupport::measurementJson(workspace).first().toMap().value("points").toList().first().toMap();
+        const auto point =
+            testsupport::measurementJson(workspace).first().toMap().value("points").toList().first().toMap();
         auto* assistant = find("guidedLocationCorrection");
         QVERIFY(assistant);
         QVERIFY(QMetaObject::invokeMethod(assistant, "openFor",
@@ -3234,7 +3253,8 @@ private slots:
         }
         QSqlDatabase::removeDatabase(connectionName);
         QVERIFY(workspace.reload());
-        const auto point = testsupport::measurementJson(workspace).first().toMap().value("points").toList().first().toMap();
+        const auto point =
+            testsupport::measurementJson(workspace).first().toMap().value("points").toList().first().toMap();
         const auto measurementPointId = point.value("id").toString();
         auto source = sourceSnapshot;
         const auto originalSource = source;
@@ -3756,7 +3776,8 @@ private slots:
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
         window->resize(1200, 1000);
-        QVERIFY(window->setProperty("selectedMeasurementId", testsupport::measurementJson(workspace).first().toMap().value("id")));
+        QVERIFY(window->setProperty("selectedMeasurementId",
+                                    testsupport::measurementJson(workspace).first().toMap().value("id")));
         QVERIFY(window->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
         window->show();
         QTest::qWait(250);
@@ -3816,7 +3837,8 @@ private slots:
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
         QVERIFY(window);
         window->resize(1200, 1000);
-        QVERIFY(window->setProperty("selectedMeasurementId", testsupport::measurementJson(workspace).first().toMap().value("id")));
+        QVERIFY(window->setProperty("selectedMeasurementId",
+                                    testsupport::measurementJson(workspace).first().toMap().value("id")));
         QVERIFY(window->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
         window->show();
         QTest::qWait(250);
@@ -4465,7 +4487,8 @@ private slots:
                                         {"calibrator", "Test calibrator"},
                                         {"sourceSnapshot", source}}));
             QVERIFY(workspace.prepareMeasurement(jobId, "Prepared measurement", "Operator"));
-            preparedPoint = testsupport::measurementJson(workspace).first().toMap().value("points").toList().first().toMap();
+            preparedPoint =
+                testsupport::measurementJson(workspace).first().toMap().value("points").toList().first().toMap();
         }
         worker::WorkerServer server(directory.filePath("worker"));
         server.setInputOpener([](const QString&, InputDevice* endpoint, const audio::Format& format) {
@@ -4583,7 +4606,8 @@ private slots:
         QCOMPARE(testsupport::measurementJson(workspace).size(), prepared ? 1 : 0);
         QCOMPARE(testsupport::jobJson(workspace).size(), prepared ? 1 : 0);
         if (prepared) {
-            const auto point = testsupport::measurementJson(workspace).first().toMap().value("points").toList().first().toMap();
+            const auto point =
+                testsupport::measurementJson(workspace).first().toMap().value("points").toList().first().toMap();
             QCOMPARE(point.value("id"), preparedPoint.value("id"));
             const auto checks = point.value("checks").toList();
             QCOMPARE(checks.size(), 2);
@@ -4685,8 +4709,15 @@ private slots:
              {"sourceSnapshot", QJsonObject{{"gain", 0}, {"dataChanel", 1}, {"deviceName", "USB Audio"}}}}));
         if (audience) {
             QVERIFY(workspace.updateJobProfile(jobId, "din15905-5-2022"));
-            const auto jobPointId =
-                testsupport::jobJson(workspace).first().toMap().value("points").toList().first().toMap().value("id").toString();
+            const auto jobPointId = testsupport::jobJson(workspace)
+                                        .first()
+                                        .toMap()
+                                        .value("points")
+                                        .toList()
+                                        .first()
+                                        .toMap()
+                                        .value("id")
+                                        .toString();
             QVERIFY(workspace.updateAudienceLocation(
                 jobId, jobPointId, fixtureTransferLocation("FOH", "Front row", 3.5, -2.0, "Comparison measurement")));
         }
@@ -4798,14 +4829,22 @@ private slots:
                                     .arg(jobFlickable->property("contentHeight").toDouble())
                                     .arg(jobFlickable->property("contentY").toDouble())));
         }
-        const auto measurementPointId =
-            testsupport::measurementJson(workspace).first().toMap().value("points").toList().first().toMap().value("id").toString();
+        const auto measurementPointId = testsupport::measurementJson(workspace)
+                                            .first()
+                                            .toMap()
+                                            .value("points")
+                                            .toList()
+                                            .first()
+                                            .toMap()
+                                            .value("id")
+                                            .toString();
         QVERIFY2(testsupport::recordCapturedPreCheck(workspace, measurementPointId, directory.path(),
                                                      {{"operatorName", "Operator"},
                                                       {"calibrator", "Calibrator / 789"},
                                                       {"evidenceReference", "Protocol 123"}}),
                  qPrintable(workspace.lastError()));
-        const auto point = testsupport::measurementJson(workspace).first().toMap().value("points").toList().first().toMap();
+        const auto point =
+            testsupport::measurementJson(workspace).first().toMap().value("points").toList().first().toMap();
         QCOMPARE(point.value("checks").toList().size(), 1);
         QCOMPARE(point.value("preCheckStatus").toString(), "unassessed");
         QCOMPARE(testsupport::measurementJson(workspace).first().toMap().value("recording").toBool(), false);
@@ -5087,8 +5126,9 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("measurementRecording"), "clicked"));
         QTRY_COMPARE(root->property("page").toInt(), static_cast<int>(MeasurementPage::Live));
         QTRY_COMPARE(find("measurementRecordingStatus")->property("text").toString(), QString("Recording"));
-        QVERIFY(!workspace.recordingRequest(testsupport::measurementJson(workspace).first().toMap().value("id").toString())
-                     .contains("shortLeqWindowMinutes"));
+        QVERIFY(
+            !workspace.recordingRequest(testsupport::measurementJson(workspace).first().toMap().value("id").toString())
+                 .contains("shortLeqWindowMinutes"));
         auto* lifecycleHost = qmlservices::Instance<control::Host>::get();
         QVERIFY(lifecycleHost);
         QSignalSpy lifecycleCommands(lifecycleHost, &control::Host::commandFinished);
@@ -5110,7 +5150,8 @@ private slots:
         QVERIFY(lifecycleReply(unconfirmedStop).at(3).toString().contains("explicit confirmation"));
         QCOMPARE(worker.recordingFor(recordedId).state, QString("recording"));
         QVERIFY(worker.recordingMayBeActive());
-        QCOMPARE(testsupport::measurementJson(workspace).first().toMap().value("state").toString(), "recording-requested");
+        QCOMPARE(testsupport::measurementJson(workspace).first().toMap().value("state").toString(),
+                 "recording-requested");
         QVERIFY(!find("capturedPreCheck")->property("visible").toBool());
         QTest::qWait(50);
         QVERIFY(QMetaObject::invokeMethod(find("stopMeasurementRecording"), "clicked"));
@@ -5127,7 +5168,8 @@ private slots:
         }
         QTRY_COMPARE(worker.recordingFor(recordedId).state, QString("stopped"));
         QTRY_VERIFY(!find("dashboardStopConfirmation")->property("visible").toBool());
-        QTRY_COMPARE(testsupport::measurementJson(workspace).first().toMap().value("state").toString(), QString("recorded"));
+        QTRY_COMPARE(testsupport::measurementJson(workspace).first().toMap().value("state").toString(),
+                     QString("recorded"));
         if (verifyWhileRemote) {
             QVERIFY(measurementsView->setProperty("remotePreparationContext", false));
             QVERIFY(measurementsView->setProperty("selectedRemoteHost",
@@ -5389,14 +5431,14 @@ private slots:
             QVERIFY(shortDetail.contains("Next: record"));
             QVERIFY(!shortDetail.contains("gain", Qt::CaseInsensitive));
         }
-        QCOMPARE(testsupport::measurementJson(workspace).first().toMap().value("profileAssessment").toMap(), comparison);
+        QCOMPARE(testsupport::measurementJson(workspace).first().toMap().value("profileAssessment").toMap(),
+                 comparison);
         QVERIFY(!sealed.value("manifestSha256").toString().isEmpty());
         QVERIFY(importRecordingAsync(workspace, measurementId, recordingDirectory));
         const auto missingPostReport =
             workspace.exportRecordedReport(measurementId, QUrl::fromLocalFile(directory.path()), "de");
         QVERIFY(!missingPostReport.isEmpty());
-        QFile missingPostSnapshot(
-            exportedreport::snapshotPath(missingPostReport.directory.toLocalFile()));
+        QFile missingPostSnapshot(exportedreport::snapshotPath(missingPostReport.directory.toLocalFile()));
         QVERIFY(missingPostSnapshot.open(QIODevice::ReadOnly));
         QString germanHtml, germanError;
         QVERIFY(report::measurementReportHtml(QJsonDocument::fromJson(missingPostSnapshot.readAll()).object(), {},
@@ -5455,7 +5497,8 @@ private slots:
                                       .toMap();
         QCOMPARE(capturedPost.value("observation").toMap().value("phase").toString(), "post");
         QVERIFY(workspace.applyCapturedGain(measurementPointId, capturedPost.value("id").toString(), true).isEmpty());
-        const auto finalPoint = testsupport::measurementJson(workspace).first().toMap().value("points").toList().first().toMap();
+        const auto finalPoint =
+            testsupport::measurementJson(workspace).first().toMap().value("points").toList().first().toMap();
         QCOMPARE(finalPoint.value("postCheckStatus").toString(), "unassessed");
         QCOMPARE(
             finalPoint.value("checks").toList().last().toMap().value("observation").toMap().value("phase").toString(),
@@ -5554,7 +5597,8 @@ private slots:
         workspace::Workspace reopenedWorkspace(directory.filePath("workspace.sqlite"));
         QVERIFY(reopenedWorkspace.initialize());
         QCOMPARE(testsupport::measurementJson(reopenedWorkspace).first().toMap().value("state").toString(), "recorded");
-        QCOMPARE(testsupport::measurementJson(reopenedWorkspace).first().toMap().value("recordingEvidence").toMap(), sealed);
+        QCOMPARE(testsupport::measurementJson(reopenedWorkspace).first().toMap().value("recordingEvidence").toMap(),
+                 sealed);
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
     }
 };

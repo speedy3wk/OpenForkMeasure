@@ -195,8 +195,8 @@ QJsonObject LocationCorrection::toJson() const
 bool LocationCorrection::isEmpty() const
 {
     return !hasEnabled && !enabled && method.isNull() && measurementLocation.isNull() && referenceLocation.isNull() &&
-           evidence.isNull() && !hasBands && bands.isEmpty() && !hasCurveDb && curveDb.isEmpty() &&
-           !hasCaptures && captures.isEmpty();
+           evidence.isNull() && !hasBands && bands.isEmpty() && !hasCurveDb && curveDb.isEmpty() && !hasCaptures &&
+           captures.isEmpty();
 }
 
 math::LocationCorrection LocationCorrection::acoustics() const
@@ -273,14 +273,17 @@ RangeShortfall RangeShortfall::fromJson(const QJsonObject& shortfall)
 
 QJsonObject RangeShortfall::toJson() const
 {
-    return {{"label", label}, {"requiredDb", requiredDb}, {"unit", unit},
-            {"limitDb", limitDb}, {"availableDb", availableDb}};
+    return {{"label", label},
+            {"requiredDb", requiredDb},
+            {"unit", unit},
+            {"limitDb", limitDb},
+            {"availableDb", availableDb}};
 }
 
 bool RangeShortfall::operator==(const RangeShortfall& other) const
 {
-    return label == other.label && requiredDb == other.requiredDb && unit == other.unit &&
-           limitDb == other.limitDb && availableDb == other.availableDb;
+    return label == other.label && requiredDb == other.requiredDb && unit == other.unit && limitDb == other.limitDb &&
+           availableDb == other.availableDb;
 }
 
 MeasurementRange MeasurementRange::fromJson(const QJsonObject& range)
@@ -394,42 +397,77 @@ namespace
 {
 
 constexpr std::pair<const char*, std::optional<quint64> RecordingPoint::*> PointCounts[]{
-    {"committedFrames", &RecordingPoint::committedFrameCount}, {"droppedFrames", &RecordingPoint::droppedFrameCount},
-    {"missingSamples", &RecordingPoint::missingSampleCount}, {"uncertainIntervals", &RecordingPoint::uncertainIntervalCount},
-    {"invalidSamples", &RecordingPoint::invalidSampleCount}, {"clippedSamples", &RecordingPoint::clippedSampleCount},
-    {"sampleCount", &RecordingPoint::sampleCount}, {"rejectedBlocks", &RecordingPoint::rejectedBlocks},
-    {"chunkCount", &RecordingPoint::chunkCount}, {"weightedASamples", &RecordingPoint::weightedASamples},
-    {"weightedCSamples", &RecordingPoint::weightedCSamples}, {"lcpeakPeakSample", &RecordingPoint::peakSample}};
+    {"committedFrames", &RecordingPoint::committedFrameCount},
+    {"droppedFrames", &RecordingPoint::droppedFrameCount},
+    {"missingSamples", &RecordingPoint::missingSampleCount},
+    {"uncertainIntervals", &RecordingPoint::uncertainIntervalCount},
+    {"invalidSamples", &RecordingPoint::invalidSampleCount},
+    {"clippedSamples", &RecordingPoint::clippedSampleCount},
+    {"sampleCount", &RecordingPoint::sampleCount},
+    {"rejectedBlocks", &RecordingPoint::rejectedBlocks},
+    {"chunkCount", &RecordingPoint::chunkCount},
+    {"weightedASamples", &RecordingPoint::weightedASamples},
+    {"weightedCSamples", &RecordingPoint::weightedCSamples},
+    {"lcpeakPeakSample", &RecordingPoint::peakSample}};
 constexpr std::pair<const char*, std::optional<double> RecordingPoint::*> PointNumbers[]{
-    {"durationSeconds", &RecordingPoint::duration}, {"pascalsPerFullScale", &RecordingPoint::pressureScale},
-    {"sumSquaredFullScale", &RecordingPoint::sumSquaredFullScale}, {"peakFullScale", &RecordingPoint::peakFullScale}};
+    {"durationSeconds", &RecordingPoint::duration},
+    {"pascalsPerFullScale", &RecordingPoint::pressureScale},
+    {"sumSquaredFullScale", &RecordingPoint::sumSquaredFullScale},
+    {"peakFullScale", &RecordingPoint::peakFullScale}};
 constexpr std::pair<const char*, std::optional<int> RecordingPoint::*> PointIntegers[]{
     {"sampleRate", &RecordingPoint::rate}, {"closureReason", &RecordingPoint::closureReason}};
 constexpr std::pair<const char*, std::optional<bool> RecordingPoint::*> PointFlags[]{
-    {"inputComplete", &RecordingPoint::complete}, {"levelsValid", &RecordingPoint::levelsValid},
-    {"finished", &RecordingPoint::finished}, {"endedIrregularly", &RecordingPoint::endedIrregularly},
-    {"weightedAAvailable", &RecordingPoint::weightedAAvailable}, {"weightedCAvailable", &RecordingPoint::weightedCAvailable}};
+    {"inputComplete", &RecordingPoint::complete},
+    {"levelsValid", &RecordingPoint::levelsValid},
+    {"finished", &RecordingPoint::finished},
+    {"endedIrregularly", &RecordingPoint::endedIrregularly},
+    {"weightedAAvailable", &RecordingPoint::weightedAAvailable},
+    {"weightedCAvailable", &RecordingPoint::weightedCAvailable}};
 constexpr std::pair<const char*, std::optional<QString> RecordingPoint::*> PointTimes[]{
-    {"measurementTimeZone", &RecordingPoint::timeZone}, {"lcpeakPeakUtc", &RecordingPoint::peakUtc},
+    {"measurementTimeZone", &RecordingPoint::timeZone},    {"lcpeakPeakUtc", &RecordingPoint::peakUtc},
     {"fastMaximumAUtc", &RecordingPoint::fastMaximumAUtc}, {"slowMaximumAUtc", &RecordingPoint::slowMaximumAUtc},
     {"fastMaximumCUtc", &RecordingPoint::fastMaximumCUtc}, {"slowMaximumCUtc", &RecordingPoint::slowMaximumCUtc}};
 constexpr std::pair<const char*, QString RecordingPoint::*> PointStrings[]{
-    {"id", &RecordingPoint::id}, {"name", &RecordingPoint::name}, {"sourceId", &RecordingPoint::sourceId},
-    {"device", &RecordingPoint::device}, {"timeResponse", &RecordingPoint::timeResponse},
-    {"lastDigest", &RecordingPoint::lastDigest}, {"profileLevelsError", &RecordingPoint::profileLevelsError},
-    {"halfHourLeqAError", &RecordingPoint::halfHourLeqAError}, {"lcpeakPeakEstimateMethod", &RecordingPoint::peakEstimateMethod}};
+    {"id", &RecordingPoint::id},
+    {"name", &RecordingPoint::name},
+    {"sourceId", &RecordingPoint::sourceId},
+    {"device", &RecordingPoint::device},
+    {"timeResponse", &RecordingPoint::timeResponse},
+    {"lastDigest", &RecordingPoint::lastDigest},
+    {"profileLevelsError", &RecordingPoint::profileLevelsError},
+    {"halfHourLeqAError", &RecordingPoint::halfHourLeqAError},
+    {"lcpeakPeakEstimateMethod", &RecordingPoint::peakEstimateMethod}};
 constexpr std::pair<const char*, QJsonArray RecordingPoint::*> PointArrays[]{
-    {"halfHourLeqA", &RecordingPoint::halfHourLeqA}, {"timeline", &RecordingPoint::timeline},
+    {"halfHourLeqA", &RecordingPoint::halfHourLeqA},
+    {"timeline", &RecordingPoint::timeline},
     {"locationSpectrum", &RecordingPoint::locationSpectrum}};
 constexpr std::pair<const char*, QJsonObject RecordingPoint::*> PointObjects[]{
-    {"fieldCheck", &RecordingPoint::fieldCheck}, {"profileLevels", &RecordingPoint::profileLevels},
-    {"noiseDosePercent", &RecordingPoint::noiseDosePercent}, {"eventAudio", &RecordingPoint::eventAudio},
-    {"inputGain", &RecordingPoint::inputGain}, {"audienceLocation", &RecordingPoint::audienceLocation}};
-constexpr const char* PointLevels[]{
-    "leqADb", "leqCDb", "leqZDb", "sampledPeakADb", "sampledPeakCDb", "sampledPeakZDb",
-    "fastADb", "fastCDb", "fastZDb", "slowADb", "slowCDb", "slowZDb", "fastMaximumADb", "fastMaximumCDb",
-    "fastMaximumZDb", "slowMaximumADb", "slowMaximumCDb", "slowMaximumZDb", "lcpeakSampledEstimateDb",
-    "lcpeakInterpolatedEstimateDb"};
+    {"fieldCheck", &RecordingPoint::fieldCheck},
+    {"profileLevels", &RecordingPoint::profileLevels},
+    {"noiseDosePercent", &RecordingPoint::noiseDosePercent},
+    {"eventAudio", &RecordingPoint::eventAudio},
+    {"inputGain", &RecordingPoint::inputGain},
+    {"audienceLocation", &RecordingPoint::audienceLocation}};
+constexpr const char* PointLevels[]{"leqADb",
+                                    "leqCDb",
+                                    "leqZDb",
+                                    "sampledPeakADb",
+                                    "sampledPeakCDb",
+                                    "sampledPeakZDb",
+                                    "fastADb",
+                                    "fastCDb",
+                                    "fastZDb",
+                                    "slowADb",
+                                    "slowCDb",
+                                    "slowZDb",
+                                    "fastMaximumADb",
+                                    "fastMaximumCDb",
+                                    "fastMaximumZDb",
+                                    "slowMaximumADb",
+                                    "slowMaximumCDb",
+                                    "slowMaximumZDb",
+                                    "lcpeakSampledEstimateDb",
+                                    "lcpeakInterpolatedEstimateDb"};
 
 bool readCount(const QJsonValue& value, quint64& count)
 {
@@ -768,10 +806,11 @@ bool Recording::operator==(const Recording& other) const
            lastUpdateUtc == other.lastUpdateUtc && lastError == other.lastError && error == other.error &&
            pendingCommand == other.pendingCommand && directory == other.directory && startedUtc == other.startedUtc &&
            observing == other.observing && observerCount == other.observerCount && points == other.points &&
-           assessment == other.assessment && statusAgeMs == other.statusAgeMs && hasStatusAgeMs == other.hasStatusAgeMs &&
-           assessmentLabel == other.assessmentLabel && kind == other.kind && captureKind == other.captureKind &&
-           postCheck == other.postCheck && endedUtc == other.endedUtc && updatedUtc == other.updatedUtc &&
-           schema == other.schema && fieldCheck == other.fieldCheck && request == other.request;
+           assessment == other.assessment && statusAgeMs == other.statusAgeMs &&
+           hasStatusAgeMs == other.hasStatusAgeMs && assessmentLabel == other.assessmentLabel && kind == other.kind &&
+           captureKind == other.captureKind && postCheck == other.postCheck && endedUtc == other.endedUtc &&
+           updatedUtc == other.updatedUtc && schema == other.schema && fieldCheck == other.fieldCheck &&
+           request == other.request;
 }
 
 Recordings Recordings::fromJson(const QJsonObject& recordings)
@@ -884,11 +923,10 @@ ProfileRule ProfileRule::fromJson(const QJsonObject& rule)
         result.doseLimitPercent = rule.value("doseLimitPercent").toDouble();
     if (rule.value("dosimeter").isObject()) {
         const auto dose = rule.value("dosimeter").toObject();
-        result.dosimeter = math::DosimeterSettings{dose.value("criterionLevelDb").toDouble(),
-                                                   dose.value("criterionHours").toDouble(),
-                                                   dose.value("exchangeRateDb").toDouble(),
-                                                   dose.value("thresholdDb").toDouble(),
-                                                   dose.value("twaLog10FactorDb").toDouble()};
+        result.dosimeter =
+            math::DosimeterSettings{dose.value("criterionLevelDb").toDouble(), dose.value("criterionHours").toDouble(),
+                                    dose.value("exchangeRateDb").toDouble(), dose.value("thresholdDb").toDouble(),
+                                    dose.value("twaLog10FactorDb").toDouble()};
     }
     return result;
 }
@@ -966,8 +1004,8 @@ QJsonObject Profile::toJson() const
     QJsonArray rules;
     for (const auto& rule : assessmentRules)
         rules.append(rule.toJson());
-    QJsonObject result{{"id", id}, {"name", name}, {"scope", scope}, {"source", source},
-                       {"revision", revision}, {"assessmentRules", rules}};
+    QJsonObject result{{"id", id},         {"name", name},         {"scope", scope},
+                       {"source", source}, {"revision", revision}, {"assessmentRules", rules}};
     if (!kind.isNull())
         result.insert("kind", kind);
     if (saved)
@@ -1128,14 +1166,8 @@ QJsonObject Job::toJson() const
     QJsonArray pointArray;
     for (const auto& point : points)
         pointArray.append(point.toJson());
-    return {{"id", id},
-            {"name", name},
-            {"profile", profileSnapshot},
-            {"createdUtc", createdUtc},
-            {"state", state},
-            {"venue", venue},
-            {"client", client},
-            {"points", pointArray}};
+    return {{"id", id},       {"name", name},   {"profile", profileSnapshot}, {"createdUtc", createdUtc},
+            {"state", state}, {"venue", venue}, {"client", client},           {"points", pointArray}};
 }
 
 JobState::State Job::stateValue() const
@@ -1149,8 +1181,9 @@ JobState::State Job::stateValue() const
 
 bool Job::operator==(const Job& other) const
 {
-    return id == other.id && name == other.name && profileSnapshot == other.profileSnapshot && createdUtc == other.createdUtc &&
-           state == other.state && venue == other.venue && client == other.client && points == other.points;
+    return id == other.id && name == other.name && profileSnapshot == other.profileSnapshot &&
+           createdUtc == other.createdUtc && state == other.state && venue == other.venue && client == other.client &&
+           points == other.points;
 }
 
 PointSnapshot PointSnapshot::fromJson(const QJsonObject& snapshot)
@@ -1375,8 +1408,9 @@ QJsonObject MeasurementData::toJson() const
 bool MeasurementData::operator==(const MeasurementData& other) const
 {
     return id == other.id && jobId == other.jobId && name == other.name && operatorName == other.operatorName &&
-           displayName == other.displayName && createdUtc == other.createdUtc && profileSnapshot == other.profileSnapshot &&
-           state == other.state && points == other.points && recordingEvidence == other.recordingEvidence &&
+           displayName == other.displayName && createdUtc == other.createdUtc &&
+           profileSnapshot == other.profileSnapshot && state == other.state && points == other.points &&
+           recordingEvidence == other.recordingEvidence &&
            profileAssessmentSnapshot == other.profileAssessmentSnapshot && evidenceStatus == other.evidenceStatus &&
            recording == other.recording;
 }

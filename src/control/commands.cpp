@@ -204,9 +204,8 @@ CommandResult Commands::execute(const QString& operation, const QJsonObject& arg
     if (operation == "deletePoint")
         return boolean(m_workspace->deletePoint(argString(arguments, "jobId"), argString(arguments, "jobPointId")));
     if (operation == "updateAudienceLocation")
-        return boolean(m_workspace->updateAudienceLocation(argString(arguments, "jobId"),
-                                                           argString(arguments, "jobPointId"),
-                                                           arguments.value("location").toObject()));
+        return boolean(m_workspace->updateAudienceLocation(
+            argString(arguments, "jobId"), argString(arguments, "jobPointId"), arguments.value("location").toObject()));
     if (operation == "archiveDraft")
         return boolean(m_workspace->archiveDraft(argString(arguments, "jobId")));
     if (operation == "prepareMeasurement")

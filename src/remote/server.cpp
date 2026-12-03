@@ -1114,7 +1114,7 @@ QJsonObject Server::recordingSnapshots(const QSet<QString>& knownMeasurements) c
         recording.hasStatusAgeMs = true;
         if (knownMeasurements.contains(recording.measurementId))
             recording.assessment = m_workspace->assessRecording(recording.measurementId, recording.points,
-                                                               recording.fresh && recording.state == "recording");
+                                                                recording.fresh && recording.state == "recording");
     }
     return recordings.toJson();
 }

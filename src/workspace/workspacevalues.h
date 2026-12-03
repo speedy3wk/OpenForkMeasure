@@ -373,7 +373,6 @@ struct RecordingCommands {
     Q_PROPERTY(int count MEMBER count FINAL)
 
 public:
-
     //! The command for one measurement, or an empty one when none is pending.
     Q_INVOKABLE workspace::RecordingCommand forMeasurement(const QString& measurementId) const;
 
@@ -515,6 +514,7 @@ public:
     QString startedUtc;
     QString endedUtc;
     QList<RecordingPoint> points;
+
 private:
     QJsonObject m_snapshot;
 };

@@ -119,8 +119,7 @@ bool Host::updateTimelineSource(const workspace::RecordingPoint& point, const QJ
 }
 
 bool Host::updateRecordingTimelineSource(const QString& measurementId, const QString& measurementPointId,
-                                         const workspace::LocationCorrection& location,
-                                         const QString& contextId)
+                                         const workspace::LocationCorrection& location, const QString& contextId)
 {
     if (!m_worker || m_remoteHost)
         return false;

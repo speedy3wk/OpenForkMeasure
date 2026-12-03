@@ -82,14 +82,14 @@ public:
     // current job when the id is empty.
     Q_INVOKABLE QStringList availableChartTypes(const QString& profileId) const;
     bool createJob(const QString& name, const QString& profileId, const QJsonArray& assessmentRules = {},
-                               const QString& rationale = {});
+                   const QString& rationale = {});
     Q_INVOKABLE bool renameJob(const QString& jobId, const QString& name);
     // The optional venue and client of a draft job; both are printed in its reports when given.
     Q_INVOKABLE bool updateJobDetails(const QString& jobId, const QString& venue, const QString& client);
-    bool updateJobProfile(const QString& jobId, const QString& profileId,
-                          const QJsonArray& assessmentRules = {}, const QString& rationale = {});
+    bool updateJobProfile(const QString& jobId, const QString& profileId, const QJsonArray& assessmentRules = {},
+                          const QString& rationale = {});
     bool saveProfile(const QString& name, const QJsonArray& assessmentRules, const QString& rationale,
-                                 const QString& profileId = {});
+                     const QString& profileId = {});
     Q_INVOKABLE bool deleteProfile(const QString& profileId);
     // One report layout: {id, name, builtIn, sha256, layout} with the canonical layout JSON as a map; an
     // empty map and lastError for an unknown id. An empty id selects the built-in layout.
@@ -100,8 +100,8 @@ public:
     // Deletes a custom layout; the built-in layout cannot be deleted. Local only: the remote host refuses it.
     Q_INVOKABLE bool deleteReportLayout(const QString& layoutId);
     bool addPoint(const QString& jobId, const QString& name, const QString& sourceId, const QJsonObject& chain);
-    bool updatePoint(const QString& jobId, const QString& jobPointId, const QString& name,
-                     const QString& sourceId, const QJsonObject& chain);
+    bool updatePoint(const QString& jobId, const QString& jobPointId, const QString& name, const QString& sourceId,
+                     const QJsonObject& chain);
     Q_INVOKABLE bool deletePoint(const QString& jobId, const QString& jobPointId);
     bool updateAudienceLocation(const QString& jobId, const QString& jobPointId, const QJsonObject& location);
     Q_INVOKABLE bool archiveDraft(const QString& jobId);
@@ -169,10 +169,10 @@ public:
     // Test seam: `hook` runs on the staging thread before an asynchronous export stages its files.
     void setExportStagingHook(std::function<void()> hook);
     // Blocking variants of the same pipeline (the staging phase runs inline); an empty map means failure.
-    ReportExportResult exportMeasurementReport(const QString& measurementId, const QUrl& directory, const QString& language,
-                                        const QString& layoutId = {});
-    ReportExportResult exportRecordedReport(const QString& measurementId, const QUrl& directory, const QString& language,
-                                     const QString& layoutId = {});
+    ReportExportResult exportMeasurementReport(const QString& measurementId, const QUrl& directory,
+                                               const QString& language, const QString& layoutId = {});
+    ReportExportResult exportRecordedReport(const QString& measurementId, const QUrl& directory,
+                                            const QString& language, const QString& layoutId = {});
     using RecordingSourceResolver = std::function<bool(const QString&, const QJsonObject&, QJsonObject&, QString&)>;
     void setRecordingSourceResolver(const RecordingSourceResolver& resolver);
     // Switches an input source on before a recording uses it; false with a message if it cannot run.
@@ -285,8 +285,7 @@ private:
     static void followSource(QJsonObject& chain, const QJsonObject& source, const QString& pointName);
     QJsonObject updateLocationCorrection(const QString& measurementPointId, const QJsonObject& location,
                                          const QJsonObject& expectedSource);
-    bool selectProfile(const QString& profileId, const QJsonArray& rules, const QString& rationale,
-                       Profile& profile);
+    bool selectProfile(const QString& profileId, const QJsonArray& rules, const QString& rationale, Profile& profile);
     bool fail(const QString& message);
     bool resetSchema();
     bool transact(const std::function<bool()>& write);
@@ -299,8 +298,8 @@ private:
     bool measurementReportBase(const QString& measurementId, const QString& language, bool recorded,
                                QJsonObject& snapshot, MeasurementData& measurement);
     QString startExport(const std::shared_ptr<ReportExportJob>& job);
-    ReportExportResult exportReportBlocking(const QString& measurementId, const QUrl& directory, const QString& language,
-                                     bool recorded, const QString& layoutId);
+    ReportExportResult exportReportBlocking(const QString& measurementId, const QUrl& directory,
+                                            const QString& language, bool recorded, const QString& layoutId);
     std::shared_ptr<ReportExportJob> prepareReportExport(ExportKind kind, const QString& measurementId,
                                                          const QUrl& directory, const QString& language, bool recorded,
                                                          const QList<EventClipSelection>& clips,
@@ -308,15 +307,17 @@ private:
     bool resolveReportLayout(const QString& layoutId, report::ReportLayout& layout);
     bool loadSavedReportLayouts(QVector<report::ReportLayout>& layouts);
     bool prepareExportSource(ReportExportJob& job);
-    bool appendExportableClips(const QString& measurementId, const RecordingPoint& point, QList<EventClipSelection>& clips);
+    bool appendExportableClips(const QString& measurementId, const RecordingPoint& point,
+                               QList<EventClipSelection>& clips);
     bool journalExport(const ReportExportJob& job);
-    bool prepareReportEventAudio(const QString& measurementId, const QList<EventClipSelection>& clips, ReportExportJob& job);
+    bool prepareReportEventAudio(const QString& measurementId, const QList<EventClipSelection>& clips,
+                                 ReportExportJob& job);
     ReportExportResult publishReport(ReportExportJob& job, const QString& stagingError);
     bool reportSourceUnchanged(const ReportExportJob& job);
     bool eventAudioInventory(const QString& measurementId, const QString& measurementPointId,
                              storage::EventAudioInventory& inventory, QString& state);
-    bool recordingPointPosition(const MeasurementData& measurement, const QString& measurementPointId, quint64& lastFrame,
-                                quint32& sampleRate);
+    bool recordingPointPosition(const MeasurementData& measurement, const QString& measurementPointId,
+                                quint64& lastFrame, quint32& sampleRate);
     QJsonObject inspectCapturedCheck(const QString& measurementPointId, const QString& directory, bool post);
     QJsonObject inspectAcousticArchive(const QString& directory, const QString& measurementId,
                                        const QString& measurementPointId, const QString& sourceId,
@@ -349,15 +350,16 @@ private:
     bool verifyFrozenEventAudio(const MeasurementData& measurement, const QString& measurementPointId,
                                 const QVector<storage::EventAudioEvidence>& eventAudio);
     bool collectPointArchiveFiles(const QDir& pointDirectory, QStringList& files);
-    bool inspectDeletionPoint(const MeasurementData& measurement, const MeasurementPoint& preparedPoint, const QFileInfo& root,
-                              bool managed, DeletionPlan& plan);
+    bool inspectDeletionPoint(const MeasurementData& measurement, const MeasurementPoint& preparedPoint,
+                              const QFileInfo& root, bool managed, DeletionPlan& plan);
     bool inspectDeletionManifest(const QDir& directory, const QString& measurementId, DeletionPlan& plan);
     bool inspectDeletionRoots(DeletionPlan& plan);
     void restoreStagedDeletion(const StagedDeletion& staged);
     bool stageDeletion(const DeletionPlan& plan, StagedDeletion& staged);
     bool verifyJobMeasurements(const QString& jobId, QStringList expected);
     bool deleteJobRows(const QString& jobId, qsizetype measurementCount);
-    bool deleteMeasurementRows(const QList<MeasurementData>& measurements, const QString& deletedJobId, DeletionPlan& plan);
+    bool deleteMeasurementRows(const QList<MeasurementData>& measurements, const QString& deletedJobId,
+                               DeletionPlan& plan);
     struct LocationCapture;
     bool readLocationRequest(const QString& measurementPointId, const QString& captureId, LocationCapture& capture);
     bool readLocationManifest(const QString& measurementPointId, const QString& captureId, LocationCapture& capture);

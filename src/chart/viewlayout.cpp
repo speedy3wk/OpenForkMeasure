@@ -378,12 +378,11 @@ QJsonArray ViewLayout::factoryLayouts() const
             qWarning().noquote() << "Chart layout: ignoring the invalid factory layout" << id;
             continue;
         }
-        result.append(
-            QJsonObject{{"id", factoryPrefix() + id},
-                        {"name", spec.name},
-                        {"layout", layout},
-                        {"charts", charts},
-                        {"options", spec.options}});
+        result.append(QJsonObject{{"id", factoryPrefix() + id},
+                                  {"name", spec.name},
+                                  {"layout", layout},
+                                  {"charts", charts},
+                                  {"options", spec.options}});
     }
     return result;
 }

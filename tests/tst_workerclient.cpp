@@ -79,12 +79,9 @@ class WorkerClientTest : public QObject
 private slots:
     void recordingPointWirePreservesCountsAndUnavailableLevels()
     {
-        const QJsonObject wire{{"id", "point"},
-                               {"committedFrames", "9007199254740993"},
-                               {"sampleRate", 48000},
-                               {"lcpeakPeakSample", QJsonValue::Null},
-                               {"leqADb", "-inf"},
-                               {"leqCDb", QJsonValue::Null}};
+        const QJsonObject wire{{"id", "point"},       {"committedFrames", "9007199254740993"},
+                               {"sampleRate", 48000}, {"lcpeakPeakSample", QJsonValue::Null},
+                               {"leqADb", "-inf"},    {"leqCDb", QJsonValue::Null}};
         const auto point = workspace::RecordingPoint::fromJson(wire);
         QVERIFY(point.committedFrameCount.has_value());
         QCOMPARE(*point.committedFrameCount, quint64(9007199254740993ULL));

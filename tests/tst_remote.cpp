@@ -1233,13 +1233,15 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     sendPlanningCommand("updateJobProfile", {{"jobId", jobId}, {"profileId", templateId}});
     QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
     QCOMPARE(response.value("state").toString(), "completed");
-    QCOMPARE(testsupport::jobJson(workspace).first().toMap().value("profile").toMap().value("templateId").toString(), templateId);
+    QCOMPARE(testsupport::jobJson(workspace).first().toMap().value("profile").toMap().value("templateId").toString(),
+             templateId);
     QCOMPARE(testsupport::measurementJson(workspace).first().toMap().value("profile").toMap(), frozenProfile);
     sendPlanningCommand("deleteProfile", {{"profileId", templateId}});
     QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
     QCOMPARE(response.value("state").toString(), "completed");
     QCOMPARE(testsupport::profileJson(workspace).size(), profileCount);
-    QCOMPARE(testsupport::jobJson(workspace).first().toMap().value("profile").toMap().value("templateId").toString(), templateId);
+    QCOMPARE(testsupport::jobJson(workspace).first().toMap().value("profile").toMap().value("templateId").toString(),
+             templateId);
     for (const auto& operation : {QString("deleteJob"), QString("deleteMeasurement")}) {
         sendPlanningCommand(operation, {{"jobId", jobId}, {"measurementId", measurementId}});
         QTRY_COMPARE_WITH_TIMEOUT(replies, expectedReplies, 10000);
@@ -2217,8 +2219,15 @@ void RemoteIdentityTest::remoteCommandFailureSurfacesAndClears()
         QVERIFY(setupItem);
         setupItem->setParentItem(quickWindow->contentItem());
         QTRY_VERIFY(setup->property("jobEditable").toBool());
-        const auto jobPointId =
-            testsupport::jobJson(workspace).first().toMap().value("points").toList().first().toMap().value("id").toString();
+        const auto jobPointId = testsupport::jobJson(workspace)
+                                    .first()
+                                    .toMap()
+                                    .value("points")
+                                    .toList()
+                                    .first()
+                                    .toMap()
+                                    .value("id")
+                                    .toString();
         QObject* edit = nullptr;
         QObject* remove = nullptr;
         QTRY_VERIFY((edit = findVisual(setupItem, "editMeasurementPoint-" + jobPointId)) &&
@@ -3781,7 +3790,8 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QTRY_COMPARE_WITH_TIMEOUT(replies, boundaryReplies, 10000);
         QCOMPARE(response.value("state").toString(), QString("rejected"));
         QVERIFY(response.value("error").toString().contains("event-audio"));
-        QCOMPARE(testsupport::measurementJson(workspace).last().toMap().value("state").toString(), QString("preparing"));
+        QCOMPARE(testsupport::measurementJson(workspace).last().toMap().value("state").toString(),
+                 QString("preparing"));
     }
     auto audioArguments = recordingArguments;
     audioArguments.insert("eventAudioEnabled", true);

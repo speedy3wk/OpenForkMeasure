@@ -194,8 +194,8 @@ bool Workspace::loadMeasurements(QList<MeasurementData>& measurements, const QSt
         if (!readObject(measurementsQuery.value(5), measurement.profileSnapshot))
             return fail(tr("The measurement rule profile is damaged."));
         measurement.profile = Profile::fromJson(measurement.profileSnapshot);
-        if (const auto error = readMeasurementPoints(m_database, measurement.id, measurement.profileSnapshot,
-                                                     measurement.points);
+        if (const auto error =
+                readMeasurementPoints(m_database, measurement.id, measurement.profileSnapshot, measurement.points);
             !error.isEmpty())
             return fail(error);
         QJsonObject recordingRequest;
@@ -204,7 +204,7 @@ bool Workspace::loadMeasurements(QList<MeasurementData>& measurements, const QSt
         QJsonObject recorded;
         if (!readMeasurementEvent(measurement.id, "measurement-recording-imported", recorded))
             return false;
-        measurement.state = !recorded.isEmpty() ? QStringLiteral("recorded")
+        measurement.state = !recorded.isEmpty()           ? QStringLiteral("recorded")
                             : !recordingRequest.isEmpty() ? QStringLiteral("recording-requested")
                                                           : measurementsQuery.value(6).toString();
         measurement.recordingEvidence = RecordingEvidence::fromJson(recorded);
@@ -352,8 +352,7 @@ bool Workspace::collectDeletionTargets(const QList<MeasurementData>& measurement
             plan.operationOwners.insert(id, measurementId);
         }
         for (const auto& root : measurementRoots) {
-            if (plan.rootMeasurements.contains(root) &&
-                plan.rootMeasurements.value(root)->id != measurementId)
+            if (plan.rootMeasurements.contains(root) && plan.rootMeasurements.value(root)->id != measurementId)
                 return fail(tr("Two measurements share an archive directory. No files were deleted."));
             plan.rootMeasurements.insert(root, &measurement);
         }
@@ -607,8 +606,7 @@ bool Workspace::deleteMeasurementRows(const QList<MeasurementData>& measurements
             if (!query.exec())
                 return fail(tr("Cannot delete the measurement: %1").arg(query.lastError().text()));
         }
-        if (!appendEvent(measurement.jobId, "measurement-deleted",
-                         {{"measurementId", measurementId}}))
+        if (!appendEvent(measurement.jobId, "measurement-deleted", {{"measurementId", measurementId}}))
             return false;
     }
     // Hidden points live only as long as a measurement still references them.

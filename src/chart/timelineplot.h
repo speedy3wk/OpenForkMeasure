@@ -187,8 +187,8 @@ public:
     //! Evaluated profile rules; they supply limits, curve corrections and default curves.
     Q_PROPERTY(QList<workspace::ProfileRule> rules READ rules WRITE setRules NOTIFY rulesChanged FINAL)
     //! Measured location transfer; every curve is corrected from the same bands.
-    Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrection WRITE
-                   setLocationCorrection NOTIFY correctionChanged)
+    Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrection WRITE setLocationCorrection
+                   NOTIFY correctionChanged)
     Q_PROPERTY(
         QString unavailableReason READ unavailableReason WRITE setUnavailableReason NOTIFY unavailableReasonChanged)
     Q_PROPERTY(bool autoRange READ autoRange WRITE setAutoRange NOTIFY autoRangeChanged)

@@ -241,8 +241,7 @@ EventAudioPlayer::EventAudioPlayer(workspace::Workspace* workspace, const QStrin
                 return;
             const auto* current = m_workspace->measurement(m_measurementId);
             if (!current || current->state() != m_measurementState ||
-                (m_measurementState == "recorded" &&
-                 current->data().recordingEvidence.toJson() != m_recordingEvidence))
+                (m_measurementState == "recorded" && current->data().recordingEvidence.toJson() != m_recordingEvidence))
                 stop();
         });
     }

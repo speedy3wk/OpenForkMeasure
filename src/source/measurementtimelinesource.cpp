@@ -141,8 +141,8 @@ Abstract::StatisticReading MeasurementTimelineSource::levelStatistic(Abstract::L
         break;
     case LevelStatistic::LeqMaximum: {
         result.observedSeconds = std::min(result.observedSeconds, minutes * 60.0);
-        const auto rolling = point.profileLevels.value(QStringLiteral("rolling%1m%2").arg(minutes).arg(weighting))
-                                 .toObject();
+        const auto rolling =
+            point.profileLevels.value(QStringLiteral("rolling%1m%2").arg(minutes).arg(weighting)).toObject();
         result.complete = readLevel(rolling.value(QStringLiteral("maximumFullDb")), value);
         if (!result.complete)
             readLevel(rolling.value(QStringLiteral("maximumDb")), value);
@@ -150,8 +150,8 @@ Abstract::StatisticReading MeasurementTimelineSource::levelStatistic(Abstract::L
         break;
     }
     case LevelStatistic::RasterMaximum: {
-        const auto clock = point.profileLevels.value(QStringLiteral("clock%1m%2").arg(minutes).arg(weighting))
-                               .toObject();
+        const auto clock =
+            point.profileLevels.value(QStringLiteral("clock%1m%2").arg(minutes).arg(weighting)).toObject();
         result.observedSeconds = clock.value(QStringLiteral("currentObservedSeconds")).toDouble();
         // The observed maximum also covers partial windows; the complete one wins on a tie.
         double completeValue = 0;

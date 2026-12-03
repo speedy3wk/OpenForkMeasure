@@ -147,6 +147,7 @@ public:
     QJsonArray bands;
     int operation = 0;
     int count = 0;
+
 private:
     QJsonObject m_fields;
 };

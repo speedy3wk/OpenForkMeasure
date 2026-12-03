@@ -636,10 +636,10 @@ private slots:
         Chart::MeterPlot meter;
         meter.setMeasurementsMode(true);
         meter.setSourceList(&sources);
-        QList<workspace::ProfileRule> rules{profileRule("clock30mA", 99.0, "LAeq,30min"),
-                                           profileRule("lcpeakInterpolatedEstimateDb", 135.0, "LCpeak"),
-                                           profileRule("leqADb", 95.0, "LAeq"), profileRule("laeDb", 140.0, "LAE"),
-                                           profileRule("lex8hDb", 85.0, "LEX,8h"), profileRule("leqZDb", 100.0, "LZeq")};
+        QList<workspace::ProfileRule> rules{
+            profileRule("clock30mA", 99.0, "LAeq,30min"), profileRule("lcpeakInterpolatedEstimateDb", 135.0, "LCpeak"),
+            profileRule("leqADb", 95.0, "LAeq"),          profileRule("laeDb", 140.0, "LAE"),
+            profileRule("lex8hDb", 85.0, "LEX,8h"),       profileRule("leqZDb", 100.0, "LZeq")};
         rules.front().profileName = "DIN";
         meter.setRules(rules);
         QCOMPARE(meter.profileName(), QString("DIN"));
@@ -780,15 +780,15 @@ private slots:
             {"profileLevels",
              QJsonObject{{"rolling5mA", QJsonObject{{"maximumFullDb", 77.0}, {"valid", true}, {"fullWindow", true}}}}}};
         const QJsonArray intervals{QJsonObject{{"firstSample", QStringLiteral("48000")},
-                                                 {"sampleCount", QStringLiteral("48000")},
-                                                 {"startSeconds", 1.0},
-                                                 {"endSeconds", 2.0},
-                                                 {"leqADb", 80.0},
-                                                 {"leqCDb", 78.0},
-                                                 {"aEnergy", 0.048},
-                                                 {"cEnergy", 48000 * std::pow(10.0, -6.2)},
-                                                 {"aAvailable", true},
-                                                 {"cAvailable", true}}};
+                                               {"sampleCount", QStringLiteral("48000")},
+                                               {"startSeconds", 1.0},
+                                               {"endSeconds", 2.0},
+                                               {"leqADb", 80.0},
+                                               {"leqCDb", 78.0},
+                                               {"aEnergy", 0.048},
+                                               {"cEnergy", 48000 * std::pow(10.0, -6.2)},
+                                               {"aAvailable", true},
+                                               {"cAvailable", true}}};
 
         QVERIFY(source.update(recordingPoint(point), intervals));
         const auto snapshot = source.timelineSnapshot();
@@ -1362,7 +1362,7 @@ private slots:
         const auto group =
             QStringLiteral("qmlTest/timelineCurves/%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
         QList<workspace::ProfileRule> clockProfile{profileRule("clock30mA", 99.0, "LAeq,30min"),
-                                                  profileRule("lcpeakInterpolatedEstimateDb", 135.0)};
+                                                   profileRule("lcpeakInterpolatedEstimateDb", 135.0)};
         clockProfile.front().warningDb = 96.0;
         clockProfile.front().provisional = true;
         QQuickItem parent;

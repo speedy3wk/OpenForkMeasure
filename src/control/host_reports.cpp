@@ -37,7 +37,7 @@ QString Host::inspectEventAudioAsync(const QString& measurementId, const QString
 }
 
 QJsonObject Host::previewProfileAtLocation(const workspace::Profile& profile, QJsonObject point,
-                                          const workspace::LocationCorrection& location, bool current)
+                                           const workspace::LocationCorrection& location, bool current)
 {
     auto* workspace = m_workspace;
     if (!workspace)
@@ -87,9 +87,8 @@ QString Host::exportReport(const QString& measurementId, const QUrl& directory, 
             error = tr("The remote report request could not be started.");
     } else if (!m_workspace) {
         error = tr("The measurement workspace is unavailable.");
-    } else if ((backendRequestId =
-                    m_workspace->exportReportAsync(measurementId, directory, language, recorded, clipSelection(clips),
-                                                   layoutId))
+    } else if ((backendRequestId = m_workspace->exportReportAsync(measurementId, directory, language, recorded,
+                                                                  clipSelection(clips), layoutId))
                    .isEmpty()) {
         error = m_workspace->lastError().isEmpty() ? tr("The report could not be exported.") : m_workspace->lastError();
     }
@@ -125,8 +124,8 @@ QString Host::exportEventAudio(const QString& measurementId, const QUrl& directo
 
 QVariant Host::exportableEventClips(const QString& measurementId)
 {
-    const auto inventory =
-        m_remoteHost || !m_workspace ? workspace::ExportableEventClips{} : m_workspace->exportableEventClips(measurementId);
+    const auto inventory = m_remoteHost || !m_workspace ? workspace::ExportableEventClips{}
+                                                        : m_workspace->exportableEventClips(measurementId);
     QVariantList clips;
     clips.reserve(inventory.clips.size());
     for (const auto& [measurementPointId, clipId] : inventory.clips)

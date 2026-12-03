@@ -111,7 +111,9 @@ void Host::connectWorkspace()
                 emit eventAudioInspectionFinished(id, result.toVariantMap());
             });
     connect(m_workspace, &workspace::Workspace::clippingEventsFinished, this,
-            [this](const QString& id, const QJsonObject& result) { emit clippingEventsFinished(id, result.toVariantMap()); });
+            [this](const QString& id, const QJsonObject& result) {
+                emit clippingEventsFinished(id, result.toVariantMap());
+            });
     connect(m_workspace, &workspace::Workspace::reportExportFinished, this,
             [this](const QString& workspaceRequestId, const workspace::ReportExportResult& result) {
                 const auto requestId = m_pendingReports.take(workspaceRequestId);
@@ -121,7 +123,8 @@ void Host::connectWorkspace()
                     emit reportExportFinished(requestId, {{"error", result.error}});
                     return;
                 }
-                QVariantMap reply{{"kind", result.kind}, {"directory", result.directory}, {"clipCount", result.clipCount}};
+                QVariantMap reply{
+                    {"kind", result.kind}, {"directory", result.directory}, {"clipCount", result.clipCount}};
                 if (result.kind == QLatin1String("report")) {
                     reply.insert("reportId", result.reportId);
                     reply.insert("pdf", result.pdf);
@@ -264,7 +267,8 @@ void Host::connectRemoteHost()
                         tracked.message = tr("Remote result unknown; check the recording status before retrying.");
                     else
                         tracked.message = error.isEmpty() ? resolvedState : error;
-                    tracked.busy = resolvedState == QLatin1String("pending") || resolvedState == QLatin1String("unknown");
+                    tracked.busy =
+                        resolvedState == QLatin1String("pending") || resolvedState == QLatin1String("unknown");
                     tracked.reviewable = false;
                     if (pending.busy != tracked.busy)
                         emit pendingCountChanged();
@@ -399,11 +403,10 @@ QList<workspace::InputSourceEntry> Host::inputSources() const
             } else if (source && (source->objectName() == QLatin1String("Input") ||
                                   source->objectName() == QLatin1String("RemoteInput"))) {
                 const auto snapshot = source->toJSON();
-                result.append(
-                    {source->uuid().toString(QUuid::WithoutBraces), source->name(),
-                     snapshot.value("deviceName").toString(), QStringLiteral("input"),
-                     workspace::LocationCorrection::fromJson(snapshot.value("locationCorrection").toObject()),
-                     true});
+                result.append({source->uuid().toString(QUuid::WithoutBraces), source->name(),
+                               snapshot.value("deviceName").toString(), QStringLiteral("input"),
+                               workspace::LocationCorrection::fromJson(snapshot.value("locationCorrection").toObject()),
+                               true});
             }
         }
     };
@@ -753,9 +756,9 @@ void Host::reconcileRecordingCommands()
             it->message = tr("Worker connection lost before confirmation; check the recording status before retrying.");
             changed = true;
         } else if ((it->state == QLatin1String("pending") || it->state == QLatin1String("unknown") ||
-                    it->state == QLatin1String("acknowledged")) && workerReady &&
-                   recording.fresh && !recording.state.isEmpty() && recording.state != QLatin1String("starting") &&
-                   age >= 0 && age < 5000 &&
+                    it->state == QLatin1String("acknowledged")) &&
+                   workerReady && recording.fresh && !recording.state.isEmpty() &&
+                   recording.state != QLatin1String("starting") && age >= 0 && age < 5000 &&
                    (it->operation != QLatin1String("stopRecording") || recording.state != QLatin1String("recording"))) {
             it->state = QStringLiteral("confirmed");
             it->busy = false;

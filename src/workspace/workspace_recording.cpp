@@ -60,8 +60,8 @@ bool Workspace::recordingPointPosition(const MeasurementData& measurement, const
     if (state != "recording-requested")
         return fail(tr("The measurement has no current recording position."));
     QString error;
-    if (!m_recordingPositionReader || !m_recordingPositionReader(measurement.id, measurementPointId,
-                                                                 lastFrame, sampleRate, error))
+    if (!m_recordingPositionReader ||
+        !m_recordingPositionReader(measurement.id, measurementPointId, lastFrame, sampleRate, error))
         return fail(error.isEmpty() ? tr("The current recording position cannot be verified.") : error);
     if (sampleRate < 1 || sampleRate > 1536000)
         return fail(tr("The current recording sample rate cannot be verified."));
@@ -118,9 +118,7 @@ bool Workspace::recordOperatorAnnotation(const QString& measurementId, const QSt
                                  {"author", name},
                                  {"category", label},
                                  {"text", note}};
-    if (!transact([&]() {
-            return appendEvent(current.jobId, "operator-annotation-recorded", annotation);
-        }))
+    if (!transact([&]() { return appendEvent(current.jobId, "operator-annotation-recorded", annotation); }))
         return false;
     emit operatorAnnotationsChanged(measurementId);
     return true;
@@ -327,8 +325,7 @@ QString Workspace::inspectEventAudioAsync(const QString& measurementId, const QS
                 finish({{"error", error}});
                 return;
             }
-            finish({{"clip", storage::EventAudioArchive::describe({*event}).first()},
-                    {"error", QString()}});
+            finish({{"clip", storage::EventAudioArchive::describe({*event}).first()}, {"error", QString()}});
             return;
         }
         std::sort(events.begin(), events.end(), [](const auto& left, const auto& right) {
@@ -375,7 +372,7 @@ QJsonObject Workspace::previewProfile(const Profile& profile, const QJsonObject&
 }
 
 RecordingAssessment Workspace::assessRecording(const QString& measurementId, const QList<RecordingPoint>& points,
-                                                bool live)
+                                               bool live)
 {
     if (const auto* entry = measurement(measurementId)) {
         const auto& measurement = entry->data();
@@ -388,13 +385,13 @@ RecordingAssessment Workspace::assessRecording(const QString& measurementId, con
                                            ? QJsonValue(double(*value.committedFrameCount) / rate)
                                            : QJsonValue(QJsonValue::Null);
             point["missingSamples"] = value.droppedFrameCount ? QJsonValue(QString::number(*value.droppedFrameCount))
-                                                               : QJsonValue(QJsonValue::Undefined);
+                                                              : QJsonValue(QJsonValue::Undefined);
             if (live && !value.finished.value_or(false))
                 point["inputComplete"] = value.levelsValid.value_or(false);
             for (const auto& snapshotPoint : measurement.points) {
                 if (snapshotPoint.id == value.id)
-                    point["audienceLocation"] = snapshotPoint.snapshot.capturedPoint.value("chain").toObject().value(
-                        "audienceLocation");
+                    point["audienceLocation"] =
+                        snapshotPoint.snapshot.capturedPoint.value("chain").toObject().value("audienceLocation");
             }
             observations.append(point);
         }
@@ -1036,8 +1033,7 @@ QJsonObject Workspace::prepareRecording(const QString& measurementId, bool confi
             QList<MeasurementData> measurements;
             if (!loadMeasurements(measurements, measurementId))
                 return false;
-            if (measurementId.isEmpty() || measurements.size() != 1 ||
-                measurements.first().state != "preparing")
+            if (measurementId.isEmpty() || measurements.size() != 1 || measurements.first().state != "preparing")
                 return fail(tr("Select an unused individual measurement preparation."));
             const auto& measurement = measurements.constFirst();
             const auto& points = measurement.points;
@@ -1073,18 +1069,16 @@ QJsonObject Workspace::prepareRecording(const QString& measurementId, bool confi
                     correction.value("measurementLocation") != snapshot.name)
                     return fail(
                         tr("The shared source correction was determined at %1. Determine a correction for %2, or disable it before recording.")
-                            .arg(correction.value("measurementLocation").toString(),
-                                 snapshot.name));
+                            .arg(correction.value("measurementLocation").toString(), snapshot.name));
                 if (chain.contains("acousticCalibration")) {
                     bool controlCheck = false;
                     for (const auto& check : point.checks) {
                         if (check.outdated)
                             continue;
                         const auto& observation = check.observation;
-                        controlCheck |=
-                            check.capturedObservation.value("kind").toString() == "captured-observation" &&
-                            observation.phase == "pre" && observation.inputComplete &&
-                            observation.levelsAvailable && observation.stabilityAvailable;
+                        controlCheck |= check.capturedObservation.value("kind").toString() == "captured-observation" &&
+                                        observation.phase == "pre" && observation.inputComplete &&
+                                        observation.levelsAvailable && observation.stabilityAvailable;
                     }
                     if (!controlCheck)
                         return fail(

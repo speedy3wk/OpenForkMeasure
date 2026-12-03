@@ -799,8 +799,7 @@ bool Workspace::updatePoint(const QString& jobId, const QString& jobPointId, con
             if (!query.exec() || query.numRowsAffected() != 1)
                 return fail(tr("Select an existing measurement point."));
             query.finish();
-            if (previousSourceId != newSourceId &&
-                !movePreparationsToSource(jobId, jobPointId, newSourceId, chain))
+            if (previousSourceId != newSourceId && !movePreparationsToSource(jobId, jobPointId, newSourceId, chain))
                 return false;
             return appendEvent(jobId, "point-updated", {{"jobPointId", jobPointId}});
         }))

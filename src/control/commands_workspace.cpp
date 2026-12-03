@@ -44,8 +44,7 @@ CommandResult Commands::commandCreateJob(const QJsonObject& arguments)
     for (const auto& job : m_workspace->jobEntries())
         existing.insert(job.id);
     if (!m_workspace->createJob(argString(arguments, "name"), argString(arguments, "profileId"),
-                                arguments.value("assessmentRules").toArray(),
-                                argString(arguments, "rationale")))
+                                arguments.value("assessmentRules").toArray(), argString(arguments, "rationale")))
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
     for (const auto& job : m_workspace->jobEntries()) {
         if (!existing.contains(job.id))
@@ -60,8 +59,7 @@ CommandResult Commands::commandSaveProfile(const QJsonObject& arguments)
         !arguments.value("rationale").isString() ||
         (arguments.contains("profileId") && !arguments.value("profileId").isString()))
         return commandFailed(tr("Invalid saved profile settings."));
-    return m_workspace->saveProfile(argString(arguments, "name"),
-                                    arguments.value("assessmentRules").toArray(),
+    return m_workspace->saveProfile(argString(arguments, "name"), arguments.value("assessmentRules").toArray(),
                                     argString(arguments, "rationale"), argString(arguments, "profileId"))
                ? commandCompleted()
                : commandFailed(commandError(tr("The measurement action could not be completed.")));

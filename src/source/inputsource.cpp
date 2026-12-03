@@ -692,21 +692,21 @@ QJsonObject InputSource::liveObservation() const
         begin = end;
     }
     return {{"available", true},
-         {"observation", true},
-         {"sourceId", uuid().toString(QUuid::WithoutBraces)},
-         {"audienceLocation", locationCorrection().toJson()},
-         {"sourceName", name()},
-         {"updatedUtc",
-          live.sampleUtcMs > 0
-              ? QDateTime::fromMSecsSinceEpoch(live.sampleUtcMs, QTimeZone::UTC).toString(Qt::ISODateWithMs)
-              : QString()},
-         {"leqADb", db(a->second.sampleValue("  1 min"))},
-         {"fastADb", db(level(Weighting::A, Meter::Fast))},
-         {"slowADb", db(level(Weighting::A, Meter::Slow))},
-         {"fastCDb", db(level(Weighting::C, Meter::Fast))},
-         {"slowCDb", db(level(Weighting::C, Meter::Slow))},
-         {"sampleRate", static_cast<qint64>(sampleRate())},
-         {"timeline", timeline}};
+            {"observation", true},
+            {"sourceId", uuid().toString(QUuid::WithoutBraces)},
+            {"audienceLocation", locationCorrection().toJson()},
+            {"sourceName", name()},
+            {"updatedUtc",
+             live.sampleUtcMs > 0
+                 ? QDateTime::fromMSecsSinceEpoch(live.sampleUtcMs, QTimeZone::UTC).toString(Qt::ISODateWithMs)
+                 : QString()},
+            {"leqADb", db(a->second.sampleValue("  1 min"))},
+            {"fastADb", db(level(Weighting::A, Meter::Fast))},
+            {"slowADb", db(level(Weighting::A, Meter::Slow))},
+            {"fastCDb", db(level(Weighting::C, Meter::Fast))},
+            {"slowCDb", db(level(Weighting::C, Meter::Slow))},
+            {"sampleRate", static_cast<qint64>(sampleRate())},
+            {"timeline", timeline}};
 }
 float InputSource::measurementPeak() const
 {

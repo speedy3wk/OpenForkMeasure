@@ -206,9 +206,8 @@ Workspace::TimelineRead Workspace::prepareRecordingTimeline(const QString& measu
     }
     const auto& recording = entry->data().recordingEvidence;
     const auto& points = recording.points;
-    const auto point = std::find_if(points.cbegin(), points.cend(), [&](const RecordingPoint& point) {
-        return point.id == measurementPointId;
-    });
+    const auto point = std::find_if(points.cbegin(), points.cend(),
+                                    [&](const RecordingPoint& point) { return point.id == measurementPointId; });
     if (point == points.cend()) {
         fail(tr("Select a point from this verified recording."));
         read.error = m_lastError;
@@ -1065,7 +1064,7 @@ ExportableEventClips Workspace::exportableEventClips(const QString& measurementI
 }
 
 ReportExportResult Workspace::exportReportBlocking(const QString& measurementId, const QUrl& directory,
-                                            const QString& language, bool recorded, const QString& layoutId)
+                                                   const QString& language, bool recorded, const QString& layoutId)
 {
     const auto job =
         prepareReportExport(ExportKind::Report, measurementId, directory, language, recorded, {}, layoutId);
@@ -1075,13 +1074,13 @@ ReportExportResult Workspace::exportReportBlocking(const QString& measurementId,
 }
 
 ReportExportResult Workspace::exportMeasurementReport(const QString& measurementId, const QUrl& directory,
-                                               const QString& language, const QString& layoutId)
+                                                      const QString& language, const QString& layoutId)
 {
     return exportReportBlocking(measurementId, directory, language, false, layoutId);
 }
 
 ReportExportResult Workspace::exportRecordedReport(const QString& measurementId, const QUrl& directory,
-                                            const QString& language, const QString& layoutId)
+                                                   const QString& language, const QString& layoutId)
 {
     return exportReportBlocking(measurementId, directory, language, true, layoutId);
 }
