@@ -152,8 +152,8 @@ jobs:
         if: runner.os == 'Linux' && matrix.arch == 'x86_64'
         run: |
           python3 -m venv "$RUNNER_TEMP/clang-format"
-          "$RUNNER_TEMP/clang-format/bin/pip" install "clang-format==21.1.8"
-          PATH="$RUNNER_TEMP/clang-format/bin:$PATH" scripts/clang-format.sh --check
+          "$RUNNER_TEMP/clang-format/bin/python" -m pip install "clang-format==21.1.8"
+          CLANG_FORMAT="$RUNNER_TEMP/clang-format/bin/clang-format" scripts/clang-format.sh --check
 
       - name: Lint QML
         if: runner.os == 'Linux'
@@ -280,7 +280,9 @@ jobs:
       - name: Install Metal toolchain
         run: |
           xcodebuild -version
-          xcodebuild -downloadComponent MetalToolchain
+          if xcodebuild -help 2>&1 | grep -- '-downloadComponent' >/dev/null; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
           xcrun --find metal
           xcrun --find metallib
 
@@ -464,6 +466,9 @@ jobs:
             -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
             -DANDROID_PLATFORM=android-29 \
             -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR" \
+            -DOPENSSL_INCLUDE_DIR="$OPENSSL_ROOT_DIR/include" \
+            -DOPENSSL_CRYPTO_LIBRARY="$OPENSSL_ROOT_DIR/lib/libcrypto.so" \
+            -DOPENSSL_SSL_LIBRARY="$OPENSSL_ROOT_DIR/lib/libssl.so" \
             -DOPENFORKMEASURE_BUILD_TESTS=OFF \
             -DQT_ANDROID_SIGN_APK="${SIGN:+ON}"
 
@@ -526,7 +531,9 @@ jobs:
       - name: Install Metal toolchain
         run: |
           xcodebuild -version
-          xcodebuild -downloadComponent MetalToolchain
+          if xcodebuild -help 2>&1 | grep -- '-downloadComponent' >/dev/null; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
           xcrun -sdk iphoneos --find metal
           xcrun -sdk iphoneos --find metallib
 
