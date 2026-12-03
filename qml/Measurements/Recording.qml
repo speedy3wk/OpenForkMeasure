@@ -52,6 +52,7 @@ Design.Sheet {
     readonly property Core.recording recording: measurement ? backend.recordings.forMeasurement(measurement.id) : ({})
     readonly property string observerId: "recording-dialog-" + Date.now() + "-" + Math.random()
     property string observedMeasurementId: ""
+    property Host observedHost: null
     property bool archiveInspected: false
     property string archiveError: ""
     property string lastMeasurementUpdate: ""
@@ -74,8 +75,8 @@ Design.Sheet {
         }
         return false;
     }
-    required property HostProxy backend
-    readonly property HostProxy measurementWorkspace: backend
+    required property Host backend
+    readonly property Host measurementWorkspace: backend
     property int scaleSuggestionIndex: 0
     property bool remoteStarting: false
     readonly property Core.recordingCommand remoteRecordingCommand: backend.remote && measurement ? backend.recordingCommands.forMeasurement(measurement.id) : ({})
@@ -92,12 +93,15 @@ Design.Sheet {
 
     function syncObservation() {
         const id = visible && monitoring && measurement ? measurement.id : "";
-        if (observedMeasurementId && observedMeasurementId !== id) {
-            backend.releaseRecording(observedMeasurementId, observerId);
+        if (observedMeasurementId && (observedMeasurementId !== id || observedHost !== backend)) {
+            if (observedHost)
+                observedHost.releaseRecording(observedMeasurementId, observerId);
             observedMeasurementId = "";
+            observedHost = null;
         }
         if (id && !observedMeasurementId) {
             observedMeasurementId = id;
+            observedHost = backend;
             backend.observeRecording(id, observerId);
         }
     }
@@ -329,8 +333,8 @@ Design.Sheet {
     onMeasurementChanged: syncObservation()
     onBackendChanged: syncObservation()
     Component.onDestruction: {
-        if (observedMeasurementId)
-            backend.releaseRecording(observedMeasurementId, observerId);
+        if (observedMeasurementId && observedHost)
+            observedHost.releaseRecording(observedMeasurementId, observerId);
     }
 
     Connections {
@@ -338,16 +342,6 @@ Design.Sheet {
         function onMeasurementsChanged(): void {
             if (dialog.measurement && dialog.measurementState === Core.MeasurementState.Preparing)
                 dialog.refreshPreparation();
-        }
-
-        function onRemoteHostChanged(): void {
-            dialog.observedMeasurementId = "";
-            Qt.callLater(dialog.syncObservation);
-        }
-
-        function onLocalWorkerChanged(): void {
-            dialog.observedMeasurementId = "";
-            Qt.callLater(dialog.syncObservation);
         }
 
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
@@ -384,7 +378,7 @@ Design.Sheet {
                 dialog.archiveError = qsTr("Waiting for worker confirmation.");
             } else if (StateHelpers.command(state) !== Core.CommandState.Completed) {
                 dialog.remoteStarting = false;
-                dialog.archiveError = error || qsTr("Remote result unknown; check the worker before retrying.");
+                dialog.archiveError = dialog.recording.lastError || error || qsTr("Remote result unknown; check the worker before retrying.");
             } else if (operation === "importRecordedMeasurement") {
                 dialog.backendPendingRequestId = "";
                 dialog.archiveError = "";
@@ -403,7 +397,7 @@ Design.Sheet {
                 dialog.archiveError = "";
                 dialog.stateOverride = Core.MeasurementState.Recorded;
             } else {
-                dialog.archiveError = error || qsTr("Archive verification failed. Retry reviewing this recording.");
+                dialog.archiveError = dialog.recording.lastError || error || qsTr("Archive verification failed. Retry reviewing this recording.");
             }
         }
 

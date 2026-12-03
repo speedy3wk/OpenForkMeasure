@@ -697,8 +697,7 @@ Item {
             maximumHeight: Math.max(0, sourceCalibrationSheet.parent.height - 32)
 
             // Analysis always works on the local host.
-            backend: HostProxy {
-            }
+            backend: LocalHost
 
             onOpened: sourceCalibrationSheet.open()
             onClosed: sourceCalibrationSheet.close()

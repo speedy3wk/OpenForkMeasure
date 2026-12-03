@@ -45,12 +45,6 @@ bool integerIn(const QJsonValue& value, qsizetype low, qsizetype high)
            value.toInt() <= high;
 }
 
-bool realIn(const QJsonValue& value, double low, double high)
-{
-    return value.isDouble() && std::isfinite(value.toDouble()) && value.toDouble() >= low && value.toDouble() <= high;
-}
-
-
 } // namespace
 
 QString Commands::generatorChangeBlocker(const QJsonObject& arguments) const

@@ -37,6 +37,7 @@ class Commands;
 namespace workspace
 {
 class Workspace;
+struct ReportExportResult;
 }
 namespace worker
 {
@@ -123,6 +124,9 @@ private:
     void rememberCommandResult(const QUuid& id, const QByteArray& request, const QByteArray& response);
     QByteArray prepareWorkspaceSnapshot();
     QByteArray workspaceSnapshotReply();
+    QJsonArray workspaceJobsJson() const;
+    QJsonArray workspaceProfilesJson() const;
+    QJsonArray workspaceMeasurementsJson() const;
     QJsonArray reportLayoutsJson() const;
     QSet<QString> syncObservedRecordings();
     QJsonObject recordingSnapshots(const QSet<QString>& knownMeasurements) const;
@@ -152,7 +156,7 @@ private:
     QByteArray reportStatusReply(const QUuid& transferId, ReportTransfer& transfer);
     QByteArray reportChunkReply(const QJsonObject& message, const QString& kind, const QUuid& transferId,
                                 ReportTransfer& transfer);
-    void reportExportFinished(const QString& requestId, const QVariantMap& result);
+    void reportExportFinished(const QString& requestId, const workspace::ReportExportResult& result);
     QHash<QUuid, ReportTransfer>::iterator releaseReportTransfer(QHash<QUuid, ReportTransfer>::iterator transfer);
     void clearExpiredReports(bool all = false);
 

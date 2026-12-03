@@ -16,16 +16,13 @@ Design.Page {
     property string selectedMeasurementId: ""
     // The proxy hides whether this pane talks to the local workspace or a remote
     // host; the pane only ever sees one backend.
-    required property HostProxy backend
-    readonly property HostProxy measurementWorkspace: backend
+    required property Host backend
+    readonly property Host measurementWorkspace: backend
     property string newRemoteJobId: ""
     property bool awaitRemotePoint: false
     readonly property bool jobEditable: measurementWorkspace.ready && !!selectedJob && selectedJob.state === Core.JobState.Draft
     readonly property bool hasSelectedJob: selectedJob !== null
-    // The local source list is a live model owned by QML; a remote host sends a
-    // plain list. This is the only place that knows the difference.
-    readonly property var sourceModel: backend.remote ? backend.inputSources : sources
-    readonly property string sourceTextRole: backend.remote ? "name" : "title"
+    readonly property list<Core.inputSourceEntry> sourceModel: backend.inputSources
 
     // Ids of the inputs that exist now; a point or preparation whose input is missing is flagged.
     // Rebuilt after the model finished each change, so it never reads a half-updated list.
@@ -89,9 +86,7 @@ Design.Page {
     function sourceUuidAt(index: int): string {
         if (index < 0)
             return "";
-        if (backend.remote)
-            return (backend.inputSources[index] || {}).uuid || "";
-        return String(sources.get(index)).replace(/[{}]/g, "");
+        return (backend.inputSources[index] || {}).uuid || "";
     }
 
     // Reverse lookup so editing a point preselects the source it already uses.
@@ -99,7 +94,7 @@ Design.Page {
         if (!uuid)
             return -1;
         const wanted = String(uuid).replace(/[{}]/g, "");
-        const count = backend.remote ? (backend.inputSources || []).length : sources.count;
+        const count = backend.inputSources.length;
         for (let index = 0; index < count; ++index) {
             if (sourceUuidAt(index) === wanted)
                 return index;
@@ -108,7 +103,7 @@ Design.Page {
     }
 
     function refreshAvailableSourceIds(): void {
-        const count = backend.remote ? (backend.inputSources || []).length : sources.count;
+        const count = backend.inputSources.length;
         const ids = [];
         for (let index = 0; index < count; ++index)
             ids.push(sourceUuidAt(index));
@@ -164,33 +159,6 @@ Design.Page {
         }
     }
 
-    SourceModel {
-        id: sources
-
-        list: Sources
-        unrollGroups: true
-    }
-
-    Connections {
-        function onRowsInserted(): void {
-            setupPane.refreshAvailableSourceIds();
-        }
-
-        function onRowsRemoved(): void {
-            setupPane.refreshAvailableSourceIds();
-        }
-
-        function onRowsMoved(): void {
-            setupPane.refreshAvailableSourceIds();
-        }
-
-        function onModelReset(): void {
-            setupPane.refreshAvailableSourceIds();
-        }
-
-        target: sources
-    }
-
     Connections {
         function onInputSourcesChanged(): void {
             setupPane.refreshAvailableSourceIds();
@@ -200,10 +168,6 @@ Design.Page {
     }
 
     Connections {
-        function onRemoteHostChanged(): void {
-            setupPane.resetContext();
-        }
-
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
             if (StateHelpers.command(state) !== Core.CommandState.Completed) {
                 if (operation === "addPoint" || operation === "updateAudienceLocation")
@@ -831,8 +795,8 @@ Design.Page {
             }
             // Otherwise suggest the most recently documented equipment and the source's audio device.
             const latest = points.length ? points[points.length - 1].chain || {} : {};
-            const selected = !setupPane.backend.remote && source.currentIndex >= 0 ? sources.getShared(source.currentIndex) : null;
-            const device = selected && selected.data && typeof selected.data.toJSON === "function" ? selected.data.toJSON().deviceName || "" : "";
+            const selected = source.currentIndex >= 0 ? setupPane.sourceModel[source.currentIndex] : null;
+            const device = selected ? selected.deviceName || "" : "";
             if (!microphone.text.trim().length)
                 microphone.text = latest.microphone || "";
             if (!audioInterface.text.trim().length || audioInterface.text === inheritedInterface)
@@ -890,26 +854,15 @@ Design.Page {
                 enabled: !setupPane.backend.busy && pointName.text.trim().length > 0 && source.currentIndex >= 0 && microphone.text.trim().length > 0 && audioInterface.text.trim().length > 0 && calibrator.text.trim().length > 0
 
                 onClicked: {
-                    const selected = setupPane.backend.remote ? null : sources.getShared(source.currentIndex).data;
-                    if (!setupPane.backend.remote && (!selected || selected.objectName !== "Input")) {
-                        pointError.text = qsTr("Choose a live measurement, not a stored, calculated or remote source.");
-                        return;
-                    }
+                    const selected = setupPane.sourceModel[source.currentIndex];
                     // Name an unused default live measurement after its point so Analysis shows where it measures.
-                    const sourceUsed = setupPane.measurementWorkspace.jobs.some(function (job: var): bool {
-                        return (job.points || []).some(function (point: var): bool {
-                            return selected && point.sourceId === String(selected.uuid).replace(/[{}]/g, "");
-                        });
-                    });
-                    if (selected && !sourceUsed && /^Input( \d+)?$/.test(selected.name))
-                        selected.name = pointName.text.trim();
                     const chain = {
                         microphone: microphone.text.trim(),
                         interface: audioInterface.text.trim(),
                         calibrator: calibrator.text.trim(),
-                        sourceSnapshot: selected ? selected.toJSON() : ({})
+                        sourceSnapshot: ({})
                     };
-                    chain.audienceLocation = selected && selected.locationCorrection && selected.locationCorrection.available ? selected.locationCorrection : {
+                    chain.audienceLocation = selected.audienceLocation.available ? selected.audienceLocation : {
                         measurementLocation: pointName.text.trim(),
                         referenceLocation: pointName.text.trim(),
                         method: "direct",
@@ -964,7 +917,7 @@ Design.Page {
             objectName: "remotePointSource"
             Layout.fillWidth: true
             model: setupPane.sourceModel
-            textRole: setupPane.sourceTextRole
+            textRole: "name"
             displayText: source.currentIndex < 0 ? qsTr("Choose an input…") : source.currentText
             Accessible.name: qsTr("Input source")
 

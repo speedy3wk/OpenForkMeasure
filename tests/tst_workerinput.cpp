@@ -95,13 +95,13 @@ struct Observer {
     }
 };
 
-QVariantMap recordingSpec(const QString& device = "shared", int count = 1)
+QJsonObject recordingSpec(const QString& device = "shared", int count = 1)
 {
-    QVariantList points;
+    QJsonArray points;
     for (int i = 0; i < count; ++i)
-        points.append(QVariantMap{{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+        points.append(QJsonObject{{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
                                   {"sourceId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
-                                  {"sourceSnapshot", QVariantMap{{"dataChanel", i % 2}}},
+                                  {"sourceSnapshot", QJsonObject{{"dataChanel", i % 2}}},
                                   {"device", device},
                                   {"channel", i % 2},
                                   {"channels", 2},
@@ -113,32 +113,32 @@ QVariantMap recordingSpec(const QString& device = "shared", int count = 1)
             {"points", points}};
 }
 
-QVariantMap eventRecordingSpec(int count, qint64 budget)
+QJsonObject eventRecordingSpec(int count, qint64 budget)
 {
     auto request = recordingSpec("shared", count);
-    auto points = request.value("points").toList();
-    QVariantList preparationPoints;
-    for (auto& value : points) {
-        auto point = value.toMap();
+    auto points = request.value("points").toArray();
+    QJsonArray preparationPoints;
+    for (auto value : points) {
+        auto point = value.toObject();
         point["sampleRate"] = 8000;
         value = point;
-        preparationPoints.append(QVariantMap{
+        preparationPoints.append(QJsonObject{
             {"id", point.value("id")},
-            {"snapshot", QVariantMap{{"sourceId", point.value("sourceId")},
-                                     {"chain", QVariantMap{{"sourceSnapshot", point.value("sourceSnapshot")}}}}}});
+            {"snapshot", QJsonObject{{"sourceId", point.value("sourceId")},
+                                     {"chain", QJsonObject{{"sourceSnapshot", point.value("sourceSnapshot")}}}}}});
     }
     request["points"] = points;
     request["measurementTimeZone"] = "UTC";
-    request["eventAudio"] = QVariantMap{{"enabled", true}, {"budgetBytes", QString::number(budget)}};
-    const QVariantMap profile{
+    request["eventAudio"] = QJsonObject{{"enabled", true}, {"budgetBytes", QString::number(budget)}};
+    const QJsonObject profile{
         {"id", "custom"},
         {"revision", 2},
         {"source", "test threshold"},
         {"assessmentRules",
-         QVariantList{QVariantMap{
+         QJsonArray{QJsonObject{
              {"id", "peak"}, {"metric", "sampledPeakCDb"}, {"limitDb", -100.0}, {"comparison", "less-or-equal"}}}}};
     request["preparation"] =
-        QVariantMap{{"id", request.value("measurementId")}, {"points", preparationPoints}, {"profile", profile}};
+        QJsonObject{{"id", request.value("measurementId")}, {"points", preparationPoints}, {"profile", profile}};
     return request;
 }
 
@@ -169,15 +169,15 @@ private slots:
         QFETCH(int, opened);
         QTemporaryDir directory;
         auto request = recordingSpec();
-        auto points = request.value("points").toList();
-        auto point = points.first().toMap();
+        auto points = request.value("points").toArray();
+        auto point = points.first().toObject();
         point["sampleRate"] = requestedRate;
         points[0] = point;
         request["points"] = points;
         worker::Recording measurement(directory.path());
         int openings = 0;
         const bool result =
-            measurement.start(QJsonObject::fromVariantMap(request),
+            measurement.start(request,
                               [&](const QString&, InputDevice* input, const audio::Format& format) -> audio::Stream* {
                                   ++openings;
                                   if (!input->open(QIODevice::WriteOnly))
@@ -215,27 +215,27 @@ private slots:
         QFETCH(QString, scenario);
         auto request = eventRecordingSpec(1, 1024 * 1024);
         if (scenario == "disabled-option")
-            request["eventAudio"] = QVariantMap{{"enabled", false}, {"budgetBytes", "1048576"}};
+            request["eventAudio"] = QJsonObject{{"enabled", false}, {"budgetBytes", "1048576"}};
         if (scenario == "budget")
-            request["eventAudio"] = QVariantMap{{"enabled", true}, {"budgetBytes", "47"}};
+            request["eventAudio"] = QJsonObject{{"enabled", true}, {"budgetBytes", "47"}};
         if (scenario == "missing-zone")
             request.remove("measurementTimeZone");
         if (scenario == "changed-source") {
-            auto points = request.value("points").toList();
-            auto point = points.first().toMap();
-            point["sourceSnapshot"] = QVariantMap{{"dataChanel", 1}};
+            auto points = request.value("points").toArray();
+            auto point = points.first().toObject();
+            point["sourceSnapshot"] = QJsonObject{{"dataChanel", 1}};
             points[0] = point;
             request["points"] = points;
         }
         if (scenario == "no-trigger") {
-            auto preparation = request.value("preparation").toMap();
-            auto profile = preparation.value("profile").toMap();
-            profile["assessmentRules"] = QVariantList{};
+            auto preparation = request.value("preparation").toObject();
+            auto profile = preparation.value("profile").toObject();
+            profile["assessmentRules"] = QJsonArray{};
             preparation["profile"] = profile;
             request["preparation"] = preparation;
         }
         if (scenario == "field-check")
-            request["fieldCheck"] = QVariantMap{{"captureId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+            request["fieldCheck"] = QJsonObject{{"captureId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
                                                 {"phase", "pre"},
                                                 {"referenceDb", 94.0},
                                                 {"nominalFrequencyHz", 1000.0},
@@ -243,7 +243,7 @@ private slots:
         QTemporaryDir directory;
         worker::Recording measurement(directory.path());
         int opened = 0;
-        QVERIFY(!measurement.start(QJsonObject::fromVariantMap(request),
+        QVERIFY(!measurement.start(request,
                                    [&](const QString&, InputDevice*, const audio::Format&) -> audio::Stream* {
                                        ++opened;
                                        return nullptr;
@@ -268,7 +268,7 @@ private slots:
         worker::Recording measurement(directory.path());
         QVector<InputDevice*> inputs;
         QVERIFY2(
-            measurement.start(QJsonObject::fromVariantMap(request),
+            measurement.start(request,
                               [&](const QString&, InputDevice* input, const audio::Format& format) -> audio::Stream* {
                                   if (!input->open(QIODevice::WriteOnly))
                                       return nullptr;
@@ -311,12 +311,12 @@ private slots:
             QCOMPARE(point.value("eventAudio").toObject().value("usedBytes").toString(),
                      statuses.first().toObject().value("eventAudio").toObject().value("usedBytes").toString());
         }
-        const auto profile = QJsonObject::fromVariantMap(request.value("preparation").toMap().value("profile").toMap());
-        const auto specs = request.value("points").toList();
+        const auto profile = request.value("preparation").toObject().value("profile").toObject();
+        const auto specs = request.value("points").toArray();
         QVector<storage::EventAudioEvidence> firstClips;
         QString error;
         for (int i = 0; i < specs.size(); ++i) {
-            const auto point = specs.at(i).toMap();
+            const auto point = specs.at(i).toObject();
             const storage::EventAudioIdentity identity{QUuid(request.value("measurementId").toString()),
                                                        QUuid(point.value("id").toString()),
                                                        QUuid(point.value("sourceId").toString()),
@@ -373,22 +373,22 @@ private slots:
     {
         QTemporaryDir directory;
         auto spec = recordingSpec();
-        auto points = spec.value("points").toList();
-        auto point = points.first().toMap();
+        auto points = spec.value("points").toArray();
+        auto point = points.first().toObject();
         point["sampleRate"] = 8000;
         points[0] = point;
         spec["points"] = points;
         const auto measurementId = QUuid::createUuid();
         spec["locationCheck"] =
-            QVariantMap{{"captureId", measurementId.toString(QUuid::WithoutBraces)},
+            QJsonObject{{"captureId", measurementId.toString(QUuid::WithoutBraces)},
                         {"position", "measurement"},
                         {"durationSeconds", 15},
                         {"locationName", "FOH"},
-                        {"signalSettings", QVariantMap{{"kind", "external-pink-noise"}, {"unchangedConfirmed", true}}}};
+                        {"signalSettings", QJsonObject{{"kind", "external-pink-noise"}, {"unchangedConfirmed", true}}}};
         worker::Recording measurement(directory.path());
         InputDevice* endpoint = nullptr;
         QVERIFY2(
-            measurement.start(QJsonObject::fromVariantMap(spec),
+            measurement.start(spec,
                               [&](const QString&, InputDevice* input, const audio::Format& format) -> audio::Stream* {
                                   if (!input->open(QIODevice::WriteOnly))
                                       return nullptr;
@@ -440,7 +440,7 @@ private slots:
         worker::Recording measurement(directory.path());
         QJsonObject volume{{"device", 2.0}};
         QVERIFY2(measurement.start(
-                     QJsonObject::fromVariantMap(recordingSpec()),
+                     recordingSpec(),
                      [&](const QString&, InputDevice* input, const audio::Format& format) -> audio::Stream* {
                          if (!input->open(QIODevice::WriteOnly))
                              return nullptr;
@@ -561,10 +561,10 @@ private slots:
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         auto spec = recordingSpec(key);
-        auto point = spec.value("points").toList().first().toMap();
+        auto point = spec.value("points").toArray().first().toObject();
         point["sampleRate"] = int(format.sampleRate);
         point["channels"] = int(format.channelCount);
-        spec["points"] = QVariantList{point};
+        spec["points"] = QJsonArray{point};
         const auto id = spec.value("measurementId").toString();
         QVERIFY(worker.startRecording(spec));
         QTRY_COMPARE(worker.recordingFor(id).state, QString("recording"));
@@ -573,8 +573,8 @@ private slots:
         QVERIFY(worker.stopRecording(id));
         QTRY_COMPARE(worker.recordingFor(id).state, QString("stopped"));
         const auto status = worker.recordingFor(id).points.first();
-        QVERIFY2(status.inputComplete, qPrintable(QJsonDocument(status.toJson()).toJson()));
-        QVERIFY(status.committedFrames > 0);
+        QVERIFY2(status.inputComplete(), qPrintable(QJsonDocument(status.toJson()).toJson()));
+        QVERIFY(status.committedFrames() > 0);
         QVERIFY(stream && stream->active());
         const auto after = frames;
         QTRY_VERIFY_WITH_TIMEOUT(frames > after, 5000);
@@ -600,7 +600,7 @@ private slots:
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         auto spec = recordingSpec("shared", scenario == "multiple-points" ? 2 : 1);
-        QVariantMap check{{"captureId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+        QJsonObject check{{"captureId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
                           {"phase", "pre"},
                           {"referenceDb", 94},
                           {"nominalFrequencyHz", 1000},
@@ -639,7 +639,7 @@ private slots:
         QVERIFY(playback.tryLock(0));
         const auto makeCheck = []() {
             auto spec = recordingSpec();
-            spec["fieldCheck"] = QVariantMap{{"captureId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+            spec["fieldCheck"] = QJsonObject{{"captureId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
                                              {"phase", "pre"},
                                              {"referenceDb", 94},
                                              {"nominalFrequencyHz", 1000},
@@ -699,7 +699,7 @@ private slots:
         QVERIFY(worker.watchRecording(failingId));
         QTRY_COMPARE(worker.recordingFor(failingId).state, QString("failed"));
         QVERIFY(!worker.recordingFor(failingId).error.isEmpty());
-        const auto point = failing.value("points").toList().first().toMap().value("id").toString();
+        const auto point = failing.value("points").toArray().first().toObject().value("id").toString();
         storage::TimeSeriesArchive archive(QDir(worker.recordingFor(failingId).directory).filePath(point),
                                            {QUuid(failingId), QUuid(point), 48000, 2.0});
         QVERIFY2(archive.open(), qPrintable(archive.lastError()));
@@ -721,10 +721,10 @@ private slots:
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
         auto spec = recordingSpec("shared", 2);
-        auto points = spec.value("points").toList();
-        auto missing = points.last().toMap();
+        auto points = spec.value("points").toArray();
+        auto missing = points.last().toObject();
         missing["device"] = "missing";
-        points.last() = missing;
+        points[points.size() - 1] = missing;
         spec["points"] = points;
         const auto specId = spec.value("measurementId").toString();
         QVERIFY(worker.startRecording(spec));
@@ -732,7 +732,7 @@ private slots:
         QVERIFY(worker.watchRecording(specId));
         QTRY_COMPARE(worker.recordingFor(specId).state, QString("failed"));
         QVERIFY(QFileInfo::exists(QDir(worker.recordingFor(specId).directory).filePath("measurement.json")));
-        const auto point = points.first().toMap().value("id").toString();
+        const auto point = points.first().toObject().value("id").toString();
         storage::TimeSeriesArchive archive(QDir(worker.recordingFor(specId).directory).filePath(point),
                                            {QUuid(specId), QUuid(point), 48000, 2.0});
         QVERIFY2(archive.open(), qPrintable(archive.lastError()));
@@ -816,10 +816,10 @@ private slots:
         const auto firstId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto secondId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const auto point = [](const QString& id, int channel) {
-            return QVariantMap{
+            return QJsonObject{
                 {"id", id},
                 {"sourceId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
-                {"sourceSnapshot", QVariantMap{{"deviceName", "Existing OFM input"}, {"dataChanel", channel}}},
+                {"sourceSnapshot", QJsonObject{{"deviceName", "Existing OFM input"}, {"dataChanel", channel}}},
                 {"device", "shared"},
                 {"channel", channel},
                 {"channels", 2},
@@ -832,7 +832,7 @@ private slots:
         QVERIFY(worker.startRecording({{"measurementId", measurementId},
                                        {"operatorName", "Operator"},
                                        {"confirmedUnvalidated", true},
-                                       {"points", QVariantList{point(firstId, 0), point(secondId, 1)}}}));
+                                       {"points", QJsonArray{point(firstId, 0), point(secondId, 1)}}}));
         QTRY_COMPARE(worker.recordingFor(measurementId).state, QString("recording"));
         const auto recordingDirectory = worker.recordingFor(measurementId).directory;
         worker.disconnectFromWorker();
@@ -865,7 +865,7 @@ private slots:
         QVERIFY(worker.startRecording({{"measurementId", measurementId},
                                        {"operatorName", "Operator"},
                                        {"confirmedUnvalidated", true},
-                                       {"points", QVariantList{point(firstId, 0)}}}));
+                                       {"points", QJsonArray{point(firstId, 0)}}}));
         QTRY_VERIFY(!worker.lastError().isEmpty());
         QCOMPARE(worker.connectionState(), QString("ready"));
         observer.stream->close();
@@ -883,7 +883,7 @@ private slots:
         QTRY_VERIFY(fixture.ready());
         const auto request = eventRecordingSpec(1, 1024 * 1024);
         const auto measurementId = request.value("measurementId").toString();
-        const auto measurementPointId = request.value("points").toList().first().toMap().value("id").toString();
+        const auto measurementPointId = request.value("points").toArray().first().toObject().value("id").toString();
         worker::WorkerClient worker(fixture.directory.path(), {}, {});
         worker.connectToWorker(false);
         QTRY_COMPARE(worker.connectionState(), QString("ready"));
@@ -938,9 +938,9 @@ private slots:
             {{"measurementId", measurementId},
              {"operatorName", "Operator"},
              {"confirmedUnvalidated", true},
-             {"points", QVariantList{QVariantMap{{"id", measurementPointId},
+             {"points", QJsonArray{QJsonObject{{"id", measurementPointId},
                                                  {"sourceId", QUuid::createUuid().toString(QUuid::WithoutBraces)},
-                                                 {"sourceSnapshot", QVariantMap{{"dataChanel", 0}}},
+                                                 {"sourceSnapshot", QJsonObject{{"dataChanel", 0}}},
                                                  {"device", "shared"},
                                                  {"channel", 0},
                                                  {"channels", 2},
@@ -1114,7 +1114,7 @@ private slots:
         const auto started = exchange(other, {{"protocol", 1},
                                               {"id", "start"},
                                               {"method", "measurement-start"},
-                                              {"measurement", QJsonObject::fromVariantMap(spec)}});
+                                              {"measurement", spec}});
         QCOMPARE(started.value("result").toObject().value("state").toString(), QString("recording"));
         const auto rejected = exchange(closing, {{"protocol", 1}, {"id", "exit"}, {"method", "shutdown-when-unused"}});
         QCOMPARE(rejected.value("error").toObject().value("code").toString(), QString("measurement-busy"));
@@ -1165,7 +1165,7 @@ private slots:
         const auto committedFrames = [&]() {
             const auto points = other.recordingFor(measurementId).points;
             return points.isEmpty() ? quint64(0)
-                                    : static_cast<quint64>(points.first().committedFrames);
+                                    : points.first().committedFrames();
         };
         QTRY_VERIFY_WITH_TIMEOUT(committedFrames() >= 48000, 5000);
         const auto beforeDisconnect = committedFrames();
@@ -1180,7 +1180,7 @@ private slots:
         QTRY_COMPARE(reconnected.recordingFor(measurementId).state, QString("recording"));
         const auto points = reconnected.recordingFor(measurementId).points;
         QVERIFY(!points.isEmpty());
-        const auto afterDisconnect = static_cast<quint64>(points.first().committedFrames);
+        const auto afterDisconnect = points.first().committedFrames();
         QVERIFY(afterDisconnect > beforeDisconnect);
         QVERIFY(reconnected.stopRecording(measurementId));
         QTRY_COMPARE(reconnected.recordingFor(measurementId).state, QString("stopped"));
@@ -1204,7 +1204,7 @@ private slots:
         const auto committedFrames = [&]() {
             const auto points = recording.recordingFor(measurementId).points;
             return points.isEmpty() ? quint64(0)
-                                    : static_cast<quint64>(points.first().committedFrames);
+                                    : points.first().committedFrames();
         };
         QTRY_VERIFY_WITH_TIMEOUT(committedFrames() >= 48000, 5000);
         const auto beforeError = committedFrames();
@@ -1246,8 +1246,8 @@ private slots:
         QVERIFY(saved.open(QIODevice::ReadOnly));
         const auto persisted = QJsonDocument::fromJson(saved.readAll()).object();
         QCOMPARE(persisted.value("state").toString(), QString("stopped"));
-        QCOMPARE(persisted.value("request").toObject(), QJsonObject::fromVariantMap(spec));
-        const auto measurementPointId = spec.value("points").toList().first().toMap().value("id").toString();
+        QCOMPARE(persisted.value("request").toObject(), spec);
+        const auto measurementPointId = spec.value("points").toArray().first().toObject().value("id").toString();
         storage::TimeSeriesArchive archive(
             fixture.directory.filePath("recordings/" + measurementId + "/" + measurementPointId),
             {QUuid(measurementId), QUuid(measurementPointId), 48000, 2.0});

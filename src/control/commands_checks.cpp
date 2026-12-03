@@ -39,28 +39,15 @@ bool confirmed(const QJsonObject& arguments)
     return arguments.value("confirmed") == QJsonValue(true);
 }
 
-bool integerIn(const QJsonValue& value, qsizetype low, qsizetype high)
-{
-    return value.isDouble() && value.toDouble() == double(value.toInt()) && value.toInt() >= low &&
-           value.toInt() <= high;
-}
-
-bool realIn(const QJsonValue& value, double low, double high)
-{
-    return value.isDouble() && std::isfinite(value.toDouble()) && value.toDouble() >= low && value.toDouble() <= high;
-}
-
-
 } // namespace
 
-CommandResult Commands::startCheckRecording(const QVariantMap& request,
-                                                              const QString& measurementPointId,
-                                                              const QString& phase)
+CommandResult Commands::startCheckRecording(const QJsonObject& request, const QString& measurementPointId,
+                                            const QString& phase)
 {
     const auto checkId = request.value("measurementId").toString();
     if (!m_worker->startRecording(request))
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
-    m_acousticChecks.insert(checkId, {{"measurementPointId", measurementPointId}, {"phase", phase}});
+    m_acousticChecks.insert(checkId, {measurementPointId, phase});
     m_worker->observeRecording(checkId, QStringLiteral("host-commands"));
     emit checkRecordingsChanged();
     return commandPending(QJsonObject{{"captureId", checkId}});
@@ -75,13 +62,11 @@ void Commands::forgetCheck(const QString& checkId)
     emit checkRecordingsChanged();
 }
 
-void Commands::releaseStoppedChecks(const QString& measurementPointId, const QString& phase,
-                                        const QString& keepId)
+void Commands::releaseStoppedChecks(const QString& measurementPointId, const QString& phase, const QString& keepId)
 {
     for (auto it = m_acousticChecks.begin(); it != m_acousticChecks.end();) {
         const auto recording = m_worker->recordingFor(it.key());
-        if (it.key() != keepId && it.value().value("measurementPointId").toString() == measurementPointId &&
-            it.value().value("phase").toString() == phase && recording.fresh &&
+        if (it.key() != keepId && it->measurementPointId == measurementPointId && it->phase == phase && recording.fresh &&
             (recording.state == "stopped" || recording.state == "failed")) {
             const auto id = it.key();
             it = m_acousticChecks.erase(it);
@@ -105,17 +90,15 @@ CommandResult Commands::commandCaptureCheck(const QJsonObject& arguments)
     const auto duration = arguments.value("durationSeconds");
     bool alreadyRequested = false;
     for (auto it = m_acousticChecks.cbegin(); it != m_acousticChecks.cend(); ++it)
-        alreadyRequested |= it.value().value("measurementPointId").toString() == measurementPointId &&
-                            it.value().value("phase").toString() == phase;
+        alreadyRequested |= it->measurementPointId == measurementPointId && it->phase == phase;
     if (alreadyRequested)
         return commandFailed(tr("A check for this point and phase is already pending."));
     if (!arguments.value("referenceDb").isDouble() || !arguments.value("frequencyHz").isDouble() ||
         !duration.isDouble() || duration.toDouble() != double(duration.toInt()))
         return commandFailed(tr("Invalid acoustic check parameters."));
-    const auto request = m_workspace->prepareAcousticCheck(measurementPointId, phase,
-                                                           arguments.value("referenceDb").toDouble(),
-                                                           arguments.value("frequencyHz").toDouble(),
-                                                           duration.toInt());
+    const auto request =
+        m_workspace->prepareAcousticCheck(measurementPointId, phase, arguments.value("referenceDb").toDouble(),
+                                          arguments.value("frequencyHz").toDouble(), duration.toInt());
     if (request.isEmpty())
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
     return startCheckRecording(request, measurementPointId, phase);
@@ -124,35 +107,28 @@ CommandResult Commands::commandCaptureCheck(const QJsonObject& arguments)
 QString Commands::latestCheckId(const QString& measurementPointId) const
 {
     QString documentedCheck;
-    for (const auto& measurement : m_workspace->measurements())
-        for (const auto& point : measurement.toMap().value("points").toList()) {
-            const auto prepared = point.toMap();
-            if (prepared.value("id").toString() == measurementPointId) {
-                const auto checks = prepared.value("checks").toList();
-                if (!checks.isEmpty())
-                    documentedCheck = checks.last().toMap().value("id").toString();
-            }
-        }
+    for (const auto* measurement : m_workspace->measurements())
+        for (const auto& point : measurement->data().points)
+            if (point.id == measurementPointId && !point.checks.isEmpty())
+                documentedCheck = point.checks.constLast().id;
     return documentedCheck;
 }
 
 CommandResult Commands::recordCapturedCheck(const QJsonObject& arguments, const QString& checkId,
-                                                              const QString& directory, bool post)
+                                            const QString& directory, bool post)
 {
     const auto measurementPointId = argString(arguments, "measurementPointId");
-    if (!m_workspace->recordGuidedCheck(measurementPointId, directory, argString(arguments, "expectedDigest"),
-                                       post))
+    if (!m_workspace->recordGuidedCheck(measurementPointId, directory, argString(arguments, "expectedDigest"), post))
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
     const auto documentedCheck = latestCheckId(measurementPointId);
     if (documentedCheck.isEmpty())
         return commandFailed(tr("The documented calibration check could not be reloaded."));
     CommandResult result;
     if (arguments.value("applyGain") == QJsonValue(true)) {
-        const auto gain =
-            m_workspace->applyCapturedGain(measurementPointId, documentedCheck, true);
+        const auto gain = m_workspace->applyCapturedGain(measurementPointId, documentedCheck, true);
         if (gain.isEmpty())
             return commandFailed(commandError(tr("The measured gain could not be applied.")));
-        result = commandCompleted(QJsonObject::fromVariantMap(gain));
+        result = commandCompleted(gain);
     } else {
         result = commandCompleted(QJsonObject{{"checkId", documentedCheck}});
     }
@@ -160,23 +136,22 @@ CommandResult Commands::recordCapturedCheck(const QJsonObject& arguments, const 
     return result;
 }
 
-CommandResult Commands::commandCapturedCheck(const QString& operation,
-                                                               const QJsonObject& arguments)
+CommandResult Commands::commandCapturedCheck(const QString& operation, const QJsonObject& arguments)
 {
     const auto checkId = argString(arguments, "captureId");
     const auto check = m_acousticChecks.value(checkId);
     const auto recording = m_worker->recordingFor(checkId);
-    if (check.isEmpty() || check.value("measurementPointId").toString() != argString(arguments, "measurementPointId") ||
+    if (check.phase.isEmpty() || check.measurementPointId != argString(arguments, "measurementPointId") ||
         !recording.fresh || recording.measurementId != checkId || recording.state != "stopped" ||
         recording.directory.isEmpty())
         return commandFailed(tr("A fresh, completed check for the targeted point is required."));
     const auto measurementPointId = argString(arguments, "measurementPointId");
     const auto directory = QDir(recording.directory).filePath(measurementPointId);
-    const auto post = check.value("phase").toString() == "post";
+    const auto post = check.phase == "post";
     if (operation == "inspectCapturedCheck") {
         const auto result = m_workspace->inspectGuidedCheck(measurementPointId, directory, post);
         return result.isEmpty() ? commandFailed(commandError(tr("The measurement action could not be completed.")))
-                                : commandCompleted(QJsonObject::fromVariantMap(result));
+                                : commandCompleted(result);
     }
     return recordCapturedCheck(arguments, checkId, directory, post);
 }
@@ -191,7 +166,7 @@ CommandResult Commands::commandCaptureLocation(const QJsonObject& arguments)
         return commandFailed(tr("A ready worker and a valid comparison duration are required."));
     const auto request = m_workspace->prepareLocationCheck(
         measurementPointId, argString(arguments, "position"), argString(arguments, "locationName"),
-        arguments.value("durationSeconds").toInt(), arguments.value("signalSettings").toObject().toVariantMap(),
+        arguments.value("durationSeconds").toInt(), arguments.value("signalSettings").toObject(),
         argString(arguments, "baselineId"));
     if (request.isEmpty())
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
@@ -204,14 +179,13 @@ bool Commands::locationCapturesReady(const QStringList& captureIds, const QStrin
     for (const auto& id : captureIds) {
         const auto check = m_acousticChecks.value(id);
         const auto recording = m_worker->recordingFor(id);
-        valid &= check.value("measurementPointId").toString() == measurementPointId &&
-                 check.value("phase").toString() == "location" && recording.fresh && recording.state == "stopped";
+        valid &= check.measurementPointId == measurementPointId && check.phase == "location" && recording.fresh &&
+                 recording.state == "stopped";
     }
     return valid;
 }
 
-CommandResult Commands::commandLocationCheck(const QString& operation,
-                                                               const QJsonObject& arguments)
+CommandResult Commands::commandLocationCheck(const QString& operation, const QJsonObject& arguments)
 {
     const auto measurementPointId = argString(arguments, "measurementPointId");
     const auto ids = operation == "inspectLocation"
@@ -229,7 +203,7 @@ CommandResult Commands::commandLocationCheck(const QString& operation,
     if (operation == "applyLocation")
         for (const auto& id : ids)
             forgetCheck(id);
-    return commandCompleted(QJsonObject::fromVariantMap(result));
+    return commandCompleted(result);
 }
 
 

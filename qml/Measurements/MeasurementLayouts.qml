@@ -140,7 +140,7 @@ QtObject {
     }
 
     // profile: the active profile or {}; backend maps rule values to tiles.
-    function presets(profile: var, history: bool, backend: HostProxy): list<var> {
+    function presets(profile: var, history: bool, backend: Host): list<var> {
         const kind = !profile || !profile.id ? "" : profile.kind === "audience" || profile.kind === "occupational" ? profile.kind : "custom";
         const rules = (profile && profile.assessmentRules || []);
         const toMeter = function (cell: var): var {

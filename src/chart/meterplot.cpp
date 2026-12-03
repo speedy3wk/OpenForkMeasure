@@ -685,45 +685,18 @@ void MeterPlot::setMeasurementsMode(bool measurementsMode)
     emit measurementsModeChanged();
 }
 
-QVariantList MeterPlot::rules() const
-{
-    return m_rules;
-}
-
-QList<workspace::ProfileRule> MeterPlot::ruleEntries() const
-{
-    QList<workspace::ProfileRule> result;
-    result.reserve(m_rules.size());
-    for (const auto& entry : m_rules)
-        result.append(workspace::ProfileRule::fromVariantMap(entry.toMap()));
-    return result;
-}
-
-void MeterPlot::setRuleEntries(const QList<workspace::ProfileRule>& rules)
-{
-    QVariantList result;
-    result.reserve(rules.size());
-    for (const auto& rule : rules)
-        result.append(rule.toVariantMap());
-    setRules(result);
-}
-
-void MeterPlot::setRules(const QVariantList& rules)
+void MeterPlot::setRules(const QList<workspace::ProfileRule>& rules)
 {
     if (m_rules == rules)
         return;
     m_rules = rules;
     m_profileRules.clear();
-    for (const auto& entry : rules) {
-        const auto rule = entry.toMap();
-        const auto meter = assessment::meterConfiguration(rule.value(QStringLiteral("metric")).toString(),
-                                                          rule.value(QStringLiteral("windowMinutes")).toInt());
-        bool limitValid = false;
-        const auto limit = rule.value(QStringLiteral("limitDb")).toFloat(&limitValid);
-        if (meter.isEmpty() || !limitValid)
+    for (const auto& rule : rules) {
+        const auto meter = assessment::meterConfiguration(rule.metric, rule.windowMinutes);
+        if (meter.isEmpty() || !rule.hasLimitDb || !std::isfinite(rule.limitDb))
             continue;
-        m_profileRules.push_back({rule.value(QStringLiteral("label"), rule.value(QStringLiteral("metric"))).toString(),
-                                  limit, meter.value("type").toString(), meter.value("curve").toString(),
+        m_profileRules.push_back({rule.label.isNull() ? rule.metric : rule.label, static_cast<float>(rule.limitDb),
+                                  meter.value("type").toString(), meter.value("curve").toString(),
                                   meter.value("time").toString(), meter.value("maximum").toBool(),
                                   meter.value("interpolated").toBool()});
     }
@@ -776,7 +749,7 @@ QString MeterPlot::profileName() const
     if (!m_profileName.isEmpty())
         return m_profileName;
     for (const auto& entry : m_rules) {
-        const auto name = entry.toMap().value(QStringLiteral("profileName")).toString();
+        const auto& name = entry.profileName;
         if (!name.isEmpty())
             return name;
     }

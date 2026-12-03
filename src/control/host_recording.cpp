@@ -1,4 +1,4 @@
-#include "hostproxy.h"
+#include "host.h"
 
 #include "remote/remoteclient.h"
 #include "worker/workerclient.h"
@@ -6,13 +6,13 @@
 namespace control
 {
 
-void HostProxy::observeRecording(const QString& measurementId, const QString& observerId)
+void Host::observeRecording(const QString& measurementId, const QString& observerId)
 {
     if (!m_remoteHost && m_worker && m_worker->observeRecording(measurementId, observerId))
         m_localObservations[measurementId].insert(observerId);
 }
 
-void HostProxy::releaseRecording(const QString& measurementId, const QString& observerId)
+void Host::releaseRecording(const QString& measurementId, const QString& observerId)
 {
     auto observations = m_localObservations.find(measurementId);
     if (observations == m_localObservations.end() || !observations->remove(observerId))
@@ -23,7 +23,7 @@ void HostProxy::releaseRecording(const QString& measurementId, const QString& ob
         m_worker->releaseRecording(measurementId, observerId);
 }
 
-void HostProxy::clearLocalObservations()
+void Host::clearLocalObservations()
 {
     const auto observations = std::exchange(m_localObservations, {});
     if (!m_worker)
@@ -33,7 +33,7 @@ void HostProxy::clearLocalObservations()
             m_worker->releaseRecording(it.key(), observerId);
 }
 
-void HostProxy::connectWorker()
+void Host::connectWorker()
 {
     if (m_remoteHost) {
         setError(tr("Connect to the worker on the measurement host."));
@@ -47,26 +47,40 @@ void HostProxy::connectWorker()
     m_worker->connectToWorker(true);
 }
 
-workspace::Recording HostProxy::recordingFor(const QString& measurementId) const
+workspace::Recording Host::recordingFor(const QString& measurementId) const
 {
     if (m_remoteHost)
         return recordingSnapshots().forMeasurement(measurementId);
     return m_worker ? m_worker->recordingFor(measurementId) : workspace::Recording();
 }
 
-qint64 HostProxy::recordingAgeMs(const QString& measurementId) const
+qint64 Host::recordingAgeMs(const QString& measurementId) const
 {
     if (m_remoteHost)
         return m_remoteHost->recordingStatusAgeMs(measurementId);
     return m_worker ? m_worker->recordingAgeMs(measurementId) : -1;
 }
 
-bool HostProxy::acknowledgeUnknownRecordingCommand(const QString& measurementId)
+bool Host::acknowledgeUnknownRecordingCommand(const QString& measurementId)
 {
-    return m_remoteHost && m_remoteHost->acknowledgeUnknownRecordingCommand(measurementId);
+    if (!m_remoteHost || !m_remoteHost->hasFreshWorkspaceSnapshot() || workerState() != QLatin1String("ready"))
+        return false;
+    for (auto& pending : m_pendingOperations) {
+        if (pending.measurementId != measurementId || pending.state != QLatin1String("unknown") || !pending.busy ||
+            !pending.reviewable)
+            continue;
+        pending.state = QStringLiteral("acknowledged");
+        pending.busy = false;
+        pending.reviewable = false;
+        pending.message = tr("Previous request unconfirmed. Verify the recording status before retrying.");
+        emit recordingCommandsChanged();
+        emit pendingCountChanged();
+        return true;
+    }
+    return false;
 }
 
-bool HostProxy::sourceMayBeRecording(const QString& sourceId) const
+bool Host::sourceMayBeRecording(const QString& sourceId) const
 {
     if (m_remoteHost) {
         const auto* snapshot = m_remoteHost->workspaceSnapshotView();

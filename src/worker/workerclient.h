@@ -44,7 +44,6 @@ public:
     bool statusFresh() const;
     bool launchSupported() const;
     workspace::Recordings recordingSnapshots() const;
-    QJsonObject recordingsJson() const;
     workspace::Recording recordingFor(const QString& measurementId) const;
     qint64 recordingAgeMs(const QString& measurementId) const;
     Q_INVOKABLE bool observeRecording(QString measurementId, QString observerId);
@@ -57,7 +56,7 @@ public:
     using GuidedCheckStartGuard = std::function<bool(QString&)>;
     void setGuidedCheckStartGuard(const GuidedCheckStartGuard& guard);
     void setApplicationSuspended(bool suspended);
-    Q_INVOKABLE bool startRecording(const QVariantMap& measurement);
+    bool startRecording(const QJsonObject& measurement);
     Q_INVOKABLE bool stopRecording(const QString& measurementId);
     Q_INVOKABLE bool watchRecording(const QString& measurementId);
 

@@ -46,6 +46,7 @@ class Workspace;
 namespace control
 {
 class Commands;
+class Host;
 }
 namespace worker
 {
@@ -101,6 +102,7 @@ public:
     TargetTrace* targetTrace() const { return m_targetTrace; }
     workspace::Workspace* workspace() const { return m_workspace; }
     control::Commands* commands() const { return m_commands; }
+    control::Host* host() const { return m_host; }
     worker::WorkerClient* worker() const { return m_worker; }
     audio::EventAudioPlayer* eventAudioPlayer() const { return m_eventAudioPlayer; }
     AutoSaver* autoSaver() const { return m_autoSaver; }
@@ -132,6 +134,7 @@ private:
     TargetTrace* m_targetTrace = nullptr;
     workspace::Workspace* m_workspace = nullptr;
     control::Commands* m_commands = nullptr;
+    control::Host* m_host = nullptr;
     worker::WorkerClient* m_worker = nullptr;
     audio::EventAudioPlayer* m_eventAudioPlayer = nullptr;
     AutoSaver* m_autoSaver = nullptr;

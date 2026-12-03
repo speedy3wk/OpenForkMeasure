@@ -44,6 +44,7 @@
 #include "worker/workerserver.h"
 #include "workspace/workspace.h"
 #include "control/commands.h"
+#include "control/host.h"
 
 namespace app
 {
@@ -60,6 +61,7 @@ Application::~Application()
     delete m_autoSaver;
     delete m_client;
     delete m_server;
+    delete m_host;
     delete m_commands;
     delete m_workspace;
     delete m_worker;
@@ -118,6 +120,7 @@ void Application::wireServices()
     Notifier::getInstance();
     m_workspace = new workspace::Workspace(QDir(dataDirectory).filePath("workspace/workspace.sqlite"));
     m_commands = new control::Commands(m_workspace, m_worker, m_sourceList, m_generator);
+    m_host = new control::Host(m_workspace, m_worker, m_commands, m_sourceList.get());
 
     wireWorkspaceResolvers();
 
@@ -299,11 +302,9 @@ void Application::wireRecordingPositionReader()
         for (const auto& point : recording.points) {
             if (point.id != measurementPointId)
                 continue;
-            bool ok = false;
-            const auto text = point.rawJson.value("committedFrames").toString();
-            frame = text.toULongLong(&ok);
-            const auto rate = static_cast<int>(point.sampleRate);
-            if (ok && text == QString::number(frame) && rate > 0 && rate <= 1536000 && point.sampleRate == rate) {
+            const auto rate = point.rate.value_or(0);
+            if (point.committedFrameCount && rate > 0 && rate <= 1536000) {
+                frame = *point.committedFrameCount;
                 sampleRate = quint32(rate);
                 return true;
             }
@@ -373,7 +374,7 @@ void Application::wireSourceAccessors()
             error = tr("The source changed. Repeat preparation and the location comparison.");
             return false;
         }
-        if (!source->applyLocationCorrection(location.toVariantMap())) {
+        if (!source->applyLocationCorrection(workspace::LocationCorrection::fromJson(location))) {
             error = source->configurationError();
             return false;
         }
@@ -392,14 +393,11 @@ void Application::wireMeasurementDeletionGuard()
                 return false;
             }
         }
-        const auto measurements = m_workspace->measurements();
         for (const auto& id : ids) {
             const auto snapshot = m_worker->recordingFor(id);
             const auto& state = snapshot.state;
-            bool requested = false;
-            for (const auto& value : measurements)
-                requested |= value.toMap().value("id").toString() == id &&
-                             value.toMap().value("state").toString() == "recording-requested";
+            const auto* entry = m_workspace->measurement(id);
+            const bool requested = entry && entry->stateValue() == MeasurementState::RecordingRequested;
             const bool associatedCheck = id != ids.first();
             if (associatedCheck && m_worker->recordingMayBeActive() && (!snapshot.isValid() || !snapshot.fresh)) {
                 m_worker->observeRecording(id, "measurement-deletion");
@@ -410,9 +408,9 @@ void Application::wireMeasurementDeletionGuard()
             m_worker->releaseRecording(id, "measurement-deletion");
             if (state == "recording" || state == "starting" || state == "persistence-error" ||
                 !snapshot.pendingCommand.isEmpty() || (associatedCheck && m_worker->connectionState() != "ready") ||
-                (requested && (!snapshot.isValid() || !snapshot.fresh ||
-                               (state != "stopped" && state != "incomplete" && state != "failed" &&
-                                state != "interrupted"))) ||
+                (requested &&
+                 (!snapshot.isValid() || !snapshot.fresh ||
+                  (state != "stopped" && state != "incomplete" && state != "failed" && state != "interrupted"))) ||
                 (m_worker->connectionState() != "ready" && m_worker->recordingMayBeActive())) {
                 error = tr(
                     "Active or unconfirmed recordings cannot be deleted. Reconnect and confirm that this capture stopped.");
@@ -473,10 +471,10 @@ void Application::wireGeneratorSignals()
     m_workspace->setTestSignalReader([generator, signalRevision]() {
         auto channels = generator->channels().values();
         std::sort(channels.begin(), channels.end());
-        QVariantList selectedChannels;
+        QJsonArray selectedChannels;
         for (const auto channel : channels)
-            selectedChannels.append(channel);
-        return QVariantMap{{"kind", "internal-pink-noise"},
+            selectedChannels.append(static_cast<qint64>(channel));
+        return QJsonObject{{"kind", "internal-pink-noise"},
                            {"type", generator->getType()},
                            {"enabled", generator->getEnabled()},
                            {"gainDb", generator->gain()},

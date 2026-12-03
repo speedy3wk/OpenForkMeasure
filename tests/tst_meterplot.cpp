@@ -67,6 +67,7 @@
 #include "remote/remoteclient.h"
 #include "math/zleveldetector.h"
 #include "workspace/workspace.h"
+#include "workspacejson.h"
 #include "assessment/assessment.h"
 #include "common/timelineintervaljson.h"
 #include "source/measurementtimelinesource.h"
@@ -120,10 +121,11 @@ static bool waitForProperty(QQuickItem* item, const char* name, int timeout = 30
 }
 
 // A location correction with explicit per-curve values, as a peer reports them.
-static QVariantMap locationMap(double a, double c)
+static workspace::LocationCorrection locationCorrection(double a, double c)
 {
-    math::LocationCorrection correction;
+    workspace::LocationCorrection correction;
     correction.enabled = true;
+    correction.hasEnabled = correction.hasBands = correction.hasCurveDb = true;
     correction.method = QStringLiteral("transfer");
     correction.measurementLocation = QStringLiteral("FOH");
     correction.referenceLocation = QStringLiteral("Front row");
@@ -132,7 +134,21 @@ static QVariantMap locationMap(double a, double c)
         correction.bands.append({frequency, 0.0, 0.0});
     correction.curveDb.insert(int(Weighting::A), a);
     correction.curveDb.insert(int(Weighting::C), c);
-    return correction.toJson().toVariantMap();
+    return correction;
+}
+
+static workspace::ProfileRule profileRule(const QString& metric, double limitDb, const QString& label = {})
+{
+    workspace::ProfileRule rule;
+    rule.metric = metric;
+    rule.limitDb = limitDb;
+    rule.label = label;
+    return rule;
+}
+
+static workspace::RecordingPoint recordingPoint(const QJsonObject& point)
+{
+    return workspace::RecordingPoint::fromJson(point);
 }
 
 class MeterSource : public Abstract::Source
@@ -338,21 +354,21 @@ private slots:
 
         const auto observation = source.liveObservation();
         QVERIFY(observation.value("available").toBool());
-        const auto rows = observation.value("timeline").toArray().toVariantList();
+        const auto rows = observation.value("timeline").toArray();
         QCOMPARE(rows.size(), 181);
-        const auto invalid = rows[0].toMap();
+        const auto invalid = rows[0].toObject();
         QCOMPARE(invalid.value("sampleCount").toString(), QStringLiteral("8"));
         QCOMPARE(invalid.value("invalidSamples").toString(), QStringLiteral("2"));
         QVERIFY(!invalid.value("valid").toBool());
-        const auto missingWeighting = rows[1].toMap();
+        const auto missingWeighting = rows[1].toObject();
         QCOMPARE(missingWeighting.value("invalidSamples").toString(), QStringLiteral("0"));
         QVERIFY(!missingWeighting.value("valid").toBool());
-        const auto valid = rows[2].toMap();
+        const auto valid = rows[2].toObject();
         QCOMPARE(valid.value("invalidSamples").toString(), QStringLiteral("0"));
         QVERIFY(valid.value("valid").toBool());
 
         source::MeasurementTimelineSource preview;
-        QVERIFY(preview.update({{"sampleRate", 4}}, rows));
+        QVERIFY(preview.update(recordingPoint({{"sampleRate", 4}}), rows));
         QQuickItem parent;
         Chart::TimelinePlot plot(nullptr, &parent);
         const auto points = plot.timelinePoints(&preview);
@@ -449,20 +465,20 @@ private slots:
         QVERIFY(!common::timelineIntervalFromJson(invalid, decoded, error));
 
         source::MeasurementTimelineSource source;
-        QVERIFY(source.update({{"sampleRate", 48000}}, {encoded.toVariantMap()}));
+        QVERIFY(source.update(recordingPoint({{"sampleRate", 48000}}), {encoded}));
         const auto frozen = source.timelineSnapshot();
-        QVERIFY(source.update({{"sampleRate", 96000}}, {}));
+        QVERIFY(source.update(recordingPoint({{"sampleRate", 96000}}), {}));
         QCOMPARE(source.timelineSnapshot()->sampleRate, 96000u);
         QCOMPARE(frozen->sampleRate, 48000u);
         QCOMPARE(frozen->intervals.front().firstSample, interval.firstSample);
         auto later = encoded;
         later["firstSample"] = QString::number(interval.firstSample + 2 * interval.sampleCount);
-        QVERIFY(source.update({{"sampleRate", 48000}}, {encoded.toVariantMap(), later.toVariantMap()}));
+        QVERIFY(source.update(recordingPoint({{"sampleRate", 48000}}), {encoded, later}));
         const auto retained = source.timelineSnapshot();
         QVERIFY(retained->intervals.back().quality & math::EnergyInterval::GapBefore);
         QTest::ignoreMessage(QtWarningMsg,
                              QRegularExpression("Cannot update the measurement timeline source:.*Out-of-order"));
-        QVERIFY(!source.update({{"sampleRate", 48000}}, {later.toVariantMap(), encoded.toVariantMap()}));
+        QVERIFY(!source.update(recordingPoint({{"sampleRate", 48000}}), {later, encoded}));
         QVERIFY(!source.active());
         QVERIFY(source.timelineSnapshot() == retained);
     }
@@ -536,12 +552,12 @@ private slots:
         QQuickItem parent;
         Chart::TimelinePlot plot(nullptr, &parent);
         source::MeasurementTimelineSource source;
-        QVERIFY(source.update({{"sampleRate", 48000}}, {encoded.toVariantMap()}));
+        QVERIFY(source.update(recordingPoint({{"sampleRate", 48000}}), {encoded}));
         const auto invalidPoints = plot.timelinePoints(&source);
         QCOMPARE(invalidPoints.size(), 1);
         QVERIFY(!std::isfinite(invalidPoints.front().values[Chart::LeqA]));
         QVERIFY(!std::isfinite(invalidPoints.front().values[Chart::LeqC]));
-        QVERIFY(source.update({{"sampleRate", 48000}}, {gap.toVariantMap()}));
+        QVERIFY(source.update(recordingPoint({{"sampleRate", 48000}}), {gap}));
         const auto points = plot.timelinePoints(&source);
         QCOMPARE(points.size(), 1);
         QVERIFY(!std::isfinite(points.front().values[Chart::LeqA]));
@@ -552,7 +568,7 @@ private slots:
         afterGap.quality = math::EnergyInterval::GapBefore;
         const auto clean = common::timelineIntervalToJson(afterGap, 48000);
         QVERIFY(clean.value("valid").toBool());
-        QVERIFY(source.update({{"sampleRate", 48000}}, {clean.toVariantMap()}));
+        QVERIFY(source.update(recordingPoint({{"sampleRate", 48000}}), {clean}));
         const auto cleanPoints = plot.timelinePoints(&source);
         QVERIFY(cleanPoints.front().gapBefore);
         QVERIFY(std::isfinite(cleanPoints.front().values[Chart::LeqA]));
@@ -571,8 +587,8 @@ private slots:
         SourceList sources(nullptr, false);
         auto source = std::make_shared<source::MeasurementTimelineSource>();
         sources.appendItem(Shared::Source(source));
-        QVariantMap point{{"sampleRate", 48000}, {"sampledPeakCDb", QStringLiteral("-inf")}};
-        QVERIFY(source->update(point, {}, true));
+        QJsonObject point{{"sampleRate", 48000}, {"sampledPeakCDb", QStringLiteral("-inf")}};
+        QVERIFY(source->update(recordingPoint(point), {}, true));
 
         Chart::MeterPlot meter;
         meter.setSourceList(&sources);
@@ -581,10 +597,10 @@ private slots:
         QCOMPARE(meter.value(), QString("-inf"));
 
         point["sampledPeakCDb"] = 91.25;
-        QVERIFY(source->update(point, {}, true));
+        QVERIFY(source->update(recordingPoint(point), {}, true));
         QCOMPARE(source->peak(Weighting::C, Meter::Fast), -48.75f);
         point["sampledPeakCDb"] = QStringLiteral("invalid");
-        QVERIFY(source->update(point, {}, true));
+        QVERIFY(source->update(recordingPoint(point), {}, true));
         QCOMPARE(meter.value(), QString("unavailable"));
     }
 
@@ -607,26 +623,24 @@ private slots:
         SourceList sources(nullptr, false);
         auto source = std::make_shared<source::MeasurementTimelineSource>();
         sources.appendItem(Shared::Source(source));
-        QVariantMap point{{"sampleRate", 48000},
+        QJsonObject point{{"sampleRate", 48000},
                           {"leqADb", 84.2},
                           {"durationSeconds", 3600.0},
                           {"lcpeakInterpolatedEstimateDb", 122.6},
                           {"sampledPeakCDb", 118.1},
-                          {"profileLevels", QVariantMap{{"clock30mA", QVariantMap{{"maximumObservedDb", 91.3},
+                          {"profileLevels", QJsonObject{{"clock30mA", QJsonObject{{"maximumObservedDb", 91.3},
                                                                                   {"currentDb", 80.0},
                                                                                   {"currentObservedSeconds", 47.0},
                                                                                   {"complete", false}}}}}};
-        QVERIFY(source->update(point, {}, true));
+        QVERIFY(source->update(recordingPoint(point), {}, true));
         Chart::MeterPlot meter;
         meter.setMeasurementsMode(true);
         meter.setSourceList(&sources);
-        const QVariantList rules{
-            QVariantMap{{"metric", "clock30mA"}, {"label", "LAeq,30min"}, {"limitDb", 99.0}, {"profileName", "DIN"}},
-            QVariantMap{{"metric", "lcpeakInterpolatedEstimateDb"}, {"label", "LCpeak"}, {"limitDb", 135.0}},
-            QVariantMap{{"metric", "leqADb"}, {"label", "LAeq"}, {"limitDb", 95.0}},
-            QVariantMap{{"metric", "laeDb"}, {"label", "LAE"}, {"limitDb", 140.0}},
-            QVariantMap{{"metric", "lex8hDb"}, {"label", "LEX,8h"}, {"limitDb", 85.0}},
-            QVariantMap{{"metric", "leqZDb"}, {"label", "LZeq"}, {"limitDb", 100.0}}};
+        QList<workspace::ProfileRule> rules{profileRule("clock30mA", 99.0, "LAeq,30min"),
+                                           profileRule("lcpeakInterpolatedEstimateDb", 135.0, "LCpeak"),
+                                           profileRule("leqADb", 95.0, "LAeq"), profileRule("laeDb", 140.0, "LAE"),
+                                           profileRule("lex8hDb", 85.0, "LEX,8h"), profileRule("leqZDb", 100.0, "LZeq")};
+        rules.front().profileName = "DIN";
         meter.setRules(rules);
         QCOMPARE(meter.profileName(), QString("DIN"));
         QCOMPARE(meter.choices().mid(0, 2), QStringList({"● LAeq,30min", "● LCpeak"}));
@@ -660,35 +674,35 @@ private slots:
         meter.applyChoice(2);
         QCOMPARE(meter.value(), QString("84.2"));
         point["leqADb"] = QStringLiteral("-inf");
-        QVERIFY(source->update(point, {}, true));
+        QVERIFY(source->update(recordingPoint(point), {}, true));
         QCOMPARE(meter.value(), QString("-inf"));
         point.remove("leqADb");
-        QVERIFY(source->update(point, {}, true));
+        QVERIFY(source->update(recordingPoint(point), {}, true));
         QCOMPARE(meter.value(), QString("unavailable"));
         point["leqADb"] = QStringLiteral("invalid");
-        QVERIFY(source->update(point, {}, true));
+        QVERIFY(source->update(recordingPoint(point), {}, true));
         QCOMPARE(meter.value(), QString("unavailable"));
         point["leqADb"] = 84.2;
-        point["profileLevels"] = QVariantMap{
+        point["profileLevels"] = QJsonObject{
             {"clock30mA",
-             QVariantMap{{"maximumCompleteDb", 89.4}, {"maximumObservedDb", 99.0}, {"currentObservedSeconds", 47.0}}}};
-        QVERIFY(source->update(point, {}, true));
+             QJsonObject{{"maximumCompleteDb", 89.4}, {"maximumObservedDb", 99.0}, {"currentObservedSeconds", 47.0}}}};
+        QVERIFY(source->update(recordingPoint(point), {}, true));
         meter.applyChoice(0);
         meter.setMaximum(true);
         // A louder partial window counts, labelled as partial.
         QCOMPARE(meter.value(), QString("99.0"));
         QVERIFY(meter.statusText().contains("partial 30 min window"));
         // When a complete window is the highest, it is the recorded maximum.
-        point["profileLevels"] = QVariantMap{
+        point["profileLevels"] = QJsonObject{
             {"clock30mA",
-             QVariantMap{{"maximumCompleteDb", 89.4}, {"maximumObservedDb", 89.4}, {"currentObservedSeconds", 47.0}}}};
-        QVERIFY(source->update(point, {}, true));
+             QJsonObject{{"maximumCompleteDb", 89.4}, {"maximumObservedDb", 89.4}, {"currentObservedSeconds", 47.0}}}};
+        QVERIFY(source->update(recordingPoint(point), {}, true));
         QCOMPARE(meter.value(), QString("89.4"));
         QVERIFY(meter.statusText().contains("complete 30 min windows"));
 
         // Location corrections apply once, to the shown value.
         point["leqZDb"] = 82.0;
-        QVERIFY(source->update(point, {}, true, locationMap(3.0, 5.0)));
+        QVERIFY(source->update(recordingPoint(point), {}, true, locationCorrection(3.0, 5.0)));
         meter.applyChoice(1);
         QCOMPARE(meter.value(), QString("127.6"));
         meter.applyChoice(5);
@@ -731,28 +745,28 @@ private slots:
     void lateFactoryLayoutsApplyToFreshScopesOnly()
     {
         Settings settings("measurement-layout-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
-        const QVariantList factory{
-            QVariantMap{{"id", "standard"},
-                        {"name", "Standard"},
-                        {"node", QVariantMap{{"orientation", "vertical"},
-                                             {"ratio", 0.55},
-                                             {"first", QVariantMap{{"chart", 0}}},
-                                             {"second", QVariantMap{{"chart", 1}}}}},
-                        {"charts", QVariantList{QVariantMap{{"type", "Numeric"}}, QVariantMap{{"type", "Timeline"}}}}}};
+        const QList<Chart::ViewLayoutPreset> factory{Chart::ViewLayoutPreset::fromJson(
+            {{"id", "standard"},
+             {"name", "Standard"},
+             {"node", QJsonObject{{"orientation", "vertical"},
+                                  {"ratio", 0.55},
+                                  {"first", QJsonObject{{"chart", 0}}},
+                                  {"second", QJsonObject{{"chart", 1}}}}},
+             {"charts", QJsonArray{QJsonObject{{"type", "Numeric"}}, QJsonObject{{"type", "Timeline"}}}}})};
         Chart::ViewLayout layout;
         layout.setSettingsPrefix("measurement/live/din");
         layout.setSettings(&settings);
         QCoreApplication::processEvents();
         QCOMPARE(layout.count(), 1);
-        layout.setFactoryPresets(factory);
+        layout.setFactoryPresetEntries(factory);
         QCoreApplication::processEvents();
         QCOMPARE(layout.count(), 2);
 
         layout.setSettingsPrefix("measurement/live/custom");
-        layout.setFactoryPresets({});
+        layout.setFactoryPresetEntries({});
         QCoreApplication::processEvents();
         layout.quickLayout(3);
-        layout.setFactoryPresets(factory);
+        layout.setFactoryPresetEntries(factory);
         QCoreApplication::processEvents();
         QCOMPARE(layout.count(), 3);
     }
@@ -760,12 +774,12 @@ private slots:
     void measurementTimelineSourcePreservesSamplesAndLeqCalibration()
     {
         source::MeasurementTimelineSource source;
-        const QVariantMap point{
+        const QJsonObject point{
             {"sampleRate", 48000},
             {"fastADb", 81.0},
             {"profileLevels",
-             QVariantMap{{"rolling5mA", QVariantMap{{"maximumFullDb", 77.0}, {"valid", true}, {"fullWindow", true}}}}}};
-        const QVariantList intervals{QVariantMap{{"firstSample", QStringLiteral("48000")},
+             QJsonObject{{"rolling5mA", QJsonObject{{"maximumFullDb", 77.0}, {"valid", true}, {"fullWindow", true}}}}}};
+        const QJsonArray intervals{QJsonObject{{"firstSample", QStringLiteral("48000")},
                                                  {"sampleCount", QStringLiteral("48000")},
                                                  {"startSeconds", 1.0},
                                                  {"endSeconds", 2.0},
@@ -776,7 +790,7 @@ private slots:
                                                  {"aAvailable", true},
                                                  {"cAvailable", true}}};
 
-        QVERIFY(source.update(point, intervals));
+        QVERIFY(source.update(recordingPoint(point), intervals));
         const auto snapshot = source.timelineSnapshot();
         QVERIFY(snapshot);
         const auto& timeline = snapshot->intervals;
@@ -806,7 +820,7 @@ private slots:
     void historyCursorReadsTheArchiveAtThatTime()
     {
         source::MeasurementTimelineSource source;
-        const QVariantMap point{{"sampleRate", 48000},
+        const QJsonObject point{{"sampleRate", 48000},
                                 {"durationSeconds", 3.0},
                                 {"leqADb", 70.0},
                                 {"leqCDb", 71.0},
@@ -815,7 +829,7 @@ private slots:
                                 {"lcpeakInterpolatedEstimateDb", 120.0}};
         const auto row = [](int second, double meanSquare, double slowMaximum, double clock, double peak,
                             double rolling) {
-            return QVariantMap{{"firstSample", QString::number(second * 48000)},
+            return QJsonObject{{"firstSample", QString::number(second * 48000)},
                                {"sampleCount", QStringLiteral("48000")},
                                {"startSeconds", double(second)},
                                {"endSeconds", double(second + 1)},
@@ -824,7 +838,7 @@ private slots:
                                {"aAvailable", true},
                                {"cAvailable", true},
                                {"lcpeakInterpolatedEstimateDb", peak},
-                               {"curves", QVariantMap{{"seconds", double(second + 1)},
+                               {"curves", QJsonObject{{"seconds", double(second + 1)},
                                                       {"slowMaximumADb", slowMaximum},
                                                       {"fastMaximumADb", slowMaximum + 1},
                                                       {"clock30mADb", clock},
@@ -834,7 +848,7 @@ private slots:
                                                       {"rolling5mADb", rolling}}}};
         };
         QVERIFY(source.update(
-            point,
+            recordingPoint(point),
             {row(0, 1e-6, 60, 50, 100, qQNaN()), row(1, 1e-4, 80, 70, 110, 64.0), row(2, 1e-6, 80, 65, 90, 62.0)},
             true));
         using Abstract::LevelStatistic;
@@ -907,9 +921,9 @@ private slots:
     void historyTilesOfferOnlyWhatARecordingAnswers()
     {
         auto source = std::make_shared<source::MeasurementTimelineSource>();
-        const QVariantMap point{{"sampleRate", 48000}, {"durationSeconds", 2.0}, {"fastADb", 90.0}};
+        const QJsonObject point{{"sampleRate", 48000}, {"durationSeconds", 2.0}, {"fastADb", 90.0}};
         const auto row = [](int second) {
-            return QVariantMap{
+            return QJsonObject{
                 {"firstSample", QString::number(second * 48000)},
                 {"sampleCount", QStringLiteral("48000")},
                 {"startSeconds", double(second)},
@@ -918,9 +932,9 @@ private slots:
                 {"cEnergy", 48000 * 1e-4},
                 {"aAvailable", true},
                 {"cAvailable", true},
-                {"curves", QVariantMap{{"seconds", double(second + 1)}, {"fastADb", 70.0}, {"slowADb", 60.0}}}};
+                {"curves", QJsonObject{{"seconds", double(second + 1)}, {"fastADb", 70.0}, {"slowADb", 60.0}}}};
         };
-        QVERIFY(source->update(point, {row(0), row(1)}, true));
+        QVERIFY(source->update(recordingPoint(point), {row(0), row(1)}, true));
         SourceList sources(nullptr, false);
         sources.appendItem(Shared::Source(source));
 
@@ -959,18 +973,18 @@ private slots:
     void recordingLiveSourceAddsMetersButKeepsRecordedValues()
     {
         source::MeasurementTimelineSource source;
-        QVariantMap point{
+        QJsonObject point{
             {"sampleRate", 48000},
             {"fastADb", 81.0},
             {"committedFrames", 48000 * 600},
-            {"profileLevels", QVariantMap{{"clock30mA", QVariantMap{{"currentDb", 77.0},
+            {"profileLevels", QJsonObject{{"clock30mA", QJsonObject{{"currentDb", 77.0},
                                                                     {"currentObservedSeconds", 600.0},
                                                                     {"complete", false},
                                                                     {"valid", true},
                                                                     {"currentStartUtc", "2026-01-01T12:00:00.000Z"},
                                                                     {"currentEndUtc", "2026-01-01T12:30:00.000Z"},
                                                                     {"currentRemainingSeconds", 1200.0}}}}}};
-        QVERIFY(source.update(point, {}));
+        QVERIFY(source.update(recordingPoint(point), {}));
         auto live = std::make_shared<MeterSource>();
         live->response = Meter::RollingWindow;
         live->live.windowDb = -50;
@@ -997,12 +1011,12 @@ private slots:
         QCOMPARE(source.peak(Weighting::A, Meter::Fast), live->peak(Weighting::A, Meter::Fast));
 
         // A recording started inside the block has not covered it.
-        auto levels = point["profileLevels"].toMap();
-        auto clock = levels["clock30mA"].toMap();
+        auto levels = point["profileLevels"].toObject();
+        auto clock = levels["clock30mA"].toObject();
         clock["currentObservedSeconds"] = 300.0;
         levels["clock30mA"] = clock;
         point["profileLevels"] = levels;
-        QVERIFY(source.update(point, {}));
+        QVERIFY(source.update(recordingPoint(point), {}));
         QVERIFY(!source.liveLeqWindow(Weighting::A, 30).windowCovered);
 
         source.setLiveSource(live);
@@ -1041,7 +1055,7 @@ private slots:
         QCOMPARE(plot.property("xmax").toFloat(), 1.f);
         QCOMPARE(plot.property("ymin").toFloat(), 40.f);
         QCOMPARE(plot.property("ymax").toFloat(), 100.f);
-        plot.setRules({QVariantMap{{"metric", "leqADb"}, {"limitDb", 120.0}}});
+        plot.setRules({profileRule("leqADb", 120.0)});
         QVERIFY(plot.property("ymax").toFloat() > 120.f);
         plot.setRules({});
 
@@ -1249,7 +1263,7 @@ private slots:
         source->timeline = {first, afterGap};
         plot.appendDataSource(Shared::Source(source));
         plot.setSelected({source->uuid()});
-        plot.setLocationCorrection(locationMap(1.5, 0.0));
+        plot.setLocationCorrection(locationCorrection(1.5, 0.0));
 
         QCOMPARE(plot.legendSources().size(), 1);
         QCOMPARE(plot.legendSources().front().color, source->color());
@@ -1325,7 +1339,7 @@ private slots:
         source->curves.push_back(values);
         plot.appendDataSource(Shared::Source(source));
         plot.setSelected({source->uuid()});
-        plot.setLocationCorrection(locationMap(2.0, -1.0));
+        plot.setLocationCorrection(locationCorrection(2.0, -1.0));
         plot.setCurveShown(Chart::Lae, true);
         plot.setCurveShown(Chart::Lex8h, true);
 
@@ -1347,12 +1361,10 @@ private slots:
     {
         const auto group =
             QStringLiteral("qmlTest/timelineCurves/%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
-        const QVariantList clockProfile{QVariantMap{{"metric", "clock30mA"},
-                                                    {"label", "LAeq,30min"},
-                                                    {"limitDb", 99.0},
-                                                    {"warningDb", 96.0},
-                                                    {"provisional", true}},
-                                        QVariantMap{{"metric", "lcpeakInterpolatedEstimateDb"}, {"limitDb", 135.0}}};
+        QList<workspace::ProfileRule> clockProfile{profileRule("clock30mA", 99.0, "LAeq,30min"),
+                                                  profileRule("lcpeakInterpolatedEstimateDb", 135.0)};
+        clockProfile.front().warningDb = 96.0;
+        clockProfile.front().provisional = true;
         QQuickItem parent;
         Settings settings(group);
         auto plot = std::make_unique<Chart::TimelinePlot>(nullptr, &parent);
@@ -1374,9 +1386,11 @@ private slots:
         QCOMPARE(limits.at(1).limitDb, 96.0);
         QVERIFY(limits.at(1).secondary);
         // Without a source delivering the clock curve, no provision box is drawn.
-        QVERIFY(plot->provisionRule().isEmpty());
-        QCOMPARE(Chart::TimelinePlot::ruleCurve({{"metric", "laeDb"}}), int(Chart::Lae));
-        QCOMPARE(Chart::TimelinePlot::ruleCurve({{"metric", "lex8hDb"}}), int(Chart::Lex8h));
+        QVERIFY(!plot->provisionRule());
+        QCOMPARE(Chart::TimelinePlot::ruleCurve(workspace::ProfileRule::fromJson({{"metric", "laeDb"}})),
+                 int(Chart::Lae));
+        QCOMPARE(Chart::TimelinePlot::ruleCurve(workspace::ProfileRule::fromJson({{"metric", "lex8hDb"}})),
+                 int(Chart::Lex8h));
 
         // Sources without running values offer the interval curves; running curves
         // are offered once a source delivers values for them.
@@ -1403,7 +1417,8 @@ private slots:
         }
         emit source->readyRead();
         QCOMPARE(plot->curveEntries().size(), 4);
-        QCOMPARE(plot->provisionRule().value("label").toString(), "LAeq,30min");
+        QVERIFY(plot->provisionRule());
+        QCOMPARE(plot->provisionRule()->label, "LAeq,30min");
         const auto entries = plot->curveEntries();
         QVERIFY(std::none_of(entries.cbegin(), entries.cend(),
                              [](const auto& entry) { return entry.curve == Chart::PeakC; }));
@@ -1432,7 +1447,7 @@ private slots:
         plot->setRules(clockProfile);
         QVERIFY(plot->curveShown(Chart::LeqC));
         QVERIFY(!plot->defaultCurves());
-        plot->setRules({QVariantMap{{"metric", "leqADb"}, {"limitDb", 100.0}}});
+        plot->setRules({profileRule("leqADb", 100.0)});
         QVERIFY(plot->defaultCurves());
         QVERIFY(!plot->curveShown(Chart::LeqC));
         QVERIFY(!plot->curveShown(Chart::ClockA));
@@ -1903,8 +1918,8 @@ private slots:
         }
         QVERIFY(QMetaObject::invokeMethod(assistant, "close"));
         QTRY_VERIFY(!sheet->property("visible").toBool());
-        QVERIFY(workspace.measurements().isEmpty());
-        QVERIFY(workspace.jobs().isEmpty());
+        QVERIFY(testsupport::measurementJson(workspace).isEmpty());
+        QVERIFY(testsupport::jobJson(workspace).isEmpty());
         QVERIFY2(warnings.isEmpty(),
                  qPrintable(warnings.isEmpty()
                                 ? QString()
@@ -2190,7 +2205,7 @@ private slots:
         source->m_timerThread.quit();
         QVERIFY(source->m_timerThread.wait(3000));
         source->setGain(gainDb);
-        const auto location = locationMap(3.5, -2.0);
+        const auto location = locationCorrection(3.5, -2.0);
         QVERIFY(source->applyLocationCorrection(location));
         source->Abstract::Source::setActive(true);
         source->attachAudioStream(stream);
@@ -2399,7 +2414,7 @@ private slots:
         InputSource inputSource(nullptr, false);
         inputSource.setGain(6);
         inputSource.setOffset(-3);
-        const auto location = locationMap(3.5, -2.0);
+        const auto location = locationCorrection(3.5, -2.0);
         QVERIFY(inputSource.applyLocationCorrection(location));
         QCOMPARE(inputSource.gain(), 6.0f);
         QCOMPARE(inputSource.offset(), -3.0f);
@@ -2413,7 +2428,7 @@ private slots:
         QCOMPARE(inputSource.gain(), 6.0f);
         QVERIFY(!inputSource.configurationError().isEmpty());
         auto disabled = location;
-        disabled["enabled"] = false;
+        disabled.enabled = false;
         QVERIFY(!inputSource.applyLocationCorrection(disabled));
         QCOMPARE(inputSource.splCorrection(Weighting::A), 3.5f);
         recording = false;
@@ -3590,8 +3605,8 @@ private slots:
              {"initialTypes", QStringList{"Numeric"}},
              {"rangeStart", 120.0},
              {"rangeEnd", 180.0},
-             {"locationCorrection", locationMap(4.5, -2.0)},
-             {"rules", QVariantList{QVariantMap{{"metric", "leqADb"}, {"limitDb", 99.0}}}},
+             {"locationCorrection", QVariant::fromValue(locationCorrection(4.5, -2.0))},
+             {"rules", QVariant::fromValue(QList<workspace::ProfileRule>{profileRule("leqADb", 99.0)})},
              {"unavailableReason", "No recorded input"}}));
         QVERIFY2(layout, qPrintable(layoutComponent.errorString()));
         Chart::VariableChart* chart = nullptr;
@@ -3601,11 +3616,11 @@ private slots:
         chart->setTypeByString("Timeline");
         auto* plot = qobject_cast<Chart::TimelinePlot*>(chart->plot());
         QVERIFY(plot);
-        QTRY_COMPARE(plot->locationCorrection().value("measurementLocation").toString(), QString("FOH"));
-        QCOMPARE(plot->locationCorrection().value("referenceLocation").toString(), QString("Front row"));
-        const auto curveDb = plot->locationCorrection().value("curveDb").toMap();
-        QCOMPARE(curveDb.value("A").toDouble(), 4.5);
-        QCOMPARE(curveDb.value("C").toDouble(), -2.0);
+        QTRY_COMPARE(plot->locationCorrection().measurementLocation, QString("FOH"));
+        QCOMPARE(plot->locationCorrection().referenceLocation, QString("Front row"));
+        const auto curveDb = plot->locationCorrection().curveDb;
+        QCOMPARE(curveDb.value(int(Weighting::A)), 4.5);
+        QCOMPARE(curveDb.value(int(Weighting::C)), -2.0);
         QCOMPARE(plot->limits().size(), 1);
         QCOMPARE(plot->limits().front().limitDb, 99.0);
         QCOMPARE(plot->property("xmin").toFloat(), 120.0f);

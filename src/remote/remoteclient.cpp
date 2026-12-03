@@ -16,6 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "remoteclient.h"
+#include "control/host.h"
 #include "metatype.h"
 #include "source/sourcelist.h"
 #include "item.h"
@@ -41,7 +42,20 @@
 namespace remote
 {
 
-GeneratorSnapshot GeneratorSnapshot::fromVariantMap(const QVariantMap& generator)
+namespace
+{
+
+QStringList strings(const QJsonValue& value)
+{
+    QStringList result;
+    for (const auto& entry : value.toArray())
+        result.append(entry.toString());
+    return result;
+}
+
+} // namespace
+
+GeneratorSnapshot GeneratorSnapshot::fromJson(const QJsonObject& generator)
 {
     GeneratorSnapshot result;
     result.available = generator.contains("enabled");
@@ -50,82 +64,54 @@ GeneratorSnapshot GeneratorSnapshot::fromVariantMap(const QVariantMap& generator
     result.gain = generator.value("gain").toDouble();
     result.frequency = generator.value("frequency").toInt();
     result.type = generator.value("type").toInt();
-    result.types = generator.value("types").toStringList();
+    result.types = strings(generator.value("types"));
     result.duration = generator.value("duration").toDouble();
     result.startFrequency = generator.value("startFrequency").toInt();
     result.endFrequency = generator.value("endFrequency").toInt();
     result.evenPolarity = generator.value("evenPolarity").toBool();
     result.deviceId = generator.value("deviceId").toString();
-    for (const auto& entry : generator.value("devices").toList()) {
-        const auto map = entry.toMap();
+    for (const auto& entry : generator.value("devices").toArray()) {
+        const auto map = entry.toObject();
         GeneratorDevice device;
         device.id = map.value("id").toString();
         device.name = map.value("name").toString();
-        device.channels = map.value("channels").toStringList();
+        device.channels = strings(map.value("channels"));
         result.devices.append(device);
     }
-    for (const auto& entry : generator.value("channels").toList())
+    for (const auto& entry : generator.value("channels").toArray())
         result.channels.append(entry.toInt());
     return result;
 }
 
-QVariantMap GeneratorSnapshot::toVariantMap() const
-{
-    QVariantList devices;
-    for (const auto& device : this->devices)
-        devices.append(QVariantMap{{"id", device.id}, {"name", device.name}, {"channels", device.channels}});
-    QVariantList channels;
-    for (const int channel : this->channels)
-        channels.append(channel);
-    return {{"enabled", enabled},
-            {"controlEnabled", controlEnabled},
-            {"gain", gain},
-            {"frequency", frequency},
-            {"type", type},
-            {"types", types},
-            {"duration", duration},
-            {"startFrequency", startFrequency},
-            {"endFrequency", endFrequency},
-            {"evenPolarity", evenPolarity},
-            {"deviceId", deviceId},
-            {"devices", devices},
-            {"channels", channels}};
-}
-
-SourceDescription SourceDescription::fromVariantMap(const QVariantMap& source)
+SourceDescription SourceDescription::fromJson(const QJsonObject& source)
 {
     SourceDescription result;
-    result.rawMap = source;
+    result.m_fields = source;
     result.uuid = source.value("uuid").toString();
     result.name = source.value("name").toString();
     result.color = source.value("color").toString();
     result.kind = source.value("kind").toString();
     result.active = source.value("active").toBool();
-    result.selectableInput = source.value("selectableInput", true).toBool();
+    result.selectableInput = source.value("selectableInput").toBool(true);
     result.deviceId = source.value("deviceId").toString();
-    result.controls = source.value("controls").toStringList();
-    result.types = source.value("types").toStringList();
-    result.modes = source.value("modes").toStringList();
-    result.transformModes = source.value("transformModes").toStringList();
-    result.windows = source.value("windows").toStringList();
-    result.inputFilters = source.value("inputFilters").toStringList();
-    for (const auto& entry : source.value("orders").toList())
+    result.controls = strings(source.value("controls"));
+    result.types = strings(source.value("types"));
+    result.modes = strings(source.value("modes"));
+    result.transformModes = strings(source.value("transformModes"));
+    result.windows = strings(source.value("windows"));
+    result.inputFilters = strings(source.value("inputFilters"));
+    for (const auto& entry : source.value("orders").toArray())
         result.orders.append(entry.toInt());
-    result.inputs = source.value("inputs").toStringList();
-    result.bands = QJsonArray::fromVariantList(source.value("bands").toList());
+    result.inputs = strings(source.value("inputs"));
+    result.bands = source.value("bands").toArray();
     result.operation = source.value("operation").toInt();
     result.count = source.value("count").toInt();
     return result;
 }
 
-QJsonObject SourceDescription::data() const
-{
-    return QJsonObject::fromVariantMap(rawMap);
-}
-
 bool SourceDescription::operator==(const SourceDescription& other) const
 {
-    return rawMap == other.rawMap;
+    return m_fields == other.m_fields;
 }
 
 WorkspaceSnapshot::WorkspaceSnapshot(QObject* parent) : QObject(parent) {}
@@ -166,7 +152,7 @@ void WorkspaceSnapshot::updateFromJson(const QJsonObject& snapshot)
     const auto jobs = snapshot.value("jobs").toArray();
     m_jobs.reserve(jobs.size());
     for (const auto& entry : jobs)
-        m_jobs.append(workspace::Job::fromVariantMap(entry.toObject().toVariantMap()));
+        m_jobs.append(workspace::Job::fromJson(entry.toObject()));
 
     QHash<QString, workspace::Measurement*> existing;
     existing.reserve(m_measurements.size());
@@ -176,11 +162,11 @@ void WorkspaceSnapshot::updateFromJson(const QJsonObject& snapshot)
     const auto measurements = snapshot.value("measurements").toArray();
     nextMeasurements.reserve(measurements.size());
     for (const auto& entry : measurements) {
-        const auto map = entry.toObject().toVariantMap();
-        auto* measurement = existing.take(map.value("id").toString());
+        auto data = workspace::MeasurementData::fromJson(entry.toObject());
+        auto* measurement = existing.take(data.id);
         if (!measurement)
             measurement = new workspace::Measurement(this);
-        measurement->updateFromVariantMap(map);
+        measurement->update(std::move(data));
         nextMeasurements.append(measurement);
     }
     for (auto* obsolete : std::as_const(existing))
@@ -191,7 +177,7 @@ void WorkspaceSnapshot::updateFromJson(const QJsonObject& snapshot)
     const auto profiles = snapshot.value("profiles").toArray();
     m_profiles.reserve(profiles.size());
     for (const auto& entry : profiles)
-        m_profiles.append(workspace::Profile::fromVariantMap(entry.toObject().toVariantMap()));
+        m_profiles.append(workspace::Profile::fromJson(entry.toObject()));
 
     m_reportLayouts.clear();
     m_reportLayoutDetails.clear();
@@ -238,6 +224,9 @@ void WorkspaceSnapshot::updateFromJson(const QJsonObject& snapshot)
         workspace::InputSourceEntry source;
         source.uuid = obj.value("uuid").toString();
         source.name = obj.value("name").toString();
+        source.deviceName = obj.value("deviceName").toString();
+        source.kind = obj.value("kind").toString();
+        source.audienceLocation = workspace::LocationCorrection::fromJson(obj.value("locationCorrection").toObject());
         source.selectableInput = !obj.contains("selectableInput") || obj.value("selectableInput").toBool();
         m_inputSources.append(source);
     }
@@ -246,7 +235,7 @@ void WorkspaceSnapshot::updateFromJson(const QJsonObject& snapshot)
     const auto analysisSources = snapshot.value("analysisSources").toArray();
     m_analysisSources.reserve(analysisSources.size());
     for (const auto& entry : analysisSources)
-        m_analysisSources.append(SourceDescription::fromVariantMap(entry.toObject().toVariantMap()));
+        m_analysisSources.append(SourceDescription::fromJson(entry.toObject()));
     m_inputDevices.clear();
     const auto inputDevices = snapshot.value("inputDevices").toArray();
     m_inputDevices.reserve(inputDevices.size());
@@ -265,7 +254,7 @@ void WorkspaceSnapshot::updateFromJson(const QJsonObject& snapshot)
     m_availableChartTypes.clear();
     for (const auto& entry : snapshot.value("availableChartTypes").toArray())
         m_availableChartTypes.append(entry.toString());
-    m_recordings = workspace::Recordings::fromJsonObject(snapshot.value("recordings").toObject());
+    m_recordings = workspace::Recordings::fromJson(snapshot.value("recordings").toObject());
     m_workerStatus = workspace::WorkerStatus::fromJson(snapshot.value("workerStatus").toObject());
     m_workerState = snapshot.value("workerState").toString();
     m_lastUpdateUtc = snapshot.value("lastUpdateUtc").toString();
@@ -273,7 +262,7 @@ void WorkspaceSnapshot::updateFromJson(const QJsonObject& snapshot)
     m_guidedCaptureWorkflows = snapshot.value("guidedCaptureWorkflows").toBool();
     m_profileTemplatesAvailable = snapshot.value("profileTemplatesAvailable").toBool();
     m_eventAudioRecordingAvailable = snapshot.value("eventAudioRecordingAvailable").toBool();
-    m_generator = GeneratorSnapshot::fromVariantMap(snapshot.value("generator").toObject().toVariantMap());
+    m_generator = GeneratorSnapshot::fromJson(snapshot.value("generator").toObject());
     emit changed();
 }
 
@@ -346,6 +335,7 @@ Client::Client(Settings* settings, QObject* parent)
       m_onRequest(false), m_updateCounter(0), m_needUpdate()
 {
     m_workspaceSnapshotView = new WorkspaceSnapshot(this);
+    m_host = new control::Host(this, this);
     connect(&m_network, &Network::datagramReceived, this, &Client::processData);
     m_timer.setInterval(TIMER_INTERVAL);
     connect(this, &Client::newRemoteItem, this, &Client::appendItem, Qt::QueuedConnection);
@@ -459,11 +449,8 @@ void Client::setConnectionState(const QString& state, const QString& error)
 {
     if (m_connectionState == state && m_lastError == error)
         return;
-    const bool lostConnection = m_connectionState == "connected" && state != "connected";
     m_connectionState = state;
     m_lastError = error;
-    if (lostConnection)
-        markRecordingCommandsUnknown();
     emit connectionStateChanged();
 }
 
@@ -671,10 +658,6 @@ void Client::connectHost(const QString& host, int port, const QString& code)
                     }
                 }
             }
-            if (!m_peerId.isNull() && m_peerId != id && !m_recordingCommands.isEmpty()) {
-                m_recordingCommands.clear();
-                emit recordingCommandsChanged();
-            }
             m_peerId = id;
             m_servers[id] = {QHostAddress(m_peerAddress), m_peerPort};
             m_authenticatedPairing = true;
@@ -722,7 +705,6 @@ void Client::requestWorkspace()
             m_workspaceSnapshotView->updateFromJson(response);
             // Count the whole request duration so network latency cannot make old status appear fresh.
             m_workspaceAge = requestAge;
-            reconcileRecordingCommands();
             emit workspaceSnapshotChanged();
         },
         [this, generation]() {
@@ -755,38 +737,31 @@ qint64 Client::recordingStatusAgeMs(const QString& measurementId) const
     return workerAge + requestAge;
 }
 
-QString Client::command(const QString& operation, const QVariantMap& arguments)
+bool Client::hasFreshWorkspaceSnapshot() const
+{
+    return m_connectionState == "connected" && m_workspaceAge.isValid() && m_workspaceAge.elapsed() < 5000;
+}
+
+QString Client::command(const QString& operation, const QJsonObject& arguments)
 {
     if (m_connectionState != "connected" || !m_workspaceSnapshotView->controlEnabled())
         return {};
     const auto measurementId = operation == "startRecording" || operation == "stopRecording"
                                    ? arguments.value("measurementId").toString()
                                    : QString();
-    if (!measurementId.isEmpty() && m_recordingCommands.value(measurementId).toMap().value("busy").toBool())
-        return {};
     if (operation == "stopRecording") {
         const auto age = recordingStatusAgeMs(measurementId);
         if (age < 0 || age >= 5000)
             return {};
     }
     const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    if (!measurementId.isEmpty()) {
-        m_recordingCommands.insert(measurementId, QVariantMap{{"id", id},
-                                                              {"operation", operation},
-                                                              {"state", "sending"},
-                                                              {"busy", true},
-                                                              {"reviewable", false},
-                                                              {"message", tr("Sending request...")}});
-        emit recordingCommandsChanged();
-    }
     const auto generation = m_connectionGeneration;
     const auto context = std::shared_ptr<QObject>(this, [](QObject*) {});
     Network::responseErrorCallbacks callbacks{
         context,
-        [this, generation, id, operation, measurementId](const QByteArray& data) {
+        [this, generation, id, operation](const QByteArray& data) {
             if (generation != m_connectionGeneration) {
                 const QVariantMap result{{"state", "unknown"}, {"error", tr("Host changed before confirmation.")}};
-                finishRecordingCommand(measurementId, id, result);
                 emit commandFinished(id, result);
                 return;
             }
@@ -797,140 +772,28 @@ QString Client::command(const QString& operation, const QVariantMap& arguments)
                 !QStringList{"pending", "completed", "denied", "rejected", "unavailable"}.contains(
                     response.value("state").toString())) {
                 const QVariantMap result{{"state", "unknown"}, {"error", tr("Invalid command response.")}};
-                finishRecordingCommand(measurementId, id, result);
                 emit commandFinished(id, result);
                 requestWorkspace();
                 return;
             }
             const auto result = response.toVariantMap();
-            finishRecordingCommand(measurementId, id, result);
             emit commandFinished(id, result);
             requestWorkspace();
         },
-        [this, id, measurementId]() {
+        [this, id]() {
             const QVariantMap result{
                 {"state", "unknown"},
                 {"error", tr("Connection lost before confirmation; check the recording status before retrying.")}};
-            finishRecordingCommand(measurementId, id, result);
             emit commandFinished(id, result);
         }};
     const auto request = QJsonDocument(QJsonObject{{"message", "command"},
                                                    {"protocolVersion", PROTOCOL_VERSION},
                                                    {"commandId", id},
                                                    {"operation", operation},
-                                                   {"arguments", QJsonObject::fromVariantMap(arguments)}})
+                                                   {"arguments", arguments}})
                              .toJson(QJsonDocument::Compact);
     m_network.sendTCP(request, m_peerAddress, static_cast<quint16>(m_peerPort), callbacks);
     return id;
-}
-
-void Client::markRecordingCommandsUnknown()
-{
-    bool changed = false;
-    for (auto it = m_recordingCommands.begin(); it != m_recordingCommands.end(); ++it) {
-        auto command = it.value().toMap();
-        if (!command.value("busy").toBool())
-            continue;
-        command["state"] = "unknown";
-        command["reviewable"] = false;
-        command["message"] = tr("Connection lost before confirmation; check the recording status before retrying.");
-        it.value() = command;
-        changed = true;
-    }
-    if (changed)
-        emit recordingCommandsChanged();
-}
-
-void Client::finishRecordingCommand(const QString& measurementId, const QString& id, const QVariantMap& response)
-{
-    auto command = m_recordingCommands.value(measurementId).toMap();
-    const auto previousState = command.value("state").toString();
-    if (command.value("id").toString() != id ||
-        (previousState != "sending" && previousState != "unknown" && previousState != "acknowledged"))
-        return;
-    const auto state = response.value("state").toString();
-    const auto error = response.value("error").toString();
-    command["state"] = state;
-    command["busy"] = state == "pending" || state == "unknown";
-    command["reviewable"] = false;
-    command["message"] =
-        state == "pending" ? tr("Request queued; awaiting worker confirmation.")
-        : state == "unknown"
-            ? (error.isEmpty() ? tr("Remote result unknown; check the recording status before retrying.") : error)
-        : error.isEmpty() ? state
-                          : error;
-    m_recordingCommands.insert(measurementId, command);
-    emit recordingCommandsChanged();
-}
-
-void Client::reconcileRecordingCommands()
-{
-    const auto& recordings = m_workspaceSnapshotView->recordings();
-    QSet<QString> measurements;
-    for (const auto* measurement : m_workspaceSnapshotView->measurementObjects())
-        measurements.insert(measurement->id());
-    const bool workerReady = m_workspaceSnapshotView->workerState() == QLatin1String("ready");
-    bool changed = false;
-    for (auto it = m_recordingCommands.begin(); it != m_recordingCommands.end();) {
-        auto command = it.value().toMap();
-        if (!command.value("busy").toBool() && !measurements.contains(it.key())) {
-            it = m_recordingCommands.erase(it);
-            changed = true;
-            continue;
-        }
-        const auto previous = command;
-        const auto state = command.value("state").toString();
-        if (state != "pending" && state != "unknown" && state != "acknowledged") {
-            ++it;
-            continue;
-        }
-        const auto recording = recordings.forMeasurement(it.key());
-        const auto& workerState = recording.state;
-        const auto& pending = recording.pendingCommand;
-        const auto recordingAge = recordingStatusAgeMs(it.key());
-        if (state == "pending" && !workerReady) {
-            command["state"] = "unknown";
-            command["reviewable"] = false;
-            command["message"] =
-                tr("Worker connection lost before confirmation; check the recording status before retrying.");
-        } else if (workerReady && recordingAge >= 0 && recordingAge < 5000 && !workerState.isEmpty() &&
-                   workerState != "starting" &&
-                   (command.value("operation").toString() != "stopRecording" || workerState != "recording")) {
-            command["state"] = "confirmed";
-            command["busy"] = false;
-            command["reviewable"] = false;
-            command["message"] = tr("Worker status: %1").arg(workerState);
-        } else if (state == "pending" && workerReady && pending.isEmpty() && !recording.lastError.isEmpty()) {
-            command["state"] = "failed";
-            command["busy"] = false;
-            command["message"] = recording.lastError;
-        } else if (state == "unknown") {
-            command["reviewable"] = workerReady && pending != "measurement-start" && pending != "measurement-stop";
-        }
-        if (command != previous) {
-            it.value() = command;
-            changed = true;
-        }
-        ++it;
-    }
-    if (changed)
-        emit recordingCommandsChanged();
-}
-
-bool Client::acknowledgeUnknownRecordingCommand(const QString& measurementId)
-{
-    auto command = m_recordingCommands.value(measurementId).toMap();
-    if (command.value("state").toString() != "unknown" || !command.value("reviewable").toBool() ||
-        m_connectionState != "connected" || !m_workspaceAge.isValid() || m_workspaceAge.elapsed() >= 5000 ||
-        m_workspaceSnapshotView->workerState() != QLatin1String("ready"))
-        return false;
-    command["state"] = "acknowledged";
-    command["busy"] = false;
-    command["reviewable"] = false;
-    command["message"] = tr("Previous request unconfirmed. Verify the recording status before retrying.");
-    m_recordingCommands.insert(measurementId, command);
-    emit recordingCommandsChanged();
-    return true;
 }
 
 QString Client::recordingTimeline(const QString& measurementId, const QString& measurementPointId, double fromSeconds,
@@ -955,7 +818,7 @@ QString Client::recordingTimeline(const QString& measurementId, const QString& m
                 emit recordingTimelineFinished(id, {{"error", tr("Invalid timeline response.")}});
                 return;
             }
-            emit recordingTimelineFinished(id, response.value("result").toObject().toVariantMap());
+            emit recordingTimelineFinished(id, response.value("result").toObject());
         },
         [this, id]() { emit recordingTimelineFinished(id, {{"error", tr("Timeline request failed.")}}); }};
     const auto request = QJsonDocument(QJsonObject{{"message", "recordingTimeline"},
@@ -1217,9 +1080,9 @@ void Client::sendSourceCommand(const std::shared_ptr<Item>& item, const QString&
 {
     if (!item)
         return;
-    const QVariantMap arguments{{"sourceId", item->sourceId().toString(QUuid::WithoutBraces)},
+    const QJsonObject arguments{{"sourceId", item->sourceId().toString(QUuid::WithoutBraces)},
                                 {"field", field},
-                                {"value", value.toVariant()},
+                                {"value", value},
                                 {"confirmed", true}};
     const auto id = command("setSource", arguments);
     if (id.isEmpty()) {
@@ -1473,7 +1336,7 @@ void Client::requestData(const std::shared_ptr<Item>& item)
             auto timeData = document["timeData"].toArray();
             item->setLevels(document["levels"].toObject());
             if (const auto inputSource = std::dynamic_pointer_cast<InputItem>(item)) {
-                inputSource->setLiveObservation(document["liveObservation"].toObject().toVariantMap());
+                inputSource->setLiveObservation(document["liveObservation"].toObject());
                 inputSource->setLiveLeq(document["liveLeq"].toObject());
                 inputSource->setLiveLeqWindows(document["liveLeqWindows"].toObject());
                 inputSource->setTimeZoneId(document["timeZone"].toString().toUtf8());

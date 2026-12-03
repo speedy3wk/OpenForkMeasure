@@ -114,6 +114,7 @@ void provideQmlServices(app::Application& services)
     qmlservices::provide(services.targetTrace());
     qmlservices::provide(services.workspace());
     qmlservices::provide(services.commands());
+    qmlservices::provide(services.host());
     qmlservices::provide(services.worker());
     qmlservices::provide(services.eventAudioPlayer());
     qmlservices::provide(services.autoSaver());

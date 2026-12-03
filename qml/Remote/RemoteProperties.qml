@@ -64,10 +64,6 @@ Item {
         generatorConfirmation.open();
     }
 
-    HostProxy {
-        id: generatorProxy
-    }
-
     Timer {
         id: generatorTimeout
 
@@ -101,7 +97,7 @@ Item {
             remoteProperties.checkGeneratorResult();
         }
 
-        target: generatorProxy
+        target: remoteProperties.generatorCommandHost ? remoteProperties.generatorCommandHost.host : null
     }
 
     Design.Dialog {
@@ -120,8 +116,7 @@ Item {
             }
             remoteProperties.generatorAcknowledged = false;
             remoteProperties.generatorCommandHost = targetHost;
-            generatorProxy.remoteHost = targetHost;
-            remoteProperties.generatorCommandId = generatorProxy.call("setGenerator", {
+            remoteProperties.generatorCommandId = targetHost.host.call("setGenerator", {
                 field: remoteProperties.generatorField,
                 value: remoteProperties.generatorValue,
                 confirmed: true

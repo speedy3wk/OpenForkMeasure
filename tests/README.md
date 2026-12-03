@@ -246,8 +246,14 @@ reset keep the running windows. Numeric-to-Timeline switches retain the
 measurement viewport, corrections and limit; fixed-source properties hide
 dashboard-managed time controls without removing Analysis controls. Initial
 observation skips stored traces and preserves explicit deselection on source
-list changes. Remote point editing/removal is disabled in QML and denied by the workspace
-proxy. Event tests click the timeline markers inside the shared split layout.
+list changes. Remote point editing/removal is disabled in QML and denied by the
+Host. Local and remote Host snapshots are compared as the same typed records,
+two windows share one Host object while retaining scoped timeline sources, and
+switching the view releases old subscriptions without routing late command
+results into the new Host. Recording commands stay busy when disconnect leaves
+their outcome unknown; the remote tests require a current snapshot before
+review and verify that worker confirmation updates the pending count. Event
+tests click the timeline markers inside the shared split layout.
 
 Input-volume tests cover the worker documenting a changed system volume
 without stopping the capture, its import into recording evidence, the report

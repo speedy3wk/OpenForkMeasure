@@ -43,13 +43,13 @@ Item {
     property bool measurementsMode: false
     // The charts show a verified recording rather than a live source.
     property bool history: false
-    property var rules: []
+    property list<profileRule> rules: []
     property string profileName: ""
     // Settings scope the rules belong to. Charts receive them only while it
     // matches, so a scope switch never marks the other scope's tiles.
     property string rulesScope: ""
     readonly property bool rulesMatchScope: rulesScope === "" || rulesScope === settingsPrefix
-    readonly property var scopedRules: rulesMatchScope ? rules : []
+    readonly property list<profileRule> scopedRules: rulesMatchScope ? rules : []
     property Component equalizerComponent: null
     property Component calculatorComponent: null
     property real rangeStart: 0
@@ -60,7 +60,7 @@ Item {
     // Linked cursor of the timelines in seconds: set by the owner to show it, reported back while
     // the mouse is over a timeline (NaN when it leaves).
     property real cursorSeconds: NaN
-    property var locationCorrection: ({})
+    property locationCorrection locationCorrection: ({})
     property string unavailableReason: ""
     property var eventMarkers: []
     property alias viewState: analysisViewState

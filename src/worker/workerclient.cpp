@@ -118,13 +118,6 @@ workspace::Recordings WorkerClient::recordingSnapshots() const
     }
     return m_cachedRecordingSnapshots;
 }
-QJsonObject WorkerClient::recordingsJson() const
-{
-    QJsonObject object;
-    for (auto it = m_recordings.cbegin(); it != m_recordings.cend(); ++it)
-        object.insert(it.key(), it.value().toJson());
-    return object;
-}
 workspace::Recording WorkerClient::recordingFor(const QString& measurementId) const
 {
     return m_recordings.value(measurementId);
@@ -358,9 +351,9 @@ bool WorkerClient::recordingCommand(const QString& method, const QJsonObject& ar
     return true;
 }
 
-bool WorkerClient::startRecording(const QVariantMap& measurement)
+bool WorkerClient::startRecording(const QJsonObject& measurement)
 {
-    return recordingCommand("measurement-start", {{"measurement", QJsonObject::fromVariantMap(measurement)}});
+    return recordingCommand("measurement-start", {{"measurement", measurement}});
 }
 
 bool WorkerClient::stopRecording(const QString& measurementId)
@@ -874,7 +867,7 @@ void WorkerClient::handleMeasurementResult(const QString& method, const QString&
     } else
         m_startedMeasurements.remove(measurementId);
     m_recordingAges[measurementId].start();
-    auto typed = workspace::Recording::fromJsonObject(measurementId, result);
+    auto typed = workspace::Recording::fromJson(measurementId, result);
     typed.fresh = true;
     typed.lastUpdateUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     typed.lastError.clear();

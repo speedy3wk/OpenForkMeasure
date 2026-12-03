@@ -45,7 +45,7 @@ public:
                       QObject* parent = nullptr);
 
     CommandResult execute(const QString& operation, const QJsonObject& arguments, Origin origin);
-    std::optional<CommandResult> remoteDenial(const QString& operation) const;
+    static std::optional<CommandResult> remoteDenial(const QString& operation);
     QJsonObject checkSnapshots() const;
     QSet<QString> activeCheckIds() const;
     void setDeviceListProvider(std::function<audio::DeviceInfo::List()> provider);
@@ -65,8 +65,8 @@ private:
     bool frozenByPreparation(const QUuid& sourceId) const;
     QString sourceChangeBlocker(const QJsonObject& arguments, const Shared::Source& target, bool frozen) const;
     CommandResult applySourceSetting(const Shared::Source& target, const QString& field, const QJsonValue& value) const;
-    std::optional<bool> applyUnionSetting(const Shared::Source& target, const QString& field,
-                                          const QJsonValue& value, QString& error) const;
+    std::optional<bool> applyUnionSetting(const Shared::Source& target, const QString& field, const QJsonValue& value,
+                                          QString& error) const;
     std::optional<bool> applyWindowingSetting(const Shared::Source& target, const QString& field,
                                               const QJsonValue& value, QString& error) const;
     bool applyInputSetting(const std::shared_ptr<InputSource>& source, const QString& field,
@@ -77,7 +77,7 @@ private:
     CommandResult commandPrepareMeasurement(const QJsonObject& arguments);
     CommandResult commandSaveProfile(const QJsonObject& arguments);
     CommandResult commandAddPoint(const QJsonObject& arguments, Origin origin);
-    CommandResult startCheckRecording(const QVariantMap& request, const QString& measurementPointId,
+    CommandResult startCheckRecording(const QJsonObject& request, const QString& measurementPointId,
                                       const QString& phase);
     void releaseStoppedChecks(const QString& measurementPointId, const QString& phase, const QString& keepId = {});
     CommandResult commandCaptureCheck(const QJsonObject& arguments);
@@ -100,14 +100,30 @@ private:
     worker::WorkerClient* m_worker = nullptr;
     std::shared_ptr<SourceList> m_sources;
     std::shared_ptr<Generator> m_generator;
-    QHash<QString, QVariantMap> m_acousticChecks;
+    struct ActiveCheck {
+        QString measurementPointId;
+        QString phase;
+    };
+    QHash<QString, ActiveCheck> m_acousticChecks;
     std::function<audio::DeviceInfo::List()> m_deviceListProvider;
 };
 
-inline CommandResult commandCompleted(const QJsonObject& result = {}) { return {CommandState::Completed, {}, result}; }
-inline CommandResult commandPending(const QJsonObject& result = {}) { return {CommandState::Pending, {}, result}; }
-inline CommandResult commandFailed(const QString& error = {}) { return {CommandState::Failed, error, {}}; }
-inline CommandResult commandDenied(const QString& error) { return {CommandState::Denied, error, {}}; }
+inline CommandResult commandCompleted(const QJsonObject& result = {})
+{
+    return {CommandState::Completed, {}, result};
+}
+inline CommandResult commandPending(const QJsonObject& result = {})
+{
+    return {CommandState::Pending, {}, result};
+}
+inline CommandResult commandFailed(const QString& error = {})
+{
+    return {CommandState::Failed, error, {}};
+}
+inline CommandResult commandDenied(const QString& error)
+{
+    return {CommandState::Denied, error, {}};
+}
 
 } // namespace control
 

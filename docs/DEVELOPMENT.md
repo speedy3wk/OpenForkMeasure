@@ -263,17 +263,16 @@ bindings to C++. Keep these types visible at the boundaries you edit:
 
 The workspace QML boundary uses value types for copied records and QObject
 object lists for growing, stable-identity collections such as measurements.
-JSON and `QVariantMap` remain storage and transport formats inside C++; JSON is
-not the QML interface. Raw maps are converted at the boundary into the typed
-records in `workspacevalues.h`, while worker IPC, SQLite columns and remote
-protocol handling keep their existing raw representations. Adding a workspace
-field therefore updates its JSON key, typed value member and QML property.
+The records in `workspacevalues.h` carry typed domain values. Worker IPC,
+SQLite columns and remote messages serialize at their boundaries; frozen
+evidence stays in its original JSON representation. Adding a workspace field
+updates its typed member and, as applicable, its wire key and QML property.
 Guided check editors accept a `measurementPoint`; the remote source editor
-reads source metadata from `WorkspaceSnapshot`. Command payloads and
+reads typed source metadata from `control::Host`. Command payloads and
 per-source editable fields keep their protocol representation at that boundary.
-Command result transport may use `QVariant` only where its payload is selected
-from several schema-specific result shapes; do not expose `QVariantMap` or
-`QVariantList` directly from a QML invokable.
+The generic QML command and result envelopes may use variants where the
+operation selects the schema. Event-clip export options are typed inside
+Workspace and marshaled by Host at the QML edge.
 
 [`SpectrogramProperties.qml`](../qml/Plot/SpectrogramProperties.qml) is the
 reference example. To see what the compiler cannot handle in a file, run
@@ -336,7 +335,7 @@ measurement adds a row. Qt column: version the decision was made against.
 | Mobile | Tablet first. A phone layout needs no token or structure change: `compact` step in `Breakpoints`, no fixed minimum widths in `Design/`, `SafeArea` in `AppWindow`. | | 6.12 |
 | Qt minimum | 6.12 = reference. Technology-preview modules (`FlexboxLayout`, `SortFilterProxyModel`, `Synchronizer`, Qt Labs StyleKit) are not used. | Excluded from Qt's compatibility promise. | 6.12 |
 | Storage format | JSON in SQLite stays; typed C++ objects at the QML boundary, parsed strictly. Schema is not normalized. | | 6.12 |
-| Data types | `Measurement` and `WorkspaceSnapshot` are `QObject` types. Point records and worker snapshots are value types (`Q_GADGET` + `QML_VALUE_TYPE`); values QML constructs from object literals use `QML_STRUCTURED_VALUE`. | Use objects for shared identity and values for snapshots. | 6.12 |
+| Data types | `Measurement` is a `QObject`; host state uses domain `Q_GADGET` values. Point records and worker snapshots are value types (`Q_GADGET` + `QML_VALUE_TYPE`); values QML constructs from object literals use `QML_STRUCTURED_VALUE`. | Use objects for shared identity and values for snapshots. | 6.12 |
 | `FINAL` | Add `FINAL` where shadowing is intentionally forbidden, but do not mass-mark extensible C++ properties after the chart measurement showed no compiler gain. Own QML properties use `final` where supported unless an extension point requires otherwise. | The ratchet guards regressions without overstating Qt's method-shadowing fix. | 6.12 |
 | Modules | New `OpenForkMeasure.Checks` (`CapturedCheck`, `LocationCheck`, `CalibrationState`, `GeneratorOutput`); `RangeWarning` moves to `Elements/`. | Removes the `Source` to `Measurements` dependency. | 6.12 |
 | `Design/` vs `Elements/` | `Design/`: tokens, re-skins of Qt controls, domain-free compositions; no C++ core types. `Elements/`: shared domain components; may use core and `Design`. | | 6.12 |
@@ -533,12 +532,12 @@ is not changed by a layout.
   `{id, name, builtIn}` (built-in first), `reportLayout(id)` returns
   `{id, name, builtIn, sha256, layout}`, `saveReportLayout(layout)` creates (no
   id) or updates (id of a custom layout) and returns the id, and
-  `deleteReportLayout(id)` deletes a custom layout. `HostProxy` exposes the
+  `deleteReportLayout(id)` deletes a custom layout. `Host` exposes the
   same list as the property `reportLayouts` and the typed invokables
   `reportLayout`, `saveReportLayout` and `deleteReportLayout`. Saving and deleting
-  are local only: the proxy refuses them for a remote host and the host answers
+  are local only: `Host` refuses them for a remote host and the host answers
   `saveReportLayout` and `deleteReportLayout` commands with `denied`.
-- **Export.** `exportReport(…, layoutId)` (proxy, Workspace and remote client; the
+- **Export.** `exportReport(…, layoutId)` (`Host`, Workspace and remote client; the
   default is `default`) resolves the layout on the host that renders the report.
   The remote workspace snapshot lists the host's layouts with their definitions
   (`reportLayouts`) and `reportBegin` carries the `layoutId`. The manifest records
@@ -637,7 +636,7 @@ language: the report language is chosen per report and stored in its snapshot.
   runs the same script.
 - `report::availableLanguages()` is `en` plus every shipped catalog, read from
   the resource listing. Workspace, remote client and remote host validate the
-  requested language with it, and `HostProxy::reportLanguages` offers the
+  requested language with it, and `Host::reportLanguages` offers the
   `{code, name}` list (native language names) to the export sheet.
 - `REPORT_LANGUAGES` in
   [`cmake/ReportTranslations.cmake`](../cmake/ReportTranslations.cmake)
@@ -722,13 +721,13 @@ One word has one meaning. Use these terms in the UI, code, tests and docs.
 | Profile | A catalog or custom assessment profile with limits, rules and instructions (the UI never says "procedure") | `profile`, `assessment::profileCatalog()` | — |
 | Job | A measurement task: a profile plus its measurement points | `jobId`, `Workspace::createJob()` | — |
 | Point | A named measurement point of a job (`jobPointId`); a measurement freezes its own copy (`measurementPointId`) | `jobPointId`, `measurementPointId` | — |
-| Measurement | One individually prepared, calibrated and recorded run under a job, with a frozen profile and point snapshot | `measurementId`, `HostProxy::measurements` | — |
+| Measurement | One individually prepared, calibrated and recorded run under a job, with a frozen profile and point snapshot | `measurementId`, `Host::measurements` | — |
 | Preparation | The phase of a measurement before recording is requested | `prepareMeasurement()`, `SetupPane` | — |
 | Recording | The running or finished capture of a measurement in the worker | `Recording` | — |
 | Check, Capture | A guided calibration or location check; its captured audio (`captureId`) | `CapturedCheck`, `LocationCheck` | — |
 | Workspace | The persistent store of jobs, measurements and profiles | `workspace::Workspace` | — |
-| Host | The computer whose worker captures and records and which executes commands; Remote controllers connect to it | `control::Commands`, `remote::Server`, `control::HostProxy` | — |
-| Command | An operation the local UI or a Remote controller asks the host to execute; one implementation in `control::Commands` | `control::Commands::execute`, `HostProxy::call` | — |
+| Host | The computer whose worker captures and records and which executes commands; Remote controllers connect to it | `control::Commands`, `remote::Server`, `control::Host` | — |
+| Command | An operation the local UI or a Remote controller asks the host to execute; one implementation in `control::Commands` | `control::Commands::execute`, `Host::call` | — |
 | Worker | The process that owns capture and recording | `worker::*` | — |
 | Window | A GUI window: the main window, `MeasurementsWindow` and `AnalysisWindow`; the content of the Measurements mode is `MeasurementsView` | `qml/Measurements`, `qml/Analysis` | — |
 | Windowing | The FFT window function, never a GUI window | `SourceWindowing`, `windowfunction.h` | — |
@@ -759,7 +758,7 @@ by whether a feature originated in Analyze or the Measurements UI:
 | `src/report/` | Reports: view model, HTML templates and template engine, report layouts, report translation lookup |
 | `translations/` | Linguist catalogs of the report texts (`report_<language>.ts`) and the built-in profile texts (`profile_<language>.ts`), translator guide `TRANSLATING.md` |
 | `src/workspace/` | Jobs, points, frozen measurements and the persistent workspace store |
-| `src/control/` | `control::Commands`, the one implementation of every host operation, and `control::HostProxy`, the QML view of a local or remote host; `remote` is transport and permissions only |
+| `src/control/` | `control::Commands`, the one implementation of every host operation, and `control::Host`, the QML view of a local or remote host; `remote` is transport and permissions only |
 | `src/model/` | Qt item models and QML-facing list models (source list model, meter table, target trace) |
 | `src/common/` | Application services and shared boundary helpers, including the timeline JSON projection |
 | `src/app/` | Startup: command line, single-instance guard and the shared service bootstrap for the windowed and headless entry points |
@@ -768,7 +767,7 @@ These are functional owners, not independent engines or a second app. Analysis,
 Measurements, reports and Remote reuse the same processing and source contracts.
 Keep numerical types independent of workspace maps and transport encoding;
 convert at the UI/JSON boundary, not inside DSP or rendering.
-The workspace, Commands and HostProxy each span implementation files by area.
+The workspace, Commands and Host each span implementation files by area.
 Host operations are implemented once in `control::Commands`. Embedded report and catalog URLs,
 persisted formats and C++ QML type names do not depend on file locations.
 
@@ -782,6 +781,21 @@ persisted formats and C++ QML type names do not depend on file locations.
   with one `fromJson`/`toJson` per struct; no `QVariantMap` in domain code;
   frozen evidence stays verbatim JSON. Workspace operations have exactly one
   implementation, `control::Commands`, used by the local UI and remote server.
+- **Host state.** `control::Host` is the one QML-visible control contract.
+  `Application` owns the stable `LocalHost`; each `remote::Client` host entry
+  owns one stable `Host`. Context owners select a host and pass that reference
+  down. Network/discovery and report-transfer transport stay on `remote::Client`.
+  Command tracking, including unknown outcomes and recording confirmations,
+  belongs to the selected `Host`. Request IDs are unique across Hosts and do not
+  follow a view to another Host. Losing contact does not cancel a Recording:
+  the request is unknown until a fresh worker snapshot confirms the result or
+  the operator acknowledges the uncertainty against a current Host snapshot.
+  Each Dashboard releases its own timeline context on a Host switch or close.
+- **Recording snapshots.** The worker and remote transports serialize typed
+  recording status, points, and assessment projections. Frame counts retain
+  their integer precision in C++ and use decimal strings on the wire. Imported
+  evidence is passed intact to the Workspace journal, including after an
+  asynchronous verification; a typed projection is never used to rewrite it.
 - **Timeline contract.** Sources publish immutable `EnergyTimeline` snapshots
   containing the sample rate and `EnergyInterval` sequence together. Consumers
   retain that snapshot; render synchronization never mutates a source cache.

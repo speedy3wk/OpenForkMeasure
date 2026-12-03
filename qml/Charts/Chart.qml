@@ -561,7 +561,7 @@ Item {
             }
 
             LegendEntry {
-                readonly property var applied: timelineLegend.plot ? timelineLegend.plot.locationCorrection : ({})
+                readonly property locationCorrection applied: timelineLegend.plot ? timelineLegend.plot.locationCorrection : ({})
 
                 objectName: "timelineLegendCorrection"
                 visible: applied !== null && applied.enabled === true && applied.method === "transfer"

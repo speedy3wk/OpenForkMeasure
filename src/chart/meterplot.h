@@ -87,7 +87,7 @@ public:
     Q_PROPERTY(
         bool measurementsMode READ measurementsMode WRITE setMeasurementsMode NOTIFY measurementsModeChanged FINAL)
     //! Profile rules and display name of the view.
-    Q_PROPERTY(QList<workspace::ProfileRule> rules READ ruleEntries WRITE setRuleEntries NOTIFY rulesChanged FINAL)
+    Q_PROPERTY(QList<workspace::ProfileRule> rules READ rules WRITE setRules NOTIFY rulesChanged FINAL)
     Q_PROPERTY(bool profileMatched READ profileMatched NOTIFY profileChanged FINAL)
     Q_PROPERTY(QString profileLabel READ profileLabel NOTIFY profileChanged FINAL)
     Q_PROPERTY(QString profileName READ profileName WRITE setProfileName NOTIFY profileNameChanged FINAL)
@@ -149,10 +149,8 @@ public:
     void setHistoryMode(bool historyMode);
     bool measurementsMode() const;
     void setMeasurementsMode(bool measurementsMode);
-    QVariantList rules() const;
-    void setRules(const QVariantList& rules);
-    QList<workspace::ProfileRule> ruleEntries() const;
-    void setRuleEntries(const QList<workspace::ProfileRule>& rules);
+    QList<workspace::ProfileRule> rules() const { return m_rules; }
+    void setRules(const QList<workspace::ProfileRule>& rules);
     bool profileMatched() const;
     QString profileLabel() const;
     QString profileName() const;
@@ -245,7 +243,7 @@ private:
     bool m_interpolated = false;
     bool m_measurementsMode = false;
     bool m_historyMode = false;
-    QVariantList m_rules;
+    QList<workspace::ProfileRule> m_rules;
     QString m_profileName;
     std::vector<ProfileRule> m_profileRules;
 

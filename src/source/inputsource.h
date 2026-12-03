@@ -55,8 +55,8 @@ class InputSource : public Abstract::Source, public Meta::Input
     //meta properties
     Q_PROPERTY(float gain READ gain WRITE setGain NOTIFY gainChanged)
     Q_PROPERTY(float offset READ offset WRITE setOffset NOTIFY offsetChanged)
-    Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrectionValue WRITE
-                   setLocationCorrectionValue NOTIFY locationCorrectionChanged)
+    Q_PROPERTY(workspace::LocationCorrection locationCorrection READ locationCorrection WRITE
+                   setLocationCorrection NOTIFY locationCorrectionChanged)
     Q_PROPERTY(QString configurationError READ configurationError NOTIFY configurationErrorChanged FINAL)
     Q_PROPERTY(QString inputGain READ inputGainText NOTIFY inputGainChanged FINAL)
     Q_PROPERTY(QString changesSinceCalibration READ changesSinceCalibration NOTIFY calibrationStateChanged FINAL)
@@ -125,11 +125,9 @@ public:
     std::shared_ptr<const math::EnergyTimeline> timelineSnapshot() const override;
     bool liveInputTimeline() const override { return true; }
     Q_INVOKABLE QJsonObject liveObservation() const;
-    QVariantMap locationCorrection() const;
-    workspace::LocationCorrection locationCorrectionValue() const;
-    void setLocationCorrection(const QVariantMap& location);
-    void setLocationCorrectionValue(const workspace::LocationCorrection& location);
-    Q_INVOKABLE bool applyLocationCorrection(const QVariantMap& location);
+    workspace::LocationCorrection locationCorrection() const;
+    void setLocationCorrection(const workspace::LocationCorrection& location);
+    Q_INVOKABLE bool applyLocationCorrection(const workspace::LocationCorrection& location);
     QString configurationError() const { return m_configurationError; }
     void setConfigurationGuard(const std::function<QString()>& guard);
     QString configurationBlocker() const;
@@ -198,7 +196,7 @@ protected slots:
 
 private:
     mutable std::mutex m_locationMutex;
-    QVariantMap m_locationCorrection;
+    workspace::LocationCorrection m_locationCorrection;
     std::function<QString()> m_configurationGuard;
     QString m_configurationError;
     QJsonObject m_inputGain, m_lastCalibration;

@@ -40,30 +40,27 @@ void Workspace::setRecordingPositionReader(const RecordingPositionReader& reader
     m_recordingPositionReader = reader;
 }
 
-bool Workspace::recordingPointPosition(const QVariantMap& measurement, const QString& measurementPointId,
+bool Workspace::recordingPointPosition(const MeasurementData& measurement, const QString& measurementPointId,
                                        quint64& lastFrame, quint32& sampleRate)
 {
-    const auto state = measurement.value("state").toString();
+    const auto& state = measurement.state;
     if (state == "recorded") {
-        QVariantMap point;
-        for (const auto& entry : measurement.value("recordingEvidence").toMap().value("points").toList())
-            if (entry.toMap().value("id").toString() == measurementPointId)
-                point = entry.toMap();
-        bool countOk = false, missingOk = false, rateOk = false;
-        const auto count = point.value("sampleCount").toString().toULongLong(&countOk);
-        const auto missing = point.value("missingSamples").toString().toULongLong(&missingOk);
-        const auto rate = point.value("sampleRate").toInt(&rateOk);
-        if (!countOk || !missingOk || missing > std::numeric_limits<quint64>::max() - count || !rateOk || rate < 1 ||
-            rate > 1536000 || point.value("sampleRate").toDouble() != rate)
+        const auto& points = measurement.recordingEvidence.points;
+        const auto point = std::find_if(points.cbegin(), points.cend(), [&measurementPointId](const auto& entry) {
+            return entry.id == measurementPointId;
+        });
+        if (point == points.cend() || !point->sampleCount || !point->missingSampleCount || !point->rate ||
+            *point->missingSampleCount > std::numeric_limits<quint64>::max() - *point->sampleCount ||
+            *point->rate < 1 || *point->rate > 1536000)
             return fail(tr("The recorded point's sample range or rate is damaged."));
-        lastFrame = count + missing;
-        sampleRate = quint32(rate);
+        lastFrame = *point->sampleCount + *point->missingSampleCount;
+        sampleRate = quint32(*point->rate);
         return true;
     }
     if (state != "recording-requested")
         return fail(tr("The measurement has no current recording position."));
     QString error;
-    if (!m_recordingPositionReader || !m_recordingPositionReader(measurement.value("id").toString(), measurementPointId,
+    if (!m_recordingPositionReader || !m_recordingPositionReader(measurement.id, measurementPointId,
                                                                  lastFrame, sampleRate, error))
         return fail(error.isEmpty() ? tr("The current recording position cannot be verified.") : error);
     if (sampleRate < 1 || sampleRate > 1536000)
@@ -86,13 +83,11 @@ bool Workspace::recordOperatorAnnotation(const QString& measurementId, const QSt
     if (!m_ready || !frameOk || (!now && sampleFrame != QString::number(frame)) || name.isEmpty() ||
         name.size() > 200 || label.size() > 100 || note.size() > 4096 || (label.isEmpty() && note.isEmpty()))
         return fail(tr("Enter an operator, a valid position and a category or note."));
-    const auto measurement = std::find_if(m_measurements.cbegin(), m_measurements.cend(), [&](const QVariant& entry) {
-        return entry.toMap().value("id").toString() == measurementId;
-    });
-    if (measurement == m_measurements.cend())
+    const auto* entry = measurement(measurementId);
+    if (!entry)
         return fail(tr("Select an existing measurement."));
-    const auto current = measurement->toMap();
-    const auto state = current.value("state").toString();
+    const auto& current = entry->data();
+    const auto& state = current.state;
     if (state != "recording-requested" && state != "recorded")
         return fail(tr("Operator annotations require a measurement recording."));
     QJsonObject request;
@@ -124,31 +119,29 @@ bool Workspace::recordOperatorAnnotation(const QString& measurementId, const QSt
                                  {"category", label},
                                  {"text", note}};
     if (!transact([&]() {
-            return appendEvent(current.value("jobId").toString(), "operator-annotation-recorded", annotation);
+            return appendEvent(current.jobId, "operator-annotation-recorded", annotation);
         }))
         return false;
     emit operatorAnnotationsChanged(measurementId);
     return true;
 }
 
-QVariantMap Workspace::operatorAnnotations(const QString& measurementId, int offset, int limit)
+QJsonObject Workspace::operatorAnnotations(const QString& measurementId, int offset, int limit)
 {
     clearError();
     if (!m_ready || offset < 0 || limit < 1 || limit > 100) {
         fail(tr("Select a valid operator-annotation page."));
         return {{"error", m_lastError}};
     }
-    const auto measurement = std::find_if(m_measurements.cbegin(), m_measurements.cend(), [&](const QVariant& entry) {
-        return entry.toMap().value("id").toString() == measurementId;
-    });
-    if (measurement == m_measurements.cend()) {
+    const auto* entry = measurement(measurementId);
+    if (!entry) {
         fail(tr("Select an existing measurement."));
         return {{"error", m_lastError}};
     }
     QSqlQuery query(m_database);
     query.prepare("SELECT sequence,utc,payload FROM events WHERE job_id=? AND kind=? AND payload LIKE ? "
                   "ORDER BY sequence LIMIT ? OFFSET ?");
-    query.addBindValue(measurement->toMap().value("jobId"));
+    query.addBindValue(entry->jobId());
     query.addBindValue("operator-annotation-recorded");
     query.addBindValue(QString("%\"measurementId\":\"%1\"%").arg(measurementId));
     query.addBindValue(limit + 1);
@@ -157,7 +150,7 @@ QVariantMap Workspace::operatorAnnotations(const QString& measurementId, int off
         fail(tr("Cannot read operator annotations: %1").arg(query.lastError().text()));
         return {{"error", m_lastError}};
     }
-    QVariantList annotations;
+    QJsonArray annotations;
     bool hasMore = false;
     while (query.next()) {
         QJsonParseError error;
@@ -191,7 +184,7 @@ QVariantMap Workspace::operatorAnnotations(const QString& measurementId, int off
             hasMore = true;
             break;
         }
-        auto value = annotation.toVariantMap();
+        auto value = annotation;
         value["sequence"] = query.value(0).toString();
         value["recordedUtc"] = query.value(1).toString();
         annotations.append(value);
@@ -211,13 +204,11 @@ bool Workspace::eventAudioInventory(const QString& measurementId, const QString&
     };
     if (!m_ready || !canonicalId(measurementId) || !canonicalId(measurementPointId))
         return fail(tr("Select an identified measurement and point."));
-    const auto measurement = std::find_if(m_measurements.cbegin(), m_measurements.cend(), [&](const QVariant& entry) {
-        return entry.toMap().value("id").toString() == measurementId;
-    });
-    if (measurement == m_measurements.cend())
+    const auto* entry = measurement(measurementId);
+    if (!entry)
         return fail(tr("Select an existing measurement."));
-    const auto measurementValue = measurement->toMap();
-    state = measurementValue.value("state").toString();
+    const auto& measurementValue = entry->data();
+    state = measurementValue.state;
     if (state != "recording-requested" && state != "recorded")
         return fail(tr("The measurement has no event-audio recording request."));
     QJsonObject request;
@@ -251,21 +242,21 @@ bool Workspace::eventAudioInventory(const QString& measurementId, const QString&
                           scale,
                           storage::EventAudioArchive::profileDigest(profile)};
     inventory.frozen = state == "recorded";
-    const auto recordingEvidence = measurementValue.value("recordingEvidence").toMap();
+    const auto& recordingEvidence = measurementValue.recordingEvidence;
     const auto root =
         inventory.frozen
-            ? recordingEvidence.value("directory").toString()
+            ? recordingEvidence.toJson().value("directory").toString()
             : QDir(QFileInfo(m_databasePath).canonicalPath()).filePath("worker/recordings/" + measurementId);
     inventory.directory = QDir(root).filePath(measurementPointId);
     if (inventory.frozen) {
-        QVariantMap eventStatus;
-        for (const auto& entry : recordingEvidence.value("points").toList())
-            if (entry.toMap().value("id").toString() == measurementPointId)
-                eventStatus = entry.toMap().value("eventAudio").toMap();
+        QJsonObject eventStatus;
+        for (const auto& point : recordingEvidence.points)
+            if (point.id == measurementPointId)
+                eventStatus = point.eventAudio;
         if (!eventStatus.contains("clips"))
             return fail(tr("The imported event-audio inventory is unavailable or damaged."));
-        for (const auto& entry : eventStatus.value("clips").toList()) {
-            const auto clip = entry.toMap();
+        for (const auto& value : eventStatus.value("clips").toArray()) {
+            const auto clip = value.toObject();
             const auto id = clip.value("id").toString();
             const auto text = clip.value("metadataSha256").toString().toLatin1();
             const auto digest = QByteArray::fromHex(text);
@@ -299,16 +290,14 @@ QString Workspace::inspectEventAudioAsync(const QString& measurementId, const QS
         return {};
 
     const auto requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    auto promise = std::make_shared<QPromise<QVariantMap>>();
+    auto promise = std::make_shared<QPromise<QJsonObject>>();
     promise->start();
-    auto* watcher = new QFutureWatcher<QVariantMap>(this);
+    auto* watcher = new QFutureWatcher<QJsonObject>(this);
     ++m_eventAudioInspections;
-    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, requestId, measurementId, state]() {
+    connect(watcher, &QFutureWatcher<QJsonObject>::finished, this, [this, watcher, requestId, measurementId, state]() {
         auto result = watcher->result();
-        const auto current = std::find_if(m_measurements.cbegin(), m_measurements.cend(), [&](const QVariant& entry) {
-            return entry.toMap().value("id").toString() == measurementId;
-        });
-        if (!m_ready || current == m_measurements.cend() || current->toMap().value("state").toString() != state)
+        const auto* current = measurement(measurementId);
+        if (!m_ready || !current || current->state() != state)
             result = {{"error", tr("The measurement changed during event-audio inspection. Retry.")}};
         --m_eventAudioInspections;
         watcher->deleteLater();
@@ -316,7 +305,7 @@ QString Workspace::inspectEventAudioAsync(const QString& measurementId, const QS
     });
     watcher->setFuture(promise->future());
     QThreadPool::globalInstance()->start([promise, inventory, clipId, offset, limit]() {
-        const auto finish = [&](const QVariantMap& result) {
+        const auto finish = [&](const QJsonObject& result) {
             promise->addResult(result);
             promise->finish();
         };
@@ -338,7 +327,7 @@ QString Workspace::inspectEventAudioAsync(const QString& measurementId, const QS
                 finish({{"error", error}});
                 return;
             }
-            finish({{"clip", storage::EventAudioArchive::describe({*event}).first().toObject().toVariantMap()},
+            finish({{"clip", storage::EventAudioArchive::describe({*event}).first()},
                     {"error", QString()}});
             return;
         }
@@ -350,7 +339,7 @@ QString Workspace::inspectEventAudioAsync(const QString& measurementId, const QS
                        : left.metadata.value("id").toString() < right.metadata.value("id").toString();
         });
         const auto page = events.mid(offset, limit);
-        finish({{"clips", storage::EventAudioArchive::describe(page).toVariantList()},
+        finish({{"clips", storage::EventAudioArchive::describe(page)},
                 {"offset", offset},
                 {"total", events.size()},
                 {"error", QString()}});
@@ -358,9 +347,9 @@ QString Workspace::inspectEventAudioAsync(const QString& measurementId, const QS
     return requestId;
 }
 
-QVariantMap Workspace::previewProfile(const QVariantMap& profile, const QVariantMap& point, bool current)
+QJsonObject Workspace::previewProfile(const Profile& profile, const QJsonObject& point, bool current)
 {
-    auto definition = QJsonObject::fromVariantMap(profile);
+    auto definition = profile.toJson();
     if (definition.value("saved").toBool()) {
         definition["id"] = "custom";
         definition.remove("saved");
@@ -375,46 +364,41 @@ QVariantMap Workspace::previewProfile(const QVariantMap& profile, const QVariant
             if (original.value("id") == "custom") {
                 comparable["name"] = original.value("name");
                 if (comparable == original)
-                    return {{"rules", QVariantList{}}};
+                    return {{"rules", QJsonArray{}}};
             }
         }
     }
     const auto error = assessment::validateProfile(definition);
     if (!error.isEmpty())
-        return {{"rules", QVariantList{}}, {"error", error}};
-    return {
-        {"rules", assessment::previewRules(definition, QJsonObject::fromVariantMap(point), current).toVariantList()}};
+        return {{"rules", QJsonArray{}}, {"error", error}};
+    return {{"rules", assessment::previewRules(definition, point, current)}};
 }
 
-QVariantMap Workspace::assessRecording(const QString& measurementId, const QVariantList& points, bool live)
+RecordingAssessment Workspace::assessRecording(const QString& measurementId, const QList<RecordingPoint>& points,
+                                                bool live)
 {
-    for (const auto& measurementValue : m_measurements) {
-        const auto measurement = measurementValue.toMap();
-        if (measurement.value("id").toString() != measurementId)
-            continue;
-        const auto profile = QJsonObject::fromVariantMap(measurement.value("profile").toMap());
+    if (const auto* entry = measurement(measurementId)) {
+        const auto& measurement = entry->data();
         QJsonArray observations;
         for (const auto& value : points) {
-            auto point = QJsonObject::fromVariantMap(value.toMap());
-            const auto rate = point.value("sampleRate").toInt();
-            bool countOk = false;
-            const auto frames = point.value("committedFrames").toString().toULongLong(&countOk);
-            point["durationSeconds"] =
-                countOk && rate > 0 ? QJsonValue(double(frames) / rate) : QJsonValue(QJsonValue::Null);
-            point["missingSamples"] = point.value("droppedFrames");
-            if (live && !point.value("finished").toBool())
-                point["inputComplete"] = point.value("levelsValid").toBool();
-            for (const auto& snapshotValue : measurement.value("points").toList()) {
-                const auto snapshotPoint = snapshotValue.toMap();
-                if (snapshotPoint.value("id").toString() == point.value("id").toString())
-                    point["audienceLocation"] = QJsonObject::fromVariantMap(snapshotPoint.value("snapshot").toMap())
-                                                    .value("chain")
-                                                    .toObject()
-                                                    .value("audienceLocation");
+            auto point = value.toJson();
+            point.remove("timeline");
+            const auto rate = value.rate.value_or(0);
+            point["durationSeconds"] = value.committedFrameCount && rate > 0
+                                           ? QJsonValue(double(*value.committedFrameCount) / rate)
+                                           : QJsonValue(QJsonValue::Null);
+            point["missingSamples"] = value.droppedFrameCount ? QJsonValue(QString::number(*value.droppedFrameCount))
+                                                               : QJsonValue(QJsonValue::Undefined);
+            if (live && !value.finished.value_or(false))
+                point["inputComplete"] = value.levelsValid.value_or(false);
+            for (const auto& snapshotPoint : measurement.points) {
+                if (snapshotPoint.id == value.id)
+                    point["audienceLocation"] = snapshotPoint.snapshot.capturedPoint.value("chain").toObject().value(
+                        "audienceLocation");
             }
             observations.append(point);
         }
-        return assessment::evaluate(profile, observations).toVariantMap();
+        return RecordingAssessment::fromJson(assessment::evaluate(measurement.profileSnapshot, observations));
     }
     fail(tr("Select an existing measurement before evaluating its levels."));
     return {};
@@ -436,15 +420,14 @@ bool Workspace::activatePreparedSources(const QString& measurementId)
 {
     if (!m_sourceActivator || !m_sourceSnapshotReader)
         return true;
-    QVariantList measurements;
+    QList<MeasurementData> measurements;
     if (!loadMeasurements(measurements, measurementId))
         return false;
     if (measurements.size() != 1)
         return true;
-    for (const auto& value : measurements.first().toMap().value("points").toList()) {
-        const auto snapshot = value.toMap().value("snapshot").toMap();
-        const auto sourceId = snapshot.value("sourceId").toString();
-        const auto name = snapshot.value("name").toString();
+    for (const auto& point : std::as_const(measurements).first().points) {
+        const auto& sourceId = point.snapshot.sourceId;
+        const auto& name = point.snapshot.name;
         QJsonObject current;
         QString error;
         if (!m_sourceSnapshotReader(sourceId, current, error))
@@ -494,7 +477,7 @@ bool Workspace::requireUnrecordedPreparation(const QString& measurementId)
             fail(tr("Recording was requested for this preparation; its original pre-check history is now frozen.")));
 }
 
-QVariantMap Workspace::recordingRequest(const QString& measurementId)
+QJsonObject Workspace::recordingRequest(const QString& measurementId)
 {
     clearError();
     QJsonObject request;
@@ -505,21 +488,21 @@ QVariantMap Workspace::recordingRequest(const QString& measurementId)
     }
     if (request.isEmpty())
         fail(tr("This measurement has no recording request."));
-    return request.toVariantMap();
+    return request;
 }
 
-bool Workspace::validateRecordingRequest(const QString& measurementId, QVariantMap& request)
+bool Workspace::validateRecordingRequest(const QString& measurementId, QJsonObject& request)
 {
     request = recordingRequest(measurementId);
     if (request.isEmpty())
         return false;
     if (!m_recordingSourceResolver)
         return fail(tr("The existing input source binding is unavailable."));
-    const auto points = request.value("points").toList();
+    const auto points = request.value("points").toArray();
     if (points.isEmpty())
         return fail(tr("The recording request has no measurement points."));
     for (const auto& value : points) {
-        const auto point = QJsonObject::fromVariantMap(value.toMap());
+        const auto point = value.toObject();
         QJsonObject binding;
         QString error;
         if (m_sourceActivator && !m_sourceActivator(point.value("sourceId").toString(), error))
@@ -535,7 +518,7 @@ bool Workspace::validateRecordingRequest(const QString& measurementId, QVariantM
     return true;
 }
 
-QVariantMap Workspace::prepareAcousticCheck(const QString& measurementPointId, const QString& phase, double referenceDb,
+QJsonObject Workspace::prepareAcousticCheck(const QString& measurementPointId, const QString& phase, double referenceDb,
                                             double frequencyHz, int durationSeconds)
 {
     clearError();
@@ -634,7 +617,7 @@ QVariantMap Workspace::prepareAcousticCheck(const QString& measurementPointId, c
                 {{"measurementId", measurementId}, {"measurementPointId", measurementPointId}, {"request", request}});
         }))
         return {};
-    return request.toVariantMap();
+    return request;
 }
 
 bool Workspace::prepareRecordingImport(const QString& measurementId, const QString& directory, RecordingImport& input)
@@ -981,6 +964,10 @@ bool Workspace::importRecordedMeasurement(const QString& measurementId, const QS
 
 bool Workspace::importRecordedMeasurementAsync(const QString& measurementId, const QString& directory)
 {
+    struct ImportResult {
+        QJsonObject evidence;
+        QString error;
+    };
     if (m_recordingImports.contains(measurementId))
         return true;
     RecordingImport input;
@@ -988,16 +975,15 @@ bool Workspace::importRecordedMeasurementAsync(const QString& measurementId, con
         return false;
     m_recordingImports.append(measurementId);
     emit recordingImportsChanged();
-    auto promise = std::make_shared<QPromise<QVariantMap>>();
+    auto promise = std::make_shared<QPromise<ImportResult>>();
     promise->start();
-    auto* watcher = new QFutureWatcher<QVariantMap>(this);
-    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, input]() {
+    auto* watcher = new QFutureWatcher<ImportResult>(this);
+    connect(watcher, &QFutureWatcher<ImportResult>::finished, this, [this, watcher, input]() {
         const auto result = watcher->result();
         watcher->deleteLater();
-        const bool collected = result.value("error").toString().isEmpty();
-        const bool ok =
-            collected && commitRecordingImport(input, QJsonObject::fromVariantMap(result.value("evidence").toMap()));
-        const auto error = ok ? QString() : collected ? lastError() : result.value("error").toString();
+        const bool collected = result.error.isEmpty();
+        const bool ok = collected && commitRecordingImport(input, result.evidence);
+        const auto error = ok ? QString() : collected ? lastError() : result.error;
         if (!collected)
             fail(error);
         m_recordingImports.removeAll(input.measurementId);
@@ -1006,19 +992,16 @@ bool Workspace::importRecordedMeasurementAsync(const QString& measurementId, con
     });
     watcher->setFuture(promise->future());
     QThreadPool::globalInstance()->start([promise, input]() {
-        QJsonObject evidence;
-        QString failure;
-        if (collectRecordingEvidence(input, evidence, failure))
-            promise->addResult(QVariantMap{{"evidence", evidence.toVariantMap()}});
-        else
-            promise->addResult(
-                QVariantMap{{"error", failure.isEmpty() ? tr("The recording could not be verified.") : failure}});
+        ImportResult result;
+        if (!collectRecordingEvidence(input, result.evidence, result.error) && result.error.isEmpty())
+            result.error = tr("The recording could not be verified.");
+        promise->addResult(std::move(result));
         promise->finish();
     });
     return true;
 }
 
-QVariantMap Workspace::prepareRecording(const QString& measurementId, bool confirmedUnvalidated, bool eventAudioEnabled,
+QJsonObject Workspace::prepareRecording(const QString& measurementId, bool confirmedUnvalidated, bool eventAudioEnabled,
                                         qint64 eventAudioBudgetBytes)
 {
     clearError();
@@ -1038,28 +1021,26 @@ QVariantMap Workspace::prepareRecording(const QString& measurementId, bool confi
         return {};
     QJsonObject request;
     if (!transact([&]() {
-            QVariantList measurements;
+            QList<MeasurementData> measurements;
             if (!loadMeasurements(measurements, measurementId))
                 return false;
             if (measurementId.isEmpty() || measurements.size() != 1 ||
-                measurements.first().toMap().value("state").toString() != "preparing")
+                measurements.first().state != "preparing")
                 return fail(tr("Select an unused individual measurement preparation."));
-            const auto measurement = measurements.first().toMap();
-            const auto points = measurement.value("points").toList();
+            const auto& measurement = measurements.constFirst();
+            const auto& points = measurement.points;
             if (points.isEmpty() || points.size() > 8)
                 return fail(tr("A recording needs one to eight measurement points."));
             QJsonArray bindings;
-            for (const auto& value : points) {
-                const auto point = value.toMap();
-                const auto id = point.value("id").toString();
-                const auto snapshot = QJsonObject::fromVariantMap(point.value("snapshot").toMap());
-                const auto chain = snapshot.value("chain").toObject();
+            for (const auto& point : points) {
+                const auto& snapshot = point.snapshot;
+                const auto chain = snapshot.capturedPoint.value("chain").toObject();
                 // The source gain is the only calibration; the recording freezes its factor.
                 const auto scale = preparedPressureScale(chain);
                 if (!std::isfinite(scale) || scale <= 0)
                     return fail(tr("The prepared source needs a finite calibration gain."));
                 if (eventAudioEnabled) {
-                    const auto profile = QJsonObject::fromVariantMap(measurement.value("profile").toMap());
+                    const auto& profile = measurement.profileSnapshot;
                     if (profile.value("id") == "custom" && profile.value("assessmentRules").isArray() &&
                         profile.value("assessmentRules").toArray().isEmpty())
                         return fail(
@@ -1074,23 +1055,24 @@ QVariantMap Workspace::prepareRecording(const QString& measurementId, bool confi
                         return fail(
                             tr("Event audio requires at least one supported threshold in the selected profile."));
                 }
-                const auto correction = chain.value("sourceSnapshot").toObject().value("locationCorrection").toObject();
+                const auto source = snapshot.chain.sourceSnapshot.toJson();
+                const auto correction = source.value("locationCorrection").toObject();
                 if (correction.value("enabled") == QJsonValue(true) &&
-                    correction.value("measurementLocation") != snapshot.value("name"))
+                    correction.value("measurementLocation") != snapshot.name)
                     return fail(
                         tr("The shared source correction was determined at %1. Determine a correction for %2, or disable it before recording.")
                             .arg(correction.value("measurementLocation").toString(),
-                                 snapshot.value("name").toString()));
+                                 snapshot.name));
                 if (chain.contains("acousticCalibration")) {
                     bool controlCheck = false;
-                    for (const auto& checkValue : point.value("checks").toList()) {
-                        if (checkValue.toMap().value("outdated").toBool())
+                    for (const auto& check : point.checks) {
+                        if (check.outdated)
                             continue;
-                        const auto check = checkValue.toMap().value("observation").toMap();
+                        const auto& observation = check.observation;
                         controlCheck |=
-                            check.value("kind").toString() == "captured-observation" &&
-                            check.value("phase").toString() == "pre" && check.value("inputComplete").toBool() &&
-                            check.value("levelsAvailable").toBool() && check.value("stabilityAvailable").toBool();
+                            check.capturedObservation.value("kind").toString() == "captured-observation" &&
+                            observation.phase == "pre" && observation.inputComplete &&
+                            observation.levelsAvailable && observation.stabilityAvailable;
                     }
                     if (!controlCheck)
                         return fail(
@@ -1098,24 +1080,22 @@ QVariantMap Workspace::prepareRecording(const QString& measurementId, bool confi
                 }
                 QJsonObject binding;
                 QString error;
-                if (!m_recordingSourceResolver(snapshot.value("sourceId").toString(),
-                                               snapshot.value("chain").toObject().value("sourceSnapshot").toObject(),
-                                               binding, error))
+                if (!m_recordingSourceResolver(snapshot.sourceId, source, binding, error))
                     return fail(tr("The prepared input source cannot be bound: %1").arg(error));
                 if (!validateMeasurementInputRate(binding.value("sampleRate")))
                     return false;
-                binding["id"] = id;
-                binding["sourceId"] = snapshot.value("sourceId");
-                binding["sourceSnapshot"] = snapshot.value("chain").toObject().value("sourceSnapshot");
+                binding["id"] = point.id;
+                binding["sourceId"] = snapshot.sourceId;
+                binding["sourceSnapshot"] = source;
                 binding["pascalsPerFullScale"] = scale;
                 bindings.append(binding);
             }
             request = {{"measurementId", measurementId},
-                       {"jobId", measurement.value("jobId").toString()},
-                       {"operatorName", measurement.value("operatorName").toString()},
+                       {"jobId", measurement.jobId},
+                       {"operatorName", measurement.operatorName},
                        {"confirmedUnvalidated", true},
                        {"points", bindings},
-                       {"preparation", QJsonObject::fromVariantMap(measurement)},
+                       {"preparation", measurement.toJson()},
                        {"measurementTimeZone", QString::fromUtf8(QTimeZone::systemTimeZoneId())}};
             if (eventAudioEnabled)
                 request["eventAudio"] =
@@ -1130,12 +1110,12 @@ QVariantMap Workspace::prepareRecording(const QString& measurementId, bool confi
                     1 >
                 worker::inputprotocol::MaximumControlBytes)
                 return fail(tr("The preparation is too large for the current recording request limit."));
-            return appendEvent(measurement.value("jobId").toString(), "measurement-recording-requested", request);
+            return appendEvent(measurement.jobId, "measurement-recording-requested", request);
         }))
         return {};
     if (!reload())
         return {};
-    return request.toVariantMap();
+    return request;
 }
 
 } // namespace workspace

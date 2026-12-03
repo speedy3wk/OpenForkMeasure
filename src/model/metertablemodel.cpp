@@ -148,12 +148,7 @@ QUuid MeterTableModel::tileSourceId() const
     return m_sourceList ? m_sourceList->firstSource() : QUuid{};
 }
 
-QVariantList MeterTableModel::rules() const
-{
-    return m_rules;
-}
-
-void MeterTableModel::setRules(const QVariantList& newRules)
+void MeterTableModel::setRules(const QList<workspace::ProfileRule>& newRules)
 {
     if (m_rules == newRules)
         return;
@@ -163,24 +158,6 @@ void MeterTableModel::setRules(const QVariantList& newRules)
         for (auto& cell : row)
             cell->setRules(m_rules);
     emit rulesChanged();
-}
-
-QList<workspace::ProfileRule> MeterTableModel::ruleEntries() const
-{
-    QList<workspace::ProfileRule> result;
-    result.reserve(m_rules.size());
-    for (const auto& entry : m_rules)
-        result.append(workspace::ProfileRule::fromVariantMap(entry.toMap()));
-    return result;
-}
-
-void MeterTableModel::setRuleEntries(const QList<workspace::ProfileRule>& rules)
-{
-    QVariantList result;
-    result.reserve(rules.size());
-    for (const auto& rule : rules)
-        result.append(rule.toVariantMap());
-    setRules(result);
 }
 
 QString MeterTableModel::profileName() const

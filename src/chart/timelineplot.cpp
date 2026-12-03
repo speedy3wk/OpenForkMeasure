@@ -176,13 +176,6 @@ bool clockCurve(int curve)
     return curve == ClockA || curve == ClockC;
 }
 
-double number(const QVariant& value)
-{
-    bool ok = false;
-    const double result = value.toDouble(&ok);
-    return ok && value.isValid() && !value.isNull() ? result : std::numeric_limits<double>::quiet_NaN();
-}
-
 QString dbText(double value)
 {
     return QString::number(value, 'f', 1);
@@ -335,13 +328,11 @@ void TimelineDecorations::paint(QPainter* painter)
         painter->drawText(QPointF(area.right() - width - 4, y - 3), text);
     }
 
-    const auto provision = m_plot->provisionRule();
-    if (!provision.isEmpty()) {
-        const int curve = TimelinePlot::ruleCurve(provision);
-        const double remaining =
-            number(provision.value(QStringLiteral("window")).toMap().value(QStringLiteral("currentRemainingSeconds")));
-        const double budget = number(provision.value(QStringLiteral("remainingBudgetDb")));
-        QStringList parts{provision.value(QStringLiteral("label")).toString()};
+    if (const auto* provision = m_plot->provisionRule()) {
+        const int curve = TimelinePlot::ruleCurve(*provision);
+        const double remaining = provision->currentRemainingSeconds.value_or(std::numeric_limits<double>::quiet_NaN());
+        const double budget = provision->remainingBudgetDb.value_or(std::numeric_limits<double>::quiet_NaN());
+        QStringList parts{provision->label};
         if (parts.front().isEmpty())
             parts.front() = TimelinePlot::curveName(curve);
         if (std::isfinite(remaining))
@@ -562,14 +553,14 @@ QString TimelinePlot::curveName(int curve)
     }
 }
 
-int TimelinePlot::ruleCurve(const QVariantMap& rule)
+int TimelinePlot::ruleCurve(const workspace::ProfileRule& rule)
 {
-    const auto metric = rule.value(QStringLiteral("metric")).toString();
+    const auto& metric = rule.metric;
     if (metric == QLatin1StringView("rollingLeqADb"))
         return LeqA;
     if (metric == QLatin1StringView("rollingLeqCDb"))
         return LeqC;
-    const auto dose = rule.value(QStringLiteral("doseId")).toString();
+    const auto& dose = rule.doseId;
     for (int curve = 0; curve < TimelineCurveCount; ++curve) {
         const auto& info = curveInfo[curve];
         if (info.metric && metric == QLatin1StringView(info.metric) &&
@@ -653,8 +644,8 @@ std::array<bool, TimelineCurveCount> TimelinePlot::profileCurves() const
     std::array<bool, TimelineCurveCount> shown{};
     shown[LeqA] = true;
     bool rules = false;
-    for (const auto& value : m_rules) {
-        const int curve = ruleCurve(value.toMap());
+    for (const auto& rule : m_rules) {
+        const int curve = ruleCurve(rule);
         if (curve >= 0) {
             shown[std::size_t(curve)] = true;
             rules = true;
@@ -668,11 +659,9 @@ std::array<bool, TimelineCurveCount> TimelinePlot::profileCurves() const
 QString TimelinePlot::profileKey() const
 {
     QStringList metrics;
-    for (const auto& value : m_rules) {
-        const auto rule = value.toMap();
-        if (ruleCurve(rule) >= 0)
-            metrics << QString::fromLatin1(curveInfo[ruleCurve(rule)].id);
-    }
+    for (const auto& rule : m_rules)
+        if (const int curve = ruleCurve(rule); curve >= 0)
+            metrics << QString::fromLatin1(curveInfo[curve].id);
     metrics.sort();
     metrics.removeDuplicates();
     return metrics.isEmpty() ? QStringLiteral("default") : metrics.join(QLatin1Char('_'));
@@ -692,44 +681,21 @@ void TimelinePlot::loadCurves()
         m_shown[std::size_t(curve)] = ids.contains(QLatin1StringView(curveInfo[curve].id));
 }
 
-QList<workspace::ProfileRule> TimelinePlot::ruleEntries() const
-{
-    QList<workspace::ProfileRule> result;
-    result.reserve(m_rules.size());
-    for (const auto& entry : m_rules)
-        result.append(workspace::ProfileRule::fromVariantMap(entry.toMap()));
-    return result;
-}
-
-void TimelinePlot::setRuleEntries(const QList<workspace::ProfileRule>& rules)
-{
-    QVariantList result;
-    result.reserve(rules.size());
-    for (const auto& rule : rules)
-        result.append(rule.toVariantMap());
-    setRules(result);
-}
-
-void TimelinePlot::setRules(const QVariantList& rules)
+void TimelinePlot::setRules(const QList<workspace::ProfileRule>& rules)
 {
     if (m_rules == rules)
         return;
     m_rules = rules;
     m_limits.clear();
-    for (const auto& value : std::as_const(m_rules)) {
-        const auto rule = value.toMap();
+    for (const auto& rule : std::as_const(m_rules)) {
         const int curve = ruleCurve(rule);
         if (curve < 0)
             continue;
-        const QString label = rule.value(QStringLiteral("label")).toString().isEmpty()
-                                  ? curveName(curve)
-                                  : rule.value(QStringLiteral("label")).toString();
-        const double limit = number(rule.value(QStringLiteral("limitDb")));
-        if (std::isfinite(limit))
-            m_limits.append({curve, limit, rule.value(QStringLiteral("action")).toBool(), label});
-        const double warning = number(rule.value(QStringLiteral("warningDb")));
-        if (std::isfinite(warning))
-            m_limits.append({curve, warning, true, tr("%1 warning").arg(label)});
+        const QString label = rule.label.isEmpty() ? curveName(curve) : rule.label;
+        if (rule.hasLimitDb && std::isfinite(rule.limitDb))
+            m_limits.append({curve, rule.limitDb, rule.action, label});
+        if ((rule.hasWarningDb || rule.warningDb != 0.0) && std::isfinite(rule.warningDb))
+            m_limits.append({curve, rule.warningDb, true, tr("%1 warning").arg(label)});
     }
     const auto key = profileKey();
     if (key != m_profileKey) {
@@ -740,15 +706,12 @@ void TimelinePlot::setRules(const QVariantList& rules)
     updateCurves();
 }
 
-QVariantMap TimelinePlot::provisionRule() const
+const workspace::ProfileRule* TimelinePlot::provisionRule() const
 {
-    for (const auto& value : m_rules) {
-        const auto rule = value.toMap();
-        if (clockCurve(ruleCurve(rule)) && curveDrawn(ruleCurve(rule)) &&
-            rule.value(QStringLiteral("provisional")).toBool())
-            return rule;
-    }
-    return {};
+    for (const auto& rule : m_rules)
+        if (const int curve = ruleCurve(rule); clockCurve(curve) && curveDrawn(curve) && rule.provisional)
+            return &rule;
+    return nullptr;
 }
 
 // Interval levels are always offered; a running curve once any shown source has a value for it.
@@ -945,19 +908,21 @@ void TimelinePlot::setViewport(double fromSeconds, double toSeconds)
     m_x.setMax(float(toSeconds));
 }
 
-void TimelinePlot::setLocationCorrection(const QVariantMap& location)
+void TimelinePlot::setLocationCorrection(const workspace::LocationCorrection& location)
 {
-    const auto correction = math::LocationCorrection::fromJson(QJsonObject::fromVariantMap(location));
+    if (m_locationCorrection == location)
+        return;
     m_locationCorrection = location;
+    const auto correction = location.acoustics();
     QHash<int, double> values;
     for (const auto curve : Weighting::allCurves)
         values.insert(int(curve), correction.correctionDb(curve));
-    if (values == m_correctionDb)
-        return;
-    m_correctionDb = values;
-    updateAxes();
+    if (values != m_correctionDb) {
+        m_correctionDb = values;
+        updateAxes();
+        update();
+    }
     emit correctionChanged();
-    update();
 }
 
 QString TimelinePlot::unavailableReason() const

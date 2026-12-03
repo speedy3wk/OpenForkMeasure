@@ -47,6 +47,7 @@ Design.Pane {
     property string selectedRemoteJobId: ""
     property bool remotePreparationContext: false
     property bool remoteInitialPagePending: false
+    property RemoteClient remoteReportConnection: null
     readonly property string currentRemoteMeasurementId: remoteMeasurementId || selectedRemoteMeasurementId
     readonly property bool remoteContext: !!currentRemoteMeasurementId || remotePreparationContext
     readonly property bool hasRemoteBackend: Boolean(remoteBackend && remoteBackend.serverId)
@@ -58,7 +59,9 @@ Design.Pane {
     // The host this pane's content is showing. Unlike remoteBackend, which also
     // feeds the remote sidebar, this is null while the pane shows local data.
     readonly property var contextHost: remoteMeasurementId ? remoteHostContext : remoteContext ? selectedRemoteHost : null
-    readonly property var remoteSnapshot: remoteBackend ? remoteBackend.workspaceSnapshot : ({})
+    readonly property var remoteSnapshot: remoteBackend ? remoteBackend.host : ({})
+    readonly property Host localProxy: LocalHost
+    readonly property Host workspaceProxy: contextHost ? contextHost.host : LocalHost
     readonly property var remoteSelectedMeasurement: {
         const list = remoteSnapshot.measurements || [];
         for (let i = 0; i < list.length; ++i) {
@@ -72,7 +75,7 @@ Design.Pane {
         const entries = [];
         for (let hostIndex = 0; hostIndex < hosts.length; ++hostIndex) {
             const host = hosts[hostIndex];
-            const measurements = host.workspaceSnapshot.measurements || [];
+            const measurements = host.host.measurements || [];
             for (let i = 0; i < measurements.length; ++i) {
                 const measurement = measurements[i];
                 if (!remoteMeasurementId || measurement.id === remoteMeasurementId)
@@ -312,7 +315,7 @@ Design.Pane {
         remotePreparationContext = true;
         selectedMeasurementId = "";
         let measurement = null;
-        const measurements = host.workspaceSnapshot.measurements || [];
+        const measurements = host.host.measurements || [];
         for (let i = 0; i < measurements.length; ++i) {
             if (measurements[i].id === id) {
                 measurement = measurements[i];
@@ -420,10 +423,10 @@ Design.Pane {
 
     function beginRemotePreparation() {
         const host = remoteBackend;
-        if (!host || host.connectionState !== Core.ConnectionState.Connected || !host.workspaceSnapshot.controlEnabled)
+        if (!host || host.connectionState !== Core.ConnectionState.Connected || !host.host.controlEnabled)
             return;
         const previousJobId = selectedRemoteHost === host ? selectedRemoteJobId : "";
-        const jobs = host.workspaceSnapshot.jobs || [];
+        const jobs = host.host.jobs || [];
         let job = null;
         for (let i = 0; i < jobs.length; ++i) {
             if (jobs[i].id === previousJobId && jobs[i].state === Core.JobState.Draft) {
@@ -440,7 +443,7 @@ Design.Pane {
             }
         }
         let pending = null;
-        const measurements = host.workspaceSnapshot.measurements || [];
+        const measurements = host.host.measurements || [];
         if (job && host === activeRemotePreparationHost) {
             for (let i = 0; i < measurements.length; ++i) {
                 const measurement = measurements[i];
@@ -696,11 +699,7 @@ Design.Pane {
 
         sourceComponent: ExportSheet {
             objectName: "remoteMeasurementReportDialog"
-
-            // A card can target a host other than this pane's context, so the
-            // report gets its own proxy bound to that host.
-            backend: HostProxy {
-            }
+            backend: measurementsView.remoteReportConnection ? measurementsView.remoteReportConnection.host : LocalHost
 
             onClosed: Qt.callLater(function () {
                 remoteReportLoader.active = false;
@@ -1731,22 +1730,17 @@ Design.Pane {
                                 readonly property string measurementId: measurement ? measurement.id : ""
                                 readonly property int measurementState: measurement ? measurement.state : Core.MeasurementState.Unknown
                                 readonly property string measurementName: measurement ? measurement.displayName || measurement.name : ""
-                                readonly property var snapshot: host ? host.workspaceSnapshot : ({})
+                                readonly property var snapshot: host ? host.host : null
                                 readonly property Core.recording recording: snapshot.recordings && measurement ? snapshot.recordings.forMeasurement(measurement.id) : ({})
-                                readonly property Core.recordingCommand command: host && measurement ? host.recordingCommands.forMeasurement(measurement.id) : ({})
+                                readonly property Core.recordingCommand command: host && measurement ? host.host.recordingCommands.forMeasurement(measurement.id) : ({})
                                 readonly property int commandState: command.state
                                 readonly property string commandMessage: command.message || ""
                                 readonly property bool waitingForWorker: command.busy === true
                                 property string commandFailure: ""
+                                readonly property Host remoteCardProxy: remoteCard.host.host
 
                                 objectName: "remoteMeasurementCard"
                                 Layout.fillWidth: true
-
-                                HostProxy {
-                                    id: remoteCardProxy
-
-                                    remoteHost: remoteCard.host
-                                }
 
                                 Design.ConfirmationDialog {
                                     id: remoteConfirm
@@ -1755,7 +1749,7 @@ Design.Pane {
                                     property string targetMeasurementId: ""
                                     property string targetName: ""
                                     property string targetAction: ""
-                                    readonly property Core.recordingCommand targetCommand: targetHost ? targetHost.recordingCommands.forMeasurement(targetMeasurementId) : ({})
+                                    readonly property Core.recordingCommand targetCommand: targetHost ? targetHost.host.recordingCommands.forMeasurement(targetMeasurementId) : ({})
 
                                     function openFor(host: var, measurement: var, action: string): void {
                                         targetHost = host;
@@ -1777,11 +1771,10 @@ Design.Pane {
                                             return;
                                         }
                                         measurementsView.nowSeconds = Math.floor(Date.now() / 1000);
-                                        if (targetHost.connectionState !== Core.ConnectionState.Connected || targetHost.workspaceSnapshot.controlEnabled !== true || targetHost.workspaceSnapshot.workerState !== Core.ConnectionState.Ready || (remoteCard.recording.valid && ["measurement-start", "measurement-stop"].includes(remoteCard.recording.pendingCommand)) || (targetAction === "stopRecording" && (!measurementsView.recordingFresh(remoteCard.recording, targetHost, targetMeasurementId) || remoteCard.recording.state !== Core.RecordingState.Recording)) || (targetAction === "startRecording" && (remoteCard.measurement.state !== Core.MeasurementState.RecordingRequested || remoteCard.recording.valid && !!remoteCard.recording.state))) {
+                                        if (targetHost.connectionState !== Core.ConnectionState.Connected || targetHost.host.controlEnabled !== true || targetHost.host.workerState !== Core.ConnectionState.Ready || (remoteCard.recording.valid && ["measurement-start", "measurement-stop"].includes(remoteCard.recording.pendingCommand)) || (targetAction === "stopRecording" && (!measurementsView.recordingFresh(remoteCard.recording, targetHost, targetMeasurementId) || remoteCard.recording.state !== Core.RecordingState.Recording)) || (targetAction === "startRecording" && (remoteCard.measurement.state !== Core.MeasurementState.RecordingRequested || remoteCard.recording.valid && !!remoteCard.recording.state))) {
                                             remoteCard.commandFailure = qsTr("The remote recording status changed; review it before retrying.");
                                             return;
                                         }
-                                        remoteCardProxy.remoteHost = targetHost;
                                         const id = remoteCardProxy.call(targetAction, {
                                             measurementId: targetMeasurementId,
                                             confirmed: true
@@ -1852,9 +1845,9 @@ Design.Pane {
                                             enabled: remoteCard.host && remoteCard.host.connectionState === Core.ConnectionState.Connected && (remoteCard.measurementState === Core.MeasurementState.Preparing || remoteCard.measurementState === Core.MeasurementState.Recorded)
 
                                             onClicked: {
+                                                measurementsView.remoteReportConnection = remoteCard.host;
                                                 remoteReportLoader.active = true;
                                                 const report = remoteReportLoader.item as ExportSheet;
-                                                report.backend.remoteHost = remoteCard.host;
                                                 report.openReport(remoteCard.measurementId, remoteCard.measurementState === Core.MeasurementState.Recorded);
                                             }
                                         }
@@ -2042,28 +2035,6 @@ Design.Pane {
 
         objectName: "eventExportSheet"
         backend: workspaceProxy
-    }
-
-    // The panes read these proxies until they are destroyed. A plain child object would be destroyed with the
-    // content item, before the panes, and leave their bindings without a backend; an item declared after
-    // the panes is destroyed after them.
-    Item {
-        id: services
-
-        visible: false
-
-        // Local recordings remain observed even while this window displays a remote host.
-        HostProxy {
-            id: localProxy
-        }
-
-        // The context backend: the local workspace and worker, or the remote host
-        // this pane is showing. Every child pane talks to this and nothing else.
-        HostProxy {
-            id: workspaceProxy
-
-            remoteHost: measurementsView.contextHost
-        }
     }
 
     Design.Sheet {

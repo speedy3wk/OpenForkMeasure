@@ -7,6 +7,11 @@
 #include <QVector>
 #include <optional>
 
+namespace math
+{
+struct LocationCorrection;
+}
+
 namespace assessment
 {
 
@@ -42,6 +47,7 @@ QStringList availableChartTypes(const QJsonObject& profile);
 // Empty means the supported profile schema and saved rules are valid.
 QString validateProfile(const QJsonObject& profile);
 QString validateAudienceLocation(const QJsonObject& location);
+QString validateAudienceLocation(const math::LocationCorrection& location);
 QString correctionCurve(const QString& metric);
 // Level meter configuration showing a catalog metric: type, curve, time,
 // maximum and interpolated. Empty when no meter shows the metric.

@@ -6,6 +6,7 @@
 #include <QLocalSocket>
 #include <QTemporaryDir>
 #include <QUuid>
+#include <cmath>
 #include <functional>
 #include <memory>
 
@@ -76,6 +77,22 @@ class WorkerClientTest : public QObject
     Q_OBJECT
 
 private slots:
+    void recordingPointWirePreservesCountsAndUnavailableLevels()
+    {
+        const QJsonObject wire{{"id", "point"},
+                               {"committedFrames", "9007199254740993"},
+                               {"sampleRate", 48000},
+                               {"lcpeakPeakSample", QJsonValue::Null},
+                               {"leqADb", "-inf"},
+                               {"leqCDb", QJsonValue::Null}};
+        const auto point = workspace::RecordingPoint::fromJson(wire);
+        QVERIFY(point.committedFrameCount.has_value());
+        QCOMPARE(*point.committedFrameCount, quint64(9007199254740993ULL));
+        QVERIFY(std::isinf(point.level("leqADb")) && point.level("leqADb") < 0);
+        QVERIFY(std::isnan(point.level("leqCDb")));
+        QCOMPARE(point.toJson(), wire);
+    }
+
     void resumeReconnectsWithFreshStatus_data()
     {
         QTest::addColumn<bool>("expireBeforeSuspension");
@@ -184,7 +201,7 @@ private slots:
             ++guarded;
             return true;
         });
-        QVERIFY(client.startRecording({{"measurementId", checkId}, {"fieldCheck", QVariantMap{{"phase", "pre"}}}}));
+        QVERIFY(client.startRecording({{"measurementId", checkId}, {"fieldCheck", QJsonObject{{"phase", "pre"}}}}));
         QCOMPARE(guarded, 1);
         QVERIFY(client.guidedCheckMayBeActive());
         QTRY_VERIFY(active);
@@ -233,7 +250,7 @@ private slots:
         QVERIFY(!client.sourceMayBeRecording(idleSource));
         const auto measurementId = QUuid::createUuid().toString();
         QVERIFY(client.startRecording(
-            {{"measurementId", measurementId}, {"points", QVariantList{QVariantMap{{"sourceId", preparingSource}}}}}));
+            {{"measurementId", measurementId}, {"points", QJsonArray{QJsonObject{{"sourceId", preparingSource}}}}}));
         QVERIFY(client.sourceMayBeRecording(preparingSource));
         QVERIFY(!client.sourceMayBeRecording(idleSource));
         QVERIFY(connection);

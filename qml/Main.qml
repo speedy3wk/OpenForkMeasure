@@ -101,6 +101,7 @@ Design.AppWindow {
     readonly property string workerStateKind: applicationWindow.recordingNeedsAttention ? "error" : applicationWindow.recordingStateUnknown ? "busy" : applicationWindow.workerState === Core.ConnectionState.Ready ? (!Worker.statusFresh || (Worker.recordingMayBeActive && Worker.status.activeMeasurements === 0) ? "busy" : Worker.status.state === Core.WorkerStatusState.Idle ? "idle" : "ready") : applicationWindow.workerState === Core.ConnectionState.Error ? "error" : applicationWindow.workerState === Core.ConnectionState.Disconnected ? "idle" : "busy"
     property bool askBeforeClose: true
     property bool exitPending: false
+    readonly property Host localHost: LocalHost
 
     function openMeasurementPreparation() {
         measurementsView.page = Measurements.MeasurementsView.Summary;
@@ -302,10 +303,6 @@ Design.AppWindow {
 
         close.accepted = false;
         closeConfirmation.open();
-    }
-
-    HostProxy {
-        id: localHost
     }
 
     Binding {

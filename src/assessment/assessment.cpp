@@ -966,20 +966,23 @@ QString validateAudienceLocation(const QJsonObject& location)
 {
     if (location.contains("enabled") && !location.value("enabled").isBool())
         return sentence(Text::LocationEnabledNotBoolean);
-    for (const auto* key : {"measurementLocation", "referenceLocation", "method"})
-        if (location.value(key).toString().trimmed().isEmpty())
-            return sentence(Text::LocationNotDocumented);
-    if (location.value("method") != "direct" && location.value("method") != "transfer")
+    return validateAudienceLocation(math::LocationCorrection::fromJson(location));
+}
+
+QString validateAudienceLocation(const math::LocationCorrection& location)
+{
+    if (location.measurementLocation.trimmed().isEmpty() || location.referenceLocation.trimmed().isEmpty() ||
+        location.method.trimmed().isEmpty())
+        return sentence(Text::LocationNotDocumented);
+    if (location.method != "direct" && location.method != "transfer")
         return sentence(Text::LocationMethodMissing);
-    if (location.value("method") == "direct") {
-        if (!location.value("bands").toArray().isEmpty() ||
-            location.value("referenceLocation") != location.value("measurementLocation"))
+    if (location.method == "direct") {
+        if (!location.bands.isEmpty() || location.referenceLocation != location.measurementLocation)
             return sentence(Text::DirectMeasurementCoincident);
     } else {
-        if (location.value("evidence").toString().trimmed().isEmpty())
+        if (location.evidence.trimmed().isEmpty())
             return sentence(Text::TransferNotDescribed);
-        const auto correction = math::LocationCorrection::fromJson(location);
-        if (!correction.valid())
+        if (!location.valid())
             return sentence(Text::TransferBandsInvalid);
     }
     return {};

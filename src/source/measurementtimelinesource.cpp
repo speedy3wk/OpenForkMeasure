@@ -18,19 +18,15 @@ namespace source
 namespace
 {
 
-bool readFinite(const QVariant& value, double& result)
+bool readFinite(const QJsonValue& value, double& result)
 {
-    if (!value.isValid() || value.isNull())
+    if (!value.isDouble())
         return false;
-    bool ok = false;
-    const auto number = value.toDouble(&ok);
-    if (!ok || !std::isfinite(number))
-        return false;
-    result = number;
+    result = value.toDouble();
     return true;
 }
 
-bool readLevel(const QVariant& value, double& result)
+bool readLevel(const QJsonValue& value, double& result)
 {
     if (value.toString() == QStringLiteral("-inf")) {
         result = -std::numeric_limits<double>::infinity();
@@ -57,16 +53,15 @@ bool MeasurementTimelineSource::cloneable() const
     return false;
 }
 
-bool MeasurementTimelineSource::update(const QVariantMap& point, const QVariantList& intervals, bool historical,
-                                       const QVariantMap& location)
+bool MeasurementTimelineSource::update(const workspace::RecordingPoint& point, const QJsonArray& intervals,
+                                       bool historical, const workspace::LocationCorrection& location)
 {
-    bool rateValid = false;
-    const auto sampleRate = point.value(QStringLiteral("sampleRate")).toUInt(&rateValid);
-    if (!rateValid || sampleRate == 0) {
+    if (point.rate.value_or(0) <= 0) {
         setActive(false);
         qWarning() << "Cannot update the measurement timeline source with an invalid sample rate.";
         return false;
     }
+    const auto sampleRate = static_cast<unsigned int>(*point.rate);
 
     auto next = std::make_shared<Snapshot>();
     next->point = point;
@@ -75,19 +70,18 @@ bool MeasurementTimelineSource::update(const QVariantMap& point, const QVariantL
 
     for (const auto& entry : intervals) {
         QString error;
-        if (!common::appendTimelineIntervalFromJson(QJsonObject::fromVariantMap(entry.toMap()), *next, error)) {
+        if (!common::appendTimelineIntervalFromJson(entry.toObject(), *next, error)) {
             qWarning() << "Cannot update the measurement timeline source:" << error;
             setActive(false);
             return false;
         }
     }
 
-    const auto name = point.value(QStringLiteral("name")).toString();
-    setName(name.isEmpty() ? tr("Measurement") : name);
+    setName(point.name.isEmpty() ? tr("Measurement") : point.name);
     setSampleRate(sampleRate);
     std::atomic_store_explicit(&m_snapshot, std::shared_ptr<const Snapshot>(std::move(next)),
                                std::memory_order_release);
-    setSplCorrections(math::LocationCorrection::fromJson(QJsonObject::fromVariantMap(location)));
+    setSplCorrections(location.acoustics());
     setActive(true);
     emit readyRead();
     return true;
@@ -101,7 +95,7 @@ std::shared_ptr<const math::EnergyTimeline> MeasurementTimelineSource::timelineS
 QByteArray MeasurementTimelineSource::timelineTimeZoneId() const
 {
     const auto current = snapshot();
-    return current ? current->point.value(QStringLiteral("measurementTimeZone")).toString().toUtf8() : QByteArray();
+    return current ? current->point.measurementTimeZone().toUtf8() : QByteArray();
 }
 
 Abstract::StatisticReading MeasurementTimelineSource::levelStatistic(Abstract::LevelStatistic statistic,
@@ -122,37 +116,33 @@ Abstract::StatisticReading MeasurementTimelineSource::levelStatistic(Abstract::L
     Abstract::StatisticReading result;
     result.historical = current->historical;
     result.complete = current->historical;
-    result.observedSeconds = point.value(QStringLiteral("durationSeconds")).toDouble();
+    result.observedSeconds = point.durationSeconds();
     // A running recording reports committed frames instead of a final duration.
-    if (const auto rate = point.value(QStringLiteral("sampleRate")).toDouble();
-        !point.contains(QStringLiteral("durationSeconds")) && rate > 0)
-        result.observedSeconds = point.value(QStringLiteral("committedFrames")).toDouble() / rate;
+    if (!point.duration && current->sampleRate > 0)
+        result.observedSeconds = point.committedFrames() / current->sampleRate;
     const QString weighting = curve == Weighting::A   ? QStringLiteral("A")
                               : curve == Weighting::C ? QStringLiteral("C")
                                                       : QStringLiteral("Z");
     double value = std::numeric_limits<double>::quiet_NaN();
     switch (statistic) {
     case LevelStatistic::Maximum:
-        readLevel(point.value((time == Meter::Fast ? QStringLiteral("fastMaximum") : QStringLiteral("slowMaximum")) +
-                              weighting + QStringLiteral("Db")),
-                  value);
+        value = point.level((time == Meter::Fast ? QStringLiteral("fastMaximum") : QStringLiteral("slowMaximum")) +
+                            weighting + QStringLiteral("Db"));
         break;
     case LevelStatistic::SampledPeak:
-        readLevel(point.value(QStringLiteral("sampledPeak") + weighting + QStringLiteral("Db")), value);
+        value = point.level(QStringLiteral("sampledPeak") + weighting + QStringLiteral("Db"));
         break;
     case LevelStatistic::InterpolatedPeak:
         if (curve == Weighting::C)
-            readLevel(point.value(QStringLiteral("lcpeakInterpolatedEstimateDb")), value);
+            value = point.level(QStringLiteral("lcpeakInterpolatedEstimateDb"));
         break;
     case LevelStatistic::Leq:
-        readLevel(point.value(QStringLiteral("leq") + weighting + QStringLiteral("Db")), value);
+        value = point.level(QStringLiteral("leq") + weighting + QStringLiteral("Db"));
         break;
     case LevelStatistic::LeqMaximum: {
         result.observedSeconds = std::min(result.observedSeconds, minutes * 60.0);
-        const auto rolling = point.value(QStringLiteral("profileLevels"))
-                                 .toMap()
-                                 .value(QStringLiteral("rolling%1m%2").arg(minutes).arg(weighting))
-                                 .toMap();
+        const auto rolling = point.profileLevels.value(QStringLiteral("rolling%1m%2").arg(minutes).arg(weighting))
+                                 .toObject();
         result.complete = readLevel(rolling.value(QStringLiteral("maximumFullDb")), value);
         if (!result.complete)
             readLevel(rolling.value(QStringLiteral("maximumDb")), value);
@@ -160,10 +150,8 @@ Abstract::StatisticReading MeasurementTimelineSource::levelStatistic(Abstract::L
         break;
     }
     case LevelStatistic::RasterMaximum: {
-        const auto clock = point.value(QStringLiteral("profileLevels"))
-                               .toMap()
-                               .value(QStringLiteral("clock%1m%2").arg(minutes).arg(weighting))
-                               .toMap();
+        const auto clock = point.profileLevels.value(QStringLiteral("clock%1m%2").arg(minutes).arg(weighting))
+                               .toObject();
         result.observedSeconds = clock.value(QStringLiteral("currentObservedSeconds")).toDouble();
         // The observed maximum also covers partial windows; the complete one wins on a tie.
         double completeValue = 0;
@@ -413,11 +401,7 @@ float MeasurementTimelineSource::level(Weighting::Curve curve, Meter::Time time)
                            : curve == Weighting::C ? QStringLiteral("C")
                                                    : QStringLiteral("Z");
     const auto key = response + weighting + QStringLiteral("Db");
-    const auto current = snapshot();
-    double value = 0;
-    if (!readLevel(current->point.value(key), value))
-        return std::numeric_limits<float>::quiet_NaN();
-    return float(value - math::Calibration::splOffsetDb);
+    return float(snapshot()->point.level(key) - math::Calibration::splOffsetDb);
 }
 
 float MeasurementTimelineSource::peak(Weighting::Curve curve, Meter::Time time) const
@@ -431,10 +415,7 @@ float MeasurementTimelineSource::peak(Weighting::Curve curve, Meter::Time time) 
     const auto key = curve == Weighting::A   ? QStringLiteral("sampledPeakADb")
                      : curve == Weighting::C ? QStringLiteral("sampledPeakCDb")
                                              : QStringLiteral("sampledPeakZDb");
-    double value = 0;
-    if (!readLevel(current->point.value(key), value))
-        return std::numeric_limits<float>::quiet_NaN();
-    return float(value - math::Calibration::splOffsetDb);
+    return float(current->point.level(key) - math::Calibration::splOffsetDb);
 }
 
 float MeasurementTimelineSource::referenceLevel() const
@@ -481,10 +462,9 @@ double MeasurementTimelineSource::cursorLevelSeconds(Weighting::Curve curve) con
 math::Leq::LiveValue MeasurementTimelineSource::liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const
 {
     const auto current = snapshot();
-    const auto clock = current->point.value(QStringLiteral("profileLevels"))
-                           .toMap()
+    const auto clock = current->point.profileLevels
                            .value(QStringLiteral("clock%1m%2").arg(minutes).arg(curve == Weighting::C ? 'C' : 'A'))
-                           .toMap();
+                           .toObject();
     if (curve != Weighting::Z && !current->historical && m_liveRecording.load(std::memory_order_acquire) &&
         !clock.isEmpty()) {
         // The recorder reports this window itself; its value, not the GUI input, is authoritative.
@@ -504,10 +484,7 @@ math::Leq::LiveValue MeasurementTimelineSource::liveLeqWindow(Weighting::Curve c
         const bool timed = readFinite(clock.value(QStringLiteral("currentRemainingSeconds")), remaining) &&
                            result.windowStartUtcMs > 0 && result.windowEndUtcMs > result.windowStartUtcMs;
         result.sampleUtcMs = timed ? result.windowEndUtcMs - qint64(std::llround(remaining * 1000.0)) : 0;
-        const auto resolution = current->point.value(QStringLiteral("profileLevels"))
-                                    .toMap()
-                                    .value(QStringLiteral("timeResolutionSeconds"))
-                                    .toDouble();
+        const auto resolution = current->point.profileLevels.value(QStringLiteral("timeResolutionSeconds")).toDouble();
         result.windowCovered = result.windowValid && timed &&
                                double(result.sampleUtcMs - result.windowStartUtcMs) / 1000.0 - result.windowSeconds <=
                                    std::max(0.0, resolution);

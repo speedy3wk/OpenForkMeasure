@@ -15,6 +15,8 @@
 #include "worker/workerclient.h"
 #include "workspace/workspace.h"
 
+#include <QRegularExpression>
+
 #include <QDateTime>
 #include <QDir>
 #include <QJsonArray>
@@ -34,38 +36,20 @@ QString argString(const QJsonObject& arguments, const char* key)
     return arguments.value(QLatin1String(key)).toString();
 }
 
-bool confirmed(const QJsonObject& arguments)
-{
-    return arguments.value("confirmed") == QJsonValue(true);
-}
-
-bool integerIn(const QJsonValue& value, qsizetype low, qsizetype high)
-{
-    return value.isDouble() && value.toDouble() == double(value.toInt()) && value.toInt() >= low &&
-           value.toInt() <= high;
-}
-
-bool realIn(const QJsonValue& value, double low, double high)
-{
-    return value.isDouble() && std::isfinite(value.toDouble()) && value.toDouble() >= low && value.toDouble() <= high;
-}
-
-
 } // namespace
 
 CommandResult Commands::commandCreateJob(const QJsonObject& arguments)
 {
     QSet<QString> existing;
-    for (const auto& job : m_workspace->jobs())
-        existing.insert(job.toMap().value("id").toString());
+    for (const auto& job : m_workspace->jobEntries())
+        existing.insert(job.id);
     if (!m_workspace->createJob(argString(arguments, "name"), argString(arguments, "profileId"),
-                                arguments.value("assessmentRules").toArray().toVariantList(),
+                                arguments.value("assessmentRules").toArray(),
                                 argString(arguments, "rationale")))
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
-    for (const auto& job : m_workspace->jobs()) {
-        const auto id = job.toMap().value("id").toString();
-        if (!existing.contains(id))
-            return commandCompleted(QJsonObject{{"jobId", id}});
+    for (const auto& job : m_workspace->jobEntries()) {
+        if (!existing.contains(job.id))
+            return commandCompleted(QJsonObject{{"jobId", job.id}});
     }
     return commandCompleted();
 }
@@ -77,7 +61,7 @@ CommandResult Commands::commandSaveProfile(const QJsonObject& arguments)
         (arguments.contains("profileId") && !arguments.value("profileId").isString()))
         return commandFailed(tr("Invalid saved profile settings."));
     return m_workspace->saveProfile(argString(arguments, "name"),
-                                    arguments.value("assessmentRules").toArray().toVariantList(),
+                                    arguments.value("assessmentRules").toArray(),
                                     argString(arguments, "rationale"), argString(arguments, "profileId"))
                ? commandCompleted()
                : commandFailed(commandError(tr("The measurement action could not be completed.")));
@@ -91,25 +75,39 @@ CommandResult Commands::commandAddPoint(const QJsonObject& arguments, Origin ori
         origin == Origin::Remote && !std::dynamic_pointer_cast<InputSource>(selected) ? Shared::Source() : selected;
     if (!source)
         return commandFailed(tr("Select an existing server input source."));
-    auto chain = arguments.value("chain").toObject().toVariantMap();
-    chain.remove("sourceSnapshot");
-    chain.insert("sourceSnapshot", source->toJSON().toVariantMap());
-    return m_workspace->addPoint(argString(arguments, "jobId"), argString(arguments, "name"),
-                                 sourceId.toString(QUuid::WithoutBraces), chain)
-               ? commandCompleted()
-               : commandFailed(commandError(tr("The measurement action could not be completed.")));
+    const auto name = argString(arguments, "name").trimmed();
+    const auto sourceIdText = sourceId.toString(QUuid::WithoutBraces);
+    static const QRegularExpression defaultInputName(QStringLiteral("^Input( \\d+)?$"));
+    bool renameUnusedInput = origin == Origin::Local && std::dynamic_pointer_cast<InputSource>(source) &&
+                             defaultInputName.match(source->name()).hasMatch();
+    if (renameUnusedInput)
+        for (const auto& job : m_workspace->jobEntries())
+            for (const auto& point : job.points)
+                if (point.sourceId == sourceIdText)
+                    renameUnusedInput = false;
+
+    auto chain = arguments.value("chain").toObject();
+    auto snapshot = source->toJSON();
+    if (renameUnusedInput)
+        snapshot.insert("name", name);
+    chain.insert("sourceSnapshot", snapshot);
+    if (!m_workspace->addPoint(argString(arguments, "jobId"), name, sourceIdText, chain))
+        return commandFailed(commandError(tr("The measurement action could not be completed.")));
+    if (renameUnusedInput)
+        source->setName(name);
+    return commandCompleted();
 }
 
 CommandResult Commands::commandPrepareMeasurement(const QJsonObject& arguments)
 {
     QSet<QString> existing;
-    for (const auto& measurement : m_workspace->measurements())
-        existing.insert(measurement.toMap().value("id").toString());
+    for (const auto* measurement : m_workspace->measurements())
+        existing.insert(measurement->id());
     if (!m_workspace->prepareMeasurement(argString(arguments, "jobId"), argString(arguments, "name"),
                                          argString(arguments, "operatorName")))
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
-    for (const auto& measurement : m_workspace->measurements()) {
-        const auto id = measurement.toMap().value("id").toString();
+    for (const auto* measurement : m_workspace->measurements()) {
+        const auto id = measurement->id();
         if (!existing.contains(id))
             return commandCompleted(QJsonObject{{"measurementId", id}});
     }

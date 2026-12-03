@@ -8,8 +8,8 @@ import OpenForkMeasure.Design as Design
 Design.Sheet {
     id: dialog
 
-    required property HostProxy backend
-    readonly property HostProxy workspaceBackend: backend
+    required property Host backend
+    readonly property Host workspaceBackend: backend
     property string jobId: ""
 
     function openFor(job: var, profile: var): void {
@@ -71,10 +71,6 @@ Design.Sheet {
     }
 
     Connections {
-        function onRemoteHostChanged(): void {
-            dialog.resetContext();
-        }
-
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
             if (operation === "updateJobProfile" && StateHelpers.command(state) === Core.CommandState.Completed)
                 dialog.close();

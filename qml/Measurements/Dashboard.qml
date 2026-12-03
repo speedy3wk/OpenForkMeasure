@@ -13,7 +13,7 @@ Design.Pane {
     id: dashboard
 
     property Measurement measurement: null
-    required property HostProxy backend
+    required property Host backend
     property bool history: false
     property int pointIndex: 0
     property string selectedPointId: ""
@@ -84,18 +84,19 @@ Design.Pane {
     property string pendingRequestId: ""
     property string remoteCommandMessage: ""
     property string assessmentRequestId: ""
+    property Host timelineHost: null
+    readonly property string timelineContextId: "dashboard-" + Date.now() + "-" + Math.random()
+    readonly property SourceList timelineSourceList: backend.timelineSourceListFor(timelineContextId)
+    readonly property string timelineSourceId: String(backend.timelineSourceIdFor(timelineContextId))
     property var liveAssessment: ({})
-    property var timelineCache: ({})
-    property var timelineCacheOrder: []
-    readonly property int timelineCacheLimit: 10
     property bool loadingTimeline: false
     readonly property Core.recordingCommand remoteRecordingCommand: backend.remote && measurement ? backend.recordingCommands.forMeasurement(measurement.id) : ({})
     readonly property bool workerReady: backend.workerState === Core.ConnectionState.Ready
     readonly property Core.recording recording: measurement && backend ? backend.recordings.forMeasurement(measurement.id) : ({})
     readonly property bool archiveAvailable: measurementState === Core.MeasurementState.Recorded
     readonly property bool showMeasurements: history ? archiveAvailable : hasMeasurement ? measurementState !== Core.MeasurementState.Recorded && measurementState !== Core.MeasurementState.Cancelled : observing
-    readonly property var points: history ? archiveAvailable ? measurement.recordingEvidence.points || [] : [] : recording.measurementId ? recording.points || [] : []
-    readonly property var point: measurement ? points[pointIndex] || {} : observation
+    readonly property list<Core.recordingPoint> points: history ? archiveAvailable ? measurement.recordingEvidence.points : [] : recording.valid ? recording.points : []
+    readonly property Core.recordingPoint point: measurement ? points[pointIndex] ?? ({}) : backend.observationPoint(observation)
     readonly property var preparedPoint: {
         if (!measurement || !points[pointIndex])
             return null;
@@ -106,7 +107,7 @@ Design.Pane {
         }
         return null;
     }
-    readonly property var location: preparedPoint ? preparedPoint.snapshot.chain.audienceLocation || {} : observation.audienceLocation || ({})
+    readonly property Core.locationCorrection location: preparedPoint ? preparedPoint.snapshot.chain.audienceLocation : backend.observationLocation(observation.audienceLocation ?? ({}))
     readonly property int ageSeconds: {
         if (measurement && backend.remote) {
             if (!recording.valid || nowSeconds <= 0)
@@ -143,7 +144,7 @@ Design.Pane {
         }
         return null;
     }
-    readonly property var displayPreview: usesReference ? referenceProfile ? backend.previewProfileAtLocation(referenceProfile, point, location, current) : {
+    readonly property var displayPreview: usesReference ? referenceProfile?.id ? backend.previewProfileAtLocation(referenceProfile, observation, location, current) : {
         rules: [],
         error: qsTr("The selected display profile is unavailable. Choose another profile.")
     } : ({})
@@ -158,7 +159,7 @@ Design.Pane {
     readonly property bool occupational: (usesReference ? referenceProfile : measurement ? measurement.profile : null)?.kind === "occupational"
     // The measured transfer corrects every weighting curve; occupational
     // profiles assess microphone-position contributions and stay uncorrected.
-    readonly property var appliedLocationCorrection: occupational ? ({}) : location
+    readonly property Core.locationCorrection appliedLocationCorrection: occupational ? ({}) : location
     readonly property real duration: history ? Number(point.durationSeconds || 0) : Number(point.committedFrames || 0) / Math.max(1, Number(point.sampleRate || 1))
     readonly property real timelineEnd: {
         if (history)
@@ -254,22 +255,22 @@ Design.Pane {
         const shared = dashboard.observing && sourceChoice.currentIndex >= 0 ? sourceModel.getShared(sourceChoice.currentIndex) : null;
         const recorded = !shared && dashboard.recordingSource ? sourceModel.getShared(dashboard.recordingSourceIndex) : null;
         if (shared)
-            dashboard.backend.setObservedTimelineSource(shared);
+            dashboard.backend.setObservedTimelineSource(shared, false, dashboard.timelineContextId);
         else if (recorded)
-            dashboard.backend.setObservedTimelineSource(recorded, true);
+            dashboard.backend.setObservedTimelineSource(recorded, true, dashboard.timelineContextId);
         else
-            dashboard.backend.clearObservedTimelineSource();
+            dashboard.backend.clearObservedTimelineSource(dashboard.timelineContextId);
         const sampleRate = Number(dashboard.point.sampleRate || 0);
         if (sampleRate <= 0 || (!dashboard.measurement && dashboard.backend.remote)) {
-            dashboard.backend.clearTimelineSource();
+            dashboard.backend.clearTimelineSource(dashboard.timelineContextId);
             return;
         }
         if (!dashboard.history && dashboard.measurement && !dashboard.backend.remote) {
-            dashboard.backend.updateRecordingTimelineSource(dashboard.measurement.id, String(dashboard.point.id), dashboard.assessedPoint, dashboard.appliedLocationCorrection);
+            dashboard.backend.updateRecordingTimelineSource(dashboard.measurement.id, dashboard.point.id, dashboard.appliedLocationCorrection, dashboard.timelineContextId);
             return;
         }
         const intervals = dashboard.history ? dashboard.archiveTimeline : dashboard.point.timeline || [];
-        dashboard.backend.updateTimelineSource(dashboard.point, intervals, dashboard.history, dashboard.appliedLocationCorrection, dashboard.assessedPoint);
+        dashboard.backend.updateTimelineSource(dashboard.point, intervals, dashboard.history, dashboard.appliedLocationCorrection, dashboard.timelineContextId);
     }
 
     function refreshTimeline(): void {
@@ -283,16 +284,6 @@ Design.Pane {
         // History data is frozen: only (re)load when the point changes or nothing is loaded yet.
         if (history && archivePointId === point.id && archiveTimeline.length > 0)
             return;
-        const cacheKey = measurement.id + ":" + point.id;
-        const cached = dashboard.timelineCache[cacheKey];
-        if (cached) {
-            dashboard.archivePointId = point.id;
-            dashboard.archiveTimeline = cached;
-            dashboard.timelineRequestId = "";
-            dashboard.loadingTimeline = false;
-            dashboard.refreshTimelineSource();
-            return;
-        }
         archivePointId = point.id;
         dashboard.loadingTimeline = true;
         timelineRequestId = backend.recordingTimeline(measurement.id, point.id, 0, duration, 720);
@@ -302,7 +293,27 @@ Design.Pane {
     padding: 0
     topPadding: contentInset
 
-    onCursorSecondsChanged: backend.setTimelineCursor(history ? cursorSeconds : NaN)
+    onCursorSecondsChanged: backend.setTimelineCursor(history ? cursorSeconds : NaN, timelineContextId)
+    onBackendChanged: {
+        if (dashboard.timelineHost === dashboard.backend)
+            return;
+        dashboard.timelineHost?.releaseTimelineContext(dashboard.timelineContextId);
+        dashboard.timelineHost = dashboard.backend;
+        dashboard.timelineRequestId = "";
+        dashboard.assessmentRequestId = "";
+        dashboard.pendingRequestId = "";
+        dashboard.archiveTimeline = [];
+        dashboard.archivePointId = "";
+        dashboard.timelineError = "";
+        dashboard.liveAssessment = {};
+        dashboard.loadingTimeline = false;
+        dashboard.remoteCommandMessage = "";
+        stop?.close();
+        reviewRemoteCommand?.close();
+        if (sourceChoice)
+            dashboard.refreshTimelineSource();
+        timelineQuery?.restart();
+    }
     onHistoryChanged: {
         refreshTimelineSource();
         timelineQuery.restart();
@@ -344,10 +355,7 @@ Design.Pane {
     // Start observation after the dashboard's source model has constructed its delegates.
     Component.onCompleted: refreshObservation()
     Component.onDestruction: {
-        const backend = dashboard.backend;
-        const clearTimeline = backend ? backend.clearObservedTimelineSource : null;
-        if (typeof clearTimeline === "function")
-            clearTimeline.call(backend);
+        dashboard.timelineHost?.releaseTimelineContext(dashboard.timelineContextId);
     }
 
     Checks.CalibrationState {
@@ -370,16 +378,6 @@ Design.Pane {
             dashboard.refreshTimelineSource();
         }
 
-        function onRemoteHostChanged(): void {
-            dashboard.timelineRequestId = "";
-            dashboard.archiveTimeline = [];
-            dashboard.timelineError = "";
-            dashboard.refreshTimelineSource();
-            stop.close();
-            reviewRemoteCommand.close();
-            timelineQuery.restart();
-        }
-
         function onRecordingTimelineFinished(requestId: string, measurementId: string, measurementPointId: string, result: var): void {
             if (requestId !== dashboard.timelineRequestId || !dashboard.measurement || measurementId !== dashboard.measurement.id || measurementPointId !== dashboard.point.id)
                 return;
@@ -388,16 +386,6 @@ Design.Pane {
             const intervals = result.intervals || [];
             dashboard.archiveTimeline = intervals;
             dashboard.timelineError = result.error || "";
-            // Cache the result (LRU, limited to timelineCacheLimit entries)
-            const cacheKey = measurementId + ":" + measurementPointId;
-            if (!dashboard.timelineCache[cacheKey]) {
-                while (dashboard.timelineCacheOrder.length >= dashboard.timelineCacheLimit) {
-                    const oldest = dashboard.timelineCacheOrder.shift();
-                    delete dashboard.timelineCache[oldest];
-                }
-                dashboard.timelineCacheOrder.push(cacheKey);
-                dashboard.timelineCache[cacheKey] = intervals;
-            }
             dashboard.refreshTimelineSource();
         }
 
@@ -478,7 +466,7 @@ Design.Pane {
             Layout.preferredWidth: 1
             Layout.alignment: Qt.AlignVCenter
             visible: dashboard.showMeasurements && items.length > 0
-            rules: dashboard.rules
+            rules: dashboard.backend.chartRules(dashboard.rules)
             correction: dashboard.appliedLocationCorrection
         }
 
@@ -844,8 +832,8 @@ Design.Pane {
                     factoryPresets: dashboard.factoryLayouts
                     initialTypes: ["Numeric", "Timeline"]
                     chartTypes: dashboard.chartTypes
-                    sourceList: dashboard.backend.timelineSourceList
-                    fixedSourceId: String(dashboard.backend.timelineSourceId).replace(/[{}]/g, "")
+                    sourceList: dashboard.timelineSourceList
+                    fixedSourceId: dashboard.timelineSourceId.replace(/[{}]/g, "")
                     liveSourceId: dashboard.liveSourceId
                     measurementsMode: true
                     history: dashboard.history

@@ -37,7 +37,7 @@ class MeterTableModel : public QAbstractTableModel
     // follow the list's first source; a measurement view sets the observed one.
     Q_PROPERTY(QUuid sourceId READ sourceId WRITE setSourceId NOTIFY sourceIdChanged)
     // Profile rules of the view: tiles matching a rule are marked and use its limit.
-    Q_PROPERTY(QList<workspace::ProfileRule> rules READ ruleEntries WRITE setRuleEntries NOTIFY rulesChanged)
+    Q_PROPERTY(QList<workspace::ProfileRule> rules READ rules WRITE setRules NOTIFY rulesChanged)
     Q_PROPERTY(QString profileName READ profileName WRITE setProfileName NOTIFY profileNameChanged)
     // Measurement views offer sound level types only.
     Q_PROPERTY(bool measurementsMode READ measurementsMode WRITE setMeasurementsMode NOTIFY measurementsModeChanged)
@@ -72,10 +72,8 @@ public:
     QUuid sourceId() const;
     void setSourceId(const QUuid& newSourceId);
 
-    QVariantList rules() const;
-    void setRules(const QVariantList& newRules);
-    QList<workspace::ProfileRule> ruleEntries() const;
-    void setRuleEntries(const QList<workspace::ProfileRule>& rules);
+    QList<workspace::ProfileRule> rules() const { return m_rules; }
+    void setRules(const QList<workspace::ProfileRule>& newRules);
     QString profileName() const;
     void setProfileName(const QString& profileName);
     bool historyMode() const;
@@ -111,7 +109,7 @@ private:
     QVector<QVector<std::shared_ptr<Chart::MeterPlot>>> m_data;
     SourceList* m_sourceList;
     QUuid m_sourceId;
-    QVariantList m_rules;
+    QList<workspace::ProfileRule> m_rules;
     QString m_profileName;
     bool m_measurementsMode = false;
     bool m_historyMode = false;

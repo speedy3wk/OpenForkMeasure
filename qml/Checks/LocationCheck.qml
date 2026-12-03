@@ -9,8 +9,8 @@ Design.InlineEditor {
     id: editor
 
     property Core.measurementPoint point: ({})
-    required property HostProxy backend
-    readonly property HostProxy workspaceBackend: backend
+    required property Host backend
+    readonly property Host workspaceBackend: backend
     property string operationId: ""
     property string pendingRequestId: ""
     property string action: ""
@@ -43,6 +43,7 @@ Design.InlineEditor {
     readonly property bool activeCapture: !!operationId && (!capture.valid || !capture.state ? !capture.lastError : capture.state === Core.RecordingState.Starting || capture.state === Core.RecordingState.Recording || capture.state === Core.RecordingState.PersistenceError)
     readonly property string observer: "location-" + Date.now() + "-" + Math.random()
     property string observedId: ""
+    property Host observedHost: null
     readonly property bool localGenerator: !!generator && !backend.remote
     readonly property bool internalNoise: localGenerator && generator.enabled && generator.type === 0
     readonly property real signalAboveBackground: liveLevel.cDb !== undefined && backgroundLevel ? liveLevel.cDb - backgroundLevel.cDb : NaN
@@ -128,10 +129,13 @@ Design.InlineEditor {
 
     function resetContext(): void {
         const mayBeRunning = editor.operationId !== "" && !editor.inspected;
+        if (editor.observedId && editor.observedHost)
+            editor.observedHost.releaseRecording(editor.observedId, editor.observer);
         editor.stopStartedGenerator();
         editor.pendingRequestId = "";
         editor.operationId = "";
         editor.observedId = "";
+        editor.observedHost = null;
         editor.measurementCapture = editor.emptyCapture;
         editor.target = editor.emptyCapture;
         editor.close();
@@ -214,12 +218,15 @@ Design.InlineEditor {
 
     function sync() {
         const id = visible && capture.valid && capture.state ? operationId : "";
-        if (observedId && observedId !== id) {
-            backend.releaseRecording(observedId, observer);
+        if (observedId && (observedId !== id || observedHost !== backend)) {
+            if (observedHost)
+                observedHost.releaseRecording(observedId, observer);
             observedId = "";
+            observedHost = null;
         }
         if (id && !observedId) {
             observedId = id;
+            observedHost = backend;
             backend.observeRecording(id, observer);
         }
         if (visible && fresh && capture.state === Core.RecordingState.Stopped && !inspected) {
@@ -305,10 +312,11 @@ Design.InlineEditor {
     ]
 
     onCaptureChanged: Qt.callLater(sync)
-    onBackendChanged: Qt.callLater(sync)
+    onBackendChanged: operationId && !inspected ? Qt.callLater(resetContext) : Qt.callLater(sync)
     onVisibleChanged: Qt.callLater(sync)
     Component.onDestruction: if (observedId)
-        backend.releaseRecording(observedId, observer)
+        if (observedHost)
+            observedHost.releaseRecording(observedId, observer)
     onClosed: stopStartedGenerator()
 
     Timer {
@@ -324,15 +332,6 @@ Design.InlineEditor {
     }
 
     Connections {
-        function onRemoteHostChanged(): void {
-            editor.resetContext();
-        }
-
-        function onLocalWorkerChanged(): void {
-            editor.observedId = "";
-            Qt.callLater(editor.sync);
-        }
-
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
             if (requestId !== editor.pendingRequestId)
                 return;

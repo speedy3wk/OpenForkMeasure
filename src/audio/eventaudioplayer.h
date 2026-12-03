@@ -5,6 +5,7 @@
 
 #include <QObject>
 #include <QElapsedTimer>
+#include <QJsonObject>
 #include <QPointer>
 #include <QTimer>
 #include <QVariantList>
@@ -94,7 +95,7 @@ private:
     QString m_measurementId;
     QString m_clipId;
     QString m_measurementState;
-    QVariantMap m_recordingEvidence;
+    QJsonObject m_recordingEvidence;
     audio::DeviceInfo m_device;
     QString m_deviceKey;
     QVector<int> m_channels;

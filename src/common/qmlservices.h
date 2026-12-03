@@ -29,6 +29,7 @@
 #include "worker/workerclient.h"
 #include "workspace/workspace.h"
 #include "control/commands.h"
+#include "control/host.h"
 #include "remote/remoteclient.h"
 #include "remote/server.h"
 #include "source/sourcelist.h"
@@ -55,6 +56,7 @@ public:
         }
         return instance;
     }
+
 private:
     static inline QPointer<T> s_instance;
 };
@@ -206,6 +208,19 @@ public:
     static remote::Client* create(QQmlEngine*, QJSEngine* engine)
     {
         return qmlservices::Instance<remote::Client>::create(engine);
+    }
+};
+
+struct LocalHostSingleton {
+    Q_GADGET
+    QML_FOREIGN(control::Host)
+    QML_SINGLETON
+    QML_NAMED_ELEMENT(LocalHost)
+
+public:
+    static control::Host* create(QQmlEngine*, QJSEngine* engine)
+    {
+        return qmlservices::Instance<control::Host>::create(engine);
     }
 };
 

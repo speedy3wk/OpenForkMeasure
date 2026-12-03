@@ -613,12 +613,6 @@ Item {
         message = "";
     }
 
-    HostProxy {
-        id: sourceProxy
-
-        remoteHost: pane.host
-    }
-
     ColorDialog {
         id: colorDialog
 
@@ -635,7 +629,7 @@ Item {
             pane.message = state === "completed" ? qsTr("Host confirmed the change.") : error || qsTr("Result unknown; refresh the host before retrying.");
         }
 
-        target: sourceProxy
+        target: pane.host ? pane.host.host : null
     }
 
     Design.Dialog {
@@ -661,7 +655,7 @@ Item {
             };
             if (bandIndex >= 0)
                 args.bandIndex = bandIndex;
-            pane.commandId = sourceProxy.call("setSource", args);
+            pane.commandId = pane.host.host.call("setSource", args);
             pane.message = pane.commandId ? qsTr("Waiting for host confirmation…") : qsTr("Host is unavailable.");
         }
 

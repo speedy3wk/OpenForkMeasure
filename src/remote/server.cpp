@@ -16,6 +16,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "source/sourcelist.h"
+#include "assessment/assessment.h"
 #include "generator.h"
 #include "meta/metabase.h"
 #include "remote/server.h"
@@ -540,22 +541,22 @@ QByteArray Server::reportBeginReply(const QJsonObject& message)
 
 // Answers the Workspace's reply of a started export: the transfer becomes Ready with the files of the
 // published folder, or Failed. The folder of a transfer the peer already ended is removed.
-void Server::reportExportFinished(const QString& requestId, const QVariantMap& result)
+void Server::reportExportFinished(const QString& requestId, const workspace::ReportExportResult& result)
 {
     auto it = m_reportTransfers.begin();
     while (it != m_reportTransfers.end() && it->requestId != requestId)
         ++it;
     if (it == m_reportTransfers.end())
         return;
-    const auto directory = result.value("directory").toUrl().toLocalFile();
-    auto failure = result.value("error").toString();
+    const auto directory = result.directory.toLocalFile();
+    auto failure = result.error;
     if (failure.isEmpty() && directory.isEmpty())
         failure = tr("The report could not be exported.");
     QJsonArray files;
-    const auto reportId = QUuid(result.value("reportId").toString());
+    const auto reportId = QUuid(result.reportId);
     if (failure.isEmpty()) {
-        const QStringList names{QFileInfo(result.value("snapshot").toUrl().toLocalFile()).fileName(),
-                                QFileInfo(result.value("pdf").toUrl().toLocalFile()).fileName(), "manifest.json"};
+        const QStringList names{QFileInfo(result.snapshot.toLocalFile()).fileName(),
+                                QFileInfo(result.pdf.toLocalFile()).fileName(), "manifest.json"};
         if (!describeReportFiles(directory, names, files))
             failure = tr("The original report could not be read within transfer limits.");
         else if (reportId.isNull())
@@ -696,7 +697,9 @@ QJsonObject describeInputSource(const std::shared_ptr<InputSource>& inputSource)
                        {"windows", QJsonArray::fromStringList(inputSource->getAvailableWindowTypes())},
                        {"inputFilters", QJsonArray::fromStringList(inputSource->getAvailableInputFilters())},
                        {"deviceId", inputSource->deviceId()},
+                       {"deviceName", inputSource->deviceName()},
                        {"dataChanel", int(inputSource->dataChanel())},
+                       {"locationCorrection", inputSource->locationCorrection().toJson()},
                        {"referenceChanel", int(inputSource->referenceChanel())},
                        {"calibration", inputSource->calibration()},
                        {"calibrationLoaded", inputSource->calibrationLoaded()},
@@ -1023,7 +1026,7 @@ QByteArray errorReply(const QString& text)
 } // namespace
 
 QByteArray commandReply(const QUuid& id, const QString& operation, const QString& state, const QString& error = {},
-                        const QVariantMap& result = {})
+                        const QJsonObject& result = {})
 {
     return QJsonDocument(QJsonObject{{"message", "commandResult"},
                                      {"protocolVersion", PROTOCOL_VERSION},
@@ -1031,7 +1034,7 @@ QByteArray commandReply(const QUuid& id, const QString& operation, const QString
                                      {"operation", operation},
                                      {"state", state},
                                      {"error", error},
-                                     {"result", withoutLocalPaths(QJsonObject::fromVariantMap(result))}})
+                                     {"result", withoutLocalPaths(result)}})
         .toJson(QJsonDocument::Compact);
 }
 
@@ -1070,11 +1073,11 @@ QByteArray Server::command(const QJsonObject& message)
         response = commandReply(id, operation, "rejected", tr("Workspace unavailable."));
     } else {
         const auto result = m_commands->execute(operation, args, control::Origin::Remote);
-        const auto state = result.state == CommandState::Pending    ? QStringLiteral("pending")
+        const auto state = result.state == CommandState::Pending     ? QStringLiteral("pending")
                            : result.state == CommandState::Completed ? QStringLiteral("completed")
                            : result.state == CommandState::Denied    ? QStringLiteral("denied")
                                                                      : QStringLiteral("rejected");
-        response = commandReply(id, operation, state, result.error, result.result.toVariantMap());
+        response = commandReply(id, operation, state, result.error, result.result);
     }
     rememberCommandResult(id, encoded, response);
     return response;
@@ -1110,7 +1113,7 @@ QByteArray Server::recordingTimelineReply(const QJsonObject& request)
                                      {"requestId", id},
                                      {"measurementId", measurementId},
                                      {"measurementPointId", measurementPointId},
-                                     {"result", withoutLocalPaths(QJsonObject::fromVariantMap(result))}})
+                                     {"result", withoutLocalPaths(result)}})
         .toJson(QJsonDocument::Compact);
 }
 
@@ -1118,11 +1121,10 @@ QSet<QString> Server::syncObservedRecordings()
 {
     QSet<QString> wanted;
     QSet<QString> knownMeasurements;
-    for (const auto& value : m_workspace->measurements()) {
-        const auto measurement = value.toMap();
-        knownMeasurements.insert(measurement.value("id").toString());
-        if (measurement.value("state").toString() == "recording-requested") {
-            const auto id = measurement.value("id").toString();
+    for (const auto* measurement : m_workspace->measurements()) {
+        const auto id = measurement->id();
+        knownMeasurements.insert(id);
+        if (measurement->stateValue() == MeasurementState::RecordingRequested) {
             if (!id.isEmpty()) {
                 wanted.insert(id);
                 if (!m_observedMeasurements.contains(id))
@@ -1140,27 +1142,23 @@ QSet<QString> Server::syncObservedRecordings()
 
 QJsonObject Server::recordingSnapshots(const QSet<QString>& knownMeasurements) const
 {
-    auto recordings = m_worker->recordingsJson();
-    for (auto it = recordings.begin(); it != recordings.end(); ++it) {
-        auto recording = it.value().toObject();
-        recording.remove("directory");
-        recording.insert("statusAgeMs", m_worker->recordingAgeMs(it.key()));
-        if (knownMeasurements.contains(it.key()))
-            recording.insert(
-                "assessment",
-                QJsonObject::fromVariantMap(m_workspace->assessRecording(
-                    it.key(), recording.value("points").toArray().toVariantList(),
-                    recording.value("fresh").toBool() && recording.value("state").toString() == "recording")));
-        it.value() = recording;
+    auto recordings = m_worker->recordingSnapshots();
+    for (auto& recording : recordings.entries) {
+        recording.directory.clear();
+        recording.statusAgeMs = m_worker->recordingAgeMs(recording.measurementId);
+        recording.hasStatusAgeMs = true;
+        if (knownMeasurements.contains(recording.measurementId))
+            recording.assessment = m_workspace->assessRecording(recording.measurementId, recording.points,
+                                                               recording.fresh && recording.state == "recording");
     }
-    return recordings;
+    return recordings.toJson();
 }
 
 QJsonObject Server::generatorSnapshot(const QJsonArray& outputDevices) const
 {
     if (!m_generator)
         return {};
-    QVariantList channels;
+    QJsonArray channels;
     for (const int channel : m_generator->channels())
         channels.append(channel);
     return QJsonObject{{"controlEnabled", m_controlEnabled && m_generatorEnable},
@@ -1177,13 +1175,37 @@ QJsonObject Server::generatorSnapshot(const QJsonArray& outputDevices) const
                        {"devices", outputDevices},
                        {"controls", QJsonArray{"enabled", "gain", "type", "frequency", "sweep", "duration",
                                                "evenPolarity", "deviceId", "channels"}},
-                       {"channels", QJsonArray::fromVariantList(channels)}};
+                       {"channels", channels}};
 }
 
 // Every layout of the host with its definition, so a remote client can list and read them.
 QJsonArray Server::reportLayoutsJson() const
 {
-    return QJsonArray::fromVariantList(m_workspace->reportLayoutDetails());
+    return m_workspace->reportLayoutDetails();
+}
+
+QJsonArray Server::workspaceJobsJson() const
+{
+    QJsonArray result;
+    for (const auto& job : m_workspace->jobEntries())
+        result.append(job.toJson());
+    return result;
+}
+
+QJsonArray Server::workspaceProfilesJson() const
+{
+    QJsonArray result;
+    for (const auto& profile : m_workspace->profileEntries())
+        result.append(profile.toJson());
+    return result;
+}
+
+QJsonArray Server::workspaceMeasurementsJson() const
+{
+    QJsonArray result;
+    for (const auto* entry : m_workspace->measurements())
+        result.append(entry->data().toJson());
+    return result;
 }
 
 QByteArray Server::workspaceSnapshotReply()
@@ -1195,14 +1217,14 @@ QByteArray Server::workspaceSnapshotReply()
     const auto outputDevices = deviceChannelsJson(deviceList, false);
     QJsonArray inputSources, analysisSources;
     collectSourceDescriptions(m_sourceList.get(), inputSources, analysisSources);
-    const auto checks = m_commands ? m_commands->checkSnapshots().toVariantMap() : QVariantMap();
+    const auto checks = m_commands ? m_commands->checkSnapshots() : QJsonObject();
     const QJsonObject snapshot{{"message", "workspaceSnapshot"},
                                {"protocolVersion", PROTOCOL_VERSION},
-                               {"jobs", QJsonArray::fromVariantList(m_workspace->jobs())},
-                               {"measurements", QJsonArray::fromVariantList(m_workspace->measurements())},
-                               {"profiles", QJsonArray::fromVariantList(m_workspace->profiles())},
+                               {"jobs", workspaceJobsJson()},
+                               {"measurements", workspaceMeasurementsJson()},
+                               {"profiles", workspaceProfilesJson()},
                                {"reportLayouts", reportLayoutsJson()},
-                               {"metricCatalog", QJsonArray::fromVariantList(m_workspace->metricCatalog())},
+                               {"metricCatalog", assessment::metricCatalog()},
                                {"profileTemplatesAvailable", true},
                                {"guidedCaptureWorkflows", true},
                                {"eventAudioRecordingAvailable", true},
@@ -1236,7 +1258,7 @@ QByteArray Server::workspaceSnapshotReply()
                                {"lastUpdateUtc", m_worker->lastUpdateUtc()},
                                {"controlEnabled", m_controlEnabled},
                                {"generator", generatorSnapshot(outputDevices)},
-                               {"acousticChecks", QJsonObject::fromVariantMap(checks)}};
+                               {"acousticChecks", checks}};
     return QJsonDocument(withoutLocalPaths(snapshot).toObject()).toJson(QJsonDocument::Compact);
 }
 

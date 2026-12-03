@@ -45,39 +45,36 @@ CommandResult Commands::commandPrepareRecording(const QJsonObject& arguments)
 {
     const auto enabled = arguments.value("eventAudioEnabled");
     const auto budget = arguments.value("eventAudioBudgetBytes");
-    const bool invalidBudget =
-        arguments.contains("eventAudioBudgetBytes") &&
-        (!budget.isDouble() || !std::isfinite(budget.toDouble()) || std::floor(budget.toDouble()) != budget.toDouble() ||
-         budget.toDouble() < 48 || budget.toDouble() > 9007199254740991.0);
+    const bool invalidBudget = arguments.contains("eventAudioBudgetBytes") &&
+                               (!budget.isDouble() || !std::isfinite(budget.toDouble()) ||
+                                std::floor(budget.toDouble()) != budget.toDouble() || budget.toDouble() < 48 ||
+                                budget.toDouble() > 9007199254740991.0);
     if ((arguments.contains("eventAudioEnabled") && !enabled.isBool()) || invalidBudget ||
         (enabled == QJsonValue(true) && !arguments.contains("eventAudioBudgetBytes")))
         return commandFailed(tr("Invalid event-audio recording options."));
-    const auto result =
-        m_workspace->prepareRecording(argString(arguments, "measurementId"),
-                                       arguments.value("confirmedUnvalidated") == QJsonValue(true),
-                                       enabled == QJsonValue(true),
-                                       budget.isDouble() ? qint64(budget.toDouble()) : 1073741824LL);
+    const auto result = m_workspace->prepareRecording(
+        argString(arguments, "measurementId"), arguments.value("confirmedUnvalidated") == QJsonValue(true),
+        enabled == QJsonValue(true), budget.isDouble() ? qint64(budget.toDouble()) : 1073741824LL);
     return result.isEmpty() ? commandFailed(commandError(tr("The recording could not be prepared.")))
-                            : commandCompleted(QJsonObject::fromVariantMap(result));
+                            : commandCompleted(result);
 }
 
 CommandResult Commands::commandStartRecording(const QJsonObject& arguments, Origin origin)
 {
-    QVariantMap request;
+    QJsonObject request;
     const auto measurementId = argString(arguments, "measurementId");
     if (!confirmed(arguments))
         return commandFailed(tr("Starting a recording requires explicit confirmation."));
     if (m_worker->connectionState() != "ready")
         return commandFailed(tr("The measurement worker is not ready."));
-    const auto suppliedRequest = arguments.value("request").toObject().toVariantMap();
-    const auto suppliedCheck = arguments.value("request").toObject().value("fieldCheck").toObject();
-    const bool sourceCheckRequest =
-        origin == Origin::Local && !suppliedRequest.isEmpty() &&
-        suppliedRequest.value("measurementId").toString() == measurementId &&
-        suppliedRequest.value("confirmedUnvalidated").toBool() &&
-        suppliedCheck.value("captureId").toString() == measurementId &&
-        suppliedCheck.value("phase").toString() == QLatin1String("pre") &&
-        arguments.value("request").toObject().value("points").toArray().size() == 1;
+    const auto suppliedRequest = arguments.value("request").toObject();
+    const auto suppliedCheck = suppliedRequest.value("fieldCheck").toObject();
+    const bool sourceCheckRequest = origin == Origin::Local && !suppliedRequest.isEmpty() &&
+                                    suppliedRequest.value("measurementId").toString() == measurementId &&
+                                    suppliedRequest.value("confirmedUnvalidated").toBool() &&
+                                    suppliedCheck.value("captureId").toString() == measurementId &&
+                                    suppliedCheck.value("phase").toString() == QLatin1String("pre") &&
+                                    suppliedRequest.value("points").toArray().size() == 1;
     if (sourceCheckRequest)
         request = suppliedRequest;
     else if (arguments.contains("request"))
@@ -119,11 +116,10 @@ CommandResult Commands::commandSetLocationEnabled(const QJsonObject& arguments)
 {
     if (!arguments.value("enabled").isBool())
         return commandFailed(tr("Select whether to enable the measured correction."));
-    const auto result =
-        m_workspace->setLocationEnabled(argString(arguments, "measurementPointId"),
-                                        arguments.value("enabled").toBool());
+    const auto result = m_workspace->setLocationEnabled(argString(arguments, "measurementPointId"),
+                                                        arguments.value("enabled").toBool());
     return result.isEmpty() ? commandFailed(commandError(tr("The measurement action could not be completed.")))
-                            : commandCompleted(QJsonObject::fromVariantMap(result));
+                            : commandCompleted(result);
 }
 
 

@@ -1,4 +1,4 @@
-#include "hostproxy.h"
+#include "host.h"
 
 #include "math/locationcorrection.h"
 
@@ -7,32 +7,32 @@
 namespace control
 {
 
-LocationCheckCapture LocationCheckCapture::fromVariantMap(const QVariantMap& capture)
+LocationCheckCapture LocationCheckCapture::fromJson(const QJsonObject& capture)
 {
     const auto position = capture.value("position").toString();
     const auto captureId = capture.value("captureId").toString();
-    bool hasA = false;
-    bool hasC = false;
-    const auto leqA = capture.value("leqADb").toDouble(&hasA);
-    const auto leqC = capture.value("leqCDb").toDouble(&hasC);
-    const auto spectrum = QJsonArray::fromVariantList(capture.value("spectrum").toList());
+    const auto a = capture.value("leqADb");
+    const auto c = capture.value("leqCDb");
+    const auto leqA = a.toDouble();
+    const auto leqC = c.toDouble();
+    const auto spectrum = math::LocationCorrection::bandsFromJson(capture.value("spectrum").toArray());
     if (captureId.isEmpty() || (position != QLatin1String("measurement") && position != QLatin1String("target")) ||
-        !hasA || !hasC || !std::isfinite(leqA) || !std::isfinite(leqC) || spectrum.isEmpty())
+        !a.isDouble() || !c.isDouble() || !std::isfinite(leqA) || !std::isfinite(leqC) || spectrum.isEmpty())
         return {};
     return {captureId, position == QLatin1String("measurement"), capture.value("locationName").toString(), leqA, leqC,
             spectrum};
 }
 
-LocationCheckCapture HostProxy::locationCaptureFromReply(const QVariant& reply) const
+control::LocationCheckCapture Host::locationCaptureFromReply(const QJsonObject& reply) const
 {
-    return LocationCheckCapture::fromVariantMap(reply.toMap());
+    return LocationCheckCapture::fromJson(reply);
 }
 
-LocationTransferPreview HostProxy::locationTransferPreview(const LocationCheckCapture& baseline,
-                                                           const LocationCheckCapture& target) const
+control::LocationTransferPreview Host::locationTransferPreview(const control::LocationCheckCapture& baseline,
+                                                               const control::LocationCheckCapture& target) const
 {
-    const auto monitoring = math::LocationCorrection::bandsFromJson(baseline.spectrum);
-    const auto measured = math::LocationCorrection::bandsFromJson(target.spectrum);
+    const auto& monitoring = baseline.spectrum;
+    const auto& measured = target.spectrum;
     math::LocationCorrection correction;
     correction.enabled = true;
     correction.method = QStringLiteral("transfer");

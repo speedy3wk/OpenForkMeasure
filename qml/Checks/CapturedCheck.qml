@@ -13,8 +13,8 @@ Design.InlineEditor {
     property var preview: null
     readonly property bool hasPreview: preview !== null
     readonly property bool waitingForFreeSource: sourceBlocked && captureActive === false && busy === false
-    required property HostProxy backend
-    readonly property HostProxy measurementWorkspace: backend
+    required property Host backend
+    readonly property Host measurementWorkspace: backend
     property string calibrationSourceId: ""
     property string calibrationSourceName: ""
     property bool sourceLocked: false
@@ -34,6 +34,7 @@ Design.InlineEditor {
     property double currentTimeMs: Date.now()
     readonly property string observerId: "guided-calibration-" + Date.now() + "-" + Math.random()
     property string observedId: ""
+    property Host observedHost: null
     readonly property Core.recording capture: operationId ? backend.recordings.forMeasurement(operationId) : ({})
     readonly property Core.recordingCommand remoteRecordingCommand: backend.remote && operationId ? backend.recordingCommands.forMeasurement(operationId) : ({})
     readonly property var liveCheck: capture.valid && capture.points && capture.points.length ? capture.points[0].fieldCheck : null
@@ -140,21 +141,27 @@ Design.InlineEditor {
 
     function syncObservation(): void {
         const id = visible && capture.valid && capture.state ? operationId : "";
-        if (observedId && observedId !== id) {
-            backend.releaseRecording(observedId, observerId);
+        if (observedId && (observedId !== id || observedHost !== backend)) {
+            if (observedHost)
+                observedHost.releaseRecording(observedId, observerId);
             observedId = "";
+            observedHost = null;
         }
         if (id && !observedId) {
             observedId = id;
+            observedHost = backend;
             backend.observeRecording(id, observerId);
         }
     }
 
     function resetContext(): void {
         const mayBeRunning = editor.operationId !== "" && !editor.captureInspected;
+        if (editor.observedId && editor.observedHost)
+            editor.observedHost.releaseRecording(editor.observedId, editor.observerId);
         editor.pendingRequestId = "";
         editor.operationId = "";
         editor.observedId = "";
+        editor.observedHost = null;
         editor.preview = null;
         editor.close();
         if (mayBeRunning)
@@ -372,21 +379,13 @@ Design.InlineEditor {
     ]
 
     onVisibleChanged: Qt.callLater(syncObservation)
-    onBackendChanged: Qt.callLater(syncObservation)
+    onBackendChanged: operationId && !captureInspected ? Qt.callLater(resetContext) : Qt.callLater(syncObservation)
     onCaptureChanged: Qt.callLater(syncObservation)
     Component.onDestruction: if (observedId)
-        backend.releaseRecording(observedId, observerId)
+        if (observedHost)
+            observedHost.releaseRecording(observedId, observerId)
 
     Connections {
-        function onRemoteHostChanged(): void {
-            editor.resetContext();
-        }
-
-        function onLocalWorkerChanged(): void {
-            editor.observedId = "";
-            Qt.callLater(editor.syncObservation);
-        }
-
         function onRecordingsChanged() {
             editor.currentTimeMs = Date.now();
             Qt.callLater(editor.syncObservation);

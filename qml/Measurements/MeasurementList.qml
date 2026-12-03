@@ -13,8 +13,8 @@ Item {
     id: pane
 
     property var job: null
-    required property HostProxy backend
-    readonly property HostProxy measurementWorkspace: backend
+    required property Host backend
+    readonly property Host measurementWorkspace: backend
     property string selectedMeasurementId: ""
     // Whether the shown measurement can be stopped now; the dashboard knows the recording's state.
     property bool stopAvailable: false
@@ -302,10 +302,6 @@ Item {
     onBackendChanged: resetContext()
 
     Connections {
-        function onRemoteHostChanged(): void {
-            pane.resetContext();
-        }
-
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
             if (StateHelpers.command(state) !== Core.CommandState.Completed)
                 return;

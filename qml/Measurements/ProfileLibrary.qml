@@ -8,8 +8,8 @@ import OpenForkMeasure.Design as Design
 Design.Sheet {
     id: library
 
-    required property HostProxy backend
-    readonly property HostProxy workspaceBackend: backend
+    required property Host backend
+    readonly property Host workspaceBackend: backend
     property bool canChoose: false
     readonly property list<profile> profiles: workspaceBackend ? workspaceBackend.profiles : []
     readonly property list<profile> builtInProfiles: profiles.filter(function (entry: profile): bool {
@@ -196,10 +196,6 @@ Design.Sheet {
     }
 
     Connections {
-        function onRemoteHostChanged(): void {
-            library.resetContext();
-        }
-
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
             if (StateHelpers.command(state) === Core.CommandState.Completed && operation === "saveProfile")
                 editor.close();

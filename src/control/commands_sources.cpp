@@ -166,8 +166,7 @@ std::optional<bool> applyFilterSetting(const Shared::Source& target, const QStri
         return std::nullopt;
     if (field == "type" && integerIn(value, 0, filter->getAvailableTypes().size() - 1))
         filter->setType(static_cast<Meta::Filter::Type>(value.toInt()));
-    else if (field == "mode" && !filter->limited() &&
-             integerIn(value, 0, filter->getAvailableModes().size() - 1))
+    else if (field == "mode" && !filter->limited() && integerIn(value, 0, filter->getAvailableModes().size() - 1))
         filter->setMode(static_cast<Meta::Input::Mode>(value.toInt()));
     else if (field == "order" && integerIn(value, 1, 10) && filter->getAvailableOrders().contains(value.toInt()))
         filter->setOrder(value.toInt());
@@ -236,8 +235,7 @@ std::optional<bool> applyStandardSetting(const Shared::Source& target, const QSt
         return std::nullopt;
     if (field == "mode" && integerIn(value, 0, standard->getAvailableModes().size() - 1))
         standard->setMode(value.toInt());
-    else if (field == "transformMode" &&
-             integerIn(value, 0, standard->getAvailableTransformModes().size() - 1))
+    else if (field == "transformMode" && integerIn(value, 0, standard->getAvailableTransformModes().size() - 1))
         standard->setTransformMode(static_cast<Meta::Input::Mode>(value.toInt()));
     else if (field == "loudness" && realIn(value, 20, 100))
         standard->setLoudness(float(value.toDouble()));
@@ -329,19 +327,17 @@ Shared::Source Commands::sourceSettingTarget(const QJsonObject& arguments, const
 bool Commands::frozenByPreparation(const QUuid& sourceId) const
 {
     bool frozen = false;
-    for (const auto& entry : m_workspace->measurements()) {
-        const auto measurement = entry.toMap();
-        if (measurement.value("state").toString() != "preparing" &&
-            measurement.value("state").toString() != "recording-requested")
+    for (const auto* measurement : m_workspace->measurements()) {
+        if (measurement->stateValue() != MeasurementState::Preparing &&
+            measurement->stateValue() != MeasurementState::RecordingRequested)
             continue;
-        for (const auto& point : measurement.value("points").toList())
-            frozen |= QUuid(point.toMap().value("snapshot").toMap().value("sourceId").toString()) == sourceId;
+        for (const auto& point : measurement->data().points)
+            frozen |= QUuid(point.snapshot.sourceId) == sourceId;
     }
     return frozen;
 }
 
-QString Commands::sourceChangeBlocker(const QJsonObject& arguments, const Shared::Source& target,
-                                          bool frozen) const
+QString Commands::sourceChangeBlocker(const QJsonObject& arguments, const Shared::Source& target, bool frozen) const
 {
     const auto statusTime = QDateTime::fromString(m_worker->lastUpdateUtc(), Qt::ISODateWithMs);
     if (!target || std::dynamic_pointer_cast<remote::Item>(target))
@@ -349,8 +345,7 @@ QString Commands::sourceChangeBlocker(const QJsonObject& arguments, const Shared
     if (!confirmed(arguments))
         return tr("Source changes require explicit confirmation.");
     if (m_worker->connectionState() != "ready" || !statusTime.isValid() ||
-        statusTime.msecsTo(QDateTime::currentDateTimeUtc()) > 5000 ||
-        !m_worker->statusSnapshot().hasActiveMeasurements)
+        statusTime.msecsTo(QDateTime::currentDateTimeUtc()) > 5000 || !m_worker->statusSnapshot().hasActiveMeasurements)
         return tr("A current worker status is required for source changes.");
     if (m_worker->statusSnapshot().activeMeasurements != 0 || frozen)
         return tr("Source changes are locked by an active capture or frozen preparation.");
@@ -368,7 +363,7 @@ bool Commands::storeSourceCopy(Abstract::Source& source) const
 }
 
 std::optional<bool> Commands::applyUnionSetting(const Shared::Source& target, const QString& field,
-                                                    const QJsonValue& value, QString& error) const
+                                                const QJsonValue& value, QString& error) const
 {
     const auto composite = std::dynamic_pointer_cast<Union>(target);
     if (!composite)
@@ -392,7 +387,7 @@ std::optional<bool> Commands::applyUnionSetting(const Shared::Source& target, co
 }
 
 std::optional<bool> Commands::applyWindowingSetting(const Shared::Source& target, const QString& field,
-                                                        const QJsonValue& value, QString& error) const
+                                                    const QJsonValue& value, QString& error) const
 {
     const auto window = std::dynamic_pointer_cast<Windowing>(target);
     if (!window)
@@ -411,7 +406,7 @@ std::optional<bool> Commands::applyWindowingSetting(const Shared::Source& target
 }
 
 bool Commands::applyInputSetting(const std::shared_ptr<InputSource>& source, const QString& field,
-                                     const QJsonValue& value) const
+                                 const QJsonValue& value) const
 {
     if (applyInputParameter(*source, field, value))
         return true;
@@ -439,7 +434,7 @@ bool Commands::applyInputSetting(const std::shared_ptr<InputSource>& source, con
 }
 
 CommandResult Commands::applySourceSetting(const Shared::Source& target, const QString& field,
-                                                             const QJsonValue& value) const
+                                           const QJsonValue& value) const
 {
     QString error;
     const auto source = std::dynamic_pointer_cast<InputSource>(target);
@@ -469,10 +464,10 @@ CommandResult Commands::applySourceSetting(const Shared::Source& target, const Q
         if (!handled && !source)
             error = tr("This host source does not support that control.");
         else
-            error = ((field == "gain" || field == "autoGain") && source &&
-                      !source->configurationError().isEmpty())
-                        ? source->configurationError()
-                        : tr("Invalid or unavailable source setting. Calibration files and archives must be managed locally on the host.");
+            error =
+                ((field == "gain" || field == "autoGain") && source && !source->configurationError().isEmpty())
+                    ? source->configurationError()
+                    : tr("Invalid or unavailable source setting. Calibration files and archives must be managed locally on the host.");
     }
     return commandFailed(error);
 }

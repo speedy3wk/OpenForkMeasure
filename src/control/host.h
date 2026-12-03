@@ -1,5 +1,5 @@
-#ifndef CONTROL_HOSTPROXY_H
-#define CONTROL_HOSTPROXY_H
+#ifndef CONTROL_HOST_H
+#define CONTROL_HOST_H
 
 #include <QObject>
 #include <QtQml/qqmlregistration.h>
@@ -47,7 +47,7 @@ namespace control
 struct LocationCheckCapture {
     Q_GADGET
     QML_VALUE_TYPE(locationCheckCapture)
-    QML_UNCREATABLE("Location captures are provided by HostProxy")
+    QML_UNCREATABLE("Location captures are provided by Host")
     Q_PROPERTY(QString captureId MEMBER captureId FINAL)
     Q_PROPERTY(bool monitoring MEMBER monitoring FINAL)
     Q_PROPERTY(QString locationName MEMBER locationName FINAL)
@@ -55,14 +55,14 @@ struct LocationCheckCapture {
     Q_PROPERTY(double leqCDb MEMBER leqCDb FINAL)
 
 public:
-    static LocationCheckCapture fromVariantMap(const QVariantMap& capture);
+    static LocationCheckCapture fromJson(const QJsonObject& capture);
 
     QString captureId;
     bool monitoring = false;
     QString locationName;
     double leqADb = 0;
     double leqCDb = 0;
-    QJsonArray spectrum;
+    QVector<math::LocationBand> spectrum;
 };
 
 //! What a measured location transfer would correct, shown before it is applied. Corrections are
@@ -70,7 +70,7 @@ public:
 struct LocationTransferPreview {
     Q_GADGET
     QML_VALUE_TYPE(locationTransferPreview)
-    QML_UNCREATABLE("Location transfer previews are created by HostProxy")
+    QML_UNCREATABLE("Location transfer previews are created by Host")
     Q_PROPERTY(bool available MEMBER available FINAL)
     Q_PROPERTY(double correctionA MEMBER correctionA FINAL)
     Q_PROPERTY(double correctionB MEMBER correctionB FINAL)
@@ -89,23 +89,15 @@ public:
     int bandCount = 0;
 };
 
-// QML view of one host. It exposes host state and sends commands to either the
-// local command service or the selected remote host.
-class HostProxy : public QObject
+// Stable typed state and command interface for one local or remote host.
+class Host : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
+    QML_UNCREATABLE("Hosts are owned by the application or a remote connection")
 
-    // One proxy per measurement window: two windows can show different backends
-    // at the same time, so the selection cannot live in a singleton.
-    Q_PROPERTY(workspace::Workspace* localWorkspace READ localWorkspace WRITE setLocalWorkspace NOTIFY
-                   localWorkspaceChanged FINAL)
-    Q_PROPERTY(worker::WorkerClient* localWorker READ localWorker WRITE setLocalWorker NOTIFY localWorkerChanged FINAL)
-    Q_PROPERTY(control::Commands* localCommands READ localCommands WRITE setLocalCommands NOTIFY localCommandsChanged
-                   FINAL)
-    // Null selects the local workspace; a host selects the remote one.
-    Q_PROPERTY(remote::Client* remoteHost READ remoteHost WRITE setRemoteHost NOTIFY remoteHostChanged FINAL)
-    Q_PROPERTY(bool remote READ isRemote NOTIFY remoteHostChanged FINAL)
+    Q_PROPERTY(remote::Client* remoteHost READ remoteHost CONSTANT FINAL)
+    Q_PROPERTY(bool remote READ isRemote CONSTANT FINAL)
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged FINAL)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged FINAL)
     Q_PROPERTY(bool busy READ busy NOTIFY pendingCountChanged FINAL)
@@ -144,19 +136,13 @@ class HostProxy : public QObject
                    eventAudioRecordingAvailableChanged FINAL)
 
 public:
-    explicit HostProxy(QObject* parent = nullptr);
-    ~HostProxy() override;
-
-    workspace::Workspace* localWorkspace() const;
-    void setLocalWorkspace(workspace::Workspace* workspace);
-
-    worker::WorkerClient* localWorker() const;
-    void setLocalWorker(worker::WorkerClient* worker);
-    control::Commands* localCommands() const;
-    void setLocalCommands(control::Commands* commands);
+    explicit Host(QObject* parent = nullptr);
+    Host(workspace::Workspace* workspace, worker::WorkerClient* worker, control::Commands* commands,
+         SourceList* sources, QObject* parent = nullptr);
+    explicit Host(remote::Client* host, QObject* parent = nullptr);
+    ~Host() override;
 
     remote::Client* remoteHost() const;
-    void setRemoteHost(remote::Client* host);
     bool isRemote() const;
     bool ready() const;
     QString lastError() const;
@@ -200,37 +186,45 @@ public:
     //! Numeric tile settings showing a profile rule's value; empty when no tile can.
     Q_INVOKABLE QVariant meterConfiguration(const QString& metric, int windowMinutes) const;
     // {id, name, builtIn, sha256, layout}; empty for an unknown id. A remote host answers from its snapshot.
-    Q_INVOKABLE QVariant reportLayout(const QString& layoutId);
+    Q_INVOKABLE QJsonObject reportLayout(const QString& layoutId);
     Q_INVOKABLE QString recordingTimeline(const QString& measurementId, const QString& measurementPointId,
                                           double fromSeconds, double toSeconds, int maxBuckets);
-    Q_INVOKABLE bool updateTimelineSource(const QVariantMap& point, const QVariantList& intervals, bool historical,
-                                          const QVariantMap& location, const QVariantMap& assessment);
+    Q_INVOKABLE workspace::RecordingPoint observationPoint(const QJsonObject& point) const;
+    Q_INVOKABLE workspace::LocationCorrection observationLocation(const QJsonObject& location) const;
+    Q_INVOKABLE QList<workspace::ProfileRule> chartRules(const QJsonArray& rules) const;
+    Q_INVOKABLE bool updateTimelineSource(const workspace::RecordingPoint& point, const QJsonArray& intervals,
+                                          bool historical, const workspace::LocationCorrection& location,
+                                          const QString& contextId = {});
+    Q_INVOKABLE SourceList* timelineSourceListFor(const QString& contextId);
+    Q_INVOKABLE QUuid timelineSourceIdFor(const QString& contextId);
+    Q_INVOKABLE void releaseTimelineContext(const QString& contextId);
     //! The live local recording's point and timeline come straight from the worker
     //! snapshot; the timeline never passes through QML.
     Q_INVOKABLE bool updateRecordingTimelineSource(const QString& measurementId, const QString& measurementPointId,
-                                                   const QVariantMap& assessment = {},
-                                                   const QVariantMap& location = {});
+                                                   const workspace::LocationCorrection& location,
+                                                   const QString& contextId = {});
     //! End of the newest live timeline interval, 0 without one.
     Q_INVOKABLE double recordingTimelineEnd(const QString& measurementId, const QString& measurementPointId) const;
-    Q_INVOKABLE void clearTimelineSource();
+    Q_INVOKABLE void clearTimelineSource(const QString& contextId = {});
     //! History cursor in recording seconds; NaN (or a non-finite value) selects the whole recording.
-    Q_INVOKABLE void setTimelineCursor(double seconds);
+    Q_INVOKABLE void setTimelineCursor(double seconds, const QString& contextId = {});
     //! Live Observation: current levels and live Leq of the timeline source
     //! come from this measurement. History and recordings clear it.
-    Q_INVOKABLE void setObservedTimelineSource(const Shared::Source& source, bool recording = false);
-    Q_INVOKABLE void clearObservedTimelineSource();
+    Q_INVOKABLE void setObservedTimelineSource(const Shared::Source& source, bool recording = false,
+                                               const QString& contextId = {});
+    Q_INVOKABLE void clearObservedTimelineSource(const QString& contextId = {});
 
-    Q_INVOKABLE LocationCheckCapture locationCaptureFromReply(const QVariant& reply) const;
+    Q_INVOKABLE control::LocationCheckCapture locationCaptureFromReply(const QJsonObject& reply) const;
     //! Correction each weighting curve would receive from two inspected captures, without applying it.
-    Q_INVOKABLE LocationTransferPreview locationTransferPreview(const LocationCheckCapture& baseline,
-                                                                const LocationCheckCapture& target) const;
+    Q_INVOKABLE control::LocationTransferPreview
+    locationTransferPreview(const control::LocationCheckCapture& baseline,
+                            const control::LocationCheckCapture& target) const;
 
     // Events and reports.
     Q_INVOKABLE QString inspectEventAudioAsync(const QString& measurementId, const QString& measurementPointId,
                                                const QString& clipId = {}, int offset = 0, int limit = 50);
-    Q_INVOKABLE QVariant previewProfile(const QVariant& profile, const QVariantMap& point, bool current);
-    Q_INVOKABLE QVariant previewProfileAtLocation(const QVariant& profile, const QVariantMap& point,
-                                                  const QVariantMap& location, bool current);
+    Q_INVOKABLE QJsonObject previewProfileAtLocation(const workspace::Profile& profile, QJsonObject point,
+                                                    const workspace::LocationCorrection& location, bool current);
     // One report entry point for both backends; the reply arrives through reportExportFinished so the
     // caller does not branch on the backend. Always returns a request ID. `clips` add verified event
     // audio on a local workspace; a remote host rejects them. `layoutId` selects a report layout of the
@@ -247,7 +241,7 @@ public:
                                          const QVariantList& clips);
     // The clips an event-audio export can select ({clips, count, error}); always empty on a remote host.
     Q_INVOKABLE QVariant exportableEventClips(const QString& measurementId);
-    Q_INVOKABLE QString inputChannelName(const QVariant& sourceSnapshot) const;
+    Q_INVOKABLE QString inputChannelName(const workspace::SourceSnapshot& sourceSnapshot) const;
 
     // Field and location checks carry their own frozen request, so they start
     // from the request the workspace just prepared instead of a measurement id.
@@ -262,10 +256,6 @@ public:
     Q_INVOKABLE bool acknowledgeUnknownRecordingCommand(const QString& measurementId);
 
 signals:
-    void localWorkspaceChanged();
-    void localWorkerChanged();
-    void localCommandsChanged();
-    void remoteHostChanged();
     void readyChanged();
     void lastErrorChanged();
     void pendingCountChanged();
@@ -310,7 +300,7 @@ signals:
 
     // Emitted once per timeline request, for both backends.
     void recordingTimelineFinished(const QString& requestId, const QString& measurementId,
-                                   const QString& measurementPointId, const QVariantMap& result);
+                                   const QString& measurementPointId, const QJsonObject& result);
 
 private:
     void connectWorkspace();
@@ -323,6 +313,11 @@ private:
         QString requestId;
         QString operation;
         QString backendRequestId;
+        QString measurementId;
+        QString state;
+        bool busy = true;
+        bool reviewable = false;
+        QString message;
     };
 
     QString routeCommand(const QString& operation, const QJsonObject& arguments);
@@ -336,28 +331,42 @@ private:
                        const QVariantMap& result);
     QString nextRequestId();
     QString registerExport(const QString& backendRequestId, const QString& error);
+    void reconcileRecordingCommands();
+    void cacheTimeline(const QString& key, const QJsonObject& result);
+    struct TimelineContext {
+        SourceList* sourceList = nullptr;
+        std::shared_ptr<source::MeasurementTimelineSource> source;
+    };
+    TimelineContext& timelineContext(const QString& id);
 
     workspace::Workspace* m_workspace = nullptr;
     control::Commands* m_localCommands = nullptr;
     QPointer<worker::WorkerClient> m_worker;
+    SourceList* m_sources = nullptr;
     SourceList* m_timelineSourceList = nullptr;
     std::shared_ptr<source::MeasurementTimelineSource> m_timelineSource;
-    remote::Client* m_remoteHost = nullptr;
+    QHash<QString, TimelineContext> m_timelineContexts;
+    QPointer<remote::Client> m_remoteHost;
+    QString m_remoteServerId;
     QString m_localError;
     QString m_remoteError;
     QHash<QString, QSet<QString>> m_localObservations;
     QHash<QString, PendingCommand> m_pendingOperations;
+    const QString m_requestPrefix = QUuid::createUuid().toString(QUuid::WithoutBraces);
     quint64 m_requestCounter = 0;
     struct PendingTimeline {
         QString requestId;
         QString measurementId;
         QString measurementPointId;
+        QString cacheKey;
     };
     QHash<QString, PendingTimeline> m_pendingTimelines;
+    QHash<QString, QJsonObject> m_timelineCache;
+    QStringList m_timelineCacheOrder;
     // Remote report request id -> proxy request id.
     QHash<QString, QString> m_pendingReports;
 };
 
 } // namespace control
 
-#endif // CONTROL_HOSTPROXY_H
+#endif // CONTROL_HOST_H

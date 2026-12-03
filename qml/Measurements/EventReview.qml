@@ -11,7 +11,7 @@ Item {
     id: review
 
     property var measurement: null
-    // The backend interface: HostProxy in the app, a double in tests.
+    // The backend interface: Host in the app, a double in tests.
     property var backend: null
     readonly property var workspaceBackend: backend
     readonly property bool remote: !!backend && backend.remote === true

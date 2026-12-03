@@ -18,6 +18,9 @@
 #ifndef WORKSPACE_WORKSPACEVALUES_H
 #define WORKSPACE_WORKSPACEVALUES_H
 
+#include "math/dose.h"
+#include "math/locationcorrection.h"
+
 #include <QList>
 #include <QHash>
 #include <QJsonArray>
@@ -25,7 +28,8 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
-#include <QVariantMap>
+#include <QUrl>
+#include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
 // Small flat workspace records handed to QML. They are value types: QML copies
@@ -150,13 +154,13 @@ struct LocationCorrection {
     Q_PROPERTY(QString measurementLocation MEMBER measurementLocation FINAL)
     Q_PROPERTY(QString referenceLocation MEMBER referenceLocation FINAL)
     Q_PROPERTY(QString evidence MEMBER evidence FINAL)
-    Q_PROPERTY(QJsonArray bands MEMBER bands FINAL)
-    Q_PROPERTY(QJsonObject curveDb MEMBER curveDb FINAL)
 
 public:
-    static LocationCorrection fromVariantMap(const QVariantMap& correction);
-    QVariantMap toVariantMap() const;
+    static LocationCorrection fromJson(const QJsonObject& correction);
+    QJsonObject toJson() const;
     bool available() const { return method == QStringLiteral("transfer") && !bands.isEmpty(); }
+    bool isEmpty() const;
+    math::LocationCorrection acoustics() const;
     bool operator==(const LocationCorrection& other) const;
     bool operator!=(const LocationCorrection& other) const { return !(*this == other); }
 
@@ -165,9 +169,13 @@ public:
     QString measurementLocation;
     QString referenceLocation;
     QString evidence;
-    QJsonArray bands;
-    QJsonObject curveDb;
-    QVariantMap rawMap;
+    QList<math::LocationBand> bands;
+    QHash<int, double> curveDb;
+    QJsonArray captures;
+    bool hasEnabled = false;
+    bool hasBands = false;
+    bool hasCurveDb = false;
+    bool hasCaptures = false;
 };
 
 struct AcousticCalibration {
@@ -180,16 +188,23 @@ struct AcousticCalibration {
     Q_PROPERTY(double pascalsPerFullScale MEMBER pascalsPerFullScale FINAL)
 
 public:
-    static AcousticCalibration fromVariantMap(const QVariantMap& calibration);
-    QVariantMap toVariantMap() const;
-    bool available() const { return !rawMap.isEmpty(); }
+    static AcousticCalibration fromJson(const QJsonObject& calibration);
+    QJsonObject toJson() const;
+    bool available() const { return present; }
     bool operator==(const AcousticCalibration& other) const;
     bool operator!=(const AcousticCalibration& other) const { return !(*this == other); }
 
     double referenceDb = 0.0;
     double frequencyHz = 0.0;
     double pascalsPerFullScale = 0.0;
-    QVariantMap rawMap;
+    QString checkId;
+    QString capturedDigest;
+    QString assessment;
+    std::optional<bool> requiresControlCheck;
+    bool present = false;
+    bool hasPressureScale = false;
+    bool hasReferenceDb = false;
+    bool hasFrequencyHz = false;
 };
 
 struct RangeShortfall {
@@ -200,12 +215,16 @@ struct RangeShortfall {
     Q_PROPERTY(double requiredDb MEMBER requiredDb FINAL)
 
 public:
-    static RangeShortfall fromVariantMap(const QVariantMap& shortfall);
+    static RangeShortfall fromJson(const QJsonObject& shortfall);
+    QJsonObject toJson() const;
     bool operator==(const RangeShortfall& other) const;
     bool operator!=(const RangeShortfall& other) const { return !(*this == other); }
 
     QString label;
     double requiredDb = 0.0;
+    QString unit;
+    double limitDb = 0.0;
+    double availableDb = 0.0;
 };
 
 struct MeasurementRange {
@@ -217,22 +236,22 @@ struct MeasurementRange {
     Q_PROPERTY(QList<RangeShortfall> shortfalls MEMBER shortfalls FINAL)
 
 public:
-    static MeasurementRange fromVariantMap(const QVariantMap& range);
-    QVariantMap toVariantMap() const;
+    static MeasurementRange fromJson(const QJsonObject& range);
+    QJsonObject toJson() const;
     bool operator==(const MeasurementRange& other) const;
     bool operator!=(const MeasurementRange& other) const { return !(*this == other); }
 
     bool sufficient = true;
     double clipLevelDb = 0.0;
     QList<RangeShortfall> shortfalls;
-    QVariantMap rawMap;
+    bool hasRange = false;
 };
 
 //! One entry of the metric catalog: a measurable quantity and what it supports.
 struct MetricCatalogEntry {
     Q_GADGET
     QML_VALUE_TYPE(metricCatalogEntry)
-    QML_UNCREATABLE("Metric catalog entries are provided by HostProxy")
+    QML_UNCREATABLE("Metric catalog entries are provided by Host")
     Q_PROPERTY(QString id MEMBER id FINAL)
     Q_PROPERTY(QString label MEMBER label FINAL)
     Q_PROPERTY(QString unit MEMBER unit FINAL)
@@ -273,7 +292,7 @@ public:
 struct ReportLanguage {
     Q_GADGET
     QML_VALUE_TYPE(reportLanguage)
-    QML_UNCREATABLE("Report languages are provided by HostProxy")
+    QML_UNCREATABLE("Report languages are provided by Host")
     Q_PROPERTY(QString code MEMBER code FINAL)
     Q_PROPERTY(QString name MEMBER name FINAL)
 
@@ -286,7 +305,7 @@ public:
 struct ReportLayoutEntry {
     Q_GADGET
     QML_VALUE_TYPE(reportLayoutEntry)
-    QML_UNCREATABLE("Report layouts are provided by HostProxy")
+    QML_UNCREATABLE("Report layouts are provided by Host")
     Q_PROPERTY(QString id MEMBER id FINAL)
     Q_PROPERTY(QString name MEMBER name FINAL)
     Q_PROPERTY(bool builtIn MEMBER builtIn FINAL)
@@ -301,7 +320,7 @@ public:
 struct WorkerStatus {
     Q_GADGET
     QML_VALUE_TYPE(workerStatus)
-    QML_UNCREATABLE("Worker status is provided by HostProxy")
+    QML_UNCREATABLE("Worker status is provided by Host")
 public:
     Q_PROPERTY(WorkerStatusState::State state READ stateValue FINAL)
     Q_PROPERTY(QString instanceId MEMBER instanceId FINAL)
@@ -318,7 +337,6 @@ public:
     Q_PROPERTY(QStringList activeCheckIds MEMBER activeCheckIds FINAL)
 
 public:
-    static WorkerStatus fromVariantMap(const QVariantMap& status);
     static WorkerStatus fromJson(const QJsonObject& status);
     QJsonObject toJson() const;
     WorkerStatusState::State stateValue() const;
@@ -357,7 +375,6 @@ public:
     Q_PROPERTY(QString message MEMBER message FINAL)
 
 public:
-    static RecordingCommand fromVariantMap(const QString& measurementId, const QVariantMap& command);
     RecordingCommandState::State stateValue() const;
 
     QString measurementId;
@@ -373,11 +390,10 @@ public:
 struct RecordingCommands {
     Q_GADGET
     QML_VALUE_TYPE(recordingCommands)
-    QML_UNCREATABLE("Recording commands are provided by HostProxy")
+    QML_UNCREATABLE("Recording commands are provided by Host")
     Q_PROPERTY(int count MEMBER count FINAL)
 
 public:
-    static RecordingCommands fromVariantMap(const QVariantMap& commands);
 
     //! The command for one measurement, or an empty one when none is pending.
     Q_INVOKABLE workspace::RecordingCommand forMeasurement(const QString& measurementId) const;
@@ -391,69 +407,90 @@ struct RecordingPoint {
     QML_VALUE_TYPE(recordingPoint)
     QML_STRUCTURED_VALUE
     Q_PROPERTY(QString id MEMBER id FINAL)
-    Q_PROPERTY(double committedFrames MEMBER committedFrames FINAL)
-    Q_PROPERTY(double droppedFrames MEMBER droppedFrames FINAL)
-    Q_PROPERTY(double missingSamples MEMBER missingSamples FINAL)
-    Q_PROPERTY(double uncertainIntervals MEMBER uncertainIntervals FINAL)
-    Q_PROPERTY(double durationSeconds MEMBER durationSeconds FINAL)
-    Q_PROPERTY(bool inputComplete MEMBER inputComplete FINAL)
-    Q_PROPERTY(double sampleRate MEMBER sampleRate FINAL)
-    Q_PROPERTY(QString measurementTimeZone MEMBER measurementTimeZone FINAL)
-    Q_PROPERTY(double pascalsPerFullScale MEMBER pascalsPerFullScale FINAL)
-    Q_PROPERTY(double invalidSamples MEMBER invalidSamples FINAL)
-    Q_PROPERTY(double clippedSamples MEMBER clippedSamples FINAL)
-    Q_PROPERTY(double slowADb MEMBER slowADb FINAL)
-    Q_PROPERTY(double slowCDb MEMBER slowCDb FINAL)
-    Q_PROPERTY(double leqZDb MEMBER leqZDb FINAL)
-    Q_PROPERTY(double sampledPeakZDb MEMBER sampledPeakZDb FINAL)
-    Q_PROPERTY(double fastZDb MEMBER fastZDb FINAL)
-    Q_PROPERTY(double slowZDb MEMBER slowZDb FINAL)
-    Q_PROPERTY(double fastMaximumZDb MEMBER fastMaximumZDb FINAL)
-    Q_PROPERTY(double slowMaximumZDb MEMBER slowMaximumZDb FINAL)
-    Q_PROPERTY(double lcpeakSampledEstimateDb MEMBER lcpeakSampledEstimateDb FINAL)
-    Q_PROPERTY(double lcpeakInterpolatedEstimateDb MEMBER lcpeakInterpolatedEstimateDb FINAL)
+    Q_PROPERTY(QString sourceId MEMBER sourceId FINAL)
+    Q_PROPERTY(double committedFrames READ committedFrames FINAL)
+    Q_PROPERTY(double droppedFrames READ droppedFrames FINAL)
+    Q_PROPERTY(double missingSamples READ missingSamples FINAL)
+    Q_PROPERTY(double uncertainIntervals READ uncertainIntervals FINAL)
+    Q_PROPERTY(double durationSeconds READ durationSeconds FINAL)
+    Q_PROPERTY(bool inputComplete READ inputComplete FINAL)
+    Q_PROPERTY(double sampleRate READ sampleRate FINAL)
+    Q_PROPERTY(QString measurementTimeZone READ measurementTimeZone FINAL)
+    Q_PROPERTY(double pascalsPerFullScale READ pascalsPerFullScale FINAL)
+    Q_PROPERTY(double invalidSamples READ invalidSamples FINAL)
+    Q_PROPERTY(double clippedSamples READ clippedSamples FINAL)
+    Q_PROPERTY(double slowADb READ slowADb FINAL)
+    Q_PROPERTY(double slowCDb READ slowCDb FINAL)
+    Q_PROPERTY(double leqZDb READ leqZDb FINAL)
+    Q_PROPERTY(double sampledPeakZDb READ sampledPeakZDb FINAL)
+    Q_PROPERTY(double fastZDb READ fastZDb FINAL)
+    Q_PROPERTY(double slowZDb READ slowZDb FINAL)
+    Q_PROPERTY(double fastMaximumZDb READ fastMaximumZDb FINAL)
+    Q_PROPERTY(double slowMaximumZDb READ slowMaximumZDb FINAL)
+    Q_PROPERTY(double lcpeakSampledEstimateDb READ lcpeakSampledEstimateDb FINAL)
+    Q_PROPERTY(double lcpeakInterpolatedEstimateDb READ lcpeakInterpolatedEstimateDb FINAL)
     Q_PROPERTY(QJsonArray halfHourLeqA MEMBER halfHourLeqA FINAL)
     Q_PROPERTY(QJsonObject fieldCheck MEMBER fieldCheck FINAL)
     Q_PROPERTY(QJsonObject profileLevels MEMBER profileLevels FINAL)
     Q_PROPERTY(QJsonArray timeline MEMBER timeline FINAL)
 
 public:
-    static RecordingPoint fromVariantMap(const QVariantMap& point);
-    static RecordingPoint fromJsonObject(const QJsonObject& point);
+    static RecordingPoint fromJson(const QJsonObject& point);
     QJsonObject toJson() const;
     Q_INVOKABLE double level(const QString& key) const;
     bool operator==(const RecordingPoint& other) const;
     bool operator!=(const RecordingPoint& other) const { return !(*this == other); }
+    double committedFrames() const { return double(committedFrameCount.value_or(0)); }
+    double droppedFrames() const { return double(droppedFrameCount.value_or(0)); }
+    double missingSamples() const { return double(missingSampleCount.value_or(0)); }
+    double uncertainIntervals() const { return double(uncertainIntervalCount.value_or(0)); }
+    double durationSeconds() const { return duration.value_or(0.0); }
+    bool inputComplete() const { return complete.value_or(false); }
+    double sampleRate() const { return rate.value_or(0); }
+    QString measurementTimeZone() const { return timeZone.value_or(QString()); }
+    double pascalsPerFullScale() const { return pressureScale.value_or(0.0); }
+    double invalidSamples() const { return double(invalidSampleCount.value_or(0)); }
+    double clippedSamples() const { return double(clippedSampleCount.value_or(0)); }
+    double slowADb() const { return level(QStringLiteral("slowADb")); }
+    double slowCDb() const { return level(QStringLiteral("slowCDb")); }
+    double leqZDb() const { return level(QStringLiteral("leqZDb")); }
+    double sampledPeakZDb() const { return level(QStringLiteral("sampledPeakZDb")); }
+    double fastZDb() const { return level(QStringLiteral("fastZDb")); }
+    double slowZDb() const { return level(QStringLiteral("slowZDb")); }
+    double fastMaximumZDb() const { return level(QStringLiteral("fastMaximumZDb")); }
+    double slowMaximumZDb() const { return level(QStringLiteral("slowMaximumZDb")); }
+    double lcpeakSampledEstimateDb() const { return level(QStringLiteral("lcpeakSampledEstimateDb")); }
+    double lcpeakInterpolatedEstimateDb() const { return level(QStringLiteral("lcpeakInterpolatedEstimateDb")); }
 
     QString id;
+    QString name;
     QString sourceId;
-    double committedFrames = 0.0;
-    double droppedFrames = 0.0;
-    double missingSamples = 0.0;
-    double uncertainIntervals = 0.0;
-    double durationSeconds = 0.0;
-    bool inputComplete = false;
-    double sampleRate = 0.0;
-    QString measurementTimeZone;
-    double pascalsPerFullScale = 0.0;
-    double invalidSamples = 0.0;
-    double clippedSamples = 0.0;
-    double slowADb = 0.0;
-    double slowCDb = 0.0;
-    double leqZDb = 0.0;
-    double sampledPeakZDb = 0.0;
-    double fastZDb = 0.0;
-    double slowZDb = 0.0;
-    double fastMaximumZDb = 0.0;
-    double slowMaximumZDb = 0.0;
-    double lcpeakSampledEstimateDb = 0.0;
-    double lcpeakInterpolatedEstimateDb = 0.0;
+    QString device;
+    QString timeResponse;
+    QString lastDigest;
+    QString profileLevelsError;
+    QString halfHourLeqAError;
+    QString peakEstimateMethod;
+    std::optional<quint64> committedFrameCount, droppedFrameCount, missingSampleCount, uncertainIntervalCount;
+    std::optional<quint64> invalidSampleCount, clippedSampleCount, sampleCount, rejectedBlocks, chunkCount;
+    std::optional<quint64> weightedASamples, weightedCSamples;
+    std::optional<quint64> peakSample;
+    bool peakSampleUnavailable = false;
+    std::optional<int> rate, closureReason;
+    std::optional<double> duration, pressureScale, sumSquaredFullScale, peakFullScale;
+    std::optional<bool> complete, levelsValid, finished, endedIrregularly, weightedAAvailable, weightedCAvailable;
+    // A present, null string denotes an explicitly unavailable time.
+    std::optional<QString> timeZone, peakUtc, fastMaximumAUtc, slowMaximumAUtc, fastMaximumCUtc, slowMaximumCUtc;
+    QHash<QString, std::optional<double>> levels;
     QJsonArray halfHourLeqA;
     QJsonObject fieldCheck;
     QJsonObject profileLevels;
     QJsonArray timeline;
-    QVariantMap rawMap;
-    QJsonObject rawJson;
+    QJsonObject noiseDosePercent;
+    QJsonObject eventAudio;
+    QJsonObject inputGain;
+    QJsonArray locationSpectrum;
+    QJsonObject audienceLocation;
 };
 
 struct RecordingAssessment {
@@ -465,16 +502,19 @@ struct RecordingAssessment {
     Q_PROPERTY(QJsonArray points MEMBER points FINAL)
 
 public:
-    static RecordingAssessment fromVariantMap(const QVariantMap& assessment);
-    static RecordingAssessment fromJsonObject(const QJsonObject& assessment);
+    static RecordingAssessment fromJson(const QJsonObject& assessment);
+    QJsonObject toJson() const;
     bool operator==(const RecordingAssessment& other) const;
     bool operator!=(const RecordingAssessment& other) const { return !(*this == other); }
 
     QString status;
     QString reason;
     QJsonArray points;
-    QVariantMap rawMap;
-    QJsonObject rawJson;
+    QJsonObject profileSnapshot;
+    QString scope;
+    QString durationBasis;
+    QString lex8hScope;
+    std::optional<bool> provisional, incompleteEvidence;
 };
 
 struct RecordingEvidence {
@@ -487,15 +527,17 @@ struct RecordingEvidence {
     Q_PROPERTY(QList<workspace::RecordingPoint> points MEMBER points FINAL)
 
 public:
-    static RecordingEvidence fromVariantMap(const QVariantMap& evidence);
-    bool available() const { return !rawMap.isEmpty(); }
+    static RecordingEvidence fromJson(const QJsonObject& evidence);
+    QJsonObject toJson() const { return m_snapshot; }
+    bool available() const { return !m_snapshot.isEmpty(); }
     bool operator==(const RecordingEvidence& other) const;
     bool operator!=(const RecordingEvidence& other) const { return !(*this == other); }
 
     QString startedUtc;
     QString endedUtc;
     QList<RecordingPoint> points;
-    QVariantMap rawMap;
+private:
+    QJsonObject m_snapshot;
 };
 
 //! The current state of one measurement recording or guided check.
@@ -520,8 +562,7 @@ public:
     Q_PROPERTY(workspace::RecordingAssessment assessment MEMBER assessment FINAL)
 
 public:
-    static Recording fromVariantMap(const QString& measurementId, const QVariantMap& recording);
-    static Recording fromJsonObject(const QString& measurementId, const QJsonObject& recording);
+    static Recording fromJson(const QString& measurementId, const QJsonObject& recording);
     QJsonObject toJson() const;
     RecordingState::State stateValue() const;
     Q_INVOKABLE static bool isEnded(const QVariant& state);
@@ -547,8 +588,15 @@ public:
     bool hasStatusAgeMs = false;
     QList<RecordingPoint> points;
     RecordingAssessment assessment;
+    QString assessmentLabel;
+    QString kind;
+    QString captureKind;
+    QString postCheck;
+    QString endedUtc;
+    QString updatedUtc;
+    int schema = 0;
+    QJsonObject fieldCheck;
     QJsonObject request;
-    QJsonObject rawJson;
 };
 
 //! Recording snapshots keyed by measurement id.
@@ -559,8 +607,7 @@ struct Recordings {
     Q_PROPERTY(int count MEMBER count FINAL)
 
 public:
-    static Recordings fromVariantMap(const QVariantMap& recordings);
-    static Recordings fromJsonObject(const QJsonObject& recordings);
+    static Recordings fromJson(const QJsonObject& recordings);
     QJsonObject toJson() const;
 
     Q_INVOKABLE workspace::Recording forMeasurement(const QString& measurementId) const;
@@ -588,8 +635,8 @@ struct ProfileRule {
     Q_PROPERTY(bool provisional MEMBER provisional FINAL)
 
 public:
-    static ProfileRule fromVariantMap(const QVariantMap& rule);
-    QVariantMap toVariantMap() const;
+    static ProfileRule fromJson(const QJsonObject& rule);
+    QJsonObject toJson() const;
     bool operator==(const ProfileRule& other) const;
     bool operator!=(const ProfileRule& other) const { return !(*this == other); }
 
@@ -605,7 +652,18 @@ public:
     QString profileName;
     bool action = false;
     bool provisional = false;
-    QVariantMap rawMap;
+    bool hasWarningDb = false;
+    bool hasWindowMinutes = false;
+    bool hasAction = false;
+    bool hasProvisional = false;
+    bool hasLimitDb = true;
+    QString doseId;
+    std::optional<double> currentRemainingSeconds;
+    std::optional<double> remainingBudgetDb;
+    std::optional<bool> requiresHearingProtectionAttenuation;
+    std::optional<double> thresholdPa;
+    std::optional<double> doseLimitPercent;
+    std::optional<math::DosimeterSettings> dosimeter;
 };
 
 //! One built-in or saved custom assessment profile.
@@ -626,8 +684,8 @@ struct Profile {
     Q_PROPERTY(QList<workspace::ProfileRule> assessmentRules MEMBER assessmentRules FINAL)
 
 public:
-    static Profile fromVariantMap(const QVariantMap& profile);
-    QVariantMap toVariantMap() const { return rawMap; }
+    static Profile fromJson(const QJsonObject& profile);
+    QJsonObject toJson() const;
     bool operator==(const Profile& other) const;
     bool operator!=(const Profile& other) const { return !(*this == other); }
 
@@ -642,7 +700,10 @@ public:
     int templateRevision = 0;
     QStringList instructions;
     QList<ProfileRule> assessmentRules;
-    QVariantMap rawMap;
+    QString basis;
+    QString legalStatus;
+    QString validation;
+    QStringList sources;
 };
 
 //! Snapshot of the input source stored inside a job point's measurement chain.
@@ -658,7 +719,8 @@ struct SourceSnapshot {
     Q_PROPERTY(bool hasGain MEMBER hasGain FINAL)
 
 public:
-    static SourceSnapshot fromVariantMap(const QVariantMap& snapshot);
+    static SourceSnapshot fromJson(const QJsonObject& snapshot);
+    QJsonObject toJson() const;
     bool operator==(const SourceSnapshot& other) const;
     bool operator!=(const SourceSnapshot& other) const { return !(*this == other); }
 
@@ -668,6 +730,7 @@ public:
     double gain = 0.0;
     bool hasDataChanel = false;
     bool hasGain = false;
+    QJsonObject capturedSource;
 };
 
 //! Documented measurement chain of a job point.
@@ -683,7 +746,8 @@ struct MeasurementChain {
     Q_PROPERTY(workspace::LocationCorrection audienceLocation MEMBER audienceLocation FINAL)
 
 public:
-    static MeasurementChain fromVariantMap(const QVariantMap& chain);
+    static MeasurementChain fromJson(const QJsonObject& chain);
+    QJsonObject toJson() const;
     bool operator==(const MeasurementChain& other) const;
     bool operator!=(const MeasurementChain& other) const { return !(*this == other); }
 
@@ -706,7 +770,8 @@ struct JobPoint {
     Q_PROPERTY(workspace::MeasurementChain chain MEMBER chain FINAL)
 
 public:
-    static JobPoint fromVariantMap(const QVariantMap& point);
+    static JobPoint fromJson(const QJsonObject& point);
+    QJsonObject toJson() const;
     bool operator==(const JobPoint& other) const;
     bool operator!=(const JobPoint& other) const { return !(*this == other); }
 
@@ -732,7 +797,8 @@ public:
     Q_PROPERTY(QList<workspace::JobPoint> points MEMBER points FINAL)
 
 public:
-    static Job fromVariantMap(const QVariantMap& job);
+    static Job fromJson(const QJsonObject& job);
+    QJsonObject toJson() const;
     JobState::State stateValue() const;
     bool operator==(const Job& other) const;
     bool operator!=(const Job& other) const { return !(*this == other); }
@@ -740,6 +806,7 @@ public:
     QString id;
     QString name;
     Profile profile;
+    QJsonObject profileSnapshot;
     QString createdUtc;
     QString state;
     QString venue;
@@ -757,13 +824,15 @@ struct PointSnapshot {
     Q_PROPERTY(workspace::MeasurementChain chain MEMBER chain FINAL)
 
 public:
-    static PointSnapshot fromVariantMap(const QVariantMap& snapshot);
+    static PointSnapshot fromJson(const QJsonObject& snapshot);
+    QJsonObject toJson() const;
     bool operator==(const PointSnapshot& other) const;
     bool operator!=(const PointSnapshot& other) const { return !(*this == other); }
 
     QString name;
     QString sourceId;
     MeasurementChain chain;
+    QJsonObject capturedPoint;
 };
 
 //! One captured pre- or post-check attached to a measurement point.
@@ -780,7 +849,8 @@ struct FieldCheckEvidence {
     Q_PROPERTY(double invalidSampleCount MEMBER invalidSampleCount FINAL)
 
 public:
-    static FieldCheckEvidence fromVariantMap(const QVariantMap& evidence);
+    static FieldCheckEvidence fromJson(const QJsonObject& evidence);
+    QJsonObject toJson() const;
     bool operator==(const FieldCheckEvidence& other) const;
     bool operator!=(const FieldCheckEvidence& other) const { return !(*this == other); }
 
@@ -811,7 +881,8 @@ struct FieldCheckObservation {
     Q_PROPERTY(workspace::FieldCheckEvidence evidence MEMBER evidence FINAL)
 
 public:
-    static FieldCheckObservation fromVariantMap(const QVariantMap& observation);
+    static FieldCheckObservation fromJson(const QJsonObject& observation);
+    QJsonObject toJson() const;
     bool operator==(const FieldCheckObservation& other) const;
     bool operator!=(const FieldCheckObservation& other) const { return !(*this == other); }
 
@@ -839,7 +910,8 @@ struct FieldCheck {
     Q_PROPERTY(workspace::FieldCheckObservation observation MEMBER observation FINAL)
 
 public:
-    static FieldCheck fromVariantMap(const QVariantMap& check);
+    static FieldCheck fromJson(const QJsonObject& check);
+    QJsonObject toJson() const;
     bool operator==(const FieldCheck& other) const;
     bool operator!=(const FieldCheck& other) const { return !(*this == other); }
 
@@ -847,6 +919,7 @@ public:
     QString recordedUtc;
     bool outdated = false;
     FieldCheckObservation observation;
+    QJsonObject capturedObservation;
 };
 
 //! One point inside a measurement, carrying its frozen snapshot, checks and status.
@@ -867,7 +940,8 @@ struct MeasurementPoint {
     Q_PROPERTY(workspace::MeasurementRange measurementRange MEMBER measurementRange FINAL)
 
 public:
-    static MeasurementPoint fromVariantMap(const QVariantMap& point);
+    static MeasurementPoint fromJson(const QJsonObject& point);
+    QJsonObject toJson() const;
     bool operator==(const MeasurementPoint& other) const;
     bool operator!=(const MeasurementPoint& other) const { return !(*this == other); }
 
@@ -885,11 +959,36 @@ public:
 };
 
 //! One prepared, active, or recorded measurement exposed to QML as a non-copyable object.
+struct MeasurementData {
+    Q_GADGET
+
+public:
+    static MeasurementData fromJson(const QJsonObject& measurement);
+    QJsonObject toJson() const;
+    bool operator==(const MeasurementData& other) const;
+
+    QString id;
+    QString jobId;
+    QString name;
+    QString operatorName;
+    QString displayName;
+    QString createdUtc;
+    Profile profile;
+    QJsonObject profileSnapshot;
+    QString state;
+    QList<MeasurementPoint> points;
+    RecordingEvidence recordingEvidence;
+    RecordingAssessment profileAssessment;
+    QJsonObject profileAssessmentSnapshot;
+    QString evidenceStatus;
+    bool recording = false;
+};
+
 class Measurement : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Measurements are provided by HostProxy")
+    QML_UNCREATABLE("Measurements are provided by Host")
 
 public:
     Q_PROPERTY(QString id READ id CONSTANT FINAL)
@@ -908,56 +1007,86 @@ public:
 
 public:
     explicit Measurement(QObject* parent = nullptr);
-    void updateFromVariantMap(const QVariantMap& measurement);
+    void update(MeasurementData measurement);
+    const MeasurementData& data() const { return m_data; }
 
-    QString id() const { return m_id; }
-    QString jobId() const { return m_jobId; }
-    QString name() const { return m_name; }
-    QString operatorName() const { return m_operatorName; }
-    QString displayName() const { return m_displayName; }
-    QString createdUtc() const { return m_createdUtc; }
-    Profile profile() const { return m_profile; }
-    QString state() const { return m_state; }
+    QString id() const { return m_data.id; }
+    QString jobId() const { return m_data.jobId; }
+    QString name() const { return m_data.name; }
+    QString operatorName() const { return m_data.operatorName; }
+    QString displayName() const { return m_data.displayName; }
+    QString createdUtc() const { return m_data.createdUtc; }
+    Profile profile() const { return m_data.profile; }
+    QString state() const { return m_data.state; }
     MeasurementState::State stateValue() const;
-    QList<MeasurementPoint> points() const { return m_points; }
+    QList<MeasurementPoint> points() const { return m_data.points; }
     Q_INVOKABLE QString pointName(const QString& measurementPointId) const;
-    RecordingEvidence recordingEvidence() const { return m_recordingEvidence; }
-    RecordingAssessment profileAssessment() const { return m_profileAssessment; }
-    QString evidenceStatus() const { return m_evidenceStatus; }
-    bool recording() const { return m_recording; }
+    RecordingEvidence recordingEvidence() const { return m_data.recordingEvidence; }
+    RecordingAssessment profileAssessment() const { return m_data.profileAssessment; }
+    QString evidenceStatus() const { return m_data.evidenceStatus; }
+    bool recording() const { return m_data.recording; }
 
 signals:
     void changed();
 
 private:
-    QString m_id;
-    QString m_jobId;
-    QString m_name;
-    QString m_operatorName;
-    QString m_displayName;
-    QString m_createdUtc;
-    Profile m_profile;
-    QString m_state;
-    QList<MeasurementPoint> m_points;
-    RecordingEvidence m_recordingEvidence;
-    RecordingAssessment m_profileAssessment;
-    QString m_evidenceStatus;
-    bool m_recording = false;
+    MeasurementData m_data;
+};
+
+struct ReportExportResult {
+    Q_GADGET
+
+public:
+    QString kind;
+    QString error;
+    QUrl directory;
+    QUrl pdf;
+    QUrl snapshot;
+    QString reportId;
+    QByteArray snapshotSha256;
+    int clipCount = 0;
+    int pages = 0;
+    bool eventAudioIncluded = false;
+
+    bool isEmpty() const { return directory.isEmpty(); }
+};
+
+struct EventClipSelection {
+    Q_GADGET
+
+public:
+    QString measurementPointId;
+    QString clipId;
+};
+
+struct ExportableEventClips {
+    Q_GADGET
+
+public:
+    QList<EventClipSelection> clips;
+    int count = 0;
+    QString error;
 };
 
 //! One input source of a remote host as its list shows it.
 struct InputSourceEntry {
     Q_GADGET
     QML_VALUE_TYPE(inputSourceEntry)
-    QML_UNCREATABLE("Input sources are provided by HostProxy")
+    QML_UNCREATABLE("Input sources are provided by Host")
     Q_PROPERTY(QString uuid MEMBER uuid FINAL)
     Q_PROPERTY(QString name MEMBER name FINAL)
+    Q_PROPERTY(QString deviceName MEMBER deviceName FINAL)
+    Q_PROPERTY(QString kind MEMBER kind FINAL)
+    Q_PROPERTY(workspace::LocationCorrection audienceLocation MEMBER audienceLocation FINAL)
     //! False for a group entry, which cannot be recorded on its own.
     Q_PROPERTY(bool selectableInput MEMBER selectableInput FINAL)
 
 public:
     QString uuid;
     QString name;
+    QString deviceName;
+    QString kind;
+    LocationCorrection audienceLocation;
     bool selectableInput = true;
 };
 

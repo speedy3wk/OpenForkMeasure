@@ -16,6 +16,7 @@
 #include "source/sourcelist.h"
 #include "model/targettrace.h"
 #include "control/commands.h"
+#include "control/host.h"
 
 class TestQmlServices
 {
@@ -23,10 +24,10 @@ public:
     TestQmlServices()
         : sources(std::make_shared<SourceList>(nullptr, false)), generator(settings.getGroup("generator")),
           targetTrace(settings.getGroup("targettrace")), workspace(directory.filePath("workspace.sqlite")),
-          worker(directory.filePath("worker"), {}, {}),
-          eventAudioPlayer(&workspace, directory.filePath("worker"), {}),
+          worker(directory.filePath("worker"), {}, {}), eventAudioPlayer(&workspace, directory.filePath("worker"), {}),
           commands(&workspace, &worker, sources, std::shared_ptr<Generator>(&generator, [](Generator*) {})),
-          autoSaver(settings.getGroup("autosaver"), sources), remoteClient(settings.getGroup("remoteClient")),
+          host(&workspace, &worker, &commands, sources.get()), autoSaver(settings.getGroup("autosaver"), sources),
+          remoteClient(settings.getGroup("remoteClient")),
           remoteGenerator(std::make_shared<Generator>(settings.getGroup("remoteGenerator"))),
           remoteServer(remoteGenerator)
     {
@@ -46,6 +47,7 @@ public:
     worker::WorkerClient worker;
     audio::EventAudioPlayer eventAudioPlayer;
     control::Commands commands;
+    control::Host host;
     AutoSaver autoSaver;
     remote::Client remoteClient;
     std::shared_ptr<Generator> remoteGenerator;
@@ -59,11 +61,12 @@ inline TestQmlServices& testQmlServices()
 }
 
 inline control::Commands* provideTestHostCommands(workspace::Workspace* workspace, worker::WorkerClient* worker,
-                                                   SourceList* sources)
+                                                  SourceList* sources)
 {
-    auto* commands = new control::Commands(
-        workspace, worker, std::shared_ptr<SourceList>(sources, [](SourceList*) {}), {});
+    auto* commands =
+        new control::Commands(workspace, worker, std::shared_ptr<SourceList>(sources, [](SourceList*) {}), {});
     qmlservices::provide(commands);
+    qmlservices::provide(new control::Host(workspace, worker, commands, sources));
     return commands;
 }
 
@@ -82,6 +85,7 @@ inline void provideTestQmlServices()
     qmlservices::provide(&services->workspace);
     qmlservices::provide(&services->worker);
     qmlservices::provide(&services->commands);
+    qmlservices::provide(&services->host);
     qmlservices::provide(&services->eventAudioPlayer);
     qmlservices::provide(&services->autoSaver);
     qmlservices::provide(&services->remoteClient);
