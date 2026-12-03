@@ -25,6 +25,8 @@ Design.Sheet {
             return qsTr("Starting recording");
         case Core.RecordingState.Recording:
             return qsTr("Recording");
+        case Core.RecordingState.Stopping:
+            return qsTr("Stopping recording");
         case Core.RecordingState.Stopped:
             return qsTr("Recording stopped");
         case Core.RecordingState.Incomplete:
@@ -753,7 +755,7 @@ Design.Sheet {
             Layout.fillWidth: true
             color: Design.Theme.secondary
             font.pointSize: Design.Theme.fontSizeBody
-            text: dialog.recording.valid ? qsTr("State: %1\nArchive: %2\n%3").arg(dialog.recording.state, dialog.recording.directory, dialog.recording.error || "") : qsTr("Waiting for capture confirmation. A start request alone does not confirm that recording has begun.")
+            text: dialog.recording.valid ? qsTr("State: %1\nArchive: %2\n%3").arg(dialog.recording.stateText(dialog.fresh), dialog.recording.directory, dialog.recording.error || "") : qsTr("Waiting for capture confirmation. A start request alone does not confirm that recording has begun.")
             wrapMode: Text.WrapAnywhere
         }
 

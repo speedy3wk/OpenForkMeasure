@@ -435,12 +435,16 @@ Design.Pane {
         switch (recording.state) {
         case Core.RecordingState.Recording:
             return qsTr("Recording");
+        case Core.RecordingState.Stopping:
+            return qsTr("Stopping");
         case Core.RecordingState.Stopped:
         case Core.RecordingState.Incomplete:
         case Core.RecordingState.Interrupted:
             return qsTr("Verifying");
         case Core.RecordingState.Failed:
             return qsTr("Failed");
+        case Core.RecordingState.PersistenceError:
+            return qsTr("Recording archive error");
         default:
             return qsTr("Starting");
         }
@@ -477,6 +481,8 @@ Design.Pane {
             return qsTr("Recording failed");
         case Core.RecordingState.Interrupted:
             return qsTr("Interrupted");
+        case Core.RecordingState.Stopping:
+            return qsTr("Stopping");
         case Core.RecordingState.PersistenceError:
             return qsTr("Recording archive error");
         default:
@@ -550,8 +556,12 @@ Design.Pane {
             return qsTr("Recording failed");
         case Core.RecordingState.Interrupted:
             return qsTr("Interrupted · verifying archive");
+        case Core.RecordingState.Stopping:
+            return qsTr("Stopping");
+        case Core.RecordingState.PersistenceError:
+            return qsTr("Recording archive error");
         default:
-            return recording.state || qsTr("Awaiting capture confirmation");
+            return recording.stateText(recordingFresh(recording));
         }
     }
 

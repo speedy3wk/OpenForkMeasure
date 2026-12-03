@@ -1848,6 +1848,17 @@ private slots:
         QTRY_COMPARE(backend.inspections.size(), 2);
     }
 
+    void recordingStateTextCoversStoppingAndPersistenceErrors()
+    {
+        workspace::Recording recording;
+        recording.state = QStringLiteral("stopping");
+        QCOMPARE(recording.stateText(), QStringLiteral("Stopping recording"));
+
+        recording.state = QStringLiteral("persistence-error");
+        QCOMPARE(recording.stateText(),
+                 QStringLiteral("Recording archive error · stop and review required"));
+    }
+
     void observingAndHistoryAreDistinct_data()
     {
         QTest::addColumn<bool>("storedFirst");
