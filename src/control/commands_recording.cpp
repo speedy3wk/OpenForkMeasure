@@ -48,7 +48,8 @@ void Commands::syncRecordingObservations()
 
     QSet<QString> wanted;
     for (const auto* measurement : m_workspace->measurements())
-        if (measurement->stateValue() == MeasurementState::RecordingRequested)
+        if (measurement->stateValue() == MeasurementState::RecordingRequested &&
+            !m_recordingsAwaitingStart.contains(measurement->id()))
             wanted.insert(measurement->id());
 
     for (const auto& measurementId : std::as_const(m_observedRecordings)) {
@@ -85,9 +86,17 @@ CommandResult Commands::commandPrepareRecording(const QJsonObject& arguments)
     if ((arguments.contains("eventAudioEnabled") && !enabled.isBool()) || invalidBudget ||
         (enabled == QJsonValue(true) && !arguments.contains("eventAudioBudgetBytes")))
         return commandFailed(tr("Invalid event-audio recording options."));
+    const auto measurementId = argString(arguments, "measurementId");
+    const auto* measurement = m_workspace->measurement(measurementId);
+    const bool preparing = measurement && measurement->stateValue() == MeasurementState::Preparing;
+    // Freezing the request publishes the new state before the start command can be queued.
+    if (preparing)
+        m_recordingsAwaitingStart.insert(measurementId);
     const auto result = m_workspace->prepareRecording(
-        argString(arguments, "measurementId"), arguments.value("confirmedUnvalidated") == QJsonValue(true),
-        enabled == QJsonValue(true), budget.isDouble() ? qint64(budget.toDouble()) : 1073741824LL);
+        measurementId, arguments.value("confirmedUnvalidated") == QJsonValue(true), enabled == QJsonValue(true),
+        budget.isDouble() ? qint64(budget.toDouble()) : 1073741824LL);
+    if (preparing && result.isEmpty())
+        m_recordingsAwaitingStart.remove(measurementId);
     return result.isEmpty() ? commandFailed(commandError(tr("The recording could not be prepared.")))
                             : commandCompleted(result);
 }
@@ -106,6 +115,8 @@ CommandResult Commands::commandStartRecording(const QJsonObject& arguments)
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
     if (!m_worker->startRecording(request))
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
+    m_recordingsAwaitingStart.remove(measurementId);
+    syncRecordingObservations();
     return commandPending();
 }
 

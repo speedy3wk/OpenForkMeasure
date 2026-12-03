@@ -1383,6 +1383,9 @@ view changes and windows. An unknown result blocks another request until an
 updated worker status is available and the operator reviews it in
 Live. Reviewing does not itself start or stop recording; retrying requires a
 separate confirmation. A queued request is not presented as completed.
+Waiting for start/stop confirmation uses the neutral progress display, not the
+error label; actual failures and unknown outcomes remain visible. New captures
+are queued for start before the host begins polling their recording status.
 If the selected host changes before a command is confirmed, its result is
 unknown: a warning remains in that measurement window until dismissed. A
 guided check that may still be running also warns on a host change; check the

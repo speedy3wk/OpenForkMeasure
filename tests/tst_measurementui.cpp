@@ -4360,6 +4360,19 @@ private slots:
         auto* start = dialog->findChild<QObject*>("startMeasurementRecording");
         QVERIFY(start);
         QTRY_VERIFY(start->property("enabled").toBool());
+        QString pendingError;
+        bool pendingSeen = false;
+        QObject pendingContext;
+        auto* host = qmlservices::Instance<control::Host>::get();
+        QVERIFY(host);
+        connect(
+            host, &control::Host::commandFinished, &pendingContext,
+            [&](const QString&, const QString& operation, const QString& state, const QString&, const QVariantMap&) {
+                if (operation == "startRecording" && state == "pending") {
+                    pendingSeen = true;
+                    pendingError = dialog->findChild<QObject*>("recordingError")->property("text").toString();
+                }
+            });
         QVERIFY(QMetaObject::invokeMethod(start, "clicked"));
         QCOMPARE(started.count(), 0);
         QTRY_COMPARE(worker.rejectedRequest.value("measurementId").toString(), id);
@@ -4378,6 +4391,8 @@ private slots:
                     return true;
             return false;
         };
+        QVERIFY(pendingSeen);
+        QVERIFY2(pendingError.isEmpty(), qPrintable(pendingError));
         QTRY_VERIFY(errorVisible());
         auto* diagnostics = dialog->findChild<QObject*>("recordingDiagnostics");
         QVERIFY(diagnostics);
@@ -4726,7 +4741,6 @@ private slots:
         QQmlApplicationEngine engine;
         qmlservices::provide(&workspace);
         qmlservices::provide(&worker);
-        provideTestHostCommands(&workspace, &worker);
         QList<QQmlError> warnings;
         connect(&engine, &QQmlApplicationEngine::warnings, this,
                 [&](const QList<QQmlError>& errors) { warnings.append(errors); });
@@ -5100,12 +5114,21 @@ private slots:
         QVERIFY(startOrigin.y() >= 0);
         QVERIFY(startOrigin.x() + startRecording->width() <= window->width());
         QVERIFY(startOrigin.y() + startRecording->height() <= window->height());
+        QStringList startupErrors;
+        QObject startupContext;
+        const auto startErrorConnection =
+            connect(&worker, &worker::WorkerClient::lastErrorChanged, &startupContext, [&] {
+                if (!worker.lastError().isEmpty())
+                    startupErrors.append(worker.lastError());
+            });
         QTest::mouseClick(
             window, Qt::LeftButton, Qt::NoModifier,
             startRecording->mapToScene(QPointF(startRecording->width() / 2, startRecording->height() / 2)).toPoint());
         const auto recordedId = testsupport::measurementJson(workspace).first().toMap().value("id").toString();
         QTRY_COMPARE(worker.recordingFor(recordedId).state, QString("recording"));
         QTRY_VERIFY(!find("recordingDialog")->property("visible").toBool());
+        disconnect(startErrorConnection);
+        QVERIFY2(startupErrors.isEmpty(), qPrintable(startupErrors.join('\n')));
         QTRY_COMPARE(root->property("page").toInt(), static_cast<int>(MeasurementPage::Live));
         QTRY_COMPARE(find("measurementRecordingStatus")->property("text").toString(), QString("Recording"));
         QTRY_VERIFY(find("numericMeterGrid"));

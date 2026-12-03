@@ -19,6 +19,9 @@ Covered behavior:
   independent of Measurement windows, off-thread
   verification failure and retry through the same Host command, remote archive
   status snapshots, and preservation of the Measurement when verification fails
+- Recording setup keeps pending confirmation out of the error label, starts
+  without premature worker-status errors, and retains visible start rejection
+  with retry of the unchanged frozen request
 - Check capture through the shared Host → Commands flow: confirmation and
   whole-second request validation, worker readiness, duplicate rejection,
   fresh stopped-capture checks before inspection/persistence,

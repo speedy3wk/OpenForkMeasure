@@ -91,18 +91,18 @@ Design.Sheet {
         return backend.call(action, args);
     }
 
-    function syncObservation() {
-        const id = visible && monitoring && measurement ? measurement.id : "";
-        if (observedMeasurementId && (observedMeasurementId !== id || observedHost !== backend)) {
-            if (observedHost)
-                observedHost.releaseRecording(observedMeasurementId, observerId);
-            observedMeasurementId = "";
-            observedHost = null;
+    function syncObservation(): void {
+        const id = dialog.visible && dialog.monitoring && !dialog.remoteStarting && dialog.measurement ? dialog.measurement.id : "";
+        if (dialog.observedMeasurementId && (dialog.observedMeasurementId !== id || dialog.observedHost !== dialog.backend)) {
+            if (dialog.observedHost)
+                dialog.observedHost.releaseRecording(dialog.observedMeasurementId, dialog.observerId);
+            dialog.observedMeasurementId = "";
+            dialog.observedHost = null;
         }
-        if (id && !observedMeasurementId) {
-            observedMeasurementId = id;
-            observedHost = backend;
-            backend.observeRecording(id, observerId);
+        if (id && !dialog.observedMeasurementId) {
+            dialog.observedMeasurementId = id;
+            dialog.observedHost = dialog.backend;
+            dialog.backend.observeRecording(id, dialog.observerId);
         }
     }
 
@@ -310,6 +310,7 @@ Design.Sheet {
             visible: !dialog.monitoring
 
             onClicked: {
+                dialog.remoteStarting = true;
                 dialog.runCommand("prepareRecording", {
                     measurementId: dialog.measurement.id,
                     confirmedUnvalidated: true,
@@ -331,6 +332,7 @@ Design.Sheet {
     }
     onMeasurementChanged: syncObservation()
     onBackendChanged: syncObservation()
+    onRemoteStartingChanged: syncObservation()
     Component.onDestruction: {
         if (observedMeasurementId && observedHost)
             observedHost.releaseRecording(observedMeasurementId, observerId);
@@ -370,17 +372,17 @@ Design.Sheet {
                 dialog.frozenRequest = result || {};
             } else if (operation === "prepareRecording" && StateHelpers.command(state) === Core.CommandState.Completed) {
                 dialog.frozenRequest = result || {};
-                dialog.stateOverride = Core.MeasurementState.RecordingRequested;
                 dialog.runCommand("startRecording", {
                     measurementId: dialog.measurement.id,
                     confirmed: true
                 });
+                dialog.stateOverride = Core.MeasurementState.RecordingRequested;
             } else if (operation === "startRecording" && StateHelpers.command(state) === Core.CommandState.Pending) {
                 dialog.remoteStarting = true;
-                dialog.archiveError = qsTr("Waiting for worker confirmation.");
+                dialog.archiveError = "";
                 dialog.updateRecording();
             } else if (operation === "stopRecording" && StateHelpers.command(state) === Core.CommandState.Pending) {
-                dialog.archiveError = qsTr("Waiting for worker confirmation.");
+                dialog.archiveError = "";
             } else if (StateHelpers.command(state) !== Core.CommandState.Completed) {
                 dialog.remoteStarting = false;
                 dialog.archiveError = dialog.recording.lastError || error || qsTr("Remote result unknown; check the worker before retrying.");
@@ -715,10 +717,11 @@ Design.Sheet {
     }
 
     Design.Label {
+        objectName: "recordingError"
         Accessible.role: Accessible.AlertMessage
         Layout.fillWidth: true
         color: Design.Theme.danger
-        text: dialog.recordingImport.state === Core.RecordingImportState.Failed ? dialog.recordingImport.error : dialog.archiveError || (dialog.recording.valid ? dialog.recording.lastError || dialog.recording.error || "" : "") || measurementWorkspace.lastError || dialog.remoteRecordingCommand.message || ""
+        text: dialog.recordingImport.state === Core.RecordingImportState.Failed ? dialog.recordingImport.error : dialog.archiveError || (dialog.recording.valid ? dialog.recording.lastError || dialog.recording.error || "" : "") || dialog.measurementWorkspace.lastError || (dialog.remoteRecordingCommand.state === Core.RecordingCommandState.Sending || dialog.remoteRecordingCommand.state === Core.RecordingCommandState.Pending ? "" : dialog.remoteRecordingCommand.message) || ""
         visible: text.length > 0
         wrapMode: Text.WordWrap
     }

@@ -116,6 +116,7 @@ private:
     QHash<QString, ActiveCheck> m_checkCaptures;
     std::function<audio::DeviceInfo::List()> m_deviceListProvider;
     QSet<QString> m_observedRecordings;
+    QSet<QString> m_recordingsAwaitingStart;
     QHash<QString, QString> m_automaticImportAttempts;
 };
 

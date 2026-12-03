@@ -58,14 +58,13 @@ CommandResult Commands::startCheckCapture(const QJsonObject& arguments, CheckCap
     const auto captureId = request.value("measurementId").toString();
     if (QUuid(captureId).isNull())
         return commandFailed(tr("The check capture request has no valid identifier."));
-    if (!m_worker->observeRecording(captureId, QStringLiteral("host-check-captures")))
-        return commandFailed(commandError(tr("The check capture could not be observed.")));
-
     m_checkCaptures.insert(captureId, {subjectId, kind, phase, false});
     if (!m_worker->startRecording(request)) {
         forgetCheck(captureId);
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
     }
+    if (!m_worker->observeRecording(captureId, QStringLiteral("host-check-captures")))
+        return commandFailed(commandError(tr("The check capture could not be observed.")));
     return commandPending(QJsonObject{{"captureId", captureId}});
 }
 
