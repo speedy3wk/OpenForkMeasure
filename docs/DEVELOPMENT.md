@@ -162,10 +162,9 @@ newest kit under `$OFM_CROSS_ROOT/Qt` over a system installation; set
 `OFM_QT_PREFIX` to use a different one.
 
 The CI workflow builds x64 and ARM64 packages for supported desktop platforms
-(`v*` tags or a manual package run) and drafts a release for tags. iOS is compiled
-for ARM64 but is not distributed without Apple signing.
-Signing for every platform (local and via repository secrets) is described in
-[Signing and distribution](SIGNING.md).
+(`v*` tags or a manual package run), plus Android APKs and unsigned iOS IPAs,
+and drafts a release for tags. Unsigned mobile packages require signing before
+installation on a device; see [Signing and distribution](SIGNING.md).
 
 ## Warning policy
 
@@ -183,7 +182,8 @@ findings. Keep it that way:
   but do not fail the build; fix them anyway.
 - [`.qmllint.ini`](../.qmllint.ini) sets `MaxWarnings=0` and treats unused
   imports as warnings. CI runs `all_qmllint` and fails on any finding.
-- C, C++ and Objective-C++ use `.clang-format` with clang-format 21. Run
+- C, C++ and Objective-C++ use `.clang-format` with clang-format 21 or newer
+  (CI pins `clang-format==21.1.8`). Run
   `scripts/clang-format.sh --fix` after C/C++ changes and
   `scripts/clang-format.sh --check` before committing. QML remains covered by
   `scripts/qml-format-check.sh`.

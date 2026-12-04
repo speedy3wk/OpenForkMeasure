@@ -35,7 +35,7 @@ defaults:
 
 jobs:
   meta:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       package: ${{ steps.meta.outputs.package }}
@@ -74,7 +74,7 @@ jobs:
       matrix:
         include:
           - os: Linux
-            runner: ubuntu-latest
+            runner: ubuntu-24.04
             arch: x86_64
             qt_arch: linux_gcc_64
           - os: Linux
@@ -372,8 +372,8 @@ jobs:
 
   sanitizers:
     needs: meta
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
 
     steps:
       - uses: actions/checkout@v5
@@ -405,7 +405,7 @@ jobs:
 
   android:
     needs: meta
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
 
     steps:
@@ -501,19 +501,25 @@ jobs:
         run: scripts/ci-report-warnings.sh "$RUNNER_TEMP/build.log" Android
 
       - name: Collect package
-        if: steps.key.outputs.sign == 'true'
+        if: needs.meta.outputs.package == 'true'
         env:
           VERSION: ${{ needs.meta.outputs.version }}
+          SIGN: ${{ steps.key.outputs.sign }}
         run: |
           rm -f "$RUNNER_TEMP/release.keystore"
-          apk="$(find build-android/android-build/build/outputs/apk/release -name '*-signed.apk' | head -1)"
-          apksigner="$(find "$ANDROID_SDK_ROOT/build-tools" -mindepth 2 -maxdepth 2 -name apksigner | sort -V | tail -1)"
-          "$apksigner" verify --print-certs "$apk"
           mkdir -p dist
-          cp "$apk" "dist/OpenForkMeasure-$VERSION-android-arm64.apk"
+          if [ "$SIGN" = "true" ]; then
+            apk="$(find build-android/android-build/build/outputs/apk/release -name '*-signed.apk' | head -1)"
+            apksigner="$(find "$ANDROID_SDK_ROOT/build-tools" -mindepth 2 -maxdepth 2 -name apksigner | sort -V | tail -1)"
+            "$apksigner" verify --print-certs "$apk"
+            cp "$apk" "dist/OpenForkMeasure-$VERSION-android-arm64.apk"
+          else
+            apk="$(find build-android/android-build/build/outputs/apk/release -name '*.apk' | head -1)"
+            cp "$apk" "dist/OpenForkMeasure-$VERSION-android-arm64-unsigned.apk"
+          fi
 
       - name: Upload package
-        if: steps.key.outputs.sign == 'true'
+        if: needs.meta.outputs.package == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: package-Android
@@ -571,6 +577,27 @@ jobs:
       - name: Report compiler warnings
         if: always()
         run: scripts/ci-report-warnings.sh "$RUNNER_TEMP/build.log" iOS
+
+      - name: Collect package
+        if: needs.meta.outputs.package == 'true'
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          echo "::notice title=iOS package::Unsigned IPA only (requires Apple certificate and provisioning profile to install). See docs/SIGNING.md."
+          app="build-ios/Release-iphoneos/OpenForkMeasure.app"
+          test -d "$app"
+          mkdir -p "$RUNNER_TEMP/ios-payload/Payload" dist
+          cp -R "$app" "$RUNNER_TEMP/ios-payload/Payload/"
+          (cd "$RUNNER_TEMP/ios-payload" && zip -qry "$GITHUB_WORKSPACE/dist/OpenForkMeasure-$VERSION-ios-unsigned.ipa" Payload)
+
+      - name: Upload package
+        if: needs.meta.outputs.package == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-iOS
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

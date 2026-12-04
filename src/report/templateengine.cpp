@@ -299,6 +299,7 @@ public:
             loaded = false;
             return nullptr;
         }
+        source.replace("\r\n", "\n");
         if (source.endsWith('\n'))
             source.chop(1);
         std::vector<Token> tokens;

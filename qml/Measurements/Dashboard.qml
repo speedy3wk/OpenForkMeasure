@@ -429,161 +429,193 @@ Design.Pane {
         onTriggered: dashboard.refreshTimeline()
     }
 
-    RowLayout {
+    GridLayout {
         id: statusRow
+
+        readonly property bool compactStatus: width > 0 && statusLabel.implicitWidth + (profileStrip.visible ? 120 : 0) + (dashboard.loadingTimeline ? 28 : 0) + (elapsedLabel.visible ? elapsedLabel.implicitWidth + 8 : 0) + (stopButton.visible ? stopButton.implicitWidth + 8 : 0) + (dashboard.observationArea ? 380 : 0) + 32 > width
 
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.leftMargin: dashboard.contentInset
         anchors.rightMargin: dashboard.contentInset
-        spacing: 8
+        columns: compactStatus ? 1 : 2
+        columnSpacing: 8
+        rowSpacing: 6
 
-        Rectangle {
-            Layout.alignment: Qt.AlignVCenter
-            implicitWidth: 8
-            implicitHeight: 8
-            radius: Design.Theme.radiusSmall
-            color: dashboard.history ? Design.Theme.positive : !dashboard.current ? Design.Theme.secondary : dashboard.measurement ? Design.Theme.danger : Design.Theme.positive
-        }
-
-        Design.Label {
-            objectName: "measurementRecordingStatus"
-            Layout.alignment: Qt.AlignVCenter
-            Layout.maximumWidth: Math.max(120, statusRow.width * 0.45)
-            elide: Text.ElideRight
-            font.weight: Font.DemiBold
-            text: dashboard.history ? dashboard.archiveAvailable ? qsTr("Recorded measurement") : qsTr("No completed recording") : !dashboard.measurement ? dashboard.backend.remote ? qsTr("Remote measurement unavailable · reconnect") : !dashboard.observedSource ? qsTr("No input source") : dashboard.current ? qsTr("Live · not recorded") : qsTr("Live · waiting for input") : dashboard.measurementState === Core.MeasurementState.Recorded ? qsTr("Recording finished") : dashboard.measurementState === Core.MeasurementState.Preparing ? qsTr("Prepared · not recording") : (!dashboard.recording.valid || !dashboard.workerReady ? qsTr("Recording state unknown · reconnect") : dashboard.recording.stateText(dashboard.current))
-            color: dashboard.current || dashboard.history ? Design.Theme.foreground : Design.Theme.secondary
-            Accessible.role: Accessible.StaticText
-        }
-
-        // The profile's values at a glance; the numeric charts show the details.
-        ProfileValueStrip {
-            id: profileStrip
-
-            objectName: "profileValueStrip"
+        RowLayout {
+            Layout.row: 0
+            Layout.column: 0
             Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            // A Flow's implicit width follows its wrapping; a fixed preference
-            // keeps the row from feeding that back into the allocated width.
-            Layout.preferredWidth: 1
-            Layout.alignment: Qt.AlignVCenter
-            visible: dashboard.showMeasurements && items.length > 0
-            rules: dashboard.backend.chartRules(dashboard.rules)
-            correction: dashboard.appliedLocationCorrection
+            spacing: 8
+
+            Rectangle {
+                Layout.alignment: Qt.AlignVCenter
+                implicitWidth: 8
+                implicitHeight: 8
+                radius: Design.Theme.radiusSmall
+                color: dashboard.history ? Design.Theme.positive : !dashboard.current ? Design.Theme.secondary : dashboard.measurement ? Design.Theme.danger : Design.Theme.positive
+            }
+
+            Design.Label {
+                id: statusLabel
+
+                objectName: "measurementRecordingStatus"
+                Layout.alignment: Qt.AlignVCenter
+                Layout.maximumWidth: Math.max(120, statusRow.width * (statusRow.compactStatus ? 0.9 : 0.45))
+                elide: Text.ElideRight
+                font.weight: Font.DemiBold
+                text: dashboard.history ? dashboard.archiveAvailable ? qsTr("Recorded measurement") : qsTr("No completed recording") : !dashboard.measurement ? dashboard.backend.remote ? qsTr("Remote measurement unavailable · reconnect") : !dashboard.observedSource ? qsTr("No input source") : dashboard.current ? qsTr("Live · not recorded") : qsTr("Live · waiting for input") : dashboard.measurementState === Core.MeasurementState.Recorded ? qsTr("Recording finished") : dashboard.measurementState === Core.MeasurementState.Preparing ? qsTr("Prepared · not recording") : (!dashboard.recording.valid || !dashboard.workerReady ? qsTr("Recording state unknown · reconnect") : dashboard.recording.stateText(dashboard.current))
+                color: dashboard.current || dashboard.history ? Design.Theme.foreground : Design.Theme.secondary
+                Accessible.role: Accessible.StaticText
+            }
+
+            // The profile's values at a glance; the numeric charts show the details.
+            ProfileValueStrip {
+                id: profileStrip
+
+                objectName: "profileValueStrip"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                // A Flow's implicit width follows its wrapping; a fixed preference
+                // keeps the row from feeding that back into the allocated width.
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignVCenter
+                visible: dashboard.showMeasurements && items.length > 0
+                rules: dashboard.rules
+                correction: dashboard.appliedLocationCorrection
+            }
+
+            Design.BusyIndicator {
+                objectName: "timelineLoadingIndicator"
+                Layout.alignment: Qt.AlignVCenter
+                visible: dashboard.loadingTimeline
+                diameter: 20
+                running: dashboard.loadingTimeline
+            }
+
+            Item {
+                Layout.fillWidth: true
+                visible: !profileStrip.visible
+            }
         }
 
-        // Live Observation picks the limits it shows in its title row; a
-        // measurement always shows its own profile.
-        Design.ComboBox {
-            id: profileChoice
-
-            objectName: "liveDisplayProfile"
-            visible: dashboard.observationArea
+        RowLayout {
+            Layout.row: statusRow.compactStatus ? 1 : 0
+            Layout.column: statusRow.compactStatus ? 0 : 1
+            Layout.fillWidth: statusRow.compactStatus
             Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-            Layout.preferredWidth: Math.max(160, Math.min(280, statusRow.width * 0.25))
-            model: dashboard.profileChoices
-            textRole: "name"
-            currentIndex: dashboard.profileChoices.findIndex(function (entry: profile): bool {
-                return entry.id === dashboard.displayProfileId;
-            })
-            Accessible.name: qsTr("Limits shown")
+            spacing: 8
 
-            onActivated: function (index) {
-                dashboard.displayProfileId = dashboard.profileChoices[index].id;
-            }
-        }
-
-        Design.BusyIndicator {
-            objectName: "timelineLoadingIndicator"
-            Layout.alignment: Qt.AlignVCenter
-            diameter: 20
-            running: dashboard.loadingTimeline
-        }
-
-        Item {
-            Layout.fillWidth: true
-            visible: !profileStrip.visible
-        }
-
-        Design.Label {
-            objectName: "recordingElapsed"
-            visible: dashboard.showMeasurements && dashboard.hasMeasurement
-            font.pointSize: Design.Theme.fontSizeLarge
-            font.weight: Font.DemiBold
-            font.features: Design.Theme.tabularFigures
-            text: {
-                const seconds = Math.floor(dashboard.duration);
-                return String(Math.floor(seconds / 3600)).padStart(2, "0") + ":" + String(Math.floor(seconds / 60) % 60).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
-            }
-        }
-
-        Design.Button {
-            objectName: "stopMeasurementRecording"
-            text: qsTr("Stop Recording")
-            destructive: true
-            font.pointSize: Math.min(dashboard.font.pointSize > 0 ? dashboard.font.pointSize : Design.Theme.fontSizeBodyLarge, Design.Theme.fontSizeHeading)
-            enabled: dashboard.stopEnabled
-            visible: dashboard.stopVisible
-
-            onClicked: dashboard.requestStop()
-        }
-
-        Design.ComboBox {
-            id: sourceChoice
-
-            property bool initialSelectionPending: true
-
-            function hasLiveObservation(index: int): bool {
-                if (index < 0)
-                    return false;
-                const candidate = sourceModel.getShared(index);
-                const data = candidate ? candidate.data : null;
-                const kind = data ? data.objectName : "";
-                return kind === "Input" || kind === "RemoteInput";
+            Item {
+                Layout.fillWidth: true
+                visible: statusRow.compactStatus
             }
 
-            function selectFirstMeasurement(): void {
-                if (!initialSelectionPending)
-                    return;
-                if (hasLiveObservation(currentIndex)) {
-                    initialSelectionPending = false;
-                    dashboard.refreshObservation();
-                    return;
+            // Live Observation picks the limits it shows in its title row; a
+            // measurement always shows its own profile.
+            Design.ComboBox {
+                id: profileChoice
+
+                objectName: "liveDisplayProfile"
+                visible: dashboard.observationArea
+                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                Layout.preferredWidth: Math.max(160, Math.min(280, statusRow.width * 0.25))
+                model: dashboard.profileChoices
+                textRole: "name"
+                currentIndex: dashboard.profileChoices.findIndex(function (entry: profile): bool {
+                    return entry.id === dashboard.displayProfileId;
+                })
+                Accessible.name: qsTr("Limits shown")
+
+                onActivated: function (index: int): void {
+                    dashboard.displayProfileId = dashboard.profileChoices[index].id;
                 }
-                for (let index = 0; index < sourceModel.count; ++index) {
-                    if (hasLiveObservation(index)) {
-                        currentIndex = index;
+            }
+
+            Design.Label {
+                id: elapsedLabel
+
+                objectName: "recordingElapsed"
+                visible: dashboard.showMeasurements && dashboard.hasMeasurement
+                font.pointSize: Design.Theme.fontSizeLarge
+                font.weight: Font.DemiBold
+                font.features: Design.Theme.tabularFigures
+                text: {
+                    const seconds = Math.floor(dashboard.duration);
+                    return String(Math.floor(seconds / 3600)).padStart(2, "0") + ":" + String(Math.floor(seconds / 60) % 60).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
+                }
+            }
+
+            Design.Button {
+                id: stopButton
+
+                objectName: "stopMeasurementRecording"
+                Layout.maximumWidth: statusRow.width
+                text: qsTr("Stop Recording")
+                destructive: true
+                font.pointSize: Math.min(dashboard.font.pointSize > 0 ? dashboard.font.pointSize : Design.Theme.fontSizeBodyLarge, Design.Theme.fontSizeHeading)
+                enabled: dashboard.stopEnabled
+                visible: dashboard.stopVisible
+
+                onClicked: dashboard.requestStop()
+            }
+
+            Design.ComboBox {
+                id: sourceChoice
+
+                property bool initialSelectionPending: true
+
+                function hasLiveObservation(index: int): bool {
+                    if (index < 0)
+                        return false;
+                    const candidate = sourceModel.getShared(index);
+                    const data = candidate ? candidate.data : null;
+                    const kind = data ? data.objectName : "";
+                    return kind === "Input" || kind === "RemoteInput";
+                }
+
+                function selectFirstMeasurement(): void {
+                    if (!initialSelectionPending)
+                        return;
+                    if (hasLiveObservation(currentIndex)) {
                         initialSelectionPending = false;
                         dashboard.refreshObservation();
                         return;
                     }
+                    for (let index = 0; index < sourceModel.count; ++index) {
+                        if (hasLiveObservation(index)) {
+                            currentIndex = index;
+                            initialSelectionPending = false;
+                            dashboard.refreshObservation();
+                            return;
+                        }
+                    }
                 }
-            }
 
-            objectName: "liveObservationSource"
-            visible: dashboard.observationArea
-            Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-            Layout.preferredWidth: Math.max(200, Math.min(320, statusRow.width * 0.3))
-            textRole: "title"
-            Accessible.name: qsTr("Source to observe")
+                objectName: "liveObservationSource"
+                visible: dashboard.observationArea
+                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                Layout.preferredWidth: Math.max(200, Math.min(320, statusRow.width * 0.3))
+                textRole: "title"
+                Accessible.name: qsTr("Source to observe")
 
-            model: SourceModel {
-                id: sourceModel
+                model: SourceModel {
+                    id: sourceModel
 
-                list: Sources
-                unrollGroups: true
+                    list: Sources
+                    unrollGroups: true
 
-                onCountChanged: Qt.callLater(sourceChoice.selectFirstMeasurement)
-            }
+                    onCountChanged: Qt.callLater(sourceChoice.selectFirstMeasurement)
+                }
 
-            // Show the first input source without asking for a
-            // click, so the live view is useful as soon as it opens.
-            Component.onCompleted: Qt.callLater(sourceChoice.selectFirstMeasurement)
-            onActivated: function (index: int): void {
-                sourceChoice.initialSelectionPending = false;
-                dashboard.refreshObservation();
+                // Show the first input source without asking for a
+                // click, so the live view is useful as soon as it opens.
+                Component.onCompleted: Qt.callLater(sourceChoice.selectFirstMeasurement)
+                onActivated: function (index: int): void {
+                    sourceChoice.initialSelectionPending = false;
+                    dashboard.refreshObservation();
+                }
             }
         }
     }

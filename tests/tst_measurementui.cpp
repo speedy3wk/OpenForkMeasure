@@ -1962,7 +1962,10 @@ private slots:
         QVERIFY(!jobProfileId.isEmpty());
         QCOMPARE(dashboard->property("activeProfile").value<workspace::Profile>().id, jobProfileId);
         QTRY_COMPARE(dashboard->property("rules").toList().first().toMap().value("status").toString(), "over-limit");
-        QVERIFY(findVisual(window->contentItem(), "profileValueStrip", true));
+        auto* profileStrip = findVisual(window->contentItem(), "profileValueStrip", true);
+        QVERIFY(profileStrip);
+        QTRY_VERIFY(!profileStrip->property("items").toList().isEmpty());
+        QVERIFY(!profileStrip->property("items").toList().first().toMap().value("text").toString().contains("—"));
         QVERIFY(dashboard->setProperty("displayProfileId", saved.value("id")));
         QTRY_COMPARE(dashboard->property("rules").toList().first().toMap().value("status").toString(), "over-limit");
         QCOMPARE(dashboard->property("rules").toList().first().toMap().value("currentDb").toDouble(), 80.0);

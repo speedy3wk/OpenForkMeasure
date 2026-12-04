@@ -17,6 +17,7 @@ class Identity
 public:
     static bool loadOrCreate(const QString& directory, QSslCertificate& certificate, QSslKey& privateKey,
                              QString& error);
+    static bool hasOwnerOnlyPermissions(const QString& path);
     static QString fingerprint(const QSslCertificate& certificate);
     static bool matchesFingerprint(const QSslCertificate& certificate, const QByteArray& fingerprint);
     static QString createPairingCode(const QSslCertificate& certificate);

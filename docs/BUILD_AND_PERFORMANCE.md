@@ -96,12 +96,12 @@ for a manual run with *package* enabled:
 - macOS x86_64 and arm64 ZIPs;
 - Windows x64 and arm64 ZIPs (`windeployqt`, app-local MSVC runtime, OpenSSL);
 - Linux x86_64 and aarch64 AppImages (`linuxdeploy`);
-- a signed Android arm64 APK if a keystore secret exists.
+- an Android arm64 APK (signed when a keystore secret exists, otherwise `-unsigned.apk`);
+- an unsigned iOS arm64 IPA (`-ios-unsigned.ipa`; installation requires Apple
+  signing and a provisioning profile).
 
-iOS is compiled for arm64 without signing; an installable IPA needs an Apple
-certificate and provisioning profile. Tags also create a draft GitHub release
-with `SHA256SUMS`. Signing is optional and driven by repository secrets; see
-[Signing and distribution](SIGNING.md).
+Tags also create a draft GitHub release with `SHA256SUMS`. Signing is optional
+and driven by repository secrets; see [Signing and distribution](SIGNING.md).
 
 Metal jobs download and verify the runner's Metal toolchain. The Android job
 uses the runner-provided SDK/NDK and Java 17. Android audio requires API 29 or

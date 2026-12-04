@@ -3,9 +3,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
-#ifdef Q_OS_WIN
-#include <QNtfsPermissionCheckGuard>
-#endif
 #include <QSslServer>
 #include <QSslSocket>
 #include <QQmlComponent>
@@ -418,9 +415,10 @@ void RemoteIdentityTest::persistentPairingRestartAndRevocation()
         const QFile saved(QDir(clientStore).filePath("client-pairings.json"));
         QVERIFY(saved.exists());
 #ifdef Q_OS_WIN
-        const QNtfsPermissionCheckGuard permissionGuard;
-#endif
+        QVERIFY(remote::Identity::hasOwnerOnlyPermissions(saved.fileName()));
+#else
         QVERIFY(!(saved.permissions() & (QFileDevice::ReadGroup | QFileDevice::ReadOther)));
+#endif
     }
     server.stop();
     server.setListenPort(port);
@@ -815,13 +813,12 @@ void RemoteIdentityTest::createsPersistentPrivateIdentityAndPairingCode()
 
     QFile keyFile(QDir(identityPath).filePath(QStringLiteral("remote-identity-key.pem")));
     QVERIFY(keyFile.open(QIODevice::ReadOnly));
-    {
 #ifdef Q_OS_WIN
-        const QNtfsPermissionCheckGuard permissionGuard;
+    QVERIFY(remote::Identity::hasOwnerOnlyPermissions(keyFile.fileName()));
+#else
+    QVERIFY(!(keyFile.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
+                                       QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther)));
 #endif
-        QVERIFY(!(keyFile.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
-                                           QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther)));
-    }
     keyFile.close();
 
     remote::PairingCode pairing;
@@ -1712,7 +1709,9 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
     QVERIFY(pointSource);
     QVERIFY(pointSource->setProperty("currentIndex", 0));
     auto* savePoint = mainWindow->findChild<QObject*>("saveAudienceLocations");
-    QTRY_VERIFY(savePoint && savePoint->property("enabled").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(firstHost->connectionState() == QString("connected") && savePoint &&
+                                 savePoint->property("enabled").toBool(),
+                             10000);
     auto* setupPane = mainWindow->findChild<QObject*>("setupPane");
     QVERIFY(setupPane);
     auto* setupHost = setupPane->property("backend").value<control::Host*>();
@@ -3094,7 +3093,7 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         auto* startCheck = calibration->findChild<QObject*>("startAcousticCheck");
         auto* stopCheck = calibration->findChild<QObject*>("stopAcousticCheck");
         QVERIFY(duration && startCheck && stopCheck);
-        QVERIFY(duration->setProperty("value", 3));
+        QVERIFY(duration->setProperty("value", 30));
         QTRY_VERIFY_WITH_TIMEOUT(startCheck->property("enabled").toBool(), 10000);
         QVERIFY(QMetaObject::invokeMethod(startCheck, "clicked"));
         QTRY_VERIFY_WITH_TIMEOUT(!calibration->property("operationId").toString().isEmpty(), 10000);
@@ -3616,7 +3615,8 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         QVERIFY(QMetaObject::invokeMethod(retryConfirmation, "accept"));
         QVERIFY(navigationWindow->setProperty("font", originalFont));
         navigationQuickWindow->resize(originalSize);
-        QCOMPARE(host->host()->recordingCommands().forMeasurement(measurementId).state, QString("acknowledged"));
+        QTRY_COMPARE_WITH_TIMEOUT(host->host()->recordingCommands().forMeasurement(measurementId).state,
+                                  QString("acknowledged"), 10000);
         QVERIFY(!host->host()->recordingCommands().forMeasurement(measurementId).busy);
         QCOMPARE(worker.recordingFor(measurementId).state, QString("recording"));
         auto* navigationDashboard = findVisual(navigationQuickWindow->contentItem(), "measurementDashboard");

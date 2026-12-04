@@ -7,7 +7,6 @@
 #include <QSaveFile>
 #include <QCryptographicHash>
 #ifdef Q_OS_WIN
-#include <QNtfsPermissionCheckGuard>
 #include <QScopeGuard>
 #include <aclapi.h>
 #include <windows.h>
@@ -152,13 +151,13 @@ bool restrictToOwner(const QString& path, bool isDirectory)
 
 bool hasUnsafePermissions(const QFile& file, const QString& path)
 {
-    const auto unsafe = QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
-                        QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
 #ifdef Q_OS_WIN
-    const QNtfsPermissionCheckGuard permissionGuard;
-    return (file.permissions() & unsafe) != 0 || !hasWindowsOwnerOnlyAcl(path);
+    Q_UNUSED(file);
+    return !hasWindowsOwnerOnlyAcl(path);
 #else
     Q_UNUSED(path);
+    const auto unsafe = QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
+                        QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
     return (file.permissions() & unsafe) != 0;
 #endif
 }
@@ -298,6 +297,14 @@ bool Identity::loadOrCreate(const QString& directory, QSslCertificate& certifica
         return false;
     }
     return true;
+}
+
+bool Identity::hasOwnerOnlyPermissions(const QString& path)
+{
+    QFile file(path);
+    if (!file.exists())
+        return false;
+    return !hasUnsafePermissions(file, path);
 }
 
 QString Identity::fingerprint(const QSslCertificate& certificate)

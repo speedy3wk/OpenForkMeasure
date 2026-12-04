@@ -851,7 +851,7 @@ Design.Page {
                 objectName: "saveAudienceLocations"
                 text: pointDialog.editing ? qsTr("Save") : qsTr("Add")
                 highlighted: true
-                enabled: !setupPane.backend.busy && pointName.text.trim().length > 0 && source.currentIndex >= 0 && microphone.text.trim().length > 0 && audioInterface.text.trim().length > 0 && calibrator.text.trim().length > 0
+                enabled: setupPane.measurementWorkspace.ready && !setupPane.backend.busy && pointName.text.trim().length > 0 && source.currentIndex >= 0 && microphone.text.trim().length > 0 && audioInterface.text.trim().length > 0 && calibrator.text.trim().length > 0
 
                 onClicked: {
                     const selected = setupPane.sourceModel[source.currentIndex];

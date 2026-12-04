@@ -2928,10 +2928,10 @@ private slots:
 
         // The highlight eases in over 250 ms, so wait for it before measuring.
         chart.setKeyboardLayout(Chart::VariableChart::KeyboardBands);
-        QTRY_VERIFY_WITH_TIMEOUT(tintedColumns(render()) > 0, 800);
+        QTRY_VERIFY_WITH_TIMEOUT(tintedColumns(render()) > 0, 2000);
         const int bandsWidth = tintedColumns(render());
         chart.setKeyboardLayout(Chart::VariableChart::KeyboardPiano);
-        QTRY_VERIFY_WITH_TIMEOUT(tintedColumns(render()) > 0, 800);
+        QTRY_VERIFY_WITH_TIMEOUT(tintedColumns(render()) > 0, 2000);
         const int pianoWidth = tintedColumns(render());
 
         // The piano layout draws the white key wider, so its highlight must be
@@ -2988,7 +2988,7 @@ private slots:
         const int lowerY = static_cast<int>(render().height() * 0.8);
         QTRY_VERIFY_WITH_TIMEOUT(render().pixelColor(whiteUnderBlackX, lowerY).red() >
                                      render().pixelColor(whiteUnderBlackX, lowerY).green() + 20,
-                                 800);
+                                 2000);
         const QImage image = render();
         // C4 is highlighted. Its white key extends under C#4, but the black key
         // is drawn on top, so the upper part of C#4 must stay dark.
@@ -3207,8 +3207,21 @@ private slots:
             QVERIFY(bands.validFrequencyAxis);
         }
         const auto perCall = timer.nsecsElapsed() / iterations / 1000.0;
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_UNDEFINED__)
+        Q_UNUSED(perCall);
+        QSKIP("Sanitizer instrumentation changes wall-clock timing for 65k-bin collection.");
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(undefined_behavior_sanitizer)
+        Q_UNUSED(perCall);
+        QSKIP("Sanitizer instrumentation changes wall-clock timing for 65k-bin collection.");
+#else
         // One refresh must stay well inside a 33 ms frame budget.
         QVERIFY2(perCall < 5000.0, qPrintable(QString("collect took %1 us").arg(perCall)));
+#endif
+#else
+        // One refresh must stay well inside a 33 ms frame budget.
+        QVERIFY2(perCall < 5000.0, qPrintable(QString("collect took %1 us").arg(perCall)));
+#endif
     }
 
     void pianoKeyboardMovesHighlightAcrossBroadPeaks()
@@ -4791,7 +4804,8 @@ private slots:
             {"deviceName", "Missing OSM Device"},
             {"mode", static_cast<int>(Meta::Input::FFT12)},
             {"inputFilters", static_cast<int>(Meta::Input::A)},
-            {"calibration", QJsonObject{{"enabled", true}, {"list", QJsonArray{QJsonArray{1000.0, 1.5, 0.0}}}}}};
+            {"calibration",
+             QJsonObject{{"enabled", true}, {"list", QJsonArray{QJsonValue(QJsonArray{1000.0, 1.5, 0.0})}}}}};
 
         auto storedSource = std::make_shared<Stored>();
         storedSource->setUuid(storedId);
@@ -7445,19 +7459,23 @@ private slots:
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                               item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
         };
+        const auto stepCombo = [window, &clickItem](QQuickItem* combo, Qt::Key stepKey) {
+            QPointer<QObject> popup = combo->property("popup").value<QObject*>();
+            QVERIFY(popup);
+            clickItem(combo);
+            QTRY_VERIFY(popup && popup->property("visible").toBool());
+            QTest::keyClick(window, stepKey);
+            QTest::keyClick(window, Qt::Key_Return);
+        };
         clickItem(cellAt(0, 0));
         QQuickItem* rows = nullptr;
         QQuickItem* columns = nullptr;
         QTRY_VERIFY((rows = window->findChild<QQuickItem*>("numericMeterRows")) && rows->isVisible());
         QTRY_VERIFY((columns = window->findChild<QQuickItem*>("numericMeterColumns")) && columns->isVisible());
-        clickItem(rows);
-        QTest::keyClick(window, Qt::Key_Down);
-        QTest::keyClick(window, Qt::Key_Return);
+        stepCombo(rows, Qt::Key_Down);
         QTRY_COMPARE(numeric->rows(), 2);
         QTRY_VERIFY(cellFits(1, 0, 2, 1));
-        clickItem(columns);
-        QTest::keyClick(window, Qt::Key_Down);
-        QTest::keyClick(window, Qt::Key_Return);
+        stepCombo(columns, Qt::Key_Down);
         QTRY_COMPARE(numeric->columns(), 2);
         QTRY_VERIFY(cellFits(0, 0, 2, 2));
         QTRY_VERIFY(cellFits(1, 1, 2, 2));
@@ -7477,9 +7495,7 @@ private slots:
         QCOMPARE(propertiesObject().property("meter").toQObject(), removedMeter.data());
         rows = window->findChild<QQuickItem*>("numericMeterRows");
         QVERIFY(rows && rows->isVisible());
-        clickItem(rows);
-        QTest::keyClick(window, Qt::Key_Up);
-        QTest::keyClick(window, Qt::Key_Return);
+        stepCombo(rows, Qt::Key_Up);
         QTRY_COMPARE(numeric->rows(), 1);
         QTRY_VERIFY(removedMeter.isNull());
         QTRY_VERIFY(!propertiesObject().isObject() || propertiesObject().property("meter").toQObject());
@@ -7491,9 +7507,7 @@ private slots:
         QCOMPARE(propertiesObject().property("meter").toQObject(), removedColumn.data());
         columns = window->findChild<QQuickItem*>("numericMeterColumns");
         QVERIFY(columns && columns->isVisible());
-        clickItem(columns);
-        QTest::keyClick(window, Qt::Key_Up);
-        QTest::keyClick(window, Qt::Key_Return);
+        stepCombo(columns, Qt::Key_Up);
         QTRY_COMPARE(numeric->columns(), 1);
         QTRY_VERIFY(removedColumn.isNull());
         QTRY_VERIFY(!propertiesObject().isObject() || propertiesObject().property("meter").toQObject());

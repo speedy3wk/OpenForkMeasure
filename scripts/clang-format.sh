@@ -19,8 +19,14 @@ if [[ -z "$formatter" || ! -x "$formatter" ]]; then
 fi
 
 version="$("$formatter" --version)"
-if [[ ! "$version" =~ clang-format[[:space:]]+version[[:space:]]+21\. ]]; then
-    echo "Error: clang-format 21 is required; found: $version" >&2
+if [[ "$version" =~ clang-format[[:space:]]+version[[:space:]]+([0-9]+)\. ]]; then
+    major="${BASH_REMATCH[1]}"
+    if ((major < 21)); then
+        echo "Error: clang-format 21 or newer is required; found: $version" >&2
+        exit 1
+    fi
+else
+    echo "Error: could not parse clang-format version: $version" >&2
     exit 1
 fi
 

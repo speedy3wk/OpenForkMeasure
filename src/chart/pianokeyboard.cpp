@@ -366,11 +366,16 @@ void PianoKeyboard::updateHighlightFade()
             continue;
         }
         if (trace.loudestNote != trace.shownNote) {
-            // Fade the old key out first, then bring the new one in.
-            trace.fade -= step;
-            if (trace.fade <= 0.0) {
-                trace.fade = 0.0;
+            if (trace.shownNote == 0 && trace.fade <= 0.0) {
                 trace.shownNote = trace.loudestNote;
+                trace.fade = std::min(1.0, step);
+            } else {
+                // Fade the old key out first, then bring the new one in.
+                trace.fade -= step;
+                if (trace.fade <= 0.0) {
+                    trace.fade = 0.0;
+                    trace.shownNote = trace.loudestNote;
+                }
             }
         } else {
             trace.fade = std::min(1.0, trace.fade + step);

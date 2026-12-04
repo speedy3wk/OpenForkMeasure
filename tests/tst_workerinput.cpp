@@ -860,11 +860,17 @@ private slots:
         }
         const auto packets = observer.packets;
         QTRY_VERIFY(observer.packets > packets + 2);
+        QString startRejection;
+        const auto errorConnection = connect(&worker, &worker::WorkerClient::lastErrorChanged, &worker, [&] {
+            if (!worker.lastError().isEmpty())
+                startRejection = worker.lastError();
+        });
         QVERIFY(worker.startRecording({{"measurementId", measurementId},
                                        {"operatorName", "Operator"},
                                        {"confirmedUnvalidated", true},
                                        {"points", QJsonArray{point(firstId, 0)}}}));
-        QTRY_VERIFY(!worker.lastError().isEmpty());
+        QTRY_VERIFY(!startRejection.isEmpty());
+        disconnect(errorConnection);
         QCOMPARE(worker.connectionState(), QString("ready"));
         observer.stream->close();
     }

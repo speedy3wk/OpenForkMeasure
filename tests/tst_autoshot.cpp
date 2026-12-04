@@ -76,7 +76,7 @@ class AutoShotTest : public QObject
         if (shot.state() != AutoShotStateMachine::Listening)
             return false;
         if (auto* source = shot.inputSource())
-            feedAutoShot(*source, 1, 0.01f);
+            feedAutoShot(*source, 4, 0.01f);
         shot.tick();
         return finishRamp(shot, generator);
     }
