@@ -23,7 +23,7 @@ class TestQmlServices
 public:
     TestQmlServices()
         : sources(std::make_shared<SourceList>(nullptr, false)), generator(settings.getGroup("generator")),
-          targetTrace(settings.getGroup("targettrace")), workspace(directory.filePath("workspace.sqlite")),
+          targetTrace(TargetTrace::getInstance()), workspace(directory.filePath("workspace.sqlite")),
           worker(directory.filePath("worker"), {}, {}), eventAudioPlayer(&workspace, directory.filePath("worker"), {}),
           commands(&workspace, &worker, sources, std::shared_ptr<Generator>(&generator, [](Generator*) {})),
           host(&workspace, &worker, &commands, sources.get()), autoSaver(settings.getGroup("autosaver"), sources),
@@ -42,7 +42,7 @@ public:
     Settings settings{"qmlTest/services"};
     std::shared_ptr<SourceList> sources;
     Generator generator;
-    TargetTrace targetTrace;
+    TargetTrace* targetTrace;
     workspace::Workspace workspace;
     worker::WorkerClient worker;
     audio::EventAudioPlayer eventAudioPlayer;
@@ -81,7 +81,7 @@ inline void provideTestQmlServices()
     qmlservices::provide(&services->settings);
     qmlservices::provide(services->sources.get());
     qmlservices::provide(&services->generator);
-    qmlservices::provide(&services->targetTrace);
+    qmlservices::provide(services->targetTrace);
     qmlservices::provide(&services->workspace);
     qmlservices::provide(&services->worker);
     qmlservices::provide(&services->commands);

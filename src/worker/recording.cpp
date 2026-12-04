@@ -725,6 +725,7 @@ bool Recording::recover(const QString& root, QJsonArray& measurements, QString& 
             return false;
         }
         const auto document = QJsonDocument::fromJson(file.readAll(), &parseError);
+        file.close();
         auto manifest = document.object();
         const auto state = manifest.value("state").toString();
         if (parseError.error != QJsonParseError::NoError || manifest.value("schema") != QJsonValue(1) ||

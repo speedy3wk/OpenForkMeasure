@@ -3,6 +3,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#ifdef Q_OS_WIN
+#include <QNtfsPermissionCheckGuard>
+#endif
 #include <QSslServer>
 #include <QSslSocket>
 #include <QQmlComponent>
@@ -414,6 +417,9 @@ void RemoteIdentityTest::persistentPairingRestartAndRevocation()
         QTRY_COMPARE_WITH_TIMEOUT(peer->connectionState(), QStringLiteral("connected"), 10000);
         const QFile saved(QDir(clientStore).filePath("client-pairings.json"));
         QVERIFY(saved.exists());
+#ifdef Q_OS_WIN
+        const QNtfsPermissionCheckGuard permissionGuard;
+#endif
         QVERIFY(!(saved.permissions() & (QFileDevice::ReadGroup | QFileDevice::ReadOther)));
     }
     server.stop();
@@ -809,8 +815,13 @@ void RemoteIdentityTest::createsPersistentPrivateIdentityAndPairingCode()
 
     QFile keyFile(QDir(identityPath).filePath(QStringLiteral("remote-identity-key.pem")));
     QVERIFY(keyFile.open(QIODevice::ReadOnly));
-    QVERIFY(!(keyFile.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
-                                       QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther)));
+    {
+#ifdef Q_OS_WIN
+        const QNtfsPermissionCheckGuard permissionGuard;
+#endif
+        QVERIFY(!(keyFile.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
+                                           QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther)));
+    }
     keyFile.close();
 
     remote::PairingCode pairing;

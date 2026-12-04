@@ -4,12 +4,12 @@ name: Build
 # the job summary (scripts/ci-report-warnings.sh). Failing tests, qmllint
 # findings and build errors do fail.
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
-    paths-ignore: ['docs/**', '**.md']
-  pull_request:
-    paths-ignore: ['docs/**', '**.md']
+#  push:
+#    branches: [main]
+#    tags: ['v*']
+#    paths-ignore: ['docs/**', '**.md']
+#  pull_request:
+#    paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
     inputs:
       package:

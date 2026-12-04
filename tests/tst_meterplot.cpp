@@ -292,7 +292,7 @@ private slots:
         auto curves = source.runningCurvesLocked();
         QCOMPARE(curves.size(), source.sampleTimelineLocked().size());
         QCOMPARE(curves.size(), std::size_t(3));
-        const auto& last = curves.back().values;
+        const auto last = curves.back().values;
         QCOMPARE(curves.back().seconds, 3.0);
         QCOMPARE(last[Value::Lex8hA],
                  math::Leq::normalizedExposureLevel(
@@ -5029,6 +5029,21 @@ private slots:
         const auto importedWav = std::dynamic_pointer_cast<Stored>(exported.get(4));
         QVERIFY(importedWav);
         QCOMPARE(importedWav->timeDomainSize(), 3u);
+
+        // Short or non-array calibration rows must be skipped without out-of-bounds access.
+        QJsonObject malformedCalibration = osmMeasurement;
+        malformedCalibration["uuid"] = QUuid::createUuid().toString();
+        malformedCalibration["calibration"] = QJsonObject{
+            {"enabled", true},
+            {"list", QJsonArray{QJsonArray{1000.0}, QStringLiteral("invalid"), QJsonArray{2000.0, 1.5, 0.0}}}};
+        InputSource malformedInput(nullptr, false);
+        malformedInput.m_timerThread.quit();
+        malformedInput.m_timerThread.wait();
+        malformedInput.fromJSON(malformedCalibration);
+        QCOMPARE(malformedInput.m_calibrationList.size(), 1);
+        QCOMPARE(malformedInput.m_calibrationList.first().frequency, 2000.0f);
+        QCOMPARE(malformedInput.m_calibrationList.first().gainDb, 1.5f);
+        QCOMPARE(malformedInput.m_calibrationList.first().phaseDegrees, 0.0f);
     }
 
     void analysisSettingsPersistAfterChangingChartType()

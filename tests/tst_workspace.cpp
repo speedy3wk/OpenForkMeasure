@@ -1350,10 +1350,12 @@ private slots:
                                    "BEGIN SELECT RAISE(ABORT,'test deletion failure'); END"));
         });
         QVERIFY(workspace.reload());
+        auto retainedPointPath = pointPath;
         if (failure == "symlink") {
             const auto external = directory.filePath("external-data");
             QVERIFY(QDir().rename(pointPath, external));
             QVERIFY(QFile::link(external, pointPath));
+            retainedPointPath = external;
         }
         if (failure == "active")
             workspace.setMeasurementDeletionGuard([](const QStringList&, QString& error) {
@@ -1366,8 +1368,8 @@ private slots:
         const bool succeeds =
             failure.isEmpty() || failure == "guided" || failure == "legacy" || failure.startsWith("guided-legacy");
         QCOMPARE(workspace.deleteMeasurement(id), succeeds);
-        QVERIFY(QFileInfo::exists(reportPath));
-        QVERIFY(QFileInfo::exists(unrelatedPath));
+        QVERIFY(QFileInfo::exists(QDir(retainedPointPath).filePath(QFileInfo(reportPath).fileName())));
+        QVERIFY(QFileInfo::exists(QDir(retainedPointPath).filePath(QFileInfo(unrelatedPath).fileName())));
         QCOMPARE(testsupport::measurementJson(workspace).last().toMap().value("id").toString(), otherId);
         if (succeeds) {
             QCOMPARE(testsupport::measurementJson(workspace).size(), 1);
@@ -1387,7 +1389,7 @@ private slots:
             QVERIFY(!workspace.lastError().isEmpty());
             QCOMPARE(testsupport::measurementJson(workspace).size(), 2);
             QCOMPARE(countRows(databasePath, "field_checks"), 1);
-            QVERIFY(QFileInfo::exists(QDir(pointPath).filePath("00000000000000000000.ofmts")));
+            QVERIFY(QFileInfo::exists(QDir(retainedPointPath).filePath("00000000000000000000.ofmts")));
             QVERIFY(QFileInfo::exists(manifest.fileName()));
             if (failure == "guided-database") {
                 QVERIFY(QFileInfo::exists(QDir(checkPoint).filePath("00000000000000000000.ofmts")));

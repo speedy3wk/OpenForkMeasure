@@ -426,7 +426,7 @@ endif()
 
 if(WIN32)
     target_sources(OpenForkMeasure PRIVATE icons/openforkmeasure.rc)
-    target_link_libraries(OpenForkMeasureCore PUBLIC ole32 avrt ksuser)
+    target_link_libraries(OpenForkMeasureCore PUBLIC ole32 avrt ksuser advapi32)
     if(OPENFORKMEASURE_USE_ASIO)
         target_compile_definitions(OpenForkMeasureCore PUBLIC USE_ASIO)
         target_include_directories(OpenForkMeasureCore PUBLIC
@@ -434,7 +434,6 @@ if(WIN32)
             "${OPENFORKMEASURE_ASIO_SDK_ROOT}/host"
             "${OPENFORKMEASURE_ASIO_SDK_ROOT}/host/pc"
         )
-        target_link_libraries(OpenForkMeasureCore PUBLIC Advapi32)
     endif()
 endif()
 

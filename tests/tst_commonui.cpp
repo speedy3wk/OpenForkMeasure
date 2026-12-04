@@ -15,6 +15,7 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include <QtTest>
+#include <QApplication>
 #include <QColor>
 #include <QDir>
 #include <QFontMetricsF>
@@ -876,7 +877,7 @@ private slots:
 
 int main(int argc, char** argv)
 {
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     // Each run starts with fresh, isolated settings instead of reusing earlier layouts.
     testisolation::isolateAppData(testisolation::uniqueName("CommonUiTests"));
     CommonUiTest test;

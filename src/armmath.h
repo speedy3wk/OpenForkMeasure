@@ -20,7 +20,9 @@
 
 #include "arm_neon.h"
 
-#ifdef Q_PROCESSOR_ARM
+#ifdef _MSC_VER
+#define GNU_ALIGN
+#elif defined(Q_PROCESSOR_ARM)
 #define GNU_ALIGN __attribute__((aligned(16)))
 #elif defined(__GNUC__)
 #define GNU_ALIGN __attribute__((force_align_arg_pointer))
@@ -31,6 +33,8 @@
 #define _MM_SHUFFLE(z, y, x, w) (((z) << 6) | ((y) << 4) | ((x) << 2) | (w))
 
 using v4sf = float32x4_t;
+
+#ifndef _MSC_VER
 
 __attribute__((aligned(16))) inline v4sf _mm_set1_ps(const float& v)
 {
@@ -91,6 +95,71 @@ __attribute__((aligned(16))) inline v4sf _mm_load_ps(float* source)
         ret = vsetq_lane_f32(vgetq_lane_f32(b, ((imm8) >> 4) & 0x3), ret, 2);                                          \
         ret = vsetq_lane_f32(vgetq_lane_f32(b, ((imm8) >> 6) & 0x3), ret, 3);                                          \
     })
+
+#else
+
+inline v4sf _mm_set1_ps(const float& v)
+{
+    return vdupq_n_f32(v);
+}
+
+inline v4sf _mm_set_ps(const float& v3, const float& v2, const float& v1, const float& v0)
+{
+    v4sf r = vdupq_n_f32(0);
+    r = vsetq_lane_f32(v0, r, 0);
+    r = vsetq_lane_f32(v1, r, 1);
+    r = vsetq_lane_f32(v2, r, 2);
+    r = vsetq_lane_f32(v3, r, 3);
+    return r;
+}
+
+inline v4sf _mm_mul_ps(const v4sf& left, const v4sf& right)
+{
+    return vmulq_f32(left, right);
+}
+
+inline v4sf _mm_div_ps(const v4sf& left, const v4sf& right)
+{
+    return vdivq_f32(left, right);
+}
+
+inline v4sf _mm_add_ps(const v4sf& left, const v4sf& right)
+{
+    return vaddq_f32(left, right);
+}
+
+inline void _mm_store_ps(float* dest, const v4sf& source)
+{
+    vst1q_f32(dest, source);
+}
+
+inline v4sf _mm_sub_ps(const v4sf& left, const v4sf& right)
+{
+    return vsubq_f32(left, right);
+}
+
+inline v4sf _mm_rsqrt_ps(const v4sf& left)
+{
+    return vrsqrteq_f32(left);
+}
+
+inline v4sf _mm_load_ps(const float* source)
+{
+    return _mm_set_ps(source[3], source[2], source[1], source[0]);
+}
+
+template <int imm8> inline v4sf ofm_mm_shuffle_ps(const v4sf& a, const v4sf& b)
+{
+    float32x4_t ret = vdupq_n_f32(vgetq_lane_f32(a, imm8 & 0x3));
+    ret = vsetq_lane_f32(vgetq_lane_f32(a, (imm8 >> 2) & 0x3), ret, 1);
+    ret = vsetq_lane_f32(vgetq_lane_f32(b, (imm8 >> 4) & 0x3), ret, 2);
+    ret = vsetq_lane_f32(vgetq_lane_f32(b, (imm8 >> 6) & 0x3), ret, 3);
+    return ret;
+}
+
+#define _mm_shuffle_ps(a, b, imm8) ofm_mm_shuffle_ps<(imm8)>(a, b)
+
+#endif
 /*
 //STD version for testing:
 #include <array>

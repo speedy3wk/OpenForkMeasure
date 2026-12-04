@@ -415,15 +415,24 @@ QJsonValue checkSetting(const QJsonObject& observation, const char* external, co
                : observation.value(external);
 }
 
+QTimeZone parseTimeZone(const QJsonValue& value)
+{
+    const auto zoneId = value.toString();
+    if (zoneId.isEmpty())
+        return QTimeZone();
+    const QTimeZone zone(zoneId.toUtf8());
+    return zone.isValid() ? zone : QTimeZone();
+}
+
 // The time zone the recording was measured in; invalid when none was captured.
 QTimeZone measurementZone(const QJsonObject& evidence)
 {
-    auto zoneId = evidence.value("measurementTimeZone").toString();
+    if (const auto zone = parseTimeZone(evidence.value("measurementTimeZone")); zone.isValid())
+        return zone;
     for (const auto& point : evidence.value("points").toArray())
-        if (zoneId.isEmpty())
-            zoneId = point.toObject().value("measurementTimeZone").toString();
-    const QTimeZone zone(zoneId.toUtf8());
-    return zone.isValid() ? zone : QTimeZone();
+        if (const auto zone = parseTimeZone(point.toObject().value("measurementTimeZone")); zone.isValid())
+            return zone;
+    return QTimeZone();
 }
 
 // Whether the recording runs over midnight of its time zone; its times then carry the date.
@@ -561,15 +570,20 @@ struct ReportContext {
 
     // A UTC instant in the measurement's own time zone, as the clock windows show it, with the date when the
     // recording crosses midnight. Without a captured zone the time stays UTC and says so.
-    QString localTime(const QJsonValue& value, const QJsonValue& timeZone) const
+    QString localTime(const QJsonValue& value, const QTimeZone& timeZone) const
     {
         const auto date = QDateTime::fromString(value.toString(), Qt::ISODateWithMs);
         if (!date.isValid())
             return translate("report", "unavailable");
-        const auto zone = QTimeZone(timeZone.toString().toUtf8());
-        const auto shown = zone.isValid() ? date.toTimeZone(zone) : date.toUTC();
-        const auto time = shown.toString(zone.isValid() ? "HH:mm:ss" : "HH:mm:ss 'UTC'");
+        const auto shown = timeZone.isValid() ? date.toTimeZone(timeZone) : date.toUTC();
+        const auto time = shown.toString(timeZone.isValid() ? "HH:mm:ss" : "HH:mm:ss 'UTC'");
         return datedTimes ? locale.toString(shown.date(), QLocale::ShortFormat) + " " + time : time;
+    }
+
+    QString localTime(const QJsonValue& value, const QJsonValue& timeZone) const
+    {
+        const auto pointZone = parseTimeZone(timeZone);
+        return localTime(value, pointZone.isValid() ? pointZone : zone);
     }
 
     // A span between two UTC instants in the measurement's time zone, or an empty string without both.
@@ -1162,10 +1176,10 @@ std::optional<double> ruleLimit(const ReportContext& ctx, const char* metric)
 Model levelTable(const ReportContext& ctx, const PointReport& report, const QJsonArray& timelineRows,
                  double correctionA, double correctionC)
 {
-    const QTimeZone pointZone(report.data.value("measurementTimeZone").toString().toUtf8());
+    const auto pointZone = parseTimeZone(report.data.value("measurementTimeZone"));
     const auto zone = pointZone.isValid() ? pointZone : ctx.zone;
     const auto clockText = [&](const QDateTime& utc) {
-        return ctx.localTime(utc.toUTC().toString(Qt::ISODateWithMs), report.data.value("measurementTimeZone"));
+        return ctx.localTime(utc.toUTC().toString(Qt::ISODateWithMs), zone);
     };
     const auto leqLimit = clockLimit(ctx);
     const auto peakLimit = ruleLimit(ctx, "lcpeakInterpolatedEstimateDb");
@@ -1370,7 +1384,7 @@ bool ruleUsesMetric(const ReportContext& ctx, const char* metric);
 ChartOptions chartOptions(const ReportContext& ctx, const PointReport& report, double correctionC)
 {
     ChartOptions options;
-    const QTimeZone pointZone(report.data.value("measurementTimeZone").toString().toUtf8());
+    const auto pointZone = parseTimeZone(report.data.value("measurementTimeZone"));
     options.zone = pointZone.isValid() ? pointZone : ctx.zone;
     options.dated = ctx.datedTimes;
     const auto shown = [&](const QDateTime& utc) {
@@ -1871,7 +1885,8 @@ Model eventsModel(const ReportContext& ctx)
         return Model{{"rows", Models{}}, {"showPoint", false}};
     constexpr int MaximumOverloadsPerPoint = 10;
     const auto points = ctx.measurement.value("points").toArray();
-    const auto zone = ctx.evidence.value("measurementTimeZone");
+    const auto evidenceZone = parseTimeZone(ctx.evidence.value("measurementTimeZone"));
+    const auto zone = evidenceZone.isValid() ? evidenceZone : ctx.zone;
     const auto parse = [](const QJsonValue& value) {
         return QDateTime::fromString(value.toString(), Qt::ISODateWithMs);
     };

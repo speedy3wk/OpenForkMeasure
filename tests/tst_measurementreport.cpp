@@ -716,10 +716,12 @@ private slots:
             QCOMPARE(file.write(html.toUtf8()), html.toUtf8().size());
             qInfo().noquote() << "Updated golden file" << path;
         }
-        const auto expected = readFile(path);
+        const auto expected = readFile(path).replace("\r\n", "\n");
         QVERIFY2(!expected.isEmpty(), qPrintable("Missing golden file " + path + "; run with OFM_UPDATE_GOLDEN=1"));
-        QVERIFY2(html.toUtf8() == expected,
-                 qPrintable(name + ".html differs at " + firstDifference(QString::fromUtf8(expected), html)));
+        const auto actual = html.toUtf8().replace("\r\n", "\n");
+        QVERIFY2(actual == expected,
+                 qPrintable(name + ".html differs at " +
+                            firstDifference(QString::fromUtf8(expected), QString::fromUtf8(actual))));
     }
 
     void goldenPdfPageCount_data() { addGoldenRows(); }
@@ -746,6 +748,39 @@ private slots:
             QCOMPARE(file.write(pdf), pdf.size());
         }
         QCOMPARE(pages, pdfPages);
+    }
+
+    void reportUsesCapturedTimeZoneOrExplicitUtc()
+    {
+        QJsonObject withZoneSnapshot;
+        QByteArray digest;
+        QString html, error;
+        QVERIFY2(loadGoldenSnapshot("audience-recorded-en", withZoneSnapshot, digest, error), qPrintable(error));
+        QVERIFY2(report::measurementReportHtml(withZoneSnapshot, digest, defaultLayout(), html, error),
+                 qPrintable(error));
+        QVERIFY(html.contains("<tr><td>10:55:00</td><td>FOH &lt;literal&gt;</td><td>Pre-check documented</td></tr>"));
+        QVERIFY(html.contains("2026-11-03 13:00:00 Europe/Berlin (12:00:00 UTC)"));
+
+        QJsonObject withoutZoneSnapshot;
+        QVERIFY2(loadGoldenSnapshot("audience-recorded-de", withoutZoneSnapshot, digest, error), qPrintable(error));
+        auto measurement = withoutZoneSnapshot.value("measurement").toObject();
+        auto evidence = measurement.value("recordingEvidence").toObject();
+        evidence.insert("measurementTimeZone", QString());
+        auto points = evidence.value("points").toArray();
+        auto firstPoint = points.first().toObject();
+        firstPoint.insert("measurementTimeZone", QString());
+        points[0] = firstPoint;
+        evidence.insert("points", points);
+        measurement.insert("recordingEvidence", evidence);
+        withoutZoneSnapshot.insert("measurement", measurement);
+
+        QVERIFY2(report::measurementReportHtml(withoutZoneSnapshot, digest, defaultLayout(), html, error),
+                 qPrintable(error));
+        QVERIFY(html.contains("2026-11-04 08:00:00 UTC"));
+        QVERIFY(html.contains("08:00:04 UTC"));
+        QVERIFY(html.contains("07:55:00 UTC"));
+        QVERIFY(html.contains("2026-11-04 08:30:15 UTC"));
+        QVERIFY(!html.contains("Europe/Berlin"));
     }
 
     // The report does not depend on system fonts: text, headers, footers and the chart use the bundled Roboto.

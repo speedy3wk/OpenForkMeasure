@@ -198,8 +198,8 @@ void InputSource::fromJSON(QJsonObject data, const SourceList* list) noexcept
         return static_cast<unsigned int>(value.toInt(static_cast<int>(defaultValue)));
     };
 
-    setGain(data["gain"].toDouble(gain()));
-    setOffset(data["offset"].toDouble(offset()));
+    setGain(data.value("gain").toDouble(gain()));
+    setOffset(data.value("offset").toDouble(offset()));
     const auto location = data.value("locationCorrection").toObject();
     if (!location.contains("enabled") || location.value("enabled").isBool()) {
         setLocationCorrection(workspace::LocationCorrection::fromJson(location));
@@ -208,31 +208,33 @@ void InputSource::fromJSON(QJsonObject data, const SourceList* list) noexcept
         emit configurationErrorChanged();
         qWarning().noquote() << "Input location correction:" << m_configurationError;
     }
-    setDelay(castUInt(data["delay"], delay()));
-    setAverage(castUInt(data["average"], average()));
-    setDataChanel(castUInt(data["dataChanel"], dataChanel()));
-    setReferenceChanel(castUInt(data["referenceChanel"], referenceChanel()));
+    setDelay(castUInt(data.value("delay"), delay()));
+    setAverage(castUInt(data.value("average"), average()));
+    setDataChanel(castUInt(data.value("dataChanel"), dataChanel()));
+    setReferenceChanel(castUInt(data.value("referenceChanel"), referenceChanel()));
 
-    setMode(data["mode"].toInt(mode()));
-    setAverageType(data["averageType"].toInt(averageType()));
-    setFiltersFrequency(data["filtersFrequency"].toInt(filtersFrequency()));
-    setWindowFunctionType(data["window.type"].toInt(m_windowFunctionType));
-    setPolarity(data["polarity"].toBool(polarity()));
-    selectDevice(data["deviceName"].toString(deviceName()));
-    setInputFilter(data["inputFilters"].toInt(inputFilter()));
+    setMode(data.value("mode").toInt(mode()));
+    setAverageType(data.value("averageType").toInt(averageType()));
+    setFiltersFrequency(data.value("filtersFrequency").toInt(filtersFrequency()));
+    setWindowFunctionType(data.value("window.type").toInt(m_windowFunctionType));
+    setPolarity(data.value("polarity").toBool(polarity()));
+    selectDevice(data.value("deviceName").toString(deviceName()));
+    setInputFilter(data.value("inputFilters").toInt(inputFilter()));
     setLevelResponse(data.contains("levelResponse") ? data.value("levelResponse").toVariant()
                                                     : QVariant::fromValue(Meter::Exponential));
     setLastCalibration(data.value("lastCalibration").toObject());
 
-    QJsonObject calibration = data["calibration"].toObject();
+    const QJsonObject calibration = data.value("calibration").toObject();
     if (!calibration.isEmpty()) {
-        QJsonArray calibrationListJson = calibration["list"].toArray();
+        const QJsonArray calibrationListJson = calibration.value("list").toArray();
         m_calibrationList.clear();
-        for (auto calibrationRowRef : calibrationListJson) {
-            auto calibrationRowJson = calibrationRowRef.toArray();
-            float frequency = static_cast<float>(calibrationRowJson[0].toDouble(0.0)),
-                  gain = static_cast<float>(calibrationRowJson[1].toDouble(0.0)),
-                  phase = static_cast<float>(calibrationRowJson[2].toDouble(0.0));
+        for (qsizetype i = 0; i < calibrationListJson.size(); ++i) {
+            const QJsonArray calibrationRowJson = calibrationListJson.at(i).toArray();
+            if (calibrationRowJson.size() < 3)
+                continue;
+            float frequency = static_cast<float>(calibrationRowJson.at(0).toDouble(0.0)),
+                  gain = static_cast<float>(calibrationRowJson.at(1).toDouble(0.0)),
+                  phase = static_cast<float>(calibrationRowJson.at(2).toDouble(0.0));
             m_calibrationList.append({frequency, gain, phase});
         }
 
@@ -240,7 +242,7 @@ void InputSource::fromJSON(QJsonObject data, const SourceList* list) noexcept
         emit calibrationLoadedChanged(m_calibrationLoaded);
         applyCalibration();
 
-        setCalibration(calibration["enabled"].toBool());
+        setCalibration(calibration.value("enabled").toBool());
     }
 }
 

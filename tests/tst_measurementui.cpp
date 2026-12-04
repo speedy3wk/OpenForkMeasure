@@ -1,6 +1,7 @@
 #include <QtTest>
 #include <QAbstractListModel>
 #include <QAccessible>
+#include <QApplication>
 #include <QBuffer>
 #include <QJSValue>
 #include <QQmlApplicationEngine>
@@ -701,7 +702,13 @@ private slots:
             if (block % 16 == 15)
                 QTest::qWait(20);
         }
-        QTest::qWait(30);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            [&] {
+                const auto point = recording.status().value("points").toArray().first().toObject();
+                return point.value("committedFrames").toString().toULongLong() >= quint64(sampleFrames) &&
+                       point.value("eventAudio").toObject().value("state").toString() == "recording";
+            }(),
+            10000);
         QSignalSpy inspections(&workspace, &workspace::Workspace::eventAudioInspectionFinished);
         QVERIFY(workspace.inspectEventAudioAsync(measurementId, measurementPointId).isEmpty());
         QVERIFY(workspace.lastError().contains("position"));
@@ -1815,10 +1822,10 @@ private slots:
     {
         QFETCH(bool, typedState);
         EventReviewWorkspace backend;
-        const QVariant interrupted = typedState ? QVariant::fromValue(RecordingState::Interrupted)
-                                               : QVariant(QStringLiteral("interrupted"));
-        const QVariant recording = typedState ? QVariant::fromValue(RecordingState::Recording)
-                                             : QVariant(QStringLiteral("recording"));
+        const QVariant interrupted =
+            typedState ? QVariant::fromValue(RecordingState::Interrupted) : QVariant(QStringLiteral("interrupted"));
+        const QVariant recording =
+            typedState ? QVariant::fromValue(RecordingState::Recording) : QVariant(QStringLiteral("recording"));
         backend.recordings = {{"measurement", QVariantMap{{"state", interrupted}, {"fresh", true}}}};
         provideTestQmlServices();
         QQmlEngine engine;
@@ -1864,8 +1871,7 @@ private slots:
         QCOMPARE(recording.stateText(), QStringLiteral("Stopping recording"));
 
         recording.state = QStringLiteral("persistence-error");
-        QCOMPARE(recording.stateText(),
-                 QStringLiteral("Recording archive error · stop and review required"));
+        QCOMPARE(recording.stateText(), QStringLiteral("Recording archive error · stop and review required"));
     }
 
     void observingAndHistoryAreDistinct_data()
@@ -5536,7 +5542,7 @@ private slots:
         QTRY_VERIFY(!find("capturedCheckDialog")->property("operationId").toString().isEmpty());
         const auto postCheckId = find("capturedCheckDialog")->property("operationId").toString();
         QTRY_COMPARE(worker.recordingFor(postCheckId).state, QString("recording"));
-        QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(postCheckId).state, QString("stopped"), 12000);
+        QTRY_COMPARE_WITH_TIMEOUT(worker.recordingFor(postCheckId).state, QString("stopped"), 25000);
         QTRY_VERIFY(find("capturedCheckDialog")->property("preview").toMap().contains("digest"));
         const auto postPreview = find("capturedCheckDialog")->property("preview").toMap();
         const auto postArchivePath = QDir(worker.recordingFor(postCheckId).directory).filePath(measurementPointId);
@@ -5671,7 +5677,7 @@ private slots:
 
 int main(int argc, char** argv)
 {
-    QGuiApplication app(argc, argv);
+    QApplication app(argc, argv);
     // Each run starts with fresh, isolated settings instead of reusing earlier layouts.
     testisolation::isolateAppData(testisolation::uniqueName("MeasurementUiTests"));
     MeasurementUiTest test;

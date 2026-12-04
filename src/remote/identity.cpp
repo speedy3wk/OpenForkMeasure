@@ -6,6 +6,14 @@
 #include <QFileInfo>
 #include <QSaveFile>
 #include <QCryptographicHash>
+#ifdef Q_OS_WIN
+#include <QNtfsPermissionCheckGuard>
+#include <QScopeGuard>
+#include <aclapi.h>
+#include <windows.h>
+#include <string>
+#include <vector>
+#endif
 
 #include <openssl/bio.h>
 #include <openssl/buffer.h>
@@ -44,6 +52,117 @@ QByteArray bioContents(BIO* bio)
     return size > 0 ? QByteArray(data, static_cast<qsizetype>(size)) : QByteArray{};
 }
 
+#ifdef Q_OS_WIN
+bool currentUserSid(std::vector<BYTE>& buffer, PSID& sid)
+{
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+        return false;
+    const auto closeToken = qScopeGuard([token] { CloseHandle(token); });
+    DWORD needed = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &needed);
+    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || needed == 0)
+        return false;
+    buffer.resize(needed);
+    if (!GetTokenInformation(token, TokenUser, buffer.data(), needed, &needed))
+        return false;
+    sid = reinterpret_cast<TOKEN_USER*>(buffer.data())->User.Sid;
+    return sid && IsValidSid(sid);
+}
+
+bool setWindowsOwnerOnlyAcl(const QString& path, bool isDirectory)
+{
+    std::vector<BYTE> sidBuffer;
+    PSID userSid = nullptr;
+    if (!currentUserSid(sidBuffer, userSid))
+        return false;
+    EXPLICIT_ACCESSW access{};
+    access.grfAccessPermissions = FILE_ALL_ACCESS;
+    access.grfAccessMode = SET_ACCESS;
+    access.grfInheritance = isDirectory ? (OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE) : NO_INHERITANCE;
+    access.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    access.Trustee.TrusteeType = TRUSTEE_IS_USER;
+    access.Trustee.ptstrName = reinterpret_cast<LPWSTR>(userSid);
+    PACL acl = nullptr;
+    if (SetEntriesInAclW(1, &access, nullptr, &acl) != ERROR_SUCCESS || !acl)
+        return false;
+    const auto freeAcl = qScopeGuard([acl] { LocalFree(acl); });
+    auto nativePath = QDir::toNativeSeparators(path).toStdWString();
+    return SetNamedSecurityInfoW(nativePath.data(), SE_FILE_OBJECT,
+                                 OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION |
+                                     PROTECTED_DACL_SECURITY_INFORMATION,
+                                 userSid, nullptr, acl, nullptr) == ERROR_SUCCESS;
+}
+
+bool hasWindowsOwnerOnlyAcl(const QString& path)
+{
+    std::vector<BYTE> sidBuffer;
+    PSID userSid = nullptr;
+    if (!currentUserSid(sidBuffer, userSid))
+        return false;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    PSID owner = nullptr;
+    PACL dacl = nullptr;
+    const auto nativePath = QDir::toNativeSeparators(path).toStdWString();
+    if (GetNamedSecurityInfoW(nativePath.c_str(), SE_FILE_OBJECT,
+                              OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, &owner, nullptr, &dacl, nullptr,
+                              &descriptor) != ERROR_SUCCESS)
+        return false;
+    const auto freeDescriptor = qScopeGuard([descriptor] { LocalFree(descriptor); });
+    if (!owner || !IsValidSid(owner) || !EqualSid(owner, userSid))
+        return false;
+    SECURITY_DESCRIPTOR_CONTROL control = 0;
+    DWORD revision = 0;
+    if (!GetSecurityDescriptorControl(descriptor, &control, &revision) || !(control & SE_DACL_PRESENT) ||
+        !(control & SE_DACL_PROTECTED) || !dacl)
+        return false;
+    ACL_SIZE_INFORMATION sizeInfo{};
+    if (!GetAclInformation(dacl, &sizeInfo, sizeof(sizeInfo), AclSizeInformation))
+        return false;
+    for (DWORD i = 0; i < sizeInfo.AceCount; ++i) {
+        LPVOID acePtr = nullptr;
+        if (!GetAce(dacl, i, &acePtr) || !acePtr)
+            return false;
+        const auto* header = reinterpret_cast<const ACE_HEADER*>(acePtr);
+        if (header->AceType == ACCESS_ALLOWED_ACE_TYPE) {
+            const auto* allowed = reinterpret_cast<const ACCESS_ALLOWED_ACE*>(acePtr);
+            auto* aceSid = reinterpret_cast<PSID>(const_cast<DWORD*>(&allowed->SidStart));
+            if (!IsValidSid(aceSid) || !EqualSid(aceSid, userSid))
+                return false;
+        } else if (header->AceType != ACCESS_DENIED_ACE_TYPE) {
+            return false;
+        }
+    }
+    return true;
+}
+#endif
+
+bool restrictToOwner(const QString& path, bool isDirectory)
+{
+    const auto mode = isDirectory ? (QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner)
+                                  : (QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    if (!QFile::setPermissions(path, mode))
+        return false;
+#ifdef Q_OS_WIN
+    return setWindowsOwnerOnlyAcl(path, isDirectory);
+#else
+    return true;
+#endif
+}
+
+bool hasUnsafePermissions(const QFile& file, const QString& path)
+{
+    const auto unsafe = QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
+                        QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
+#ifdef Q_OS_WIN
+    const QNtfsPermissionCheckGuard permissionGuard;
+    return (file.permissions() & unsafe) != 0 || !hasWindowsOwnerOnlyAcl(path);
+#else
+    Q_UNUSED(path);
+    return (file.permissions() & unsafe) != 0;
+#endif
+}
+
 bool writePrivateFile(const QString& path, const QByteArray& contents)
 {
     QSaveFile file(path);
@@ -52,7 +171,7 @@ bool writePrivateFile(const QString& path, const QByteArray& contents)
         file.write(contents) != contents.size() || !file.commit()) {
         return false;
     }
-    return QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    return restrictToOwner(path, false);
 }
 
 bool createFiles(const QString& directory, QString& error)
@@ -138,8 +257,7 @@ bool Identity::loadOrCreate(const QString& directory, QSslCertificate& certifica
         error = QStringLiteral("Cannot create the remote identity directory.");
         return false;
     }
-    QFile directoryInfo(directory);
-    if (!directoryInfo.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner)) {
+    if (!restrictToOwner(directory, true)) {
         error = QStringLiteral("Cannot secure the remote identity directory.");
         return false;
     }
@@ -158,9 +276,7 @@ bool Identity::loadOrCreate(const QString& directory, QSslCertificate& certifica
     }
 
     QFile keyCheck(privatePath);
-    if (!keyCheck.open(QIODevice::ReadOnly) ||
-        (keyCheck.permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
-                                   QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther))) {
+    if (!keyCheck.open(QIODevice::ReadOnly) || hasUnsafePermissions(keyCheck, privatePath)) {
         error = QStringLiteral("The saved TLS private key has unsafe permissions.");
         return false;
     }
@@ -239,10 +355,8 @@ bool Identity::readPrivateFile(const QString& directory, const QString& name, QB
     if (!exists)
         return true;
     QFile file(path);
-    const auto unsafe = QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup |
-                        QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther;
     if (info.isSymLink() || !info.isFile() || info.size() > 16384 || !file.open(QIODevice::ReadOnly) ||
-        (file.permissions() & unsafe)) {
+        hasUnsafePermissions(file, path)) {
         error = QStringLiteral("Saved remote credentials are inaccessible or have unsafe permissions.");
         return false;
     }
@@ -253,8 +367,7 @@ bool Identity::readPrivateFile(const QString& directory, const QString& name, QB
 bool Identity::savePrivateFile(const QString& directory, const QString& name, const QByteArray& contents,
                                QString& error)
 {
-    if (!QDir().mkpath(directory) ||
-        !QFile::setPermissions(directory, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner) ||
+    if (!QDir().mkpath(directory) || !restrictToOwner(directory, true) ||
         QFileInfo(QDir(directory).filePath(name)).isSymLink() ||
         !writePrivateFile(QDir(directory).filePath(name), contents)) {
         error = QStringLiteral("Cannot securely save remote credentials.");

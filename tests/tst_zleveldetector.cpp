@@ -164,12 +164,12 @@ private slots:
         QTest::addColumn<double>("referenceDb");
         QTest::addColumn<double>("toleranceDb");
         for (auto rate : {44100u, 48000u, 96000u}) {
-            const auto name = [rate](const char* signal) { return qPrintable(QString("%1-%2").arg(rate).arg(signal)); };
-            QTest::newRow(name("cycle-31.5Hz")) << rate << 31.5 << 1.0 << 1.0 << 2.5 << 2.0;
-            QTest::newRow(name("cycle-500Hz")) << rate << 500.0 << 1.0 << 1.0 << 3.5 << 1.0;
-            QTest::newRow(name("cycle-8kHz")) << rate << 8000.0 << 1.0 << 1.0 << 3.4 << 2.0;
-            QTest::newRow(name("positive-half-500Hz")) << rate << 500.0 << 0.5 << 1.0 << 2.4 << 1.0;
-            QTest::newRow(name("negative-half-500Hz")) << rate << 500.0 << 0.5 << -1.0 << 2.4 << 1.0;
+            const auto name = [rate](const char* signal) { return QString("%1-%2").arg(rate).arg(signal).toUtf8(); };
+            QTest::newRow(name("cycle-31.5Hz").constData()) << rate << 31.5 << 1.0 << 1.0 << 2.5 << 2.0;
+            QTest::newRow(name("cycle-500Hz").constData()) << rate << 500.0 << 1.0 << 1.0 << 3.5 << 1.0;
+            QTest::newRow(name("cycle-8kHz").constData()) << rate << 8000.0 << 1.0 << 1.0 << 3.4 << 2.0;
+            QTest::newRow(name("positive-half-500Hz").constData()) << rate << 500.0 << 0.5 << 1.0 << 2.4 << 1.0;
+            QTest::newRow(name("negative-half-500Hz").constData()) << rate << 500.0 << 0.5 << -1.0 << 2.4 << 1.0;
         }
     }
 

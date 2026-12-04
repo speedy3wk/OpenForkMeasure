@@ -196,7 +196,7 @@ function(openforkmeasure_add_app_test target)
 endfunction()
 
 openforkmeasure_add_app_test(tst_measurementui)
-target_link_libraries(tst_measurementui PRIVATE Qt6::QuickTest)
+target_link_libraries(tst_measurementui PRIVATE Qt6::QuickTest Qt6::Widgets)
 
 add_executable(tst_measurementreport
     ../src/assessment/assessment.cpp
@@ -444,6 +444,7 @@ add_test(NAME remote COMMAND tst_remote)
 set_tests_properties(remote PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 240)
 
 openforkmeasure_add_app_test(tst_commonui)
+target_link_libraries(tst_commonui PRIVATE Qt6::Widgets)
 add_test(NAME commonui COMMAND tst_commonui)
 set_tests_properties(commonui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
 
@@ -574,6 +575,7 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     add_test(NAME workerinput COMMAND tst_workerinput)
 endif()
 add_test(NAME settings COMMAND tst_settings)
+set_tests_properties(settings PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 if(UNIX)
     find_program(OPENFORKMEASURE_REPORT_BASH bash)
     find_program(OPENFORKMEASURE_REPORT_PYTHON python3)

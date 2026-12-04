@@ -221,10 +221,10 @@ Workspace::TimelineRead Workspace::prepareRecordingTimeline(const QString& measu
     }
     // A null zone was not captured; clock-window curves are then unavailable.
     const auto evidence = recording.toJson();
-    const auto zoneValue = evidence.value("measurementTimeZone");
-    read.zoneCaptured = zoneValue.isString();
+    const auto zoneId = evidence.value("measurementTimeZone").toString();
+    read.zoneCaptured = !zoneId.isEmpty();
     if (read.zoneCaptured)
-        read.zone = QTimeZone(zoneValue.toString().toUtf8());
+        read.zone = QTimeZone(zoneId.toUtf8());
     read.directory = QDir(evidence.value("directory").toString()).filePath(measurementPointId);
     return read;
 }
@@ -469,7 +469,7 @@ bool reportPointTimeline(const QString& measurementId, const QString& directory,
         return false;
     }
     // The clock windows follow the frozen measurement time zone, as the recording's halfHourLeqA did.
-    const auto zone = point.timeZone && !point.timeZone->isNull() ? QTimeZone(point.timeZone->toUtf8()) : QTimeZone();
+    const auto zone = point.timeZone && !point.timeZone->isEmpty() ? QTimeZone(point.timeZone->toUtf8()) : QTimeZone();
     QString readError;
     if (!archive.reportTimeline(timeline, readError, binSeconds, zone)) {
         error = Workspace::tr("Cannot calculate the report timeline: %1").arg(readError);
