@@ -73,10 +73,15 @@ $VcpkgRoot = if ($env:VCPKG_ROOT) {
 } else {
     Join-Path $WindowsRoot "vcpkg"
 }
-$OpenSslRoot = if ($env:OPENSSL_ROOT_DIR) {
+$OpenSslRuntimeName = "libcrypto-3-$($Architecture.OpenSslSuffix).dll"
+$VcpkgOpenSslRoot = Join-Path $VcpkgRoot "installed\$($Architecture.Triplet)"
+$OpenSslRoot = if (
+    $env:OPENSSL_ROOT_DIR -and
+    (Test-Path (Join-Path $env:OPENSSL_ROOT_DIR "bin\$OpenSslRuntimeName"))
+) {
     [IO.Path]::GetFullPath($env:OPENSSL_ROOT_DIR)
 } else {
-    Join-Path $VcpkgRoot "installed\$($Architecture.Triplet)"
+    $VcpkgOpenSslRoot
 }
 $AqtVenv = Join-Path $WindowsRoot "aqt-venv"
 $AqtExecutable = Join-Path $AqtVenv "Scripts\aqt.exe"
@@ -327,7 +332,7 @@ function Install-Vcpkg {
         Invoke-Native (Join-Path $VcpkgRoot "bootstrap-vcpkg.bat") @("-disableMetrics")
     }
 
-    $cryptoDll = Join-Path $OpenSslRoot "bin\libcrypto-3-$($Architecture.OpenSslSuffix).dll"
+    $cryptoDll = Join-Path $OpenSslRoot "bin\$OpenSslRuntimeName"
     if ((Test-Path $cryptoDll) -and -not $Force) {
         return
     }
@@ -410,7 +415,7 @@ function Invoke-Doctor {
     Write-Host ("[{0}] OpenSSL 3.5+: {1}" -f $(if ($openSslOk) { "ok" } else { "fail" }), $(if ($openSslVersion) { "$openSslVersion at $OpenSslRoot" } else { "not found at $OpenSslRoot" }))
     $failed = $failed -or -not $openSslOk
 
-    $cryptoDll = Join-Path $OpenSslRoot "bin\libcrypto-3-$($Architecture.OpenSslSuffix).dll"
+    $cryptoDll = Join-Path $OpenSslRoot "bin\$OpenSslRuntimeName"
     $sslDll = Join-Path $OpenSslRoot "bin\libssl-3-$($Architecture.OpenSslSuffix).dll"
     $dllsOk = (Test-Path $cryptoDll) -and (Test-Path $sslDll)
     Write-Host ("[{0}] OpenSSL runtime DLLs: {1}" -f $(if ($dllsOk) { "ok" } else { "fail" }), $(if ($dllsOk) { "found" } else { "missing" }))

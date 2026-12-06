@@ -54,6 +54,7 @@ if not defined OFM_WINDOWS_ARCH (
 if /i "%OFM_WINDOWS_ARCH%"=="arm64" (
     set "OFM_QT_DIRECTORY=msvc2022_arm64"
     set "OFM_VCPKG_TRIPLET=arm64-windows"
+    set "OFM_OPENSSL_RUNTIME=libcrypto-3-arm64.dll"
     set "OFM_CMAKE_PRESET=windows-arm64"
     if not defined OFM_QT_HOST_ROOT set "OFM_QT_HOST_ROOT=%OFM_WINDOWS_ROOT%\Qt\%OFM_QT_VERSION%\msvc2022_64"
     set "OFM_VS_COMPONENT=Microsoft.VisualStudio.Component.VC.Tools.ARM64"
@@ -61,6 +62,7 @@ if /i "%OFM_WINDOWS_ARCH%"=="arm64" (
 ) else if /i "%OFM_WINDOWS_ARCH%"=="x64" (
     set "OFM_QT_DIRECTORY=msvc2022_64"
     set "OFM_VCPKG_TRIPLET=x64-windows"
+    set "OFM_OPENSSL_RUNTIME=libcrypto-3-x64.dll"
     set "OFM_CMAKE_PRESET=windows"
     set "OFM_VS_COMPONENT=Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
     set "OFM_VS_TARGET_ARCH=x64"
@@ -78,14 +80,16 @@ if /i "%PROCESSOR_ARCHITEW6432%"=="ARM64" (
 if not defined OFM_QT_PREFIX set "OFM_QT_PREFIX=%OFM_WINDOWS_ROOT%\Qt\%OFM_QT_VERSION%\%OFM_QT_DIRECTORY%"
 if /i "%OFM_WINDOWS_ARCH%"=="x64" if not defined OFM_QT_HOST_ROOT set "OFM_QT_HOST_ROOT=%OFM_QT_PREFIX%"
 if defined VCPKG_ROOT (
-    if not defined OPENSSL_ROOT_DIR set "OPENSSL_ROOT_DIR=%VCPKG_ROOT%\installed\%OFM_VCPKG_TRIPLET%"
+    set "OFM_VCPKG_OPENSSL_ROOT=%VCPKG_ROOT%\installed\%OFM_VCPKG_TRIPLET%"
 ) else if defined VCPKG_INSTALLATION_ROOT (
     set "VCPKG_ROOT=%VCPKG_INSTALLATION_ROOT%"
-    if not defined OPENSSL_ROOT_DIR set "OPENSSL_ROOT_DIR=%VCPKG_ROOT%\installed\%OFM_VCPKG_TRIPLET%"
+    set "OFM_VCPKG_OPENSSL_ROOT=%VCPKG_ROOT%\installed\%OFM_VCPKG_TRIPLET%"
 ) else (
     set "VCPKG_ROOT=%OFM_WINDOWS_ROOT%\vcpkg"
-    if not defined OPENSSL_ROOT_DIR set "OPENSSL_ROOT_DIR=%VCPKG_ROOT%\installed\%OFM_VCPKG_TRIPLET%"
+    set "OFM_VCPKG_OPENSSL_ROOT=%VCPKG_ROOT%\installed\%OFM_VCPKG_TRIPLET%"
 )
+if not defined OPENSSL_ROOT_DIR set "OPENSSL_ROOT_DIR=%OFM_VCPKG_OPENSSL_ROOT%"
+if defined OPENSSL_ROOT_DIR if not exist "%OPENSSL_ROOT_DIR%\bin\%OFM_OPENSSL_RUNTIME%" set "OPENSSL_ROOT_DIR=%OFM_VCPKG_OPENSSL_ROOT%"
 
 set "PATH=%OFM_QT_PREFIX%\bin;%OPENSSL_ROOT_DIR%\bin;%LOCALAPPDATA%\Microsoft\WinGet\Links;%ProgramFiles%\CMake\bin;%PATH%"
 if defined CMAKE_PREFIX_PATH (

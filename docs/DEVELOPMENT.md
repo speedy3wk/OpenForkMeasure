@@ -76,8 +76,9 @@ Set `OFM_QT_PREFIX`, `OFM_QT_HOST_ROOT`, `VCPKG_ROOT` and `OPENSSL_ROOT_DIR` to
 use existing installations instead. `build.bat` discovers `vswhere`, loads
 `VsDevCmd.bat` for the selected architecture and prepends the selected Qt and
 OpenSSL runtime directories, so a Visual Studio Developer Command Prompt is not
-required. Use `build.bat doctor` to diagnose missing or mismatched
-prerequisites.
+required. An `OPENSSL_ROOT_DIR` without the runtime DLL for the selected
+architecture is ignored in favor of the matching vcpkg installation. Use
+`build.bat doctor` to diagnose missing or mismatched prerequisites.
 
 The cross-build wrappers use existing installations; they do not install Qt,
 the Android SDK/NDK, or Xcode. By default, cross-build kits and
