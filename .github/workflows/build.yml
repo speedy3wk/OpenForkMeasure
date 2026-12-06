@@ -189,7 +189,6 @@ jobs:
         env:
           VERSION: ${{ needs.meta.outputs.version }}
           APPIMAGE_EXTRACT_AND_RUN: '1'
-          QML_SOURCES_PATHS: ${{ github.workspace }}/qml
         run: |
           mkdir -p dist
           OFM_QT_PREFIX="$QT_ROOT_DIR" \

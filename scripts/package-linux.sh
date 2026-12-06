@@ -34,7 +34,6 @@ esac
 
 tools="${OFM_LINUXDEPLOY_ROOT:-${OFM_LINUX_ROOT:-$HOME/ofm-linux}/tools}"
 linuxdeploy="$tools/linuxdeploy-$linuxdeploy_arch.AppImage"
-plugin="$tools/linuxdeploy-plugin-qt-$linuxdeploy_arch.AppImage"
 base=https://github.com/linuxdeploy
 
 mkdir -p "$tools"
@@ -44,13 +43,6 @@ if [[ ! -x "$linuxdeploy" ]]; then
         "$base/linuxdeploy/releases/download/continuous/linuxdeploy-$linuxdeploy_arch.AppImage"
     chmod +x "$linuxdeploy"
 fi
-if [[ ! -x "$plugin" ]]; then
-    curl -fL --retry 3 \
-        -o "$plugin" \
-        "$base/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-$linuxdeploy_arch.AppImage"
-    chmod +x "$plugin"
-fi
-
 appdir="$output"
 if [[ "$mode" == appimage ]]; then
     appdir="$(dirname "$output")/AppDir"
@@ -98,11 +90,8 @@ if [[ "$mode" == appimage ]]; then
 fi
 
 APPIMAGE_EXTRACT_AND_RUN=1 \
-QML_SOURCES_PATHS="$repo/qml" \
-QMAKE="$qt_prefix/bin/qmake" \
     "$linuxdeploy" \
     --appdir "$appdir" \
-    --plugin qt \
     --desktop-file "$appdir/usr/share/applications/OpenForkMeasure.desktop" \
     --icon-file "$appdir/usr/share/pixmaps/OpenForkMeasure.png" \
     --library "$ssl" \
