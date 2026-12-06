@@ -171,6 +171,7 @@ brew install cmake ninja qtbase qtdeclarative qttools openssl
 # Native Ubuntu setup (one time)
 scripts/setup-linux.sh
 scripts/setup-linux.sh --doctor
+./build.sh linux
 
 # Windows Command Prompt (one-time bootstrap)
 build.bat setup

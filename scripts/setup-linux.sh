@@ -234,6 +234,6 @@ if [[ "$dry_run" == false ]]; then
     run_doctor
 fi
 
-printf '\nReady. The build wrapper discovers this installation automatically:\n'
-printf '  ./build.sh\n'
+printf '\nReady. The Linux build wrapper discovers this installation automatically:\n'
+printf '  ./build.sh linux\n'
 printf '  ./build.sh test\n'

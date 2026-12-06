@@ -59,7 +59,7 @@ toolchain with:
 scripts/setup-linux.sh --dry-run
 scripts/setup-linux.sh
 scripts/setup-linux.sh --doctor
-./build.sh
+./build.sh linux
 ./build.sh test
 ```
 
