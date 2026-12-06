@@ -80,6 +80,7 @@ crypto="$openssl_prefix/lib/libcrypto.so.3"
 
 mkdir -p "$appdir/usr/lib" "$appdir/usr/plugins" "$appdir/usr/qml"
 cp -a "$qt_prefix/lib"/libQt6*.so* "$appdir/usr/lib/"
+cp -a "$qt_prefix/lib"/libicu*.so* "$appdir/usr/lib/"
 cp -a "$qt_prefix/plugins"/. "$appdir/usr/plugins/"
 cp -a "$qt_prefix/qml"/. "$appdir/usr/qml/"
 cp -a "$ssl" "$crypto" "$appdir/usr/lib/"
