@@ -53,11 +53,23 @@
     },
     {
       "name": "windows",
-      "displayName": "Windows (Visual Studio 2022)",
-      "generator": "Visual Studio 17 2022",
-      "architecture": "x64",
-      "binaryDir": "${sourceDir}/build-windows",
+      "displayName": "Windows (MSVC 2022 + Ninja)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-windows-x64",
       "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "OPENFORKMEASURE_BUILD_TESTS": "ON",
+        "OPENFORKMEASURE_GRAPHICS_BACKEND": "OPENGL",
+        "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}"
+      }
+    },
+    {
+      "name": "windows-arm64",
+      "displayName": "Windows ARM64 (MSVC 2022 + Ninja)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-windows-arm64",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
         "OPENFORKMEASURE_BUILD_TESTS": "ON",
         "OPENFORKMEASURE_GRAPHICS_BACKEND": "OPENGL",
         "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}"
@@ -104,7 +116,8 @@
     { "name": "macos-opengl", "configurePreset": "macos-opengl" },
     { "name": "macos-deploy", "configurePreset": "macos-deploy" },
     { "name": "linux", "configurePreset": "linux" },
-    { "name": "windows", "configurePreset": "windows", "configuration": "Release" },
+    { "name": "windows", "configurePreset": "windows" },
+    { "name": "windows-arm64", "configurePreset": "windows-arm64" },
     { "name": "ios", "configurePreset": "ios", "configuration": "Release" },
     { "name": "android", "configurePreset": "android" }
   ],
@@ -127,7 +140,11 @@
     {
       "name": "windows",
       "configurePreset": "windows",
-      "configuration": "Release",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "windows-arm64",
+      "configurePreset": "windows-arm64",
       "output": { "outputOnFailure": true }
     }
   ]

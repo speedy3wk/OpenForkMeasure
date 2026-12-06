@@ -9,6 +9,8 @@ if /i "%mode%"=="help" goto help
 if /i "%mode%"=="-h" goto help
 if /i "%mode%"=="--help" goto help
 if /i "%mode%"=="clean" goto clean
+if /i "%mode%"=="setup" goto setup
+if /i "%mode%"=="doctor" goto doctor
 if /i "%mode%"=="local" goto build
 if /i "%mode%"=="windows" goto build
 if /i "%mode%"=="test" goto test
@@ -16,63 +18,152 @@ if /i "%mode%"=="test" goto test
 echo Unsupported command: %mode% 1>&2
 goto help_error
 
-:build
-where cmake >nul 2>nul
-if errorlevel 1 (
-    echo CMake was not found. Install CMake 3.24 or newer and add it to PATH. 1>&2
+:prepare
+call :setpaths
+if errorlevel 1 exit /b %errorlevel%
+
+set "VS_INSTALL="
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if exist "%VSWHERE%" (
+    for /f "usebackq tokens=*" %%I in (`"%VSWHERE%" -latest -products * -requires %OFM_VS_COMPONENT% -property installationPath`) do set "VS_INSTALL=%%I"
+)
+if not defined VS_INSTALL (
+    echo Visual Studio 2022 C++ Build Tools were not found. 1>&2
+    echo Run "build.bat setup" or install the Desktop development with C++ workload. 1>&2
     exit /b 1
 )
-if defined OFM_QT_PREFIX (
-    if defined CMAKE_PREFIX_PATH (
-        set "CMAKE_PREFIX_PATH=%OFM_QT_PREFIX%;%CMAKE_PREFIX_PATH%"
+call "%VS_INSTALL%\Common7\Tools\VsDevCmd.bat" -no_logo -arch=%OFM_VS_TARGET_ARCH% -host_arch=%OFM_VS_HOST_ARCH% >nul
+if errorlevel 1 (
+    echo Could not initialize the Visual Studio developer environment. 1>&2
+    exit /b 1
+)
+exit /b 0
+
+:setpaths
+if not defined OFM_WINDOWS_ROOT set "OFM_WINDOWS_ROOT=%USERPROFILE%\ofm-windows"
+if not defined OFM_QT_VERSION set "OFM_QT_VERSION=6.12.0"
+if not defined OFM_WINDOWS_ARCH (
+    if /i "%PROCESSOR_ARCHITEW6432%"=="ARM64" (
+        set "OFM_WINDOWS_ARCH=arm64"
+    ) else if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" (
+        set "OFM_WINDOWS_ARCH=arm64"
     ) else (
-        set "CMAKE_PREFIX_PATH=%OFM_QT_PREFIX%"
+        set "OFM_WINDOWS_ARCH=x64"
     )
 )
-cmake --preset windows
+if /i "%OFM_WINDOWS_ARCH%"=="arm64" (
+    set "OFM_QT_DIRECTORY=msvc2022_arm64"
+    set "OFM_VCPKG_TRIPLET=arm64-windows"
+    set "OFM_CMAKE_PRESET=windows-arm64"
+    set "OFM_VS_COMPONENT=Microsoft.VisualStudio.Component.VC.Tools.ARM64"
+    set "OFM_VS_TARGET_ARCH=arm64"
+) else if /i "%OFM_WINDOWS_ARCH%"=="x64" (
+    set "OFM_QT_DIRECTORY=msvc2022_64"
+    set "OFM_VCPKG_TRIPLET=x64-windows"
+    set "OFM_CMAKE_PRESET=windows"
+    set "OFM_VS_COMPONENT=Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
+    set "OFM_VS_TARGET_ARCH=x64"
+) else (
+    echo OFM_WINDOWS_ARCH must be x64 or arm64. 1>&2
+    exit /b 1
+)
+if /i "%PROCESSOR_ARCHITEW6432%"=="ARM64" (
+    set "OFM_VS_HOST_ARCH=arm64"
+) else if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" (
+    set "OFM_VS_HOST_ARCH=arm64"
+) else (
+    set "OFM_VS_HOST_ARCH=x64"
+)
+if not defined OFM_QT_PREFIX set "OFM_QT_PREFIX=%OFM_WINDOWS_ROOT%\Qt\%OFM_QT_VERSION%\%OFM_QT_DIRECTORY%"
+if defined VCPKG_ROOT (
+    if not defined OPENSSL_ROOT_DIR set "OPENSSL_ROOT_DIR=%VCPKG_ROOT%\installed\%OFM_VCPKG_TRIPLET%"
+) else if defined VCPKG_INSTALLATION_ROOT (
+    set "VCPKG_ROOT=%VCPKG_INSTALLATION_ROOT%"
+    if not defined OPENSSL_ROOT_DIR set "OPENSSL_ROOT_DIR=%VCPKG_ROOT%\installed\%OFM_VCPKG_TRIPLET%"
+) else (
+    set "VCPKG_ROOT=%OFM_WINDOWS_ROOT%\vcpkg"
+    if not defined OPENSSL_ROOT_DIR set "OPENSSL_ROOT_DIR=%VCPKG_ROOT%\installed\%OFM_VCPKG_TRIPLET%"
+)
+
+set "PATH=%OFM_QT_PREFIX%\bin;%OPENSSL_ROOT_DIR%\bin;%LOCALAPPDATA%\Microsoft\WinGet\Links;%ProgramFiles%\CMake\bin;%PATH%"
+if defined CMAKE_PREFIX_PATH (
+    set "CMAKE_PREFIX_PATH=%OFM_QT_PREFIX%;%CMAKE_PREFIX_PATH%"
+) else (
+    set "CMAKE_PREFIX_PATH=%OFM_QT_PREFIX%"
+)
+exit /b 0
+
+:setup
+powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\setup-windows.ps1"
+exit /b %errorlevel%
+
+:doctor
+call :setpaths
 if errorlevel 1 exit /b %errorlevel%
-cmake --build --preset windows --target OpenForkMeasure --parallel
+powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\setup-windows.ps1" -Doctor
+exit /b %errorlevel%
+
+:build
+call :prepare
+if errorlevel 1 exit /b %errorlevel%
+where cmake >nul 2>nul
+if errorlevel 1 (
+    echo CMake was not found. Run "build.bat setup". 1>&2
+    exit /b 1
+)
+where ninja >nul 2>nul
+if errorlevel 1 (
+    echo Ninja was not found. Run "build.bat setup". 1>&2
+    exit /b 1
+)
+cmake --preset %OFM_CMAKE_PRESET%
+if errorlevel 1 exit /b %errorlevel%
+cmake --build --preset %OFM_CMAKE_PRESET% --target OpenForkMeasure --parallel
 exit /b %errorlevel%
 
 :test
+call :prepare
+if errorlevel 1 exit /b %errorlevel%
 where cmake >nul 2>nul
 if errorlevel 1 (
-    echo CMake was not found. Install CMake 3.24 or newer and add it to PATH. 1>&2
+    echo CMake was not found. Run "build.bat setup". 1>&2
     exit /b 1
 )
-if defined OFM_QT_PREFIX (
-    if defined CMAKE_PREFIX_PATH (
-        set "CMAKE_PREFIX_PATH=%OFM_QT_PREFIX%;%CMAKE_PREFIX_PATH%"
-    ) else (
-        set "CMAKE_PREFIX_PATH=%OFM_QT_PREFIX%"
-    )
+where ninja >nul 2>nul
+if errorlevel 1 (
+    echo Ninja was not found. Run "build.bat setup". 1>&2
+    exit /b 1
 )
-cmake --preset windows
+cmake --preset %OFM_CMAKE_PRESET%
 if errorlevel 1 exit /b %errorlevel%
-cmake --build --preset windows --target OpenForkMeasureTests --parallel
+cmake --build --preset %OFM_CMAKE_PRESET% --target OpenForkMeasureTests --parallel
 if errorlevel 1 exit /b %errorlevel%
-ctest --preset windows
+ctest --preset %OFM_CMAKE_PRESET%
 exit /b %errorlevel%
 
 :clean
-for %%D in (build build-windows build-deploy build-opengl) do (
+for %%D in (build build-windows build-windows-ninja build-windows-x64 build-windows-arm64 build-deploy build-opengl) do (
     if exist "%%D" rmdir /s /q "%%D"
 )
 exit /b 0
 
 :help
-echo Usage: build.bat [local^|windows^|test^|clean^|help]
+echo Usage: build.bat [setup^|doctor^|local^|windows^|test^|clean^|help]
 echo.
 echo Commands:
+echo   setup           Install CMake, Ninja, Python, Git, VS C++ tools, Qt and OpenSSL
+echo   doctor          Check the native Windows build prerequisites
 echo   local, windows  Build the Windows app (default)
 echo   test            Build and run Windows tests
 echo   clean           Remove local CMake build directories only
 echo   help            Show this help
 echo.
-echo Requires CMake 3.24+, Visual Studio 2022 C++ tools, Qt 6.12+ and OpenSSL 3.5+.
-echo Set OFM_QT_PREFIX and OPENSSL_ROOT_DIR if CMake cannot find those installations.
+echo The setup command detects x64 or arm64 and stores tools under OFM_WINDOWS_ROOT.
+echo OFM_WINDOWS_ROOT defaults to %%USERPROFILE%%\ofm-windows; OFM_WINDOWS_ARCH overrides detection.
+echo Set OFM_QT_PREFIX, VCPKG_ROOT and OPENSSL_ROOT_DIR to use existing installations.
+echo Requires Windows 10/11, Visual Studio 2022 Build Tools, Qt 6.12+ and OpenSSL 3.5+.
 exit /b 0
 
 :help_error
-echo Usage: build.bat [local^|windows^|test^|clean^|help] 1>&2
+echo Usage: build.bat [setup^|doctor^|local^|windows^|test^|clean^|help] 1>&2
 exit /b 1

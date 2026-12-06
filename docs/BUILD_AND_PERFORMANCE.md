@@ -110,6 +110,13 @@ floor.
 Windows selects MSVC with the matching Qt MSVC 2022 ABI package and defines
 `NOMINMAX` for application and tests so Windows SDK macros do not rewrite chart
 methods or standard-library min/max calls.
+The native local path uses Ninja and `build.bat` initializes the matching
+Visual Studio x64 or ARM64 environment through `vswhere` and `VsDevCmd.bat`;
+`build.bat setup` installs the same Qt, OpenSSL and compiler prerequisites used
+for local validation, and `build.bat doctor` checks their exact locations.
+The macOS llvm-mingw
+cross-build remains an additional x64 compile path and is not the Windows
+release ABI.
 Native tests are built and run before the full application, so test failures
 are reported without waiting for chart compilation. Android test executables
 are built but not run in CI. Windows tests force Qt's

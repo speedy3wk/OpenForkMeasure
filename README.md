@@ -168,7 +168,9 @@ brew install cmake ninja qtbase qtdeclarative qttools openssl
 ./build.sh android        # macOS or Linux; arm64 APK
 ./build.sh test
 
-# Windows Command Prompt
+# Windows Command Prompt (one-time bootstrap)
+build.bat setup
+build.bat doctor
 build.bat
 ```
 

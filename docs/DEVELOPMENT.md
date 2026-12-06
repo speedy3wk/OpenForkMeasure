@@ -52,9 +52,30 @@ configurations. The wrappers are the simplest way to build:
 ./build.sh --help
 ```
 
-On Windows, run `build.bat` or `build.bat test` from Command Prompt. It uses
-the Visual Studio 2022 x64 generator. Set `OFM_QT_PREFIX` if CMake cannot find
-the native Qt kit; set `OPENSSL_ROOT_DIR` for a non-system OpenSSL install.
+On Windows, the native build uses MSVC 2022 with Ninja. From Command Prompt,
+bootstrap a machine once and then check or build it:
+
+```bat
+build.bat setup
+build.bat doctor
+build.bat
+build.bat test
+```
+
+`build.bat setup` detects the native Windows architecture and installs CMake,
+Ninja, Python, Git, the Visual Studio 2022 C++ Build Tools, the pinned Qt 6.12
+MSVC kit and OpenSSL through vcpkg. Native x64 hosts receive the x64 kit and
+Windows on ARM hosts receive the ARM64 kit. Visual Studio installation requires
+an Administrator Command Prompt or PowerShell window. The script is idempotent;
+installed prerequisites are reused. Toolchains are stored under
+`%USERPROFILE%\ofm-windows` by default. Set `OFM_WINDOWS_ROOT` to move them or
+`OFM_WINDOWS_ARCH=x64` / `arm64` to override detection.
+
+Set `OFM_QT_PREFIX`, `VCPKG_ROOT` and `OPENSSL_ROOT_DIR` to use existing
+installations instead. `build.bat` discovers `vswhere`, loads `VsDevCmd.bat`
+for the selected architecture and prepends the selected Qt and OpenSSL runtime
+directories, so a Visual Studio Developer Command Prompt is not required. Use
+`build.bat doctor` to diagnose missing or mismatched prerequisites.
 
 The cross-build wrappers use existing installations; they do not install Qt,
 the Android SDK/NDK, or Xcode. By default, cross-build kits and
@@ -146,10 +167,11 @@ build time and SHA-256. It only collects; build the packages first:
 | Windows | zip passed via `OFM_WINDOWS_PACKAGE` | Windows build (MSVC, or llvm-mingw cross-build from macOS) |
 
 Build directories default to `build/`, `build-ios` and `build-android` in the
-workspace, `$OFM_CROSS_ROOT/build-windows` for the llvm-mingw cross-build, and
-a guest-local directory in the `ofm-linux` Lima VM. The environment variables
-above override these paths. Workspace build outputs are covered by `/build*/`
-in `.gitignore`.
+workspace, `build-windows-x64` or `build-windows-arm64` for native Windows/MSVC,
+`$OFM_CROSS_ROOT/build-windows` for the llvm-mingw cross-build, and a
+guest-local directory in the `ofm-linux` Lima VM. The environment variables
+above override the cross-build paths. Workspace build outputs are covered by
+`/build*/` in `.gitignore`.
 
 `./build.sh clean` removes the native, deployment, iOS, Android and Windows
 build directories on the host, including paths selected through
