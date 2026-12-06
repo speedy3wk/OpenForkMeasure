@@ -512,4 +512,6 @@ install(FILES fonts/Roboto/LICENSE.txt
 if(UNIX AND NOT APPLE AND NOT ANDROID)
     install(FILES OpenForkMeasure.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
     install(FILES icons/openforkmeasure.png DESTINATION ${CMAKE_INSTALL_DATADIR}/pixmaps RENAME OpenForkMeasure.png)
+    install(FILES flatpak/io.github.speedy3wk.OpenForkMeasure.metainfo.xml
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 endif()

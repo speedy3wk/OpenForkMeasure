@@ -149,7 +149,7 @@ ctest --preset %OFM_CMAKE_PRESET%
 exit /b %errorlevel%
 
 :clean
-for %%D in (build build-windows build-windows-ninja build-windows-x64 build-windows-arm64 build-deploy build-opengl) do (
+for %%D in (build-windows-x64 build-windows-arm64) do (
     if exist "%%D" rmdir /s /q "%%D"
 )
 exit /b 0

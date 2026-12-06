@@ -61,6 +61,7 @@ scripts/setup-linux.sh
 scripts/setup-linux.sh --doctor
 ./build.sh linux
 ./build.sh test
+./build.sh linux-deploy
 ```
 
 The script supports x86_64 and ARM64 Ubuntu and installs the apt build/runtime
@@ -73,6 +74,10 @@ script installs a supported current CMake into its private virtual environment.
 CMake 4.5 and newer use the install RPATH while linking the Linux application,
 which avoids the Ninja generator's install-time RPATH relink restriction while
 test executables retain their normal build RPATH.
+`./build.sh deploy` is host-aware: it creates the macOS ZIP on macOS and the
+Flatpak bundle on Linux. The explicit equivalents are `./build.sh macos-deploy`
+and `./build.sh linux-deploy` (`flatpak` is an alias). Both Linux AppImages and
+Flatpaks are produced from the same `linuxdeploy` AppDir preparation.
 
 On Windows, the native build uses MSVC 2022 with Ninja. From Command Prompt,
 bootstrap a machine once and then check or build it:
@@ -189,11 +194,12 @@ build time and SHA-256. It only collects; build the packages first:
 | macOS | `.zip` with a self-contained app bundle | target `OpenForkMeasureDeploy` |
 | iOS | unsigned `.ipa` | Xcode build (`Release-iphoneos`) |
 | Android | `.apk` (unsigned unless a keystore is configured) | target `apk` |
-| Linux | `.tar.gz` of `cmake --install` (needs system Qt) | target `OpenForkMeasure` |
+| Linux | `.flatpak` bundle plus the CI AppImage | `./build.sh linux-deploy`; shared AppDir preparation |
 | Windows | zip passed via `OFM_WINDOWS_PACKAGE` | Windows build (MSVC, or llvm-mingw cross-build from macOS) |
 
-Build directories default to `build/`, `build-ios` and `build-android` in the
-workspace, `build-windows-x64` or `build-windows-arm64` for native Windows/MSVC,
+Build directories are platform-named: `build-macos`, `build-macos-opengl`,
+`build-linux`, `build-windows-x64`/`build-windows-arm64`, `build-ios` and
+`build-android` in the workspace,
 `$OFM_CROSS_ROOT/build-windows` for the llvm-mingw cross-build, and a
 guest-local directory in the `ofm-linux` Lima VM. The environment variables
 above override the cross-build paths. Workspace build outputs are covered by

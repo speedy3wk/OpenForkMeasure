@@ -3,12 +3,13 @@
 # The script only collects; build the packages first (see docs/DEVELOPMENT.md).
 #
 # Build locations (override via environment):
-#   OFM_MACOS_BUILD     build dir with the OpenForkMeasureDeploy output (default: build)
+#   OFM_MACOS_BUILD     build dir with the OpenForkMeasureDeploy output (default: build-macos-deploy)
 #   OFM_IOS_BUILD       Xcode build dir                 (default: ~/ofm-cross/build-ios)
 #   OFM_ANDROID_BUILD   Android build dir               (default: ~/ofm-cross/build-android)
 #   OFM_LINUX_BUILD     local Linux build dir           (used when running on Linux)
 #   OFM_LIMA_INSTANCE   Lima VM holding the Linux build (default: ofm-linux)
 #   OFM_LIMA_BUILD      Linux build dir inside the VM   (default: ~/build)
+#   OFM_FLATPAK_BUNDLE  finished native Linux Flatpak bundle (optional)
 #   OFM_WINDOWS_PACKAGE path to a finished Windows zip  (optional)
 set -euo pipefail
 
@@ -32,7 +33,7 @@ publish() { # <platform> <file>
     collected+=("$name|$(date -r "$file" '+%Y-%m-%d %H:%M')")
 }
 
-macos="${OFM_MACOS_BUILD:-$repo/build}/deploy/OpenForkMeasure-macOS.zip"
+macos="${OFM_MACOS_BUILD:-$repo/build-macos-deploy}/deploy/OpenForkMeasure-macOS.zip"
 if [[ -f "$macos" ]]; then
     publish "macos-$(uname -m)" "$macos"
 else
@@ -51,7 +52,8 @@ else
 fi
 
 android_dir="${OFM_ANDROID_BUILD:-$HOME/ofm-cross/build-android}/android-build/build/outputs/apk/release"
-android_apk="$(ls -t "$android_dir"/*.apk 2>/dev/null | head -1 || true)"
+android_apk="$(find "$android_dir" -maxdepth 1 -type f -name '*.apk' \
+    -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -1 | cut -d' ' -f2-)"
 if [[ -z "$android_apk" ]]; then
     missing+=("Android: $android_dir/*.apk (build target apk)")
 elif [[ "$android_apk" == *unsigned* ]]; then
@@ -66,7 +68,8 @@ if [[ "$(uname -s)" == Linux && -n "${OFM_LINUX_BUILD:-}" ]]; then
     DESTDIR="$stage/linux" cmake --install "$OFM_LINUX_BUILD" --prefix /usr >/dev/null
     tar -C "$stage/linux" -czf "$linux_archive" .
     publish "linux-$(uname -m)" "$linux_archive"
-elif command -v limactl >/dev/null && limactl list -q 2>/dev/null | grep -qx "$lima_vm"; then
+elif command -v limactl >/dev/null &&
+    grep -qx "$lima_vm" <<< "$(limactl list -q 2>/dev/null)"; then
     vm_build="${OFM_LIMA_BUILD:-~/build}"
     if limactl shell "$lima_vm" -- bash -lc "test -x $vm_build/OpenForkMeasure && rm -rf /tmp/ofm-pkg \
         && DESTDIR=/tmp/ofm-pkg cmake --install $vm_build --prefix /usr >/dev/null \
@@ -79,6 +82,17 @@ elif command -v limactl >/dev/null && limactl list -q 2>/dev/null | grep -qx "$l
     fi
 else
     missing+=("Linux: set OFM_LINUX_BUILD or OFM_LIMA_INSTANCE")
+fi
+
+if [[ -n "${OFM_FLATPAK_BUNDLE:-}" && -f "$OFM_FLATPAK_BUNDLE" ]]; then
+    publish "linux-$(uname -m)-flatpak" "$OFM_FLATPAK_BUNDLE"
+elif [[ "$(uname -s)" == Linux ]]; then
+    flatpak_bundle="$(find "$repo/build-flatpak" -maxdepth 1 -type f -name '*.flatpak' -print -quit 2>/dev/null || true)"
+    if [[ -n "$flatpak_bundle" ]]; then
+        publish "linux-$(uname -m)-flatpak" "$flatpak_bundle"
+    else
+        missing+=("Linux Flatpak: build with ./build.sh linux-deploy")
+    fi
 fi
 
 if [[ -n "${OFM_WINDOWS_PACKAGE:-}" && -f "$OFM_WINDOWS_PACKAGE" ]]; then

@@ -4,6 +4,8 @@ set -eu
 repo_dir=$(cd "$(dirname "$0")" && pwd)
 cd "$repo_dir"
 
+host_os=$(uname -s)
+host_arch=$(uname -m)
 mode=${1:-local}
 backend=${2:-metal}
 
@@ -21,12 +23,15 @@ Commands:
   macos [metal|opengl]
                      Build the macOS app (Metal by default)
   linux              Build the Linux app (Linux host only)
+  macos-deploy       Create a self-contained macOS ZIP
+  linux-deploy       Create a self-contained Linux Flatpak bundle
+  flatpak            Alias for linux-deploy
   linux-vm           Build the Linux app in the prepared ofm-linux Lima VM
   ios                Build the unsigned iOS app (macOS host only)
   android            Build the arm64 Android APK (macOS or Linux host)
   windows            Cross-build the Windows x64 app (macOS host only)
   test               Build and run native tests
-  deploy             Create a self-contained macOS ZIP
+  deploy             Deploy for the current host (ZIP on macOS, Flatpak on Linux)
   clean              Remove host CMake build directories
   help               Show this help
 
@@ -64,7 +69,7 @@ qt_version_root() {
 }
 
 setup_native_qt_prefix() {
-	if [ "$(uname -s)" = Linux ]; then
+	if [ "$host_os" = Linux ]; then
 		linux_root=${OFM_LINUX_ROOT:-"$HOME/ofm-linux"}
 		if [ -x "$linux_root/aqt-venv/bin/cmake" ]; then
 			PATH="$linux_root/aqt-venv/bin:$PATH"
@@ -72,17 +77,17 @@ setup_native_qt_prefix() {
 		fi
 	fi
 
-	if [ -z "${OFM_QT_PREFIX:-}" ] && [ "$(uname -s)" = Darwin ]; then
+	if [ -z "${OFM_QT_PREFIX:-}" ] && [ "$host_os" = Darwin ]; then
 		version_root=$(qt_version_root || true)
 		if [ -n "$version_root" ] && [ -d "$version_root/macos" ]; then
 			OFM_QT_PREFIX="$version_root/macos"
 		fi
 	fi
-	if [ -z "${OFM_QT_PREFIX:-}" ] && [ "$(uname -s)" = Linux ]; then
+	if [ -z "${OFM_QT_PREFIX:-}" ] && [ "$host_os" = Linux ]; then
 		linux_root=${OFM_LINUX_ROOT:-"$HOME/ofm-linux"}
 		version_root=$(latest_version_dir "$linux_root/Qt" || true)
 		if [ -n "$version_root" ]; then
-			case "$(uname -m)" in
+			case "$host_arch" in
 				x86_64) qt_directory=gcc_64 ;;
 				aarch64|arm64) qt_directory=gcc_arm64 ;;
 			esac
@@ -104,7 +109,7 @@ setup_native_qt_prefix() {
 		printf 'Qt kit: from CMAKE_PREFIX_PATH or the system default\n'
 	fi
 
-	if [ "$(uname -s)" = Linux ] && [ -z "${OPENSSL_ROOT_DIR:-}" ]; then
+	if [ "$host_os" = Linux ] && [ -z "${OPENSSL_ROOT_DIR:-}" ]; then
 		linux_root=${OFM_LINUX_ROOT:-"$HOME/ofm-linux"}
 		if [ -f "$linux_root/openssl/include/openssl/opensslv.h" ]; then
 			OPENSSL_ROOT_DIR="$linux_root/openssl"
@@ -266,6 +271,26 @@ run_tests() {
 	ctest --preset "$preset"
 }
 
+deploy_macos() {
+	[ "$host_os" = Darwin ] || fail "macOS deployment requires macOS."
+	require_command cmake
+	require_command ninja
+	setup_native_qt_prefix
+	build_app macos-deploy OpenForkMeasureDeploy
+	printf 'Deploy ZIP: build-macos-deploy/deploy/OpenForkMeasure-macOS.zip\n'
+}
+
+deploy_linux_flatpak() {
+	[ "$host_os" = Linux ] || fail "Linux deployment requires Linux."
+	require_command cmake
+	require_command ninja
+	require_command flatpak
+	require_command flatpak-builder
+	setup_native_qt_prefix
+	build_app linux OpenForkMeasure
+	"$repo_dir/scripts/build-flatpak.sh"
+}
+
 validate_build_directory() {
 	build_dir=$1
 	[ -n "$build_dir" ] || fail "Refusing to remove an empty build directory."
@@ -289,7 +314,7 @@ clean_build_directory() {
 
 case "$mode" in
 	local)
-		case "$(uname -s)" in
+		case "$host_os" in
 			Darwin) mode=macos ;;
 			Linux) mode=linux ;;
 			*) fail "Use build.bat for native Windows builds." ;;
@@ -304,7 +329,7 @@ esac
 case "$mode" in
 	macos)
 		[ "$#" -le 2 ] || fail "Too many arguments."
-		[ "$(uname -s)" = Darwin ] || fail "macOS builds require macOS."
+		[ "$host_os" = Darwin ] || fail "macOS builds require macOS."
 		require_command cmake
 		require_command ninja
 		setup_native_qt_prefix
@@ -316,7 +341,7 @@ case "$mode" in
 		build_app "$preset" OpenForkMeasure
 		;;
 	linux)
-		[ "$(uname -s)" = Linux ] || fail "Linux builds must run on Linux."
+		[ "$host_os" = Linux ] || fail "Linux builds must run on Linux."
 		require_command cmake
 		require_command ninja
 		setup_native_qt_prefix
@@ -354,19 +379,24 @@ case "$mode" in
 		require_command cmake
 		require_command ninja
 		setup_native_qt_prefix
-		case "$(uname -s)" in
+		case "$host_os" in
 			Darwin) run_tests macos ;;
 			Linux) run_tests linux ;;
 			*) fail "Use build.bat test for Windows tests." ;;
 		esac
 		;;
+	macos-deploy)
+		deploy_macos
+		;;
+	linux-deploy|flatpak)
+		deploy_linux_flatpak
+		;;
 	deploy)
-		[ "$(uname -s)" = Darwin ] || fail "macOS deployment requires macOS."
-		require_command cmake
-		require_command ninja
-		setup_native_qt_prefix
-		build_app macos-deploy OpenForkMeasureDeploy
-		printf 'Deploy ZIP: build-deploy/deploy/OpenForkMeasure-macOS.zip\n'
+		case "$host_os" in
+			Darwin) deploy_macos ;;
+			Linux) deploy_linux_flatpak ;;
+			*) fail "Deployment is supported on macOS and Linux hosts." ;;
+		esac
 		;;
 	clean)
 		cross_root=${OFM_CROSS_ROOT:-"$HOME/ofm-cross"}
@@ -375,13 +405,11 @@ case "$mode" in
 		windows_build=${OFM_WINDOWS_BUILD:-"$cross_root/build-windows"}
 
 		set -- \
-			"$repo_dir/build" \
-			"$repo_dir/build-deploy" \
-			"$repo_dir/build-cmake" \
-			"$repo_dir/build-measurement-sanitized" \
-			"$repo_dir/build-qt6-opengl" \
+			"$repo_dir/build-macos-deploy" \
+			"$repo_dir/build-macos" \
+			"$repo_dir/build-macos-opengl" \
 			"$repo_dir/build-linux" \
-			"$repo_dir/build-opengl" \
+			"$repo_dir/build-flatpak" \
 			"$repo_dir/build-windows" \
 			"$ios_build" \
 			"$android_build" \

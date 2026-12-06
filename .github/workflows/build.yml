@@ -191,19 +191,10 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: '1'
           QML_SOURCES_PATHS: ${{ github.workspace }}/qml
         run: |
-          cmake --install build --prefix AppDir/usr
-          tools="$RUNNER_TEMP/linuxdeploy"
-          mkdir -p "$tools" dist
-          base=https://github.com/linuxdeploy
-          curl -fsSLo "$tools/linuxdeploy-${{ matrix.arch }}.AppImage" "$base/linuxdeploy/releases/download/continuous/linuxdeploy-${{ matrix.arch }}.AppImage"
-          curl -fsSLo "$tools/linuxdeploy-plugin-qt-${{ matrix.arch }}.AppImage" "$base/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-${{ matrix.arch }}.AppImage"
-          chmod +x "$tools"/*.AppImage
-          # Qt TLS loads libssl at runtime, so linuxdeploy cannot discover it from ELF dependencies.
-          QMAKE="$QT_ROOT_DIR/bin/qmake" "$tools/linuxdeploy-${{ matrix.arch }}.AppImage" --appdir AppDir --plugin qt --output appimage \
-            --desktop-file AppDir/usr/share/applications/OpenForkMeasure.desktop \
-            --icon-file AppDir/usr/share/pixmaps/OpenForkMeasure.png \
-            --library "$OPENSSL_ROOT_DIR/lib/libssl.so.3" --library "$OPENSSL_ROOT_DIR/lib/libcrypto.so.3"
-          mv OpenForkMeasure-*.AppImage "dist/OpenForkMeasure-$VERSION-linux-${{ matrix.arch }}.AppImage"
+          mkdir -p dist
+          OFM_QT_PREFIX="$QT_ROOT_DIR" \
+            scripts/package-linux.sh appimage build \
+            "dist/OpenForkMeasure-$VERSION-linux-${{ matrix.arch }}.AppImage"
 
       - name: Package Windows
         if: needs.meta.outputs.package == 'true' && runner.os == 'Windows'

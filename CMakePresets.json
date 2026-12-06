@@ -10,7 +10,7 @@
       "name": "macos",
       "displayName": "macOS (Metal)",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build",
+      "binaryDir": "${sourceDir}/build-macos",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "OPENFORKMEASURE_BUILD_TESTS": "ON",
@@ -22,7 +22,7 @@
       "name": "macos-opengl",
       "displayName": "macOS (OpenGL)",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build-opengl",
+      "binaryDir": "${sourceDir}/build-macos-opengl",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "OPENFORKMEASURE_BUILD_TESTS": "ON",
@@ -34,7 +34,7 @@
       "name": "macos-deploy",
       "displayName": "macOS deploy package",
       "inherits": "macos",
-      "binaryDir": "${sourceDir}/build-deploy",
+      "binaryDir": "${sourceDir}/build-macos-deploy",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release"
       }

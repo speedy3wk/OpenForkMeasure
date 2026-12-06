@@ -172,6 +172,7 @@ brew install cmake ninja qtbase qtdeclarative qttools openssl
 scripts/setup-linux.sh
 scripts/setup-linux.sh --doctor
 ./build.sh linux
+./build.sh linux-deploy
 
 # Windows Command Prompt (one-time bootstrap)
 build.bat setup

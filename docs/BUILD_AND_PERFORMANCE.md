@@ -51,11 +51,12 @@ building `OpenForkMeasureTests` does not require an app build first.
 macOS deployment passes the selected Qt installation's library directory to
 `macdeployqt`, including optional frameworks in split Homebrew installations.
 Packaging stops on `macdeployqt` errors even when the tool returns exit code zero;
-its output is kept in `build-deploy/deploy/macdeployqt.log`.
+its output is kept in `build-macos-deploy/deploy/macdeployqt.log`.
 Before signing, all bundled Mach-O dependencies are checked for missing libraries
 and references outside the bundle (apart from macOS system libraries), and absolute
 build-machine rpaths are removed. Ad-hoc signing is verified before creating the ZIP.
-Local packaging covers neither notarization nor compatibility with other macOS versions.
+Local packaging uses `build-macos-deploy` and covers neither notarization nor
+compatibility with other macOS versions.
 
 Measurement activation/error notifications are emitted outside the DSP data lock,
 so synchronous UI observers can read shared Leq state while an Input is switched
@@ -96,6 +97,8 @@ for a manual run with *package* enabled:
 - macOS x86_64 and arm64 ZIPs;
 - Windows x64 and arm64 ZIPs (`windeployqt`, app-local MSVC runtime, OpenSSL);
 - Linux x86_64 and aarch64 AppImages (`linuxdeploy`);
+- native Linux Flatpak bundles (`flatpak-builder`, generated from the same
+  `linuxdeploy` AppDir preparation);
 - an Android arm64 APK (signed when a keystore secret exists, otherwise `-unsigned.apk`);
 - an unsigned iOS arm64 IPA (`-ios-unsigned.ipa`; installation requires Apple
   signing and a provisioning profile).

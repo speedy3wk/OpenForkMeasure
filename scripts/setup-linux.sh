@@ -147,6 +147,23 @@ run_doctor() {
         fi
     fi
 
+    for command in flatpak flatpak-builder; do
+        if command_path "$command" >/dev/null; then
+            print_status true "$command" "$(command_path "$command")"
+        else
+            print_status false "$command" "not found"
+            failed=true
+        fi
+    done
+    if command_path flatpak >/dev/null; then
+        if grep -qx flathub <<< "$(flatpak remotes --user --columns=name 2>/dev/null)"; then
+            print_status true "Flathub remote" "installed for user"
+        else
+            print_status false "Flathub remote" "not configured"
+            failed=true
+        fi
+    fi
+
     if [[ -f "$qt_prefix/lib/cmake/Qt6/Qt6Config.cmake" ]]; then
         print_status true "Qt $qt_version" "$qt_prefix"
     else
@@ -186,6 +203,8 @@ if [[ "$skip_apt" == false ]]; then
         pkg-config \
         python3 \
         python3-venv \
+        flatpak \
+        flatpak-builder \
         libasound2-dev \
         libgl1-mesa-dev \
         libxkbcommon-x11-0 \
@@ -200,6 +219,8 @@ fi
 
 if [[ "$dry_run" == false ]]; then
     mkdir -p "$root"
+    run flatpak remote-add --if-not-exists --user \
+        flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 fi
 
 if [[ ! -x "$venv/bin/aqt" || "$force" == true ]]; then

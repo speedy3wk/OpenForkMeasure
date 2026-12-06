@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.speedy3wk.OpenForkMeasure</id>
+  <name>OpenForkMeasure</name>
+  <summary>Measure and tune sound systems</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>
+      OpenForkMeasure analyzes acoustic measurements, records measurement
+      evidence and creates reproducible reports for sound-system work.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.speedy3wk.OpenForkMeasure.desktop</launchable>
+  <url type="homepage">https://github.com/speedy3wk/OpenForkMeasure</url>
+  <provides>
+    <binary>OpenForkMeasure</binary>
+  </provides>
+  <categories>
+    <category>AudioVideo</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+</component>

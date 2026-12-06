@@ -16,7 +16,7 @@ password manager and as [repository secrets](https://docs.github.com/actions/sec
 | Windows | Runs; SmartScreen shows *Windows protected your PC* until the file gains reputation | Authenticode signature with publisher name | Code-signing certificate or Azure Trusted Signing |
 | Android | Unsigned APK **cannot be installed** | Signed APK installs (sideloading) | None — a self-created keystore |
 | iOS/iPadOS | Not installable | Ad hoc, TestFlight or App Store | Apple Developer Program |
-| Linux | AppImage runs (no signing concept) | Optional detached GPG signature | None |
+| Linux | AppImage/Flatpak runs (no signature mechanism required here) | Optional detached GPG signature | None |
 
 ## How the CI workflow uses secrets
 

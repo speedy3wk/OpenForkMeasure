@@ -18,7 +18,15 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-build="${OFM_BUILD_DIR:-$repo/build}"
+if [[ -n "${OFM_BUILD_DIR:-}" ]]; then
+    build="$OFM_BUILD_DIR"
+elif [[ "$(uname -s)" == Darwin && -d "$repo/build-macos" ]]; then
+    build="$repo/build-macos"
+elif [[ "$(uname -s)" == Linux && -d "$repo/build-linux" ]]; then
+    build="$repo/build-linux"
+else
+    build="$repo/build"
+fi
 ratchet=0
 if [ "${1:-}" = "--ratchet" ]; then
     ratchet=1
