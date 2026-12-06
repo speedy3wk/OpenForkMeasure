@@ -222,22 +222,28 @@ function Install-VisualStudio {
 }
 
 function Get-Python {
-    $launcher = Get-Command "py.exe" -All -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-    if ($launcher) {
-        $version = & $launcher.Source -3 --version 2>$null
-        if ($LASTEXITCODE -eq 0 -and "$version" -match "^Python 3\.") {
-            return $launcher.Source
-        }
-    }
     $pythonCommands = Get-Command "python.exe" -All -ErrorAction SilentlyContinue
     foreach ($pythonCommand in $pythonCommands) {
         if ($pythonCommand.Source -like "*\Microsoft\WindowsApps\python.exe") {
             continue
         }
-        $version = & $pythonCommand.Source --version 2>$null
-        if ($LASTEXITCODE -eq 0 -and "$version" -match "^Python 3\.") {
-            return $pythonCommand.Source
+        try {
+            $version = & $pythonCommand.Source --version 2>$null
+            if ($LASTEXITCODE -eq 0 -and "$version" -match "^Python 3\.") {
+                return $pythonCommand.Source
+            }
+        } catch {
+        }
+    }
+    $launcher = Get-Command "py.exe" -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($launcher) {
+        try {
+            $version = & $launcher.Source -3 --version 2>$null
+            if ($LASTEXITCODE -eq 0 -and "$version" -match "^Python 3\.") {
+                return $launcher.Source
+            }
+        } catch {
         }
     }
     return $null
