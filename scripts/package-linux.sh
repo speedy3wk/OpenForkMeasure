@@ -78,6 +78,12 @@ crypto="$openssl_prefix/lib/libcrypto.so.3"
 [[ -f "$ssl" && -f "$crypto" ]] ||
     fail "OpenSSL 3 runtime libraries were not found under $openssl_prefix/lib."
 
+mkdir -p "$appdir/usr/lib" "$appdir/usr/plugins" "$appdir/usr/qml"
+cp -a "$qt_prefix/lib"/libQt6*.so* "$appdir/usr/lib/"
+cp -a "$qt_prefix/plugins"/. "$appdir/usr/plugins/"
+cp -a "$qt_prefix/qml"/. "$appdir/usr/qml/"
+cp -a "$ssl" "$crypto" "$appdir/usr/lib/"
+
 extra=()
 if [[ "$mode" == appimage ]]; then
     extra=(--output appimage)
@@ -87,7 +93,6 @@ fi
 APPIMAGE_EXTRACT_AND_RUN=1 \
 QML_SOURCES_PATHS="$repo/qml" \
 QMAKE="$qt_prefix/bin/qmake" \
-LD_LIBRARY_PATH="$qt_prefix/lib:$openssl_prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
     "$linuxdeploy" \
     --appdir "$appdir" \
     --plugin qt \
