@@ -52,6 +52,25 @@ configurations. The wrappers are the simplest way to build:
 ./build.sh --help
 ```
 
+On native Ubuntu bootstrap the complete native
+toolchain with:
+
+```sh
+scripts/setup-linux.sh --dry-run
+scripts/setup-linux.sh
+scripts/setup-linux.sh --doctor
+./build.sh
+./build.sh test
+```
+
+The script supports x86_64 and ARM64 Ubuntu and installs the apt build/runtime
+development dependencies, the pinned Qt 6.12 kit through `aqtinstall`, and the
+project's verified OpenSSL 3.5.9 build under `~/ofm-linux`. `build.sh`
+discovers those prefixes automatically. Set `OFM_LINUX_ROOT` to change the
+installation root or `OFM_QT_PREFIX` / `OPENSSL_ROOT_DIR` for existing
+installations. On older Ubuntu releases whose apt CMake is below 3.24, the
+script installs a current CMake into its private virtual environment.
+
 On Windows, the native build uses MSVC 2022 with Ninja. From Command Prompt,
 bootstrap a machine once and then check or build it:
 
@@ -111,7 +130,8 @@ Metal toolchain and signing credentials remain external prerequisites.
 
 | Variable | Default or purpose |
 | --- | --- |
-| `OFM_CROSS_ROOT` | `~/ofm-cross`, root for cross-build kits and outputs |
+| `OFM_CROSS_ROOT` | `~/ofm-cross`, root for macOS-host cross-build kits and outputs |
+| `OFM_LINUX_ROOT` | `~/ofm-linux`, root for native Ubuntu dependencies |
 | `OFM_QT_VERSION_ROOT` | Newest version directory under `$OFM_CROSS_ROOT/Qt` |
 | `OFM_QT_IOS_ROOT`, `OFM_QT_ANDROID_ROOT`, `OFM_QT_WINDOWS_ROOT` | Platform Qt kit; inferred from the Qt version root |
 | `OFM_QT_HOST_ROOT` | Desktop Qt host tools for a cross-build; inferred from the host OS |

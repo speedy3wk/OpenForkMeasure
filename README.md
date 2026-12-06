@@ -168,6 +168,10 @@ brew install cmake ninja qtbase qtdeclarative qttools openssl
 ./build.sh android        # macOS or Linux; arm64 APK
 ./build.sh test
 
+# Native Ubuntu setup (one time)
+scripts/setup-linux.sh
+scripts/setup-linux.sh --doctor
+
 # Windows Command Prompt (one-time bootstrap)
 build.bat setup
 build.bat doctor

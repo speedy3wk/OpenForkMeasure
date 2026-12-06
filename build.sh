@@ -64,10 +64,31 @@ qt_version_root() {
 }
 
 setup_native_qt_prefix() {
+	if [ "$(uname -s)" = Linux ]; then
+		linux_root=${OFM_LINUX_ROOT:-"$HOME/ofm-linux"}
+		if [ -x "$linux_root/aqt-venv/bin/cmake" ]; then
+			PATH="$linux_root/aqt-venv/bin:$PATH"
+			export PATH
+		fi
+	fi
+
 	if [ -z "${OFM_QT_PREFIX:-}" ] && [ "$(uname -s)" = Darwin ]; then
 		version_root=$(qt_version_root || true)
 		if [ -n "$version_root" ] && [ -d "$version_root/macos" ]; then
 			OFM_QT_PREFIX="$version_root/macos"
+		fi
+	fi
+	if [ -z "${OFM_QT_PREFIX:-}" ] && [ "$(uname -s)" = Linux ]; then
+		linux_root=${OFM_LINUX_ROOT:-"$HOME/ofm-linux"}
+		version_root=$(latest_version_dir "$linux_root/Qt" || true)
+		if [ -n "$version_root" ]; then
+			case "$(uname -m)" in
+				x86_64) qt_directory=gcc_64 ;;
+				aarch64|arm64) qt_directory=gcc_arm64 ;;
+			esac
+			if [ -n "${qt_directory:-}" ] && [ -d "$version_root/$qt_directory" ]; then
+				OFM_QT_PREFIX="$version_root/$qt_directory"
+			fi
 		fi
 	fi
 
@@ -81,6 +102,15 @@ setup_native_qt_prefix() {
 		printf 'Qt kit: %s\n' "$OFM_QT_PREFIX"
 	else
 		printf 'Qt kit: from CMAKE_PREFIX_PATH or the system default\n'
+	fi
+
+	if [ "$(uname -s)" = Linux ] && [ -z "${OPENSSL_ROOT_DIR:-}" ]; then
+		linux_root=${OFM_LINUX_ROOT:-"$HOME/ofm-linux"}
+		if [ -f "$linux_root/openssl/include/openssl/opensslv.h" ]; then
+			OPENSSL_ROOT_DIR="$linux_root/openssl"
+			export OPENSSL_ROOT_DIR
+			printf 'OpenSSL prefix: %s\n' "$OPENSSL_ROOT_DIR"
+		fi
 	fi
 }
 
