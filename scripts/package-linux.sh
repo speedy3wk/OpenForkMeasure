@@ -87,6 +87,7 @@ fi
 APPIMAGE_EXTRACT_AND_RUN=1 \
 QML_SOURCES_PATHS="$repo/qml" \
 QMAKE="$qt_prefix/bin/qmake" \
+LD_LIBRARY_PATH="$qt_prefix/lib:$openssl_prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
     "$linuxdeploy" \
     --appdir "$appdir" \
     --plugin qt \
