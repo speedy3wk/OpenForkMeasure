@@ -247,6 +247,13 @@ include(cmake/ReportTranslations.cmake)
 qt_add_executable(OpenForkMeasure MACOSX_BUNDLE src/main.cpp ${OPENFORKMEASURE_RESOURCES})
 openforkmeasure_add_report_translations(OpenForkMeasure)
 set_target_properties(OpenForkMeasure PROPERTIES OUTPUT_NAME OpenForkMeasure)
+if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.5"
+        AND CMAKE_GENERATOR MATCHES "Ninja"
+        AND UNIX AND NOT APPLE AND NOT ANDROID)
+    # CMake 4.5's Ninja generator rejects install-time RPATH relinking on Linux
+    # even for ELF targets. Use the install RPATH while linking this target.
+    set_target_properties(OpenForkMeasure PROPERTIES BUILD_WITH_INSTALL_RPATH ON)
+endif()
 target_link_libraries(OpenForkMeasure PRIVATE OpenForkMeasureQmlPlugins)
 
 if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "OPENGL")

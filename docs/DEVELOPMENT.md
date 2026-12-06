@@ -69,7 +69,10 @@ project's verified OpenSSL 3.5.9 build under `~/ofm-linux`. `build.sh`
 discovers those prefixes automatically. Set `OFM_LINUX_ROOT` to change the
 installation root or `OFM_QT_PREFIX` / `OPENSSL_ROOT_DIR` for existing
 installations. On older Ubuntu releases whose apt CMake is below 3.24, the
-script installs a current CMake into its private virtual environment.
+script installs a supported current CMake into its private virtual environment.
+CMake 4.5 and newer use the install RPATH while linking the Linux application,
+which avoids the Ninja generator's install-time RPATH relink restriction while
+test executables retain their normal build RPATH.
 
 On Windows, the native build uses MSVC 2022 with Ninja. From Command Prompt,
 bootstrap a machine once and then check or build it:

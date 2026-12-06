@@ -207,9 +207,9 @@ if [[ ! -x "$venv/bin/aqt" || "$force" == true ]]; then
     run "$venv/bin/pip" install --upgrade "$aqt_source"
 fi
 
-if command_path cmake >/dev/null &&
-   ! version_at_least "$(cmake --version | head -n 1 | sed 's/^cmake version //')" 3.24; then
-    printf 'CMake from apt is older than 3.24; installing a supported version in %s.\n' "$venv"
+cmake_version="$(cmake --version | head -n 1 | sed 's/^cmake version //')"
+if ! version_at_least "$cmake_version" 3.24; then
+    printf 'Installing a supported CMake in %s.\n' "$venv"
     run "$venv/bin/pip" install --upgrade 'cmake>=3.24'
     if [[ "$dry_run" == false ]]; then
         PATH="$venv/bin:$PATH"
