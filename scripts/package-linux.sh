@@ -81,7 +81,13 @@ crypto="$openssl_prefix/lib/libcrypto.so.3"
 mkdir -p "$appdir/usr/lib" "$appdir/usr/plugins" "$appdir/usr/qml"
 cp -a "$qt_prefix/lib"/libQt6*.so* "$appdir/usr/lib/"
 cp -a "$qt_prefix/lib"/libicu*.so* "$appdir/usr/lib/"
-cp -a "$qt_prefix/plugins"/. "$appdir/usr/plugins/"
+for plugin_dir in imageformats platforms styles tls; do
+    if [[ -d "$qt_prefix/plugins/$plugin_dir" ]]; then
+        cp -a "$qt_prefix/plugins/$plugin_dir" "$appdir/usr/plugins/"
+    fi
+done
+mkdir -p "$appdir/usr/plugins/sqldrivers"
+cp -a "$qt_prefix/plugins/sqldrivers/libqsqlite.so" "$appdir/usr/plugins/sqldrivers/"
 cp -a "$qt_prefix/qml"/. "$appdir/usr/qml/"
 cp -a "$ssl" "$crypto" "$appdir/usr/lib/"
 
