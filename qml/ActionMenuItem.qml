@@ -28,4 +28,18 @@ Controls.MenuItem {
             color: Design.Theme.secondary
         }
     }
+
+    Binding {
+        target: control
+        property: "palette.highlight"
+        value: Design.Theme.selection
+        when: Qt.platform.os !== "osx"
+    }
+
+    Binding {
+        target: control
+        property: "palette.highlightedText"
+        value: Design.Theme.foreground
+        when: Qt.platform.os !== "osx"
+    }
 }

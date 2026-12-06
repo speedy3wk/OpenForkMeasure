@@ -4054,6 +4054,30 @@ private slots:
             nestedFirst->height() > startHeight + 20,
             qPrintable(QString("Corner drag did not heighten: %1 -> %2").arg(startHeight).arg(nestedFirst->height())));
 
+        QTest::qWait(350);
+        corner = charts->findChild<QQuickItem*>("analysisCorner-" + rootId + "-" + nestedId);
+        rootFirst = pane(rootSplit = splitItem(rootId), "firstItem");
+        nestedFirst = pane(nestedSplit = splitItem(nestedId), "firstItem");
+        QVERIFY(corner && rootFirst && nestedFirst);
+        const qreal secondStartWidth = rootFirst->width();
+        const qreal secondStartHeight = nestedFirst->height();
+        const auto secondCornerCenter =
+            corner->mapToItem(window.contentItem(), QPointF(corner->width() / 2, corner->height() / 2)).toPoint();
+        const auto secondDragTo = secondCornerCenter + QPoint(-35, -25);
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, secondCornerCenter);
+        QTest::mouseMove(&window, secondDragTo, 50);
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, secondDragTo);
+        QTRY_VERIFY2(
+            rootFirst->width() < secondStartWidth - 15,
+            qPrintable(QString("Second corner drag did not narrow: %1 -> %2")
+                           .arg(secondStartWidth)
+                           .arg(rootFirst->width())));
+        QTRY_VERIFY2(
+            nestedFirst->height() < secondStartHeight - 10,
+            qPrintable(QString("Second corner drag did not shorten: %1 -> %2")
+                           .arg(secondStartHeight)
+                           .arg(nestedFirst->height())));
+
         // Both ratios must reach the persisted layout through the normal path.
         QTest::qWait(350);
         rootSplit = splitItem(rootId);

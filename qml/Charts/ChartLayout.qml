@@ -110,7 +110,9 @@ Item {
             analysisViewState.quickLayout(chartsLayout.initialTypes.length);
     }
 
-    function minimumWidthFor(node) {
+    function minimumWidthFor(node: var): real {
+        if (!node)
+            return 0;
         if (node.kind === "chart")
             return minimumChartWidth;
         const first = minimumWidthFor(node.first);
@@ -118,7 +120,9 @@ Item {
         return node.orientation === "horizontal" ? first + second + handleSize : Math.max(first, second);
     }
 
-    function minimumHeightFor(node) {
+    function minimumHeightFor(node: var): real {
+        if (!node)
+            return 0;
         if (node.kind === "chart")
             return minimumChartHeight;
         const first = minimumHeightFor(node.first);
@@ -126,7 +130,9 @@ Item {
         return node.orientation === "vertical" ? first + second + handleSize : Math.max(first, second);
     }
 
-    function leafCount(node) {
+    function leafCount(node: var): int {
+        if (!node)
+            return 0;
         return node.kind === "chart" ? 1 : leafCount(node.first) + leafCount(node.second);
     }
 
@@ -198,6 +204,8 @@ Item {
     }
 
     function createNode(node, parentItem) {
+        if (!node)
+            return null;
         if (node.kind === "chart") {
             let panel = chartItems[node.id];
             if (!panel) {

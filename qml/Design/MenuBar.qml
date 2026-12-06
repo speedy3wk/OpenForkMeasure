@@ -33,4 +33,39 @@ Basic.MenuBar {
             color: Theme.border
         }
     }
+
+    Binding {
+        target: control
+        property: "palette.window"
+        value: Theme.surface
+        when: Qt.platform.os !== "osx"
+    }
+
+    Binding {
+        target: control
+        property: "palette.button"
+        value: Theme.surface
+        when: Qt.platform.os !== "osx"
+    }
+
+    Binding {
+        target: control
+        property: "palette.mid"
+        value: Theme.border
+        when: Qt.platform.os !== "osx"
+    }
+
+    Binding {
+        target: control
+        property: "palette.highlight"
+        value: Theme.selection
+        when: Qt.platform.os !== "osx"
+    }
+
+    Binding {
+        target: control
+        property: "palette.highlightedText"
+        value: Theme.foreground
+        when: Qt.platform.os !== "osx"
+    }
 }
