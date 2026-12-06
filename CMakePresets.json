@@ -60,7 +60,8 @@
         "CMAKE_BUILD_TYPE": "Release",
         "OPENFORKMEASURE_BUILD_TESTS": "ON",
         "OPENFORKMEASURE_GRAPHICS_BACKEND": "OPENGL",
-        "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}"
+        "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}",
+        "QT_HOST_PATH": "$env{OFM_QT_HOST_ROOT}"
       }
     },
     {
@@ -72,7 +73,8 @@
         "CMAKE_BUILD_TYPE": "Release",
         "OPENFORKMEASURE_BUILD_TESTS": "ON",
         "OPENFORKMEASURE_GRAPHICS_BACKEND": "OPENGL",
-        "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}"
+        "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}",
+        "QT_HOST_PATH": "$env{OFM_QT_HOST_ROOT}"
       }
     },
     {

@@ -26,6 +26,7 @@ if ($WindowsArch -notin @("x64", "arm64")) {
 }
 $Architectures = @{
     x64 = @{
+        AqtHost = "windows"
         Aqt = "win64_msvc2022_64"
         QtDirectory = "msvc2022_64"
         Triplet = "x64-windows"
@@ -33,6 +34,7 @@ $Architectures = @{
         VsComponent = "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
     }
     arm64 = @{
+        AqtHost = "windows_arm64"
         Aqt = "win64_msvc2022_arm64"
         QtDirectory = "msvc2022_arm64"
         Triplet = "arm64-windows"
@@ -56,6 +58,13 @@ $QtPrefix = if ($env:OFM_QT_PREFIX) {
     [IO.Path]::GetFullPath($env:OFM_QT_PREFIX)
 } else {
     Join-Path $QtRoot "$QtVersion\$($Architecture.QtDirectory)"
+}
+$QtHostPrefix = if ($env:OFM_QT_HOST_ROOT) {
+    [IO.Path]::GetFullPath($env:OFM_QT_HOST_ROOT)
+} elseif ($WindowsArch -eq "arm64") {
+    Join-Path $QtRoot "$QtVersion\msvc2022_64"
+} else {
+    $QtPrefix
 }
 $VcpkgRoot = if ($env:VCPKG_ROOT) {
     [IO.Path]::GetFullPath($env:VCPKG_ROOT)
@@ -264,7 +273,8 @@ function Invoke-Python {
 
 function Install-Qt {
     $qtMarker = Join-Path $QtPrefix "lib\cmake\Qt6\Qt6Config.cmake"
-    if ((Test-Path $qtMarker) -and -not $Force) {
+    $hostMarker = Join-Path $QtHostPrefix "lib\cmake\Qt6\Qt6Config.cmake"
+    if ((Test-Path $qtMarker) -and (Test-Path $hostMarker) -and -not $Force) {
         return
     }
 
@@ -278,10 +288,21 @@ function Install-Qt {
     $venvPython = Join-Path $AqtVenv "Scripts\python.exe"
     Write-Step "Installing pinned aqtinstall revision"
     Invoke-Native $venvPython @("-m", "pip", "install", "--upgrade", $AqtSource)
+    if ($WindowsArch -eq "arm64" -and (-not (Test-Path $hostMarker) -or $Force)) {
+        Write-Step "Installing Qt $QtVersion MSVC 2022 x64 host tools"
+        Invoke-Native $AqtExecutable @(
+            "install-qt",
+            "windows",
+            "desktop",
+            $QtVersion,
+            "win64_msvc2022_64",
+            "--outputdir", $QtRoot
+        )
+    }
     Write-Step "Installing Qt $QtVersion MSVC 2022 $WindowsArch"
     Invoke-Native $AqtExecutable @(
         "install-qt",
-        "windows",
+        $Architecture.AqtHost,
         "desktop",
         $QtVersion,
         $Architecture.Aqt,
@@ -377,6 +398,13 @@ function Invoke-Doctor {
     Write-Host ("[{0}] Qt {1} MSVC {2}: {3}" -f $(if ($qtOk) { "ok" } else { "fail" }), $QtVersion, $WindowsArch, $QtPrefix)
     $failed = $failed -or -not $qtOk
 
+    if ($WindowsArch -eq "arm64") {
+        $qtHostMarker = Join-Path $QtHostPrefix "lib\cmake\Qt6\Qt6Config.cmake"
+        $qtHostOk = Test-Path $qtHostMarker
+        Write-Host ("[{0}] Qt {1} MSVC x64 host tools: {2}" -f $(if ($qtHostOk) { "ok" } else { "fail" }), $QtVersion, $QtHostPrefix)
+        $failed = $failed -or -not $qtHostOk
+    }
+
     $openSslVersion = Get-OpenSslVersion
     $openSslOk = $openSslVersion -and (Test-Version $openSslVersion ([version]"3.5"))
     Write-Host ("[{0}] OpenSSL 3.5+: {1}" -f $(if ($openSslOk) { "ok" } else { "fail" }), $(if ($openSslVersion) { "$openSslVersion at $OpenSslRoot" } else { "not found at $OpenSslRoot" }))
@@ -408,6 +436,9 @@ Write-Step "Preparing native Windows MSVC $WindowsArch environment"
 if ($DryRun) {
     Write-Host "Root: $WindowsRoot"
     Write-Host "Qt: $QtPrefix"
+    if ($WindowsArch -eq "arm64") {
+        Write-Host "Qt host tools: $QtHostPrefix"
+    }
     Write-Host "OpenSSL: $OpenSslRoot"
 }
 

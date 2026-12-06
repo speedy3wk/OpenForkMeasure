@@ -69,13 +69,15 @@ Windows on ARM hosts receive the ARM64 kit. Visual Studio installation requires
 an Administrator Command Prompt or PowerShell window. The script is idempotent;
 installed prerequisites are reused. Toolchains are stored under
 `%USERPROFILE%\ofm-windows` by default. Set `OFM_WINDOWS_ROOT` to move them or
-`OFM_WINDOWS_ARCH=x64` / `arm64` to override detection.
+`OFM_WINDOWS_ARCH=x64` / `arm64` to override detection. ARM64 setup also
+installs the matching x64 Qt kit as host tools.
 
-Set `OFM_QT_PREFIX`, `VCPKG_ROOT` and `OPENSSL_ROOT_DIR` to use existing
-installations instead. `build.bat` discovers `vswhere`, loads `VsDevCmd.bat`
-for the selected architecture and prepends the selected Qt and OpenSSL runtime
-directories, so a Visual Studio Developer Command Prompt is not required. Use
-`build.bat doctor` to diagnose missing or mismatched prerequisites.
+Set `OFM_QT_PREFIX`, `OFM_QT_HOST_ROOT`, `VCPKG_ROOT` and `OPENSSL_ROOT_DIR` to
+use existing installations instead. `build.bat` discovers `vswhere`, loads
+`VsDevCmd.bat` for the selected architecture and prepends the selected Qt and
+OpenSSL runtime directories, so a Visual Studio Developer Command Prompt is not
+required. Use `build.bat doctor` to diagnose missing or mismatched
+prerequisites.
 
 The cross-build wrappers use existing installations; they do not install Qt,
 the Android SDK/NDK, or Xcode. By default, cross-build kits and

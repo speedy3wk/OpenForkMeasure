@@ -55,6 +55,7 @@ if /i "%OFM_WINDOWS_ARCH%"=="arm64" (
     set "OFM_QT_DIRECTORY=msvc2022_arm64"
     set "OFM_VCPKG_TRIPLET=arm64-windows"
     set "OFM_CMAKE_PRESET=windows-arm64"
+    if not defined OFM_QT_HOST_ROOT set "OFM_QT_HOST_ROOT=%OFM_WINDOWS_ROOT%\Qt\%OFM_QT_VERSION%\msvc2022_64"
     set "OFM_VS_COMPONENT=Microsoft.VisualStudio.Component.VC.Tools.ARM64"
     set "OFM_VS_TARGET_ARCH=arm64"
 ) else if /i "%OFM_WINDOWS_ARCH%"=="x64" (
@@ -75,6 +76,7 @@ if /i "%PROCESSOR_ARCHITEW6432%"=="ARM64" (
     set "OFM_VS_HOST_ARCH=x64"
 )
 if not defined OFM_QT_PREFIX set "OFM_QT_PREFIX=%OFM_WINDOWS_ROOT%\Qt\%OFM_QT_VERSION%\%OFM_QT_DIRECTORY%"
+if /i "%OFM_WINDOWS_ARCH%"=="x64" if not defined OFM_QT_HOST_ROOT set "OFM_QT_HOST_ROOT=%OFM_QT_PREFIX%"
 if defined VCPKG_ROOT (
     if not defined OPENSSL_ROOT_DIR set "OPENSSL_ROOT_DIR=%VCPKG_ROOT%\installed\%OFM_VCPKG_TRIPLET%"
 ) else if defined VCPKG_INSTALLATION_ROOT (
@@ -91,6 +93,7 @@ if defined CMAKE_PREFIX_PATH (
 ) else (
     set "CMAKE_PREFIX_PATH=%OFM_QT_PREFIX%"
 )
+set "QT_HOST_PATH=%OFM_QT_HOST_ROOT%"
 exit /b 0
 
 :setup
@@ -160,7 +163,7 @@ echo   help            Show this help
 echo.
 echo The setup command detects x64 or arm64 and stores tools under OFM_WINDOWS_ROOT.
 echo OFM_WINDOWS_ROOT defaults to %%USERPROFILE%%\ofm-windows; OFM_WINDOWS_ARCH overrides detection.
-echo Set OFM_QT_PREFIX, VCPKG_ROOT and OPENSSL_ROOT_DIR to use existing installations.
+echo Set OFM_QT_PREFIX, OFM_QT_HOST_ROOT, VCPKG_ROOT and OPENSSL_ROOT_DIR to use existing installations.
 echo Requires Windows 10/11, Visual Studio 2022 Build Tools, Qt 6.12+ and OpenSSL 3.5+.
 exit /b 0
 
