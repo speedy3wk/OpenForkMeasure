@@ -17,7 +17,7 @@ endif()
 include(GNUInstallDirs)
 
 if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
 if(APPLE)
@@ -546,8 +546,13 @@ install(FILES fonts/Roboto/LICENSE.txt
     DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/OpenForkMeasure/Roboto")
 
 if(UNIX AND NOT APPLE AND NOT ANDROID)
-    install(FILES OpenForkMeasure.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-    install(FILES icons/openforkmeasure.png DESTINATION ${CMAKE_INSTALL_DATADIR}/pixmaps RENAME OpenForkMeasure.png)
+    set(OPENFORKMEASURE_DESKTOP_ID io.github.speedy3wk.OpenForkMeasure)
+    install(FILES OpenForkMeasure.desktop
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/applications
+        RENAME "${OPENFORKMEASURE_DESKTOP_ID}.desktop")
+    install(FILES icons/openforkmeasure.png
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/512x512/apps
+        RENAME "${OPENFORKMEASURE_DESKTOP_ID}.png")
     install(FILES flatpak/io.github.speedy3wk.OpenForkMeasure.metainfo.xml
         DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 endif()

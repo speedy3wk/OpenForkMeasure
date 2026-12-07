@@ -617,3 +617,17 @@ if(WIN32)
         )
     endforeach()
 endif()
+
+if(OPENFORKMEASURE_ENABLE_SANITIZERS)
+    # Instrumented Debug builds run several times slower than the timeouts assume.
+    foreach(test_target IN LISTS OPENFORKMEASURE_TEST_TARGETS)
+        string(REGEX REPLACE "^tst_" "" test_name "${test_target}")
+        get_test_property(${test_name} TIMEOUT test_timeout)
+        if(test_timeout)
+            math(EXPR test_timeout "${test_timeout} * 3")
+            set_tests_properties(${test_name} PROPERTIES TIMEOUT ${test_timeout})
+        endif()
+        set_property(TEST ${test_name} APPEND PROPERTY ENVIRONMENT
+            "LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/lsan.supp")
+    endforeach()
+endif()

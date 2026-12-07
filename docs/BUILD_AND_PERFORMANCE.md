@@ -51,11 +51,11 @@ building `OpenForkMeasureTests` does not require an app build first.
 macOS deployment passes the selected Qt installation's library directory to
 `macdeployqt`, including optional frameworks in split Homebrew installations.
 Packaging stops on `macdeployqt` errors even when the tool returns exit code zero;
-its output is kept in `build-macos-deploy/deploy/macdeployqt.log`.
+its output is kept in `build-macos/deploy/macdeployqt.log`.
 Before signing, all bundled Mach-O dependencies are checked for missing libraries
 and references outside the bundle (apart from macOS system libraries), and absolute
 build-machine rpaths are removed. Ad-hoc signing is verified before creating the ZIP.
-Local packaging (`./build.sh deploy`) uses `build-macos-deploy` and covers neither notarization nor
+Local packaging (`./build.sh deploy`) uses `build-macos` and covers neither notarization nor
 compatibility with other macOS versions.
 
 Measurement activation/error notifications are emitted outside the DSP data lock,
@@ -76,21 +76,23 @@ CI only installs toolchains (Qt, OpenSSL, MSVC/Xcode/NDK) and points the
 project scripts at them through the `OFM_*` variables; configure, build, test
 and packaging run through `build.sh`/`build.bat` and the presets in
 `CMakePresets.json`, exactly as on a developer machine. A CI failure therefore
-reproduces locally with the same command (`./build.sh test --release`,
-`build.bat test --release`, `./build.sh sanitize`, `./build.sh deploy`, …).
+reproduces locally with the same command (`./build.sh test`,
+`build.bat test`, `./build.sh sanitize`, `./build.sh deploy`, …).
 
 | Job | Runner | Build | Checks |
 | --- | --- | --- | --- |
 | `quality` | Linux x86_64 | configure only, OpenGL | clang-format, QML strings/format, `all_qmllint`, QML compiler ratchet |
-| `desktop` | Linux x86_64/aarch64, Windows x64/arm64 (MSVC) | `linux-deploy` / `windows-<arch>-deploy` preset, OpenGL | tests, application, packages |
-| `macos` | macOS x86_64/arm64 | `macos-deploy` preset, Metal | tests, application, ZIP |
+| `desktop` | Linux x86_64/aarch64, Windows x64/arm64 (MSVC) | `linux` / `windows-<arch>` preset, OpenGL | tests, application, packages |
+| `macos` | macOS x86_64/arm64 | `macos` preset, Metal | tests, application, ZIP |
 | `sanitizers` | Linux | `sanitizers` preset (Debug, ASan/UBSan) | tests |
 | `android` | Linux | `android` preset, Release arm64 APK, API 29 | compile only, no emulator |
 | `ios` | macOS | Xcode Release, Metal, iOS 18 | compile only, unsigned |
 
 Platform-independent checks run once in `quality`; every desktop platform
-builds, tests and packages one Release tree (`--release`), so the tested
-binary is the one that is shipped. The sanitizer job keeps debug assertions. Compiler warnings do not fail a job:
+builds, tests and packages one Release tree (`build-<preset>`), so the tested
+binary is the one that is shipped. The sanitizer job keeps debug assertions;
+its test timeouts are tripled and LeakSanitizer ignores only the leaks of the
+system fontconfig library (`tests/lsan.supp`). Compiler warnings do not fail a job:
 `scripts/ci-report-warnings.sh` turns GCC/Clang and MSVC (`/W4`) warnings from
 the build log into annotations and a job-summary list. x86-64-only code (SSE)
 is compiled only by the x64 jobs, so check their warnings too. Failing tests,
@@ -1385,7 +1387,18 @@ Create a self-contained, ad-hoc-signed bundle and transfer-safe ZIP with:
 ./build.sh deploy
 ```
 
-Distribute `build-macos-deploy/deploy/OpenForkMeasure-<version>-macos-<arch>.zip`. The archive contains the required Qt 6 frameworks, platform plug-ins, and QML modules, including Qt Quick Effects. A public release still requires Developer ID signing and Apple notarization to avoid Gatekeeper warnings; see [Signing and distribution](SIGNING.md#macos-developer-id-and-notarization).
+Distribute `build-macos/deploy/OpenForkMeasure-<version>-macos-<arch>.zip`. The archive contains the required Qt 6 frameworks, platform plug-ins, and QML modules, including Qt Quick Effects. A public release still requires Developer ID signing and Apple notarization to avoid Gatekeeper warnings; see [Signing and distribution](SIGNING.md#macos-developer-id-and-notarization).
+
+## Linux packages
+
+The shared AppDir preparation stages only QML modules reported by
+`qmlimportscanner`; linuxdeploy collects the shared-library dependencies of
+the application, QML modules and Qt plugins. The selected OpenSSL libraries
+are recopied and checked after linuxdeploy so the package contains the same
+build that the application linked against. Desktop entry, icon and AppStream
+metadata use the `io.github.speedy3wk.OpenForkMeasure` application ID.
+The AppImage package uses the AppImage-compatible
+`OpenForkMeasure.appdata.xml` filename for that same component.
 
 ## Startup profiling
 
@@ -1400,7 +1413,7 @@ Measurements on an Apple M1 MacBook Pro with Qt 6.11.1 Release builds:
 
 Metal was approximately 24% faster to load QML and 19% faster to present the first frame in this run, so it is the default on Apple platforms. OpenGL remains selectable and is the default elsewhere.
 
-Single-config builds default to `RelWithDebInfo`; release measurements use `-DCMAKE_BUILD_TYPE=Release`.
+Single-config builds and the platform presets use `Release`; only the `sanitizers` preset builds Debug.
 
 These figures are regression baselines, not universal performance guarantees. Compare like-for-like build types and hardware when investigating rendering changes.
 

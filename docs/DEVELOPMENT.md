@@ -38,28 +38,23 @@ If needed, run `xcodebuild -downloadComponent MetalToolchain`. Both
 ## Build and test
 
 The checked-in [CMakePresets.json](../CMakePresets.json) provides one
-consistent scheme. A preset selects the configuration: the base preset per
-platform (`macos`, `linux`, `windows-x64`, `windows-arm64`) is the
-RelWithDebInfo development build, and its `<preset>-deploy` twin
-(`build-<preset>-deploy`) is the Release tree that is tested and packaged,
-locally and in CI; `--release` selects it. `macos-opengl`,
-`sanitizers`, `ios` and `android` are single-purpose presets. The wrapper
-commands select the action:
+consistent scheme. Each platform has one Release preset (`macos`, `linux`,
+`windows-x64`, `windows-arm64`) and one build tree, `build-<preset>`, that is
+developed in, tested and packaged, locally and in CI; packaging reuses the
+built tree without recompiling. `macos-opengl`, `sanitizers` (Debug), `ios`
+and `android` are single-purpose presets. The wrapper commands select the
+action:
 
 ```sh
-./build.sh                 # development build for this Mac or Linux host
+./build.sh                 # build for this Mac or Linux host
 ./build.sh macos opengl    # optional macOS OpenGL build
 ./build.sh ios             # unsigned iOS app and IPA; macOS and Xcode required
 ./build.sh android         # arm64 APK; macOS or Linux x86_64 host
 ./build.sh test            # native tests; extra arguments go to ctest (-R math)
-./build.sh test --release  # the same tests against the Release tree
 ./build.sh sanitize        # Debug ASan/UBSan tests in build-sanitizers
-./build.sh deploy          # all packages of this host from the Release tree
+./build.sh deploy          # all packages of this host from the build tree
 ./build.sh --help
 ```
-
-`--release` follows the command (`./build.sh macos --release`,
-`./build.sh test --release -R math`); `build.bat` accepts the same flag.
 
 On native Ubuntu bootstrap the complete native
 toolchain with:
@@ -85,10 +80,16 @@ which avoids the Ninja generator's install-time RPATH relink restriction while
 test executables retain their normal build RPATH.
 `./build.sh deploy` builds every package of the host: the macOS ZIP on macOS,
 the AppImage and the Flatpak bundle on Linux (`./build.sh appimage` and
-`./build.sh flatpak` build one of them). Packages are built from the Release
-tree and written to `<build-dir>/deploy` as
+`./build.sh flatpak` build one of them). Packages are made from the build
+tree (`build-macos`, `build-linux`) and written to `<build-dir>/deploy` as
 `OpenForkMeasure-<version>-<platform>-<arch>[-unsigned].<ext>`; both Linux
-packages share the same `linuxdeploy` AppDir preparation.
+packages share the same `linuxdeploy` AppDir preparation. Linux deployment
+uses `qmlimportscanner` to stage the QML modules imported by the application;
+linuxdeploy collects the ELF dependencies. It then verifies that the bundled
+OpenSSL libraries match the selected OpenSSL build. The desktop entry, icon
+and AppStream metadata use the `io.github.speedy3wk.OpenForkMeasure` ID.
+For AppImage, the same AppStream component is named
+`OpenForkMeasure.appdata.xml` as expected by AppImage tooling.
 `OFM_PACKAGE_VERSION` overrides the version in package file names (CI uses it
 for untagged runs); otherwise the CMake project version is used.
 
@@ -99,7 +100,7 @@ bootstrap a machine once and then check or build it:
 build.bat setup
 build.bat doctor
 build.bat
-build.bat test [--release]
+build.bat test
 build.bat deploy
 ```
 
@@ -112,10 +113,10 @@ installed prerequisites are reused. Toolchains are stored under
 `%USERPROFILE%\ofm-windows` by default. Set `OFM_WINDOWS_ROOT` to move them or
 `OFM_WINDOWS_ARCH=x64` / `arm64` to override detection. ARM64 setup also
 installs the matching x64 Qt kit as host tools.
-`build.bat deploy` builds the Release tree and runs `scripts/package-windows.ps1`, which
+`build.bat deploy` brings the build tree up to date and runs `scripts/package-windows.ps1`, which
 writes the portable ZIP and the Inno Setup installer
 (`OpenForkMeasure-<version>-windows-<arch>[-setup].{zip,exe}`) to
-`build-windows-<arch>-deploy\deploy`. The CI workflow uses the same script. With
+`build-windows-<arch>\deploy`. The CI workflow uses the same script. With
 `WINDOWS_CERTIFICATE_PFX` (base64 `.pfx`) and `WINDOWS_CERTIFICATE_PASSWORD`
 set, the executable and installer are Authenticode-signed; `OFM_ISCC`
 overrides the `ISCC.exe` location.
@@ -222,9 +223,8 @@ packages first:
 | Android | `.apk` (unsigned unless a keystore is configured) | `./build.sh android` |
 
 Build directories are named after their preset: `build-macos`,
-`build-macos-deploy`, `build-macos-opengl`, `build-linux`,
-`build-linux-deploy`, `build-sanitizers`, `build-windows-<arch>`,
-`build-windows-<arch>-deploy`, `build-ios` and `build-android` in the
+`build-macos-opengl`, `build-linux`, `build-sanitizers`,
+`build-windows-<arch>`, `build-ios` and `build-android` in the
 workspace; `OFM_IOS_BUILD` and `OFM_ANDROID_BUILD` override the mobile paths.
 Workspace build outputs are covered by `/build*/` in `.gitignore`.
 `./build.sh clean` and `build.bat clean` remove the build directories of their

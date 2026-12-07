@@ -60,13 +60,15 @@ inline TestQmlServices& testQmlServices()
     return *services;
 }
 
+// The worker owns the fixture's commands and host, so they end with the test's worker.
 inline control::Commands* provideTestHostCommands(workspace::Workspace* workspace, worker::WorkerClient* worker,
                                                   SourceList* sources)
 {
+    QObject* owner = worker;
     auto* commands =
-        new control::Commands(workspace, worker, std::shared_ptr<SourceList>(sources, [](SourceList*) {}), {});
+        new control::Commands(workspace, worker, std::shared_ptr<SourceList>(sources, [](SourceList*) {}), {}, owner);
     qmlservices::provide(commands);
-    qmlservices::provide(new control::Host(workspace, worker, commands, sources));
+    qmlservices::provide(new control::Host(workspace, worker, commands, sources, owner));
     return commands;
 }
 

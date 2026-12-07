@@ -12,19 +12,10 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build-macos",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_BUILD_TYPE": "Release",
         "OPENFORKMEASURE_BUILD_TESTS": "ON",
         "OPENFORKMEASURE_GRAPHICS_BACKEND": "METAL",
         "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}"
-      }
-    },
-    {
-      "name": "macos-deploy",
-      "displayName": "macOS release (Metal)",
-      "inherits": "macos",
-      "binaryDir": "${sourceDir}/build-macos-deploy",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
       }
     },
     {
@@ -33,7 +24,7 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build-macos-opengl",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_BUILD_TYPE": "Release",
         "OPENFORKMEASURE_BUILD_TESTS": "ON",
         "OPENFORKMEASURE_GRAPHICS_BACKEND": "OPENGL",
         "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}"
@@ -45,19 +36,10 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build-linux",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_BUILD_TYPE": "Release",
         "OPENFORKMEASURE_BUILD_TESTS": "ON",
         "OPENFORKMEASURE_GRAPHICS_BACKEND": "OPENGL",
         "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}"
-      }
-    },
-    {
-      "name": "linux-deploy",
-      "displayName": "Linux release",
-      "inherits": "linux",
-      "binaryDir": "${sourceDir}/build-linux-deploy",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
       }
     },
     {
@@ -78,20 +60,11 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build-windows-x64",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_BUILD_TYPE": "Release",
         "OPENFORKMEASURE_BUILD_TESTS": "ON",
         "OPENFORKMEASURE_GRAPHICS_BACKEND": "OPENGL",
         "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}",
         "QT_HOST_PATH": "$env{OFM_QT_HOST_ROOT}"
-      }
-    },
-    {
-      "name": "windows-x64-deploy",
-      "displayName": "Windows x64 release",
-      "inherits": "windows-x64",
-      "binaryDir": "${sourceDir}/build-windows-x64-deploy",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
       }
     },
     {
@@ -100,20 +73,11 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build-windows-arm64",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_BUILD_TYPE": "Release",
         "OPENFORKMEASURE_BUILD_TESTS": "ON",
         "OPENFORKMEASURE_GRAPHICS_BACKEND": "OPENGL",
         "OPENSSL_ROOT_DIR": "$env{OPENSSL_ROOT_DIR}",
         "QT_HOST_PATH": "$env{OFM_QT_HOST_ROOT}"
-      }
-    },
-    {
-      "name": "windows-arm64-deploy",
-      "displayName": "Windows ARM64 release",
-      "inherits": "windows-arm64",
-      "binaryDir": "${sourceDir}/build-windows-arm64-deploy",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
       }
     },
     {
@@ -155,15 +119,11 @@
   ],
   "buildPresets": [
     { "name": "macos", "configurePreset": "macos" },
-    { "name": "macos-deploy", "configurePreset": "macos-deploy" },
     { "name": "macos-opengl", "configurePreset": "macos-opengl" },
     { "name": "linux", "configurePreset": "linux" },
-    { "name": "linux-deploy", "configurePreset": "linux-deploy" },
     { "name": "sanitizers", "configurePreset": "sanitizers" },
     { "name": "windows-x64", "configurePreset": "windows-x64" },
-    { "name": "windows-x64-deploy", "configurePreset": "windows-x64-deploy" },
     { "name": "windows-arm64", "configurePreset": "windows-arm64" },
-    { "name": "windows-arm64-deploy", "configurePreset": "windows-arm64-deploy" },
     { "name": "ios", "configurePreset": "ios", "configuration": "Release" },
     { "name": "android", "configurePreset": "android" }
   ],
@@ -171,11 +131,6 @@
     {
       "name": "macos",
       "configurePreset": "macos",
-      "output": { "outputOnFailure": true }
-    },
-    {
-      "name": "macos-deploy",
-      "configurePreset": "macos-deploy",
       "output": { "outputOnFailure": true }
     },
     {
@@ -189,11 +144,6 @@
       "output": { "outputOnFailure": true }
     },
     {
-      "name": "linux-deploy",
-      "configurePreset": "linux-deploy",
-      "output": { "outputOnFailure": true }
-    },
-    {
       "name": "sanitizers",
       "configurePreset": "sanitizers",
       "output": { "outputOnFailure": true }
@@ -204,18 +154,8 @@
       "output": { "outputOnFailure": true }
     },
     {
-      "name": "windows-x64-deploy",
-      "configurePreset": "windows-x64-deploy",
-      "output": { "outputOnFailure": true }
-    },
-    {
       "name": "windows-arm64",
       "configurePreset": "windows-arm64",
-      "output": { "outputOnFailure": true }
-    },
-    {
-      "name": "windows-arm64-deploy",
-      "configurePreset": "windows-arm64-deploy",
       "output": { "outputOnFailure": true }
     }
   ]

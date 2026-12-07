@@ -3,5 +3,5 @@ Type=Application
 Name=OpenForkMeasure
 Comment=FFT based application for tuning sound systems.
 Exec=OpenForkMeasure
-Icon=OpenForkMeasure
+Icon=io.github.speedy3wk.OpenForkMeasure
 Categories=AudioVideo;

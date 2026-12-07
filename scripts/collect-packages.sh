@@ -8,7 +8,7 @@
 # Searched build directories (override via environment):
 #   OFM_IOS_BUILD      (default: build-ios)
 #   OFM_ANDROID_BUILD  (default: build-android)
-#   build-macos-deploy, build-linux-deploy, build-windows-<arch>-deploy
+#   build-macos, build-linux, build-windows-<arch>
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,10 +17,10 @@ commit="$(git -C "$repo" describe --always --dirty)"
 mkdir -p "$out"
 
 build_dirs=(
-    "$repo/build-macos-deploy"
-    "$repo/build-linux-deploy"
-    "$repo/build-windows-x64-deploy"
-    "$repo/build-windows-arm64-deploy"
+    "$repo/build-macos"
+    "$repo/build-linux"
+    "$repo/build-windows-x64"
+    "$repo/build-windows-arm64"
     "${OFM_IOS_BUILD:-$repo/build-ios}"
     "${OFM_ANDROID_BUILD:-$repo/build-android}"
 )

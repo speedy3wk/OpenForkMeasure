@@ -25,6 +25,7 @@ fail() {
 [[ -f "$build/OpenForkMeasure" ]] || fail "Linux application not found at $build/OpenForkMeasure. Build it first."
 command -v cmake >/dev/null 2>&1 || fail "CMake was not found."
 command -v curl >/dev/null 2>&1 || fail "curl was not found."
+command -v python3 >/dev/null 2>&1 || fail "Python 3 was not found."
 
 case "$(uname -m)" in
     x86_64) linuxdeploy_arch=x86_64 ;;
@@ -63,6 +64,9 @@ if [[ -z "$qt_prefix" ]]; then
     esac
 fi
 [[ -x "$qt_prefix/bin/qmake" ]] || fail "Qt qmake was not found. Set OFM_QT_PREFIX."
+qmlimportscanner="$qt_prefix/bin/qmlimportscanner"
+[[ -x "$qmlimportscanner" ]] ||
+    fail "Qt qmlimportscanner was not found at $qmlimportscanner."
 
 openssl_prefix="${OPENSSL_ROOT_DIR:-${OFM_LINUX_ROOT:-$HOME/ofm-linux}/openssl}"
 ssl="$openssl_prefix/lib/libssl.so.3"
@@ -70,8 +74,7 @@ crypto="$openssl_prefix/lib/libcrypto.so.3"
 [[ -f "$ssl" && -f "$crypto" ]] ||
     fail "OpenSSL 3 runtime libraries were not found under $openssl_prefix/lib."
 
-mkdir -p "$appdir/usr/lib" "$appdir/usr/plugins" "$appdir/usr/qml"
-cp -a "$qt_prefix/lib"/libQt6*.so* "$appdir/usr/lib/"
+mkdir -p "$appdir/usr/lib" "$appdir/usr/plugins" "$appdir/usr/qml" "$appdir/usr/bin"
 cp -a "$qt_prefix/lib"/libicu*.so* "$appdir/usr/lib/"
 for plugin_dir in imageformats platforms styles tls; do
     if [[ -d "$qt_prefix/plugins/$plugin_dir" ]]; then
@@ -80,20 +83,81 @@ for plugin_dir in imageformats platforms styles tls; do
 done
 mkdir -p "$appdir/usr/plugins/sqldrivers"
 cp -a "$qt_prefix/plugins/sqldrivers/libqsqlite.so" "$appdir/usr/plugins/sqldrivers/"
-cp -a "$qt_prefix/qml"/. "$appdir/usr/qml/"
-cp -a "$ssl" "$crypto" "$appdir/usr/lib/"
+qml_imports="$appdir/.qml-imports.json"
+"$qmlimportscanner" \
+    -rootPath "$repo/qml" \
+    -importPath "$qt_prefix/qml" \
+    -importPath "$appdir/usr/qml" > "$qml_imports"
+python3 - "$qml_imports" "$qt_prefix/qml" "$appdir/usr/qml" <<'PY'
+import json
+import os
+import shutil
+import sys
+
+imports_path, qt_qml_root, app_qml_root = sys.argv[1:]
+qt_qml_root = os.path.realpath(qt_qml_root)
+
+with open(imports_path, encoding="utf-8") as imports_file:
+    imports = json.load(imports_file)
+
+modules = {
+    os.path.realpath(module["path"])
+    for module in imports
+    if module.get("path") and os.path.isdir(module["path"])
+    and os.path.commonpath((qt_qml_root, os.path.realpath(module["path"]))) == qt_qml_root
+}
+
+if not modules:
+    raise SystemExit("qmlimportscanner found no QML modules in the selected Qt kit.")
+
+def ignore_unimported_modules(directory, entries):
+    ignored = []
+    for entry in entries:
+        candidate = os.path.join(directory, entry)
+        if os.path.isdir(candidate) and os.path.isfile(os.path.join(candidate, "qmldir")):
+            if os.path.realpath(candidate) not in modules:
+                ignored.append(entry)
+    return ignored
+
+for source in sorted(modules, key=lambda path: (path.count(os.sep), path)):
+    relative = os.path.relpath(source, qt_qml_root)
+    destination = os.path.join(app_qml_root, relative)
+    if source != os.path.realpath(destination):
+        shutil.copytree(
+            source,
+            destination,
+            dirs_exist_ok=True,
+            ignore=ignore_unimported_modules,
+            symlinks=True,
+        )
+PY
+rm -f "$qml_imports"
+cat > "$appdir/usr/bin/qt.conf" <<'EOF'
+[Paths]
+Prefix=..
+Libraries=lib
+Plugins=plugins
+QmlImports=qml
+EOF
+for library in "$ssl" "$crypto"; do
+    library_name="${library##*/}"
+    cp -L --remove-destination "$library" "$appdir/usr/lib/$library_name"
+done
 
 extra=()
 if [[ "$mode" == appimage ]]; then
     extra=(--output appimage)
     export OUTPUT="$output"
+    mv "$appdir/usr/share/metainfo/io.github.speedy3wk.OpenForkMeasure.metainfo.xml" \
+        "$appdir/usr/share/metainfo/OpenForkMeasure.appdata.xml"
 fi
 
+LD_LIBRARY_PATH="$openssl_prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
 APPIMAGE_EXTRACT_AND_RUN=1 \
     "$linuxdeploy" \
     --appdir "$appdir" \
-    --desktop-file "$appdir/usr/share/applications/OpenForkMeasure.desktop" \
-    --icon-file "$appdir/usr/share/pixmaps/OpenForkMeasure.png" \
+    --desktop-file "$appdir/usr/share/applications/io.github.speedy3wk.OpenForkMeasure.desktop" \
+    --icon-file "$appdir/usr/share/icons/hicolor/512x512/apps/io.github.speedy3wk.OpenForkMeasure.png" \
     --library "$ssl" \
     --library "$crypto" \
     "${extra[@]}"
@@ -108,5 +172,14 @@ if [[ "$mode" == appimage && ! -f "$output" ]]; then
     [[ -n "$generated" ]] || fail "linuxdeploy did not create an AppImage."
     mv "$generated" "$output"
 fi
+
+for library in "$ssl" "$crypto"; do
+    library_name="${library##*/}"
+    if [[ ! -f "$appdir/usr/lib/$library_name" ]] ||
+        ! cmp -s "$library" "$appdir/usr/lib/$library_name"; then
+        [[ "$mode" != appimage ]] || rm -f "$output"
+        fail "Packaged OpenSSL library differs from the selected build: $library_name."
+    fi
+done
 
 printf 'Linux %s ready: %s\n' "$mode" "$output"

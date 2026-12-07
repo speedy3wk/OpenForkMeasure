@@ -85,12 +85,6 @@ jobs:
           "$RUNNER_TEMP/clang-format/bin/python" -m pip install --quiet "clang-format==21.1.8"
           CLANG_FORMAT="$RUNNER_TEMP/clang-format/bin/clang-format" scripts/clang-format.sh --check
 
-      - name: Check QML strings and formatting
-        if: ${{ !cancelled() }}
-        run: |
-          scripts/check-qml-strings.sh
-          scripts/qml-format-check.sh
-
       - name: Install Linux dependencies
         if: ${{ !cancelled() }}
         run: |
@@ -107,6 +101,13 @@ jobs:
         with:
           version: ${{ env.QT_VERSION }}
           cache: true
+
+      # qmlformat comes with the installed Qt.
+      - name: Check QML strings and formatting
+        if: ${{ !cancelled() }}
+        run: |
+          scripts/check-qml-strings.sh
+          QMLFORMAT="$QT_ROOT_DIR/bin/qmlformat" scripts/qml-format-check.sh
 
       # Same CMake preset as ./build.sh linux.
       - name: Configure
@@ -126,7 +127,7 @@ jobs:
   # the CMake presets, the same path as local builds. CI only provides the
   # toolchains (install-qt-action, OpenSSL, vcpkg) and points the scripts at
   # them with the documented OFM_* variables. Desktop jobs test, build and
-  # package one Release tree (--release), so the tested binary is shipped.
+  # package one Release tree (build-<preset>), so the tested binary is shipped.
   desktop:
     needs: meta
     strategy:
@@ -139,27 +140,27 @@ jobs:
             arch: x86_64
             qt_arch: linux_gcc_64
             script: ./build.sh
-            build_dir: build-linux-deploy
+            build_dir: build-linux
           - os: Linux
             runner: ubuntu-24.04-arm
             arch: aarch64
             qt_arch: linux_gcc_arm64
             script: ./build.sh
-            build_dir: build-linux-deploy
+            build_dir: build-linux
           - os: Windows
             runner: windows-latest
             arch: x64
             qt_arch: win64_msvc2022_64
             vcpkg_triplet: x64-windows
             script: cmd.exe /d /c build.bat
-            build_dir: build-windows-x64-deploy
+            build_dir: build-windows-x64
           - os: Windows
             runner: windows-11-arm
             arch: arm64
             qt_arch: win64_msvc2022_arm64
             vcpkg_triplet: arm64-windows
             script: cmd.exe /d /c build.bat
-            build_dir: build-windows-arm64-deploy
+            build_dir: build-windows-arm64
     runs-on: ${{ matrix.runner }}
     # Windows build plus tests alone exceeded 60 minutes on hosted runners.
     timeout-minutes: 120
@@ -219,7 +220,7 @@ jobs:
       - name: Test
         uses: ./.github/actions/test
         with:
-          command: ${{ matrix.script }} test --release
+          command: ${{ matrix.script }} test
           build-dir: ${{ matrix.build_dir }}
           name: ${{ matrix.os }}-${{ matrix.arch }}
 
@@ -228,7 +229,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           # shellcheck disable=SC2086 # SCRIPT is a command line.
-          $SCRIPT local --release 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+          $SCRIPT local 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Verify application architecture
         id: verify
@@ -340,19 +341,19 @@ jobs:
       - name: Test
         uses: ./.github/actions/test
         with:
-          command: ./build.sh test --release
-          build-dir: build-macos-deploy
+          command: ./build.sh test
+          build-dir: build-macos
           name: macOS-${{ matrix.arch }}
 
       - name: Build application
         id: app
         if: ${{ !cancelled() }}
-        run: ./build.sh macos --release 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+        run: ./build.sh macos 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Verify application architecture
         id: verify
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
-        run: test "$(lipo -archs build-macos-deploy/OpenForkMeasure.app/Contents/MacOS/OpenForkMeasure)" = "${{ matrix.arch }}"
+        run: test "$(lipo -archs build-macos/OpenForkMeasure.app/Contents/MacOS/OpenForkMeasure)" = "${{ matrix.arch }}"
 
       - name: Report compiler warnings
         if: always()
@@ -389,7 +390,7 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
           security list-keychains -d user -s "$keychain"
 
-          deploy=build-macos-deploy/deploy
+          deploy=build-macos/deploy
           app="$deploy/OpenForkMeasure.app"
           package="$(find "$deploy" -maxdepth 1 -name 'OpenForkMeasure-*-macos-*.zip' -print -quit)"
           # Sign nested code first; only the app itself gets the entitlements.
@@ -411,7 +412,7 @@ jobs:
         if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
         run: |
           mkdir -p dist
-          cp build-macos-deploy/deploy/OpenForkMeasure-*-macos-*.zip dist/
+          cp build-macos/deploy/OpenForkMeasure-*-macos-*.zip dist/
 
       - name: Upload package
         if: ${{ !cancelled() && steps.collect.outcome == 'success' }}

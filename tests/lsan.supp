@@ -1,0 +1,3 @@
+# LeakSanitizer suppressions for system libraries outside this project.
+# fontconfig keeps its parsed configuration for the process lifetime.
+leak:libfontconfig.so

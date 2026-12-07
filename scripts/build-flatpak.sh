@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-build="${OFM_LINUX_BUILD:-$repo/build-linux-deploy}"
+build="${OFM_LINUX_BUILD:-$repo/build-linux}"
 work="${OFM_FLATPAK_BUILD:-$build/flatpak}"
 deploy="$build/deploy"
 version="${OFM_PACKAGE_VERSION:-$(sed -n 's/^project(OpenForkMeasure VERSION \([0-9.]*\).*/\1/p' "$repo/CMakeLists.txt")}"
@@ -27,10 +27,8 @@ mkdir -p "$work"
 appdir="$work/appdir"
 "$repo/scripts/package-linux.sh" appdir "$build" "$appdir"
 
-desktop="$appdir/usr/share/applications/OpenForkMeasure.desktop"
-target_desktop="$appdir/usr/share/applications/$app_id.desktop"
+desktop="$appdir/usr/share/applications/$app_id.desktop"
 [[ -f "$desktop" ]] || fail "The prepared AppDir has no desktop entry."
-mv "$desktop" "$target_desktop"
 
 manifest="$work/$app_id.yml"
 cat > "$manifest" <<EOF
@@ -65,6 +63,7 @@ flatpak-builder \
     --user \
     --force-clean \
     --disable-rofiles-fuse \
+    --state-dir="$work/builder-state" \
     --install-deps-from=flathub \
     --repo="$repo_dir" \
     "$state_dir" \

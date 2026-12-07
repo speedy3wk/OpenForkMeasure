@@ -432,7 +432,7 @@ Design.Pane {
     GridLayout {
         id: statusRow
 
-        readonly property bool compactStatus: width > 0 && statusLabel.implicitWidth + (profileStrip.visible ? 120 : 0) + (dashboard.loadingTimeline ? 28 : 0) + (elapsedLabel.visible ? elapsedLabel.implicitWidth + 8 : 0) + (stopButton.visible ? stopButton.implicitWidth + 8 : 0) + (dashboard.observationArea ? 380 : 0) + 32 > width
+        readonly property bool compactStatus: width > 0 && statusLabel.implicitWidth + (profileStrip.visible ? Math.max(120, profileStrip.minimumContentWidth) : 0) + (dashboard.loadingTimeline ? 28 : 0) + (elapsedLabel.visible ? elapsedLabel.implicitWidth + 8 : 0) + (stopButton.visible ? stopButton.implicitWidth + 8 : 0) + (dashboard.observationArea ? 380 : 0) + 32 > width
 
         anchors.top: parent.top
         anchors.left: parent.left

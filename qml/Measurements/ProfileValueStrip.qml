@@ -53,10 +53,22 @@ Flow {
             });
         return items;
     }
+    // The narrowest width the strip can wrap to: its widest value.
+    readonly property real minimumContentWidth: {
+        let widest = 0;
+        for (let index = 0; index < valueRepeater.count; ++index) {
+            const item = valueRepeater.itemAt(index);
+            if (item)
+                widest = Math.max(widest, item.implicitWidth);
+        }
+        return widest;
+    }
 
     spacing: 14
 
     Repeater {
+        id: valueRepeater
+
         model: root.items
 
         Design.StatusIndicator {

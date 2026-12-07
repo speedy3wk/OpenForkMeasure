@@ -4,7 +4,6 @@ cd /d "%~dp0"
 
 set "mode=%~1"
 if not defined mode set "mode=local"
-set "OFM_RELEASE="
 
 if /i "%mode%"=="help" goto help
 if /i "%mode%"=="-h" goto help
@@ -72,7 +71,6 @@ if /i "%OFM_WINDOWS_ARCH%"=="arm64" (
     echo OFM_WINDOWS_ARCH must be x64 or arm64. 1>&2
     exit /b 1
 )
-if defined OFM_RELEASE set "OFM_CMAKE_PRESET=%OFM_CMAKE_PRESET%-deploy"
 if /i "%PROCESSOR_ARCHITEW6432%"=="ARM64" (
     set "OFM_VS_HOST_ARCH=arm64"
 ) else if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" (
@@ -82,15 +80,9 @@ if /i "%PROCESSOR_ARCHITEW6432%"=="ARM64" (
 )
 if not defined OFM_QT_PREFIX set "OFM_QT_PREFIX=%OFM_WINDOWS_ROOT%\Qt\%OFM_QT_VERSION%\%OFM_QT_DIRECTORY%"
 if /i "%OFM_WINDOWS_ARCH%"=="x64" if not defined OFM_QT_HOST_ROOT set "OFM_QT_HOST_ROOT=%OFM_QT_PREFIX%"
-if defined VCPKG_ROOT (
-    set "OFM_VCPKG_OPENSSL_ROOT=%VCPKG_ROOT%\installed\%OFM_VCPKG_TRIPLET%"
-) else if defined VCPKG_INSTALLATION_ROOT (
-    set "VCPKG_ROOT=%VCPKG_INSTALLATION_ROOT%"
-    set "OFM_VCPKG_OPENSSL_ROOT=%VCPKG_ROOT%\installed\%OFM_VCPKG_TRIPLET%"
-) else (
-    set "VCPKG_ROOT=%OFM_WINDOWS_ROOT%\vcpkg"
-    set "OFM_VCPKG_OPENSSL_ROOT=%VCPKG_ROOT%\installed\%OFM_VCPKG_TRIPLET%"
-)
+if not defined VCPKG_ROOT if defined VCPKG_INSTALLATION_ROOT set "VCPKG_ROOT=%VCPKG_INSTALLATION_ROOT%"
+if not defined VCPKG_ROOT set "VCPKG_ROOT=%OFM_WINDOWS_ROOT%\vcpkg"
+set "OFM_VCPKG_OPENSSL_ROOT=%VCPKG_ROOT%\installed\%OFM_VCPKG_TRIPLET%"
 if not defined OPENSSL_ROOT_DIR set "OPENSSL_ROOT_DIR=%OFM_VCPKG_OPENSSL_ROOT%"
 if defined OPENSSL_ROOT_DIR if not exist "%OPENSSL_ROOT_DIR%\bin\%OFM_OPENSSL_RUNTIME%" set "OPENSSL_ROOT_DIR=%OFM_VCPKG_OPENSSL_ROOT%"
 
@@ -114,12 +106,7 @@ powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\setup-
 exit /b %errorlevel%
 
 :build_command
-if /i "%~2"=="--release" (
-    set "OFM_RELEASE=1"
-    if not "%~3"=="" goto help_error
-) else if not "%~2"=="" (
-    goto help_error
-)
+if not "%~2"=="" goto help_error
 call :build
 exit /b %errorlevel%
 
@@ -142,13 +129,9 @@ cmake --build --preset %OFM_CMAKE_PRESET% --target OpenForkMeasure --parallel
 exit /b %errorlevel%
 
 :test
-rem "test [--release] [args]": the remaining arguments are passed to CTest.
+rem "test [args]": the remaining arguments are passed to CTest.
 set "OFM_CTEST_ARGS="
 shift
-if /i "%~1"=="--release" (
-    set "OFM_RELEASE=1"
-    shift
-)
 :test_args
 if "%~1"=="" goto test_run
 set OFM_CTEST_ARGS=%OFM_CTEST_ARGS% "%~1"
@@ -176,30 +159,28 @@ exit /b %errorlevel%
 
 :deploy
 if not "%~2"=="" goto help_error
-set "OFM_RELEASE=1"
 call :build
 if errorlevel 1 exit /b %errorlevel%
-for %%P in ("%CD%\build-windows-%OFM_WINDOWS_ARCH%-deploy") do set "OFM_DEPLOY_BUILD=%%~fP"
+for %%P in ("%CD%\build-windows-%OFM_WINDOWS_ARCH%") do set "OFM_DEPLOY_BUILD=%%~fP"
 powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\package-windows.ps1" -BuildDir "%OFM_DEPLOY_BUILD%" -OutputDir "%OFM_DEPLOY_BUILD%\deploy" -Arch %OFM_WINDOWS_ARCH%
 exit /b %errorlevel%
 
 :clean
-for %%D in (build-windows-x64 build-windows-x64-deploy build-windows-arm64 build-windows-arm64-deploy) do (
+for %%D in (build-windows-x64 build-windows-arm64) do (
     if exist "%%D" rmdir /s /q "%%D"
 )
 exit /b 0
 
 :help
-echo Usage: build.bat [setup^|doctor^|local^|windows^|test^|deploy^|clean^|help] [--release]
+echo Usage: build.bat [setup^|doctor^|local^|windows^|test^|deploy^|clean^|help]
 echo.
 echo Commands:
 echo   setup              Install CMake, Ninja, Python, Git, VS C++ tools, Inno Setup, Qt and OpenSSL
 echo   doctor             Check the native Windows build prerequisites
-echo   local, windows [--release]
-echo                      Build the Windows app (default); RelWithDebInfo, or Release with --release
-echo   test [--release] [args]
+echo   local, windows     Build the Windows app (default) in the Release tree build-windows-^<arch^>
+echo   test [args]
 echo                      Build and run Windows tests; extra arguments go to CTest
-echo   deploy             Build the Release ZIP and installer in build-windows-^<arch^>-deploy\deploy
+echo   deploy             Package the ZIP and installer from the build tree into build-windows-^<arch^>\deploy
 echo   clean              Remove local CMake build directories only
 echo   help               Show this help
 echo.
@@ -211,5 +192,5 @@ echo Requires Windows 10/11, Visual Studio 2022 Build Tools, Qt 6.12+ and OpenSS
 exit /b 0
 
 :help_error
-echo Usage: build.bat [setup^|doctor^|local^|windows^|test^|deploy^|clean^|help] [--release] 1>&2
+echo Usage: build.bat [setup^|doctor^|local^|windows^|test^|deploy^|clean^|help] 1>&2
 exit /b 1

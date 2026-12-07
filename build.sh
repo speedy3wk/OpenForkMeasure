@@ -8,11 +8,6 @@ host_os=$(uname -s)
 host_arch=$(uname -m)
 mode=${1:-local}
 [ "$#" -eq 0 ] || shift
-release=false
-if [ "${1:-}" = --release ]; then
-	release=true
-	shift
-fi
 
 fail() {
 	printf 'Error: %s\n' "$*" >&2
@@ -21,24 +16,24 @@ fail() {
 
 usage() {
 	cat <<'EOF'
-Usage: ./build.sh <command> [--release] [arguments]
+Usage: ./build.sh <command> [arguments]
 
-Build (the native default is the development build, RelWithDebInfo;
---release selects the <preset>-deploy Release tree that is tested and packaged):
-  local [--release]  Build for this Mac or Linux host (default)
-  macos [--release] [metal|opengl]
+Build (one Release tree per platform, build-<preset>, that is developed,
+tested and packaged):
+  local              Build for this Mac or Linux host (default)
+  macos [metal|opengl]
                      Build the macOS app (Metal by default)
-  linux [--release]  Build the Linux app (Linux host only)
+  linux              Build the Linux app (Linux host only)
   ios                Build the unsigned iOS app and IPA (macOS host only)
   android            Build the arm64 Android APK (macOS or Linux x86_64 host)
 
 Test:
-  test [--release] [ctest args]
+  test [ctest args]
                      Build and run the native tests; extra arguments go to CTest
   sanitize [ctest args]
                      Build and run the tests with ASan/UBSan (macOS or Linux)
 
-Package (<preset>-deploy Release tree, written to build-<preset>-deploy/deploy):
+Package (from the build tree without recompiling, written to build-<preset>/deploy):
   deploy             All packages of this host (macOS: ZIP; Linux: AppImage
                      and Flatpak)
   appimage           Linux AppImage only
@@ -246,9 +241,6 @@ native_preset() {
 		Linux) preset=linux ;;
 		*) fail "Use build.bat on Windows." ;;
 	esac
-	if [ "$release" = true ]; then
-		preset="$preset-deploy"
-	fi
 	printf '%s\n' "$preset"
 }
 
@@ -264,32 +256,32 @@ deploy_macos() {
 	require_command cmake
 	require_command ninja
 	setup_native_qt_prefix
-	build_app macos-deploy OpenForkMeasureDeploy
-	deploy="$repo_dir/build-macos-deploy/deploy"
+	build_app macos OpenForkMeasureDeploy
+	deploy="$repo_dir/build-macos/deploy"
 	package="$deploy/OpenForkMeasure-$(package_version)-macos-$(package_arch).zip"
 	rm -f "$deploy"/OpenForkMeasure-*-macos-*.zip
 	mv "$deploy/OpenForkMeasure-macOS.zip" "$package"
 	printf 'macOS ZIP: %s\n' "$package"
 }
 
-build_linux_release() {
+prepare_linux_package() {
 	[ "$host_os" = Linux ] || fail "Linux packages require Linux."
 	require_command cmake
 	require_command ninja
 	setup_native_qt_prefix
-	build_app linux-deploy OpenForkMeasure
-	mkdir -p "$repo_dir/build-linux-deploy/deploy"
+	build_app linux OpenForkMeasure
+	mkdir -p "$repo_dir/build-linux/deploy"
 }
 
 package_appimage() {
-	appimage="$repo_dir/build-linux-deploy/deploy/OpenForkMeasure-$(package_version)-linux-$(package_arch).AppImage"
-	rm -f "$repo_dir"/build-linux-deploy/deploy/OpenForkMeasure-*.AppImage
-	"$repo_dir/scripts/package-linux.sh" appimage "$repo_dir/build-linux-deploy" "$appimage"
+	appimage="$repo_dir/build-linux/deploy/OpenForkMeasure-$(package_version)-linux-$(package_arch).AppImage"
+	rm -f "$repo_dir"/build-linux/deploy/OpenForkMeasure-*.AppImage
+	"$repo_dir/scripts/package-linux.sh" appimage "$repo_dir/build-linux" "$appimage"
 	printf 'AppImage: %s\n' "$appimage"
 }
 
 package_flatpak() {
-	OFM_LINUX_BUILD="$repo_dir/build-linux-deploy" "$repo_dir/scripts/build-flatpak.sh"
+	OFM_LINUX_BUILD="$repo_dir/build-linux" "$repo_dir/scripts/build-flatpak.sh"
 }
 
 package_ios() {
@@ -359,10 +351,6 @@ case "$mode" in
 esac
 
 case "$mode" in
-	macos|linux|test) ;;
-	*) [ "$release" = false ] || fail "--release applies to local, macos, linux and test." ;;
-esac
-case "$mode" in
 	macos|test|sanitize) ;;
 	*) [ "$#" -eq 0 ] || fail "Too many arguments." ;;
 esac
@@ -375,11 +363,8 @@ case "$mode" in
 		require_command ninja
 		setup_native_qt_prefix
 		case "${1:-metal}" in
-			metal) preset=$(native_preset) ;;
-			opengl)
-				[ "$release" = false ] || fail "The release build uses Metal."
-				preset=macos-opengl
-				;;
+			metal) preset=macos ;;
+			opengl) preset=macos-opengl ;;
 			*) fail "Graphics backend must be 'metal' or 'opengl'." ;;
 		esac
 		build_app "$preset" OpenForkMeasure
@@ -423,7 +408,7 @@ case "$mode" in
 			Linux)
 				require_command flatpak
 				require_command flatpak-builder
-				build_linux_release
+				prepare_linux_package
 				package_appimage
 				package_flatpak
 				;;
@@ -431,13 +416,13 @@ case "$mode" in
 		esac
 		;;
 	appimage)
-		build_linux_release
+		prepare_linux_package
 		package_appimage
 		;;
 	flatpak)
 		require_command flatpak
 		require_command flatpak-builder
-		build_linux_release
+		prepare_linux_package
 		package_flatpak
 		;;
 	clean)
@@ -446,10 +431,8 @@ case "$mode" in
 
 		set -- \
 			"$repo_dir/build-macos" \
-			"$repo_dir/build-macos-deploy" \
 			"$repo_dir/build-macos-opengl" \
 			"$repo_dir/build-linux" \
-			"$repo_dir/build-linux-deploy" \
 			"$repo_dir/build-sanitizers" \
 			"$ios_build" \
 			"$android_build"
