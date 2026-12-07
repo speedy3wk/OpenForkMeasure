@@ -66,7 +66,7 @@ if (-not (Test-Path $executable)) {
 $numericVersion = (Select-String -Path (Join-Path $Repo "CMakeLists.txt") `
     -Pattern '^project\(OpenForkMeasure VERSION ([0-9.]+)').Matches[0].Groups[1].Value
 if (-not $Version) {
-    $Version = $numericVersion
+    $Version = if ($env:OFM_PACKAGE_VERSION) { $env:OFM_PACKAGE_VERSION } else { $numericVersion }
 }
 if (-not $env:VCToolsRedistDir) {
     throw "VCToolsRedistDir is not set. Run from a Visual Studio developer environment."

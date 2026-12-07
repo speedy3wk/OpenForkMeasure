@@ -37,20 +37,29 @@ If needed, run `xcodebuild -downloadComponent MetalToolchain`. Both
 
 ## Build and test
 
-The checked-in [CMakePresets.json](../CMakePresets.json) provides per-platform
-configurations. The wrappers are the simplest way to build:
+The checked-in [CMakePresets.json](../CMakePresets.json) provides one
+consistent scheme. A preset selects the configuration: the base preset per
+platform (`macos`, `linux`, `windows-x64`, `windows-arm64`) is the
+RelWithDebInfo development build, and its `<preset>-deploy` twin
+(`build-<preset>-deploy`) is the Release tree that is tested and packaged,
+locally and in CI; `--release` selects it. `macos-opengl`,
+`sanitizers`, `ios` and `android` are single-purpose presets. The wrapper
+commands select the action:
 
 ```sh
-./build.sh                 # native macOS or Linux build
+./build.sh                 # development build for this Mac or Linux host
 ./build.sh macos opengl    # optional macOS OpenGL build
-./build.sh ios             # unsigned iOS build; macOS and Xcode required
-./build.sh android         # arm64 APK; macOS or Linux host
-./build.sh windows         # llvm-mingw x64 cross-build; macOS host
-./build.sh linux-vm        # Linux build in the ofm-linux Lima VM; macOS host
-./build.sh test            # native tests
-./build.sh deploy          # self-contained macOS ZIP
+./build.sh ios             # unsigned iOS app and IPA; macOS and Xcode required
+./build.sh android         # arm64 APK; macOS or Linux x86_64 host
+./build.sh test            # native tests; extra arguments go to ctest (-R math)
+./build.sh test --release  # the same tests against the Release tree
+./build.sh sanitize        # Debug ASan/UBSan tests in build-sanitizers
+./build.sh deploy          # all packages of this host from the Release tree
 ./build.sh --help
 ```
+
+`--release` follows the command (`./build.sh macos --release`,
+`./build.sh test --release -R math`); `build.bat` accepts the same flag.
 
 On native Ubuntu bootstrap the complete native
 toolchain with:
@@ -61,7 +70,7 @@ scripts/setup-linux.sh
 scripts/setup-linux.sh --doctor
 ./build.sh linux
 ./build.sh test
-./build.sh linux-deploy
+./build.sh deploy
 ```
 
 The script supports x86_64 and ARM64 Ubuntu and installs the apt build/runtime
@@ -74,10 +83,14 @@ script installs a supported current CMake into its private virtual environment.
 CMake 4.5 and newer use the install RPATH while linking the Linux application,
 which avoids the Ninja generator's install-time RPATH relink restriction while
 test executables retain their normal build RPATH.
-`./build.sh deploy` is host-aware: it creates the macOS ZIP on macOS and the
-Flatpak bundle on Linux. The explicit equivalents are `./build.sh macos-deploy`
-and `./build.sh linux-deploy` (`flatpak` is an alias). Both Linux AppImages and
-Flatpaks are produced from the same `linuxdeploy` AppDir preparation.
+`./build.sh deploy` builds every package of the host: the macOS ZIP on macOS,
+the AppImage and the Flatpak bundle on Linux (`./build.sh appimage` and
+`./build.sh flatpak` build one of them). Packages are built from the Release
+tree and written to `<build-dir>/deploy` as
+`OpenForkMeasure-<version>-<platform>-<arch>[-unsigned].<ext>`; both Linux
+packages share the same `linuxdeploy` AppDir preparation.
+`OFM_PACKAGE_VERSION` overrides the version in package file names (CI uses it
+for untagged runs); otherwise the CMake project version is used.
 
 On Windows, the native build uses MSVC 2022 with Ninja. From Command Prompt,
 bootstrap a machine once and then check or build it:
@@ -86,7 +99,7 @@ bootstrap a machine once and then check or build it:
 build.bat setup
 build.bat doctor
 build.bat
-build.bat test
+build.bat test [--release]
 build.bat deploy
 ```
 
@@ -99,10 +112,10 @@ installed prerequisites are reused. Toolchains are stored under
 `%USERPROFILE%\ofm-windows` by default. Set `OFM_WINDOWS_ROOT` to move them or
 `OFM_WINDOWS_ARCH=x64` / `arm64` to override detection. ARM64 setup also
 installs the matching x64 Qt kit as host tools.
-`build.bat deploy` builds the app and runs `scripts/package-windows.ps1`, which
+`build.bat deploy` builds the Release tree and runs `scripts/package-windows.ps1`, which
 writes the portable ZIP and the Inno Setup installer
 (`OpenForkMeasure-<version>-windows-<arch>[-setup].{zip,exe}`) to
-`build-windows-<arch>\deploy`. The CI workflow uses the same script. With
+`build-windows-<arch>-deploy\deploy`. The CI workflow uses the same script. With
 `WINDOWS_CERTIFICATE_PFX` (base64 `.pfx`) and `WINDOWS_CERTIFICATE_PASSWORD`
 set, the executable and installer are Authenticode-signed; `OFM_ISCC`
 overrides the `ISCC.exe` location.
@@ -118,45 +131,42 @@ MSVC builds run `windeployqt` after linking and copy the selected OpenSSL DLLs
 beside `OpenForkMeasure.exe`, so the app can also be started directly from the
 build directory after `build.bat` exits.
 
-The cross-build wrappers use existing installations; they do not install Qt,
-the Android SDK/NDK, or Xcode. By default, cross-build kits and
-outputs are located under `~/ofm-cross`:
-
-For a reproducible local bootstrap, run:
+The mobile wrappers use existing installations; they do not install Qt,
+the Android SDK/NDK, or Xcode. By default, mobile kits are located under
+`~/ofm-cross`. For a reproducible local bootstrap, run:
 
 ```sh
 scripts/setup-cross.sh --dry-run
 scripts/setup-cross.sh
 ```
 
-The script only installs and verifies the supported Qt 6.12 kits, Android
-SDK/NDK, llvm-mingw, Lima Linux environment and platform-specific OpenSSL builds
-under `~/ofm-cross`. Compilation remains in the existing wrappers:
+The script only installs and verifies the supported Qt 6.12 kits (macOS, iOS,
+Android), the Android SDK/NDK and platform-specific OpenSSL builds under
+`~/ofm-cross`. On a Linux x86_64 host it sets up Android only, with the desktop
+Qt host tools (`gcc_64`) in the same tree; Linux arm64 cannot build Android
+because the stable Android NDK and SDK build tools exist only for x86_64. Compilation remains in the existing wrappers:
 
 ```sh
 ./build.sh deploy
 ./build.sh ios
 ./build.sh android
-./build.sh windows
-./build.sh linux-vm
 scripts/collect-packages.sh
 ```
 
 Use `--platforms` for a subset and `--dry-run` to inspect the bootstrap without
 changing the machine. See `--help` for version and path overrides. Xcode, its
 Metal toolchain and signing credentials remain external prerequisites.
-`build.bat windows` and `build.bat test` remain the native Windows/MSVC paths.
+Linux and Windows are built natively on their own hosts (`setup-linux.sh`,
+`build.bat setup`); there is no desktop cross-build.
 
 | Variable | Default or purpose |
 | --- | --- |
-| `OFM_CROSS_ROOT` | `~/ofm-cross`, root for macOS-host cross-build kits and outputs |
+| `OFM_CROSS_ROOT` | `~/ofm-cross`, root for the macOS, iOS and Android kits |
 | `OFM_LINUX_ROOT` | `~/ofm-linux`, root for native Ubuntu dependencies |
 | `OFM_QT_VERSION_ROOT` | Newest version directory under `$OFM_CROSS_ROOT/Qt` |
-| `OFM_QT_IOS_ROOT`, `OFM_QT_ANDROID_ROOT`, `OFM_QT_WINDOWS_ROOT` | Platform Qt kit; inferred from the Qt version root |
-| `OFM_QT_HOST_ROOT` | Desktop Qt host tools for a cross-build; inferred from the host OS |
-| `OFM_IOS_BUILD`, `OFM_ANDROID_BUILD` | Cross-build output directories, `build-ios` and `build-android` in the workspace |
-| `OFM_WINDOWS_BUILD`, `OFM_WINDOWS_TOOLCHAIN` | llvm-mingw output and CMake toolchain under `OFM_CROSS_ROOT` |
-| `OFM_LIMA_INSTANCE`, `OFM_LIMA_BUILD` | Lima Linux VM and its guest build directory |
+| `OFM_QT_IOS_ROOT`, `OFM_QT_ANDROID_ROOT` | Platform Qt kit; inferred from the Qt version root |
+| `OFM_QT_HOST_ROOT` | Desktop Qt host tools for a mobile build; inferred from the host OS |
+| `OFM_IOS_BUILD`, `OFM_ANDROID_BUILD` | Mobile build directories, `build-ios` and `build-android` in the workspace |
 | `ANDROID_SDK_ROOT`, `ANDROID_NDK_ROOT` | Android SDK/NDK; inferred from `ANDROID_HOME` and the SDK's newest NDK |
 | `OFM_OPENSSL_IOS_ROOT`, `OFM_OPENSSL_ANDROID_ROOT` | Platform-specific OpenSSL installs under `OFM_CROSS_ROOT` |
 
@@ -195,32 +205,31 @@ host tools; see [Android build](BUILD_AND_PERFORMANCE.md#android-build).
 
 ### Distributable packages
 
-`scripts/collect-packages.sh` copies the newest distributable package of each
-platform build into the git-ignored `packages/` directory, with uniform names
-(`OpenForkMeasure-<version>-<platform>.<ext>`) and a `MANIFEST.txt` listing
-build time and SHA-256. It only collects; build the packages first:
+Every package command writes to `<build-dir>/deploy` with uniform names
+(`OpenForkMeasure-<version>-<platform>-<arch>[-unsigned].<ext>`).
+`scripts/collect-packages.sh` copies the packages found in the Release, iOS and
+Android build directories, plus package files passed as arguments (for example
+from another host), into the git-ignored `packages/` directory and writes a
+`MANIFEST.txt` with build time and SHA-256. It only collects; build the
+packages first:
 
 | Platform | Package | Produced by |
 | --- | --- | --- |
-| macOS | `.zip` with a self-contained app bundle | target `OpenForkMeasureDeploy` |
-| iOS | unsigned `.ipa` | Xcode build (`Release-iphoneos`) |
-| Android | `.apk` (unsigned unless a keystore is configured) | target `apk` |
-| Linux | `.flatpak` bundle plus the CI AppImage | `./build.sh linux-deploy`; shared AppDir preparation |
-| Windows | portable `.zip` and Inno Setup `-setup.exe`; zip passed via `OFM_WINDOWS_PACKAGE` | `build.bat deploy` (MSVC), or llvm-mingw cross-build from macOS (zip only) |
+| macOS | `.zip` with a self-contained app bundle | `./build.sh deploy` (target `OpenForkMeasureDeploy`) |
+| Linux | AppImage and `.flatpak` bundle | `./build.sh deploy`; shared AppDir preparation |
+| Windows | portable `.zip` and Inno Setup `-setup.exe` | `build.bat deploy` |
+| iOS | unsigned `.ipa` | `./build.sh ios` |
+| Android | `.apk` (unsigned unless a keystore is configured) | `./build.sh android` |
 
-Build directories are platform-named: `build-macos`, `build-macos-opengl`,
-`build-linux`, `build-windows-x64`/`build-windows-arm64`, `build-ios` and
-`build-android` in the workspace,
-`$OFM_CROSS_ROOT/build-windows` for the llvm-mingw cross-build, and a
-guest-local directory in the `ofm-linux` Lima VM. The environment variables
-above override the cross-build paths. Workspace build outputs are covered by
-`/build*/` in `.gitignore`.
-
-`./build.sh clean` removes the native, deployment, iOS, Android and Windows
-build directories on the host, including paths selected through
-`OFM_IOS_BUILD`, `OFM_ANDROID_BUILD`, `OFM_WINDOWS_BUILD` and
-`OFM_CROSS_ROOT`. It does not access or remove the separate build directory in
-the Lima VM.
+Build directories are named after their preset: `build-macos`,
+`build-macos-deploy`, `build-macos-opengl`, `build-linux`,
+`build-linux-deploy`, `build-sanitizers`, `build-windows-<arch>`,
+`build-windows-<arch>-deploy`, `build-ios` and `build-android` in the
+workspace; `OFM_IOS_BUILD` and `OFM_ANDROID_BUILD` override the mobile paths.
+Workspace build outputs are covered by `/build*/` in `.gitignore`.
+`./build.sh clean` and `build.bat clean` remove the build directories of their
+host, including the paths selected through `OFM_IOS_BUILD` and
+`OFM_ANDROID_BUILD`.
 
 A native build prints the Qt kit it selected. On macOS the script prefers the
 newest kit under `$OFM_CROSS_ROOT/Qt` over a system installation; set
@@ -234,7 +243,7 @@ installation on a device; see [Signing and distribution](SIGNING.md).
 ## Warning policy
 
 The tree builds without compiler warnings under `-Wall -Wextra` on macOS,
-iOS, Linux, Android and Windows (llvm-mingw), and `all_qmllint` reports no
+iOS, Linux, Android and Windows, and `all_qmllint` reports no
 findings. Keep it that way:
 
 - Fix warnings with the supported replacement API; do not suppress them.
@@ -246,9 +255,11 @@ findings. Keep it that way:
   source files and project headers retain `/W4` diagnostics.
 - Third-party sources (Oboe, the ASIO SDK) are compiled with warnings off.
 - In CI, compiler warnings are reported as annotations and in the job summary
-  but do not fail the build; fix them anyway.
+  but do not fail the build; fix them anyway. SSE code is compiled only for
+  x86-64, so ARM64-only local builds do not show its warnings.
 - [`.qmllint.ini`](../.qmllint.ini) sets `MaxWarnings=0` and treats unused
-  imports as warnings. CI runs `all_qmllint` and fails on any finding.
+  imports as warnings. The CI `quality` job runs `all_qmllint` once and fails
+  on any finding.
 - C, C++ and Objective-C++ use `.clang-format` with clang-format 21 or newer
   (CI pins `clang-format==21.1.8`). Run
   `scripts/clang-format.sh --fix` after C/C++ changes and

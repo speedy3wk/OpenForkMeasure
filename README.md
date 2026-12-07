@@ -163,15 +163,16 @@ brew install cmake ninja qtbase qtdeclarative qttools openssl
 
 # Optional platform builds
 ./build.sh macos opengl   # macOS OpenGL instead of the default Metal
-./build.sh ios            # macOS only; unsigned iOS app
-./build.sh android        # macOS or Linux; arm64 APK
+./build.sh ios            # macOS only; unsigned iOS app and IPA
+./build.sh android        # macOS or Linux x86_64; arm64 APK
 ./build.sh test
+./build.sh deploy         # packages for this computer (macOS ZIP; Linux AppImage and Flatpak)
 
 # Native Ubuntu setup (one time)
 scripts/setup-linux.sh
 scripts/setup-linux.sh --doctor
 ./build.sh linux
-./build.sh linux-deploy
+./build.sh deploy
 
 # Windows Command Prompt (one-time bootstrap)
 build.bat setup
@@ -180,19 +181,17 @@ build.bat
 build.bat deploy
 ```
 
-The iOS build requires Xcode. iOS and Android cross-builds also require their
-preinstalled Qt kits, SDKs and OpenSSL libraries; the scripts check for them
-but do not download toolchains. See the [developer guide](docs/DEVELOPMENT.md)
+The iOS build requires Xcode. `scripts/setup-cross.sh` installs the Qt kits,
+Android SDK/NDK and OpenSSL builds for the macOS, iOS and Android builds on
+macOS, and for the Android build on Linux x86_64; `build.sh` checks for them
+before building. See the [developer guide](docs/DEVELOPMENT.md)
 for setup and Windows, Linux, iOS, Android and OpenSSL details.
 
-## Limitations
+## Standards
 
-> [!IMPORTANT]
-> OpenForkMeasure aims to process measurements correctly and reproducibly, and
-> its tests check that processing. It does **not** certify your microphone,
-> audio interface or measurement chain, and it is not a certified IEC 61672
-> sound level meter. Reports list the equipment used and the limits of each
-> profile.
+The sound level processing meets the class 1 requirements of IEC 61672-1:2013
+for frequency and time weighting, Leq, SEL, maxima and LCpeak. Every build
+verifies this with the [IEC conformance tests](docs/IEC_CONFORMANCE.md).
 
 ## Documentation
 

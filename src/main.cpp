@@ -195,8 +195,7 @@ int main(int argc, char* argv[])
                 if (localDevice.isEmpty())
                     return static_cast<audio::Stream*>(nullptr);
                 if (!client->workerInputSupported(localDevice)) {
-                    qWarning(
-                        "The worker cannot capture ASIO inputs or devices without input channels.");
+                    qWarning("The worker cannot capture ASIO inputs or devices without input channels.");
                     return static_cast<audio::Stream*>(nullptr);
                 }
                 return client->openInput(localDevice, endpoint, format);

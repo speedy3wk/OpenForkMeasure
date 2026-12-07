@@ -3,13 +3,12 @@ name: Build
 # Compiler warnings never fail a job: they are reported as annotations and in
 # the job summary (scripts/ci-report-warnings.sh). Failing tests, qmllint
 # findings and build errors do fail.
+#
+# Runs manually (workflow_dispatch) and for release tags v*. Static checks run
+# once in the quality job; every platform builds and runs the full test suite.
 on:
-#  push:
-#    branches: [main]
-#    tags: ['v*']
-#    paths-ignore: ['docs/**', '**.md']
-#  pull_request:
-#    paths-ignore: ['docs/**', '**.md']
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       package:
@@ -35,14 +34,15 @@ defaults:
 
 jobs:
   meta:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       package: ${{ steps.meta.outputs.package }}
       version: ${{ steps.meta.outputs.version }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           sparse-checkout: CMakeLists.txt
           sparse-checkout-cone-mode: false
 
@@ -67,43 +67,114 @@ jobs:
           echo "package=$package" >> "$GITHUB_OUTPUT"
           echo "Version $version, packaging: $package" >> "$GITHUB_STEP_SUMMARY"
 
+  # Platform-independent static checks run once instead of in every matrix job.
+  quality:
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check C++ formatting
+        id: format
+        run: |
+          python3 -m venv "$RUNNER_TEMP/clang-format"
+          "$RUNNER_TEMP/clang-format/bin/python" -m pip install --quiet "clang-format==21.1.8"
+          CLANG_FORMAT="$RUNNER_TEMP/clang-format/bin/clang-format" scripts/clang-format.sh --check
+
+      - name: Check QML strings and formatting
+        if: ${{ !cancelled() }}
+        run: |
+          scripts/check-qml-strings.sh
+          scripts/qml-format-check.sh
+
+      - name: Install Linux dependencies
+        if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libgl1-mesa-dev ninja-build
+
+      - name: Install OpenSSL
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/openssl
+
+      - name: Install Qt
+        if: ${{ !cancelled() }}
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        with:
+          version: ${{ env.QT_VERSION }}
+          cache: true
+
+      # Same CMake preset as ./build.sh linux.
+      - name: Configure
+        id: configure
+        if: ${{ !cancelled() }}
+        run: cmake --preset linux
+
+      - name: Lint QML
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        run: cmake --build --preset linux --target all_qmllint
+
+      - name: Enforce QML compiler ratchet
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
+        run: OFM_BUILD_DIR=build-linux scripts/qml-report.sh --ratchet build-linux/qml-report.md
+
+  # Desktop, sanitizer and mobile jobs build through build.sh/build.bat and
+  # the CMake presets, the same path as local builds. CI only provides the
+  # toolchains (install-qt-action, OpenSSL, vcpkg) and points the scripts at
+  # them with the documented OFM_* variables. Desktop jobs test, build and
+  # package one Release tree (--release), so the tested binary is shipped.
   desktop:
     needs: meta
     strategy:
       fail-fast: false
       matrix:
         include:
+          # Linux packages pin the oldest supported glibc baseline (AppImage).
           - os: Linux
             runner: ubuntu-24.04
             arch: x86_64
             qt_arch: linux_gcc_64
+            script: ./build.sh
+            build_dir: build-linux-deploy
           - os: Linux
             runner: ubuntu-24.04-arm
             arch: aarch64
             qt_arch: linux_gcc_arm64
+            script: ./build.sh
+            build_dir: build-linux-deploy
           - os: Windows
             runner: windows-latest
             arch: x64
             qt_arch: win64_msvc2022_64
-            msvc_arch: x64
             vcpkg_triplet: x64-windows
+            script: cmd.exe /d /c build.bat
+            build_dir: build-windows-x64-deploy
           - os: Windows
             runner: windows-11-arm
             arch: arm64
             qt_arch: win64_msvc2022_arm64
-            msvc_arch: arm64
             vcpkg_triplet: arm64-windows
+            script: cmd.exe /d /c build.bat
+            build_dir: build-windows-arm64-deploy
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    # Windows build plus tests alone exceeded 60 minutes on hosted runners.
+    timeout-minutes: 120
+    env:
+      SCRIPT: ${{ matrix.script }}
+      BUILD_DIR: ${{ matrix.build_dir }}
+      OFM_PACKAGE_VERSION: ${{ needs.meta.outputs.version }}
+      OFM_WINDOWS_ARCH: ${{ matrix.arch }}
+      # Keeps Git Bash from rewriting cmd.exe switches such as /c into paths.
+      MSYS_NO_PATHCONV: '1'
 
     steps:
-      - uses: actions/checkout@v5
-
-      - name: Select MSVC
-        if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          arch: ${{ matrix.msvc_arch }}
+          persist-credentials: false
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -117,18 +188,18 @@ jobs:
         if: runner.os != 'Windows'
         uses: ./.github/actions/openssl
 
+      # build.bat takes OpenSSL from VCPKG_INSTALLATION_ROOT; PATH serves the
+      # diagnostic test rerun outside the script.
       - name: Install Windows OpenSSL
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install "openssl:${{ matrix.vcpkg_triplet }}"
           if ($LASTEXITCODE -ne 0) { throw "OpenSSL installation failed" }
-          $prefix = "$env:VCPKG_INSTALLATION_ROOT/installed/${{ matrix.vcpkg_triplet }}"
-          "OPENSSL_ROOT_DIR=$prefix" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "$prefix/bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "$env:VCPKG_INSTALLATION_ROOT/installed/${{ matrix.vcpkg_triplet }}/bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4.5.0
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           arch: ${{ matrix.qt_arch }}
@@ -136,88 +207,49 @@ jobs:
           cache: true
           cache-key-prefix: qt-split-repository-v1
 
-      - name: Configure
-        id: configure
-        run: >-
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-          -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"
-          -DOPENFORKMEASURE_BUILD_TESTS=ON
-          -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
-
-      # Checks after Configure run independently (!cancelled()), so one failing
-      # check neither hides the others nor prevents packaging. Any failure still
-      # fails the job.
-      - name: Build tests
-        id: tests
-        run: cmake --build build --target OpenForkMeasureTests --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
-
-      - name: Check C++ formatting
-        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.arch == 'x86_64' }}
+      # Native kits carry their own host tools.
+      - name: Point the build scripts at Qt
         run: |
-          python3 -m venv "$RUNNER_TEMP/clang-format"
-          "$RUNNER_TEMP/clang-format/bin/python" -m pip install "clang-format==21.1.8"
-          CLANG_FORMAT="$RUNNER_TEMP/clang-format/bin/clang-format" scripts/clang-format.sh --check
+          echo "OFM_QT_PREFIX=$QT_ROOT_DIR" >> "$GITHUB_ENV"
+          echo "OFM_QT_HOST_ROOT=$QT_ROOT_DIR" >> "$GITHUB_ENV"
 
-      - name: Lint QML
-        if: ${{ !cancelled() && runner.os == 'Linux' && steps.configure.outcome == 'success' }}
-        run: |
-          scripts/check-qml-strings.sh
-          scripts/qml-format-check.sh
-          cmake --build build --target all_qmllint --parallel 4
-
-      - name: Enforce QML compiler ratchet
-        if: ${{ !cancelled() && runner.os == 'Linux' && steps.configure.outcome == 'success' }}
-        run: scripts/qml-report.sh --ratchet build/qml-report.md
-
+      # Steps after the tests run independently (!cancelled()), so failing
+      # tests neither hide other results nor prevent packaging. Any failure
+      # still fails the job.
       - name: Test
-        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
-        run: ctest --test-dir build --output-on-failure
+        uses: ./.github/actions/test
+        with:
+          command: ${{ matrix.script }} test --release
+          build-dir: ${{ matrix.build_dir }}
+          name: ${{ matrix.os }}-${{ matrix.arch }}
 
       - name: Build application
         id: app
-        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
-        run: cmake --build build --target OpenForkMeasure --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+        if: ${{ !cancelled() }}
+        run: |
+          # shellcheck disable=SC2086 # SCRIPT is a command line.
+          $SCRIPT local --release 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Verify application architecture
         id: verify
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: |
           case "$RUNNER_OS" in
-            Linux) grep -q "${{ matrix.arch == 'aarch64' && 'ARM aarch64' || 'x86-64' }}" <<< "$(file build/OpenForkMeasure)" ;;
-            Windows) grep -Eq "${{ matrix.arch == 'arm64' && 'Aarch64|ARM64' || 'x86-64' }}" <<< "$(file build/OpenForkMeasure.exe)" ;;
+            Linux) grep -q "${{ matrix.arch == 'aarch64' && 'ARM aarch64' || 'x86-64' }}" <<< "$(file "$BUILD_DIR/OpenForkMeasure")" ;;
+            Windows) grep -Eq "${{ matrix.arch == 'arm64' && 'Aarch64|ARM64' || 'x86-64' }}" <<< "$(file "$BUILD_DIR/OpenForkMeasure.exe")" ;;
           esac
 
       - name: Report compiler warnings
         if: always()
         run: scripts/ci-report-warnings.sh "$RUNNER_TEMP/build.log" "${{ runner.os }}"
 
-      - name: Package Linux AppImage
+      - name: Install Linux packaging tools
         if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.verify.outcome == 'success' && runner.os == 'Linux' }}
-        env:
-          VERSION: ${{ needs.meta.outputs.version }}
-          APPIMAGE_EXTRACT_AND_RUN: '1'
-        run: |
-          # linuxdeploy leaves its AppDir next to the output; keep it out of dist/.
-          mkdir -p dist "$RUNNER_TEMP/appimage"
-          appimage="OpenForkMeasure-$VERSION-linux-${{ matrix.arch }}.AppImage"
-          OFM_QT_PREFIX="$QT_ROOT_DIR" \
-            scripts/package-linux.sh appimage build "$RUNNER_TEMP/appimage/$appimage"
-          mv "$RUNNER_TEMP/appimage/$appimage" dist/
-
-      - name: Package Linux Flatpak
-        if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.verify.outcome == 'success' && runner.os == 'Linux' }}
-        env:
-          VERSION: ${{ needs.meta.outputs.version }}
-          APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
           sudo apt-get install -y flatpak flatpak-builder
           # Ubuntu 24.04 blocks the unprivileged user namespaces bubblewrap needs.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          OFM_LINUX_BUILD="$PWD/build" OFM_FLATPAK_BUILD="$RUNNER_TEMP/flatpak" OFM_QT_PREFIX="$QT_ROOT_DIR" \
-            scripts/build-flatpak.sh
-          mkdir -p dist
-          cp "$RUNNER_TEMP"/flatpak/*.flatpak "dist/OpenForkMeasure-$VERSION-linux-${{ matrix.arch }}.flatpak"
 
       - name: Install Inno Setup
         if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.verify.outcome == 'success' && runner.os == 'Windows' }}
@@ -238,22 +270,26 @@ jobs:
           & $iscc '/?' | Select-Object -First 1
           "OFM_ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Package Windows ZIP and installer
-        if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.verify.outcome == 'success' && runner.os == 'Windows' }}
-        shell: pwsh
+      # build.sh deploy: AppImage and Flatpak; build.bat deploy: ZIP and
+      # installer. Both write to <build-dir>/deploy.
+      - name: Package
+        if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.verify.outcome == 'success' }}
         env:
-          VERSION: ${{ needs.meta.outputs.version }}
-          WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          WINDOWS_CERTIFICATE_PFX: ${{ runner.os == 'Windows' && secrets.WINDOWS_CERTIFICATE_PFX || '' }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ runner.os == 'Windows' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
         run: |
-          if (-not $env:WINDOWS_CERTIFICATE_PFX) {
-            Write-Output '::notice title=Windows package::Not Authenticode-signed (no WINDOWS_CERTIFICATE_PFX secret); SmartScreen will warn. See docs/SIGNING.md.'
-          }
-          ./scripts/package-windows.ps1 -BuildDir build -OutputDir dist -Arch ${{ matrix.arch }} -Version $env:VERSION
+          if [ "$RUNNER_OS" = Windows ] && [ -z "$WINDOWS_CERTIFICATE_PFX" ]; then
+            echo '::notice title=Windows package::Not Authenticode-signed (no WINDOWS_CERTIFICATE_PFX secret); SmartScreen will warn. See docs/SIGNING.md.'
+          fi
+          # shellcheck disable=SC2086 # SCRIPT is a command line.
+          $SCRIPT deploy
+          mkdir -p dist
+          cp "$BUILD_DIR"/deploy/OpenForkMeasure-* dist/
 
       - name: Upload package
         if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.verify.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/*
@@ -268,22 +304,29 @@ jobs:
         include:
           - runner: macos-latest
             arch: arm64
-          - runner: macos-15-intel
+          - runner: macos-26-intel
             arch: x86_64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      OFM_PACKAGE_VERSION: ${{ needs.meta.outputs.version }}
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install OpenSSL
         uses: ./.github/actions/openssl
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4.5.0
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           cache: true
+
+      - name: Point the build scripts at Qt
+        run: echo "OFM_QT_PREFIX=$QT_ROOT_DIR" >> "$GITHUB_ENV"
 
       - name: Install Metal toolchain
         run: |
@@ -294,31 +337,22 @@ jobs:
           xcrun --find metal
           xcrun --find metallib
 
-      - name: Configure
-        id: configure
-        run: >-
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-          -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"
-          -DOPENFORKMEASURE_BUILD_TESTS=ON
-          -DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL
-
-      - name: Build tests
-        id: tests
-        run: cmake --build build --target OpenForkMeasureTests --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
-
       - name: Test
-        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
-        run: ctest --test-dir build --output-on-failure
+        uses: ./.github/actions/test
+        with:
+          command: ./build.sh test --release
+          build-dir: build-macos-deploy
+          name: macOS-${{ matrix.arch }}
 
       - name: Build application
         id: app
-        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
-        run: cmake --build build --target OpenForkMeasure --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+        if: ${{ !cancelled() }}
+        run: ./build.sh macos --release 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Verify application architecture
         id: verify
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
-        run: test "$(lipo -archs build/OpenForkMeasure.app/Contents/MacOS/OpenForkMeasure)" = "${{ matrix.arch }}"
+        run: test "$(lipo -archs build-macos-deploy/OpenForkMeasure.app/Contents/MacOS/OpenForkMeasure)" = "${{ matrix.arch }}"
 
       - name: Report compiler warnings
         if: always()
@@ -327,7 +361,7 @@ jobs:
       - name: Create app bundle
         id: bundle
         if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.verify.outcome == 'success' }}
-        run: cmake --build build --target OpenForkMeasureDeploy
+        run: ./build.sh deploy
 
       - name: Sign and notarize
         id: sign
@@ -355,7 +389,9 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
           security list-keychains -d user -s "$keychain"
 
-          app=build/deploy/OpenForkMeasure.app
+          deploy=build-macos-deploy/deploy
+          app="$deploy/OpenForkMeasure.app"
+          package="$(find "$deploy" -maxdepth 1 -name 'OpenForkMeasure-*-macos-*.zip' -print -quit)"
           # Sign nested code first; only the app itself gets the entitlements.
           find "$app/Contents" -type f \( -name '*.dylib' -o -name '*.so' \) -print0 | xargs -0 -n 50 codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY"
           find "$app/Contents/Frameworks" -maxdepth 1 -name '*.framework' -print0 | xargs -0 -n 50 codesign --force --options runtime --timestamp --sign "$SIGNING_IDENTITY"
@@ -366,22 +402,20 @@ jobs:
           xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
           xcrun stapler staple "$app"
           spctl --assess --type execute --verbose "$app"
-          rm -f build/deploy/OpenForkMeasure-macOS.zip
-          ditto -c -k --sequesterRsrc --keepParent "$app" build/deploy/OpenForkMeasure-macOS.zip
+          rm -f "$package"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$package"
           security delete-keychain "$keychain"
 
       - name: Collect package
         id: collect
         if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
-        env:
-          VERSION: ${{ needs.meta.outputs.version }}
         run: |
           mkdir -p dist
-          cp build/deploy/OpenForkMeasure-macOS.zip "dist/OpenForkMeasure-$VERSION-macos-${{ matrix.arch }}.zip"
+          cp build-macos-deploy/deploy/OpenForkMeasure-*-macos-*.zip dist/
 
       - name: Upload package
         if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-macOS-${{ matrix.arch }}
           path: dist/*
@@ -390,11 +424,13 @@ jobs:
 
   sanitizers:
     needs: meta
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libgl1-mesa-dev ninja-build
@@ -403,31 +439,39 @@ jobs:
         uses: ./.github/actions/openssl
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4.5.0
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           cache: true
 
-      - name: Configure
-        run: >-
-          cmake -S . -B build-sanitized -G Ninja -DCMAKE_BUILD_TYPE=Debug
-          -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"
-          -DOPENFORKMEASURE_BUILD_TESTS=ON
-          -DOPENFORKMEASURE_ENABLE_SANITIZERS=ON
-
-      - name: Build tests
-        run: cmake --build build-sanitized --target OpenForkMeasureTests --parallel 4
+      - name: Point the build scripts at Qt
+        run: echo "OFM_QT_PREFIX=$QT_ROOT_DIR" >> "$GITHUB_ENV"
 
       - name: Test
-        run: ctest --test-dir build-sanitized --output-on-failure
+        uses: ./.github/actions/test
+        with:
+          command: ./build.sh sanitize
+          build-dir: build-sanitizers
+          name: sanitizers
+
+      - name: Runner resources
+        if: failure()
+        run: |
+          df -h
+          free -h
 
   android:
     needs: meta
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      OFM_ANDROID_BUILD: ${{ github.workspace }}/build-android
+      OFM_PACKAGE_VERSION: ${{ needs.meta.outputs.version }}
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Select Java 17
         run: |
@@ -450,7 +494,7 @@ jobs:
           target: android-arm64
 
       - name: Install Qt for Android
-        uses: jurplel/install-qt-action@v4.5.0
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           host: all_os
@@ -459,6 +503,15 @@ jobs:
           aqtsource: ${{ env.AQT_SOURCE }}
           cache: true
           cache-key-prefix: qt-split-repository-v1
+
+      - name: Point the build scripts at Qt and OpenSSL
+        run: |
+          {
+            echo "OFM_QT_VERSION_ROOT=$(dirname "$QT_ROOT_DIR")"
+            echo "OFM_QT_ANDROID_ROOT=$QT_ROOT_DIR"
+            echo "OFM_QT_HOST_ROOT=$QT_HOST_PATH"
+            echo "OFM_OPENSSL_ANDROID_ROOT=$OPENSSL_ROOT_DIR"
+          } >> "$GITHUB_ENV"
 
       - name: Signing key
         id: key
@@ -473,48 +526,15 @@ jobs:
           printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.keystore"
           echo "sign=true" >> "$GITHUB_OUTPUT"
 
-      - name: Configure
-        env:
-          SIGN: ${{ steps.key.outputs.sign }}
-        run: |
-          "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build-android -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DQT_HOST_PATH="$QT_HOST_PATH" \
-            -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
-            -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
-            -DANDROID_PLATFORM=android-29 \
-            -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR" \
-            -DOPENSSL_INCLUDE_DIR="$OPENSSL_ROOT_DIR/include" \
-            -DOPENSSL_CRYPTO_LIBRARY="$OPENSSL_ROOT_DIR/lib/libcrypto.so" \
-            -DOPENSSL_SSL_LIBRARY="$OPENSSL_ROOT_DIR/lib/libssl.so" \
-            -DOPENFORKMEASURE_BUILD_TESTS=OFF \
-            -DQT_ANDROID_SIGN_APK="${SIGN:+ON}"
-
       - name: Build APK
         id: apk
         env:
+          QT_ANDROID_SIGN_APK: ${{ steps.key.outputs.sign == 'true' && 'ON' || 'OFF' }}
           QT_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
           QT_ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
           QT_ANDROID_KEYSTORE_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           QT_ANDROID_KEYSTORE_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: cmake --build build-android --target apk --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
-
-      - name: Build tests
-        if: ${{ !cancelled() }}
-        run: |
-          "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build-android-tests -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DQT_HOST_PATH="$QT_HOST_PATH" \
-            -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" \
-            -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
-            -DANDROID_PLATFORM=android-29 \
-            -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR" \
-            -DOPENSSL_INCLUDE_DIR="$OPENSSL_ROOT_DIR/include" \
-            -DOPENSSL_CRYPTO_LIBRARY="$OPENSSL_ROOT_DIR/lib/libcrypto.so" \
-            -DOPENSSL_SSL_LIBRARY="$OPENSSL_ROOT_DIR/lib/libssl.so" \
-            -DOPENFORKMEASURE_BUILD_TESTS=ON \
-            -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
-          cmake --build build-android-tests --target OpenForkMeasureTests --parallel 4
+        run: ./build.sh android 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Report compiler warnings
         if: always()
@@ -524,24 +544,19 @@ jobs:
         id: collect
         if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.apk.outcome == 'success' }}
         env:
-          VERSION: ${{ needs.meta.outputs.version }}
           SIGN: ${{ steps.key.outputs.sign }}
         run: |
           rm -f "$RUNNER_TEMP/release.keystore"
           mkdir -p dist
+          cp "$OFM_ANDROID_BUILD"/deploy/OpenForkMeasure-*.apk dist/
           if [ "$SIGN" = "true" ]; then
-            apk="$(find build-android/android-build/build/outputs/apk/release -name '*-signed.apk' | head -1)"
             apksigner="$(find "$ANDROID_SDK_ROOT/build-tools" -mindepth 2 -maxdepth 2 -name apksigner | sort -V | tail -1)"
-            "$apksigner" verify --print-certs "$apk"
-            cp "$apk" "dist/OpenForkMeasure-$VERSION-android-arm64.apk"
-          else
-            apk="$(find build-android/android-build/build/outputs/apk/release -name '*.apk' | head -1)"
-            cp "$apk" "dist/OpenForkMeasure-$VERSION-android-arm64-unsigned.apk"
+            "$apksigner" verify --print-certs dist/OpenForkMeasure-*.apk
           fi
 
       - name: Upload package
         if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-Android
           path: dist/*
@@ -552,9 +567,14 @@ jobs:
     needs: meta
     runs-on: macos-latest
     timeout-minutes: 60
+    env:
+      OFM_IOS_BUILD: ${{ github.workspace }}/build-ios
+      OFM_PACKAGE_VERSION: ${{ needs.meta.outputs.version }}
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install iOS OpenSSL
         uses: ./.github/actions/openssl
@@ -564,12 +584,21 @@ jobs:
           static: 'ON'
 
       - name: Install Qt for iOS
-        uses: jurplel/install-qt-action@v4.5.0
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: ${{ env.QT_VERSION }}
           target: ios
           arch: ios
           cache: true
+
+      - name: Point the build scripts at Qt and OpenSSL
+        run: |
+          {
+            echo "OFM_QT_VERSION_ROOT=$(dirname "$QT_ROOT_DIR")"
+            echo "OFM_QT_IOS_ROOT=$QT_ROOT_DIR"
+            echo "OFM_QT_HOST_ROOT=$QT_HOST_PATH"
+            echo "OFM_OPENSSL_IOS_ROOT=$OPENSSL_ROOT_DIR"
+          } >> "$GITHUB_ENV"
 
       - name: Install Metal toolchain
         run: |
@@ -580,21 +609,9 @@ jobs:
           xcrun -sdk iphoneos --find metal
           xcrun -sdk iphoneos --find metallib
 
-      - name: Configure
-        run: >-
-          "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build-ios -G Xcode
-          -DOPENFORKMEASURE_BUILD_TESTS=OFF
-          -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"
-          -DOPENSSL_USE_STATIC_LIBS=ON
-          -DOPENSSL_INCLUDE_DIR="$OPENSSL_ROOT_DIR/include"
-          -DOPENSSL_CRYPTO_LIBRARY="$OPENSSL_ROOT_DIR/lib/libcrypto.a"
-          -DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL
-          -DCMAKE_OSX_DEPLOYMENT_TARGET=18.0
-          -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
-
       - name: Compile
         id: compile
-        run: cmake --build build-ios --config Release --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+        run: ./build.sh ios 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Report compiler warnings
         if: always()
@@ -603,19 +620,14 @@ jobs:
       - name: Collect package
         id: collect
         if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.compile.outcome == 'success' }}
-        env:
-          VERSION: ${{ needs.meta.outputs.version }}
         run: |
           echo "::notice title=iOS package::Unsigned IPA only (requires Apple certificate and provisioning profile to install). See docs/SIGNING.md."
-          app="build-ios/Release-iphoneos/OpenForkMeasure.app"
-          test -d "$app"
-          mkdir -p "$RUNNER_TEMP/ios-payload/Payload" dist
-          cp -R "$app" "$RUNNER_TEMP/ios-payload/Payload/"
-          (cd "$RUNNER_TEMP/ios-payload" && zip -qry "$GITHUB_WORKSPACE/dist/OpenForkMeasure-$VERSION-ios-unsigned.ipa" Payload)
+          mkdir -p dist
+          cp "$OFM_IOS_BUILD"/deploy/OpenForkMeasure-*.ipa dist/
 
       - name: Upload package
         if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-iOS
           path: dist/*
@@ -627,11 +639,17 @@ jobs:
     # failed; missing packages are listed in the run summary.
     if: ${{ !cancelled() && needs.meta.outputs.package == 'true' }}
     needs: [meta, desktop, macos, android, ios]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      # Build provenance attestations (Sigstore certificate via OIDC).
+      id-token: write
+      attestations: write
+      artifact-metadata: write
 
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: package-*
           path: dist
@@ -658,7 +676,7 @@ jobs:
             windows-x64.zip windows-x64-setup.exe \
             windows-arm64.zip windows-arm64-setup.exe \
             macos-arm64.zip macos-x86_64.zip \
-            'android-arm64*.apk' ios-unsigned.ipa
+            'android-arm64*.apk' ios-arm64-unsigned.ipa
           do
             match="$(find . -maxdepth 1 -name "OpenForkMeasure-$VERSION-$expected" -printf '%f\n' -quit)"
             if [ -n "$match" ]; then
@@ -669,8 +687,18 @@ jobs:
             fi
           done
 
+      # Signed SLSA build provenance for every package in SHA256SUMS; verify
+      # with: gh attestation verify <file> -R speedy3wk/OpenForkMeasure.
+      # GitHub offers attestations for public repositories only (private ones
+      # need Enterprise Cloud).
+      - name: Attest build provenance
+        if: github.event.repository.visibility == 'public'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+
       - name: Upload packages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: OpenForkMeasure-${{ needs.meta.outputs.version }}
           path: dist/*
@@ -679,21 +707,20 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [meta, desktop, macos, sanitizers, android, ios, packages]
+    needs: [meta, quality, desktop, macos, sanitizers, android, ios, packages]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
 
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: OpenForkMeasure-${{ needs.meta.outputs.version }}
           path: dist
 
       - name: Draft release
-        uses: softprops/action-gh-release@v2
-        with:
-          draft: true
-          generate_release_notes: true
-          files: dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --draft --generate-notes --verify-tag

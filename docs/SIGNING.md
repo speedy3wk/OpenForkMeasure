@@ -175,5 +175,10 @@ gpg --armor --detach-sign SHA256SUMS
 gpg --verify SHA256SUMS.asc SHA256SUMS
 ```
 
-The AppImage is built on the CI's Ubuntu image and needs a Linux distribution
-with at least that glibc version.
+Independently of signing, CI attaches build-provenance attestations to every
+package once the repository is public; `gh attestation verify <file> -R
+speedy3wk/OpenForkMeasure` checks them (see
+[Build and performance](BUILD_AND_PERFORMANCE.md)).
+
+The AppImage is built on Ubuntu 24.04 in CI and needs a Linux distribution
+with at least that glibc version (2.39).

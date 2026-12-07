@@ -62,7 +62,7 @@ public:
             for (unsigned int j = 0; j < m_basis[i].N; ++j, ++phase) {
                 w.polar(-2.f * M_PI * phase * frequency);
                 w *= m_window.pointGain(j, m_basis[i].N) / (normValue * gain);
-                m_basis[i].w[j] = _mm_set_ps(w.imag, w.real, w.imag, w.real);
+                m_basis[i].w[j].value = _mm_set_ps(w.imag, w.real, w.imag, w.real);
             }
         }
     }
@@ -100,7 +100,7 @@ public:
                 if (pointer >= static_cast<int>(LOG_SIZE))
                     pointer -= LOG_SIZE;
                 t = _mm_set_ps(m_inA[pointer], m_inA[pointer], m_inB[pointer], m_inB[pointer]);
-                m = _mm_mul_ps(t, m_basis[i].w[j]);
+                m = _mm_mul_ps(t, m_basis[i].w[j].value);
                 data = _mm_add_ps(data, m);
             }
             _mm_store_ps(stored, data);
@@ -115,7 +115,10 @@ public:
 private:
     struct Basis {
         unsigned int N;
-        std::vector<v4sf> w;
+        struct Weight {
+            v4sf value;
+        };
+        std::vector<Weight> w;
     };
     WindowFunction m_window;
     FourierTransform::Align m_align;

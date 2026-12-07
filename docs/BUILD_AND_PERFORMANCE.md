@@ -55,7 +55,7 @@ its output is kept in `build-macos-deploy/deploy/macdeployqt.log`.
 Before signing, all bundled Mach-O dependencies are checked for missing libraries
 and references outside the bundle (apart from macOS system libraries), and absolute
 build-machine rpaths are removed. Ad-hoc signing is verified before creating the ZIP.
-Local packaging uses `build-macos-deploy` and covers neither notarization nor
+Local packaging (`./build.sh deploy`) uses `build-macos-deploy` and covers neither notarization nor
 compatibility with other macOS versions.
 
 Measurement activation/error notifications are emitted outside the DSP data lock,
@@ -63,29 +63,50 @@ so synchronous UI observers can read shared Leq state while an Input is switched
 off or reports a failure without re-entering the same mutex.
 The chart regression suite covers both notification paths without native capture.
 
-CI uses GitHub's current `*-latest` runner images and a pinned Qt release
-(`QT_VERSION` in the workflow). It runs only on manual dispatch
-(*Actions → Build → Run workflow*); the push, tag and pull-request triggers are
-commented out in the workflow. A newer run on the same ref cancels the
-superseded one; tag runs are never cancelled.
+CI uses GitHub's current runner images (`*-latest`; the newest versioned
+label only where no `latest` label exists: Windows ARM64, Intel macOS). The
+desktop Linux jobs deliberately use Ubuntu 24.04 because the AppImage needs at
+least the glibc of its build system. Qt is a pinned release (`QT_VERSION` in
+the workflow). Actions are
+pinned to commit SHAs and updated by Dependabot. CI runs on manual dispatch
+(*Actions → Build → Run workflow*) and for `v*` tags. A newer run on the same
+ref cancels the superseded one; tag runs are never cancelled.
+
+CI only installs toolchains (Qt, OpenSSL, MSVC/Xcode/NDK) and points the
+project scripts at them through the `OFM_*` variables; configure, build, test
+and packaging run through `build.sh`/`build.bat` and the presets in
+`CMakePresets.json`, exactly as on a developer machine. A CI failure therefore
+reproduces locally with the same command (`./build.sh test --release`,
+`build.bat test --release`, `./build.sh sanitize`, `./build.sh deploy`, …).
 
 | Job | Runner | Build | Checks |
 | --- | --- | --- | --- |
-| `desktop` | Linux x86_64/aarch64, Windows x64/arm64 (MSVC) | Release, OpenGL | tests, `all_qmllint` (Linux), application |
-| `macos` | macOS x86_64/arm64 | Release, Metal | tests, application |
-| `sanitizers` | Linux | Debug, ASan/UBSan | tests |
-| `android` | Linux | Release arm64 APK and test executables, API 29 | compile only, no emulator |
+| `quality` | Linux x86_64 | configure only, OpenGL | clang-format, QML strings/format, `all_qmllint`, QML compiler ratchet |
+| `desktop` | Linux x86_64/aarch64, Windows x64/arm64 (MSVC) | `linux-deploy` / `windows-<arch>-deploy` preset, OpenGL | tests, application, packages |
+| `macos` | macOS x86_64/arm64 | `macos-deploy` preset, Metal | tests, application, ZIP |
+| `sanitizers` | Linux | `sanitizers` preset (Debug, ASan/UBSan) | tests |
+| `android` | Linux | `android` preset, Release arm64 APK, API 29 | compile only, no emulator |
 | `ios` | macOS | Xcode Release, Metal, iOS 18 | compile only, unsigned |
 
-The Release test builds check what is shipped; the sanitizer job keeps debug
-assertions. Compiler warnings do not fail a job: `scripts/ci-report-warnings.sh`
-turns GCC/Clang and MSVC (`/W4`) warnings from the build log into annotations and
-a job-summary list. Failing tests, `qmllint` findings and build errors fail the job.
-After configuration, test build, tests, lint and the application build run
+Platform-independent checks run once in `quality`; every desktop platform
+builds, tests and packages one Release tree (`--release`), so the tested
+binary is the one that is shipped. The sanitizer job keeps debug assertions. Compiler warnings do not fail a job:
+`scripts/ci-report-warnings.sh` turns GCC/Clang and MSVC (`/W4`) warnings from
+the build log into annotations and a job-summary list. x86-64-only code (SSE)
+is compiled only by the x64 jobs, so check their warnings too. Failing tests,
+`qmllint` findings, formatting and build errors fail the job.
+After configuration, test build, tests and the application build run
 independently, so one failure neither hides other results nor prevents
 packaging: a package is produced whenever the application itself builds (and,
 on desktop, passes the architecture check).
 OpenSSL builds are cached per platform, keyed on `cmake/BuildOpenSSL.cmake`.
+
+Tests run once through [`.github/actions/test`](../.github/actions/test/action.yml);
+failures are never retried away. After a failure the action reruns only the
+failed tests with `OPENFORKMEASURE_TEST_SCREENSHOTS` set, marks a pass on that
+rerun as timing-dependent, and uploads a `test-report-<platform>` artifact
+(JUnit XML, CTest logs, rerun log, screenshots and, on Linux, the available
+fonts). The job still fails.
 
 On Unix, `scripts/qml-report.sh` runs the QML lint gate, classifies compiler
 findings and reads Qt's active `all_aotstats` aggregate. It requires `python3`;
@@ -102,17 +123,27 @@ for a manual run with *package* enabled:
 - Windows x64 and arm64 portable ZIPs and Inno Setup installers
   (`-setup.exe`), both from `scripts/package-windows.ps1` (`windeployqt`,
   app-local MSVC runtime, OpenSSL), the same script as `build.bat deploy`;
-- Linux x86_64 and aarch64 AppImages (`linuxdeploy`);
-- Linux x86_64 and aarch64 Flatpak bundles (`scripts/build-flatpak.sh`,
-  generated from the same `linuxdeploy` AppDir preparation);
+- Linux x86_64 and aarch64 AppImages and Flatpak bundles (`./build.sh deploy`,
+  one shared `linuxdeploy` AppDir preparation);
 - an Android arm64 APK (signed when a keystore secret exists, otherwise `-unsigned.apk`);
-- an unsigned iOS arm64 IPA (`-ios-unsigned.ipa`; installation requires Apple
+- an unsigned iOS arm64 IPA (`-ios-arm64-unsigned.ipa`; installation requires Apple
   signing and a provisioning profile).
 
 Each platform uploads a `package-*` artifact; the `packages` job then merges
 all available packages, even when tests or other platforms failed, into one
 `OpenForkMeasure-<version>` artifact with `SHA256SUMS` and lists missing
-packages in the run summary. Tags also create a draft GitHub release from that
+packages in the run summary. In a public repository the `packages` job also
+signs SLSA build-provenance attestations for every file listed in `SHA256SUMS`
+(`actions/attest`, Sigstore via the job's OIDC token, no secrets). Users verify
+a download with
+
+```sh
+gh attestation verify OpenForkMeasure-<version>-<platform>.<ext> -R speedy3wk/OpenForkMeasure
+```
+
+which proves that the file was built by this workflow from the recorded
+commit. Private repositories skip the step (GitHub requires Enterprise Cloud
+there). Tags also create a draft GitHub release from that
 artifact; a release requires every job to pass. Signing is optional
 and driven by repository secrets; see [Signing and distribution](SIGNING.md).
 
@@ -120,19 +151,16 @@ Metal jobs download and verify the runner's Metal toolchain. The Android job
 uses the runner-provided SDK/NDK and Java 17. Android audio requires API 29 or
 newer. The iOS build targets iOS 18 or newer, matching Qt's supported platform
 floor.
-Windows selects MSVC with the matching Qt MSVC 2022 ABI package and defines
+Windows uses the matching Qt MSVC 2022 ABI package and defines
 `NOMINMAX` for application and tests so Windows SDK macros do not rewrite chart
 methods or standard-library min/max calls.
-The native local path uses Ninja and `build.bat` initializes the matching
-Visual Studio x64 or ARM64 environment through `vswhere` and `VsDevCmd.bat`;
+The native local path uses Ninja; `build.bat` (locally and in CI) initializes the
+matching Visual Studio x64 or ARM64 environment through `vswhere` and
+`VsDevCmd.bat`;
 `build.bat setup` installs the same Qt, OpenSSL and compiler prerequisites used
 for local validation, and `build.bat doctor` checks their exact locations.
-The macOS llvm-mingw
-cross-build remains an additional x64 compile path and is not the Windows
-release ABI.
 Native tests are built and run before the full application, so test failures
-are reported without waiting for chart compilation. Android test executables
-are built but not run in CI. Windows tests force Qt's
+are reported without waiting for chart compilation. Windows tests force Qt's
 stderr logging; otherwise Qt Test may send failure details only to the Windows
 debugger when run through CTest. Windows test executables are placed in
 `<build>/tests`, not next to the application, and CTest prepends the Qt kit and
@@ -1354,10 +1382,10 @@ The application bundle produced by the normal build is for local development and
 Create a self-contained, ad-hoc-signed bundle and transfer-safe ZIP with:
 
 ```sh
-cmake --build build-metal --target OpenForkMeasureDeploy
+./build.sh deploy
 ```
 
-Distribute `build-metal/deploy/OpenForkMeasure-macOS.zip`. The archive contains the required Qt 6 frameworks, platform plug-ins, and QML modules, including Qt Quick Effects. A public release still requires Developer ID signing and Apple notarization to avoid Gatekeeper warnings; see [Signing and distribution](SIGNING.md#macos-developer-id-and-notarization).
+Distribute `build-macos-deploy/deploy/OpenForkMeasure-<version>-macos-<arch>.zip`. The archive contains the required Qt 6 frameworks, platform plug-ins, and QML modules, including Qt Quick Effects. A public release still requires Developer ID signing and Apple notarization to avoid Gatekeeper warnings; see [Signing and distribution](SIGNING.md#macos-developer-id-and-notarization).
 
 ## Startup profiling
 

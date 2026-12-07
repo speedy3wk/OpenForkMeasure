@@ -7,7 +7,12 @@ cd "$repo_dir"
 host_os=$(uname -s)
 host_arch=$(uname -m)
 mode=${1:-local}
-backend=${2:-metal}
+[ "$#" -eq 0 ] || shift
+release=false
+if [ "${1:-}" = --release ]; then
+	release=true
+	shift
+fi
 
 fail() {
 	printf 'Error: %s\n' "$*" >&2
@@ -16,27 +21,35 @@ fail() {
 
 usage() {
 	cat <<'EOF'
-Usage: ./build.sh [command]
+Usage: ./build.sh <command> [--release] [arguments]
 
-Commands:
-  local              Build for this Mac or Linux host (default)
-  macos [metal|opengl]
+Build (the native default is the development build, RelWithDebInfo;
+--release selects the <preset>-deploy Release tree that is tested and packaged):
+  local [--release]  Build for this Mac or Linux host (default)
+  macos [--release] [metal|opengl]
                      Build the macOS app (Metal by default)
-  linux              Build the Linux app (Linux host only)
-  macos-deploy       Create a self-contained macOS ZIP
-  linux-deploy       Create a self-contained Linux Flatpak bundle
-  flatpak            Alias for linux-deploy
-  linux-vm           Build the Linux app in the prepared ofm-linux Lima VM
-  ios                Build the unsigned iOS app (macOS host only)
-  android            Build the arm64 Android APK (macOS or Linux host)
-  windows            Cross-build the Windows x64 app (macOS host only)
-  test               Build and run native tests
-  deploy             Deploy for the current host (ZIP on macOS, Flatpak on Linux)
-  clean              Remove host CMake build directories
+  linux [--release]  Build the Linux app (Linux host only)
+  ios                Build the unsigned iOS app and IPA (macOS host only)
+  android            Build the arm64 Android APK (macOS or Linux x86_64 host)
+
+Test:
+  test [--release] [ctest args]
+                     Build and run the native tests; extra arguments go to CTest
+  sanitize [ctest args]
+                     Build and run the tests with ASan/UBSan (macOS or Linux)
+
+Package (<preset>-deploy Release tree, written to build-<preset>-deploy/deploy):
+  deploy             All packages of this host (macOS: ZIP; Linux: AppImage
+                     and Flatpak)
+  appimage           Linux AppImage only
+  flatpak            Linux Flatpak bundle only
+
+  clean              Remove the CMake build directories
   help               Show this help
 
-Cross-builds use existing installations. See docs/DEVELOPMENT.md for paths
-and environment variables.
+Mobile builds use existing installations. See docs/DEVELOPMENT.md for paths
+and environment variables. OFM_PACKAGE_VERSION overrides the package version
+in file names (default: the project version).
 EOF
 }
 
@@ -149,9 +162,10 @@ setup_ios() {
 }
 
 setup_android() {
-	case "$(uname -s)" in
-		Darwin|Linux) ;;
-		*) fail "Android builds require a macOS or Linux host." ;;
+	case "$(uname -s)-$(uname -m)" in
+		Darwin-*|Linux-x86_64) ;;
+		Linux-*) fail "Android builds on Linux require an x86_64 host; the Android NDK and SDK tools have no stable Linux arm64 release." ;;
+		*) fail "Android builds require a macOS or Linux x86_64 host." ;;
 	esac
 	require_command cmake
 	require_command ninja
@@ -203,60 +217,6 @@ setup_android() {
 	export OFM_QT_ANDROID_ROOT OFM_QT_HOST_ROOT OFM_OPENSSL_ANDROID_ROOT OFM_ANDROID_BUILD
 }
 
-setup_windows() {
-	[ "$(uname -s)" = Darwin ] || fail "llvm-mingw Windows builds require a macOS host."
-	require_command cmake
-	require_command ninja
-
-	cross_root=${OFM_CROSS_ROOT:-"$HOME/ofm-cross"}
-	version_root=$(qt_version_root) || fail "Qt for Windows was not found. Set OFM_QT_VERSION_ROOT."
-	OFM_QT_WINDOWS_ROOT=${OFM_QT_WINDOWS_ROOT:-"$version_root/llvm-mingw_64"}
-	OFM_QT_HOST_ROOT=${OFM_QT_HOST_ROOT:-"$version_root/macos"}
-	OFM_OPENSSL_WINDOWS_ROOT=${OFM_OPENSSL_WINDOWS_ROOT:-"$cross_root/openssl-windows"}
-	OFM_WINDOWS_TOOLCHAIN=${OFM_WINDOWS_TOOLCHAIN:-"$cross_root/mingw-w64-x86_64.cmake"}
-	OFM_WINDOWS_BUILD=${OFM_WINDOWS_BUILD:-"$cross_root/build-windows"}
-
-	[ -f "$OFM_QT_WINDOWS_ROOT/lib/cmake/Qt6/Qt6Config.cmake" ] ||
-		fail "Qt llvm-mingw kit not found under $OFM_QT_WINDOWS_ROOT."
-	[ -f "$OFM_QT_HOST_ROOT/lib/cmake/Qt6/Qt6Config.cmake" ] ||
-		fail "Desktop Qt host tools not found under $OFM_QT_HOST_ROOT."
-	[ -f "$OFM_OPENSSL_WINDOWS_ROOT/bin/libcrypto-3-x64.dll" ] ||
-		fail "Windows OpenSSL not found under $OFM_OPENSSL_WINDOWS_ROOT."
-	[ -f "$OFM_WINDOWS_TOOLCHAIN" ] ||
-		fail "Windows cross toolchain not found. Run scripts/setup-cross.sh --platforms windows."
-
-	export OFM_QT_WINDOWS_ROOT OFM_QT_HOST_ROOT OFM_OPENSSL_WINDOWS_ROOT
-	export OFM_WINDOWS_TOOLCHAIN OFM_WINDOWS_BUILD
-}
-
-setup_linux_vm() {
-	[ "$(uname -s)" = Darwin ] || fail "Lima Linux builds require a macOS host."
-	require_command limactl
-
-	OFM_LIMA_INSTANCE=${OFM_LIMA_INSTANCE:-ofm-linux}
-	OFM_LIMA_BUILD=${OFM_LIMA_BUILD:-'~/build'}
-	OFM_QT_VERSION=$(basename "$(qt_version_root)" 2>/dev/null) ||
-		fail "Qt version was not found. Run scripts/setup-cross.sh --platforms linux."
-	limactl list -q 2>/dev/null | grep -qx "$OFM_LIMA_INSTANCE" ||
-		fail "Lima instance '$OFM_LIMA_INSTANCE' was not found. Run scripts/setup-cross.sh --platforms linux."
-	lima_status=$(limactl list "$OFM_LIMA_INSTANCE" 2>/dev/null |
-		awk 'NR > 1 { print $2; exit }')
-	if [ "$lima_status" != Running ]; then
-		limactl start "$OFM_LIMA_INSTANCE" >/dev/null
-	elif ! limactl shell "$OFM_LIMA_INSTANCE" -- true >/dev/null 2>&1; then
-		limactl stop "$OFM_LIMA_INSTANCE" >/dev/null 2>&1 || true
-		limactl start "$OFM_LIMA_INSTANCE" >/dev/null
-	fi
-	guest_arch=$(limactl shell "$OFM_LIMA_INSTANCE" -- uname -m) ||
-		fail "Cannot access Lima instance '$OFM_LIMA_INSTANCE'."
-	case "$guest_arch" in
-		aarch64|arm64) OFM_QT_LINUX_ROOT=${OFM_QT_LINUX_ROOT:-"\$HOME/Qt/$OFM_QT_VERSION/gcc_arm64"} ;;
-		x86_64) OFM_QT_LINUX_ROOT=${OFM_QT_LINUX_ROOT:-"\$HOME/Qt/$OFM_QT_VERSION/gcc_64"} ;;
-		*) fail "Unsupported Lima guest architecture: $guest_arch" ;;
-	esac
-	export OFM_LIMA_INSTANCE OFM_LIMA_BUILD OFM_QT_VERSION OFM_QT_LINUX_ROOT
-}
-
 build_app() {
 	preset=$1
 	target=$2
@@ -266,29 +226,101 @@ build_app() {
 
 run_tests() {
 	preset=$1
+	shift
 	cmake --preset "$preset"
 	cmake --build --preset "$preset" --target OpenForkMeasureTests --parallel
-	ctest --preset "$preset"
+	ctest --preset "$preset" "$@"
+}
+
+package_version() {
+	if [ -n "${OFM_PACKAGE_VERSION:-}" ]; then
+		printf '%s\n' "$OFM_PACKAGE_VERSION"
+	else
+		sed -n 's/^project(OpenForkMeasure VERSION \([0-9.]*\).*/\1/p' "$repo_dir/CMakeLists.txt"
+	fi
+}
+
+native_preset() {
+	case "$host_os" in
+		Darwin) preset=macos ;;
+		Linux) preset=linux ;;
+		*) fail "Use build.bat on Windows." ;;
+	esac
+	if [ "$release" = true ]; then
+		preset="$preset-deploy"
+	fi
+	printf '%s\n' "$preset"
+}
+
+package_arch() {
+	case "$host_arch" in
+		aarch64|arm64) [ "$host_os" = Darwin ] && printf 'arm64\n' || printf 'aarch64\n' ;;
+		*) printf '%s\n' "$host_arch" ;;
+	esac
 }
 
 deploy_macos() {
-	[ "$host_os" = Darwin ] || fail "macOS deployment requires macOS."
+	[ "$host_os" = Darwin ] || fail "macOS packages require macOS."
 	require_command cmake
 	require_command ninja
 	setup_native_qt_prefix
 	build_app macos-deploy OpenForkMeasureDeploy
-	printf 'Deploy ZIP: build-macos-deploy/deploy/OpenForkMeasure-macOS.zip\n'
+	deploy="$repo_dir/build-macos-deploy/deploy"
+	package="$deploy/OpenForkMeasure-$(package_version)-macos-$(package_arch).zip"
+	rm -f "$deploy"/OpenForkMeasure-*-macos-*.zip
+	mv "$deploy/OpenForkMeasure-macOS.zip" "$package"
+	printf 'macOS ZIP: %s\n' "$package"
 }
 
-deploy_linux_flatpak() {
-	[ "$host_os" = Linux ] || fail "Linux deployment requires Linux."
+build_linux_release() {
+	[ "$host_os" = Linux ] || fail "Linux packages require Linux."
 	require_command cmake
 	require_command ninja
-	require_command flatpak
-	require_command flatpak-builder
 	setup_native_qt_prefix
-	build_app linux OpenForkMeasure
-	"$repo_dir/scripts/build-flatpak.sh"
+	build_app linux-deploy OpenForkMeasure
+	mkdir -p "$repo_dir/build-linux-deploy/deploy"
+}
+
+package_appimage() {
+	appimage="$repo_dir/build-linux-deploy/deploy/OpenForkMeasure-$(package_version)-linux-$(package_arch).AppImage"
+	rm -f "$repo_dir"/build-linux-deploy/deploy/OpenForkMeasure-*.AppImage
+	"$repo_dir/scripts/package-linux.sh" appimage "$repo_dir/build-linux-deploy" "$appimage"
+	printf 'AppImage: %s\n' "$appimage"
+}
+
+package_flatpak() {
+	OFM_LINUX_BUILD="$repo_dir/build-linux-deploy" "$repo_dir/scripts/build-flatpak.sh"
+}
+
+package_ios() {
+	app="$OFM_IOS_BUILD/Release-iphoneos/OpenForkMeasure.app"
+	deploy="$OFM_IOS_BUILD/deploy"
+	ipa="$deploy/OpenForkMeasure-$(package_version)-ios-arm64-unsigned.ipa"
+	[ -d "$app" ] || fail "iOS app not found at $app."
+	require_command zip
+	stage=$(mktemp -d)
+	mkdir -p "$stage/Payload" "$deploy"
+	cp -R "$app" "$stage/Payload/"
+	rm -f "$deploy"/OpenForkMeasure-*-ios-*.ipa
+	(cd "$stage" && zip -qry "$ipa" Payload)
+	rm -rf "$stage"
+	printf 'Unsigned iOS IPA: %s\n' "$ipa"
+}
+
+package_android() {
+	outputs="$OFM_ANDROID_BUILD/android-build/build/outputs/apk/release"
+	deploy="$OFM_ANDROID_BUILD/deploy"
+	case "${QT_ANDROID_SIGN_APK:-OFF}" in
+		ON|on|1|TRUE|true) pattern='*-signed.apk' suffix='' ;;
+		*) pattern='*-unsigned.apk' suffix='-unsigned' ;;
+	esac
+	apk=$(find "$outputs" -maxdepth 1 -type f -name "$pattern" | head -n 1)
+	[ -n "$apk" ] || fail "Android APK ($pattern) not found under $outputs."
+	mkdir -p "$deploy"
+	rm -f "$deploy"/OpenForkMeasure-*-android-*.apk
+	package="$deploy/OpenForkMeasure-$(package_version)-android-arm64$suffix.apk"
+	cp "$apk" "$package"
+	printf 'Android APK: %s\n' "$package"
 }
 
 validate_build_directory() {
@@ -327,15 +359,27 @@ case "$mode" in
 esac
 
 case "$mode" in
+	macos|linux|test) ;;
+	*) [ "$release" = false ] || fail "--release applies to local, macos, linux and test." ;;
+esac
+case "$mode" in
+	macos|test|sanitize) ;;
+	*) [ "$#" -eq 0 ] || fail "Too many arguments." ;;
+esac
+
+case "$mode" in
 	macos)
-		[ "$#" -le 2 ] || fail "Too many arguments."
+		[ "$#" -le 1 ] || fail "Too many arguments."
 		[ "$host_os" = Darwin ] || fail "macOS builds require macOS."
 		require_command cmake
 		require_command ninja
 		setup_native_qt_prefix
-		case "$backend" in
-			metal) preset=macos ;;
-			opengl) preset=macos-opengl ;;
+		case "${1:-metal}" in
+			metal) preset=$(native_preset) ;;
+			opengl)
+				[ "$release" = false ] || fail "The release build uses Metal."
+				preset=macos-opengl
+				;;
 			*) fail "Graphics backend must be 'metal' or 'opengl'." ;;
 		esac
 		build_app "$preset" OpenForkMeasure
@@ -345,75 +389,70 @@ case "$mode" in
 		require_command cmake
 		require_command ninja
 		setup_native_qt_prefix
-		build_app linux OpenForkMeasure
-		;;
-	linux-vm)
-		setup_linux_vm
-		linux_build_command="cmake -S '$repo_dir' -B $OFM_LIMA_BUILD -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=\"$OFM_QT_LINUX_ROOT\" -DOPENSSL_ROOT_DIR=\"\\\$HOME/ofm-openssl\" -DOPENFORKMEASURE_BUILD_TESTS=OFF -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL && cmake --build $OFM_LIMA_BUILD --target OpenForkMeasure --parallel 2"
-		limactl shell "$OFM_LIMA_INSTANCE" -- bash -lc "$linux_build_command"
+		build_app "$(native_preset)" OpenForkMeasure
 		;;
 	ios)
 		setup_ios
 		build_app ios OpenForkMeasure
-		printf 'Unsigned iOS app: %s/Release-iphoneos/OpenForkMeasure.app\n' "$OFM_IOS_BUILD"
+		package_ios
 		;;
 	android)
 		setup_android
 		build_app android apk
-		printf 'Android APK output: %s/android-build/\n' "$OFM_ANDROID_BUILD"
-		;;
-	windows)
-		setup_windows
-		cmake -S "$repo_dir" -B "$OFM_WINDOWS_BUILD" -G Ninja \
-			"-DCMAKE_TOOLCHAIN_FILE=$OFM_WINDOWS_TOOLCHAIN" \
-			"-DCMAKE_PREFIX_PATH=$OFM_QT_WINDOWS_ROOT" \
-			-DCMAKE_BUILD_TYPE=Release \
-			"-DQT_HOST_PATH=$OFM_QT_HOST_ROOT" \
-			"-DOPENSSL_ROOT_DIR=$OFM_OPENSSL_WINDOWS_ROOT" \
-			-DOPENFORKMEASURE_BUILD_TESTS=ON \
-			-DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
-		cmake --build "$OFM_WINDOWS_BUILD" --target OpenForkMeasure --parallel
-		printf 'Windows executable: %s/OpenForkMeasure.exe\n' "$OFM_WINDOWS_BUILD"
+		package_android
 		;;
 	test)
 		require_command cmake
 		require_command ninja
 		setup_native_qt_prefix
+		run_tests "$(native_preset)" "$@"
+		;;
+	sanitize)
 		case "$host_os" in
-			Darwin) run_tests macos ;;
-			Linux) run_tests linux ;;
-			*) fail "Use build.bat test for Windows tests." ;;
+			Darwin|Linux) ;;
+			*) fail "Sanitizer builds require macOS or Linux." ;;
 		esac
-		;;
-	macos-deploy)
-		deploy_macos
-		;;
-	linux-deploy|flatpak)
-		deploy_linux_flatpak
+		require_command cmake
+		require_command ninja
+		setup_native_qt_prefix
+		run_tests sanitizers "$@"
 		;;
 	deploy)
 		case "$host_os" in
 			Darwin) deploy_macos ;;
-			Linux) deploy_linux_flatpak ;;
-			*) fail "Deployment is supported on macOS and Linux hosts." ;;
+			Linux)
+				require_command flatpak
+				require_command flatpak-builder
+				build_linux_release
+				package_appimage
+				package_flatpak
+				;;
+			*) fail "Use build.bat deploy on Windows." ;;
 		esac
 		;;
+	appimage)
+		build_linux_release
+		package_appimage
+		;;
+	flatpak)
+		require_command flatpak
+		require_command flatpak-builder
+		build_linux_release
+		package_flatpak
+		;;
 	clean)
-		cross_root=${OFM_CROSS_ROOT:-"$HOME/ofm-cross"}
 		ios_build=${OFM_IOS_BUILD:-"$repo_dir/build-ios"}
 		android_build=${OFM_ANDROID_BUILD:-"$repo_dir/build-android"}
-		windows_build=${OFM_WINDOWS_BUILD:-"$cross_root/build-windows"}
 
 		set -- \
-			"$repo_dir/build-macos-deploy" \
 			"$repo_dir/build-macos" \
+			"$repo_dir/build-macos-deploy" \
 			"$repo_dir/build-macos-opengl" \
 			"$repo_dir/build-linux" \
-			"$repo_dir/build-flatpak" \
-			"$repo_dir/build-windows" \
+			"$repo_dir/build-linux-deploy" \
+			"$repo_dir/build-sanitizers" \
 			"$ios_build" \
-			"$android_build" \
-			"$windows_build"
+			"$android_build"
 
 		for build_dir do
 			validate_build_directory "$build_dir"

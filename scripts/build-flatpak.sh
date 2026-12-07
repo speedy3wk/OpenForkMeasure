@@ -2,9 +2,10 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-build="${OFM_LINUX_BUILD:-$repo/build-linux}"
-work="${OFM_FLATPAK_BUILD:-$repo/build-flatpak}"
-version="$(sed -n 's/^project(OpenForkMeasure VERSION \([0-9.]*\).*/\1/p' "$repo/CMakeLists.txt")"
+build="${OFM_LINUX_BUILD:-$repo/build-linux-deploy}"
+work="${OFM_FLATPAK_BUILD:-$build/flatpak}"
+deploy="$build/deploy"
+version="${OFM_PACKAGE_VERSION:-$(sed -n 's/^project(OpenForkMeasure VERSION \([0-9.]*\).*/\1/p' "$repo/CMakeLists.txt")}"
 app_id=io.github.speedy3wk.OpenForkMeasure
 runtime_version="${OFM_FLATPAK_RUNTIME_VERSION:-25.08}"
 
@@ -70,7 +71,9 @@ flatpak-builder \
     "$manifest"
 
 architecture="$(flatpak --default-arch)"
-output="$work/OpenForkMeasure-$version-linux-$architecture.flatpak"
+mkdir -p "$deploy"
+rm -f "$deploy"/OpenForkMeasure-*.flatpak
+output="$deploy/OpenForkMeasure-$version-linux-$architecture.flatpak"
 flatpak build-bundle \
     --arch="$architecture" \
     "$repo_dir" \

@@ -4,6 +4,7 @@ cd /d "%~dp0"
 
 set "mode=%~1"
 if not defined mode set "mode=local"
+set "OFM_RELEASE="
 
 if /i "%mode%"=="help" goto help
 if /i "%mode%"=="-h" goto help
@@ -11,11 +12,10 @@ if /i "%mode%"=="--help" goto help
 if /i "%mode%"=="clean" goto clean
 if /i "%mode%"=="setup" goto setup
 if /i "%mode%"=="doctor" goto doctor
-if /i "%mode%"=="local" goto build
-if /i "%mode%"=="windows" goto build
+if /i "%mode%"=="local" goto build_command
+if /i "%mode%"=="windows" goto build_command
 if /i "%mode%"=="test" goto test
 if /i "%mode%"=="deploy" goto deploy
-if /i "%mode%"=="windows-deploy" goto deploy
 
 echo Unsupported command: %mode% 1>&2
 goto help_error
@@ -65,13 +65,14 @@ if /i "%OFM_WINDOWS_ARCH%"=="arm64" (
     set "OFM_QT_DIRECTORY=msvc2022_64"
     set "OFM_VCPKG_TRIPLET=x64-windows"
     set "OFM_OPENSSL_RUNTIME=libcrypto-3-x64.dll"
-    set "OFM_CMAKE_PRESET=windows"
+    set "OFM_CMAKE_PRESET=windows-x64"
     set "OFM_VS_COMPONENT=Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
     set "OFM_VS_TARGET_ARCH=x64"
 ) else (
     echo OFM_WINDOWS_ARCH must be x64 or arm64. 1>&2
     exit /b 1
 )
+if defined OFM_RELEASE set "OFM_CMAKE_PRESET=%OFM_CMAKE_PRESET%-deploy"
 if /i "%PROCESSOR_ARCHITEW6432%"=="ARM64" (
     set "OFM_VS_HOST_ARCH=arm64"
 ) else if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" (
@@ -112,6 +113,16 @@ if errorlevel 1 exit /b %errorlevel%
 powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\setup-windows.ps1" -Doctor
 exit /b %errorlevel%
 
+:build_command
+if /i "%~2"=="--release" (
+    set "OFM_RELEASE=1"
+    if not "%~3"=="" goto help_error
+) else if not "%~2"=="" (
+    goto help_error
+)
+call :build
+exit /b %errorlevel%
+
 :build
 call :prepare
 if errorlevel 1 exit /b %errorlevel%
@@ -131,6 +142,19 @@ cmake --build --preset %OFM_CMAKE_PRESET% --target OpenForkMeasure --parallel
 exit /b %errorlevel%
 
 :test
+rem "test [--release] [args]": the remaining arguments are passed to CTest.
+set "OFM_CTEST_ARGS="
+shift
+if /i "%~1"=="--release" (
+    set "OFM_RELEASE=1"
+    shift
+)
+:test_args
+if "%~1"=="" goto test_run
+set OFM_CTEST_ARGS=%OFM_CTEST_ARGS% "%~1"
+shift
+goto test_args
+:test_run
 call :prepare
 if errorlevel 1 exit /b %errorlevel%
 where cmake >nul 2>nul
@@ -147,40 +171,45 @@ cmake --preset %OFM_CMAKE_PRESET%
 if errorlevel 1 exit /b %errorlevel%
 cmake --build --preset %OFM_CMAKE_PRESET% --target OpenForkMeasureTests --parallel
 if errorlevel 1 exit /b %errorlevel%
-ctest --preset %OFM_CMAKE_PRESET%
+ctest --preset %OFM_CMAKE_PRESET% %OFM_CTEST_ARGS%
 exit /b %errorlevel%
 
 :deploy
+if not "%~2"=="" goto help_error
+set "OFM_RELEASE=1"
 call :build
 if errorlevel 1 exit /b %errorlevel%
-for %%P in ("%CD%\build-windows-%OFM_WINDOWS_ARCH%") do set "OFM_DEPLOY_BUILD=%%~fP"
+for %%P in ("%CD%\build-windows-%OFM_WINDOWS_ARCH%-deploy") do set "OFM_DEPLOY_BUILD=%%~fP"
 powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\package-windows.ps1" -BuildDir "%OFM_DEPLOY_BUILD%" -OutputDir "%OFM_DEPLOY_BUILD%\deploy" -Arch %OFM_WINDOWS_ARCH%
 exit /b %errorlevel%
 
 :clean
-for %%D in (build-windows-x64 build-windows-arm64) do (
+for %%D in (build-windows-x64 build-windows-x64-deploy build-windows-arm64 build-windows-arm64-deploy) do (
     if exist "%%D" rmdir /s /q "%%D"
 )
 exit /b 0
 
 :help
-echo Usage: build.bat [setup^|doctor^|local^|windows^|test^|deploy^|clean^|help]
+echo Usage: build.bat [setup^|doctor^|local^|windows^|test^|deploy^|clean^|help] [--release]
 echo.
 echo Commands:
-echo   setup           Install CMake, Ninja, Python, Git, VS C++ tools, Inno Setup, Qt and OpenSSL
-echo   doctor          Check the native Windows build prerequisites
-echo   local, windows  Build the Windows app (default)
-echo   test            Build and run Windows tests
-echo   deploy          Build the portable ZIP and installer in build-windows-^<arch^>\deploy
-echo   clean           Remove local CMake build directories only
-echo   help            Show this help
+echo   setup              Install CMake, Ninja, Python, Git, VS C++ tools, Inno Setup, Qt and OpenSSL
+echo   doctor             Check the native Windows build prerequisites
+echo   local, windows [--release]
+echo                      Build the Windows app (default); RelWithDebInfo, or Release with --release
+echo   test [--release] [args]
+echo                      Build and run Windows tests; extra arguments go to CTest
+echo   deploy             Build the Release ZIP and installer in build-windows-^<arch^>-deploy\deploy
+echo   clean              Remove local CMake build directories only
+echo   help               Show this help
 echo.
 echo The setup command detects x64 or arm64 and stores tools under OFM_WINDOWS_ROOT.
 echo OFM_WINDOWS_ROOT defaults to %%USERPROFILE%%\ofm-windows; OFM_WINDOWS_ARCH overrides detection.
 echo Set OFM_QT_PREFIX, OFM_QT_HOST_ROOT, VCPKG_ROOT and OPENSSL_ROOT_DIR to use existing installations.
+echo OFM_PACKAGE_VERSION overrides the package version in deploy file names.
 echo Requires Windows 10/11, Visual Studio 2022 Build Tools, Qt 6.12+ and OpenSSL 3.5+.
 exit /b 0
 
 :help_error
-echo Usage: build.bat [setup^|doctor^|local^|windows^|test^|deploy^|clean^|help] 1>&2
+echo Usage: build.bat [setup^|doctor^|local^|windows^|test^|deploy^|clean^|help] [--release] 1>&2
 exit /b 1

@@ -1,0 +1,96 @@
+name: Test
+description: >-
+  Build and run the tests through the repository build script (build.sh test,
+  build.sh sanitize or build.bat test). On test failures, rerun only the failed
+  tests with screenshots enabled for diagnosis, upload logs and screenshots, and
+  fail the job. A test that passes on the rerun is reported as timing-dependent;
+  the job still fails.
+
+inputs:
+  command:
+    description: >-
+      Script test command; CTest arguments are appended, for example
+      "./build.sh test" or "cmd.exe /d /c build.bat test".
+    required: true
+  build-dir:
+    description: CMake build directory of the script's preset.
+    required: true
+  name:
+    description: Unique artifact name suffix for this job.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Run tests
+      id: ctest
+      shell: bash
+      env:
+        COMMAND: ${{ inputs.command }}
+        BUILD_DIR: ${{ inputs.build-dir }}
+        # Keeps Git Bash from rewriting cmd.exe switches such as /c into paths.
+        MSYS_NO_PATHCONV: '1'
+      run: |
+        temp="$(cygpath -m "$RUNNER_TEMP" 2>/dev/null || printf '%s' "$RUNNER_TEMP")"
+        report="$temp/test-report"
+        mkdir -p "$report"
+        set +e
+        # The script configures, builds the tests and runs CTest; its output
+        # also feeds the compiler warning report.
+        # shellcheck disable=SC2086 # COMMAND is a command line.
+        $COMMAND --output-junit "$report/ctest-junit.xml" 2>&1 | tee -a "$temp/build.log"
+        status=${PIPESTATUS[0]}
+        set -e
+        echo "status=$status" >> "$GITHUB_OUTPUT"
+        [ "$status" -eq 0 ] && exit 0
+
+        temporary="$BUILD_DIR/Testing/Temporary"
+        if [ ! -f "$temporary/LastTestsFailed.log" ]; then
+          echo "Configure or test build failed before CTest reported test results." >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        cp "$temporary/LastTest.log" "$report/LastTest.log" 2>/dev/null || true
+        failed="$(cut -d: -f2 "$temporary/LastTestsFailed.log" | tr '\n' ' ')"
+        {
+          echo "### Failed tests"
+          echo
+          echo "\`${failed:-unknown}\`"
+          echo
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        if [ "$RUNNER_OS" = Linux ]; then
+          { fc-match sans-serif; fc-list : family | sort -u; } > "$report/fonts.txt" 2>&1 || true
+        fi
+
+        # Diagnostic rerun: screenshots show the failing layout; a pass here
+        # points to timing on the shared runner instead of a deterministic bug.
+        mkdir -p "$report/screenshots"
+        set +e
+        OPENFORKMEASURE_TEST_SCREENSHOTS="$report/screenshots" \
+          ctest --test-dir "$BUILD_DIR" --rerun-failed --output-on-failure > "$report/rerun.log" 2>&1
+        rerun=$?
+        set -e
+        if [ "$rerun" -eq 0 ]; then
+          echo "::warning title=Timing-dependent tests::${failed}failed and passed on the diagnostic rerun."
+          echo "Diagnostic rerun passed: the failure is timing-dependent." >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "Diagnostic rerun failed again: see the test-report artifact." >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Upload test report
+      if: ${{ !cancelled() && steps.ctest.outputs.status != '0' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: test-report-${{ inputs.name }}
+        path: ${{ runner.temp }}/test-report
+        if-no-files-found: warn
+        retention-days: 7
+
+    - name: Fail on test failures
+      if: ${{ steps.ctest.outputs.status != '0' }}
+      shell: bash
+      env:
+        STATUS: ${{ steps.ctest.outputs.status }}
+      run: |
+        echo "::error title=Tests::Test command failed (exit $STATUS)."
+        exit 1
