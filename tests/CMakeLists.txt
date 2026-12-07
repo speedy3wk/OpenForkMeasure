@@ -600,11 +600,17 @@ if(WIN32)
     # qt_standard_project_setup() puts Windows executables into the build root, where
     # the app's windeployqt copy of Qt lives with only the native platform plugin.
     # Tests stay in their own directory and load Qt and OpenSSL from the kit instead.
+    # The offscreen platform on Windows only searches <Qt>/lib/fonts, which Qt no
+    # longer ships; without fonts text measures wrong and font fallback is very slow.
+    file(TO_CMAKE_PATH "$ENV{SystemRoot}/Fonts" OPENFORKMEASURE_WINDOWS_FONT_DIR)
     foreach(test_target IN LISTS OPENFORKMEASURE_TEST_TARGETS)
         string(REGEX REPLACE "^tst_" "" test_name "${test_target}")
         set_target_properties(${test_target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
         # Keep Qt Test diagnostics in CTest pipes rather than the Windows debugger.
-        set_property(TEST ${test_name} APPEND PROPERTY ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1")
+        set_property(TEST ${test_name} APPEND PROPERTY ENVIRONMENT
+            "QT_FORCE_STDERR_LOGGING=1"
+            "QT_QPA_FONTDIR=${OPENFORKMEASURE_WINDOWS_FONT_DIR}"
+        )
         set_property(TEST ${test_name} APPEND PROPERTY ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:${OPENSSL_ROOT_DIR}/bin"
             "PATH=path_list_prepend:${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}"
