@@ -5481,12 +5481,12 @@ private slots:
             auto recordedPoint = QVariantMap{
                 {"inputComplete", true}, {"clippedSamples", "2350"}, {"invalidSamples", "0"}, {"missingSamples", "0"}};
             const auto detailFor = [&](const QVariantMap& assessment, const QVariantMap& evidence) {
-                QVariant detail;
+                QString detail;
                 if (!QMetaObject::invokeMethod(find("measurementList"), "assessmentDetail",
-                                               Q_RETURN_ARG(QVariant, detail), Q_ARG(QVariant, QVariant(assessment)),
+                                               Q_RETURN_ARG(QString, detail), Q_ARG(QVariant, QVariant(assessment)),
                                                Q_ARG(QVariant, QVariant(evidence))))
                     return QString();
-                return detail.toString();
+                return detail;
             };
             const auto detail = detailFor(recordedAssessment, {{"points", QVariantList{recordedPoint}}});
             QVERIFY(detail.contains("clipped", Qt::CaseInsensitive));

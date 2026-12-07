@@ -112,24 +112,24 @@ Item {
     }
 
     // Reason and next step for an unavailable assessment.
-    function assessmentDetail(assessment, recordingEvidence) {
+    function assessmentDetail(assessment: var, recordingEvidence: var): string {
         if (!assessment || assessment.status !== "not-assessable")
             return "";
         const points = assessment.points || [];
         const recordedPoints = (recordingEvidence || {}).points || [];
-        const clipped = points.some(function (point) {
+        const clipped = points.some(function (point: var): bool {
             return point.lowerBound === true;
-        }) || recordedPoints.some(function (point) {
+        }) || recordedPoints.some(function (point: var): bool {
             return Number(point.clippedSamples) > 0;
         });
-        const incompleteWindow = points.some(function (point) {
-            return (point.rules || []).some(function (rule) {
+        const incompleteWindow = points.some(function (point: var): bool {
+            return (point.rules || []).some(function (rule: var): bool {
                 return (rule.metric === "clock30mA" || rule.metric === "clock30mC") && rule.window && rule.window.complete === false;
             });
         });
         if (clipped) {
             const details = [qsTr("The input clipped; compliance cannot be confirmed.")];
-            if (recordedPoints.some(function (point) {
+            if (recordedPoints.some(function (point: var): bool {
                 return point.inputComplete === false || Number(point.missingSamples) > 0 || Number(point.invalidSamples) > 0;
             }))
                 details.push(qsTr("Some input data is missing or invalid."));
@@ -213,18 +213,18 @@ Item {
         return ({});
     }
 
-    function formatTime(iso) {
+    function formatTime(iso: string): string {
         const date = new Date(iso);
         return isNaN(date.getTime()) ? "" : date.toLocaleString(Qt.locale(), Locale.ShortFormat);
     }
 
-    function levelText(value) {
+    function levelText(value: var): string {
         if (value === "-inf")
             return "-inf";
         return typeof value === "number" && Number.isFinite(value) ? Formatter.number(value, 1) : qsTr("unavailable");
     }
 
-    function latestCheck(point, phase) {
+    function latestCheck(point: var, phase: string): string {
         const checks = point.checks || [];
         for (let i = checks.length - 1; i >= 0; --i) {
             const check = checks[i];

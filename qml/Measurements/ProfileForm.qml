@@ -123,7 +123,7 @@ ColumnLayout {
         });
     }
 
-    function loadRules(profile) {
+    function loadRules(profile: var): void {
         leqRow.threshold.text = "";
         peakRow.threshold.text = "";
         leqRule = null;

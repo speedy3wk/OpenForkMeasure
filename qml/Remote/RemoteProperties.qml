@@ -57,7 +57,7 @@ Item {
         }
     }
 
-    function confirmGenerator(field, value, host) {
+    function confirmGenerator(field: string, value: var, host: var): void {
         generatorField = field;
         generatorValue = value;
         generatorConfirmation.targetHost = host;

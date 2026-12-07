@@ -79,7 +79,7 @@ Item {
     signal analysisWindowRequested
     signal layoutResetRequested
 
-    function sequence(id) {
+    function sequence(id: string): string {
         return ShortcutRegistry.sequences.primary(id);
     }
 

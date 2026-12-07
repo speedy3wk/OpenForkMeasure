@@ -203,7 +203,7 @@ Item {
         chartItems = ({});
     }
 
-    function createNode(node, parentItem) {
+    function createNode(node: var, parentItem: Item): Item {
         if (!node)
             return null;
         if (node.kind === "chart") {
@@ -260,7 +260,7 @@ Item {
     }
 
     // Parent geometry can settle after creation, so reapply the ratio as it changes.
-    function initializeSplit(split) {
+    function initializeSplit(split: var): void {
         if (!split || split.resizing || split.userResizePending || !split.firstItem || !split.secondItem)
             return;
         const size = split.orientation === Qt.Horizontal ? split.width : split.height;
@@ -273,7 +273,7 @@ Item {
         split.ready = true;
     }
 
-    function recordSplitSize(split) {
+    function recordSplitSize(split: var): void {
         if (!split.ready || !split.firstItem || !split.secondItem)
             return;
         const first = split.orientation === Qt.Horizontal ? split.firstItem.width : split.firstItem.height;
@@ -324,10 +324,10 @@ Item {
 
     function cornerPoints(): var {
         const segments = handleSegments();
-        const verticals = segments.filter(function (segment) {
+        const verticals = segments.filter(function (segment: var): bool {
             return segment.horizontal;
         });
-        const horizontals = segments.filter(function (segment) {
+        const horizontals = segments.filter(function (segment: var): bool {
             return !segment.horizontal;
         });
         const points = [];
@@ -400,14 +400,14 @@ Item {
         cornerItems = retained;
     }
 
-    function cornerSplits(corner): var {
+    function cornerSplits(corner: Elements.CornerResizeHandle): var {
         return {
             horizontal: splitItems[corner.horizontalSplitId],
             vertical: splitItems[corner.verticalSplitId]
         };
     }
 
-    function beginCornerDrag(corner, sceneX, sceneY): void {
+    function beginCornerDrag(corner: Elements.CornerResizeHandle, sceneX: real, sceneY: real): void {
         const splits = cornerSplits(corner);
         if (!splits.horizontal || !splits.vertical || !splits.horizontal.firstItem || !splits.vertical.firstItem)
             return;
@@ -420,7 +420,7 @@ Item {
         splits.vertical.userResizePending = true;
     }
 
-    function updateCornerDrag(sceneX, sceneY): void {
+    function updateCornerDrag(sceneX: real, sceneY: real): void {
         if (!activeCornerItem)
             return;
         const splits = cornerSplits(activeCornerItem);
@@ -457,7 +457,7 @@ Item {
         cornerTimer.restart();
     }
 
-    function saveRatios() {
+    function saveRatios(): bool {
         const ratios = {};
         for (const id of Object.keys(splitItems)) {
             const split = splitItems[id];
@@ -472,7 +472,7 @@ Item {
         return analysisViewState.setRatios(ratios);
     }
 
-    function flushLayout() {
+    function flushLayout(): bool {
         sizeTimer.stop();
         return saveRatios();
     }
@@ -491,22 +491,22 @@ Item {
         analysisViewState.setRatios(ratios);
     }
 
-    function splitChart(id, direction) {
+    function splitChart(id: string, direction: string): void {
         if (saveRatios())
             analysisViewState.splitChart(id, direction);
     }
 
-    function removeChart(id) {
+    function removeChart(id: string): void {
         if (saveRatios())
             analysisViewState.removeChart(id);
     }
 
-    function quickLayout(count) {
+    function quickLayout(count: int): void {
         if (saveRatios())
             analysisViewState.quickLayout(count);
     }
 
-    function preparePreset() {
+    function preparePreset(): bool {
         sizeTimer.stop();
         if (!saveRatios())
             return false;
@@ -519,11 +519,11 @@ Item {
         return true;
     }
 
-    function savePreset(name) {
+    function savePreset(name: string): bool {
         return preparePreset() && analysisViewState.savePreset(name);
     }
 
-    function updatePreset(id) {
+    function updatePreset(id: string): bool {
         return preparePreset() && analysisViewState.updatePreset(id);
     }
 
@@ -555,7 +555,7 @@ Item {
         return analysisViewState.resetLayout();
     }
 
-    function beginChartDrag(id, x, y) {
+    function beginChartDrag(id: string, x: real, y: real): void {
         draggedChart = id;
         dragStartX = x;
         dragStartY = y;
@@ -564,7 +564,7 @@ Item {
         draggingChart = false;
     }
 
-    function updateChartDrag(x, y) {
+    function updateChartDrag(x: real, y: real): void {
         if (!draggedChart)
             return;
         dragX = x;

@@ -47,15 +47,15 @@ ListView {
             Notifier.showError(origin.traceError);
     }
 
-    function selectTrace(id, selected) {
+    function selectTrace(id: string, selected: bool): void {
         const key = String(id);
-        const without = selectedTraceIds.filter(function (value) {
+        const without = selectedTraceIds.filter(function (value: string): bool {
             return value !== key;
         });
         selectedTraceIds = selected ? without.concat([key]) : without;
     }
 
-    function selectAllTraces(favoritesOnly) {
+    function selectAllTraces(favoritesOnly: bool): void {
         const ids = [];
         for (let i = 0; sources && i < sources.count; ++i) {
             const source = sources.get(i);
@@ -341,7 +341,7 @@ ListView {
                     z: 2
                     visible: sideList.selectionMode
 
-                    onClicked: sideList.selectTrace(dragArea.source.uuid, sideList.selectedTraceIds.indexOf(String(dragArea.source.uuid)) < 0)
+                    onClicked: sideList.selectTrace(String(dragArea.source.uuid), sideList.selectedTraceIds.indexOf(String(dragArea.source.uuid)) < 0)
                 }
 
                 Design.CheckBox {
@@ -354,7 +354,7 @@ ListView {
                     checked: sideList.selectedTraceIds.indexOf(String(dragArea.source.uuid)) >= 0
                     Accessible.name: qsTr("Select trace %1").arg(dragArea.source && dragArea.source.data ? dragArea.source.data.name : "")
 
-                    onClicked: sideList.selectTrace(dragArea.source.uuid, checked)
+                    onClicked: sideList.selectTrace(String(dragArea.source.uuid), checked)
                 }
 
                 Design.Button {

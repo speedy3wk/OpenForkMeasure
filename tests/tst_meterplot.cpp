@@ -3666,9 +3666,9 @@ private slots:
             QVERIFY(chart);
             if (fresh) {
                 QCOMPARE(chart->selectedSourceIds(), QStringList{trace.uuid().toString()});
-                QVariant prepared;
-                QVERIFY(QMetaObject::invokeMethod(layout.get(), "preparePreset", Q_RETURN_ARG(QVariant, prepared)));
-                QVERIFY(prepared.toBool());
+                bool prepared = false;
+                QVERIFY(QMetaObject::invokeMethod(layout.get(), "preparePreset", Q_RETURN_ARG(bool, prepared)));
+                QVERIFY(prepared);
                 if (!selectionKey.isEmpty())
                     QCOMPARE(settings.value(selectionKey).toStringList(), chart->selectedSourceIds());
                 QVERIFY(chart->setSelectedSourceIds({}));
@@ -3815,11 +3815,11 @@ private slots:
 
         const auto firstId = layout->chartIds().first();
         QVERIFY(
-            QMetaObject::invokeMethod(charts.get(), "splitChart", Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
+            QMetaObject::invokeMethod(charts.get(), "splitChart", Q_ARG(QString, firstId), Q_ARG(QString, "right")));
         QTRY_COMPARE(layout->count(), 2);
         const auto secondId = layout->chartIds().last();
         QVERIFY(
-            QMetaObject::invokeMethod(charts.get(), "splitChart", Q_ARG(QVariant, firstId), Q_ARG(QVariant, "below")));
+            QMetaObject::invokeMethod(charts.get(), "splitChart", Q_ARG(QString, firstId), Q_ARG(QString, "below")));
         QTRY_COMPARE(layout->count(), 3);
         const auto thirdId = layout->chartIds().at(1);
         QQuickItem* firstPanel = nullptr;
@@ -4009,14 +4009,14 @@ private slots:
 
         const auto firstId = layout->chartIds().first();
         QVERIFY(
-            QMetaObject::invokeMethod(charts.get(), "splitChart", Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
+            QMetaObject::invokeMethod(charts.get(), "splitChart", Q_ARG(QString, firstId), Q_ARG(QString, "right")));
         QTRY_COMPARE(layout->count(), 2);
         // Two charts side by side share one handle and have no crossing.
         QTRY_COMPARE(cornerCount(), 0);
 
         const auto secondId = layout->chartIds().last();
         QVERIFY(
-            QMetaObject::invokeMethod(charts.get(), "splitChart", Q_ARG(QVariant, secondId), Q_ARG(QVariant, "below")));
+            QMetaObject::invokeMethod(charts.get(), "splitChart", Q_ARG(QString, secondId), Q_ARG(QString, "below")));
         QTRY_COMPARE(layout->count(), 3);
 
         const auto rootId = layout->layout().value("id").toString();
@@ -5244,9 +5244,8 @@ private slots:
         QTRY_COMPARE(layout->count(), 4);
 
         const auto chartsReady = [&] {
-            QVariant prepared;
-            return QMetaObject::invokeMethod(charts, "preparePreset", Q_RETURN_ARG(QVariant, prepared)) &&
-                   prepared.toBool();
+            bool prepared = false;
+            return QMetaObject::invokeMethod(charts, "preparePreset", Q_RETURN_ARG(bool, prepared)) && prepared;
         };
         QTRY_VERIFY(chartsReady());
         QVERIFY(QMetaObject::invokeMethod(window, "openAnalysisWindow", Q_ARG(QVariant, QVariant::fromValue(charts))));
@@ -5347,8 +5346,7 @@ private slots:
             QTRY_COMPARE(layout->count(), 4);
             QVERIFY(layout->quickLayout(1));
             const auto firstId = layout->chartIds().first();
-            QVERIFY(
-                QMetaObject::invokeMethod(charts, "splitChart", Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
+            QVERIFY(QMetaObject::invokeMethod(charts, "splitChart", Q_ARG(QString, firstId), Q_ARG(QString, "right")));
             QTRY_COMPARE(layout->count(), 2);
             const auto secondId = layout->chartIds().last();
             auto* firstPanel = window->findChild<QQuickItem*>("analysisChart-" + firstId);
@@ -5366,12 +5364,11 @@ private slots:
             QTRY_VERIFY(firstPanel->width() < presetWidth - 30);
             settings.setValue("restartTest/presetRatio",
                               firstPanel->width() / (firstPanel->width() + secondPanel->width()));
-            QVariant presetSaved;
-            QVERIFY(QMetaObject::invokeMethod(charts, "savePreset", Q_RETURN_ARG(QVariant, presetSaved),
-                                              Q_ARG(QVariant, "Earlier view")));
-            QVERIFY(presetSaved.toBool());
-            QVERIFY(
-                QMetaObject::invokeMethod(charts, "splitChart", Q_ARG(QVariant, secondId), Q_ARG(QVariant, "below")));
+            bool presetSaved = false;
+            QVERIFY(QMetaObject::invokeMethod(charts, "savePreset", Q_RETURN_ARG(bool, presetSaved),
+                                              Q_ARG(QString, QStringLiteral("Earlier view"))));
+            QVERIFY(presetSaved);
+            QVERIFY(QMetaObject::invokeMethod(charts, "splitChart", Q_ARG(QString, secondId), Q_ARG(QString, "below")));
             QTRY_COMPARE(layout->count(), 3);
             const auto thirdId = layout->chartIds().last();
             auto* thirdPanel = window->findChild<QQuickItem*>("analysisChart-" + thirdId);
@@ -7352,7 +7349,7 @@ private slots:
         QVERIFY(actionsBackground);
         QCOMPARE(actionsBackground->property("color").value<QColor>().alpha(), 255);
         QPointer<Chart::VariableChart> retainedChart(firstChart);
-        QVERIFY(QMetaObject::invokeMethod(charts, "splitChart", Q_ARG(QVariant, firstId), Q_ARG(QVariant, "right")));
+        QVERIFY(QMetaObject::invokeMethod(charts, "splitChart", Q_ARG(QString, firstId), Q_ARG(QString, "right")));
         QTRY_COMPARE(layout->count(), 2);
         const auto secondId = layout->chartIds().last();
         auto* secondPanel = window->findChild<QQuickItem*>("analysisChart-" + secondId);
@@ -7361,7 +7358,7 @@ private slots:
         QTRY_VERIFY(secondPanel->mapToItem(chartsItem, QPointF()).x() >
                     firstPanel->mapToItem(chartsItem, QPointF()).x());
 
-        QVERIFY(QMetaObject::invokeMethod(charts, "splitChart", Q_ARG(QVariant, firstId), Q_ARG(QVariant, "below")));
+        QVERIFY(QMetaObject::invokeMethod(charts, "splitChart", Q_ARG(QString, firstId), Q_ARG(QString, "below")));
         QTRY_COMPARE(layout->count(), 3);
         const auto thirdId = layout->chartIds().at(1);
         auto* thirdPanel = window->findChild<QQuickItem*>("analysisChart-" + thirdId);
@@ -7382,9 +7379,10 @@ private slots:
         firstChart->plot()->setSelected({});
         QTRY_VERIFY(firstPanel->property("selectionReady").toBool());
         QCOMPARE(settings.groupValues("analysis/charts/" + firstId).value("type").toString(), QString("Magnitude"));
-        QVariant saved;
-        QVERIFY(QMetaObject::invokeMethod(charts, "savePreset", Q_RETURN_ARG(QVariant, saved), Q_ARG(QVariant, "FOH")));
-        QVERIFY(saved.toBool());
+        bool saved = false;
+        QVERIFY(QMetaObject::invokeMethod(charts, "savePreset", Q_RETURN_ARG(bool, saved),
+                                          Q_ARG(QString, QStringLiteral("FOH"))));
+        QVERIFY(saved);
         const auto presetId = layout->currentPresetId();
         firstChart->setTypeByString("Phase");
         QVERIFY(layout->applyPreset(presetId));
@@ -7418,9 +7416,9 @@ private slots:
         level->setTypeByString("Level");
         QVERIFY(level->plot()->setProperty("type", "Leq"));
         QVERIFY(level->plot()->setProperty("time", "  5 min"));
-        QVariant flushed;
-        QVERIFY(QMetaObject::invokeMethod(charts, "flushLayout", Q_RETURN_ARG(QVariant, flushed)));
-        QVERIFY(flushed.toBool());
+        bool flushed = false;
+        QVERIFY(QMetaObject::invokeMethod(charts, "flushLayout", Q_RETURN_ARG(bool, flushed)));
+        QVERIFY(flushed);
         QVERIFY(settings.flush());
         const auto savedIds = layout->chartIds();
         const auto savedLayout = layout->layout();
@@ -7561,10 +7559,10 @@ private slots:
         auto* meter = numeric->data(numeric->index(1, 1), MeterTableModel::MeterRole).value<Chart::MeterPlot*>();
         QVERIFY(meter);
         meter->setType(Chart::MeterPlot::Time);
-        QVariant numericSaved;
-        QVERIFY(QMetaObject::invokeMethod(charts, "savePreset", Q_RETURN_ARG(QVariant, numericSaved),
-                                          Q_ARG(QVariant, "Numeric view")));
-        QVERIFY(numericSaved.toBool());
+        bool numericSaved = false;
+        QVERIFY(QMetaObject::invokeMethod(charts, "savePreset", Q_RETURN_ARG(bool, numericSaved),
+                                          Q_ARG(QString, QStringLiteral("Numeric view"))));
+        QVERIFY(numericSaved);
         const auto numericPreset = layout->currentPresetId();
         numeric->setRows(1);
         numeric->setColumns(1);
@@ -7905,7 +7903,7 @@ private slots:
         clickItem(editedCell);
         QTRY_COMPARE(propertiesObject().property("meter").toQObject(), meter);
         QPointer<MeterTableModel> removedGrid(numeric);
-        QVERIFY(QMetaObject::invokeMethod(charts, "removeChart", Q_ARG(QVariant, thirdId)));
+        QVERIFY(QMetaObject::invokeMethod(charts, "removeChart", Q_ARG(QString, thirdId)));
         QTRY_VERIFY(removedGrid.isNull());
         QVERIFY(!propertiesObject().isObject());
 
