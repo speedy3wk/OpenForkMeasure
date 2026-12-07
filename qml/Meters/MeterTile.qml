@@ -19,9 +19,8 @@ import QtQuick
 import QtQuick.Layouts
 import OpenForkMeasure.Design as Design
 
-// One numeric readout. The value is the hero of the tile; the supporting
-// lines below it carry the Leq context (elapsed time, forecast, verdict) and
-// are deliberately readable rather than decorative.
+// One numeric readout: a large value with Leq context lines below it
+// (elapsed time, forecast, verdict).
 Rectangle {
     id: control
 

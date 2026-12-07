@@ -2066,17 +2066,52 @@ Design.Pane {
             }
         ]
 
+        MethodSection {
+            heading: qsTr("Levels")
+            body: qsTr("Raw input samples are scaled once by the prepared pressure factor: the captured calibration of the Input, otherwise its gain. The Recording derives A-, C- and Z-weighted Fast, Slow and Leq levels, their maxima and LCpeak from these samples.")
+        }
+
+        MethodSection {
+            heading: qsTr("Calibration checks")
+            body: qsTr("A captured check must be complete and unclipped, with at least two one-second stability windows whose range is at most 0.5 dB. An absolute deviation under 0.1 dB establishes calibration. At 0.1 dB or more, the operator can confirm an Input gain adjustment; the Point then requires a new complete pre-check before Recording. The report compares a post-check with the pre-check.")
+        }
+
+        MethodSection {
+            heading: qsTr("Profile assessment")
+            body: qsTr("Each Point is assessed against the limits and time windows of its frozen Profile. Energy already observed in an incomplete 30-minute window can establish an exceedance; compliance requires the complete window. Dose sums the recorded samples. TWA and LEX,8h normalize recorded exposure to an eight-hour reference period; a short Recording is not extrapolated to a full shift.")
+        }
+
+        MethodSection {
+            heading: qsTr("Recording and report")
+            body: qsTr("A Recording stores the level history, gaps, clipping and input state of each Point, plus optional event audio. Reports use the frozen results and verify the original archive when it is available.")
+        }
+
+        MethodSection {
+            heading: qsTr("Scope")
+            body: qsTr("Results describe the documented measurement chain, positions and periods. The person responsible for the Measurement judges instrument class and legal compliance.")
+        }
+    }
+
+    component MethodSection: ColumnLayout {
+        id: methodSection
+
+        required property string heading
+        required property string body
+
+        Layout.fillWidth: true
+        spacing: 2
+
         Design.Label {
             Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            text: qsTr("OpenForkMeasure documents measured levels, checks and data quality. It does not certify instruments or regulatory compliance.")
+            font.bold: true
+            text: methodSection.heading
         }
 
         Design.Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             color: Design.Theme.secondary
-            text: qsTr("Checks are documented observations, not automatic pass/fail results. Missing data and incomplete intervals remain unknown. Profile comparisons, input quality and recording state are reported separately. Recordings store level data; event audio is optional.")
+            text: methodSection.body
         }
     }
 }

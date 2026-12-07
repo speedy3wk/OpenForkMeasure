@@ -248,8 +248,12 @@
         <translation>Beschrijf hoe de overdracht per tertsband is bepaald.</translation>
     </message>
     <message>
-        <source>Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</source>
-        <translation>Gedetailleerde tijdshistorie niet beschikbaar. Oorspronkelijke archieven zijn vereist om de grafiek te genereren; de bevroren samengevatte resultaten hierboven blijven beschikbaar.</translation>
+        <source>Detailed time history unavailable: the chart requires the original archive. The summary results above are taken from the frozen recording.</source>
+        <translation>Gedetailleerde tijdshistorie niet beschikbaar: de grafiek vereist het oorspronkelijke archief. De samengevatte resultaten hierboven komen uit de bevroren opname.</translation>
+    </message>
+    <message>
+        <source>Detailed time history unavailable: the level table requires the original archive.</source>
+        <translation>Gedetailleerde tijdshistorie niet beschikbaar: de niveautabel vereist het oorspronkelijke archief.</translation>
     </message>
     <message>
         <source>Dev. dB</source>
@@ -716,8 +720,8 @@
         <translation>Nacontrole: ontbrekend</translation>
     </message>
     <message>
-        <source>Post-minus-pre deviation (no automatic acceptance)</source>
-        <translation>Afwijking na minus voor (geen automatische acceptatie)</translation>
+        <source>Post-check deviation from pre-check</source>
+        <translation>Afwijking van de nacontrole ten opzichte van de voorafgaande controle</translation>
     </message>
     <message>
         <source>Pre-check</source>

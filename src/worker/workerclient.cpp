@@ -37,7 +37,7 @@ WorkerClient::WorkerClient(const QString& stateDirectory, const QString& workerE
         if (m_applicationSuspended)
             return;
         const bool exiting = m_exitPreparationPending;
-        fail(tr("The measurement worker is not responding."));
+        fail(tr("The worker is not responding."));
         // The worker records on its own; a missed reply must not leave the state unconfirmed for good.
         if (!exiting)
             QTimer::singleShot(1000, this, [this]() {
@@ -64,7 +64,7 @@ WorkerClient::WorkerClient(const QString& stateDirectory, const QString& workerE
         } else if (m_socket.state() == QLocalSocket::UnconnectedState) {
             onDisconnected();
         } else {
-            fail(tr("Measurement worker connection failed: %1").arg(m_socket.errorString()));
+            fail(tr("Worker connection failed: %1").arg(m_socket.errorString()));
         }
     });
 }
@@ -433,7 +433,7 @@ void WorkerClient::clearStatus()
         auto snapshot = recordingFor(measurementId);
         snapshot.fresh = false;
         snapshot.pendingCommand.clear();
-        snapshot.lastError = tr("The measurement worker is disconnected.");
+        snapshot.lastError = tr("The worker is disconnected.");
         publishRecording(measurementId, std::move(snapshot));
     }
     emit statusChanged();
@@ -458,7 +458,7 @@ void WorkerClient::fail(const QString& message)
         publishRecording(measurementId, std::move(snapshot));
     }
     m_lastError = message;
-    qWarning().noquote() << "Measurement worker client:" << message;
+    qWarning().noquote() << "Worker client:" << message;
     setState("error");
     emit lastErrorChanged();
     if (exitPending)
@@ -506,7 +506,7 @@ void WorkerClient::attemptConnection()
     if (!m_wanted || m_applicationSuspended)
         return;
     if (m_connectDeadline.elapsed() > 10000) {
-        fail(tr("Cannot connect to the measurement worker: %1").arg(m_socket.errorString()));
+        fail(tr("Cannot connect to the worker: %1").arg(m_socket.errorString()));
         return;
     }
     if (m_socket.state() != QLocalSocket::UnconnectedState) {
@@ -560,7 +560,7 @@ void WorkerClient::onConnected()
             m_retry.start();
             return;
         }
-        fail(tr("Cannot read the local measurement worker key: %1").arg(key.errorString()));
+        fail(tr("Cannot read the local worker key: %1").arg(key.errorString()));
         return;
     }
     const auto token = key.read(65);
@@ -568,7 +568,7 @@ void WorkerClient::onConnected()
     for (const auto character : token)
         valid &= (character >= '0' && character <= '9') || (character >= 'a' && character <= 'f');
     if (!valid || !key.atEnd()) {
-        fail(tr("The local measurement worker key is malformed."));
+        fail(tr("The local worker key is malformed."));
         return;
     }
     send("authenticate", {{"token", QString::fromLatin1(token)}});
@@ -592,7 +592,7 @@ void WorkerClient::onDisconnected()
         return;
     }
     if (m_state == "ready" || m_state == "authenticating") {
-        qWarning() << "Measurement worker connection lost; clearing live status and reconnecting.";
+        qWarning() << "Worker connection lost; clearing live status and reconnecting.";
         if (m_state == "ready") {
             m_connectDeadline.restart();
             m_launched = false;
@@ -606,7 +606,7 @@ bool WorkerClient::send(const QString& method, const QJsonObject& arguments)
 {
     if (m_socket.state() != QLocalSocket::ConnectedState || !m_pendingId.isEmpty() ||
         m_nextRequest == std::numeric_limits<quint64>::max()) {
-        fail(tr("The measurement worker is not connected."));
+        fail(tr("The worker is not connected."));
         return false;
     }
     auto request = arguments;
@@ -626,7 +626,7 @@ bool WorkerClient::send(const QString& method, const QJsonObject& arguments)
         emit statusChanged();
     }
     if (m_socket.write(bytes) != bytes.size()) {
-        fail(tr("Cannot send the measurement worker request: %1").arg(m_socket.errorString()));
+        fail(tr("Cannot send the worker request: %1").arg(m_socket.errorString()));
         return false;
     }
     if (!m_pendingMeasurement.isEmpty() && !m_lastRequestWasPoll) {
@@ -648,7 +648,7 @@ void WorkerClient::readReplies()
         const auto newline = m_buffer.indexOf('\n');
         if ((newline < 0 && m_buffer.size() > WorkerServer::MaximumReplyBytes) ||
             newline > WorkerServer::MaximumReplyBytes) {
-            fail(tr("The measurement worker reply exceeds the protocol size limit."));
+            fail(tr("The worker reply exceeds the protocol size limit."));
             return;
         }
         if (newline < 0)
@@ -658,7 +658,7 @@ void WorkerClient::readReplies()
         QJsonParseError error;
         const auto document = QJsonDocument::fromJson(line, &error);
         if (error.error != QJsonParseError::NoError || !document.isObject()) {
-            fail(tr("The measurement worker returned malformed JSON."));
+            fail(tr("The worker returned malformed JSON."));
             return;
         }
         handleReply(document.object());
@@ -669,7 +669,7 @@ void WorkerClient::handleReply(const QJsonObject& reply)
 {
     if (reply.value("protocol") != QJsonValue(WorkerServer::ProtocolVersion) || m_pendingId.isEmpty() ||
         reply.value("id").toString() != m_pendingId || reply.contains("result") == reply.contains("error")) {
-        fail(tr("The measurement worker returned an unexpected protocol envelope."));
+        fail(tr("The worker returned an unexpected protocol envelope."));
         return;
     }
     m_replyDeadline.stop();
@@ -680,7 +680,7 @@ void WorkerClient::handleReply(const QJsonObject& reply)
         return;
     }
     if (!reply.value("result").isObject()) {
-        fail(tr("The measurement worker returned an invalid result."));
+        fail(tr("The worker returned an invalid result."));
         return;
     }
     const auto result = reply.value("result").toObject();
@@ -738,20 +738,20 @@ void WorkerClient::handleErrorReply(const QString& method, const QString& reques
         snapshot.fresh = false;
         snapshot.pendingCommand = pendingCommandFor(requestedMeasurement);
         publishRecording(requestedMeasurement, std::move(snapshot));
-        qWarning().noquote() << "Measurement worker rejected" << method << "for" << requestedMeasurement << "("
+        qWarning().noquote() << "Worker rejected" << method << "for" << requestedMeasurement << "("
                              << error.value("code").toString() << ")";
         rejectRecording(requestedMeasurement, error.value("message").toString());
         dispatch();
         return;
     }
-    fail(tr("Measurement worker rejected the request (%1): %2")
+    fail(tr("Worker rejected the request (%1): %2")
              .arg(error.value("code").toString(), error.value("message").toString()));
 }
 
 void WorkerClient::handleAuthenticateResult(const QJsonObject& result)
 {
     if (result.value("authenticated") != QJsonValue(true) || QUuid(result.value("instanceId").toString()).isNull()) {
-        fail(tr("The measurement worker did not confirm authentication."));
+        fail(tr("The worker did not confirm authentication."));
         return;
     }
     m_instanceId = result.value("instanceId").toString();

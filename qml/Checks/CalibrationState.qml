@@ -23,7 +23,7 @@ QtObject {
         if (state.kind === "outdated") {
             return state.calibrationChanges.length > 0 ? qsTr("Calibration outdated · %1 · calibrate again").arg(state.calibrationChanges) : qsTr("Calibration outdated · calibrate again");
         }
-        return state.quickAlignment ? qsTr("Not calibrated · the quick alignment is not a documented calibration · calibrate with the guided check") : qsTr("Not calibrated");
+        return state.quickAlignment ? qsTr("Not calibrated · quick alignment only · calibrate with the guided check") : qsTr("Not calibrated");
     }
 
     function ageText(iso: string): string {

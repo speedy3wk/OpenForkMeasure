@@ -40,7 +40,7 @@ void Host::connectWorker()
         return;
     }
     if (!m_worker) {
-        setError(tr("The measurement worker is unavailable."));
+        setError(tr("The worker is unavailable."));
         return;
     }
     clearError();

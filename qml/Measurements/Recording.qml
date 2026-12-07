@@ -755,7 +755,7 @@ Design.Sheet {
             Layout.fillWidth: true
             color: Design.Theme.secondary
             font.pointSize: Design.Theme.fontSizeBody
-            text: dialog.recording.valid ? qsTr("State: %1\nArchive: %2\n%3").arg(dialog.recording.stateText(dialog.fresh), dialog.recording.directory, dialog.recording.error || "") : qsTr("Waiting for capture confirmation. A start request alone does not confirm that recording has begun.")
+            text: dialog.recording.valid ? qsTr("State: %1\nArchive: %2\n%3").arg(dialog.recording.stateText(dialog.fresh), dialog.recording.directory, dialog.recording.error || "") : qsTr("Waiting for the worker to confirm that the Recording has started.")
             wrapMode: Text.WrapAnywhere
         }
 
@@ -778,7 +778,7 @@ Design.Sheet {
             Layout.fillWidth: true
             color: Design.Theme.secondary
             font.pointSize: Design.Theme.fontSizeBody
-            text: qsTr("The archive stores measured levels; audio only around events, if enabled. A/C/Z levels are calculated before source gain is applied again; clipping counts refer to raw input samples. Closing this sheet does not stop a recording.")
+            text: qsTr("The archive stores the measured levels and, if enabled, audio around events. Raw input samples are scaled once by the pressure factor before the A/C/Z levels are calculated; clipping counts refer to the raw samples. Closing this sheet does not stop the Recording.")
             wrapMode: Text.WordWrap
         }
     }

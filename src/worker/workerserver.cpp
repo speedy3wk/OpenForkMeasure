@@ -98,7 +98,7 @@ WorkerServer::~WorkerServer()
         delete socket;
     }
     if (m_started && QFileInfo::exists(keyPath(m_directory)) && !QFile::remove(keyPath(m_directory)))
-        qWarning() << "Cannot remove the stopped measurement worker's private startup key.";
+        qWarning() << "Cannot remove the stopped worker's private startup key.";
 }
 
 QString WorkerServer::endpointName(const QString& directory)
@@ -169,7 +169,7 @@ void WorkerServer::shutdownIfUnused()
 WorkerServer::StartResult WorkerServer::fail(const QString& message)
 {
     m_lastError = message;
-    qWarning().noquote() << "Measurement worker:" << message;
+    qWarning().noquote() << "Worker:" << message;
     m_server.close();
     m_lock.reset();
     return StartResult::Failed;
@@ -208,7 +208,7 @@ WorkerServer::StartResult WorkerServer::start()
         if (m_server.serverError() != QAbstractSocket::AddressInUseError || !QLocalServer::removeServer(endpoint) ||
             !m_server.listen(endpoint)) {
             if (QFileInfo::exists(keyPath(m_directory)) && !QFile::remove(keyPath(m_directory)))
-                qWarning() << "Cannot remove the failed measurement worker's startup key.";
+                qWarning() << "Cannot remove the failed worker's startup key.";
             return fail(tr("Cannot listen on the local worker endpoint: %1").arg(m_server.errorString()));
         }
     }
@@ -251,7 +251,7 @@ void WorkerServer::acceptConnections()
         });
         connect(socket, &QLocalSocket::errorOccurred, this, [socket](QLocalSocket::LocalSocketError error) {
             if (error != QLocalSocket::PeerClosedError)
-                qWarning() << "Measurement worker local connection error:" << socket->errorString();
+                qWarning() << "Worker local connection error:" << socket->errorString();
         });
         QTimer::singleShot(5000, socket, [this, socket]() {
             const auto connection = m_connections.constFind(socket);
@@ -304,7 +304,7 @@ bool WorkerServer::reply(QLocalSocket* socket, const QString& id, const QJsonObj
     // bounded timeline snapshots. Small-reply floods cannot consume that headroom.
     const auto queueLimit = std::max<qint64>(MaximumQueuedReplyBytes, 2 * bytes.size());
     if (bytes.size() > MaximumReplyBytes || socket->bytesToWrite() + bytes.size() > queueLimit) {
-        qWarning() << "Measurement worker disconnected a client exceeding the reply queue limit.";
+        qWarning() << "Worker disconnected a client exceeding the reply queue limit.";
         socket->abort();
         return false;
     }
@@ -319,7 +319,7 @@ bool WorkerServer::reply(QLocalSocket* socket, const QString& id, const QJsonObj
 void WorkerServer::reject(QLocalSocket* socket, const QString& id, const QString& code, const QString& message,
                           bool disconnect)
 {
-    qWarning().noquote() << "Measurement worker rejected request:" << code;
+    qWarning().noquote() << "Worker rejected request:" << code;
     const auto bytes = QJsonDocument(QJsonObject{{"protocol", ProtocolVersion},
                                                  {"id", id},
                                                  {"error", QJsonObject{{"code", code}, {"message", message}}}})
@@ -493,7 +493,7 @@ void WorkerServer::handleMeasurementQuery(QLocalSocket* socket, const QString& i
                 }
             }
         }
-        reject(socket, id, "measurement-not-found", tr("The measurement worker does not know this recording."), false);
+        reject(socket, id, "measurement-not-found", tr("The worker does not know this recording."), false);
         return;
     }
     if (method == "measurement-stop") {
@@ -584,13 +584,13 @@ int runMeasurementWorker(int argc, char** argv, const WorkerInputOpener& inputOp
 #ifndef Q_OS_WIN
     // A client killed mid-recording must surface as EPIPE on the worker's next
     // socket write, never as an uncatchable SIGPIPE that silently takes the
-    // recording worker down with it.
+    // worker down with it.
     signal(SIGPIPE, SIG_IGN);
 #endif
 #ifdef Q_OS_WIN
     const auto com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(com)) {
-        qCritical("Cannot initialize COM for the measurement worker's audio backends.");
+        qCritical("Cannot initialize COM for the worker's audio backends.");
         return 3;
     }
     struct ComCleanup {
@@ -615,7 +615,7 @@ int runMeasurementWorker(int argc, char** argv, const WorkerInputOpener& inputOp
         if (arguments.at(i) == QLatin1String("--data-dir") && i + 1 < arguments.size()) {
             dataDirectory = arguments.at(++i);
         } else {
-            qCritical() << "The measurement worker accepts only --data-dir.";
+            qCritical() << "The worker accepts only --data-dir.";
 #ifdef Q_OS_ANDROID
             stopAndroidMeasurementService();
 #endif

@@ -1,10 +1,11 @@
 # OpenForkMeasure documentation
 
-The shared interface is tablet-first and left-to-right across desktop, iOS/iPadOS,
-and Android. Mobile builds use the same QML and apply safe-area insets; a
-phone-specific layout remains a future option. documentation
+This document describes the behavior of OpenForkMeasure: features,
+measurement contracts and limits.
 
-This directory contains technical documentation maintained for the fork.
+Desktop, iOS/iPadOS and Android use the same QML interface. It is laid out for
+tablet and desktop screens, reads left to right and applies the platform's
+safe-area insets on mobile devices.
 
 ## Current documents
 
@@ -32,14 +33,15 @@ properties bar on the same sources. It starts as a copy of the current chart
 layout and chart settings, has no source sidebar and is not kept: its settings
 are removed when it is closed, and its traces cannot be changed there.
 
-## Measurement capability inventory and modernization contracts
+## Measurement capabilities
 
 The Measurements workflow combines jobs, measurement points, preparation,
 live recording, history, reports and local event review. Opt-in event audio,
 verification, playback, annotations and event-audio export use the same
-recording and archive owners. The tests verify the software's processing, not a user's measurement chain.
+recording and archive owners. The tests verify the software's processing; the
+user's measurement chain is documented in each report.
 
-### Capability ownership and disposition
+### Capabilities and owners
 
 | Capability | Owner and UI entry | Behavior | Regression coverage |
 | --- | --- | --- | --- |
@@ -71,8 +73,8 @@ by its tests.
 | Recording energy | A/C/Z whole-recording Leq, LAE and eight-hour-normalized contribution | Sample-energy integration with declared pressure scale; gaps are not filled, shifts are not extrapolated, points are not summed, and the result is not a personal-exposure value. |
 | Time response and peak | A/C/Z Fast/Slow and maxima; sampled peak and LCpeak | Uses Weighting/Meter/LevelDetector. LCpeak refines the largest C-weighted sample by parabolic interpolation and is tested against the IEC 61672-1 tone-burst reference differences at 44.1, 48 and 96 kHz; lifetime maxima are not trigger signals. |
 | Rolling Leq | Sliding A- and C-Leq over 1/5/10/15/30/60/120 minutes | One shared window over whole closed intervals (`RollingLeqSet`): the archive keeps all 14 windows and the event recorder the windows of its rules. A window is exact when the intervals cover its length and enclosing when the oldest interval sticks out; the maximum is taken over full valid windows only and comes from exact windows when there are any. The recorder ends every interval at whole-second sample boundaries (besides half-hour boundaries), so windows of whole seconds are exact for any device block size. Whole-recording, rolling-window and maximum values are distinct metrics. |
-| Audience windows | Clock-aligned 30-minute A/C profile levels, including observed/complete coverage | Timezone/UTC provenance and energy grouping; plot bins are not profile windows. An incomplete window is not a completed interval. |
-| Custom rules | A/C/Z Leq, sampled C-Peak, A Fast/Slow/Impulse maxima, LAE, LEX8h are accepted rule keys | An accepted key does not guarantee available input. Impulse is not supplied by the recording detector and stays unavailable. |
+| Audience windows | Clock-aligned 30-minute A/C profile levels, including observed/complete coverage | Timezone/UTC provenance and energy grouping; plot bins are not profile windows. The observed energy of an incomplete window can establish an exceedance; compliance requires the complete window. |
+| Custom rules | A/C/Z Leq, sampled C-Peak, A Fast/Slow/Impulse maxima, LAE, LEX8h are accepted rule keys | A rule whose metric the Recording does not provide, such as the A Impulse maximum, is not assessable. |
 | Observation / analysis | Exponential Fast/Slow and sample-energy Leq; other analysis averaging modes also exist | Signal, time response and window are labelled. Source-only observation lacks recording peak/profile-window evidence and is not a report assessment. |
 
 Raw capture precedes analysis gain/polarity, reference offset, FFT filters and
@@ -93,9 +95,9 @@ content above Nyquist. Near-Nyquist behavior, hardware, acoustic calibration and
 complete IEC instrument-class performance are not qualified. Peak timestamps
 refer to the filtered samples; filter latency is not corrected.
 
-There is no released storage format yet: a workspace database with a different
-schema is recreated empty on start, and time-series archives with a different
-schema are not read.
+Storage formats are versioned. On start, a workspace database with a different
+schema version is recreated empty, which discards its jobs, measurements and
+checks; time-series archives with a different schema version are not read.
 
 Spectrum, transfer magnitude/phase, impulse/step, coherence/delay, spectrogram,
 stored traces, source combinations, windowing, filters/equalizers and the
@@ -415,16 +417,15 @@ limits are this application's defaults, not values from a standard.
 
 The selectable profiles are defined in
 [`src/assessment/profiles/catalog.json`](../src/assessment/profiles/catalog.json)
-and embedded in the application, not read from the build directory or external
-XML files. The catalog currently offers:
+and embedded in the application. The catalog offers:
 
 - Germany: DIN 15905-5:2022-07 audience monitoring, 99 dB(A) in clock-aligned
   half-hour blocks and a 135 dB(C) peak reference.
 - Austria, **Vienna only**: Wiener Veranstaltungsgesetz section 23,
   100 dB(A) / 118 dB(C) equivalent levels in half-hour intervals. This profile
   uses clock-aligned blocks; the law itself specifies half-hour intervals.
-- International and European audience limits, each verified in its primary text
-  (values, positions and sources in [Norms and regulations](NORMS.md)): WHO
+- International and European audience limits (values, positions and sources in
+  [Norms and regulations](NORMS.md)): WHO
   Safe Listening (15-minute LAeq, LCpeak; children), Switzerland V-NISSG
   (LAeq,1h and LAFmax; under 16), France R.1336-1 (15-minute LAeq and LCeq;
   children up to six), Flanders VLAREM II (LAeq,60min; non-classified events),
@@ -451,8 +452,8 @@ XML files. The catalog currently offers:
   are not assessed without hearing-protector attenuation data.
 
 Each built-in includes its source, scope, operator instructions and limits.
-[Norms and regulations](NORMS.md) lists the values and primary sources of every
-norm, including norms researched but not yet in the catalog.
+[Norms and regulations](NORMS.md) documents the sources used by built-in
+Profiles and additional regulatory material.
 [IEC conformance tests](IEC_CONFORMANCE.md) describes the software checks of the weighting,
 time response, Leq and dose chain against IEC 61672-1 and independent references.
 It is a numerical monitoring procedure; it does not certify equipment or
@@ -504,8 +505,8 @@ invalid samples keep the value but mark the window invalid.
 measurements retain their original profile and point snapshots. Custom thresholds
 and their inclusive/exclusive comparisons can be edited in that dialog.
 Additional rules use the shared catalog of available recording metrics; saved
-unavailable rules stay listed. Built-in profiles are versioned definitions;
-unsupported development revisions are rejected.
+unavailable rules stay listed. Built-in Profiles are versioned definitions; a
+Profile snapshot must match its supported catalog entry exactly.
 
 **Profile library** manages reusable named custom templates. A template's version
 is separate from the profile revision. Editing or deleting a
@@ -733,7 +734,7 @@ limit", the **time** of that value and the status. The time
 is the instant of a peak or maximum (LCpeak, LAFmax, LASmax) or the window that
 holds the maximum (clock-aligned and sliding windows), in the time zone of the
 recording and with the date when the recording runs over midnight. A time the
-recording did not capture (an older recording, an uncertain clock) is printed
+recording did not capture (for example with an uncertain clock) is printed
 as "Time not recorded". The status always comes from the unrounded level; when
 a level and its limit are equal at one decimal, both are shown with more
 decimals. All times are local times of the measurement's time zone (the footer names it);
@@ -758,7 +759,7 @@ for a language of this application and rejects one it lacks.
 
 Sections of at most half a page that a page boundary would cut start on the next
 page instead, and a heading is never left alone at the bottom of a page; longer
-sections flow over pages as before.
+sections continue on the following page.
 
 A report layout chooses which sections the report contains, in which order, and
 which parts of each point it shows (measurement chain, calibrator checks, results,
@@ -834,7 +835,7 @@ shown separately.
 
 Export re-verifies the archive digest chain against the frozen recording before
 including a timeline in the JSON snapshot. A damaged or changed available archive
-fails the export. If the original archive is no longer available, the
+fails the export. If the original archive is missing, the
 PDF omits the detailed history and keeps the frozen results; no plot is drawn
 from aggregate values.
 
@@ -1327,9 +1328,9 @@ This snapshot estimate is not a sample-continuous Leq for varying signals.
 ## Remote host workflow
 
 The measurement host owns its Workspace, WorkerClient, physical inputs,
-recordings and archives. Remote clients are additional views and, with a
-host grant, controllers of those same services. Received network samples are
-not used to create a second recording.
+recordings and archives. Remote clients display the host's live values and
+recording status and can control those same services when granted access.
+Each Recording is processed and stored by the measurement host.
 
 Only the current OpenForkMeasure protocol is accepted. UDP is discovery metadata
 only; source values, workspace snapshots, commands and reports use TLS with a

@@ -878,7 +878,7 @@ private slots:
     // Field incident 2026-11-20: the GUI was force-killed during an event-audio
     // recording and the worker process died within five seconds, leaving the
     // measurement uncommitted. A client that vanishes without any protocol goodbye
-    // must never take the recording worker down with it.
+    // must never take the worker down with it.
     void abruptClientLossDoesNotStopTheRecordingWorker()
     {
         Fixture fixture;

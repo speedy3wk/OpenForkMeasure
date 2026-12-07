@@ -1818,7 +1818,7 @@ private slots:
         QVERIFY(html.contains("9.0 dB under limit"));
     }
 
-    // A recording made before a time was captured says so instead of leaving the cell empty.
+    // A Recording without a stored time says so instead of leaving the cell empty.
     void recordingsWithoutTimesSayTheTimeWasNotRecorded_data()
     {
         QTest::addColumn<QString>("language");

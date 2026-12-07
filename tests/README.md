@@ -319,7 +319,7 @@ running LAFmax / LASmax last rose, the UTC span of the sliding window that holds
 a maximum, the maximum clock-aligned window, and the C level, C peak with its
 time and clipped samples of each 30-minute window; the LCpeak time is omitted
 for an uncertain clock. The report tests check the time of each rule, the
-"Time not recorded" text of an older recording, the date of a recording over
+"Time not recorded" text of a Recording without stored times, the date of a recording over
 midnight, the extra decimals of a level next to its limit and the layout's
 `historySeconds` (default 10 s), the optional venue and client, the annex and the
 event list (time order, offsets with an uncertain clock, cut after ten overloads),

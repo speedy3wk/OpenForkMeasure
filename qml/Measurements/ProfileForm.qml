@@ -204,7 +204,7 @@ ColumnLayout {
         metrics: form.metrics
     }
 
-    // A list of profiles instead of a drop-down; each row carries its scope or limits.
+    // Selectable profile list; each row shows the profile's scope or limits.
     Design.Card {
         id: selector
 

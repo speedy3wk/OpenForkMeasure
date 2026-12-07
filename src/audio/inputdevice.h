@@ -33,7 +33,7 @@ public:
     qint64 readData(char* data, qint64 maxlen) override;
 
     void setCallback(const std::function<void(const char*, qint64)>& callback);
-    // Configure before starting input. Packet observation precedes legacy analysis.
+    // Configure before starting input. The packet callback runs before the sample callback.
     void setPacketCallback(const std::function<void(const char*, qint64, const audio::InputTiming&)>& callback);
     qint64 writePacket(const char* buffer, qint64 size, const audio::InputTiming& timing);
 

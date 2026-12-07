@@ -8,9 +8,9 @@ against independent reference data. It runs in about ten seconds.
 levels. Microphone, preamplifier, converter, acoustic and environmental
 requirements are outside it, and it does not replace pattern evaluation
 (IEC 61672-2) or periodic verification (IEC 61672-3) of an instrument. The
-application makes no class or type-approval claim; the test shows that a
-measurement chain with a suitable microphone *could* be verified, and it guards
-the numerical accuracy of the software against regressions.
+test checks the numerical accuracy of the digital processing chain. Instrument
+class is evaluated for the complete instrument under IEC 61672-2; periodic
+verification is covered by IEC 61672-3.
 
 ## What is tested
 

@@ -51,12 +51,12 @@ Audience sound-level monitoring at the loudest audience position.
   duty of care, not a statute.
 - Catalog: rules `clock30mA` 99 / `lcpeakInterpolatedEstimateDb` 135.
 
-- Assessment time (verified in the text of the **2007-11** edition, not yet in the
-  2022-07 edition): fixed 30 minutes starting on the full and half hour,
-  determined continuously; the measurement is started before the event. The
-  2007 edition also treats 99 dB as not exceeded when the assessment time is
-  extended to at most 120 minutes. The 2022 edition has a dose
-  rule instead (see below); the catalog models neither.
+- The **2007-11** edition specifies fixed 30-minute intervals starting on the
+  full and half hour, with continuous measurement beginning before the event.
+  It also allows the assessment time to extend to 120 minutes. The **2022-07**
+  edition is described in the cited secondary sources as using a dose rule.
+  The built-in Profile uses clock-aligned 30-minute blocks; it does not apply
+  the 120-minute extension or the reported dose rule.
 - Secondary descriptions of the 2007 edition agree with the text: the guideline
   value applies "for every full half hour (18:00 to 18:30, 18:30 to 19:00...)" and
   counts as met when the level averaged over up to 2 hours stays at 99 dB
@@ -64,32 +64,33 @@ Audience sound-level monitoring at the loudest audience position.
   average begins on the half and full hour within the event and runs 30 minutes
   without interruption, and the averaging time should be extendable to at most
   120 minutes ([Bayerisches Landesamt für Umwelt 2010](https://www.bestellen.bayern.de/med/67f81348-b4a5-11f0-81ee-c3fc7d0a3316/4b0e6a70-1059-11d9-4c85-9d915831e9eb/0/lfu_lae_00052.pdf),
-  sections 3.1 and 4.3). Neither says how a window cut at the start or end is
-  treated.
+  sections 3.1 and 4.3).
 - Vendor statements on the 2022-07 edition (secondary, not the standard): the
   Lärmzentrale FAQ gives 99 dB as the average over a "sliding window of 30 or
   120 minutes" ([source](https://xn--lrmzentrale-l8a.de/din15905)), which would
-  keep the 120-minute rule but contradicts the fixed half-hour grid of the 2007
-  text and of LevelCheck; dBmess 2022 shows the maxima of the half-hour values
-  ([source](https://www.dbmess.de/dbmess-2022.html)). The grid question for 2022
-  stays open until the standard text is read.
+  keep the 120-minute rule but differs from the fixed half-hour grid of the
+  2007 text and of LevelCheck. dBmess 2022 shows the maxima of the half-hour values
+  ([source](https://www.dbmess.de/dbmess-2022.html)). The 2022-07 standard text
+  has not been checked here for whether its dose interval is fixed or sliding.
 - 2022-07 edition, secondary sources agree: there is no 120-minute averaging.
   For an exposure longer than 120 minutes the level must be reduced
   energy-equivalently or the audience must be told about additional protection
   ([PA-Forum, 2022-06-03](https://paforum.de/forum/thread/139079-neufassung-din-15905-5-heute-erschienen/),
   [photon](https://www.pho-ton.de/blogs/din-15905-5-laerm-veranstaltung)). The
   criterion is the exposure of the event, not a sliding 120-minute window, so
-  the standard layouts show no sliding two-hour LAeq. The exact reduction
-  formula is not stated in these sources; not modelled until the text is read.
-- Partial intervals: neither edition read so far says how a window cut at the
-  start or end of a recording is treated. The software shows such a window over
-  its observed time, labelled partial, and assesses it only through the certain
-  lower bound.
+  the standard layouts show no sliding two-hour LAeq. These sources do not
+  state the reduction formula, so the built-in Profile applies only its
+  clock-aligned 30-minute limits. The standard text is paywalled and has not
+  been checked directly.
+- Partial intervals: the reviewed edition texts do not specify how a window cut
+  at the start or end of a recording is treated. The software shows such a
+  window over its observed time, labelled partial, and assesses it only through
+  the certain lower bound.
 
 Sources: [DIN media](https://www.dinmedia.de/de/norm/din-15905-5/352773526),
 [LevelCheck manual](https://download.levelcheck.de/LCPro-Anleitung.pdf).
-The 2022 standard text is paywalled; values are cross-checked with the manual
-and the 2007 edition.
+The 2022 standard text is paywalled; the values are cross-checked with the
+manual and the 2007 edition.
 
 ## Austria, Vienna - Wiener Veranstaltungsgesetz 2020
 
@@ -206,15 +207,15 @@ government (fourth convenant, signed 2023-12-06).
   for 14 and 15, 100 dB(A) for 16 and 17 (each over 15 minutes). The profile checks
   103; the age limits are in its instructions.
 - Measurement position and peak limits are not stated in the available sources.
-- Catalog: `nl-convenant-2023`. Replace the basis with the convenant text when it
-  is read.
+- Catalog: `nl-convenant-2023`; its current basis cites the RIVM report. The
+  convenant text itself is not among the sources cited here.
 
 Source: [RIVM report 2025-0107](https://zoek.officielebekendmakingen.nl/blg-1222861.pdf).
 
 ## United Kingdom - HSE Event Safety Guide (noise)
 
-Verified on the HSE web page "Noise at events" (updated 2026-01-09). The text of
-HSG195 itself was not available.
+This summary uses the HSE web page "Noise at events" (updated 2026-01-09);
+HSG195 itself is not cited.
 
 - HSE strongly recommends that the A-weighted equivalent continuous level **over
   the duration of the event** (Event LAeq) in any part of the audience area does

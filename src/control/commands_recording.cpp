@@ -110,7 +110,7 @@ CommandResult Commands::commandStartRecording(const QJsonObject& arguments)
     if (arguments.contains("request"))
         return commandFailed(tr("The supplied recording request is invalid."));
     if (m_worker->connectionState() != "ready")
-        return commandFailed(tr("The measurement worker is not ready."));
+        return commandFailed(tr("The worker is not ready."));
     if (!m_workspace->validateRecordingRequest(measurementId, request))
         return commandFailed(commandError(tr("The measurement action could not be completed.")));
     if (!m_worker->startRecording(request))

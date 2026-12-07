@@ -386,21 +386,19 @@ readouts retain their own scale.
 Measurements Overview and Setup use the same centered detail width, with
 page gutters on narrow windows.
 
-## QML decision log
+## QML design rules
 
-Decisions for the QML modernization. Every later rejection and every
-measurement adds a row. Qt column: version the decision was made against.
+The Qt column names the version a rule applies to.
 
-| Topic | Decision | Reason | Qt |
+| Topic | Rule | Reason | Qt |
 |---|---|---|---|
-| Style base | **Basic**, selected at compile time with `import QtQuick.Controls.Basic`; no `QQuickStyle::setStyle`. All `Design.*` build on Basic. No Material, `Material.impl`, Native or StyleKit. | Compile-time style choice lets the QML compiler translate bindings on Controls types to C++. | 6.12 |
-| Touch | `Theme.touchInset` (desktop 0, touch 7 px): small visible body, large hit area. | Material principle, kept stable in `Theme`. | 6.12 |
-| Mobile | Tablet first. A phone layout needs no token or structure change: `compact` step in `Breakpoints`, no fixed minimum widths in `Design/`, `SafeArea` in `AppWindow`. | | 6.12 |
+| Style base | **Basic**, selected at compile time with `import QtQuick.Controls.Basic` in every file; all `Design.*` build on Basic. | Compile-time style choice lets the QML compiler translate bindings on Controls types to C++. | 6.12 |
+| Mobile | Laid out for tablets and desktops. Layouts adapt through the `compact` step in `Breakpoints`; `Design/` components size from their content; `AppWindow` applies `SafeArea`. | | 6.12 |
 | Qt minimum | 6.12 = reference. Technology-preview modules (`FlexboxLayout`, `SortFilterProxyModel`, `Synchronizer`, Qt Labs StyleKit) are not used. | Excluded from Qt's compatibility promise. | 6.12 |
-| Storage format | JSON in SQLite stays; typed C++ objects at the QML boundary, parsed strictly. Schema is not normalized. | | 6.12 |
+| Storage format | Domain records are JSON in SQLite, parsed strictly into typed C++ values at the QML boundary. | | 6.12 |
 | Data types | `Measurement` is a `QObject`; host state uses domain `Q_GADGET` values. Point records and worker snapshots are value types (`Q_GADGET` + `QML_VALUE_TYPE`); values QML constructs from object literals use `QML_STRUCTURED_VALUE`. | Use objects for shared identity and values for snapshots. | 6.12 |
-| `FINAL` | Add `FINAL` where shadowing is intentionally forbidden, but do not mass-mark extensible C++ properties after the chart measurement showed no compiler gain. Own QML properties use `final` where supported unless an extension point requires otherwise. | The ratchet guards regressions without overstating Qt's method-shadowing fix. | 6.12 |
-| Modules | New `OpenForkMeasure.Checks` (`CapturedCheck`, `LocationCheck`, `CalibrationState`, `GeneratorOutput`); `RangeWarning` moves to `Elements/`. | Removes the `Source` to `Measurements` dependency. | 6.12 |
+| `FINAL` | Add `FINAL` where shadowing is intentionally forbidden; extensible C++ properties stay unmarked. Own QML properties use `final` where supported unless an extension point requires otherwise. | Marking extensible properties gives no compiler gain; the ratchet guards regressions. | 6.12 |
+| Modules | `OpenForkMeasure.Checks` holds `CapturedCheck`, `LocationCheck`, `CalibrationState` and `GeneratorOutput`; `RangeWarning` is in `Elements/`. | `Source` and `Measurements` share the checks without depending on each other. | 6.12 |
 | `Design/` vs `Elements/` | `Design/`: tokens, re-skins of Qt controls, domain-free compositions; no C++ core types. `Elements/`: shared domain components; may use core and `Design`. | | 6.12 |
 | `Theme` | `Theme.dark` is set by a single `Binding` in `Main.qml`, not read from `ApplicationAppearance`. | Keeps `Design/` free of the core module. | 6.12 |
 | Windows | Base `Design/AppWindow.qml` for `Main`, `AnalysisWindow`, `MeasurementsWindow`. | | 6.12 |
@@ -415,21 +413,18 @@ measurement adds a row. Qt column: version the decision was made against.
 | Script logic | No `.js` QML support files; reusable logic lives in C++ or typed QML components. | Keeps the static QML module as the complete UI source. | 6.12 |
 | Imports | QML imports are versionless. | Qt resolves the version from the module dependency. | 6.12 |
 | Series colors | `Theme.chartSeries1` to `chartSeries3`. | | 6.12 |
-| `ResponsiveFlow` | `Layout.*` removed from children; `width`/`implicitWidth`; wrapping stays. | | 6.12 |
+| `ResponsiveFlow` | Children size with `width`/`implicitWidth`, not `Layout.*`; rows wrap. | | 6.12 |
 | `Layout.useDefaultSizePolicy` | Not global; only per layout where needed. | | 6.12 |
-| Qt 6.12 features | Adopted: `Color` singleton, `DoubleSpinBox` (with parity test), `positionViewAtChild`, multiple `arg()`, `SearchField`, `SafeArea`, `final`/`override`, `qmlformat` gate, `pragma ValueTypeBehavior: Assertable`. | | 6.12 |
-| Rendering | OpenGL and Metal stay; dead Apple7 branch and `qDebug()` noise in `chooseRhi()` are removed. | | 6.12 |
-| AOT ratchet | Baseline measured after the typed-boundary and `FINAL` work and then frozen. | | 6.12 |
-| `EQPoints.plot` | Kept as `plot`, typed `Plot`: it holds the C++ `Plot` renderer (`x2v`, `v2x`), not a chart, so the vocabulary already fits. | The planned rename to `chart` would contradict the vocabulary table. | 6.12 |
+| Qt 6.12 features | Used: `Color` singleton, `DoubleSpinBox` (with parity test), `positionViewAtChild`, multiple `arg()`, `SearchField`, `SafeArea`, `final`/`override`, `qmlformat` gate, `pragma ValueTypeBehavior: Assertable`. | | 6.12 |
+| Rendering | OpenGL and Metal, selected in `chooseRhi()`. | | 6.12 |
+| AOT ratchet | `scripts/qml-report.sh --ratchet` compares the QML compiler result with `scripts/qml-baseline.json`. | | 6.12 |
+| `EQPoints.plot` | `plot`, typed `Plot`: it holds the C++ `Plot` renderer (`x2v`, `v2x`). | Matches the vocabulary table. | 6.12 |
 | Factory layout spec | The factory preset key `layout` is `node` (a split-tree node); saved snapshots keep `layout`. | "Layout" is a saved arrangement. | 6.12 |
 | Radii | One token per surface: `radiusTiny` thin bars and handles, `radiusSmall` list rows, menu items and swatches, `radiusMedium` input fields, `radius` buttons and other controls, `radiusLarge` cards, `radiusXLarge` sheets and dialogs. No literal radii in QML. | | 6.12 |
 | Font units | `Theme.fontSize*` are points. Text sized from an item's geometry converts with `Theme.pointsForPixels()`. The C++ plot axis and piano key label sizes stay pixel tokens. macOS is pixel-identical (72 dpi); Windows and Linux render 4/3 larger and must be checked for clipped text. | Qt: `pixelSize` makes the font device dependent. | 6.12 |
 | Touch | `Theme.touchInset` (7 px on iOS and Android) adds hit area around the 34 px control body; `scrollBarWidth` and `splitHandleWidth` are wider on touch. | 34 + 14 = 48 px target. | 6.12 |
 | Dialogs | Use `Design.Dialog` for themed titles, content and supported standard buttons; use `Design.ConfirmationDialog` for simple confirmations. | Keeps dialog styling and focus behavior shared. | 6.12 |
-| Typed panels measured | 5,283/6,581 bindings and functions compiled to C++ (80.3%); 405 dynamic fallbacks and 905 shadowable findings. | Measured after typing the guided-check inputs, worker snapshots and Remote source properties. The CI baseline is unchanged. | 6.12 |
-| Equalizer and profile editor measured | 5,298/6,584 bindings and functions compiled to C++ (80.5%); 365 dynamic fallbacks and 893 shadowable findings. | Typed Equalizer and FilterSource bindings and metric catalog lookups. The CI baseline is unchanged. | 6.12 |
-| Location Correction measured | 5,301/6,584 bindings and functions compiled to C++ (80.5%); 353 dynamic fallbacks and 896 shadowable findings. | Typed inspected captures; command replies still use the shared transport envelope. The CI baseline is unchanged. | 6.12 |
-| Style switch measured | After selecting Basic at compile time in every QML file: `all_qmllint` 0 findings, AOT 4955/6443 (76.9 %, from 65.5 %), 32/32 tests. | | 6.12 |
+| AOT coverage | `scripts/qml-report.sh` reports the current share of bindings and functions compiled to C++, dynamic fallbacks and shadowable findings. | | 6.12 |
 | Baseline 2026-11-29 | `scripts/qml-report.sh`: 1670 findings (7 to review, 726 dynamic, 937 known), 4210 of 6428 bindings compiled to C++ (65.5 %); 134 files, 25100 lines; `ctest` 32/32. | Starting point for the ratchet. | 6.12 |
 
 ## Known compiler residue
@@ -812,8 +807,7 @@ Namespaces follow the responsibility directories below (`workspace`, `worker`,
 
 ## Source layout
 
-OpenForkMeasure is one application. Organize C++ code by responsibility, not
-by whether a feature originated in Analyze or the Measurements UI:
+C++ code is organized by responsibility:
 
 | Directory | Responsibility |
 | --- | --- |
@@ -831,8 +825,8 @@ by whether a feature originated in Analyze or the Measurements UI:
 | `src/common/` | Application services and shared boundary helpers, including the timeline JSON projection |
 | `src/app/` | Startup: command line, single-instance guard and the shared service bootstrap for the windowed and headless entry points |
 
-These are functional owners, not independent engines or a second app. Analysis,
-Measurements, reports and Remote reuse the same processing and source contracts.
+Analysis, Measurements, reports and Remote use these owners for processing and
+sources.
 Keep numerical types independent of workspace maps and transport encoding;
 convert at the UI/JSON boundary, not inside DSP or rendering.
 The workspace, Commands and Host each span implementation files by area.

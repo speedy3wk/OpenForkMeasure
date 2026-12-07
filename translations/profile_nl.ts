@@ -312,8 +312,8 @@
         <translation>Blootstellingsgrenswaarde LEX,8h (na gehoorbescherming; demping onbekend)</translation>
     </message>
     <message>
-        <source>LEX,8h is the recorded contribution normalized to eight hours; unrecorded time is assumed to contribute nothing.</source>
-        <translation>LEX,8h is de opgenomen bijdrage genormaliseerd op acht uur; niet-opgenomen tijd wordt verondersteld niets bij te dragen.</translation>
+        <source>LEX,8h normalizes the energy of the recorded samples to eight hours.</source>
+        <translation>LEX,8h normaliseert de energie van de opgenomen steekproeven naar acht uur.</translation>
     </message>
     <message>
         <source>LEX,8h lower action value</source>
@@ -424,8 +424,8 @@
         <translation>Aanbeveling van een Amerikaanse federale onderzoeksinstantie; geen afdwingbare regeling.</translation>
     </message>
     <message>
-        <source>Record the whole shift. Unrecorded time is assumed to contribute no dose, so results below the limit only cover the recorded period.</source>
-        <translation>Neem de hele shift op. Niet-opgenomen tijd wordt verondersteld geen dosis bij te dragen, dus resultaten onder de limiet dekken alleen de opgenomen periode.</translation>
+        <source>Record the whole shift. The dose sums the recorded samples only, so a result below the limit applies to the recorded period.</source>
+        <translation>Neem de hele shift op. De dosis telt alleen de opgenomen steekproeven op; een resultaat onder de grenswaarde geldt daarom voor de opgenomen periode.</translation>
     </message>
     <message>
         <source>Resolución 295/2003 (Ministerio de Trabajo, Empleo y Seguridad Social), art. 5 replacing Annex V of Decreto 351/79, retrieved 2026-11-21: A-weighted Slow, 85 dBA criterion for 8 h at an exchange rate of 3 dB, dose of exposures at or above 80 dBA not above 100 %, no unprotected exposure above 140 dB C-peak.</source>

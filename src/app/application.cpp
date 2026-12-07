@@ -222,7 +222,7 @@ void Application::wireInputSourceResolvers()
             return false;
         }
         if (!audioClient->workerInputSupported(source->deviceId())) {
-            error = tr("This input backend does not support worker recording (ASIO duplex migration is pending).");
+            error = tr("The worker cannot record this input. Select an input device with input channels on a backend other than ASIO.");
             return false;
         }
         const auto format = audioClient->deviceInputFormat(source->deviceId());

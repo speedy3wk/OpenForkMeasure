@@ -248,8 +248,12 @@
         <translation>Beschreiben, wie der Terzband-Transfer ermittelt wurde.</translation>
     </message>
     <message>
-        <source>Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</source>
-        <translation>Detaillierter Zeitverlauf nicht verfügbar. Für das Diagramm werden die Originalarchive benötigt; die eingefrorenen Gesamtergebnisse oben bleiben erhalten.</translation>
+        <source>Detailed time history unavailable: the chart requires the original archive. The summary results above are taken from the frozen recording.</source>
+        <translation>Detaillierter Zeitverlauf nicht verfügbar: Das Diagramm benötigt das Originalarchiv. Die Gesamtergebnisse oben stammen aus der eingefrorenen Aufzeichnung.</translation>
+    </message>
+    <message>
+        <source>Detailed time history unavailable: the level table requires the original archive.</source>
+        <translation>Detaillierter Zeitverlauf nicht verfügbar: Die Pegeltabelle benötigt das Originalarchiv.</translation>
     </message>
     <message>
         <source>Dev. dB</source>
@@ -716,8 +720,8 @@
         <translation>Nachprüfung: fehlt</translation>
     </message>
     <message>
-        <source>Post-minus-pre deviation (no automatic acceptance)</source>
-        <translation>Abweichung Nach- minus Vorprüfung (keine automatische Bewertung)</translation>
+        <source>Post-check deviation from pre-check</source>
+        <translation>Abweichung der Nachprüfung von der Vorprüfung</translation>
     </message>
     <message>
         <source>Pre-check</source>

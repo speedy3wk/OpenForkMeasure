@@ -196,7 +196,7 @@ int main(int argc, char* argv[])
                     return static_cast<audio::Stream*>(nullptr);
                 if (!client->workerInputSupported(localDevice)) {
                     qWarning(
-                        "This audio backend requires shared input/output ownership before worker capture is supported.");
+                        "The worker cannot capture ASIO inputs or devices without input channels.");
                     return static_cast<audio::Stream*>(nullptr);
                 }
                 return client->openInput(localDevice, endpoint, format);

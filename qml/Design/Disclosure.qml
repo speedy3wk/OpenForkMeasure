@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
-// Disclosure triangle used instead of checkboxes for showing optional detail.
+// Disclosure triangle that shows or hides optional detail.
 Basic.AbstractButton {
     id: control
 

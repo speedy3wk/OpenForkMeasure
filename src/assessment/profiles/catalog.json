@@ -575,7 +575,7 @@
         "legalStatus": "Argentine national labour regulation (Decreto 351/79 as amended); not an event-permit limit.",
         "instructions": [
             "Measure where the worker's ears are; a fixed microphone gives an area level, not a personal exposure.",
-            "Record the whole shift. Unrecorded time is assumed to contribute no dose, so results below the limit only cover the recorded period.",
+            "Record the whole shift. The dose sums the recorded samples only, so a result below the limit applies to the recorded period.",
             "The result describes the microphone position; the regulation applies to workers' exposure without hearing protection."
         ],
         "assessmentRules": [
@@ -619,7 +619,7 @@
         "legalStatus": "Brazilian labour regulation on unhealthy activities (insalubridade); not an event-permit limit.",
         "instructions": [
             "Measure where the worker's ears are; a fixed microphone gives an area level, not a personal exposure.",
-            "Record the whole shift. Unrecorded time is assumed to contribute no dose, so results below the limit only cover the recorded period.",
+            "Record the whole shift. The dose sums the recorded samples only, so a result below the limit applies to the recorded period.",
             "The impact-noise limits of Anexo 2 (130 dB linear with impact response, or 120 dB(C) Fast) use quantities this application does not measure and are not evaluated."
         ],
         "assessmentRules": [
@@ -663,7 +663,7 @@
         "legalStatus": "Chilean national regulation on workplace conditions; protected exposure (art. 82) is not assessed.",
         "instructions": [
             "Measure where the worker's ears are; a fixed microphone gives an area level, not a personal exposure.",
-            "Record the whole shift. Unrecorded time is assumed to contribute no dose, so results below the limit only cover the recorded period.",
+            "Record the whole shift. The dose sums the recorded samples only, so a result below the limit applies to the recorded period.",
             "The art. 77 ceiling (no unprotected exposure above 115 dB(A) continuous equivalent) and the art. 79-80 peak exposure-time table (95 dB(C) peak for 8 h) are not evaluated automatically; only the 140 dB(C) peak ceiling is."
         ],
         "assessmentRules": [
@@ -707,7 +707,7 @@
         "legalStatus": "EU directive implemented by national law (in Germany: LärmVibrationsArbSchV).",
         "instructions": [
             "Measure where the worker's ears are; a fixed microphone gives an area level, not a personal exposure.",
-            "LEX,8h is the recorded contribution normalized to eight hours; unrecorded time is assumed to contribute nothing.",
+            "LEX,8h normalizes the energy of the recorded samples to eight hours.",
             "Action values are compared to unattenuated levels. Exposure limit values include hearing-protector attenuation and are not assessable without attenuation data."
         ],
         "assessmentRules": [
@@ -784,7 +784,7 @@
         "legalStatus": "Recommendation of a US federal research agency; not an enforceable regulation.",
         "instructions": [
             "Measure where the worker's ears are; a fixed microphone gives an area level, not a personal exposure.",
-            "Record the whole shift. Unrecorded time is assumed to contribute no dose, so results below the limit only cover the recorded period.",
+            "Record the whole shift. The dose sums the recorded samples only, so a result below the limit applies to the recorded period.",
             "NIOSH also recommends that exposure never exceeds 140 dB(A); this ceiling is not evaluated automatically."
         ],
         "assessmentRules": [
@@ -820,7 +820,7 @@
         "legalStatus": "US federal regulation for general industry.",
         "instructions": [
             "Measure where the worker's ears are; a fixed microphone gives an area level, not a personal exposure.",
-            "Record the whole shift. Unrecorded time is assumed to contribute no dose, so results below the limit only cover the recorded period.",
+            "Record the whole shift. The dose sums the recorded samples only, so a result below the limit applies to the recorded period.",
             "Impulsive or impact noise should not exceed 140 dB peak sound pressure level; this is not evaluated automatically."
         ],
         "assessmentRules": [

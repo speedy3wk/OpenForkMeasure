@@ -248,8 +248,12 @@
         <translation>Décrivez comment le transfert par tiers d&apos;octave a été déterminé.</translation>
     </message>
     <message>
-        <source>Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</source>
-        <translation>Historique temporel détaillé indisponible. Les archives originales sont requises pour générer le graphique ; les résultats de synthèse figés ci-dessus restent disponibles.</translation>
+        <source>Detailed time history unavailable: the chart requires the original archive. The summary results above are taken from the frozen recording.</source>
+        <translation>Historique temporel détaillé indisponible : le graphique nécessite l&apos;archive originale. Les résultats de synthèse ci-dessus proviennent de l&apos;enregistrement figé.</translation>
+    </message>
+    <message>
+        <source>Detailed time history unavailable: the level table requires the original archive.</source>
+        <translation>Historique temporel détaillé indisponible : le tableau des niveaux nécessite l&apos;archive originale.</translation>
     </message>
     <message>
         <source>Dev. dB</source>
@@ -716,8 +720,8 @@
         <translation>Post-vérification : manquante</translation>
     </message>
     <message>
-        <source>Post-minus-pre deviation (no automatic acceptance)</source>
-        <translation>Écart post-moins-pré (pas d&apos;acceptation automatique)</translation>
+        <source>Post-check deviation from pre-check</source>
+        <translation>Écart du contrôle postérieur par rapport au contrôle préalable</translation>
     </message>
     <message>
         <source>Pre-check</source>

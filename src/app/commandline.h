@@ -39,7 +39,7 @@ bool isHeadlessInvocation(const QStringList& arguments);
 //! application object exists, so the platform and graphics backend can be chosen.
 bool isWindowlessInvocation(const QStringList& arguments);
 
-//! True when the arguments select the internal measurement worker entry point.
+//! True when the arguments select the internal worker entry point.
 bool isMeasurementWorkerInvocation(const QStringList& arguments);
 
 } // namespace app

@@ -295,7 +295,7 @@ public:
     bool builtIn = false;
 };
 
-//! What the measurement worker reports about its current acquisition.
+//! What the worker reports about its current acquisition.
 struct WorkerStatus {
     Q_GADGET
     QML_VALUE_TYPE(workerStatus)

@@ -248,8 +248,12 @@
         <translation>Describa cómo se determinó la transferencia por tercios de octava.</translation>
     </message>
     <message>
-        <source>Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</source>
-        <translation>Historial temporal detallado no disponible. Se requieren los archivos originales para generar el gráfico; los resultados resumidos congelados anteriores permanecen disponibles.</translation>
+        <source>Detailed time history unavailable: the chart requires the original archive. The summary results above are taken from the frozen recording.</source>
+        <translation>Historial temporal detallado no disponible: el gráfico requiere el archivo original. Los resultados resumidos anteriores proceden de la grabación congelada.</translation>
+    </message>
+    <message>
+        <source>Detailed time history unavailable: the level table requires the original archive.</source>
+        <translation>Historial temporal detallado no disponible: la tabla de niveles requiere el archivo original.</translation>
     </message>
     <message>
         <source>Dev. dB</source>
@@ -716,8 +720,8 @@
         <translation>Posverificación: faltante</translation>
     </message>
     <message>
-        <source>Post-minus-pre deviation (no automatic acceptance)</source>
-        <translation>Desviación posterior menos anterior (sin aceptación automática)</translation>
+        <source>Post-check deviation from pre-check</source>
+        <translation>Desviación de la comprobación posterior respecto a la previa</translation>
     </message>
     <message>
         <source>Pre-check</source>

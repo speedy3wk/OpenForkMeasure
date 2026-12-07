@@ -65,7 +65,7 @@ Design.InlineEditor {
     readonly property string captureStatus: {
         if (!capture.valid)
             return "";
-        const state = capture.state === Core.RecordingState.Starting ? qsTr("Starting…") : capture.state === Core.RecordingState.Recording ? qsTr("Measuring") : capture.state === Core.RecordingState.Stopped ? qsTr("Measurement finished") : capture.state === Core.RecordingState.PersistenceError ? qsTr("The measurement could not be saved") : capture.state === Core.RecordingState.Failed || capture.state === Core.RecordingState.Interrupted ? qsTr("Measurement stopped unexpectedly") : qsTr("Waiting for the recording engine");
+        const state = capture.state === Core.RecordingState.Starting ? qsTr("Starting…") : capture.state === Core.RecordingState.Recording ? qsTr("Measuring") : capture.state === Core.RecordingState.Stopped ? qsTr("Measurement finished") : capture.state === Core.RecordingState.PersistenceError ? qsTr("The measurement could not be saved") : capture.state === Core.RecordingState.Failed || capture.state === Core.RecordingState.Interrupted ? qsTr("Measurement stopped unexpectedly") : qsTr("Waiting for the worker");
         const parts = [state];
         if (liveCheck && capture.state === Core.RecordingState.Recording)
             parts.push(qsTr("%1 of %2 s").arg(Formatter.number(Number(liveCheck.durationSeconds), 1), duration.value));
@@ -288,7 +288,7 @@ Design.InlineEditor {
         return updatedPoint && updatedPoint.checks.length ? updatedPoint.checks[updatedPoint.checks.length - 1].id : "";
     }
 
-    // Workspace data stays a QVariantMap; reading fields by key keeps these bindings compiled.
+    // Check previews arrive as JSON objects; reading fields by key keeps these bindings compiled.
     function field(map: var, key: string): var {
         return map ? map[key] : undefined;
     }

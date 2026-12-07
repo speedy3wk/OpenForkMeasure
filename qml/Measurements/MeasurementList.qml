@@ -1033,7 +1033,7 @@ Item {
 
         objectName: "cancelPreparationDialog"
         title: qsTr("Cancel this measurement?")
-        subtitle: qsTr("The measurement stays in the list as cancelled, together with its checks. Nothing is deleted.")
+        subtitle: qsTr("The measurement and its checks stay in the list, marked as cancelled.")
         preferredWidth: 460
 
         actions: [

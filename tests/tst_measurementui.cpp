@@ -1518,7 +1518,7 @@ private slots:
         auto manifest = QJsonDocument::fromJson(manifestFile.readAll()).object();
         manifestFile.close();
         manifest["state"] = "interrupted";
-        manifest["error"] = "The measurement worker restarted during this recording.";
+        manifest["error"] = "The worker restarted during this recording.";
         QVERIFY(manifestFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
         QVERIFY(manifestFile.write(QJsonDocument(manifest).toJson()) > 0);
         manifestFile.close();
@@ -4089,7 +4089,7 @@ private slots:
         QVERIFY2(component.isReady(), qPrintable(component.errorString()));
         std::unique_ptr<QObject> layouts(component.create());
         QVERIFY(layouts);
-        // The meter table has no empty tiles; a partly filled grid used to repeat its default meter.
+        // Every declared meter-table grid position has a chart type.
         for (const auto& [profile, history, rows, columns] :
              {std::tuple{QVariantMap{{"id", "custom"}, {"kind", "custom"}}, false, 2, 3},
               std::tuple{QVariantMap{}, false, 2, 3}}) {

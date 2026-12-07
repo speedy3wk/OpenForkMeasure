@@ -1043,7 +1043,7 @@ QJsonObject Workspace::prepareRecording(const QString& measurementId, bool confi
             for (const auto& point : points) {
                 const auto& snapshot = point.snapshot;
                 const auto chain = snapshot.capturedPoint.value("chain").toObject();
-                // The source gain is the only calibration; the recording freezes its factor.
+                // The recording freezes the prepared pressure factor: the captured calibration, otherwise the source gain.
                 const auto scale = preparedPressureScale(chain);
                 if (!std::isfinite(scale) || scale <= 0)
                     return fail(tr("The prepared source needs a finite calibration gain."));

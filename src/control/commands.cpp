@@ -153,7 +153,7 @@ CommandResult Commands::execute(const QString& operation, const QJsonObject& arg
                                          "stopRecording",
                                          "importRecordedMeasurement"};
     if (!m_worker && workerOperations.contains(operation))
-        return commandFailed(tr("The measurement worker is unavailable."));
+        return commandFailed(tr("The worker is unavailable."));
 
     const auto boolean = [this](bool ok) {
         return ok ? commandCompleted()

@@ -248,8 +248,12 @@
         <translation>Beskriv hur överföringen per tersband bestämdes.</translation>
     </message>
     <message>
-        <source>Detailed time history unavailable. Original archives are required to generate the chart; the frozen summary results above remain available.</source>
-        <translation>Detaljerad tidshistorik ej tillgänglig. Originalarkiv krävs för att generera diagrammet; de frysta sammanfattningsresultaten ovan förblir tillgängliga.</translation>
+        <source>Detailed time history unavailable: the chart requires the original archive. The summary results above are taken from the frozen recording.</source>
+        <translation>Detaljerad tidshistorik ej tillgänglig: diagrammet kräver originalarkivet. Sammanfattningsresultaten ovan kommer från den frysta inspelningen.</translation>
+    </message>
+    <message>
+        <source>Detailed time history unavailable: the level table requires the original archive.</source>
+        <translation>Detaljerad tidshistorik ej tillgänglig: nivåtabellen kräver originalarkivet.</translation>
     </message>
     <message>
         <source>Dev. dB</source>
@@ -716,8 +720,8 @@
         <translation>Efterkontroll: saknas</translation>
     </message>
     <message>
-        <source>Post-minus-pre deviation (no automatic acceptance)</source>
-        <translation>Avvikelse efter minus före (ingen automatisk acceptans)</translation>
+        <source>Post-check deviation from pre-check</source>
+        <translation>Avvikelse vid efterkontrollen jämfört med förkontrollen</translation>
     </message>
     <message>
         <source>Pre-check</source>

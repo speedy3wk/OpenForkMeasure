@@ -312,8 +312,8 @@
         <translation>Valeur limite d'exposition LEX,8h (après protection auditive ; atténuation inconnue)</translation>
     </message>
     <message>
-        <source>LEX,8h is the recorded contribution normalized to eight hours; unrecorded time is assumed to contribute nothing.</source>
-        <translation>LEX,8h est la contribution enregistrée normalisée à huit heures ; le temps non enregistré est supposé ne rien contribuer.</translation>
+        <source>LEX,8h normalizes the energy of the recorded samples to eight hours.</source>
+        <translation>LEX,8h normalise l&apos;énergie des échantillons enregistrés sur huit heures.</translation>
     </message>
     <message>
         <source>LEX,8h lower action value</source>
@@ -424,8 +424,8 @@
         <translation>Recommandation d'une agence fédérale de recherche américaine ; pas une réglementation applicable.</translation>
     </message>
     <message>
-        <source>Record the whole shift. Unrecorded time is assumed to contribute no dose, so results below the limit only cover the recorded period.</source>
-        <translation>Enregistrer tout le poste de travail. Le temps non enregistré est supposé n'apporter aucune dose, donc les résultats sous la limite ne couvrent que la période enregistrée.</translation>
+        <source>Record the whole shift. The dose sums the recorded samples only, so a result below the limit applies to the recorded period.</source>
+        <translation>Enregistrer tout le poste. La dose additionne uniquement les échantillons enregistrés ; un résultat inférieur à la limite s&apos;applique donc à la période enregistrée.</translation>
     </message>
     <message>
         <source>Resolución 295/2003 (Ministerio de Trabajo, Empleo y Seguridad Social), art. 5 replacing Annex V of Decreto 351/79, retrieved 2026-11-21: A-weighted Slow, 85 dBA criterion for 8 h at an exchange rate of 3 dB, dose of exposures at or above 80 dBA not above 100 %, no unprotected exposure above 140 dB C-peak.</source>

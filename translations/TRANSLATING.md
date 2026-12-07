@@ -37,7 +37,7 @@ assessment profiles. The source language is English. Fill in every
   numbers itself; digits written in a text stay as they are.
 - **Same term, same translation.** Translate a recurring term identically in
   both catalogs.
-- **No commentary.** Output only the translation, no notes or alternatives.
+- Return only the translated text.
 
 ## Check
 

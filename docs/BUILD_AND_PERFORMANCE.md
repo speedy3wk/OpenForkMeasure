@@ -137,7 +137,7 @@ The local companion launcher is gated on Qt's process feature. iOS cannot start
 an independent `QProcess`: its UI disables the action with an explanation and
 direct launch requests fail.
 
-Android capture uses Oboe/AAudio through the measurement worker and a
+Android capture uses Oboe/AAudio through the worker and a
 microphone foreground service; a partial wake lock is held only while capture
 is active. Android 10 (API 29) is the minimum so system-reported microphone
 silencing can stop capture. If a device does not advertise unprocessed input,
@@ -251,70 +251,48 @@ microphone/interface/calibrator identification of its Points.
 Job creation, Point creation and draft archival are journalled in the same
 SQLite transaction as their metadata. Archived drafts are read-only.
 
-**Prepare measurement** creates a separate Measurement with immutable
-copies of the current rule Profile and all Point/chain descriptions. It never
-copies another Measurement's field checks or acceptance, opens no audio stream
-and starts no Recording. A preparation can be cancelled with a reason; its
-snapshots and observations are retained. Cancel outstanding preparations before
-archiving the parent draft.
+**Prepare measurement** creates a Measurement with frozen copies of the current
+Profile and all Point and chain descriptions; checks and acceptance start empty.
+A preparation can be cancelled with a reason; its snapshots and observations
+are kept. A draft Job can be archived once none of its Measurements is still in
+preparation.
 
-**Guided acoustic pre-check / import capture** opens the shared capture and
-inspect/confirm workflow in each prepared Point. Fit the documented
-calibrator, enter its reference and nominal frequency, and capture 3-300 whole
-sample seconds (default 5). The Recording worker, native input registry,
-source consumer, energy accumulator and field-check accumulator are reused.
-Capture stops once the requested sample duration is present (it may include the
-remainder of an input block); Stop can be requested earlier.
-The nominal frequency is declared, not measured.
-Alternatively select an existing local capture archive. The software validates
-the entire archive and requires matching
-Measurement/Point IDs, the same source UUID and exact source-configuration snapshot,
-a persisted pre-check request and a finalized observation. The preview shows raw
-Z level/deviation, fixed-window stability (or unavailable), sample count/duration,
-technical input coverage and a canonical evidence SHA-256 digest.
-Changing the directory clears the preview and confirmation.
+**Guided calibration check** runs in each prepared Point. Fit the documented
+calibrator, enter its reference level and nominal frequency, and capture 3-300
+whole seconds (default 5). The capture runs in the worker through the shared
+input registry, source consumer, energy accumulator and field-check
+accumulator. It stops once the requested duration is present (including the
+remainder of the last input block); Stop ends it earlier, and a shorter capture
+must be repeated. The inspect view shows raw Z level and deviation, fixed-window
+stability, sample count and duration, input coverage and the SHA-256 evidence
+digest.
 
-The operator supplies their identification, the actual observation start with UTC
-offset and the calibrator certificate/protocol reference, and confirms
-that the documented acoustic chain was used for this Measurement.
-The declared interval must fall after the preparation and in the past;
-its time is operator-declared, not verified by the native audio clock.
-Saving revalidates the archive and preview digest. The numerical
-evidence summary, source snapshot, input-quality status, operator declaration
-and digest are copied into the SQLite field-check table and audit
-event in one transaction. Duplicate imports are rejected and captured records
-are never replaced. Failed acoustic observations remain documentable and
-**unassessed**.
-Journal summaries survive removal of the imported archive, but are
-not a backup of its chunks/audio. The original archive is not modified
-or relocated. Certificate contents and normative acoustic acceptance are not
-validated.
+Confirming copies the numerical summary, source snapshot, input-quality status
+and digest into the SQLite field-check table and its journal event in one
+transaction. The operator comes from the Measurement; the calibrator comes
+from the Point's chain. The observation time comes from the capture start on
+the worker clock. The capture must start after the preparation and match the
+documented calibrator. A capture already documented for the Point is rejected.
+The journal summary is independent of the capture archive.
 
-The guided pre-check uses the OFM gain/SPL convention; it does not assume that
-an existing gain was physically calibrated. A complete unclipped captured
-pre-check with at least two valid one-second stability windows offers a gain
-adjustment; its confirmation shows the proposed gain.
-This changes the Input gain, not the reference-channel offset
-or FFT frequency/phase calibration file. In a cancelled preparation the original
-preparation and check remain intact; the preparation writer
-creates a replacement with the adjusted source snapshot. All its Points need
-new pre-checks. The matching Pa/full-scale factor is retained and automatically
-filled in the recorder. Raw recorder samples are taken before the Input gain, so
-this factor is applied once, not in addition to gain-corrected samples.
-The shared DE/EN reports show the applied gain, pressure factor, original
-preparation/check IDs and original check digest.
-Recording after an adjustment requires a complete captured control check and the
-retained pressure factor. Stability availability alone is not a tolerance test.
-If the journal transaction fails, the gain is restored; a failed restoration
-is reported. A changed live source or Job chain prevents adjustment.
+A complete, unclipped pre-check with at least two one-second stability windows,
+a range at most 0.5 dB and an absolute deviation of at least 0.1 dB offers a
+gain adjustment while the preparation is unrecorded. Confirming it sets the
+Input gain (not the reference-channel offset or the FFT calibration file),
+stores the adjusted chain and its Pa/full-scale factor in the preparation, marks
+the Point's earlier pre-checks as outdated and journals `acoustic-gain-adjusted`.
+If the transaction fails, the previous gain is restored; a failed restoration
+is reported. A changed live source or Job chain blocks the adjustment. After an
+adjustment, Recording requires a repeated complete pre-check. The prepared
+pressure factor applies to raw recorder samples, which are taken before the
+Input gain, so it is applied exactly once. Reports show the applied gain,
+pressure factor and the IDs and digest of the check that set it.
 
-After the stopped Recording's evidence is verified, the same dialog captures or imports
-**post** observations with the frozen Recording pressure factor. They must
-start after the Recording ended. A post-check cannot adjust gain or hide drift.
-Capture disconnect/reconnect uses the worker status path; closing the
-application is blocked while capture may be active, like ordinary Recording.
-These observations remain unassessed; there are no drift limits, reviewer release or
-normative acceptance.
+After the stopped Recording is verified, the same dialog captures **post**
+checks with the frozen Recording pressure factor; they must start after the
+Recording ended and cannot adjust gain. Disconnects use the worker status path,
+and quitting is blocked while a capture is active, as during a Recording. The
+report lists each post-check with its post–pre deviation.
 
 ### Measurement report export
 
@@ -410,28 +388,26 @@ HTML/CSS subset supported by Qt's `QTextDocument`; there is no JavaScript, runti
 template download or template-engine dependency. User values are HTML-escaped
 and inserted once, so literal tags and placeholder-like input cannot change the
 template. Missing resources or unknown placeholders stop generation.
-Tests load the same resource bundle used by the app and check DE/EN output,
+Tests load the same resource bundle used by the app and check English and translated output,
 literal-input handling, retained revisions, unavailable captured values,
 manifest integrity, frozen exports and failed-export rollback.
 
 The database is separate from project/autosave files, under the application's
 platform-specific data directory at `workspace/workspace.sqlite`. A project
-export does **not** include these drafts. Source UUIDs and a setup snapshot are
-retained, not a live/locked measurement-chain association. Workspace schema 5
+export does **not** include the Workspace. A Point keeps the Input UUID and a
+snapshot of its setup; the live Input stays editable. Workspace schema 5
 is the only format; a database with any other or no schema version is
 discarded and recreated atomically as an empty Workspace. SQLite uses foreign
 keys, WAL and FULL synchronous commits; this is neither a power-loss
 certification nor a tamper-proof evidence archive.
 
-The selectable Profile catalog contains the versioned German audience,
-Vienna audience, NIOSH/OSHA/EU/Chile/Argentina occupational references and
-custom Profiles described in the README. Obsolete
-development Profiles are rejected, not reinterpreted. Site-specific
-immission and personal occupational-exposure procedures are unsupported.
-Referenced public pages do not prove that a complete normative method is implemented.
-Hardware descriptions are not certificates. Each Measurement retains its own
-pre/post observations; a reusable hardware Profile does not replace them, and
-documented observations are not automatically accepted calibration.
+The Profile catalog holds the built-in audience and occupational Profiles and
+the custom Profile described in [Measurement profiles](README.md#measurement-profiles);
+each built-in Profile carries a revision, and a Measurement keeps the snapshot of
+the revision it was prepared with. Occupational Profiles assess the area level
+at the microphone position. Each Measurement keeps its own pre- and
+post-checks; when a Recording starts, a matching Input calibration is adopted as
+the Point's documented calibration.
 
 The shared recorder integrates Z energy and reuses the shared A/C weighting and
 Fast/Slow meters on those same samples. It persists weighted statistics in the
@@ -440,10 +416,11 @@ same source/archive consumer and reports them from that evidence. Its LCpeak
 tone-burst reference differences; this verifies the software method only, not
 an IEC instrument class.
 
-The A/C/Z recorder is experimental and unvalidated, not a regulatory
-measurement log. No DIN compliance, instrument class or authority acceptance is
-claimed. There is no Measurement scheduling, complete review/release lifecycle or
-full normative method validation; web access and alarms are out of scope.
+The software method is verified by the tests listed in
+[IEC conformance](IEC_CONFORMANCE.md); instrument class, DIN conformity and
+acceptance by an authority depend on the user's measurement chain and are
+judged by the person responsible for the Measurement. The operator starts and
+stops each Recording.
 
 Build with `-DOPENFORKMEASURE_BUILD_TESTS=ON`, then run
 `ctest --test-dir <build-directory> --output-on-failure`.
@@ -455,18 +432,14 @@ numeric validation, and cancellation. An offscreen QML integration test exercise
 the preparation and guided check dialogs against a temporary SQLite Workspace.
 Distributable bundles must include the SQLite driver.
 
-### Reuse boundary: existing OFM measurements
+### Input acquisition
 
-The Measurements mode extends the local OFM Input sources; it is
-not a second standalone measurement application. The Point dialog
-selects an Input source UUID and snapshots its configuration. That
-reference alone does **not** connect samples or create a recorder.
+Analysis and Measurements use the same Inputs. A Point references an Input by
+its UUID and freezes its configuration in the preparation.
 
-Analysis uses the `audio::Client::openInput` -> `InputDevice` ->
-`InputSource::writeData` flow. Measurement Recording subscribes directly to the
-same worker-owned native input registry and uses the shared capture/consumer
-components. It does not depend on desktop observer delivery or attach a
-second recording queue to the desktop Measurement.
+Analysis reads samples through `audio::Client::openInput` -> `InputDevice` ->
+`InputSource::writeData`. A Recording subscribes to the same worker-owned native
+input registry and uses the shared capture and consumer components.
 
 Source selection, channel routing, gain/level adjustment, weighting and
 calibration-file facilities are shared where their semantics fit. `Meter`
@@ -559,12 +532,10 @@ original Float32 bytes, native timing/flags, actual rate and buffer depth.
 Output/generator streams stay in the desktop path. The desktop shares each remote
 subscription among its Inputs through a second registry.
 
-ASIO stays in the desktop registry: its plugin couples
-input and output to one loaded driver. The worker rejects ASIO opens rather than
-competing with that owner and does not initialize/enumerate the ASIO plugin.
-Moving ASIO would require migrating shared duplex ownership,
-including generator output; ASIO is not supported for worker Recording. iOS
-uses its native in-process path and does not launch a companion.
+ASIO belongs to the desktop registry, because its plugin couples input and
+output to one loaded driver. The worker leaves the ASIO plugin to the desktop
+and rejects ASIO opens, so Recording uses a non-ASIO input. iOS captures in
+process through its native path.
 
 Each device observer has a dedicated authenticated socket. After `input-open`
 acknowledges the actual format, it carries length-prefixed binary protocol-1
@@ -602,30 +573,31 @@ input, the desktop registry/analysis byte path, actual rate/depth,
 timing and exact sample bits (including NaN payloads), independent close,
 format conflicts, rate changes, native loss, UI stalls, bounded slow-reader
 isolation, status and shutdown refusal.
-Recording uses the same native owner; archive samples do not pass through the UI.
 
-### Experimental recording
+### Recording
 
-**Recording / status** opens a prepared Measurement. Supply each
-Point's independently established Pa/digital-full-scale pressure factor and
-confirm unvalidated Recording. There is no sensitivity default and no
-conversion from a calibrator's nominal dB reference.
-The pressure factor is not a calibration; Input gain, polarity,
-filters, reference offset and microphone frequency correction are not applied.
-Select **Fast / Slow: exponential** in the Input options before preparing that
-source. Changing a source afterwards does not alter an existing preparation's
-snapshot; create a new preparation.
+**Recording / status** opens a prepared Measurement; starting it asks for
+confirmation. Before the request is frozen, `Workspace::prepareRecording`
 
-The source UUID and its exact prepared OFM configuration are resolved
-again before starting. Changed, missing, ASIO and generator-loopback sources are
-rejected. The entire preparation, original checks, source/channel/device binding
-and pressure factors are frozen in a SQLite audit event before dispatch.
-Pre-check edits, cancellation and preparation-only report export then become
-unavailable. The persistent Workspace state is **recording requested**, not
-proof that samples were acquired; only the authenticated worker reply confirms that.
-The original preparation and pre-checks stay frozen after stop. Stopped
-Recordings can be verified/imported for guided post-checks and the
-Measurement report, as described below.
+- switches on the Input of every Point and binds it again; a missing Input, an
+  ASIO Input or a generator-loopback channel stops the start, and the
+  Measurement stays in preparation,
+- adopts a matching Input calibration as the Point's documented calibration,
+- requires a repeated captured pre-check after an acoustic gain adjustment and a
+  location correction determined at the Point's own position,
+- freezes per Point the pressure factor from `Workspace::preparedPressureScale`:
+  the captured calibration's Pa/full scale, otherwise
+  `math::Calibration::pressureScaleFromGainDb` of the Input gain.
+
+The recorder applies this factor once to the raw samples. Analysis gain,
+polarity, filters, reference offset and microphone frequency correction act on
+Analysis only. The preparation, checks, Input/channel/device bindings, pressure
+factors, event-audio budget and time zone are frozen in the journal event
+`measurement-recording-requested` before dispatch; from then on pre-checks,
+cancellation and preparation-only report export are unavailable. The Workspace
+state is **recording requested** until the authenticated worker reply confirms
+that capture started. Stopped Recordings are verified for post-checks and the
+report as described below.
 
 The worker supports at most four simultaneous Measurements and eight total Points.
 Each Point uses the `SourceCapture` -> `SourceArchiveConsumer` ->
@@ -641,8 +613,8 @@ across eight Points, plus archive/DSP/observer overhead.
 The status dialog shows committed Leq(Z), sampled peak, exponential Fast/Slow
 and maxima, plus the corresponding A/C statistics from the shared filters. It also
 shows pressure factors, actual rate, committed/dropped frames and invalid/clipped
-samples. Unavailable levels stay unavailable; silence is `-inf`, not 0 dB.
-Technical input coverage is not acoustic acceptance. Archives retain
+samples. A level without valid samples is shown as unavailable and silence as
+`-inf`. Archives retain
 Z and A/C statistics with a 20 uPa pressure reference.
 
 Each Measurement has a `recordings/<measurement UUID>/measurement.json` manifest under the
@@ -689,9 +661,7 @@ is rejected. `stopped`, finalized `incomplete` and `interrupted` manifests are
 verified the same way. An `interrupted` Recording whose archive has its closure
 is a normal verified Recording. Without a closure the archive is accepted when
 its hash chain is whole and holds no gap or invalid sample; the report then
-states that the Recording ended irregularly and was recovered. There is no
-automatic repair or invented closure, and a Recording that never wrote a chunk
-is rejected.
+states that the Recording ended irregularly and was recovered. A Recording that never wrote a chunk is rejected.
 
 The immutable SQLite import event retains manifest SHA-256, archive-chain roots,
 actual sample rates, pressure factors, sample durations, quality counters and
@@ -700,28 +670,23 @@ validated original energy totals through `EnergyAccumulator`,
 not copied from runtime status or calculated by a second report engine.
 Incomplete input keeps aggregate levels unavailable; counters stay visible.
 Clipping and uncertain clock intervals stay visible even when input coverage
-is complete. Import does not certify native timestamps, clocks or acoustic validity.
-Identical verified imports are idempotent; different replacement evidence is refused.
+is complete. Identical verified imports are idempotent; different replacement evidence is refused.
 
-A post-check is a guided calibration capture after the imported Recording end.
-The Measurement report states whether it was made. Pre-check history stays
-frozen. A documented post-check is unassessed, not passed drift, calibration or
-instrument acceptance. There is no automatic drift assessment, review/release or
-Job closeout.
+A post-check is a guided calibration capture after the verified Recording end.
+The report lists it with the post–pre deviation next to the frozen pre-checks,
+or states that no post-check was made.
 
 After Recording, the same report export adds the recorded results;
 it uses the same embedded HTML field/point/check templates, PDF renderer, frozen
-JSON snapshot, staged SHA-256 bundle and journal rollback. DE/EN reports include recorded levels, quality,
-archive references and pre/post history, with missing checks marked as missing.
+JSON snapshot, staged SHA-256 bundle and journal rollback. Reports, in English
+and every shipped language, include recorded levels, quality, archive
+references and pre/post history, with missing checks marked as missing.
 The standard report does not copy original archive chunks or audio. Selected
 event clips can be exported with the recorded report (all clips of the Recording,
 at most 4096) or alone from Events (the selected clips): their metadata and audio are
 verified into a private staging directory, the manifest records hashes, and a
 publishing or journal failure is reported and rolled back where possible.
-Verification describes the copied evidence; it does not promise that original
-files remain unchanged. These are draft evidence reports, not a normative
-assessment, reviewer release, signed report or full measurement-archive bundle.
-There is no automatic resume or scheduling.
+Verification covers the copied files.
 
 Synthetic subprocess tests cover native sharing, UI disconnect/reconnect, exact
 archived energy, forced worker loss, interrupted recovery, failed partial starts,
@@ -730,26 +695,26 @@ limits and manifest write failure. QML tests run prepare/start/stop through the
 dialog and inspect the resulting archives in both themes and narrow/
 large-font layouts.
 
-### Captured field-check observation foundation
+### Captured check processing
 
-The source/archive consumer optionally observes a pre- or post-check
-on its **same selected raw channel**, using `FieldCheckAccumulator` and
-`EnergyAccumulator`. It opens no device, consumes no second queue and
-does not alter the original analysis. Pressure scaling comes only from the
-archive format; the declared reference level affects deviation, not the Input
-gain or calibration. Source snapshot, Measurement/Point IDs, scaling and check phase
-accompany the runtime result. Each consumer starts a fresh observation; there is
-no daily or cross-Measurement reuse.
+The source/archive consumer observes a pre- or post-check on the **same
+selected raw channel** as the archive, using `FieldCheckAccumulator` and
+`EnergyAccumulator` on the archive's sample queue. Samples
+are scaled with the archive's pressure factor; the declared reference level
+enters only the deviation. Source snapshot, Measurement/Point IDs, scaling and
+check phase accompany the result. Every capture produces a new observation; an
+Input calibration is reused only through the adoption described under
+[Recording](#recording).
 
 Before consuming any queued block, a requested check's phase, reference level
 and nominal frequency are committed with the source start (schema 2). They
-cannot be changed or removed when recording the result. Ordinary starts use
-schema 1; both schemas and earlier check results are readable.
+cannot be changed or removed when recording the result. A start without a
+requested check is written as schema 1.
 `fieldCheckState()` distinguishes `NotRequested`, `Pending` and `Recorded`.
 Interrupted capture, a crash between source closure and check-result commit,
 or a missing requested result stays `Pending` after recovery.
-Technical `inputComplete()` does not mean that a requested check exists or
-passed. A pending observation is never reconstructed from another Measurement.
+`inputComplete()` describes input coverage only; the check result is the
+separate `fieldCheckState()`.
 
 Stability is the max-minus-min of complete, sample-counted **one-second Z-energy
 windows**, not the range of arbitrary audio packets or GUI timer readings.
@@ -770,27 +735,30 @@ phase/reference, raw energy/peak/counters and fixed-window extrema/counts.
 Recovery validates the strict shape, checksum, bindings, count/duration
 relationships, derived levels and raw energy/peak/clipping against the committed
 chunks. A result cannot be replaced; an exact repeat is idempotent.
-Missing or damaged prerequisite evidence is rejected. Ordinary archives without
-a captured check remain readable and have no check.
+Missing or damaged prerequisite evidence is rejected. Archives without a
+requested check have no check result.
 Failed check-result commits are reported and retryable; the consumer cannot
 claim finished until both source closure and requested observation are committed.
 Failed acoustic observations (silence, clipping, invalid input) are retained.
 `persisted` is separate from technical input coverage.
 
-The stored fixed-window summary is recovered, not recomputed from
-original waveforms; individual window energies and audio are not stored by this
-feature. Checksums are not signatures or external proof of authenticity, and
-deleting all related evidence cannot be detected without the journal.
-Deleting only a requested result leaves the source-start request visibly pending.
-The nominal frequency is declared, not measured/verified. There is no acceptance
-tolerance, warm-up selection, automatic adjustment, weighting/class validation
-or normative minimum-duration claim. Captured and manual external
-observations are kept separate; both are **unassessed**.
+The stored fixed-window summary is read back as written. Checksums detect
+changes to the file; the
+Workspace journal records which checks exist, and a deleted result leaves the
+source-start request visibly pending. The nominal frequency is declared by the
+operator.
+
+The Workspace evaluates the observation (`workspace_capturedchecks.cpp`): a
+calibration check is usable when the capture is complete and unclipped and its
+stability range over at least two one-second windows is at most 0.5 dB. A
+absolute deviation under 0.1 dB confirms the Input calibration; at least 0.1 dB
+can be applied as a confirmed gain change, after which a repeated pre-check is
+required before Recording.
 
 ### Native timing on the macOS input
 
 `audio::InputTiming` is the shared audio-side metadata type; the queue's
-`SampleTiming` name is an alias, not a second representation. `InputDevice`
+`SampleTiming` name is an alias of it. `InputDevice`
 accepts packet metadata through `writePacket` in addition to byte-only
 `writeData`. Its packet observer runs before the analysis callback, once per
 delivered packet. Byte-only writes supply empty timing every time; they cannot
@@ -1075,8 +1043,8 @@ filter delay.
 
 The recorder retains A/C/Z Leq and sampled peaks, plus A/C
 exponential Fast/Slow endpoints and maxima. Live committed values, reopened
-archives, imported evidence and DE/EN PDF/JSON reports share the archive's
-statistics. Unsupported development archive schemas are rejected;
+archives, imported evidence and PDF/JSON reports share the archive's
+statistics. Archives with a different chunk schema are rejected;
 silence is `"-inf"`, never a substitute for missing data.
 
 In **New job**, choose **Custom / long-term monitoring** to enter optional
@@ -1094,7 +1062,7 @@ Missing evidence, discontinuities, clipping and unsupported revisions cannot
 yield an under-limit result. These comparisons do not prove an IEC instrument
 class.
 
-### Time-series chunk foundation
+### Time-series archive format
 
 The shared `TimeSeriesArchive` stores raw Z and filtered A/C energy intervals,
 not audio samples. One writer holds a process lock
@@ -1247,7 +1215,7 @@ The headless server and the windowed application stop on SIGINT/SIGTERM
 (Ctrl+C, `kill`, systemd) and on the Windows console Ctrl+C/Ctrl+Break/close
 events: the signal ends the event loop
 (`src/app/shutdownsignals.cpp`), the services are destroyed normally and the
-instance lock is released. The measurement worker is a separate process and
+instance lock is released. The worker is a separate process and
 keeps running, as after any GUI exit.
 
 ### Headless companion transport
@@ -1338,8 +1306,8 @@ confirmation and reconnection without a replacement worker.
 The Metal build was compiled and launched with Qt 6.12.0 and Xcode 27.2 on
 Apple M1. All 16 Qt regression-test results passed.
 
-The native GUI walkthrough covered rendering all 13 chart types (including
-experimental types), measurement properties, generator settings with output
+The native GUI walkthrough covered rendering all 13 chart types, measurement
+properties, generator settings with output
 disabled, filter and equalizer source creation/removal, numeric meters,
 light/dark themes, calculator, About, shortcuts, remote settings, and the
 single/double/three-chart layouts. Calculator layout and vertical scrolling
@@ -1418,14 +1386,12 @@ The coefficient table stores one complex value per sample (about 24 MB for 1:1).
 
 ## Bounded recording assessment profiles
 
-`assessment::profileCatalog()` supplies six Workspace profiles:
-two audience profiles, three occupational references and custom thresholds.
-`Assessment::evaluate(profile, points)` is a pure JSON assessment of the immutable
-Measurement profile, not a standards/conformity engine. Profile revision 2 adds saved
-`assessmentRules`; revision 1 and unknown revisions are not assessable
-instead of being reinterpreted. Supported built-in profiles use revision 3 and must
-match the embedded catalog exactly. Site-specific German immission procedures
-are not implemented.
+`assessment::profileCatalog()` supplies the 21 built-in Profiles of
+`catalog.json` (15 audience, 6 occupational) and the custom Profile.
+`Assessment::evaluate(profile, points)` is a pure JSON assessment of the frozen
+Measurement profile. A built-in Profile has revision 3 or higher and must match
+its embedded catalog entry exactly; a custom Profile has revision 2 and saved
+`assessmentRules`. Any other Profile is not assessable.
 
 NIOSH REL (85 dB(A), 8 h, 3 dB exchange, 80 dB(A) threshold) and OSHA PEL
 (90 dB(A), 8 h, 5 dB exchange, 90 dB(A) threshold) / HCA (80 dB(A) threshold)
@@ -1464,26 +1430,23 @@ Public occupational references (retrieved 2026-11-02):
   is 87 dB(A) and 200 Pa. Hearing-protector attenuation applies to exposure limits,
   not action values. The reproduction does not include EU amendments after 2020.
 
-The six EU rules are distinct, retaining source, article, rule revision and
-original pressure thresholds. C-peak reference dB values are computed as
-`20 log10(pressurePa / 0.00002)` directly from the pressure threshold, not the directive's explanatory
-135/137/140 dB footnotes. Action reference comparisons flag equality; exposure
-limit reference comparisons allow equality. These are diagnostic comparisons
-only: fixed Points cannot establish a worker's personal exposure,
-and sampled C peaks are not certified instantaneous peaks. National
-implementation, measurement uncertainty, protector attenuation, weekly exposure
-and normative instrument/procedure validation are outside this core. Accordingly
-no occupational Profile returns a regulatory pass. `under-limit` means only
-below the reference in the recorded data. EU exposure-limit comparisons are
-before hearing-protector attenuation; action values produce warnings.
-Audience transfer corrections are never applied to occupational rules.
+The six EU rules keep source, article, rule revision and the original
+pressure thresholds. C-peak reference levels are computed as
+`20 log10(pressurePa / 0.00002)` from the pressure threshold (the directive's
+135/137/140 dB footnotes are rounded). Action values are compared with the
+unattenuated level, and reaching one is a warning. Exposure limits apply after
+hearing-protector attenuation; without attenuation data they are
+`not-assessable`. A fixed Point describes the area level at the microphone, not
+an employee's personal exposure, so `under-limit` states that the recorded data
+stay below the reference. Audience transfer corrections are never applied to
+occupational rules.
 
 Per-Point `laeDb = leqADb + 10 log10(durationSeconds / 1 second)` and
 `lex8hDb = leqADb + 10 log10(durationSeconds / 28800 seconds)` use only actual
-recorded sample duration. The latter is the recorded Measurement's normalized
-contribution, **not an established daily personal exposure**. Points are never
-summed, missing time is never filled, and a short Recording is never extrapolated
-to a complete shift. No sample processing or DSP accumulation occurs here.
+recorded sample duration. The latter is the recorded contribution normalized
+to eight hours. Each Point is assessed on its own recorded samples; gaps are
+not filled and a short Recording is not extrapolated to a shift. The assessment
+reads the stored per-Point results.
 
 Custom profiles require `id: "custom"`, `revision: 2`, a nonempty `source` (the
 operator's threshold rationale), and a nonempty `assessmentRules` array, for example:
@@ -1503,8 +1466,8 @@ Save this whole object before Measurement preparation; evaluation never looks up
 replacement custom thresholds. Rule IDs must be unique, limits finite JSON
 numbers, and the metric one of `leqADb`, `leqCDb`, `leqZDb`,
 `sampledPeakCDb`, `fastMaximumADb`, `slowMaximumADb`, `impulseMaximumADb`,
-`laeDb`, or `lex8hDb`. Custom `under-limit`/`over-limit` describes only these saved
-operator thresholds, not legal compliance.
+`laeDb`, or `lex8hDb`. Custom `under-limit`/`over-limit` refers to these saved
+operator thresholds.
 
 Each input Point requires boolean `inputComplete: true`, positive finite numeric
 `durationSeconds`, and string-integer `clippedSamples`, `invalidSamples`,
