@@ -91,13 +91,13 @@ void SeriesRenderer::synchronize(QQuickFramebufferObject* item)
     }
 }
 
-float SeriesRenderer::coherenceSpline(const bool& coherence, const float& threshold, const float data[4],
+float SeriesRenderer::coherenceSpline(const bool& coherence, const float& threshold, const float splineData[4],
                                       const float& t) const
 {
     if (!coherence) {
         return 1.f;
     }
-    auto alpha = std::abs(data[0] + data[1] * t + data[2] * t * t + data[3] * t * t * t);
+    auto alpha = std::abs(splineData[0] + splineData[1] * t + splineData[2] * t * t + splineData[3] * t * t * t);
     if (alpha < threshold) {
         alpha = FLT_MIN;
     } else {

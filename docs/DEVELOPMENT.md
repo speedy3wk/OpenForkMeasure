@@ -105,7 +105,10 @@ use existing installations instead. `build.bat` discovers `vswhere`, loads
 OpenSSL runtime directories, so a Visual Studio Developer Command Prompt is not
 required. An `OPENSSL_ROOT_DIR` without the runtime DLL for the selected
 architecture is ignored in favor of the matching vcpkg installation. Use
-`build.bat doctor` to diagnose missing or mismatched prerequisites.
+`build.bat doctor` to diagnose missing or mismatched prerequisites. Native
+MSVC builds run `windeployqt` after linking and copy the selected OpenSSL DLLs
+beside `OpenForkMeasure.exe`, so the app can also be started directly from the
+build directory after `build.bat` exits.
 
 The cross-build wrappers use existing installations; they do not install Qt,
 the Android SDK/NDK, or Xcode. By default, cross-build kits and
@@ -231,6 +234,8 @@ findings. Keep it that way:
   or offset is never narrowed implicitly. Convert explicitly
   (`static_cast<int>` for Qt model counts) only where the value is bounded.
 - MSVC uses `/W4`.
+- Qt and standard-library headers are treated as external by MSVC; project
+  source files and project headers retain `/W4` diagnostics.
 - Third-party sources (Oboe, the ASIO SDK) are compiled with warnings off.
 - In CI, compiler warnings are reported as annotations and in the job summary
   but do not fail the build; fix them anyway.

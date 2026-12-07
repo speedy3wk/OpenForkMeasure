@@ -41,7 +41,7 @@ public:
         Complex w;
         const int ppo = 24, octaves = 11;
         unsigned int startWindow = pow(2, 16), startOffset = 1'344'000 / SAMPLE_RATE;
-        float wFactor = powf(10.f, 1.f / (-octaves * ppo / 2.5));
+        float wFactor = powf(10.f, static_cast<float>(1.f / (-octaves * ppo / 2.5)));
         float fFactor = powf(1000.f, 1.f / (ppo * octaves));
         unsigned int N, offset;
         float frequency;

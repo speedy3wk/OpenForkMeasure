@@ -2280,7 +2280,7 @@ private slots:
                 if (scenario.contains("unsupported"))
                     bytes[offset] = 4;
                 else if (scenario == "nonfinite-a-energy")
-                    bytes.replace(offset, sizeof(double), QByteArray(sizeof(double), char(0xff)));
+                    bytes.replace(offset, sizeof(double), QByteArray(sizeof(double), char(-1)));
                 else
                     bytes[offset] = 1;
             },

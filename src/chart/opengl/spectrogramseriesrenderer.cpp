@@ -99,16 +99,16 @@ void SpectrogramSeriesRenderer::renderSeries()
         return;
 
     if (m_dataReady->exchange(false) && m_active) {
-        SpectrogramHistory::Data data;
-        data.reserve(m_pointsPerOctave * 11);
+        SpectrogramHistory::Data historyData;
+        historyData.reserve(m_pointsPerOctave * 11);
         float power = 0;
         iterate(
             m_pointsPerOctave, [&](const unsigned int& i) { power += m_source->module(i) * m_source->module(i); },
             [&](const float& start, const float& end, const unsigned int&) {
-                data.push_back({(start + end) / 2.f, power});
+                historyData.push_back({(start + end) / 2.f, power});
                 power = 0;
             });
-        m_history.append(std::move(data), m_timer.elapsed());
+        m_history.append(std::move(historyData), m_timer.elapsed());
     }
 
     if (!m_history.vertexCount())

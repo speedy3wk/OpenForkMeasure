@@ -999,7 +999,7 @@ private slots:
         QCOMPARE(decoded.sampleRate, 96000U);
         QVERIFY(!worker::inputprotocol::decode(packet.chopped(1), decoded, error));
         QVERIFY(!worker::inputprotocol::decode(worker::inputprotocol::rate(0), decoded, error));
-        QByteArray oversized(4, char(0xff));
+        QByteArray oversized(4, char(-1));
         QCOMPARE(worker::inputprotocol::messageSize(oversized, error), -1);
         auto wrongChannels = packet;
         wrongChannels[20] = char(65); // channels at offset 4 + 4 + 8 + 4.

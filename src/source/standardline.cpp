@@ -209,14 +209,15 @@ void StandardLine::createFlat()
 
     int t = 0;
     float kt = 1000.f / sampleRate();
-    for (unsigned int i = 0, j = timeDomainSize() / 2 - 1; i < timeDomainSize(); i++, j++, t++) {
+    for (unsigned int frame = 0, impulseIndex = timeDomainSize() / 2 - 1; frame < timeDomainSize();
+         frame++, impulseIndex++, t++) {
         if (t > static_cast<int>(timeDomainSize() / 2)) {
             t -= static_cast<int>(timeDomainSize());
-            j -= timeDomainSize();
+            impulseIndex -= timeDomainSize();
         }
 
-        m_impulseData[j].value = (t == 0 ? 1.f : 0.f);
-        m_impulseData[j].time = t * kt;
+        m_impulseData[impulseIndex].value = (t == 0 ? 1.f : 0.f);
+        m_impulseData[impulseIndex].time = t * kt;
     }
 }
 

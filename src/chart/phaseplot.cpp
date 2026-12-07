@@ -27,7 +27,7 @@ PhasePlot::PhasePlot(Settings* settings, QQuickItem* parent)
 {
     m_y.configure(AxisType::Linear, static_cast<float>(-M_PI), static_cast<float>(M_PI), PHASE_TICKS,
                   180.f / static_cast<float>(M_PI));
-    m_y.setPeriodStart(-M_PI);
+    m_y.setPeriodStart(-static_cast<float>(M_PI));
     m_y.setPeriodic(2 * static_cast<float>(M_PI));
     m_y.setUnit("°");
 
@@ -131,7 +131,7 @@ void PhasePlot::setPositivePeriod(bool positivePeriod)
             m_y.setPeriodStart(0);
             m_y.autoLabels(PHASE_TICKS);
         } else {
-            m_y.setPeriodStart(-M_PI);
+            m_y.setPeriodStart(-static_cast<float>(M_PI));
             m_y.autoLabels(PHASE_TICKS);
         }
         m_y.update();

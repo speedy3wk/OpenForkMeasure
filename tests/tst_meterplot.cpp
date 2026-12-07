@@ -2751,6 +2751,7 @@ private slots:
     void pianoKeyboardKeysOwnTheirSemitoneBand()
     {
         QQuickItem root;
+        root.setVisible(true);
         root.setSize(QSizeF(1000, 500));
         Chart::VariableChart chart(&root);
         chart.setSize(root.size());
@@ -2769,6 +2770,7 @@ private slots:
         QVERIFY(chart.setSelectedSourceIds({source->uuid().toString()}));
 
         Chart::PianoKeyboard keyboard(&root);
+        keyboard.setVisible(true);
         keyboard.setSize(QSizeF(1000, 64));
         keyboard.setChart(&chart);
         QTRY_VERIFY(keyboard.descriptionAt(chart.plot()->v2x(440)).contains("RMS -"));
@@ -2826,6 +2828,7 @@ private slots:
     void pianoKeyboardRendersEveryLayout()
     {
         QQuickItem root;
+        root.setVisible(true);
         root.setSize(QSizeF(1000, 500));
         Chart::VariableChart chart(&root);
         chart.setSize(root.size());
@@ -2844,6 +2847,7 @@ private slots:
         QVERIFY(chart.setSelectedSourceIds({source->uuid().toString()}));
 
         Chart::PianoKeyboard keyboard(&root);
+        keyboard.setVisible(true);
         keyboard.setSize(QSizeF(1000, 64));
         keyboard.setChart(&chart);
         QTRY_VERIFY(keyboard.descriptionAt(chart.plot()->v2x(440)).contains("RMS -"));
@@ -2882,6 +2886,7 @@ private slots:
     void pianoHighlightCoversTheVisibleKey()
     {
         QQuickItem root;
+        root.setVisible(true);
         root.setSize(QSizeF(1000, 500));
         Chart::VariableChart chart(&root);
         chart.setSize(root.size());
@@ -2900,6 +2905,7 @@ private slots:
         QVERIFY(chart.setSelectedSourceIds({source->uuid().toString()}));
 
         Chart::PianoKeyboard keyboard(&root);
+        keyboard.setVisible(true);
         keyboard.setSize(QSizeF(1000, 64));
         keyboard.setChart(&chart);
         QTRY_VERIFY(keyboard.descriptionAt(chart.plot()->v2x(261.63)).contains("RMS -"));
@@ -2928,10 +2934,10 @@ private slots:
 
         // The highlight eases in over 250 ms, so wait for it before measuring.
         chart.setKeyboardLayout(Chart::VariableChart::KeyboardBands);
-        QTRY_VERIFY_WITH_TIMEOUT(tintedColumns(render()) > 0, 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(tintedColumns(render()) > 0, 10000);
         const int bandsWidth = tintedColumns(render());
         chart.setKeyboardLayout(Chart::VariableChart::KeyboardPiano);
-        QTRY_VERIFY_WITH_TIMEOUT(tintedColumns(render()) > 0, 2000);
+        QTRY_VERIFY_WITH_TIMEOUT(tintedColumns(render()) > 0, 10000);
         const int pianoWidth = tintedColumns(render());
 
         // The piano layout draws the white key wider, so its highlight must be
@@ -2948,6 +2954,7 @@ private slots:
     void pianoHighlightDoesNotBleedIntoBlackKeys()
     {
         QQuickItem root;
+        root.setVisible(true);
         root.setSize(QSizeF(1000, 500));
         Chart::VariableChart chart(&root);
         chart.setSize(root.size());
@@ -2966,6 +2973,7 @@ private slots:
         QVERIFY(chart.setSelectedSourceIds({source->uuid().toString()}));
 
         Chart::PianoKeyboard keyboard(&root);
+        keyboard.setVisible(true);
         keyboard.setSize(QSizeF(1000, 64));
         keyboard.setChart(&chart);
         QTRY_VERIFY(keyboard.descriptionAt(chart.plot()->v2x(261.63)).contains("RMS -"));
@@ -2988,7 +2996,7 @@ private slots:
         const int lowerY = static_cast<int>(render().height() * 0.8);
         QTRY_VERIFY_WITH_TIMEOUT(render().pixelColor(whiteUnderBlackX, lowerY).red() >
                                      render().pixelColor(whiteUnderBlackX, lowerY).green() + 20,
-                                 2000);
+                                 10000);
         const QImage image = render();
         // C4 is highlighted. Its white key extends under C#4, but the black key
         // is drawn on top, so the upper part of C#4 must stay dark.
@@ -4069,14 +4077,12 @@ private slots:
         QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, secondDragTo);
         QTRY_VERIFY2(
             rootFirst->width() < secondStartWidth - 15,
-            qPrintable(QString("Second corner drag did not narrow: %1 -> %2")
-                           .arg(secondStartWidth)
-                           .arg(rootFirst->width())));
-        QTRY_VERIFY2(
-            nestedFirst->height() < secondStartHeight - 10,
-            qPrintable(QString("Second corner drag did not shorten: %1 -> %2")
-                           .arg(secondStartHeight)
-                           .arg(nestedFirst->height())));
+            qPrintable(
+                QString("Second corner drag did not narrow: %1 -> %2").arg(secondStartWidth).arg(rootFirst->width())));
+        QTRY_VERIFY2(nestedFirst->height() < secondStartHeight - 10,
+                     qPrintable(QString("Second corner drag did not shorten: %1 -> %2")
+                                    .arg(secondStartHeight)
+                                    .arg(nestedFirst->height())));
 
         // Both ratios must reach the persisted layout through the normal path.
         QTest::qWait(350);

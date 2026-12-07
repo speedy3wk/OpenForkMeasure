@@ -138,9 +138,9 @@ void PhaseSeriesRenderer::renderSeries()
                 float beta = std::atan2(v2.imag, v2.real);
                 if (std::abs(alpha - beta) > M_PI) {
                     if (alpha > 0) {
-                        alpha -= 2 * M_PI;
+                        alpha -= static_cast<float>(2 * M_PI);
                     } else {
-                        alpha += 2 * M_PI;
+                        alpha += static_cast<float>(2 * M_PI);
                     }
                 }
 

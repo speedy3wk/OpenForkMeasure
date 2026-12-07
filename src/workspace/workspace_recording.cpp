@@ -94,9 +94,9 @@ bool Workspace::recordOperatorAnnotation(const QString& measurementId, const QSt
     if (!readRecordingRequest(measurementId, request))
         return false;
     QJsonObject point;
-    for (const auto& entry : request.value("points").toArray())
-        if (entry.toObject().value("id") == measurementPointId)
-            point = entry.toObject();
+    for (const auto& requestedPoint : request.value("points").toArray())
+        if (requestedPoint.toObject().value("id") == measurementPointId)
+            point = requestedPoint.toObject();
     const auto requestedRate = point.value("sampleRate").toInt(-1);
     if (point.isEmpty() || requestedRate <= 0 || point.value("sampleRate") != QJsonValue(requestedRate))
         return fail(tr("The annotation point is not part of this recording."));
@@ -215,9 +215,9 @@ bool Workspace::eventAudioInventory(const QString& measurementId, const QString&
     if (request.value("eventAudio").toObject().value("enabled") != QJsonValue(true))
         return fail(tr("Event audio was not enabled for this measurement."));
     QJsonObject point;
-    for (const auto& entry : request.value("points").toArray())
-        if (entry.toObject().value("id") == measurementPointId)
-            point = entry.toObject();
+    for (const auto& requestedPoint : request.value("points").toArray())
+        if (requestedPoint.toObject().value("id") == measurementPointId)
+            point = requestedPoint.toObject();
     const auto sourceId = point.value("sourceId").toString();
     const auto channel = point.value("channel").toInt(-1);
     const auto requestedRate = point.value("sampleRate").toInt(-1);
@@ -248,9 +248,9 @@ bool Workspace::eventAudioInventory(const QString& measurementId, const QString&
     inventory.directory = QDir(root).filePath(measurementPointId);
     if (inventory.frozen) {
         QJsonObject eventStatus;
-        for (const auto& point : recordingEvidence.points)
-            if (point.id == measurementPointId)
-                eventStatus = point.eventAudio;
+        for (const auto& recordedPoint : recordingEvidence.points)
+            if (recordedPoint.id == measurementPointId)
+                eventStatus = recordedPoint.eventAudio;
         if (!eventStatus.contains("clips"))
             return fail(tr("The imported event-audio inventory is unavailable or damaged."));
         for (const auto& value : eventStatus.value("clips").toArray()) {

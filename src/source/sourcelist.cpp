@@ -453,8 +453,8 @@ bool SourceList::containsList(const SourceList* list) const
         if (auto group = std::dynamic_pointer_cast<Source::Group>(item)) {
             if (group->sourceList()->containsList(list))
                 return true;
-        } else if (auto group = std::dynamic_pointer_cast<remote::GroupItem>(item)) {
-            if (group->sourceList()->containsList(list))
+        } else if (auto remoteGroup = std::dynamic_pointer_cast<remote::GroupItem>(item)) {
+            if (remoteGroup->sourceList()->containsList(list))
                 return true;
         } else if (auto equalizer = std::dynamic_pointer_cast<Source::Equalizer>(item)) {
             if (equalizer->sourceList()->containsList(list))

@@ -213,13 +213,14 @@ void Windowing::resizeData()
         //fill frequency data
         int t = 0;
         float kt = 1000.f / sampleRate();
-        for (unsigned int i = 0, j = timeDomainSize() / 2 - 1; i < timeDomainSize(); i++, j++, t++) {
+        for (unsigned int frame = 0, impulseIndex = timeDomainSize() / 2 - 1; frame < timeDomainSize();
+             frame++, impulseIndex++, t++) {
             if (t > static_cast<int>(timeDomainSize() / 2)) {
                 t -= static_cast<int>(timeDomainSize());
-                j -= timeDomainSize();
+                impulseIndex -= timeDomainSize();
             }
 
-            m_impulseData[j].time = t * kt; //ms
+            m_impulseData[impulseIndex].time = t * kt; //ms
         }
         m_resize = false;
     }
@@ -333,14 +334,15 @@ void Windowing::updateFromFrequencyDomain()
     int t = 0;
     float kt = 1000.f / sampleRate();
     float norm = 1.f / timeDomainSize();
-    for (unsigned int i = 0, j = timeDomainSize() / 2 - 1; i < timeDomainSize(); i++, j++, t++) {
+    for (unsigned int frame = 0, impulseIndex = timeDomainSize() / 2 - 1; frame < timeDomainSize();
+         frame++, impulseIndex++, t++) {
         if (t > static_cast<int>(timeDomainSize() / 2)) {
             t -= static_cast<int>(timeDomainSize());
-            j -= timeDomainSize();
+            impulseIndex -= timeDomainSize();
         }
 
-        m_impulseData[j].value = norm * m_dataFT.af(i).real;
-        m_impulseData[j].time = t * kt; //ms
+        m_impulseData[impulseIndex].value = norm * m_dataFT.af(frame).real;
+        m_impulseData[impulseIndex].time = t * kt; //ms
     }
 }
 

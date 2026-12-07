@@ -53,7 +53,7 @@ void Network::setTcpCallback(tcpCallback callback) noexcept
 }
 
 bool Network::configureServer(const QSslCertificate& certificate, const QSslKey& key, const QByteArray& secret,
-                              quint16 port)
+                              quint16 port, const QHostAddress& listenAddress)
 {
     if (certificate.isNull() || key.isNull() || secret.size() != 32 || !QSslSocket::supportsSsl()) {
         m_error = tr("TLS identity or pairing secret is unavailable.");
@@ -63,6 +63,8 @@ bool Network::configureServer(const QSslCertificate& certificate, const QSslKey&
     m_privateKey = key;
     m_serverSecret = secret;
     m_listenPort = port;
+    m_listenAddress =
+        port == 0 && listenAddress == QHostAddress(QHostAddress::AnyIPv4) ? QHostAddress::LocalHost : listenAddress;
     return true;
 }
 
@@ -128,7 +130,7 @@ bool Network::startTCPServer()
     configuration.setPrivateKey(m_privateKey);
     configuration.setPeerVerifyMode(QSslSocket::VerifyNone);
     m_tcpServer->setSslConfiguration(configuration);
-    if (!m_tcpServer->listen(QHostAddress::AnyIPv4, m_listenPort)) {
+    if (!m_tcpServer->listen(m_listenAddress, m_listenPort)) {
         m_error = m_tcpServer->errorString();
         return false;
     }

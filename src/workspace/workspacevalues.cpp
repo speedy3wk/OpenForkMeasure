@@ -301,10 +301,10 @@ QJsonObject MeasurementRange::toJson() const
 {
     if (!hasRange)
         return {};
-    QJsonArray shortfalls;
+    QJsonArray serializedShortfalls;
     for (const auto& entry : this->shortfalls)
-        shortfalls.append(entry.toJson());
-    return {{"sufficient", sufficient}, {"clipLevelDb", clipLevelDb}, {"shortfalls", shortfalls}};
+        serializedShortfalls.append(entry.toJson());
+    return {{"sufficient", sufficient}, {"clipLevelDb", clipLevelDb}, {"shortfalls", serializedShortfalls}};
 }
 
 bool MeasurementRange::operator==(const MeasurementRange& other) const

@@ -191,7 +191,7 @@ void RTAPlot::TargetTraceItem::paint(QPainter* painter) noexcept
 
     QPen linePen(m_palette.lineColor(), 1);
     QColor color = target->color();
-    color.setAlphaF(0.215);
+    color.setAlphaF(0.215f);
     painter->setPen(linePen);
     painter->setBrush(color);
 

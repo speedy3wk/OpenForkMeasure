@@ -76,6 +76,7 @@ public:
             m_identityDirectory = directory;
     }
     void setListenPort(quint16 port);
+    void setListenAddress(const QHostAddress& address);
     quint16 listenPort() const { return m_network.port(); }
     //! Configured port, also while the server is stopped.
     int port() const { return m_listenPort; }
@@ -182,6 +183,7 @@ private:
     qint64 m_reportLifetimeMs = 10 * 60 * 1000;
     QString m_identityDirectory;
     quint16 m_listenPort = Network::DEFAULT_PORT;
+    QHostAddress m_listenAddress{QHostAddress::AnyIPv4};
 };
 
 } // namespace remote

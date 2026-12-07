@@ -28,7 +28,7 @@ struct Complex {
     float imag{0};
 
     Complex() = default;
-    Complex(float r, float i = 0.0) : real(r), imag(i) {}
+    Complex(float r, float imaginary = 0.0f) : real(r), imag(imaginary) {}
 
     float abs() const noexcept;
     float absSquared() const noexcept;

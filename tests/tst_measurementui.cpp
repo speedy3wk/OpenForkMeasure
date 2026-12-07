@@ -983,14 +983,14 @@ private slots:
         const auto gain = float(std::pow(10.0, -24.0 / 20.0));
         for (int index = 0; index < 64; ++index) {
             const auto bits = qFromLittleEndian<quint32>(sourceBytes.constData() + index * sizeof(float));
-            float source = 0, left = 0, right = 0, unused = 0;
-            std::memcpy(&source, &bits, sizeof(source));
+            float sourceSample = 0, left = 0, right = 0, unused = 0;
+            std::memcpy(&sourceSample, &bits, sizeof(sourceSample));
             std::memcpy(&left, rendered.constData() + (3 * index) * sizeof(float), sizeof(left));
             std::memcpy(&right, rendered.constData() + (3 * index + 1) * sizeof(float), sizeof(right));
             std::memcpy(&unused, rendered.constData() + (3 * index + 2) * sizeof(float), sizeof(unused));
             QCOMPARE(left, 0.0f);
             QCOMPARE(unused, 0.0f);
-            QVERIFY(std::abs(right - std::clamp(source, -1.0f, 1.0f) * gain) < 1e-6f);
+            QVERIFY(std::abs(right - std::clamp(sourceSample, -1.0f, 1.0f) * gain) < 1e-6f);
         }
         if (sampleFrames > 65536) {
             QVERIFY(sourceAudio.open(QIODevice::ReadOnly));
@@ -1004,10 +1004,10 @@ private slots:
                 QCOMPARE(outputBytes.size(), qsizetype(frames * 3 * sizeof(float)));
                 for (int index = 0; index < frames; ++index) {
                     const auto bits = qFromLittleEndian<quint32>(input.constData() + index * sizeof(float));
-                    float source = 0, right = 0;
-                    std::memcpy(&source, &bits, sizeof(source));
+                    float sourceSample = 0, right = 0;
+                    std::memcpy(&sourceSample, &bits, sizeof(sourceSample));
                     std::memcpy(&right, outputBytes.constData() + (3 * index + 1) * sizeof(float), sizeof(right));
-                    QVERIFY(std::abs(right - std::clamp(source, -1.0f, 1.0f) * gain) < 1e-6f);
+                    QVERIFY(std::abs(right - std::clamp(sourceSample, -1.0f, 1.0f) * gain) < 1e-6f);
                 }
                 remaining -= frames;
                 QTest::qWait(2);
@@ -1083,26 +1083,26 @@ private slots:
             connect(&engine, &QQmlEngine::warnings, this,
                     [&](const QList<QQmlError>& errors) { warnings.append(errors); });
             QQmlComponent component(&engine, "OpenForkMeasure.Measurements", "MeasurementsWindow");
-            std::unique_ptr<QObject> root(
+            std::unique_ptr<QObject> qmlRoot(
                 component.createWithInitialProperties({{"selectedMeasurementId", measurementId}}));
-            QVERIFY2(root, qPrintable(component.errorString()));
-            auto* window = qobject_cast<QQuickWindow*>(root.get());
+            QVERIFY2(qmlRoot, qPrintable(component.errorString()));
+            auto* window = qobject_cast<QQuickWindow*>(qmlRoot.get());
             QVERIFY(window);
             window->resize(720, 760);
             window->show();
-            auto* review = root->findChild<QObject*>("eventReview");
-            auto* dashboard = root->findChild<QObject*>("measurementDashboard");
+            auto* review = qmlRoot->findChild<QObject*>("eventReview");
+            auto* dashboard = qmlRoot->findChild<QObject*>("measurementDashboard");
             QVERIFY(review && dashboard);
             QTRY_COMPARE_WITH_TIMEOUT(review->property("clips").toList().size(), 1, 10000);
             QTRY_COMPARE(review->property("markers").toList().size(), 3);
             QTRY_COMPARE(dashboard->property("eventMarkers").toList().size(), 3);
             QCOMPARE(opens, priorOpens);
-            QVERIFY(root->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
+            QVERIFY(qmlRoot->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
             auto* openHistory = findVisual(window->contentItem(), "measurementRecording", true);
             QVERIFY(openHistory);
             QCOMPARE(openHistory->property("text").toString(), QString("Open History"));
             QVERIFY(QMetaObject::invokeMethod(openHistory, "clicked"));
-            QTRY_COMPARE(root->property("page").toInt(), static_cast<int>(MeasurementPage::History));
+            QTRY_COMPARE(qmlRoot->property("page").toInt(), static_cast<int>(MeasurementPage::History));
             auto* eventsTab =
                 qobject_cast<QQuickItem*>(findVisual(window->contentItem(), "measurementPage_events", true));
             auto* historyTab =
@@ -1111,11 +1111,11 @@ private slots:
             eventsTab->forceActiveFocus();
             QTRY_VERIFY(eventsTab->hasActiveFocus());
             QTest::keyClick(window, Qt::Key_Space);
-            QTRY_COMPARE(root->property("page").toInt(), static_cast<int>(MeasurementPage::Events));
+            QTRY_COMPARE(qmlRoot->property("page").toInt(), static_cast<int>(MeasurementPage::Events));
             historyTab->forceActiveFocus();
             QTRY_VERIFY(historyTab->hasActiveFocus());
             QTest::keyClick(window, Qt::Key_Space);
-            QTRY_COMPARE(root->property("page").toInt(), static_cast<int>(MeasurementPage::History));
+            QTRY_COMPARE(qmlRoot->property("page").toInt(), static_cast<int>(MeasurementPage::History));
             QVariant unsafePosition;
             QVERIFY(QMetaObject::invokeMethod(review, "positionSeconds", Q_RETURN_ARG(QVariant, unsafePosition),
                                               Q_ARG(QVariant, QString("9007199254740993")), Q_ARG(QVariant, 8000)));
@@ -1131,7 +1131,7 @@ private slots:
             QTRY_VERIFY((markerItem = qobject_cast<QQuickItem*>(
                              findVisual(window->contentItem(), "measurementEventMarker", true))) &&
                         markerItem->isVisible());
-            auto* dashboardScroll = root->findChild<QObject*>("dashboardScroll");
+            auto* dashboardScroll = qmlRoot->findChild<QObject*>("dashboardScroll");
             QVERIFY(dashboardScroll);
             auto* dashboardContent = dashboardScroll->property("contentItem").value<QQuickItem*>();
             QVERIFY(dashboardContent);
@@ -1145,7 +1145,7 @@ private slots:
             QTest::mouseClick(
                 window, Qt::LeftButton, Qt::NoModifier,
                 markerItem->mapToScene(QPointF(markerItem->width() / 2, markerItem->height() / 2)).toPoint());
-            QTRY_COMPARE(root->property("page").toInt(), static_cast<int>(MeasurementPage::Events));
+            QTRY_COMPARE(qmlRoot->property("page").toInt(), static_cast<int>(MeasurementPage::Events));
             QTRY_COMPARE(review->property("selectedClipId").toString(), clipId);
             QTRY_COMPARE_WITH_TIMEOUT(review->property("verifiedClip").toMap().value("integrity").toString(),
                                       QString("verified"), 10000);
@@ -1196,14 +1196,14 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(play, "clicked"));
             QTRY_COMPARE_WITH_TIMEOUT(player.state(), QString("playing"), 10000);
             QCOMPARE(opens, priorOpens + 1);
-            QVERIFY(root->setProperty("page", static_cast<int>(MeasurementPage::Overview)));
+            QVERIFY(qmlRoot->setProperty("page", static_cast<int>(MeasurementPage::Overview)));
             auto* globalStop = find("stopEventAudioGlobal");
             QVERIFY(globalStop);
             QVERIFY(QMetaObject::invokeMethod(globalStop, "clicked"));
             QCOMPARE(player.state(), QString("idle"));
             QVERIFY(viewWorker.stoppedId.isEmpty());
 
-            QVERIFY(root->setProperty("page", static_cast<int>(MeasurementPage::Events)));
+            QVERIFY(qmlRoot->setProperty("page", static_cast<int>(MeasurementPage::Events)));
             auto* frameInput = find("eventNoteFrame");
             auto* authorInput = find("eventNoteAuthor");
             auto* noteInput = find("eventNoteText");
@@ -1246,7 +1246,7 @@ private slots:
             auto* exportSelected = find("exportSelectedEventAudio");
             QVERIFY(exportSelected);
             QVERIFY(QMetaObject::invokeMethod(exportSelected, "clicked"));
-            auto* reportDialog = root->findChild<QObject*>("eventExportSheet");
+            auto* reportDialog = qmlRoot->findChild<QObject*>("eventExportSheet");
             QVERIFY(reportDialog);
             QTRY_VERIFY(reportDialog->property("visible").toBool());
             QCOMPARE(reportDialog->property("mode").toString(), QString("events"));
@@ -1284,13 +1284,13 @@ private slots:
             QTRY_VERIFY(!reportDialog->property("visible").toBool());
 
             // The Summary entry exports the report and can add every event clip of the recording.
-            QVERIFY(root->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
+            QVERIFY(qmlRoot->setProperty("page", static_cast<int>(MeasurementPage::Summary)));
             auto* prepareReport = find("prepareReport");
             QVERIFY(prepareReport);
             QVERIFY(QMetaObject::invokeMethod(prepareReport, "clicked"));
             QObject* summaryDialog = nullptr;
             QTRY_VERIFY([&]() {
-                for (auto* candidate : root->findChildren<QObject*>("exportSheet")) {
+                for (auto* candidate : qmlRoot->findChildren<QObject*>("exportSheet")) {
                     if (candidate->property("visible").toBool())
                         summaryDialog = candidate;
                 }

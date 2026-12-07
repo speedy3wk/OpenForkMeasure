@@ -23,7 +23,7 @@
 using namespace Chart;
 
 MagnitudePlot::MagnitudePlot(Settings* settings, QQuickItem* parent)
-    : FrequencyBasedPlot(settings, parent), m_invert(false), m_mode(Linear), m_sensor(2.6)
+    : FrequencyBasedPlot(settings, parent), m_invert(false), m_mode(Linear), m_sensor(2.6f)
 {
     setMode(dB);
     setFlag(QQuickItem::ItemHasContents);
@@ -151,7 +151,7 @@ void MagnitudePlot::TargetTraceItem::paint(QPainter* painter) noexcept
     auto offset = QPointF(0, target->width() / 2);
     QPen linePen(m_palette.lineColor(), 1);
     QColor color = target->color();
-    color.setAlphaF(0.215);
+    color.setAlphaF(0.215f);
     painter->setPen(linePen);
     painter->setBrush(color);
 

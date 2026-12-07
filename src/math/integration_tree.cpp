@@ -26,7 +26,7 @@ integration_tree::integration_tree(std::size_t size, std::size_t depth) : m_size
 {
     data.resize(depth);
     for (std::size_t i = 0; i < depth; ++i) {
-        data[i].reserve(std::pow(2, depth - i));
+        data[i].reserve(static_cast<std::size_t>(std::pow(2, depth - i)));
 
         for (std::size_t j = 0; j < data[i].capacity(); ++j) {
             if (i == 0) {

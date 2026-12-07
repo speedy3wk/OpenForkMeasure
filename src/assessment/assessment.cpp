@@ -218,7 +218,7 @@ RollingReading rollingReading(const QJsonObject& point, const QJsonObject& rule)
                   .value(QStringLiteral("rolling%1m%2").arg(minutes).arg(QLatin1StringView(descriptor->correction)))
                   .toObject()
             : QJsonObject();
-    double value;
+    double value = 0.0;
     if (window.isEmpty()) {
         reading.reason = sentence(Text::RollingWindowUnavailable);
     } else if (level(window.value("maximumFullDb"), value)) {
@@ -260,7 +260,7 @@ QJsonObject measuredMetrics(const QJsonObject& point, bool usable)
                 : point.value(metric);
         result.insert(metric, usable && level(source, value) ? jsonLevel(value) : QJsonValue(QJsonValue::Null));
     }
-    double aDb;
+    double aDb = 0.0;
     if (usable && level(point.value("leqADb"), aDb)) {
         const double seconds = point.value("durationSeconds").toDouble();
         result.insert("laeDb", jsonLevel(math::Leq::exposureLevel(aDb, seconds)));
@@ -1236,7 +1236,7 @@ LegacyPoint legacyPointState(const QJsonValue& entry, const QString& problem)
         state.correctionProblem = validateAudienceLocation(state.location);
         for (auto it = state.values.begin(); it != state.values.end(); ++it) {
             const auto curve = correctionCurve(it.key());
-            double value;
+            double value = 0.0;
             if (!curve.isEmpty() && level(it.value(), value))
                 it.value() = state.correctionProblem.isEmpty()
                                  ? jsonLevel(value + locationCorrectionDb(state.location, curve).toDouble())
@@ -1289,7 +1289,7 @@ void evaluateClockWindowRule(QJsonObject& comparison, LegacyPoint& state, const 
 
 void compareLegacyLimit(QJsonObject& comparison, LegacyPoint& state, const QJsonValue& observed, QString& reason)
 {
-    double value;
+    double value = 0.0;
     if (reason.isEmpty() && !level(observed, value))
         reason = sentence(Text::ValueUnavailable);
     if (!reason.isEmpty())

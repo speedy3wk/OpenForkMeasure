@@ -196,7 +196,7 @@ bool createFiles(const QString& directory, QString& error)
         error = QStringLiteral("Cannot create the TLS certificate serial number.");
         return false;
     }
-    BigNumberPtr serialNumber(BN_bin2bn(serialBytes.data(), serialBytes.size(), nullptr), BN_free);
+    BigNumberPtr serialNumber(BN_bin2bn(serialBytes.data(), static_cast<int>(serialBytes.size()), nullptr), BN_free);
     IntegerPtr serialInteger(serialNumber ? BN_to_ASN1_INTEGER(serialNumber.get(), nullptr) : nullptr,
                              ASN1_INTEGER_free);
     if (!certificate || !serialInteger || X509_set_version(certificate.get(), 2) != 1 ||

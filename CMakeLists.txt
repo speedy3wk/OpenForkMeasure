@@ -43,7 +43,7 @@ add_compile_options(
     "$<$<COMPILE_LANG_AND_ID:OBJCXX,AppleClang,Clang,GNU>:-Wall;-Wextra>"
     "$<$<COMPILE_LANG_AND_ID:CXX,AppleClang,Clang>:-Wshorten-64-to-32>"
     "$<$<COMPILE_LANG_AND_ID:OBJCXX,AppleClang,Clang>:-Wshorten-64-to-32>"
-    "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/W4>"
+    "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/W4;/external:anglebrackets;/external:templates-;/external:W0>"
 )
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
@@ -440,6 +440,42 @@ if(WIN32)
             "${OPENFORKMEASURE_ASIO_SDK_ROOT}/common"
             "${OPENFORKMEASURE_ASIO_SDK_ROOT}/host"
             "${OPENFORKMEASURE_ASIO_SDK_ROOT}/host/pc"
+        )
+    endif()
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+        get_target_property(OPENFORKMEASURE_QMAKE_EXECUTABLE Qt6::qmake IMPORTED_LOCATION)
+        get_filename_component(OPENFORKMEASURE_QT_BIN_DIR "${OPENFORKMEASURE_QMAKE_EXECUTABLE}" DIRECTORY)
+        find_program(OPENFORKMEASURE_WINDEPLOYQT_EXECUTABLE windeployqt
+            HINTS
+                "$ENV{OFM_QT_PREFIX}/bin"
+                "${OPENFORKMEASURE_QT_BIN_DIR}"
+                "$ENV{OFM_QT_HOST_ROOT}/bin"
+            NO_DEFAULT_PATH
+            REQUIRED
+        )
+        find_file(OPENFORKMEASURE_OPENSSL_CRYPTO_DLL
+            NAMES libcrypto-3-arm64.dll libcrypto-3-x64.dll
+            HINTS "${OPENSSL_ROOT_DIR}/bin"
+            NO_DEFAULT_PATH
+            REQUIRED
+        )
+        find_file(OPENFORKMEASURE_OPENSSL_SSL_DLL
+            NAMES libssl-3-arm64.dll libssl-3-x64.dll
+            HINTS "${OPENSSL_ROOT_DIR}/bin"
+            NO_DEFAULT_PATH
+            REQUIRED
+        )
+        add_custom_command(TARGET OpenForkMeasure POST_BUILD
+            COMMAND "${OPENFORKMEASURE_WINDEPLOYQT_EXECUTABLE}"
+                --release
+                --qmldir "${CMAKE_CURRENT_SOURCE_DIR}/qml"
+                "$<TARGET_FILE:OpenForkMeasure>"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                "${OPENFORKMEASURE_OPENSSL_CRYPTO_DLL}"
+                "${OPENFORKMEASURE_OPENSSL_SSL_DLL}"
+                "$<TARGET_FILE_DIR:OpenForkMeasure>"
+            COMMENT "Deploying native Windows runtime dependencies"
+            VERBATIM
         )
     endif()
 endif()

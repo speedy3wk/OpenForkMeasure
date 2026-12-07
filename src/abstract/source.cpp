@@ -86,12 +86,12 @@ QJsonObject Source::toJSON() const noexcept
     object["name"] = name();
     object["sampleRate"] = static_cast<int>(sampleRate());
 
-    auto m_color = color();
+    const auto sourceColor = color();
     QJsonObject jscolor;
-    jscolor["red"] = m_color.red();
-    jscolor["green"] = m_color.green();
-    jscolor["blue"] = m_color.blue();
-    jscolor["alpha"] = m_color.alpha();
+    jscolor["red"] = sourceColor.red();
+    jscolor["green"] = sourceColor.green();
+    jscolor["blue"] = sourceColor.blue();
+    jscolor["alpha"] = sourceColor.alpha();
     object["color"] = jscolor;
 
     return object;

@@ -394,6 +394,7 @@ void RemoteIdentityTest::persistentPairingRestartAndRevocation()
     worker::WorkerClient worker(QDir(state.path()).filePath("worker"), QString(), {});
     auto sources = std::make_shared<SourceList>(nullptr, false);
     remote::Server server({});
+    server.setListenAddress(QHostAddress::LocalHost);
     server.setIdentityDirectory(identity);
     server.setListenPort(0);
     server.setSourceList(sources);
@@ -451,6 +452,7 @@ void RemoteIdentityTest::persistentPairingRestartAndRevocation()
     QCOMPARE(server.pairingCode(), replacement);
     server.stop();
     remote::Server changedServer({});
+    changedServer.setListenAddress(QHostAddress::LocalHost);
     changedServer.setIdentityDirectory(QDir(state.path()).filePath("changed-server"));
     changedServer.setListenPort(port);
     changedServer.setSourceList(sources);
@@ -644,9 +646,9 @@ void RemoteIdentityTest::generatorRequiresSeparateGrantAndReportsPending()
     sourceCommand(filter, "cornerFrequency", 1234, "completed");
     QCOMPARE(filter->cornerFrequency(), 1234.f);
     sourceCommand(filter, "cornerFrequency", -1, "rejected");
-    const auto sourceCount = sources->size();
+    const auto storedSourceCount = sources->size();
     sourceCommand(filter, "store", QJsonValue(QJsonValue::Null), "completed");
-    QCOMPARE(sources->size(), sourceCount + 1);
+    QCOMPARE(sources->size(), storedSourceCount + 1);
     sourceCommand(composite, "input", QJsonObject{{"index", 0}, {"sourceId", sourceId}}, "completed");
     QCOMPARE(composite->getSource(0), Shared::Source(inputSource));
     sourceCommand(composite, "input",
@@ -722,6 +724,7 @@ void RemoteIdentityTest::generatorRequiresSeparateGrantAndReportsPending()
         QVERIFY2(kinds.contains(kind), kind);
 
     service.setIdentityDirectory(QDir(state.path()).filePath("client-command-server"));
+    service.setListenAddress(QHostAddress::LocalHost);
     service.setListenPort(0);
     QVERIFY2(service.start(), qPrintable(service.lastError()));
     {
@@ -1128,9 +1131,9 @@ void RemoteIdentityTest::pairedObserverReadsServerWorkspaceAndCannotDelete()
         ++statusReplies;
         QTRY_COMPARE_WITH_TIMEOUT(replies, statusReplies, 10000);
         QCOMPARE(response.value("message").toString(), QStringLiteral("reportStatus"));
-        const auto state = response.value("state").toString();
-        QVERIFY2(state == "pending" || state == "ready", qPrintable(state));
-        if (state == "ready")
+        const auto transferState = response.value("state").toString();
+        QVERIFY2(transferState == "pending" || transferState == "ready", qPrintable(transferState));
+        if (transferState == "ready")
             files = response.value("files").toArray();
         else
             QTest::qWait(50);

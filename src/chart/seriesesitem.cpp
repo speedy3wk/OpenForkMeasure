@@ -174,10 +174,10 @@ bool SeriesesItem::appendDataSource(const Shared::Source& source, bool select)
 
     QQuickItem* item = nullptr;
     bool isGroup = true;
-    if (auto group = std::dynamic_pointer_cast<Source::Group>(source)) {
-        item = constructFromGroup(group, select);
-    } else if (auto group = std::dynamic_pointer_cast<remote::GroupItem>(source)) {
-        item = constructFromGroup(group, select);
+    if (auto localGroup = std::dynamic_pointer_cast<Source::Group>(source)) {
+        item = constructFromGroup(localGroup, select);
+    } else if (auto remoteGroup = std::dynamic_pointer_cast<remote::GroupItem>(source)) {
+        item = constructFromGroup(remoteGroup, select);
     } else {
         isGroup = false;
         auto* sourceItem = m_plot->createSeriesFromSource(source);

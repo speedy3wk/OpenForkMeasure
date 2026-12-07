@@ -1181,25 +1181,26 @@ void InputSource::averaging()
 
     int t = 0;
     float kt = 1000.f / sampleRate();
-    for (unsigned int i = 0, j = timeDomainSize() / 2 - 1; i < timeDomainSize(); i++, j++, t++) {
+    for (unsigned int frame = 0, impulseIndex = timeDomainSize() / 2 - 1; frame < timeDomainSize();
+         frame++, impulseIndex++, t++) {
         if (t > static_cast<int>(timeDomainSize() / 2)) {
             t -= static_cast<int>(timeDomainSize());
-            j -= timeDomainSize();
+            impulseIndex -= timeDomainSize();
         }
 
         switch (averageType()) {
         case AverageType::Off:
-            m_impulseData[j].value.real = m_deconvolution.get(i);
+            m_impulseData[impulseIndex].value.real = m_deconvolution.get(frame);
             break;
         case AverageType::LPF:
-            m_impulseData[j].value.real = m_deconvLPFs[i](m_deconvolution.get(i));
+            m_impulseData[impulseIndex].value.real = m_deconvLPFs[frame](m_deconvolution.get(frame));
             break;
         case AverageType::FIFO:
-            m_deconvAvg.append(i, m_deconvolution.get(i));
-            m_impulseData[j].value.real = m_deconvAvg.value(i);
+            m_deconvAvg.append(frame, m_deconvolution.get(frame));
+            m_impulseData[impulseIndex].value.real = m_deconvAvg.value(frame);
             break;
         }
-        m_impulseData[j].time = t * kt; //ms
+        m_impulseData[impulseIndex].time = t * kt; //ms
     }
     if (const auto maxIndex = static_cast<long>(m_delayFinder.maxIndex()); m_estimatedDelay != maxIndex) {
         m_estimatedDelay = maxIndex;

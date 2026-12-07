@@ -1954,7 +1954,7 @@ void MathTest::eqProposalNeverBoostsNarrowDips()
         QVERIFY(filter.gainDb <= 0 || std::abs(std::log2(filter.frequency / 2000)) > 0.5);
     }
 
-    auto broad = math::tuning::proposeEq(eqResponse(0, 300, -8, 0.7), {});
+    auto broad = math::tuning::proposeEq(eqResponse(0, 300, -8, 0.7f), {});
     QVERIFY(broad.valid);
     float total = 0;
     for (const auto& filter : broad.filters) {

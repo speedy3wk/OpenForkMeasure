@@ -142,27 +142,29 @@ bool BlockEnergyWriter::bufferBlock(const SampleBlock& block)
         m_c.markDiscontinuity();
     }
     for (const auto& segment : m_segments) {
-        const auto offset = segment.offset;
+        const auto segmentOffset = segment.offset;
         const auto segmentFrames = segment.frames;
-        const auto samples = m_channelSamples.data() + offset;
+        const auto samples = m_channelSamples.data() + segmentOffset;
         m_energy.reset();
         m_energy.addSamples(samples, segmentFrames);
         const auto energy = m_energy.result();
         math::EnergyInterval interval;
-        interval.firstSample = block.firstFrame + offset;
+        interval.firstSample = block.firstFrame + segmentOffset;
         interval.sampleCount = energy.sampleCount;
         interval.invalidSampleCount = energy.invalidSampleCount;
         interval.clippedSampleCount = energy.clippedSampleCount;
         interval.sumSquaredFullScale = energy.sumSquaredFullScale;
         interval.peakFullScale = energy.peakFullScale;
         interval.utcStartMs = segment.utcStartMs;
-        interval.monotonicStartNs = block.timing.flags & SampleTiming::MonotonicTimeValid
-                                        ? block.timing.monotonicStartNs +
-                                              qint64(quint64(offset) * 1000000000ULL / m_archive.format().sampleRate)
-                                        : 0;
+        interval.monotonicStartNs =
+            block.timing.flags & SampleTiming::MonotonicTimeValid
+                ? block.timing.monotonicStartNs +
+                      qint64(quint64(segmentOffset) * 1000000000ULL / m_archive.format().sampleRate)
+                : 0;
         interval.quality =
-            offset == 0 ? quality
-                        : (quality & (math::EnergyInterval::ClockUncertain | math::EnergyInterval::UtcFromHostClock));
+            segmentOffset == 0
+                ? quality
+                : (quality & (math::EnergyInterval::ClockUncertain | math::EnergyInterval::UtcFromHostClock));
         m_levels.addSamples(samples, segmentFrames);
         const auto levels = m_levels.result();
         if (levels.valid) {

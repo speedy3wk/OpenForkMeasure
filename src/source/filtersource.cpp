@@ -182,13 +182,13 @@ void FilterSource::update()
         }
 
         frequencyList = m_inverse.getFrequencies();
-        for (unsigned int i = 0; i < frequencyList.size(); ++i) {
-            auto v = calculate(frequencyList[i]);
+        for (unsigned int frequencyIndex = 0; frequencyIndex < frequencyList.size(); ++frequencyIndex) {
+            auto v = calculate(frequencyList[frequencyIndex]);
             if (std::isnan(v.real) || std::isnan(v.imag)) {
                 v = 0;
             }
-            m_inverse.set(i, v.conjugate(), 0.f);
-            m_inverse.set(timeDomainSize() - i - 1, v, 0.f);
+            m_inverse.set(frequencyIndex, v.conjugate(), 0.f);
+            m_inverse.set(timeDomainSize() - frequencyIndex - 1, v, 0.f);
         }
 
         m_inverse.transformSingleChannel();
@@ -196,14 +196,15 @@ void FilterSource::update()
         int t = 0;
         float kt = 1000.f / sampleRate();
         auto norm = 1.f / timeDomainSize();
-        for (unsigned int i = 0, j = timeDomainSize() / 2 - 1; i < timeDomainSize(); i++, j++, t++) {
+        for (unsigned int frame = 0, impulseIndex = timeDomainSize() / 2 - 1; frame < timeDomainSize();
+             frame++, impulseIndex++, t++) {
             if (t > static_cast<int>(timeDomainSize() / 2)) {
                 t -= static_cast<int>(timeDomainSize());
-                j -= timeDomainSize();
+                impulseIndex -= timeDomainSize();
             }
 
-            m_impulseData[j].value = m_inverse.af(i).real * norm;
-            m_impulseData[j].time = t * kt; //ms
+            m_impulseData[impulseIndex].value = m_inverse.af(frame).real * norm;
+            m_impulseData[impulseIndex].time = t * kt; //ms
         }
     }
     emit readyRead();
@@ -300,16 +301,16 @@ Complex FilterSource::Bessel(bool hpf, Complex s) const
         orderK = 4 / 3.f;
         break;
     case 3:
-        orderK = 1.755672389;
+        orderK = 1.755672389f;
         break;
     case 4:
-        orderK = 2.113917675;
+        orderK = 2.113917675f;
         break;
     case 5:
-        orderK = 2.427410702;
+        orderK = 2.427410702f;
         break;
     case 6:
-        orderK = 2.703395061;
+        orderK = 2.703395061f;
         break;
     }
 
@@ -402,9 +403,9 @@ Complex FilterSource::Butterworth(bool hpf, unsigned int order, const Complex& s
         }
     }
 
-    bool odd = order % 2;
+    bool odd = (order % 2) != 0;
     Complex denominator = (odd ? (s + 1) : 1);
-    unsigned int lastK = (order - (odd % 2 ? 1 : 0)) / 2;
+    unsigned int lastK = (order - (odd ? 1 : 0)) / 2;
     for (unsigned int k = 1; k <= lastK; ++k) {
         denominator *= ButterworthPolinom(k, order, s);
     }

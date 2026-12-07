@@ -225,8 +225,8 @@ void Server::connectSourceList(SourceList* list, const Shared::Source& group)
             }
         }
 
-        if (auto group = std::dynamic_pointer_cast<Source::Group>(source)) {
-            connectSourceList(group->sourceList(), source);
+        if (auto nestedGroup = std::dynamic_pointer_cast<Source::Group>(source)) {
+            connectSourceList(nestedGroup->sourceList(), source);
         }
     };
 
@@ -279,7 +279,7 @@ bool Server::start()
     PairingCode pairing;
     if (!Identity::loadOrCreatePairingCode(directory, certificate, m_pairingCode, error) ||
         !Identity::parsePairingCode(m_pairingCode, pairing) ||
-        !m_network.configureServer(certificate, privateKey, pairing.secret, m_listenPort) ||
+        !m_network.configureServer(certificate, privateKey, pairing.secret, m_listenPort, m_listenAddress) ||
         !m_network.startTCPServer()) {
         m_error = !error.isEmpty()                  ? error
                   : m_network.lastError().isEmpty() ? tr("Could not create secure pairing credentials.")
@@ -363,6 +363,12 @@ void Server::setListenPort(quint16 port)
         return;
     m_listenPort = port;
     emit portChanged();
+}
+
+void Server::setListenAddress(const QHostAddress& address)
+{
+    if (!m_active && !address.isNull())
+        m_listenAddress = address;
 }
 
 void Server::setPort(int port)

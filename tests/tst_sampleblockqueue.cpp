@@ -104,7 +104,7 @@ private slots:
 
     void frameCounterCannotWrapIntoValidData()
     {
-        if (sizeof(std::size_t) < sizeof(std::uint64_t))
+        if constexpr (sizeof(std::size_t) < sizeof(std::uint64_t))
             QSKIP("Counter-boundary fixture requires 64-bit size_t.");
         audio::SampleBlockQueue queue(1, 2, 2);
         const float input[]{0, 0};

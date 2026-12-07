@@ -583,7 +583,7 @@ QString MeterPlot::thdnValue() const
     if (level < 1) {
         return QString("%1").arg(level * 10, 0, 'f', 1) + QString::fromUtf8("‰");
     } else {
-        return QString("%1\%").arg(level, 0, 'f', 1);
+        return QString("%1%").arg(level, 0, 'f', 1);
     }
 }
 

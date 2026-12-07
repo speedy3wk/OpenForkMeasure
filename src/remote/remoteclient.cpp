@@ -1205,8 +1205,8 @@ void Client::processData(QHostAddress senderAddress, [[maybe_unused]] int sender
         }
 
         if (message == "added" && !item) {
-            auto data = document["data"].toObject();
-            auto groupUuid = QUuid::fromString(data["group"].toString());
+            auto sourceData = document["data"].toObject();
+            auto groupUuid = QUuid::fromString(sourceData["group"].toString());
             item = addItem(serverId, sourceId, document["objectName"].toString(), host, groupUuid);
             requestChanged(item);
             requestUpdate(item);

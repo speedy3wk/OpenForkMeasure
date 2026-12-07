@@ -51,7 +51,8 @@ public:
     void setTcpCallback(tcpCallback callback) noexcept;
     void setTcpReceiver(createTCPReceiver receiverCreator) noexcept;
     bool configureServer(const QSslCertificate& certificate, const QSslKey& key, const QByteArray& secret,
-                         quint16 port = DEFAULT_PORT);
+                         quint16 port = DEFAULT_PORT,
+                         const QHostAddress& listenAddress = QHostAddress(QHostAddress::AnyIPv4));
     bool replaceServerSecret(const QByteArray& secret);
     void setPeerCredentials(const QByteArray& fingerprint, const QByteArray& secret);
     QString lastError() const;
@@ -86,6 +87,7 @@ private:
     QByteArray m_peerFingerprint;
     QByteArray m_peerSecret;
     quint16 m_listenPort = DEFAULT_PORT;
+    QHostAddress m_listenAddress{QHostAddress::AnyIPv4};
     QString m_error;
     int m_inFlight = 0;
     int m_handshakes = 0;
