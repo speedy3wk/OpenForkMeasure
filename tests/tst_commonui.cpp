@@ -76,6 +76,128 @@ private slots:
         QCOMPARE(settings.status(), QSettings::NoError);
     }
 
+    void menuWidthFollowsTextAndDynamicEntries()
+    {
+        QQmlEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls.Basic as Controls
+            import OpenForkMeasure.Design as Design
+            Window {
+                width: 1200; height: 800
+                property Design.MenuItem addedItem
+                function appendEntry(): void {
+                    addedItem = extraEntry.createObject(menu.contentItem);
+                    menu.addItem(addedItem);
+                }
+                function removeEntry(): void {
+                    menu.removeItem(addedItem);
+                    addedItem.destroy();
+                    addedItem = null;
+                }
+                Component {
+                    id: extraEntry
+                    Design.MenuItem { text: "A dynamically inserted menu entry with a much longer title" }
+                }
+                Design.Menu {
+                    id: menu
+                    objectName: "menu"
+                    popupType: Controls.Popup.Item
+                    Design.MenuItem { objectName: "entry"; text: "Update Selected Layout..." }
+                }
+            }
+        )",
+                          inlineUrl("MenuSizing.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.get());
+        auto* menu = root->findChild<QObject*>("menu");
+        auto* entry = root->findChild<QQuickItem*>("entry");
+        QVERIFY(window && menu && entry);
+        window->show();
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        QTRY_VERIFY(menu->property("availableWidth").toReal() >= entry->implicitWidth());
+        const auto initialWidth = menu->property("width").toReal();
+
+        QVERIFY(entry->setProperty("text", QStringLiteral("A substantially longer translated menu entry")));
+        QTRY_VERIFY(menu->property("width").toReal() > initialWidth);
+        QTRY_VERIFY(menu->property("availableWidth").toReal() >= entry->implicitWidth());
+        QVERIFY(entry->setProperty("text", QStringLiteral("Update Selected Layout...")));
+        QTRY_COMPARE(menu->property("width").toReal(), initialWidth);
+
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "appendEntry"));
+        QTRY_VERIFY(menu->property("width").toReal() > initialWidth);
+        auto* added = root->property("addedItem").value<QQuickItem*>();
+        QVERIFY(added);
+        QTRY_VERIFY(menu->property("availableWidth").toReal() >= added->implicitWidth());
+        QVERIFY(QMetaObject::invokeMethod(root.get(), "removeEntry"));
+        QTRY_COMPARE(menu->property("width").toReal(), initialWidth);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
+    void menuWidthIncludesShortcutsAndSubmenuArrow()
+    {
+        QQmlEngine engine;
+        QList<QQmlError> warnings;
+        connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError>& errors) { warnings.append(errors); });
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls.Basic as Controls
+            import OpenForkMeasure.App as App
+            import OpenForkMeasure.Design as Design
+            Window {
+                width: 1200; height: 800
+                Design.Menu {
+                    objectName: "menu"
+                    popupType: Controls.Popup.Item
+                    App.ActionMenuItem {
+                        objectName: "entry"
+                        action: Controls.Action { text: "Add Standard Line"; shortcut: "Ctrl+Shift+L" }
+                    }
+                    Design.Menu {
+                        title: "Recent Projects With A Longer Translated Title"
+                        Design.MenuItem { text: "Clear Menu" }
+                    }
+                }
+            }
+        )",
+                          inlineUrl("ActionMenuSizing.qml"));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.get());
+        auto* menu = root->findChild<QObject*>("menu");
+        auto* entry = root->findChild<QQuickItem*>("entry");
+        QVERIFY(window && menu && entry);
+        QVERIFY(!entry->property("shortcutText").toString().isEmpty());
+        window->show();
+        QVERIFY(QMetaObject::invokeMethod(menu, "open"));
+        auto* content = entry->property("contentItem").value<QQuickItem*>();
+        QVERIFY(content);
+        QTRY_VERIFY(content->width() >= content->implicitWidth());
+
+        QQuickItem* submenuEntry = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, submenuEntry), Q_ARG(int, 1)));
+        QVERIFY(submenuEntry);
+        auto* submenuContent = submenuEntry->property("contentItem").value<QQuickItem*>();
+        auto* arrow = submenuEntry->property("arrow").value<QQuickItem*>();
+        QVERIFY(submenuContent && arrow);
+        QTRY_VERIFY(submenuContent->width() >= submenuContent->implicitWidth());
+        QTRY_VERIFY(submenuContent->x() + submenuContent->width() - submenuContent->property("rightPadding").toReal() <=
+                    arrow->x());
+
+        const auto initialWidth = menu->property("width").toReal();
+        auto font = entry->property("font").value<QFont>();
+        font.setPointSize(30);
+        QVERIFY(entry->setProperty("font", font));
+        QTRY_VERIFY(menu->property("width").toReal() > initialWidth);
+        QTRY_VERIFY(content->width() >= content->implicitWidth());
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.isEmpty() ? QString() : warnings.first().toString()));
+    }
+
     void collapsedPropertiesKeepPanelAndRestoreHeight()
     {
         QObject plot;

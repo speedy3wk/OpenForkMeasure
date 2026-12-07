@@ -17,6 +17,11 @@ safe-area insets on mobile devices.
 
 ## Menus and keyboard shortcuts
 
+Non-native menus size to their widest entry, including keyboard shortcuts,
+checkmarks and submenu arrows, and update when labels or entries change.
+Native macOS menus retain system sizing. An ellipsis at the end of a command
+that opens a dialog is intentional, not a truncated label.
+
 **View** switches between **Analysis** and **Measurements** and between dark
 and light mode; each entry names the target state. Full screen is offered only
 where the platform supports it. Every command has one entry in the shortcut

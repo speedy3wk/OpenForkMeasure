@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
@@ -27,6 +29,15 @@ Basic.Menu {
             open();
     }
 
+    implicitWidth: {
+        let itemWidth = 0;
+        for (let index = 0; index < control.count; ++index) {
+            const item = control.itemAt(index) as Basic.MenuItem;
+            if (item)
+                itemWidth = Math.max(itemWidth, item.implicitContentWidth + item.leftPadding + item.rightPadding, item.implicitBackgroundWidth + item.leftInset + item.rightInset);
+        }
+        return Math.max(control.implicitBackgroundWidth + control.leftInset + control.rightInset, itemWidth + control.leftPadding + control.rightPadding);
+    }
     padding: Theme.spacingSmall
     font.pointSize: Theme.fontSizeMenu
     closePolicy: Basic.Popup.CloseOnEscape | Basic.Popup.CloseOnPressOutside

@@ -90,6 +90,8 @@ Covered behavior:
   rejection of reserved and unmodified keys, reassignment, reset and
   persistence of overrides
 - Menu toggles naming their target mode/appearance
+- Non-native menu widths follow translated labels, inserted/removed entries
+  and larger fonts, with room for shortcuts and submenu arrows.
 - Command-line parsing for the headless server (`--headless`, `--remote-port`,
   `--remote-control`, `--remote-generator`, `--print-pairing-code`,
   `--data-dir`), including rejected ports, a generator grant without control
