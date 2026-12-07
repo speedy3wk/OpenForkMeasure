@@ -24,7 +24,7 @@ Basic.Button {
     contentItem: Text {
         text: control.text
         font: control.font
-        color: control.highlighted ? Theme.onAccent : control.destructive ? Theme.danger : Theme.foreground
+        color: control.highlighted ? Theme.accentForeground : control.destructive ? Theme.danger : Theme.foreground
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight

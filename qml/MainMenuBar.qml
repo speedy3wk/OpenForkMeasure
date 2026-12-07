@@ -29,7 +29,7 @@ Design.MenuBar {
     required property FileDialog projectOpenDialog
     required property FileDialog projectSaveDialog
 
-    Menu {
+    Design.Menu {
         title: qsTr("&File")
 
         ActionMenuItem {
@@ -40,7 +40,7 @@ Design.MenuBar {
             action: menuBar.actions.openProject
         }
 
-        Menu {
+        Design.Menu {
             id: recentFilesMenu
 
             title: qsTr("Recent Projects")
@@ -138,7 +138,7 @@ Design.MenuBar {
         }
     }
 
-    Menu {
+    Design.Menu {
         title: qsTr("&Analysis")
 
         ActionMenuItem {
@@ -218,7 +218,7 @@ Design.MenuBar {
         }
     }
 
-    Menu {
+    Design.Menu {
         title: qsTr("&Measurements")
 
         ActionMenuItem {
@@ -230,7 +230,7 @@ Design.MenuBar {
         }
     }
 
-    Menu {
+    Design.Menu {
         title: qsTr("&View")
 
         ActionMenuItem {
@@ -254,7 +254,7 @@ Design.MenuBar {
         }
     }
 
-    Menu {
+    Design.Menu {
         title: qsTr("&Help")
 
         ActionMenuItem {

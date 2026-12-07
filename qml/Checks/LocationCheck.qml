@@ -381,7 +381,7 @@ Design.InlineEditor {
                         text: stepItem.done ? "\u2713" : String(stepItem.index + 1)
                         font.pointSize: Design.Theme.fontSizeBody
                         font.weight: Font.DemiBold
-                        color: stepItem.current || stepItem.done ? Design.Theme.onAccent : Design.Theme.secondary
+                        color: stepItem.current || stepItem.done ? Design.Theme.accentForeground : Design.Theme.secondary
                     }
                 }
 

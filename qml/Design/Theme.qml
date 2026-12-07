@@ -86,7 +86,7 @@ QtObject {
     readonly property color positive: palette.positive
 
     // Text and icons drawn on top of an `accent` or `danger` fill.
-    readonly property color onAccent: dark ? "#152540" : "#FFFFFF"
+    readonly property color accentForeground: dark ? "#152540" : "#FFFFFF"
 
     // Checkmark drawn on a user-chosen trace color; stays white in both themes.
     readonly property color onSwatch: "#FFFFFF"

@@ -5,7 +5,7 @@ import OpenForkMeasure
 import OpenForkMeasure.Design as Design
 
 // Native menus (macOS) render the shortcut from the action; this content item shows it elsewhere.
-Controls.MenuItem {
+Design.MenuItem {
     id: control
 
     readonly property string shortcutText: action && action.shortcut && typeof action.shortcut === "string" ? ShortcutRegistry.displayText(action.shortcut) : ""
@@ -27,19 +27,5 @@ Controls.MenuItem {
             font: control.font
             color: Design.Theme.secondary
         }
-    }
-
-    Binding {
-        target: control
-        property: "palette.highlight"
-        value: Design.Theme.selection
-        when: Qt.platform.os !== "osx"
-    }
-
-    Binding {
-        target: control
-        property: "palette.highlightedText"
-        value: Design.Theme.foreground
-        when: Qt.platform.os !== "osx"
     }
 }
