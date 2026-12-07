@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: User documentation
+    url: https://github.com/speedy3wk/OpenForkMeasure/blob/main/docs/README.md
+    about: Features, measurement profiles and their limits.
+  - name: Report a security vulnerability
+    url: https://github.com/speedy3wk/OpenForkMeasure/security/advisories/new
+    about: Report security problems privately.

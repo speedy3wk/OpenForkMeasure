@@ -1,0 +1,96 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search the [existing issues](https://github.com/speedy3wk/OpenForkMeasure/issues) first.
+        Security problems belong in a private report, not in a public issue.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown in the About dialog, or the commit you built from.
+      placeholder: OpenForkMeasure 1.0.0 / commit abc1234
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - macOS arm64
+        - macOS x86_64
+        - Windows x64
+        - Windows arm64
+        - Linux x86_64
+        - Linux aarch64
+        - iOS / iPadOS
+        - Android
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system version
+      placeholder: macOS 26.1, Windows 11 24H2, Ubuntu 24.04, …
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installation
+      options:
+        - Release package
+        - Built from source
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Analysis
+        - Measurements (Job, Point, Measurement, Recording)
+        - Report
+        - Input and audio device
+        - Calibration
+        - Remote control
+        - Build and packaging
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: input
+    attributes:
+      label: Audio interface and microphone
+      description: Model, sample rate and channel count, if relevant.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log output, build log or crash report
+      description: Pasted text is formatted as code automatically.
+      render: text
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Screenshots or report excerpts
+      description: Remove personal data from workspaces, reports and screenshots before attaching them.
