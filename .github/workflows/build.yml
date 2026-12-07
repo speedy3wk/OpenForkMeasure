@@ -87,14 +87,12 @@ jobs:
             qt_arch: win64_msvc2022_64
             msvc_arch: x64
             vcpkg_triplet: x64-windows
-            crt_arch: x64
           - os: Windows
             runner: windows-11-arm
             arch: arm64
             qt_arch: win64_msvc2022_arm64
             msvc_arch: arm64
             vcpkg_triplet: arm64-windows
-            crt_arch: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
 
@@ -139,45 +137,54 @@ jobs:
           cache-key-prefix: qt-split-repository-v1
 
       - name: Configure
+        id: configure
         run: >-
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"
           -DOPENFORKMEASURE_BUILD_TESTS=ON
           -DOPENFORKMEASURE_GRAPHICS_BACKEND=OPENGL
 
+      # Checks after Configure run independently (!cancelled()), so one failing
+      # check neither hides the others nor prevents packaging. Any failure still
+      # fails the job.
       - name: Build tests
+        id: tests
         run: cmake --build build --target OpenForkMeasureTests --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Check C++ formatting
-        if: runner.os == 'Linux' && matrix.arch == 'x86_64'
+        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.arch == 'x86_64' }}
         run: |
           python3 -m venv "$RUNNER_TEMP/clang-format"
           "$RUNNER_TEMP/clang-format/bin/python" -m pip install "clang-format==21.1.8"
           CLANG_FORMAT="$RUNNER_TEMP/clang-format/bin/clang-format" scripts/clang-format.sh --check
 
       - name: Lint QML
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.configure.outcome == 'success' }}
         run: |
           scripts/check-qml-strings.sh
           scripts/qml-format-check.sh
           cmake --build build --target all_qmllint --parallel 4
 
       - name: Enforce QML compiler ratchet
-        if: runner.os == 'Linux'
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.configure.outcome == 'success' }}
         run: scripts/qml-report.sh --ratchet build/qml-report.md
 
       - name: Test
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
         run: ctest --test-dir build --output-on-failure
 
       - name: Build application
+        id: app
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
         run: cmake --build build --target OpenForkMeasure --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Verify application architecture
-        shell: bash
+        id: verify
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: |
           case "$RUNNER_OS" in
-            Linux) file build/OpenForkMeasure | grep -q "${{ matrix.arch == 'aarch64' && 'ARM aarch64' || 'x86-64' }}" ;;
-            Windows) file build/OpenForkMeasure.exe | grep -Eq "${{ matrix.arch == 'arm64' && 'Aarch64|ARM64' || 'x86-64' }}" ;;
+            Linux) grep -q "${{ matrix.arch == 'aarch64' && 'ARM aarch64' || 'x86-64' }}" <<< "$(file build/OpenForkMeasure)" ;;
+            Windows) grep -Eq "${{ matrix.arch == 'arm64' && 'Aarch64|ARM64' || 'x86-64' }}" <<< "$(file build/OpenForkMeasure.exe)" ;;
           esac
 
       - name: Report compiler warnings
@@ -185,56 +192,67 @@ jobs:
         run: scripts/ci-report-warnings.sh "$RUNNER_TEMP/build.log" "${{ runner.os }}"
 
       - name: Package Linux AppImage
-        if: needs.meta.outputs.package == 'true' && runner.os == 'Linux'
+        if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.verify.outcome == 'success' && runner.os == 'Linux' }}
         env:
           VERSION: ${{ needs.meta.outputs.version }}
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
-          mkdir -p dist
+          # linuxdeploy leaves its AppDir next to the output; keep it out of dist/.
+          mkdir -p dist "$RUNNER_TEMP/appimage"
+          appimage="OpenForkMeasure-$VERSION-linux-${{ matrix.arch }}.AppImage"
           OFM_QT_PREFIX="$QT_ROOT_DIR" \
-            scripts/package-linux.sh appimage build \
-            "dist/OpenForkMeasure-$VERSION-linux-${{ matrix.arch }}.AppImage"
+            scripts/package-linux.sh appimage build "$RUNNER_TEMP/appimage/$appimage"
+          mv "$RUNNER_TEMP/appimage/$appimage" dist/
 
-      - name: Package Windows
-        if: needs.meta.outputs.package == 'true' && runner.os == 'Windows'
+      - name: Package Linux Flatpak
+        if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.verify.outcome == 'success' && runner.os == 'Linux' }}
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          sudo apt-get install -y flatpak flatpak-builder
+          # Ubuntu 24.04 blocks the unprivileged user namespaces bubblewrap needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          OFM_LINUX_BUILD="$PWD/build" OFM_FLATPAK_BUILD="$RUNNER_TEMP/flatpak" OFM_QT_PREFIX="$QT_ROOT_DIR" \
+            scripts/build-flatpak.sh
+          mkdir -p dist
+          cp "$RUNNER_TEMP"/flatpak/*.flatpak "dist/OpenForkMeasure-$VERSION-linux-${{ matrix.arch }}.flatpak"
+
+      - name: Install Inno Setup
+        if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.verify.outcome == 'success' && runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = @(
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            $setup = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+            Invoke-WebRequest -Uri 'https://jrsoftware.org/download.php/is.exe' -OutFile $setup
+            $process = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/ALLUSERS' -Wait -PassThru
+            if ($process.ExitCode) { throw "Inno Setup installation failed ($($process.ExitCode))" }
+            $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          }
+          & $iscc '/?' | Select-Object -First 1
+          "OFM_ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Package Windows ZIP and installer
+        if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.verify.outcome == 'success' && runner.os == 'Windows' }}
         shell: pwsh
         env:
           VERSION: ${{ needs.meta.outputs.version }}
-          CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
-          CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
-          $ErrorActionPreference = 'Stop'
-          $app = 'dist/OpenForkMeasure'
-          New-Item -ItemType Directory -Force $app | Out-Null
-          Copy-Item build/OpenForkMeasure.exe $app
-          windeployqt --release --no-compiler-runtime --qmldir qml "$app/OpenForkMeasure.exe"
-          if ($LASTEXITCODE) { throw 'windeployqt failed' }
-          # App-local MSVC runtime, so no separate VC++ redistributable install is needed.
-          Copy-Item "$env:VCToolsRedistDir/${{ matrix.crt_arch }}/Microsoft.VC143.CRT/*.dll" $app
-          $opensslNames = if ("${{ matrix.arch }}" -eq "arm64") {
-            @("libssl-3-arm64.dll", "libcrypto-3-arm64.dll")
-          } else {
-            @("libssl-3-x64.dll", "libcrypto-3-x64.dll")
-          }
-          Copy-Item ($opensslNames | ForEach-Object { Join-Path "$env:OPENSSL_ROOT_DIR/bin" $_ }) $app
-          $license = (Select-String -Path build/CMakeCache.txt -Pattern '^OPENFORKMEASURE_OPENSSL_LICENSE:FILEPATH=(.+)$').Matches[0].Groups[1].Value
-          New-Item -ItemType Directory -Force "$app/licenses/OpenSSL" | Out-Null
-          Copy-Item $license "$app/licenses/OpenSSL/"
-          if ($env:CERTIFICATE_PFX) {
-            $pfx = Join-Path $env:RUNNER_TEMP 'codesign.pfx'
-            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERTIFICATE_PFX))
-            signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfx /p $env:CERTIFICATE_PASSWORD "$app/OpenForkMeasure.exe"
-            $signed = $LASTEXITCODE
-            Remove-Item $pfx
-            if ($signed) { throw 'signtool failed' }
-          } else {
+          if (-not $env:WINDOWS_CERTIFICATE_PFX) {
             Write-Output '::notice title=Windows package::Not Authenticode-signed (no WINDOWS_CERTIFICATE_PFX secret); SmartScreen will warn. See docs/SIGNING.md.'
           }
-          Compress-Archive -Path $app -DestinationPath "dist/OpenForkMeasure-$env:VERSION-windows-${{ matrix.arch }}.zip"
-          Remove-Item -Recurse $app
+          ./scripts/package-windows.ps1 -BuildDir build -OutputDir dist -Arch ${{ matrix.arch }} -Version $env:VERSION
 
       - name: Upload package
-        if: needs.meta.outputs.package == 'true'
+        if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.verify.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.os }}-${{ matrix.arch }}
@@ -277,6 +295,7 @@ jobs:
           xcrun --find metallib
 
       - name: Configure
+        id: configure
         run: >-
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DOPENSSL_ROOT_DIR="$OPENSSL_ROOT_DIR"
@@ -284,15 +303,21 @@ jobs:
           -DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL
 
       - name: Build tests
+        id: tests
         run: cmake --build build --target OpenForkMeasureTests --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Test
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
         run: ctest --test-dir build --output-on-failure
 
       - name: Build application
+        id: app
+        if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
         run: cmake --build build --target OpenForkMeasure --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Verify application architecture
+        id: verify
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: test "$(lipo -archs build/OpenForkMeasure.app/Contents/MacOS/OpenForkMeasure)" = "${{ matrix.arch }}"
 
       - name: Report compiler warnings
@@ -300,11 +325,13 @@ jobs:
         run: scripts/ci-report-warnings.sh "$RUNNER_TEMP/build.log" macOS
 
       - name: Create app bundle
-        if: needs.meta.outputs.package == 'true'
+        id: bundle
+        if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.verify.outcome == 'success' }}
         run: cmake --build build --target OpenForkMeasureDeploy
 
       - name: Sign and notarize
-        if: needs.meta.outputs.package == 'true'
+        id: sign
+        if: ${{ !cancelled() && steps.bundle.outcome == 'success' }}
         env:
           CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
           CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -344,7 +371,8 @@ jobs:
           security delete-keychain "$keychain"
 
       - name: Collect package
-        if: needs.meta.outputs.package == 'true'
+        id: collect
+        if: ${{ !cancelled() && steps.sign.outcome == 'success' }}
         env:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
@@ -352,7 +380,7 @@ jobs:
           cp build/deploy/OpenForkMeasure-macOS.zip "dist/OpenForkMeasure-$VERSION-macos-${{ matrix.arch }}.zip"
 
       - name: Upload package
-        if: needs.meta.outputs.package == 'true'
+        if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: package-macOS-${{ matrix.arch }}
@@ -463,6 +491,7 @@ jobs:
             -DQT_ANDROID_SIGN_APK="${SIGN:+ON}"
 
       - name: Build APK
+        id: apk
         env:
           QT_ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
           QT_ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
@@ -471,6 +500,7 @@ jobs:
         run: cmake --build build-android --target apk --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Build tests
+        if: ${{ !cancelled() }}
         run: |
           "$QT_ROOT_DIR/bin/qt-cmake" -S . -B build-android-tests -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
@@ -491,7 +521,8 @@ jobs:
         run: scripts/ci-report-warnings.sh "$RUNNER_TEMP/build.log" Android
 
       - name: Collect package
-        if: needs.meta.outputs.package == 'true'
+        id: collect
+        if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.apk.outcome == 'success' }}
         env:
           VERSION: ${{ needs.meta.outputs.version }}
           SIGN: ${{ steps.key.outputs.sign }}
@@ -509,7 +540,7 @@ jobs:
           fi
 
       - name: Upload package
-        if: needs.meta.outputs.package == 'true'
+        if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: package-Android
@@ -562,6 +593,7 @@ jobs:
           -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
 
       - name: Compile
+        id: compile
         run: cmake --build build-ios --config Release --parallel 4 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Report compiler warnings
@@ -569,7 +601,8 @@ jobs:
         run: scripts/ci-report-warnings.sh "$RUNNER_TEMP/build.log" iOS
 
       - name: Collect package
-        if: needs.meta.outputs.package == 'true'
+        id: collect
+        if: ${{ !cancelled() && needs.meta.outputs.package == 'true' && steps.compile.outcome == 'success' }}
         env:
           VERSION: ${{ needs.meta.outputs.version }}
         run: |
@@ -581,7 +614,7 @@ jobs:
           (cd "$RUNNER_TEMP/ios-payload" && zip -qry "$GITHUB_WORKSPACE/dist/OpenForkMeasure-$VERSION-ios-unsigned.ipa" Payload)
 
       - name: Upload package
-        if: needs.meta.outputs.package == 'true'
+        if: ${{ !cancelled() && steps.collect.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: package-iOS
@@ -589,13 +622,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [meta, desktop, macos, sanitizers, android, ios]
-    runs-on: ubuntu-latest
+  packages:
+    # Collects every package that was built, even when tests or other platforms
+    # failed; missing packages are listed in the run summary.
+    if: ${{ !cancelled() && needs.meta.outputs.package == 'true' }}
+    needs: [meta, desktop, macos, android, ios]
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
-    permissions:
-      contents: write
 
     steps:
       - uses: actions/download-artifact@v4
@@ -604,9 +637,59 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Checksums
+      - name: Checksums and completeness
         working-directory: dist
-        run: sha256sum -- * | tee SHA256SUMS
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          shopt -s nullglob
+          files=(*)
+          [ "${#files[@]}" -gt 0 ] || { echo "::error title=Packages::No package was built."; exit 1; }
+          sha256sum -- "${files[@]}" | tee SHA256SUMS
+          {
+            echo "## Packages $VERSION"
+            echo
+            echo '| Package | Status |'
+            echo '| --- | --- |'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for expected in \
+            linux-x86_64.AppImage linux-aarch64.AppImage \
+            linux-x86_64.flatpak linux-aarch64.flatpak \
+            windows-x64.zip windows-x64-setup.exe \
+            windows-arm64.zip windows-arm64-setup.exe \
+            macos-arm64.zip macos-x86_64.zip \
+            'android-arm64*.apk' ios-unsigned.ipa
+          do
+            match="$(find . -maxdepth 1 -name "OpenForkMeasure-$VERSION-$expected" -printf '%f\n' -quit)"
+            if [ -n "$match" ]; then
+              echo "| $match | ok |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "| $expected | **missing** |" >> "$GITHUB_STEP_SUMMARY"
+              echo "::warning title=Missing package::$expected"
+            fi
+          done
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenForkMeasure-${{ needs.meta.outputs.version }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [meta, desktop, macos, sanitizers, android, ios, packages]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: OpenForkMeasure-${{ needs.meta.outputs.version }}
+          path: dist
 
       - name: Draft release
         uses: softprops/action-gh-release@v2

@@ -87,10 +87,11 @@ build.bat setup
 build.bat doctor
 build.bat
 build.bat test
+build.bat deploy
 ```
 
 `build.bat setup` detects the native Windows architecture and installs CMake,
-Ninja, Python, Git, the Visual Studio 2022 C++ Build Tools, the pinned Qt 6.12
+Ninja, Python, Git, Inno Setup 6, the Visual Studio 2022 C++ Build Tools, the pinned Qt 6.12
 MSVC kit and OpenSSL through vcpkg. Native x64 hosts receive the x64 kit and
 Windows on ARM hosts receive the ARM64 kit. Visual Studio installation requires
 an Administrator Command Prompt or PowerShell window. The script is idempotent;
@@ -98,6 +99,13 @@ installed prerequisites are reused. Toolchains are stored under
 `%USERPROFILE%\ofm-windows` by default. Set `OFM_WINDOWS_ROOT` to move them or
 `OFM_WINDOWS_ARCH=x64` / `arm64` to override detection. ARM64 setup also
 installs the matching x64 Qt kit as host tools.
+`build.bat deploy` builds the app and runs `scripts/package-windows.ps1`, which
+writes the portable ZIP and the Inno Setup installer
+(`OpenForkMeasure-<version>-windows-<arch>[-setup].{zip,exe}`) to
+`build-windows-<arch>\deploy`. The CI workflow uses the same script. With
+`WINDOWS_CERTIFICATE_PFX` (base64 `.pfx`) and `WINDOWS_CERTIFICATE_PASSWORD`
+set, the executable and installer are Authenticode-signed; `OFM_ISCC`
+overrides the `ISCC.exe` location.
 
 Set `OFM_QT_PREFIX`, `OFM_QT_HOST_ROOT`, `VCPKG_ROOT` and `OPENSSL_ROOT_DIR` to
 use existing installations instead. `build.bat` discovers `vswhere`, loads
@@ -198,7 +206,7 @@ build time and SHA-256. It only collects; build the packages first:
 | iOS | unsigned `.ipa` | Xcode build (`Release-iphoneos`) |
 | Android | `.apk` (unsigned unless a keystore is configured) | target `apk` |
 | Linux | `.flatpak` bundle plus the CI AppImage | `./build.sh linux-deploy`; shared AppDir preparation |
-| Windows | zip passed via `OFM_WINDOWS_PACKAGE` | Windows build (MSVC, or llvm-mingw cross-build from macOS) |
+| Windows | portable `.zip` and Inno Setup `-setup.exe`; zip passed via `OFM_WINDOWS_PACKAGE` | `build.bat deploy` (MSVC), or llvm-mingw cross-build from macOS (zip only) |
 
 Build directories are platform-named: `build-macos`, `build-macos-opengl`,
 `build-linux`, `build-windows-x64`/`build-windows-arm64`, `build-ios` and

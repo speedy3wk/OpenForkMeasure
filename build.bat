@@ -14,6 +14,8 @@ if /i "%mode%"=="doctor" goto doctor
 if /i "%mode%"=="local" goto build
 if /i "%mode%"=="windows" goto build
 if /i "%mode%"=="test" goto test
+if /i "%mode%"=="deploy" goto deploy
+if /i "%mode%"=="windows-deploy" goto deploy
 
 echo Unsupported command: %mode% 1>&2
 goto help_error
@@ -148,6 +150,13 @@ if errorlevel 1 exit /b %errorlevel%
 ctest --preset %OFM_CMAKE_PRESET%
 exit /b %errorlevel%
 
+:deploy
+call :build
+if errorlevel 1 exit /b %errorlevel%
+for %%P in ("%CD%\build-windows-%OFM_WINDOWS_ARCH%") do set "OFM_DEPLOY_BUILD=%%~fP"
+powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\package-windows.ps1" -BuildDir "%OFM_DEPLOY_BUILD%" -OutputDir "%OFM_DEPLOY_BUILD%\deploy" -Arch %OFM_WINDOWS_ARCH%
+exit /b %errorlevel%
+
 :clean
 for %%D in (build-windows-x64 build-windows-arm64) do (
     if exist "%%D" rmdir /s /q "%%D"
@@ -155,13 +164,14 @@ for %%D in (build-windows-x64 build-windows-arm64) do (
 exit /b 0
 
 :help
-echo Usage: build.bat [setup^|doctor^|local^|windows^|test^|clean^|help]
+echo Usage: build.bat [setup^|doctor^|local^|windows^|test^|deploy^|clean^|help]
 echo.
 echo Commands:
-echo   setup           Install CMake, Ninja, Python, Git, VS C++ tools, Qt and OpenSSL
+echo   setup           Install CMake, Ninja, Python, Git, VS C++ tools, Inno Setup, Qt and OpenSSL
 echo   doctor          Check the native Windows build prerequisites
 echo   local, windows  Build the Windows app (default)
 echo   test            Build and run Windows tests
+echo   deploy          Build the portable ZIP and installer in build-windows-^<arch^>\deploy
 echo   clean           Remove local CMake build directories only
 echo   help            Show this help
 echo.
@@ -172,5 +182,5 @@ echo Requires Windows 10/11, Visual Studio 2022 Build Tools, Qt 6.12+ and OpenSS
 exit /b 0
 
 :help_error
-echo Usage: build.bat [setup^|doctor^|local^|windows^|test^|clean^|help] 1>&2
+echo Usage: build.bat [setup^|doctor^|local^|windows^|test^|deploy^|clean^|help] 1>&2
 exit /b 1

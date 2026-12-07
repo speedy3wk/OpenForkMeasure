@@ -102,8 +102,11 @@ signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f codesig
 signtool verify /pa /v OpenForkMeasure.exe
 ```
 
-The CI package contains `OpenForkMeasure.exe`, Qt (via `windeployqt`), the
-app-local MSVC runtime and OpenSSL, so no separate installation is needed.
+The CI packages contain `OpenForkMeasure.exe`, Qt (via `windeployqt`), the
+app-local MSVC runtime and OpenSSL, so no separate installation is needed. The
+portable ZIP and the Inno Setup installer are built from the same folder by
+`scripts/package-windows.ps1` (also `build.bat deploy`); with the secrets
+present it signs both the executable and the installer.
 
 ## Android: release keystore
 

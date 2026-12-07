@@ -193,6 +193,22 @@ function Install-WingetPackage {
     Refresh-Path
 }
 
+function Get-InnoSetupCompiler {
+    $candidates = @(
+        $env:OFM_ISCC,
+        (Get-CommandPath "ISCC.exe"),
+        (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+        (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe"),
+        (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe")
+    )
+    foreach ($candidate in $candidates) {
+        if ($candidate -and (Test-Path $candidate)) {
+            return $candidate
+        }
+    }
+    return $null
+}
+
 function Install-VisualStudio {
     if (Get-VisualStudio) {
         return
@@ -421,6 +437,9 @@ function Invoke-Doctor {
     Write-Host ("[{0}] OpenSSL runtime DLLs: {1}" -f $(if ($dllsOk) { "ok" } else { "fail" }), $(if ($dllsOk) { "found" } else { "missing" }))
     $failed = $failed -or -not $dllsOk
 
+    $iscc = Get-InnoSetupCompiler
+    Write-Host ("[{0}] Inno Setup 6 (deploy only): {1}" -f $(if ($iscc) { "ok" } else { "warn" }), $(if ($iscc) { $iscc } else { "not found" }))
+
     if ($failed) {
         throw "The Windows build environment is incomplete. Run 'build.bat setup' or set OFM_QT_PREFIX, VCPKG_ROOT and OPENSSL_ROOT_DIR."
     }
@@ -451,6 +470,9 @@ Install-WingetPackage "Kitware.CMake" "cmake.exe"
 Install-WingetPackage "Ninja-build.Ninja" "ninja.exe"
 Install-WingetPackage "Python.Python.3.12" "python.exe"
 Install-WingetPackage "Git.Git" "git.exe"
+if (-not (Get-InnoSetupCompiler)) {
+    Install-WingetPackage "JRSoftware.InnoSetup" "ISCC.exe"
+}
 Install-VisualStudio
 Install-Qt
 Install-Vcpkg

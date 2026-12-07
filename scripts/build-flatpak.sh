@@ -63,6 +63,7 @@ state_dir="$work/state"
 flatpak-builder \
     --user \
     --force-clean \
+    --disable-rofiles-fuse \
     --install-deps-from=flathub \
     --repo="$repo_dir" \
     "$state_dir" \

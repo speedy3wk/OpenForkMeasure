@@ -177,6 +177,7 @@ scripts/setup-linux.sh --doctor
 build.bat setup
 build.bat doctor
 build.bat
+build.bat deploy
 ```
 
 The iOS build requires Xcode. iOS and Android cross-builds also require their

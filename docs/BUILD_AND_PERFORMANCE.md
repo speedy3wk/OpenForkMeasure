@@ -64,10 +64,10 @@ off or reports a failure without re-entering the same mutex.
 The chart regression suite covers both notification paths without native capture.
 
 CI uses GitHub's current `*-latest` runner images and a pinned Qt release
-(`QT_VERSION` in the workflow). It runs on pushes to `main`, `v*` tags, pull
-requests and manual dispatch; changes that only touch `docs/` or Markdown do
-not trigger it. A newer push or PR update cancels the superseded run; tag runs
-are never cancelled.
+(`QT_VERSION` in the workflow). It runs only on manual dispatch
+(*Actions → Build → Run workflow*); the push, tag and pull-request triggers are
+commented out in the workflow. A newer run on the same ref cancels the
+superseded one; tag runs are never cancelled.
 
 | Job | Runner | Build | Checks |
 | --- | --- | --- | --- |
@@ -81,6 +81,10 @@ The Release test builds check what is shipped; the sanitizer job keeps debug
 assertions. Compiler warnings do not fail a job: `scripts/ci-report-warnings.sh`
 turns GCC/Clang and MSVC (`/W4`) warnings from the build log into annotations and
 a job-summary list. Failing tests, `qmllint` findings and build errors fail the job.
+After configuration, test build, tests, lint and the application build run
+independently, so one failure neither hides other results nor prevents
+packaging: a package is produced whenever the application itself builds (and,
+on desktop, passes the architecture check).
 OpenSSL builds are cached per platform, keyed on `cmake/BuildOpenSSL.cmake`.
 
 On Unix, `scripts/qml-report.sh` runs the QML lint gate, classifies compiler
@@ -95,15 +99,21 @@ Packaging runs for a `v*` tag (which must match the CMake project version) or
 for a manual run with *package* enabled:
 
 - macOS x86_64 and arm64 ZIPs;
-- Windows x64 and arm64 ZIPs (`windeployqt`, app-local MSVC runtime, OpenSSL);
+- Windows x64 and arm64 portable ZIPs and Inno Setup installers
+  (`-setup.exe`), both from `scripts/package-windows.ps1` (`windeployqt`,
+  app-local MSVC runtime, OpenSSL), the same script as `build.bat deploy`;
 - Linux x86_64 and aarch64 AppImages (`linuxdeploy`);
-- native Linux Flatpak bundles (`flatpak-builder`, generated from the same
-  `linuxdeploy` AppDir preparation);
+- Linux x86_64 and aarch64 Flatpak bundles (`scripts/build-flatpak.sh`,
+  generated from the same `linuxdeploy` AppDir preparation);
 - an Android arm64 APK (signed when a keystore secret exists, otherwise `-unsigned.apk`);
 - an unsigned iOS arm64 IPA (`-ios-unsigned.ipa`; installation requires Apple
   signing and a provisioning profile).
 
-Tags also create a draft GitHub release with `SHA256SUMS`. Signing is optional
+Each platform uploads a `package-*` artifact; the `packages` job then merges
+all available packages, even when tests or other platforms failed, into one
+`OpenForkMeasure-<version>` artifact with `SHA256SUMS` and lists missing
+packages in the run summary. Tags also create a draft GitHub release from that
+artifact; a release requires every job to pass. Signing is optional
 and driven by repository secrets; see [Signing and distribution](SIGNING.md).
 
 Metal jobs download and verify the runner's Metal toolchain. The Android job
