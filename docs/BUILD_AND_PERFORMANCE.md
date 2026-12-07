@@ -134,7 +134,10 @@ Native tests are built and run before the full application, so test failures
 are reported without waiting for chart compilation. Android test executables
 are built but not run in CI. Windows tests force Qt's
 stderr logging; otherwise Qt Test may send failure details only to the Windows
-debugger when run through CTest.
+debugger when run through CTest. Windows test executables are placed in
+`<build>/tests`, not next to the application, and CTest prepends the Qt kit and
+OpenSSL `bin` directories to `PATH`; the `windeployqt` copy of Qt beside the
+application contains only the native platform plugin, not `offscreen`.
 Archive write-failure tests block the exact next output path with a directory,
 then remove that blocker for retry; they do not rename a directory containing
 the still-open archive lock, which Windows prevents.
