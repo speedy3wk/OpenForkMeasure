@@ -1023,7 +1023,11 @@ because a replayed value is not the profile's assessment. Values are those of
 the archive's running curves at the timeline bucket the cursor falls in, not
 recalculated profile windows; the archive's timeline rows carry the
 time-weighted levels and every supported rolling Leq window for A and C for
-this. Other meters (other raster windows, C or Z maxima, Z weighting) keep
+this. If a display bucket ends before the next recorded audio interval ends,
+the cursor uses the last recorded running value and its actual time. Explicitly
+unavailable values and clock gaps are not filled; missing raster values say
+"No valid recorded value", never wait for live audio.
+Other meters (other raster windows, C or Z maxima, Z weighting) keep
 their whole-recording value and caption. When the
 mouse leaves, every tile shows the whole recording again. Timeline properties
 select the visible curves and control automatic ranges and manual axes.

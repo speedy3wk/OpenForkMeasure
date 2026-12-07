@@ -192,6 +192,18 @@ const math::TimelineCurveValues* MeasurementTimelineSource::cursorCurves(const S
     if (next == current.intervals.begin())
         return nullptr;
     index = std::size_t(next - current.intervals.begin()) - 1;
+    const auto selected = index;
+    // Fine display buckets may end before an audio interval does. Keep the last
+    // recorded running state, not a future value or a recalculated window.
+    while (!std::isfinite(current.curves[index].seconds)) {
+        const auto& interval = current.intervals[index];
+        if (index == 0 || (interval.quality & (math::EnergyInterval::GapBefore | math::EnergyInterval::ClockUncertain |
+                                               math::EnergyInterval::DeviceDiscontinuity))) {
+            index = selected;
+            break;
+        }
+        --index;
+    }
     return &current.curves[index];
 }
 
@@ -216,15 +228,20 @@ bool MeasurementTimelineSource::cursorStatistic(const Snapshot& current, Abstrac
         [](quint64 value, const math::EnergyInterval& interval) { return value < interval.firstSample; });
     if (next == current.intervals.begin())
         return false;
-    const auto index = std::size_t(next - current.intervals.begin()) - 1;
+    auto index = std::size_t(next - current.intervals.begin()) - 1;
     const bool curves = current.curves.size() == current.intervals.size();
+    const math::TimelineCurveValues* running = nullptr;
+    if (statistic == LevelStatistic::Maximum || statistic == LevelStatistic::LeqMaximum ||
+        statistic == LevelStatistic::RasterMaximum)
+        running = cursorCurves(current, index);
     const double offset = math::Calibration::splOffsetDb;
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const auto& end = current.intervals[index];
 
     result = {};
     result.historical = true;
-    result.atSeconds = double(end.firstSample + end.sampleCount) / rate;
+    result.atSeconds = running && std::isfinite(running->seconds) ? running->seconds
+                                                                  : double(end.firstSample + end.sampleCount) / rate;
     result.value = nan;
 
     switch (statistic) {
@@ -441,7 +458,11 @@ math::Leq::LiveValue MeasurementTimelineSource::liveLeq(Weighting::Curve curve, 
                 result.db = std::isnan(db) ? db : db - math::Calibration::splOffsetDb;
                 result.seconds = minutes * 60.0;
                 result.complete = !std::isnan(db);
-                result.atSeconds = curves->seconds;
+                result.atSeconds =
+                    std::isfinite(curves->seconds)
+                        ? curves->seconds
+                        : double(current->intervals[index].firstSample + current->intervals[index].sampleCount) /
+                              current->sampleRate;
                 return result;
             }
         }
@@ -456,7 +477,12 @@ double MeasurementTimelineSource::cursorLevelSeconds(Weighting::Curve curve) con
     if (!current->historical || (curve != Weighting::A && curve != Weighting::C))
         return std::numeric_limits<double>::quiet_NaN();
     const auto* curves = cursorCurves(*current, index);
-    return curves ? curves->seconds : std::numeric_limits<double>::quiet_NaN();
+    if (!curves)
+        return std::numeric_limits<double>::quiet_NaN();
+    return std::isfinite(curves->seconds)
+               ? curves->seconds
+               : double(current->intervals[index].firstSample + current->intervals[index].sampleCount) /
+                     current->sampleRate;
 }
 
 math::Leq::LiveValue MeasurementTimelineSource::liveLeqWindow(Weighting::Curve curve, unsigned int minutes) const

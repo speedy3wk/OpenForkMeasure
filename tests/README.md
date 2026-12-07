@@ -389,7 +389,9 @@ and warning visibility and dismissal in the measurement window, and that the His
 navigator starts on the whole recording, clamps requested ranges into it and saves its
 height with the layout; layout tests cover options saved with presets, and the meter tests cover History cursor values per statistic and their
 clearing on leaving, and the tiles a History offers (types, locked peak, level
-meters needing the cursor). The archive tests check the timeline rows against
+meters needing the cursor), including display buckets finer than the recorded
+audio intervals, unavailable clock values and the absence of live-audio waits
+in History. The archive tests check the timeline rows against
 the recording: time-weighted levels and the full rolling windows equal the
 profile levels.
 

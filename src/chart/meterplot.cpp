@@ -323,9 +323,12 @@ QString MeterPlot::statusText() const
                    ? tr("At %1 · %2 window").arg(formatElapsed(live.atSeconds), timeName().trimmed())
                    : tr("At %1 · no full %2 window yet").arg(formatElapsed(live.atSeconds), timeName().trimmed());
     if (m_type == LeqRaster) {
-        if (std::isnan(live.windowDb))
+        if (std::isnan(live.windowDb)) {
+            if (m_historyMode)
+                return tr("No valid recorded value");
             return live.windowSeconds > 0 ? tr("No value: clock discontinuity in this window")
                                           : tr("Waiting for timed audio");
+        }
         const auto window = timeName().trimmed();
         if (!std::isnan(live.atSeconds)) {
             const auto at = tr("At %1").arg(formatElapsed(live.atSeconds));

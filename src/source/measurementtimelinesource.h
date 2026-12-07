@@ -69,7 +69,7 @@ private:
     };
 
     std::shared_ptr<const Snapshot> snapshot() const;
-    //! The archive's running values at the History cursor's bucket; nullptr without a cursor or curves.
+    //! Last recorded running values through the cursor's bucket; nullptr without a cursor or curves.
     const math::TimelineCurveValues* cursorCurves(const Snapshot& current, std::size_t& index) const;
     //! currentWindow reads the clock window the cursor lies in instead of the highest one so far.
     bool cursorStatistic(const Snapshot& current, Abstract::LevelStatistic statistic, Weighting::Curve curve,

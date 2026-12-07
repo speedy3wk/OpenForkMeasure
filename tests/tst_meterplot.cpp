@@ -71,6 +71,7 @@
 #include "assessment/assessment.h"
 #include "common/timelineintervaljson.h"
 #include "source/measurementtimelinesource.h"
+#include "storage/timeseriesarchive.h"
 #include "worker/workerclient.h"
 #include "worker/workerserver.h"
 #include "common/recentfilesmodel.h"
@@ -937,6 +938,111 @@ private slots:
         source.setCursorSeconds(std::numeric_limits<double>::quiet_NaN());
         QVERIFY(std::isnan(source.levelStatistic(LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).atSeconds));
         QCOMPARE(source.levelStatistic(LevelStatistic::Leq, Weighting::A, Meter::Fast, 0).value + offset, 70.0);
+    }
+
+    void historyCursorReadsFineArchiveBuckets()
+    {
+        QTemporaryDir directory;
+        const storage::TimeSeriesFormat format{QUuid::createUuid(), QUuid::createUuid(), 48000,
+                                               math::Calibration::pressureScaleFromGainDb(0)};
+        storage::TimeSeriesArchive archive(directory.path(), format);
+        QVERIFY(archive.open());
+        QVector<math::EnergyInterval> intervals;
+        const qint64 epoch = 1735689600000;
+        for (quint64 second = 0; second < 3; ++second) {
+            math::EnergyInterval interval;
+            interval.firstSample = second * format.sampleRate;
+            interval.sampleCount = format.sampleRate;
+            interval.utcStartMs = epoch + qint64(second) * 1000;
+            interval.monotonicStartNs = 1000000000 + qint64(second) * 1000000000;
+            const double energy = 1e-6 * (second + 1);
+            interval.a = {true, energy * format.sampleRate, std::sqrt(energy), energy, energy, energy, energy};
+            interval.c = interval.a;
+            intervals.append(interval);
+        }
+        QVERIFY(archive.append(intervals));
+        storage::SourceArchiveClosure closure;
+        closure.sourceId = QUuid::createUuid();
+        closure.sourceSnapshot = {{"name", "Fine history buckets"}};
+        closure.channelCount = 1;
+        closure.observedFrames = 3 * format.sampleRate;
+        QVERIFY(archive.finalize(closure));
+        QString error;
+        QJsonArray rows;
+        QVERIFY2(
+            storage::TimeSeriesArchive::timeline(directory.path(), 0, 3, 60, rows, error, {}, QTimeZone::UTC, true),
+            qPrintable(error));
+        QCOMPARE(rows.size(), 60);
+        QVERIFY(!rows[20].toObject().contains("curves"));
+        auto source = std::make_shared<source::MeasurementTimelineSource>();
+        QVERIFY(source->update(recordingPoint({{"sampleRate", 48000}, {"durationSeconds", 3.0}, {"fastADb", 99.0}}),
+                               rows, true));
+        SourceList sources(nullptr, false);
+        sources.appendItem(Shared::Source(source));
+        Chart::MeterPlot meter;
+        meter.setCapabilities(0);
+        meter.setHistoryMode(true);
+        meter.setSourceList(&sources);
+        meter.setSource(source->uuid());
+        meter.setType(Chart::MeterPlot::LeqRaster);
+        meter.setCurve("A");
+
+        for (int i = 19; i < rows.size(); ++i) {
+            source->setCursorSeconds((i + 0.5) * 0.05);
+            const int completed = (i + 1) / 20;
+            const auto expected = rows[completed * 20 - 1].toObject().value("curves").toObject();
+            const auto window = source->liveLeqWindow(Weighting::A, 30);
+            QCOMPARE(window.atSeconds, double(completed));
+            QCOMPARE(window.windowDb + math::Calibration::splOffsetDb, expected["clock30mADb"].toDouble());
+            QCOMPARE(window.windowSeconds, double(completed));
+            QVERIFY(meter.atCursor());
+            QVERIFY(meter.value() != "unavailable");
+            QVERIFY(meter.statusText().startsWith("At "));
+            QVERIFY(meter.previewText().isEmpty());
+            meter.setMaximum(true);
+            QCOMPARE(meter.value(), QString::number(expected["clock30mADb"].toDouble(), 'f', 1));
+            meter.setMaximum(false);
+            meter.setType(Chart::MeterPlot::RMS);
+            QCOMPARE(meter.value(), QString::number(expected["fastADb"].toDouble(), 'f', 1));
+            QCOMPARE(source->cursorLevelSeconds(Weighting::A), double(completed));
+            meter.setMaximum(true);
+            QCOMPARE(meter.value(), QString::number(expected["fastMaximumADb"].toDouble(), 'f', 1));
+            meter.setMaximum(false);
+            meter.setType(Chart::MeterPlot::Leq);
+            meter.setTime("  1 min");
+            QCOMPARE(source->liveLeq(Weighting::A, "  1 min").atSeconds, double(completed));
+            QVERIFY(meter.atCursor());
+            QCOMPARE(meter.value(), QString("unavailable"));
+            QVERIFY(meter.statusText().startsWith("At "));
+            meter.setType(Chart::MeterPlot::LeqRaster);
+        }
+
+        // Before the first complete audio interval there is no recorded running value.
+        source->setCursorSeconds(0.025);
+        QCOMPARE(meter.value(), QString("unavailable"));
+        QCOMPARE(meter.statusText(), QString("No valid recorded value"));
+        meter.setType(Chart::MeterPlot::RMS);
+        QCOMPARE(meter.value(), QString("unavailable"));
+
+        // An explicitly unavailable recorded clock value is not replaced by an earlier one.
+        auto missing = rows[39].toObject();
+        auto curves = missing["curves"].toObject();
+        curves.remove("clock30mADb");
+        missing["curves"] = curves;
+        rows[39] = missing;
+        QVERIFY(source->update(recordingPoint({{"sampleRate", 48000}, {"durationSeconds", 3.0}}), rows, true));
+        source->setCursorSeconds(2.025);
+        meter.setType(Chart::MeterPlot::LeqRaster);
+        QCOMPARE(meter.value(), QString("unavailable"));
+        QCOMPARE(meter.statusText(), QString("No valid recorded value"));
+
+        auto gap = rows[20].toObject();
+        gap["gapBefore"] = true;
+        rows[20] = gap;
+        QVERIFY(source->update(recordingPoint({{"sampleRate", 48000}, {"durationSeconds", 3.0}}), rows, true));
+        source->setCursorSeconds(1.075);
+        QCOMPARE(meter.value(), QString("unavailable"));
+        QCOMPARE(meter.statusText(), QString("No valid recorded value"));
     }
 
     void historyTilesOfferOnlyWhatARecordingAnswers()
