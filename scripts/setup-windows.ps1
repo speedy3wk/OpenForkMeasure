@@ -222,11 +222,11 @@ function Install-VisualStudio {
     if (-not (Test-Path $installer) -or $Force) {
         Write-Step "Downloading Visual Studio 2026 Build Tools"
         if (-not $DryRun) {
-            Invoke-WebRequest "https://aka.ms/vs/18/stable/vs_BuildTools.exe" `
+            Invoke-WebRequest "https://aka.ms/vs/stable/vs_buildtools.exe" `
                 -OutFile $installer `
                 -UseBasicParsing
         } else {
-            Write-Host "+ Invoke-WebRequest https://aka.ms/vs/18/stable/vs_BuildTools.exe"
+            Write-Host "+ Invoke-WebRequest https://aka.ms/vs/stable/vs_buildtools.exe"
         }
     }
 
