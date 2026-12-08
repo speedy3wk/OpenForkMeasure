@@ -244,14 +244,37 @@ function Install-VisualStudio {
         Write-Host "+ $installer $($arguments -join ' ')"
         return
     }
+    Write-Host "+ $installer $($arguments -join ' ')"
+    $started = Get-Date
     # The bootstrapper is a GUI program; PowerShell does not wait for it with &.
     $process = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
+    $minutes = [math]::Round(((Get-Date) - $started).TotalMinutes, 1)
+    Write-Host "Installer exit code $($process.ExitCode) after $minutes min"
     # 3010: installed, restart required.
-    if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) {
-        throw "Visual Studio Build Tools installation failed with exit code $($process.ExitCode). Logs: $env:TEMP\dd_*.log"
+    if (($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) -or -not (Get-VisualStudio)) {
+        Write-VisualStudioDiagnostics $started
+        throw "Visual Studio 2026 Build Tools with $($Architecture.VsComponent) were not installed (exit code $($process.ExitCode))."
     }
-    if (-not (Get-VisualStudio)) {
-        throw "Visual Studio 2026 Build Tools with $($Architecture.VsComponent) were not found after installation."
+}
+
+function Write-VisualStudioDiagnostics([datetime]$Since) {
+    $vswhere = Get-VsWhere
+    if ($vswhere) {
+        Write-Host "Visual Studio installations:"
+        & $vswhere -all -prerelease -products * -format json | ConvertFrom-Json |
+            ForEach-Object {
+                Write-Host "  $($_.productId) $($_.installationVersion) complete=$($_.isComplete) $($_.installationPath)"
+            }
+    }
+    $logs = Get-ChildItem (Join-Path $env:TEMP "dd_*.log") -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -ge $Since } |
+        Sort-Object LastWriteTime
+    if (-not $logs) {
+        Write-Host "No Visual Studio installer logs in $env:TEMP since $Since."
+    }
+    foreach ($log in $logs) {
+        Write-Host "== $($log.FullName)"
+        Get-Content $log.FullName -Tail 30 | ForEach-Object { Write-Host "  $_" }
     }
 }
 
