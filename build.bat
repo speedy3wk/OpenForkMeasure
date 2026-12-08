@@ -26,10 +26,10 @@ if errorlevel 1 exit /b %errorlevel%
 set "VS_INSTALL="
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 if exist "%VSWHERE%" (
-    for /f "usebackq tokens=*" %%I in (`"%VSWHERE%" -latest -products * -requires %OFM_VS_COMPONENT% -property installationPath`) do set "VS_INSTALL=%%I"
+    for /f "usebackq tokens=*" %%I in (`"%VSWHERE%" -latest -products * -version [18.0^,^) -requires %OFM_VS_COMPONENT% -property installationPath`) do set "VS_INSTALL=%%I"
 )
 if not defined VS_INSTALL (
-    echo Visual Studio 2022 C++ Build Tools were not found. 1>&2
+    echo Visual Studio 2026 C++ Build Tools were not found. 1>&2
     echo Run "build.bat setup" or install the Desktop development with C++ workload. 1>&2
     exit /b 1
 )
@@ -188,7 +188,7 @@ echo The setup command detects x64 or arm64 and stores tools under OFM_WINDOWS_R
 echo OFM_WINDOWS_ROOT defaults to %%USERPROFILE%%\ofm-windows; OFM_WINDOWS_ARCH overrides detection.
 echo Set OFM_QT_PREFIX, OFM_QT_HOST_ROOT, VCPKG_ROOT and OPENSSL_ROOT_DIR to use existing installations.
 echo OFM_PACKAGE_VERSION overrides the package version in deploy file names.
-echo Requires Windows 10/11, Visual Studio 2022 Build Tools, Qt 6.12+ and OpenSSL 3.5+.
+echo Requires Windows 10/11, Visual Studio 2026 Build Tools, Qt 6.12+ and OpenSSL 3.5+.
 exit /b 0
 
 :help_error

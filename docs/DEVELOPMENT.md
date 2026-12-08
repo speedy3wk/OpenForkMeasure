@@ -93,7 +93,7 @@ For AppImage, the same AppStream component is named
 `OFM_PACKAGE_VERSION` overrides the version in package file names (CI uses it
 for untagged runs); otherwise the CMake project version is used.
 
-On Windows, the native build uses MSVC 2022 with Ninja. From Command Prompt,
+On Windows, the native build uses Visual Studio 2026 MSVC with Ninja. From Command Prompt,
 bootstrap a machine once and then check or build it:
 
 ```bat
@@ -105,7 +105,7 @@ build.bat deploy
 ```
 
 `build.bat setup` detects the native Windows architecture and installs CMake,
-Ninja, Python, Git, Inno Setup 6, the Visual Studio 2022 C++ Build Tools, the pinned Qt 6.12
+Ninja, Python, Git, Inno Setup 6, the Visual Studio 2026 C++ Build Tools, the pinned Qt 6.12
 MSVC kit and OpenSSL through vcpkg. Native x64 hosts receive the x64 kit and
 Windows on ARM hosts receive the ARM64 kit. Visual Studio installation requires
 an Administrator Command Prompt or PowerShell window. The script is idempotent;

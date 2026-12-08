@@ -145,6 +145,7 @@ function Get-VisualStudio {
     $installation = & $vswhere `
         -latest `
         -products * `
+        -version "[18.0,)" `
         -requires $Architecture.VsComponent `
         -property installationPath 2>$null
     if ($LASTEXITCODE -eq 0 -and $installation) {
@@ -219,13 +220,13 @@ function Install-VisualStudio {
 
     $installer = Join-Path $env:TEMP "vs_BuildTools.exe"
     if (-not (Test-Path $installer) -or $Force) {
-        Write-Step "Downloading Visual Studio 2022 Build Tools"
+        Write-Step "Downloading Visual Studio 2026 Build Tools"
         if (-not $DryRun) {
-            Invoke-WebRequest "https://aka.ms/vs/17/release/vs_BuildTools.exe" `
+            Invoke-WebRequest "https://aka.ms/vs/18/stable/vs_BuildTools.exe" `
                 -OutFile $installer `
                 -UseBasicParsing
         } else {
-            Write-Host "+ Invoke-WebRequest https://aka.ms/vs/17/release/vs_BuildTools.exe"
+            Write-Host "+ Invoke-WebRequest https://aka.ms/vs/18/stable/vs_BuildTools.exe"
         }
     }
 
