@@ -39,6 +39,24 @@ GeneratorThread::GeneratorThread(QObject* parent)
       m_audioStream(nullptr), m_sources(), m_gain(-6.f), m_duration(1.f), m_type(0), m_frequency(1000),
       m_startFrequency(20), m_endFrequency(20000), m_enabled(false), m_evenPolarity(false)
 {
+    // Sources are created before the thread starts: m_sources stays immutable afterwards,
+    // so other threads may read it without synchronization. The children move with moveToThread().
+    m_sources << new PinkNoise(this);
+    m_sources << new WhiteNoise(this);
+    m_sources << new SinNoise(this);
+    m_sources << new SinSweep(this);
+    m_sources << new MusicNoise(this);
+    m_sources << new BurstNoise(this);
+    m_sources << new MLSPlus(this);
+    m_sources << new BrownNoise(this);
+    m_sources << new SinBurst(this);
+
+    for (auto& source : m_sources) {
+        connect(source, &OutputDevice::sampleError, this, &GeneratorThread::deviceError);
+        connect(source, &OutputDevice::sampleOut, this, &GeneratorThread::sampleOut, Qt::DirectConnection);
+    }
+    connect(this, &QThread::finished, this, &GeneratorThread::finish);
+
     start();
     QObject::moveToThread(this);
     s_instance = this;
@@ -93,24 +111,6 @@ void GeneratorThread::setDuration(float duration)
     }
 }
 
-void GeneratorThread::init()
-{
-    m_sources << new PinkNoise(this);
-    m_sources << new WhiteNoise(this);
-    m_sources << new SinNoise(this);
-    m_sources << new SinSweep(this);
-    m_sources << new MusicNoise(this);
-    m_sources << new BurstNoise(this);
-    m_sources << new MLSPlus(this);
-    m_sources << new BrownNoise(this);
-    m_sources << new SinBurst(this);
-
-    for (auto& source : m_sources) {
-        connect(source, &OutputDevice::sampleError, this, &GeneratorThread::deviceError);
-        connect(source, &OutputDevice::sampleOut, this, &GeneratorThread::sampleOut, Qt::DirectConnection);
-    }
-    connect(this, SIGNAL(finished()), this, SLOT(finish()));
-}
 /*
  * finishes audio in current thread
  */

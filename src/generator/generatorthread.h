@@ -41,7 +41,6 @@ public:
     static GeneratorThread* getInstance();
 
 public slots:
-    void init();
     void finish();
 
     bool enabled() const { return m_enabled; }

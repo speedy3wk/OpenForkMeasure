@@ -21,8 +21,6 @@ Generator::Generator(Settings* settings, QObject* parent)
     : QObject(parent), m_thread(parent), m_settings(settings), m_autoShot(new AutoShotStateMachine(this)),
       m_uuid(QUuid::createUuid())
 {
-    QMetaObject::invokeMethod(&m_thread, "init", Qt::QueuedConnection);
-
     connect(&m_thread, SIGNAL(enabledChanged(bool)), this, SIGNAL(enabledChanged(bool)), Qt::QueuedConnection);
     connect(&m_thread, SIGNAL(evenPolarityChanged(bool)), this, SIGNAL(evenPolarityChanged(bool)),
             Qt::QueuedConnection);
