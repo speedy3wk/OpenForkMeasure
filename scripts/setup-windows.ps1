@@ -245,9 +245,14 @@ function Install-VisualStudio {
         return
     }
     Write-Host "+ $installer $($arguments -join ' ')"
+    Wait-VisualStudioInstaller
+    if (Get-VisualStudio) {
+        return
+    }
     $started = Get-Date
-    # The bootstrapper is a GUI program; PowerShell does not wait for it with &.
     $process = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
+    # The bootstrapper may return while the Visual Studio Installer still works.
+    Wait-VisualStudioInstaller
     $minutes = [math]::Round(((Get-Date) - $started).TotalMinutes, 1)
     Write-Host "Installer exit code $($process.ExitCode) after $minutes min"
     # 3010: installed, restart required.
@@ -257,14 +262,32 @@ function Install-VisualStudio {
     }
 }
 
+function Get-VisualStudioInstallerProcess {
+    Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        $_.ProcessName -in @("vs_installer", "vs_installershell", "vs_setup_bootstrapper") -or
+        $_.ProcessName -like "vs_BuildTools*" -or
+        ($_.ProcessName -eq "setup" -and $_.Path -like "*\Microsoft Visual Studio\Installer\*")
+    }
+}
+
+function Wait-VisualStudioInstaller {
+    $started = Get-Date
+    while (Get-VisualStudioInstallerProcess) {
+        $minutes = [math]::Round(((Get-Date) - $started).TotalMinutes, 1)
+        Write-Host "Visual Studio Installer is running; waiting ($minutes min)"
+        Start-Sleep -Seconds 10
+    }
+}
+
 function Write-VisualStudioDiagnostics([datetime]$Since) {
     $vswhere = Get-VsWhere
     if ($vswhere) {
         Write-Host "Visual Studio installations:"
-        & $vswhere -all -prerelease -products * -format json | ConvertFrom-Json |
-            ForEach-Object {
-                Write-Host "  $($_.productId) $($_.installationVersion) complete=$($_.isComplete) $($_.installationPath)"
-            }
+        # Windows PowerShell 5.1 emits a JSON array as one object; assign first to enumerate it.
+        $instances = & $vswhere -all -prerelease -products * -format json | Out-String | ConvertFrom-Json
+        foreach ($instance in $instances) {
+            Write-Host "  $($instance.productId) $($instance.installationVersion) complete=$($instance.isComplete) $($instance.installationPath)"
+        }
     }
     $logs = Get-ChildItem (Join-Path $env:TEMP "dd_*.log") -ErrorAction SilentlyContinue |
         Where-Object { $_.LastWriteTime -ge $Since } |
