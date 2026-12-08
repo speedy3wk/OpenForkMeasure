@@ -231,26 +231,26 @@ function Install-VisualStudio {
     }
 
     Write-Step "Installing Visual Studio C++ Build Tools"
-    try {
-        Invoke-Native $installer @(
-            "--quiet",
-            "--wait",
-            "--norestart",
-            "--nocache",
-            "--add", "Microsoft.VisualStudio.Workload.VCTools",
-            "--add", $Architecture.VsComponent,
-            "--includeRecommended"
-        )
-    } catch {
-        if ($DryRun) {
-            return
-        }
-        $vs = Get-VisualStudio
-        if (-not $vs) {
-            throw
-        }
+    $arguments = @(
+        "--quiet",
+        "--wait",
+        "--norestart",
+        "--nocache",
+        "--add", "Microsoft.VisualStudio.Workload.VCTools",
+        "--add", $Architecture.VsComponent,
+        "--includeRecommended"
+    )
+    if ($DryRun) {
+        Write-Host "+ $installer $($arguments -join ' ')"
+        return
     }
-    if (-not $DryRun -and -not (Get-VisualStudio)) {
+    # The bootstrapper is a GUI program; PowerShell does not wait for it with &.
+    $process = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
+    # 3010: installed, restart required.
+    if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) {
+        throw "Visual Studio Build Tools installation failed with exit code $($process.ExitCode). Logs: $env:TEMP\dd_*.log"
+    }
+    if (-not (Get-VisualStudio)) {
         throw "Visual Studio 2026 Build Tools with $($Architecture.VsComponent) were not found after installation."
     }
 }
