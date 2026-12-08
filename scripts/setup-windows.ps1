@@ -218,7 +218,7 @@ function Install-VisualStudio {
         throw "Visual Studio Build Tools are missing. Re-run PowerShell as Administrator once to install the C++ workload."
     }
 
-    $installer = Join-Path $env:TEMP "vs_BuildTools.exe"
+    $installer = Join-Path $env:TEMP "vs_BuildTools_18.exe"
     if (-not (Test-Path $installer) -or $Force) {
         Write-Step "Downloading Visual Studio 2026 Build Tools"
         if (-not $DryRun) {
@@ -249,6 +249,9 @@ function Install-VisualStudio {
         if (-not $vs) {
             throw
         }
+    }
+    if (-not $DryRun -and -not (Get-VisualStudio)) {
+        throw "Visual Studio 2026 Build Tools with $($Architecture.VsComponent) were not found after installation."
     }
 }
 
