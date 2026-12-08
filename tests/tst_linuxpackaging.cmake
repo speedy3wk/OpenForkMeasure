@@ -15,6 +15,8 @@ foreach(helper_directory bin libexec)
             Qt/plugins/sqldrivers/libqsqlite.so openssl/lib/libssl.so.3 openssl/lib/libcrypto.so.3)
         file(WRITE "${root}/${path}" "fixture ${path}\n")
     endforeach()
+    # package-linux.sh compares the OpenSSL version text of the bundled libcrypto.
+    file(WRITE "${root}/openssl/lib/libcrypto.so.3" "fixture OpenSSL 3.5.4 30 Sep 2025\n")
     file(WRITE "${qt}/bin/qmake" [=[#!/bin/sh
 [ "$1" = -query ] && [ "$2" = QT_INSTALL_LIBEXECS ] || exit 2
 printf '%s\n' "$MOCK_QT_LIBEXECS"
