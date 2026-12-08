@@ -159,6 +159,10 @@ Quick Controls, Quick Effects, Linguist tools) and OpenSSL 3.5+.
 # macOS (Homebrew)
 brew install cmake ninja qtbase qtdeclarative qttools openssl
 
+# Ubuntu setup
+scripts/setup-linux.sh
+scripts/setup-linux.sh --doctor
+
 # macOS or Linux: build for this computer
 ./build.sh
 
@@ -169,13 +173,7 @@ brew install cmake ninja qtbase qtdeclarative qttools openssl
 ./build.sh test
 ./build.sh deploy         # packages for this computer (macOS ZIP; Linux AppImage and Flatpak)
 
-# Native Ubuntu setup (one time)
-scripts/setup-linux.sh
-scripts/setup-linux.sh --doctor
-./build.sh linux
-./build.sh deploy
-
-# Windows Command Prompt (one-time bootstrap)
+# Windows Command Prompt
 build.bat setup
 build.bat doctor
 build.bat
