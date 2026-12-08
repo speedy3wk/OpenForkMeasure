@@ -64,7 +64,8 @@ if [[ -z "$qt_prefix" ]]; then
     esac
 fi
 [[ -x "$qt_prefix/bin/qmake" ]] || fail "Qt qmake was not found. Set OFM_QT_PREFIX."
-qmlimportscanner="$qt_prefix/bin/qmlimportscanner"
+qt_libexecs="$("$qt_prefix/bin/qmake" -query QT_INSTALL_LIBEXECS)"
+qmlimportscanner="$qt_libexecs/qmlimportscanner"
 [[ -x "$qmlimportscanner" ]] ||
     fail "Qt qmlimportscanner was not found at $qmlimportscanner."
 

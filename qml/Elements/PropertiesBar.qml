@@ -44,7 +44,8 @@ Item {
             return;
         }
 
-        const item = propertiesStack.replace(propertiesComponent, {
+        // Panels without a data object (target trace, remote) declare no dataObject property.
+        const item = propertiesStack.replace(propertiesComponent, pushObject === undefined ? {} : {
             dataObject: pushObject
         });
         if (!item) {
@@ -113,6 +114,7 @@ Item {
     StackView {
         id: propertiesStack
 
+        objectName: "propertiesStack"
         anchors.fill: parent
         anchors.margins: 12
         visible: !propertiesBar.collapsed

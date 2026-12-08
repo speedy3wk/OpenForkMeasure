@@ -584,6 +584,12 @@ if(UNIX)
             "${CMAKE_CURRENT_SOURCE_DIR}/tst_qmlreport.py")
         set_tests_properties(qmlreport PROPERTIES
             ENVIRONMENT "QML_REPORT_BASH=${OPENFORKMEASURE_REPORT_BASH}")
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            add_test(NAME linuxpackaging COMMAND "${CMAKE_COMMAND}"
+                "-DPACKAGE_SCRIPT=${PROJECT_SOURCE_DIR}/scripts/package-linux.sh"
+                "-DTEST_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/linuxpackaging"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tst_linuxpackaging.cmake")
+        endif()
     endif()
 endif()
 set_tests_properties(measurementui PROPERTIES

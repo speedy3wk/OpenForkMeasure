@@ -385,6 +385,8 @@ Roboto Regular and Bold. Roboto is licensed under Apache-2.0; its license text i
 compiled into the resources and installed with the application
 (`share/licenses/OpenForkMeasure/Roboto`, `Resources/licenses/Roboto` in the macOS
 bundle). Every target that renders reports lists `fonts/fonts.qrc` in its resources.
+The UI uses Roboto too: `appfonts::install()` makes it the application font in
+the app and in every UI test, so layout tests measure the same text on every host.
 
 #### Remote report protocol
 

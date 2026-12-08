@@ -10,6 +10,7 @@
 #include "audio/client.h"
 #include "audio/devicemodel.h"
 #include "common/appearance.h"
+#include "common/appfonts.h"
 #include "common/qmlservices.h"
 #include "common/settings.h"
 #include "common/shortcutregistry.h"
@@ -104,6 +105,7 @@ class AutoShotTest : public QObject
 private slots:
     void initTestCase()
     {
+        QVERIFY(appfonts::install());
         testisolation::isolateAppData(testisolation::uniqueName("AutoShotTests"));
         QVERIFY(audio::Client::getInstance()->setInputOpener(
             [](const QString&, InputDevice* endpoint, const audio::Format& format) {

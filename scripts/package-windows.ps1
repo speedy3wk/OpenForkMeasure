@@ -75,6 +75,17 @@ if (-not $env:OPENSSL_ROOT_DIR) {
     throw "OPENSSL_ROOT_DIR is not set."
 }
 $iscc = Find-InnoSetupCompiler
+$crtDirectories = @(Get-ChildItem -LiteralPath (Join-Path $env:VCToolsRedistDir $Arch) `
+    -Directory -Filter "Microsoft.VC*.CRT")
+if ($crtDirectories.Count -ne 1) {
+    throw "Expected one MSVC CRT directory for $Arch under $env:VCToolsRedistDir; found $($crtDirectories.Count)."
+}
+$crtDirectory = $crtDirectories[0].FullName
+foreach ($name in @("msvcp140.dll", "vcruntime140.dll")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $crtDirectory $name))) {
+        throw "MSVC runtime library is missing: $crtDirectory\$name"
+    }
+}
 
 $baseName = "OpenForkMeasure-$Version-windows-$Arch"
 $app = Join-Path $OutputDir "OpenForkMeasure"
@@ -91,7 +102,7 @@ Invoke-Native "windeployqt" @(
     (Join-Path $app "OpenForkMeasure.exe")
 )
 # App-local MSVC runtime, so no separate VC++ redistributable install is needed.
-Copy-Item (Join-Path $env:VCToolsRedistDir "$Arch\Microsoft.VC143.CRT\*.dll") $app
+Copy-Item (Join-Path $crtDirectory "*.dll") $app
 foreach ($name in @("libssl-3-$Arch.dll", "libcrypto-3-$Arch.dll")) {
     Copy-Item (Join-Path $env:OPENSSL_ROOT_DIR "bin\$name") $app
 }

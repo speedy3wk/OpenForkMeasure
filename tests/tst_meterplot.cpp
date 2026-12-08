@@ -9,7 +9,6 @@
 #include <QAbstractItemModelTester>
 #include <QDir>
 #include <QEventPoint>
-#include <QFontDatabase>
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QStyleHints>
@@ -56,6 +55,7 @@
 #include "generator/generatorthread.h"
 #include "generator/generator.h"
 #include "common/appearance.h"
+#include "common/appfonts.h"
 #include "common/autosaver.h"
 #include "common/notifier.h"
 #include "model/targettrace.h"
@@ -2690,11 +2690,7 @@ private slots:
 
     void initTestCase()
     {
-        if (qEnvironmentVariableIsSet("OPENFORKMEASURE_TEST_ANALYSIS_GPU")) {
-            for (const auto* font : {":/fonts/osm.ttf", ":/fonts/Roboto/Regular.ttf", ":/fonts/Roboto/Bold.ttf",
-                                     ":/fonts/Roboto/BoldItalic.ttf", ":/fonts/Roboto/Italic.ttf"})
-                QVERIFY(QFontDatabase::addApplicationFont(QString::fromLatin1(font)) >= 0);
-        }
+        QVERIFY(appfonts::install());
         const auto restartName = qEnvironmentVariable("OPENFORKMEASURE_RESTART_TEST_NAME");
         // The restart test's write phase must leave its data for the read phase.
         testisolation::isolateAppData(restartName.isEmpty() ? testisolation::uniqueName("ChartTests") : restartName,
@@ -7593,29 +7589,41 @@ private slots:
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                               item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
         };
-        const auto stepCombo = [window, &clickItem](QQuickItem* combo, Qt::Key stepKey) {
+        auto* propertiesBar = window->property("propertiesBar").value<QObject*>();
+        QVERIFY(propertiesBar);
+        auto* propertiesStack = propertiesBar->findChild<QObject*>("propertiesStack");
+        QVERIFY(propertiesStack);
+        const auto stepCombo = [window, propertiesStack, &clickItem, &findVisibleItem](const QString& name,
+                                                                                   Qt::Key stepKey) {
+            if (!QTest::qWaitFor([&] { return !propertiesStack->property("busy").toBool(); }) ||
+                !QQuickTest::qWaitForPolish(window))
+                return false;
+            auto* combo = qobject_cast<QQuickItem*>(findVisibleItem(window->contentItem(), name));
+            if (!combo || !combo->isEnabled())
+                return false;
             QPointer<QObject> popup = combo->property("popup").value<QObject*>();
-            QVERIFY(popup);
+            if (!popup)
+                return false;
             clickItem(combo);
-            QTRY_VERIFY(popup && popup->property("visible").toBool());
+            if (!QTest::qWaitFor([&] { return popup && popup->property("opened").toBool(); }))
+                return false;
             QTest::keyClick(window, stepKey);
             QTest::keyClick(window, Qt::Key_Return);
+            return QTest::qWaitFor([&] { return !popup || !popup->property("visible").toBool(); });
         };
         clickItem(cellAt(0, 0));
         QQuickItem* rows = nullptr;
         QQuickItem* columns = nullptr;
         QTRY_VERIFY((rows = window->findChild<QQuickItem*>("numericMeterRows")) && rows->isVisible());
         QTRY_VERIFY((columns = window->findChild<QQuickItem*>("numericMeterColumns")) && columns->isVisible());
-        stepCombo(rows, Qt::Key_Down);
+        QVERIFY(stepCombo("numericMeterRows", Qt::Key_Down));
         QTRY_COMPARE(numeric->rows(), 2);
         QTRY_VERIFY(cellFits(1, 0, 2, 1));
-        stepCombo(columns, Qt::Key_Down);
+        QVERIFY(stepCombo("numericMeterColumns", Qt::Key_Down));
         QTRY_COMPARE(numeric->columns(), 2);
         QTRY_VERIFY(cellFits(0, 0, 2, 2));
         QTRY_VERIFY(cellFits(1, 1, 2, 2));
 
-        auto* propertiesBar = window->property("propertiesBar").value<QObject*>();
-        QVERIFY(propertiesBar);
         const auto propertiesObject = [propertiesBar, &engine] {
             const auto value = propertiesBar->property("currentObject");
             // AOT-compiled object literals may arrive as QVariantMap rather than QJSValue.
@@ -7629,7 +7637,7 @@ private slots:
         QCOMPARE(propertiesObject().property("meter").toQObject(), removedMeter.data());
         rows = window->findChild<QQuickItem*>("numericMeterRows");
         QVERIFY(rows && rows->isVisible());
-        stepCombo(rows, Qt::Key_Up);
+        QVERIFY(stepCombo("numericMeterRows", Qt::Key_Up));
         QTRY_COMPARE(numeric->rows(), 1);
         QTRY_VERIFY(removedMeter.isNull());
         QTRY_VERIFY(!propertiesObject().isObject() || propertiesObject().property("meter").toQObject());
@@ -7641,7 +7649,7 @@ private slots:
         QCOMPARE(propertiesObject().property("meter").toQObject(), removedColumn.data());
         columns = window->findChild<QQuickItem*>("numericMeterColumns");
         QVERIFY(columns && columns->isVisible());
-        stepCombo(columns, Qt::Key_Up);
+        QVERIFY(stepCombo("numericMeterColumns", Qt::Key_Up));
         QTRY_COMPARE(numeric->columns(), 1);
         QTRY_VERIFY(removedColumn.isNull());
         QTRY_VERIFY(!propertiesObject().isObject() || propertiesObject().property("meter").toQObject());

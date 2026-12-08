@@ -59,6 +59,7 @@
 #include "model/metertablemodel.h"
 #include "audio/stream.h"
 #include "common/appearance.h"
+#include "common/appfonts.h"
 #include "common/notifier.h"
 #include "common/qmlservices.h"
 #include "common/settings.h"
@@ -2560,6 +2561,28 @@ private slots:
                 return origin.x() >= 0 && origin.x() + narrowStop->width() <= windows.secondWindow->width() + 1;
             }(),
             3000);
+        auto font = windows.second->property("font").value<QFont>();
+        font.setPixelSize(28);
+        QVERIFY(windows.second->setProperty("font", font));
+        windows.secondWindow->resize(760, 540);
+        auto* tabs = windows.second->findChild<QQuickItem*>("measurementPages");
+        QVERIFY(tabs);
+        QVERIFY(tabs->setProperty(
+            "model", QVariantList{QVariantMap{{"value", static_cast<int>(MeasurementPage::Summary)},
+                                             {"text", "Long translated summary"}},
+                                  QVariantMap{{"value", static_cast<int>(MeasurementPage::Live)}, {"text", "Live"}},
+                                  QVariantMap{{"value", static_cast<int>(MeasurementPage::Events)}, {"text", "Events"}},
+                                  QVariantMap{{"value", static_cast<int>(MeasurementPage::History)}, {"text", "History"}}}));
+        QVERIFY(QQuickTest::qWaitForPolish(windows.secondWindow));
+        for (auto* item : {narrowStop, tabs})
+            QTRY_VERIFY_WITH_TIMEOUT(
+                [&] {
+                    const auto origin = item->mapToScene(QPointF());
+                    return item->isVisible() && origin.x() >= 0 && origin.y() >= 0 &&
+                           origin.x() + item->width() <= windows.secondWindow->width() &&
+                           origin.y() + item->height() <= windows.secondWindow->height();
+                }(),
+                3000);
         QVERIFY2(windows.warnings.isEmpty(), qPrintable(windows.firstWarning()));
     }
 
@@ -5681,6 +5704,8 @@ private slots:
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
+    if (!appfonts::install())
+        return 1;
     // Each run starts with fresh, isolated settings instead of reusing earlier layouts.
     testisolation::isolateAppData(testisolation::uniqueName("MeasurementUiTests"));
     MeasurementUiTest test;

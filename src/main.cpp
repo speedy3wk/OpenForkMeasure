@@ -18,7 +18,6 @@
 #include <QApplication>
 #include <QCryptographicHash>
 #include <QElapsedTimer>
-#include <QFontDatabase>
 #include <QMessageBox>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
@@ -34,6 +33,7 @@
 #include "audio/eventaudioplayer.h"
 #include "chart/meterplot.h"
 #include "common/appearance.h"
+#include "common/appfonts.h"
 #include "common/autosaver.h"
 #include "common/logger.h"
 #include "common/notifier.h"
@@ -96,15 +96,6 @@ void configureApplicationIdentity()
     QCoreApplication::setOrganizationDomain("github.io");
 }
 
-void loadApplicationFonts()
-{
-    QFontDatabase::addApplicationFont(":/fonts/Roboto/Regular.ttf");
-    QFontDatabase::addApplicationFont(":/fonts/Roboto/Bold.ttf");
-    QFontDatabase::addApplicationFont(":/fonts/Roboto/BoldItalic.ttf");
-    QFontDatabase::addApplicationFont(":/fonts/Roboto/Italic.ttf");
-    QFontDatabase::addApplicationFont(":/fonts/osm.ttf");
-}
-
 void provideQmlServices(app::Application& services)
 {
     qmlservices::provide(services.settings());
@@ -148,7 +139,7 @@ int runWindowed(app::Application& services, const QElapsedTimer& startupTimer)
 {
     // kill and Ctrl+C end the event loop like closing the last window.
     app::ShutdownSignals shutdown;
-    loadApplicationFonts();
+    appfonts::install();
 
     QQmlApplicationEngine engine;
     provideQmlServices(services);

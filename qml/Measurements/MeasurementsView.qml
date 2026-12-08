@@ -1100,7 +1100,7 @@ Design.Pane {
             GridLayout {
                 id: titleBar
 
-                readonly property bool tabsInline: pageTabs.visible && width >= Design.Breakpoints.inlineTabs
+                readonly property bool tabsInline: pageTabs.visible && width >= Math.max(Design.Breakpoints.inlineTabs, pageTabs.implicitWidth + titleActions.implicitWidth + 2 * columnSpacing)
 
                 Layout.fillWidth: true
                 Layout.leftMargin: 20
@@ -1195,6 +1195,8 @@ Design.Pane {
                 }
 
                 RowLayout {
+                    id: titleActions
+
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
                     Layout.alignment: Qt.AlignRight

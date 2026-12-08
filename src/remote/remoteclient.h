@@ -65,7 +65,7 @@ public:
 struct GeneratorSnapshot {
     Q_GADGET
     QML_VALUE_TYPE(generatorSnapshot)
-    QML_UNCREATABLE("Generator state is provided by a remote snapshot")
+    QML_STRUCTURED_VALUE
     Q_PROPERTY(bool available MEMBER available FINAL)
     Q_PROPERTY(bool controlEnabled MEMBER controlEnabled FINAL)
     Q_PROPERTY(bool enabled MEMBER enabled FINAL)

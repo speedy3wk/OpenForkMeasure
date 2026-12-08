@@ -37,6 +37,7 @@
 #include <memory>
 
 #include "common/notifier.h"
+#include "common/appfonts.h"
 #include "common/qmlservices.h"
 #include "common/settings.h"
 #include "common/shortcutregistry.h"
@@ -1000,6 +1001,8 @@ private slots:
 int main(int argc, char** argv)
 {
     QApplication app(argc, argv);
+    if (!appfonts::install())
+        return 1;
     // Each run starts with fresh, isolated settings instead of reusing earlier layouts.
     testisolation::isolateAppData(testisolation::uniqueName("CommonUiTests"));
     CommonUiTest test;

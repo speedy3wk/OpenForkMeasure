@@ -4,12 +4,14 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QtTest>
+#include "common/appfonts.h"
 
 class DesignUiTest : public QObject
 {
     Q_OBJECT
 
 private slots:
+    void initTestCase() { QVERIFY(appfonts::install()); }
     void interactiveControlsHaveFocusAndAccessibility_data();
     void interactiveControlsHaveFocusAndAccessibility();
     void compactControlsAlignAndGrowWithText();

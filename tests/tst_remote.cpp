@@ -48,6 +48,7 @@
 #include "common/settings.h"
 #include "common/qmlservices.h"
 #include "common/appearance.h"
+#include "common/appfonts.h"
 #include "common/autosaver.h"
 #include "common/workingfolder.h"
 #include "common/recentfilesmodel.h"
@@ -787,6 +788,7 @@ void RemoteIdentityTest::generatorRequiresSeparateGrantAndReportsPending()
 
 void RemoteIdentityTest::initTestCase()
 {
+    QVERIFY(appfonts::install());
     testisolation::isolateAppData(testisolation::uniqueName("RemoteTests"));
     static ShortcutRegistry shortcutRegistry(nullptr);
     ShortcutRegistry::setInstance(&shortcutRegistry);
@@ -3615,11 +3617,13 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
                     QDir(screenshots).filePath(QString("remote-review-%1.png").arg(dark ? "dark" : "light"))));
             }
         }
+        QTRY_VERIFY_WITH_TIMEOUT(
+            host->hasFreshWorkspaceSnapshot() && host->host()->workerState() == QStringLiteral("ready"), 10000);
         QVERIFY(QMetaObject::invokeMethod(retryConfirmation, "accept"));
-        QVERIFY(navigationWindow->setProperty("font", originalFont));
-        navigationQuickWindow->resize(originalSize);
         QTRY_COMPARE_WITH_TIMEOUT(host->host()->recordingCommands().forMeasurement(measurementId).state,
                                   QString("acknowledged"), 10000);
+        QVERIFY(navigationWindow->setProperty("font", originalFont));
+        navigationQuickWindow->resize(originalSize);
         QVERIFY(!host->host()->recordingCommands().forMeasurement(measurementId).busy);
         QCOMPARE(worker.recordingFor(measurementId).state, QString("recording"));
         auto* navigationDashboard = findVisual(navigationQuickWindow->contentItem(), "measurementDashboard");

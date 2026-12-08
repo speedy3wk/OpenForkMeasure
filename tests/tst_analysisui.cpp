@@ -23,6 +23,7 @@
 #include <memory>
 
 #include "common/qmlservices.h"
+#include "common/appfonts.h"
 #include "common/settings.h"
 #include "common/shortcutregistry.h"
 #include "common/workingfolder.h"
@@ -283,6 +284,8 @@ private:
 int main(int argc, char** argv)
 {
     QGuiApplication app(argc, argv);
+    if (!appfonts::install())
+        return 1;
     // Each run starts with fresh, isolated settings instead of reusing earlier layouts.
     testisolation::isolateAppData(testisolation::uniqueName("AnalysisUiTests"));
     AnalysisUiTest test;

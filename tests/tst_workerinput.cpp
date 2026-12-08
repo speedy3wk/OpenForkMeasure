@@ -1483,7 +1483,8 @@ int main(int argc, char** argv)
                 auto* stream = new audio::Stream(actual);
                 stream->setDepth(8);
                 auto* timer = new QTimer(stream);
-                timer->setInterval(device == "flood" ? 50 : 5);
+                // Recover at the input rate instead of flooding the new subscription again.
+                timer->setInterval(device == "burst" && opens > 1 ? 85 : device == "flood" ? 50 : 5);
                 QObject::connect(stream, &audio::Stream::closeMe, stream, [stream, timer]() {
                     timer->stop();
                     stream->deleteLater();
