@@ -17,7 +17,8 @@
 #ifndef APPFONTS_H
 #define APPFONTS_H
 
-namespace appfonts {
+namespace appfonts
+{
 
 // Loads the bundled fonts and makes Roboto the application font, so the app
 // and the UI tests lay out text identically on every platform.

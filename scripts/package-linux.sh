@@ -148,12 +148,12 @@ done
 extra=()
 if [[ "$mode" == appimage ]]; then
     extra=(--output appimage)
-    export OUTPUT="$output"
+    export LDAI_OUTPUT="$output"
     mv "$appdir/usr/share/metainfo/io.github.speedy3wk.OpenForkMeasure.metainfo.xml" \
-        "$appdir/usr/share/metainfo/OpenForkMeasure.appdata.xml"
+        "$appdir/usr/share/metainfo/io.github.speedy3wk.OpenForkMeasure.appdata.xml"
 fi
 
-LD_LIBRARY_PATH="$openssl_prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+LD_LIBRARY_PATH="$openssl_prefix/lib:$qt_prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
 APPIMAGE_EXTRACT_AND_RUN=1 \
     "$linuxdeploy" \
     --appdir "$appdir" \
@@ -174,13 +174,19 @@ if [[ "$mode" == appimage && ! -f "$output" ]]; then
     mv "$generated" "$output"
 fi
 
-for library in "$ssl" "$crypto"; do
-    library_name="${library##*/}"
-    if [[ ! -f "$appdir/usr/lib/$library_name" ]] ||
-        ! cmp -s "$library" "$appdir/usr/lib/$library_name"; then
-        [[ "$mode" != appimage ]] || rm -f "$output"
-        fail "Packaged OpenSSL library differs from the selected build: $library_name."
-    fi
-done
+# linuxdeploy strips and patches the bundled libraries, so compare the
+# OpenSSL version text instead of the bytes.
+openssl_version() {
+    local version
+    version="$(grep -aoE -m 1 'OpenSSL [0-9]+\.[0-9]+\.[0-9]+[^ ]* +[0-9]+ [A-Z][a-z]+ [0-9]{4}' "$1" || true)"
+    printf '%s\n' "${version%%$'\n'*}"
+}
+expected_openssl="$(openssl_version "$crypto")"
+if [[ ! -f "$appdir/usr/lib/libssl.so.3" || ! -f "$appdir/usr/lib/libcrypto.so.3" ||
+    -z "$expected_openssl" ||
+    "$(openssl_version "$appdir/usr/lib/libcrypto.so.3")" != "$expected_openssl" ]]; then
+    [[ "$mode" != appimage ]] || rm -f "$output"
+    fail "Packaged OpenSSL differs from the selected build ${expected_openssl:-(version unknown)}."
+fi
 
 printf 'Linux %s ready: %s\n' "$mode" "$output"

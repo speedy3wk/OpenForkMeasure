@@ -7594,7 +7594,7 @@ private slots:
         auto* propertiesStack = propertiesBar->findChild<QObject*>("propertiesStack");
         QVERIFY(propertiesStack);
         const auto stepCombo = [window, propertiesStack, &clickItem, &findVisibleItem](const QString& name,
-                                                                                   Qt::Key stepKey) {
+                                                                                       Qt::Key stepKey) {
             if (!QTest::qWaitFor([&] { return !propertiesStack->property("busy").toBool(); }) ||
                 !QQuickTest::qWaitForPolish(window))
                 return false;

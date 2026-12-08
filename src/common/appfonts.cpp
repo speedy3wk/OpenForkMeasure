@@ -20,7 +20,8 @@
 #include <QFontDatabase>
 #include <QGuiApplication>
 
-namespace appfonts {
+namespace appfonts
+{
 
 bool install()
 {

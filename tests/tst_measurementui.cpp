@@ -2568,11 +2568,12 @@ private slots:
         auto* tabs = windows.second->findChild<QQuickItem*>("measurementPages");
         QVERIFY(tabs);
         QVERIFY(tabs->setProperty(
-            "model", QVariantList{QVariantMap{{"value", static_cast<int>(MeasurementPage::Summary)},
-                                             {"text", "Long translated summary"}},
-                                  QVariantMap{{"value", static_cast<int>(MeasurementPage::Live)}, {"text", "Live"}},
-                                  QVariantMap{{"value", static_cast<int>(MeasurementPage::Events)}, {"text", "Events"}},
-                                  QVariantMap{{"value", static_cast<int>(MeasurementPage::History)}, {"text", "History"}}}));
+            "model",
+            QVariantList{
+                QVariantMap{{"value", static_cast<int>(MeasurementPage::Summary)}, {"text", "Long translated summary"}},
+                QVariantMap{{"value", static_cast<int>(MeasurementPage::Live)}, {"text", "Live"}},
+                QVariantMap{{"value", static_cast<int>(MeasurementPage::Events)}, {"text", "Events"}},
+                QVariantMap{{"value", static_cast<int>(MeasurementPage::History)}, {"text", "History"}}}));
         QVERIFY(QQuickTest::qWaitForPolish(windows.secondWindow));
         for (auto* item : {narrowStop, tabs})
             QTRY_VERIFY_WITH_TIMEOUT(
