@@ -26,7 +26,8 @@ pipeline with jobs, guided calibration checks, background recording, live
 monitoring against legal limits, event review and verifiable reports.
 
 > [!NOTE]
-> OpenForkMeasure is under active development. There are no binary releases;
+> OpenForkMeasure is under active development.
+> [Download the development preview](https://github.com/speedy3wk/OpenForkMeasure/releases/tag/v0.1.0-dev.1), 
 > [build it from source](#build-from-source).
 
 <div align="center">
