@@ -20,7 +20,7 @@ sound-level measurements — from calibration to PDF report.
 ---
 
 OpenForkMeasure is an independent fork of
-[Open Sound Meter](https://github.com/psmokotnin/osm) by Pavel Smokotnin.
+[Open Sound Meter](https://github.com/psmokotnin/osm).
 It keeps the dual-channel FFT analyzer and extends the same audio and DSP
 pipeline with jobs, guided calibration checks, background recording, live
 monitoring against legal limits, event review and verifiable reports.
