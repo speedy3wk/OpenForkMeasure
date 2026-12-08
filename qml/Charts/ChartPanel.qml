@@ -117,7 +117,7 @@ Item {
         onTypeChanged: {
             if (panel.viewSettings) {
                 panel.viewSettings.setValue("type", view.type);
-                if (view.type === "Numeric")
+                if (view.type === "Numeric" && panel.selectionReady)
                     panel.variableChart.saveSelectedSourceIds();
             }
             Qt.callLater(panel.configureTimeline);
