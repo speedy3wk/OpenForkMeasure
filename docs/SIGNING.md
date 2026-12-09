@@ -149,18 +149,21 @@ iOS apps run only when signed with an Apple-issued certificate and a
 provisioning profile, so CI only compiles (`CODE_SIGNING_ALLOWED=NO`).
 
 1. Join the Apple Developer Program and register the bundle ID
-   `io.github.speedy3wk.OpenForkMeasure`.
-2. Configure the Xcode project with your team and automatic signing:
+   `io.github.speedy3wk.OpenForkMeasure` (or override it via `OFM_IOS_BUNDLE_ID`
+   when testing with a personal Apple ID).
+2. Configure (and optionally open or build) the Xcode project with automatic
+   signing using `./build.sh`:
 
    ```sh
-   qt-cmake -S . -B build-ios -G Xcode -DOPENFORKMEASURE_GRAPHICS_BACKEND=METAL \
-     -DCMAKE_OSX_DEPLOYMENT_TARGET=18.0 -DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM=TEAMID1234 \
-     -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_STYLE=Automatic  # plus the OpenSSL options from BUILD_AND_PERFORMANCE.md
+   ./build.sh ios --xcode TEAMID1234     # configure and open in Xcode
+   ./build.sh ios TEAMID1234             # configure, build signed app and IPA
+   # or set OFM_IOS_TEAM_ID=TEAMID1234 (and optionally OFM_IOS_BUNDLE_ID=...)
    ```
 
-3. Open `build-ios/OpenForkMeasure.xcodeproj`, choose *Product → Archive*,
-   then *Distribute App*: **Development/Ad Hoc** for registered devices, or
-   **TestFlight & App Store** for testers and the App Store.
+3. In `build-ios/OpenForkMeasure.xcodeproj`, run directly on a connected
+   iPhone/iPad (**⌘R**), or choose *Product → Archive*, then *Distribute App*:
+   **Development/Ad Hoc** for registered devices, or **TestFlight & App Store**
+   for testers and the App Store.
 
 A free Apple ID can run the app on your own device for seven days via Xcode,
 without distribution.

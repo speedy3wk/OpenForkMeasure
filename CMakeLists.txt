@@ -9,6 +9,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
 endif()
 
 project(OpenForkMeasure VERSION 0.1.0 LANGUAGES CXX)
+set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 if(WIN32)
     add_compile_definitions(NOMINMAX)
@@ -350,10 +351,11 @@ if(APPLE)
     else()
         set(OPENFORKMEASURE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist")
     endif()
+    set(OPENFORKMEASURE_BUNDLE_IDENTIFIER "io.github.speedy3wk.OpenForkMeasure" CACHE STRING "Apple bundle identifier")
     set_target_properties(OpenForkMeasure PROPERTIES
         MACOSX_BUNDLE_INFO_PLIST "${OPENFORKMEASURE_INFO_PLIST}"
-        MACOSX_BUNDLE_GUI_IDENTIFIER io.github.speedy3wk.OpenForkMeasure
-        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER io.github.speedy3wk.OpenForkMeasure
+        MACOSX_BUNDLE_GUI_IDENTIFIER "${OPENFORKMEASURE_BUNDLE_IDENTIFIER}"
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${OPENFORKMEASURE_BUNDLE_IDENTIFIER}"
         MACOSX_BUNDLE_ICON_FILE openforkmeasure.icns
     )
     target_sources(OpenForkMeasure PRIVATE icons/openforkmeasure.icns info.entitlements)

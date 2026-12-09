@@ -97,7 +97,7 @@ Item {
             analysisActive: analysisView.analysisActive
             SplitView.minimumWidth: collapsed ? collapsedWidth : Design.Breakpoints.sidebarMinimum
             SplitView.preferredWidth: analysisView.sidebarPreferredWidth
-            SplitView.maximumWidth: collapsed ? collapsedWidth : Math.min(440, analysisView.width * 0.45)
+            SplitView.maximumWidth: collapsed ? collapsedWidth : Math.max(Design.Breakpoints.sidebarMinimum, Math.min(440, analysisView.width * 0.45))
             collapsed: analysisView.sidebarCollapsed
 
             onWidthChanged: if (visible && width > 0 && !collapsed)

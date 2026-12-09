@@ -24,7 +24,10 @@ tested and packaged):
   macos [metal|opengl]
                      Build the macOS app (Metal by default)
   linux              Build the Linux app (Linux host only)
-  ios                Build the unsigned iOS app and IPA (macOS host only)
+  ios [--xcode] [team-id]
+                     Build the iOS app and IPA (unsigned by default; pass a team ID
+                     or set OFM_IOS_TEAM_ID for automatic signing; --xcode only
+                     configures and opens the Xcode project; macOS host only)
   android            Build the arm64 Android APK (macOS or Linux x86_64 host)
 
 Test:
@@ -287,7 +290,14 @@ package_flatpak() {
 package_ios() {
 	app="$OFM_IOS_BUILD/Release-iphoneos/OpenForkMeasure.app"
 	deploy="$OFM_IOS_BUILD/deploy"
-	ipa="$deploy/OpenForkMeasure-$(package_version)-ios-arm64-unsigned.ipa"
+	if [ -n "${1:-}" ]; then
+		suffix=''
+		label='Signed iOS IPA'
+	else
+		suffix='-unsigned'
+		label='Unsigned iOS IPA'
+	fi
+	ipa="$deploy/OpenForkMeasure-$(package_version)-ios-arm64$suffix.ipa"
 	[ -d "$app" ] || fail "iOS app not found at $app."
 	require_command zip
 	stage=$(mktemp -d)
@@ -296,7 +306,61 @@ package_ios() {
 	rm -f "$deploy"/OpenForkMeasure-*-ios-*.ipa
 	(cd "$stage" && zip -qry "$ipa" Payload)
 	rm -rf "$stage"
-	printf 'Unsigned iOS IPA: %s\n' "$ipa"
+	printf '%s: %s\n' "$label" "$ipa"
+}
+
+run_ios() {
+	open_xcode=0
+	team_id=${OFM_IOS_TEAM_ID:-}
+	while [ "$#" -gt 0 ]; do
+		case "$1" in
+			--xcode)
+				open_xcode=1
+				;;
+			-*)
+				fail "Unknown iOS option: $1"
+				;;
+			*)
+				[ -z "${team_arg:-}" ] || fail "Too many arguments."
+				team_arg=$1
+				team_id=$1
+				;;
+		esac
+		shift
+	done
+
+	setup_ios
+	set -- --preset ios
+	if [ -n "$team_id" ]; then
+		set -- "$@" \
+			-DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=YES \
+			-DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_STYLE=Automatic \
+			"-DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM=$team_id"
+	else
+		set -- "$@" \
+			-DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO \
+			-DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM=
+	fi
+	if [ -n "${OFM_IOS_BUNDLE_ID:-}" ]; then
+		set -- "$@" "-DOPENFORKMEASURE_BUNDLE_IDENTIFIER=$OFM_IOS_BUNDLE_ID"
+	else
+		set -- "$@" -DOPENFORKMEASURE_BUNDLE_IDENTIFIER=io.github.speedy3wk.OpenForkMeasure
+	fi
+
+	cmake "$@"
+	if [ "$open_xcode" -eq 1 ]; then
+		project="$OFM_IOS_BUILD/OpenForkMeasure.xcodeproj"
+		printf 'Xcode project: %s\n' "$project"
+		open "$project"
+		return
+	fi
+
+	if [ -n "$team_id" ]; then
+		cmake --build --preset ios --target OpenForkMeasure --parallel -- -allowProvisioningUpdates
+	else
+		cmake --build --preset ios --target OpenForkMeasure --parallel
+	fi
+	package_ios "$team_id"
 }
 
 package_android() {
@@ -351,7 +415,7 @@ case "$mode" in
 esac
 
 case "$mode" in
-	macos|test|sanitize) ;;
+	macos|ios|test|sanitize) ;;
 	*) [ "$#" -eq 0 ] || fail "Too many arguments." ;;
 esac
 
@@ -377,9 +441,7 @@ case "$mode" in
 		build_app "$(native_preset)" OpenForkMeasure
 		;;
 	ios)
-		setup_ios
-		build_app ios OpenForkMeasure
-		package_ios
+		run_ios "$@"
 		;;
 	android)
 		setup_android
