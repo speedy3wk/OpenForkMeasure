@@ -79,3 +79,6 @@ Thumbs.db
 
 # Locally collected release packages (scripts/collect-packages.sh)
 /packages/
+
+# android keystore files
+*.jks
