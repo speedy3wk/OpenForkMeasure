@@ -17,18 +17,18 @@
 	<key>CFBundleSignature</key>
 	<string>????</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>10.12</string>
+	<string>14.0</string>
 	<key>NOTE</key>
 	<string>Built with Qt and CMake.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSSupportsAutomaticGraphicsSwitching</key>
-        <false/>
+	<false/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Audio measurement</string>
-	<key>UISupportsDocumentBrowser</key>
-	<true/>
+	<string>OpenForkMeasure uses the selected audio input to measure sound levels and acoustic responses.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>OpenForkMeasure uses the local network to discover and connect to remote OpenForkMeasure instances.</string>
 	<key>NSRequiresAquaSystemAppearance</key>
-        <string>false</string>
+	<false/>
 </dict>
 </plist>

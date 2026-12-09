@@ -493,7 +493,7 @@ if(OPENFORKMEASURE_GRAPHICS_BACKEND STREQUAL "METAL")
         set(OPENFORKMEASURE_METAL_STANDARD ios-metal2.0)
     else()
         set(OPENFORKMEASURE_METAL_SDK macosx)
-        set(OPENFORKMEASURE_METAL_TARGET -mmacosx-version-min=10.13)
+        set(OPENFORKMEASURE_METAL_TARGET -mmacosx-version-min=14.0)
         set(OPENFORKMEASURE_METAL_STANDARD macos-metal2.0)
     endif()
 
