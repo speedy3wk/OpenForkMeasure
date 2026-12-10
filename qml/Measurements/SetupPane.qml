@@ -170,7 +170,7 @@ Design.Page {
     Connections {
         function onCommandFinished(requestId: string, operation: string, state: string, error: string, result: var): void {
             if (StateHelpers.command(state) !== Core.CommandState.Completed) {
-                if (operation === "addPoint" || operation === "updateAudienceLocation")
+                if (operation === "addPoint" || operation === "updatePoint" || operation === "updateAudienceLocation")
                     pointError.text = error || qsTr("The request failed; refresh before retrying.");
                 return;
             }
@@ -192,7 +192,7 @@ Design.Page {
                 pointDialog.close();
                 if (proceedToMeasurement)
                     Qt.callLater(measurementPreparation.prepareNew);
-            } else if (operation === "updateAudienceLocation") {
+            } else if (operation === "updatePoint" || operation === "updateAudienceLocation") {
                 pointDialog.close();
             } else if (operation === "deleteJob") {
                 jobDeletion.close();

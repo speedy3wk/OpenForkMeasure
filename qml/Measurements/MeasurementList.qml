@@ -521,13 +521,6 @@ Item {
                                 objectName: "measurementPointChooseInput"
                                 visible: measurementPoint.inputUnavailable
                                 text: qsTr("Choose input…")
-                                font.pointSize: Design.Theme.fontSizeCaption
-                                implicitWidth: implicitContentWidth + leftPadding + rightPadding
-                                implicitHeight: Design.Theme.controlHeightSmall
-                                leftPadding: 8
-                                rightPadding: 8
-                                topPadding: 2
-                                bottomPadding: 2
 
                                 onClicked: pane.chooseInputRequested(String(measurementPoint.modelData.jobPointId))
                             }
