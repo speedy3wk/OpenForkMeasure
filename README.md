@@ -27,7 +27,7 @@ monitoring against legal limits, event review and verifiable reports.
 
 > [!NOTE]
 > OpenForkMeasure is under active development.
-> [Download the development preview](https://github.com/speedy3wk/OpenForkMeasure/releases/tag/v0.1.0-dev.1), 
+> [Download the development preview](https://github.com/speedy3wk/OpenForkMeasure/releases/tag/v0.1.0-dev.2) or
 > [build it from source](#build-from-source).
 
 <div align="center">
