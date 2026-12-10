@@ -416,6 +416,25 @@ Item {
                         }
                     }
 
+                    Design.DoubleSpinBox {
+                        objectName: "inputHardwareGain"
+                        visible: inputProperties.isLocal && (inputProperties.localInput?.inputGainSettable ?? false)
+                        enabled: !inputProperties.sourceBusy
+                        width: inputProperties.elementWidth
+                        from: inputProperties.localInput ? inputProperties.localInput.inputGainMin : 0
+                        to: inputProperties.localInput ? inputProperties.localInput.inputGainMax : 100
+                        step: inputProperties.localInput ? inputProperties.localInput.inputGainStep : 0.5
+                        decimals: inputProperties.localInput ? inputProperties.localInput.inputGainDecimals : 1
+                        units: inputProperties.localInput ? inputProperties.localInput.inputGainUnit : ""
+                        value: inputProperties.localInput ? inputProperties.localInput.inputGainValue : 0
+                        tooltiptext: qsTr("System input gain")
+
+                        onValueModified: function (newValue: real): void {
+                            if (inputProperties.localInput)
+                                inputProperties.localInput.inputGainValue = newValue;
+                        }
+                    }
+
                     DropDown {
                         objectName: "inputMeasurementChannel"
                         enabled: inputProperties.isLocal && !inputProperties.sourceBusy

@@ -63,6 +63,8 @@ public:
     QString inputDeviceKey(const DeviceInfo::Id& id) const;
     DeviceInfo::Id inputDeviceId(const QString& key) const;
     QJsonObject inputGain(const DeviceInfo::Id& id, int channel) const;
+    InputGainControl inputGainControl(const DeviceInfo::Id& id, int channel) const;
+    bool setInputGain(const DeviceInfo::Id& id, int channel, double value);
 
 private:
     explicit Client();

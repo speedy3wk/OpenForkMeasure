@@ -258,6 +258,72 @@ QJsonObject CoreaudioPlugin::inputGain(const DeviceInfo::Id& id, int channel) co
     return gain;
 }
 
+InputGainControl CoreaudioPlugin::inputGainControl(const DeviceInfo::Id& id, int channel) const
+{
+    bool ok = false;
+    const auto device = static_cast<AudioObjectID>(id.toUInt(&ok));
+    if (!ok || !device || channel < 0)
+        return {};
+    const AudioObjectPropertyElement candidates[2] = {static_cast<AudioObjectPropertyElement>(channel + 1),
+                                                      kAudioObjectPropertyElementMain};
+    for (const auto element : candidates) {
+        const AudioObjectPropertyAddress valueAddress{kAudioDevicePropertyVolumeDecibels,
+                                                      kAudioObjectPropertyScopeInput, element};
+        const AudioObjectPropertyAddress rangeAddress{kAudioDevicePropertyVolumeRangeDecibels,
+                                                      kAudioObjectPropertyScopeInput, element};
+        if (!AudioObjectHasProperty(device, &valueAddress) || !AudioObjectHasProperty(device, &rangeAddress))
+            continue;
+        Boolean settable = false;
+        if (AudioObjectIsPropertySettable(device, &valueAddress, &settable) != noErr || !settable)
+            continue;
+        AudioValueRange range{};
+        UInt32 rangeSize = sizeof(range);
+        Float32 current = 0;
+        UInt32 valueSize = sizeof(current);
+        if (AudioObjectGetPropertyData(device, &rangeAddress, 0, nullptr, &rangeSize, &range) != noErr ||
+            AudioObjectGetPropertyData(device, &valueAddress, 0, nullptr, &valueSize, &current) != noErr)
+            continue;
+        if (!std::isfinite(range.mMinimum) || !std::isfinite(range.mMaximum) || range.mMaximum <= range.mMinimum ||
+            !std::isfinite(current))
+            continue;
+        watchDeviceProperty(device, valueAddress);
+        return {true, double(current), range.mMinimum, range.mMaximum, 0.5, 1, QStringLiteral("dB")};
+    }
+    return {};
+}
+
+bool CoreaudioPlugin::setInputGain(const DeviceInfo::Id& id, int channel, double value)
+{
+    bool ok = false;
+    const auto device = static_cast<AudioObjectID>(id.toUInt(&ok));
+    if (!ok || !device || channel < 0 || !std::isfinite(value))
+        return false;
+    const AudioObjectPropertyElement candidates[2] = {static_cast<AudioObjectPropertyElement>(channel + 1),
+                                                      kAudioObjectPropertyElementMain};
+    for (const auto element : candidates) {
+        const AudioObjectPropertyAddress valueAddress{kAudioDevicePropertyVolumeDecibels,
+                                                      kAudioObjectPropertyScopeInput, element};
+        const AudioObjectPropertyAddress rangeAddress{kAudioDevicePropertyVolumeRangeDecibels,
+                                                      kAudioObjectPropertyScopeInput, element};
+        if (!AudioObjectHasProperty(device, &valueAddress) || !AudioObjectHasProperty(device, &rangeAddress))
+            continue;
+        Boolean settable = false;
+        if (AudioObjectIsPropertySettable(device, &valueAddress, &settable) != noErr || !settable)
+            continue;
+        AudioValueRange range{};
+        UInt32 rangeSize = sizeof(range);
+        if (AudioObjectGetPropertyData(device, &rangeAddress, 0, nullptr, &rangeSize, &range) != noErr ||
+            range.mMaximum <= range.mMinimum)
+            continue;
+        const Float32 clamped = static_cast<Float32>(std::clamp(value, range.mMinimum, range.mMaximum));
+        if (AudioObjectSetPropertyData(device, &valueAddress, 0, nullptr, sizeof(clamped), &clamped) == noErr) {
+            emit inputGainChanged();
+            return true;
+        }
+    }
+    return false;
+}
+
 unsigned int CoreaudioPlugin::getDeviceDefaultSampleRate(const int& deviceID) const
 {
     AudioObjectPropertyAddress propertyAddress = {kAudioDevicePropertyNominalSampleRate,

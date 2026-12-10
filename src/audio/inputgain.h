@@ -8,7 +8,8 @@
 namespace audio::inputgain
 {
 
-// System input volume readings are {"channel": dB, "device": dB}; either key may be absent.
+// System input volume readings are {"channel": dB, "device": dB} or {"scalar": 0..1};
+// either key may be absent.
 inline QString describe(const QJsonObject& gain)
 {
     const auto format = [](const QJsonValue& value) {
@@ -22,6 +23,8 @@ inline QString describe(const QJsonObject& gain)
         return format(gain.value("channel"));
     if (device)
         return format(gain.value("device"));
+    if (gain.value("scalar").isDouble())
+        return QCoreApplication::translate("InputGain", "%1%").arg(gain.value("scalar").toDouble() * 100.0, 0, 'f', 0);
     return {};
 }
 

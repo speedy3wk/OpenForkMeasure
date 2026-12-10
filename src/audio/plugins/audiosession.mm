@@ -17,7 +17,31 @@
  */
 #include "audiosession.h"
 #include "audio/inputdevice.h"
+#include <QPointer>
+#include <algorithm>
+#include <cmath>
+#include <functional>
 #import <AVFoundation/AVFoundation.h>
+
+@interface OFMAudioSessionGainObserver : NSObject
+@property(nonatomic, assign) audio::AudioSessionPlugin* plugin;
+@end
+
+@implementation OFMAudioSessionGainObserver
+- (void)observeValueForKeyPath:(NSString*)keyPath
+                      ofObject:(id)object
+                        change:(NSDictionary<NSKeyValueChangeKey, id>*)change
+                       context:(void*)context
+{
+    Q_UNUSED(object);
+    Q_UNUSED(change);
+    Q_UNUSED(context);
+    if (self.plugin && [keyPath isEqualToString:@"inputGain"]) {
+        auto* plugin = self.plugin;
+        QMetaObject::invokeMethod(plugin, [plugin]() { emit plugin->inputGainChanged(); }, Qt::AutoConnection);
+    }
+}
+@end
 
 namespace audio
 {
@@ -30,6 +54,39 @@ namespace
 QString errorText(NSError* error)
 {
     return error ? QString::fromNSString(error.localizedDescription) : QStringLiteral("unknown error");
+}
+
+void activateSessionAsync(std::function<void(bool, QString)> completion = {})
+{
+    AVAudioSession* session = [AVAudioSession sharedInstance];
+    if (@available(iOS 27.0, *)) {
+        [session activateWithOptions:AVAudioSessionActivationOptionNone
+                   completionHandler:^(BOOL activated, NSError* error) {
+                     if (completion)
+                         completion(activated, error ? errorText(error) : QString());
+                   }];
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      NSError* error = nil;
+      const BOOL activated = [session setActive:YES error:&error];
+      if (completion)
+          completion(activated, error ? errorText(error) : QString());
+    });
+}
+
+void deactivateSessionAsync()
+{
+    AVAudioSession* session = [AVAudioSession sharedInstance];
+    if (@available(iOS 27.0, *)) {
+        [session deactivateWithOptions:AVAudioSessionDeactivationOptionNone
+                     completionHandler:^(BOOL, NSError*){
+                     }];
+        return;
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+      [session setActive:NO error:nil];
+    });
 }
 
 void inputCallback(void* inUserData, AudioQueueRef queue, AudioQueueBufferRef inBuffer, const AudioTimeStamp*, UInt32,
@@ -229,14 +286,32 @@ AudioSessionPlugin::AudioSessionPlugin()
     observe(CFSTR("UIApplicationDidEnterBackgroundNotification"), CFNotificationSuspensionBehaviorDeliverImmediately);
     observe(CFSTR("UIApplicationWillEnterForegroundNotification"), CFNotificationSuspensionBehaviorDeliverImmediately);
 
-    connect(this, &Plugin::deviceListChanged, this, [this]() { emit restoreStreams(QPrivateSignal{}); });
+    OFMAudioSessionGainObserver* observer = [[OFMAudioSessionGainObserver alloc] init];
+    observer.plugin = this;
+    [[AVAudioSession sharedInstance] addObserver:observer
+                                      forKeyPath:@"inputGain"
+                                         options:NSKeyValueObservingOptionNew
+                                         context:nullptr];
+    m_gainObserver = observer;
+
+    connect(this, &Plugin::deviceListChanged, this, [this]() {
+        emit inputGainChanged();
+        emit restoreStreams(QPrivateSignal{});
+    });
 }
 
 AudioSessionPlugin::~AudioSessionPlugin()
 {
+    if (m_gainObserver) {
+        OFMAudioSessionGainObserver* observer = static_cast<OFMAudioSessionGainObserver*>(m_gainObserver);
+        observer.plugin = nullptr;
+        [[AVAudioSession sharedInstance] removeObserver:observer forKeyPath:@"inputGain"];
+        [observer release];
+        m_gainObserver = nullptr;
+    }
     CFNotificationCenterRemoveEveryObserver(CFNotificationCenterGetLocalCenter(), this);
     emit stopStreams(QPrivateSignal{});
-    [[AVAudioSession sharedInstance] setActive:NO error:nil];
+    deactivateSessionAsync();
 }
 
 bool AudioSessionPlugin::configureSession()
@@ -254,12 +329,20 @@ bool AudioSessionPlugin::configureSession()
         qWarning() << m_error;
         return false;
     }
-    error = nil;
-    if (![session setActive:YES error:&error]) {
-        m_error = QStringLiteral("Cannot activate the audio session: ") + errorText(error);
-        qWarning() << m_error;
-        return false;
-    }
+    QPointer<AudioSessionPlugin> self(this);
+    activateSessionAsync([self](bool activated, const QString& err) {
+        if (!activated) {
+            QMetaObject::invokeMethod(
+                self,
+                [self, err]() {
+                    if (!self)
+                        return;
+                    self->m_error = QStringLiteral("Cannot activate the audio session: ") + err;
+                    qWarning() << self->m_error;
+                },
+                Qt::QueuedConnection);
+        }
+    });
     return true;
 }
 
@@ -344,6 +427,49 @@ Format AudioSessionPlugin::deviceFormat(const DeviceInfo::Id& id, const Plugin::
     return {};
 }
 
+QJsonObject AudioSessionPlugin::inputGain(const DeviceInfo::Id& id, int channel) const
+{
+    if (!id.startsWith(INPUT_DEVICE_ID) || channel < 0)
+        return {};
+    AVAudioSession* session = [AVAudioSession sharedInstance];
+    if (!session.inputGainSettable)
+        return {};
+    const double gain = static_cast<double>(session.inputGain);
+    if (!std::isfinite(gain))
+        return {};
+    return {{QStringLiteral("scalar"), std::clamp(gain, 0.0, 1.0)}};
+}
+
+InputGainControl AudioSessionPlugin::inputGainControl(const DeviceInfo::Id& id, int channel) const
+{
+    if (!id.startsWith(INPUT_DEVICE_ID) || channel < 0)
+        return {};
+    AVAudioSession* session = [AVAudioSession sharedInstance];
+    if (!session.inputGainSettable)
+        return {};
+    const double gain = static_cast<double>(session.inputGain);
+    if (!std::isfinite(gain))
+        return {};
+    return {true, std::clamp(gain, 0.0, 1.0) * 100.0, 0.0, 100.0, 1.0, 0, QStringLiteral("%")};
+}
+
+bool AudioSessionPlugin::setInputGain(const DeviceInfo::Id& id, int channel, double value)
+{
+    if (!id.startsWith(INPUT_DEVICE_ID) || channel < 0 || !std::isfinite(value))
+        return false;
+    AVAudioSession* session = [AVAudioSession sharedInstance];
+    if (!session.inputGainSettable)
+        return false;
+    const float scalar = static_cast<float>(std::clamp(value / 100.0, 0.0, 1.0));
+    NSError* error = nil;
+    if (![session setInputGain:scalar error:&error]) {
+        qWarning() << "AudioSession setInputGain failed:" << errorText(error);
+        return false;
+    }
+    emit inputGainChanged();
+    return true;
+}
+
 Stream* AudioSessionPlugin::open(const DeviceInfo::Id&, const Plugin::Direction& mode, const Format& format,
                                  QIODevice* endpoint)
 {
@@ -424,13 +550,22 @@ void AudioSessionPlugin::endInterrupt(bool shouldResume)
         emit stopStreams(QPrivateSignal{});
         return;
     }
-    NSError* error = nil;
-    if (![[AVAudioSession sharedInstance] setActive:YES error:&error]) {
-        qWarning() << "Cannot reactivate the audio session after an interruption:" << errorText(error);
-        emit stopStreams(QPrivateSignal{});
-        return;
-    }
-    emit restoreStreams(QPrivateSignal{});
+    QPointer<AudioSessionPlugin> self(this);
+    activateSessionAsync([self](bool activated, const QString& err) {
+        QMetaObject::invokeMethod(
+            self,
+            [self, activated, err]() {
+                if (!self)
+                    return;
+                if (!activated) {
+                    qWarning() << "Cannot reactivate the audio session after an interruption:" << err;
+                    emit self->stopStreams(QPrivateSignal{});
+                    return;
+                }
+                emit self->restoreStreams(QPrivateSignal{});
+            },
+            Qt::QueuedConnection);
+    });
 }
 
 void AudioSessionPlugin::resetMediaServices()
@@ -456,9 +591,10 @@ void AudioSessionPlugin::beginBackground()
 void AudioSessionPlugin::endBackground()
 {
     m_inBackground = false;
-    NSError* error = nil;
-    if (![[AVAudioSession sharedInstance] setActive:YES error:&error])
-        qWarning() << "Cannot reactivate the audio session in the foreground:" << errorText(error);
+    activateSessionAsync([](bool activated, const QString& err) {
+        if (!activated)
+            qWarning() << "Cannot reactivate the audio session in the foreground:" << err;
+    });
 }
 
 bool AudioSessionPlugin::inBackground() const

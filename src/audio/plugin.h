@@ -29,6 +29,16 @@
 namespace audio
 {
 
+struct InputGainControl {
+    bool settable = false;
+    double value = 0.0;
+    double minimum = 0.0;
+    double maximum = 0.0;
+    double step = 0.5;
+    int decimals = 1;
+    QString unit;
+};
+
 class Plugin : public QObject
 {
     Q_OBJECT
@@ -47,8 +57,11 @@ public:
     virtual Format deviceFormat(const DeviceInfo::Id& id, const Direction& mode) const = 0;
     virtual Stream* open(const DeviceInfo::Id& id, const Direction& mode, const Format& format,
                          QIODevice* endpoint) = 0;
-    // Readable system input volumes affecting the channel in dB, keyed "channel" and/or "device"; empty if none.
+    // Readable system input volumes affecting the channel in dB, keyed "channel" and/or "device" (or "scalar" 0..1).
     virtual QJsonObject inputGain(const DeviceInfo::Id& id, int channel) const;
+    // Hardware/system input gain control metadata and setter when the backend allows adjusting input gain.
+    virtual InputGainControl inputGainControl(const DeviceInfo::Id& id, int channel) const;
+    virtual bool setInputGain(const DeviceInfo::Id& id, int channel, double value);
 
 signals:
     void deviceListChanged();

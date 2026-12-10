@@ -47,6 +47,8 @@ public:
     Format deviceFormat(const DeviceInfo::Id& id, const Direction& mode) const override;
     Stream* open(const DeviceInfo::Id& id, const Direction& mode, const Format& format, QIODevice* endpoint) override;
     QJsonObject inputGain(const DeviceInfo::Id& id, int channel) const override;
+    InputGainControl inputGainControl(const DeviceInfo::Id& id, int channel) const override;
+    bool setInputGain(const DeviceInfo::Id& id, int channel, double value) override;
 
 signals:
     void stopStreams(QPrivateSignal);

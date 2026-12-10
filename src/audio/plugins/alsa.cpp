@@ -282,6 +282,87 @@ QJsonObject AlsaPlugin::inputGain(const DeviceInfo::Id& id, int channel) const
     return gain;
 }
 
+InputGainControl AlsaPlugin::inputGainControl(const DeviceInfo::Id& id, int channel) const
+{
+    static const QRegularExpression cardPcm(QStringLiteral("^(?:plug)?hw:(\\d+),\\d+$"));
+    const auto match = cardPcm.match(id);
+    if (!match.hasMatch() || channel < 0)
+        return {};
+    const int card = match.captured(1).toInt();
+    watchCard(card);
+
+    snd_mixer_t* mixer = nullptr;
+    if (snd_mixer_open(&mixer, 0) < 0)
+        return {};
+    const auto cardName = QStringLiteral("hw:%1").arg(card).toLocal8Bit();
+    InputGainControl control;
+    if (snd_mixer_attach(mixer, cardName.constData()) >= 0 && snd_mixer_selem_register(mixer, nullptr, nullptr) >= 0 &&
+        snd_mixer_load(mixer) >= 0) {
+        snd_mixer_elem_t* capture = nullptr;
+        int controls = 0;
+        for (auto* element = snd_mixer_first_elem(mixer); element; element = snd_mixer_elem_next(element)) {
+            if (snd_mixer_selem_is_active(element) && snd_mixer_selem_has_capture_volume(element)) {
+                capture = element;
+                ++controls;
+            }
+        }
+        long minCb = 0, maxCb = 0, currentCb = 0;
+        if (controls == 1 && snd_mixer_selem_get_capture_dB_range(capture, &minCb, &maxCb) >= 0 && maxCb > minCb) {
+            const auto selemChannel = snd_mixer_selem_is_capture_mono(capture)
+                                          ? SND_MIXER_SCHN_MONO
+                                          : static_cast<snd_mixer_selem_channel_id_t>(channel);
+            if ((snd_mixer_selem_is_capture_mono(capture) ||
+                 snd_mixer_selem_has_capture_channel(capture, selemChannel)) &&
+                snd_mixer_selem_get_capture_dB(capture, selemChannel, &currentCb) >= 0) {
+                control = {true, currentCb / 100.0, minCb / 100.0, maxCb / 100.0, 0.5, 1, QStringLiteral("dB")};
+            }
+        }
+    }
+    snd_mixer_close(mixer);
+    return control;
+}
+
+bool AlsaPlugin::setInputGain(const DeviceInfo::Id& id, int channel, double value)
+{
+    static const QRegularExpression cardPcm(QStringLiteral("^(?:plug)?hw:(\\d+),\\d+$"));
+    const auto match = cardPcm.match(id);
+    if (!match.hasMatch() || channel < 0 || !std::isfinite(value))
+        return false;
+    const int card = match.captured(1).toInt();
+
+    snd_mixer_t* mixer = nullptr;
+    if (snd_mixer_open(&mixer, 0) < 0)
+        return false;
+    const auto cardName = QStringLiteral("hw:%1").arg(card).toLocal8Bit();
+    bool ok = false;
+    if (snd_mixer_attach(mixer, cardName.constData()) >= 0 && snd_mixer_selem_register(mixer, nullptr, nullptr) >= 0 &&
+        snd_mixer_load(mixer) >= 0) {
+        snd_mixer_elem_t* capture = nullptr;
+        int controls = 0;
+        for (auto* element = snd_mixer_first_elem(mixer); element; element = snd_mixer_elem_next(element)) {
+            if (snd_mixer_selem_is_active(element) && snd_mixer_selem_has_capture_volume(element)) {
+                capture = element;
+                ++controls;
+            }
+        }
+        long minCb = 0, maxCb = 0;
+        if (controls == 1 && snd_mixer_selem_get_capture_dB_range(capture, &minCb, &maxCb) >= 0 && maxCb > minCb) {
+            const long targetCb = std::clamp(static_cast<long>(std::llround(value * 100.0)), minCb, maxCb);
+            if (snd_mixer_selem_is_capture_mono(capture)) {
+                ok = snd_mixer_selem_set_capture_dB(capture, SND_MIXER_SCHN_MONO, targetCb, 0) >= 0;
+            } else {
+                const auto selemChannel = static_cast<snd_mixer_selem_channel_id_t>(channel);
+                if (snd_mixer_selem_has_capture_channel(capture, selemChannel))
+                    ok = snd_mixer_selem_set_capture_dB(capture, selemChannel, targetCb, 0) >= 0;
+            }
+        }
+    }
+    snd_mixer_close(mixer);
+    if (ok)
+        emit inputGainChanged();
+    return ok;
+}
+
 void AlsaPlugin::watchCard(int card) const
 {
     // Notifiers belong to the plugin thread; other threads only read.

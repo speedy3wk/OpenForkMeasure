@@ -28,6 +28,7 @@
 
 #include "meta/metainput.h"
 #include "audio/deviceinfo.h"
+#include "audio/plugin.h"
 #include "audio/stream.h"
 #include "audio/inputdevice.h"
 #include "chart/type.h"
@@ -59,6 +60,13 @@ class InputSource : public Abstract::Source, public Meta::Input
                    NOTIFY locationCorrectionChanged)
     Q_PROPERTY(QString configurationError READ configurationError NOTIFY configurationErrorChanged FINAL)
     Q_PROPERTY(QString inputGain READ inputGainText NOTIFY inputGainChanged FINAL)
+    Q_PROPERTY(bool inputGainSettable READ inputGainSettable NOTIFY inputGainChanged FINAL)
+    Q_PROPERTY(double inputGainValue READ inputGainValue WRITE setInputGainValue NOTIFY inputGainChanged FINAL)
+    Q_PROPERTY(double inputGainMin READ inputGainMin NOTIFY inputGainChanged FINAL)
+    Q_PROPERTY(double inputGainMax READ inputGainMax NOTIFY inputGainChanged FINAL)
+    Q_PROPERTY(double inputGainStep READ inputGainStep NOTIFY inputGainChanged FINAL)
+    Q_PROPERTY(int inputGainDecimals READ inputGainDecimals NOTIFY inputGainChanged FINAL)
+    Q_PROPERTY(QString inputGainUnit READ inputGainUnit NOTIFY inputGainChanged FINAL)
     Q_PROPERTY(QString changesSinceCalibration READ changesSinceCalibration NOTIFY calibrationStateChanged FINAL)
     Q_PROPERTY(int dataChanel READ dataChanel WRITE setDataChanel NOTIFY dataChanelChanged)
     Q_PROPERTY(int referenceChanel READ referenceChanel WRITE setReferenceChanel NOTIFY referenceChanelChanged)
@@ -148,6 +156,14 @@ public:
     // captureId names the archived calibrator capture that verified the chain; empty for an alignment only.
     void recordCalibration(const QString& captureId = {});
     QString inputGainText() const;
+    bool inputGainSettable() const { return m_inputGainControl.settable; }
+    double inputGainValue() const { return m_inputGainControl.value; }
+    double inputGainMin() const { return m_inputGainControl.minimum; }
+    double inputGainMax() const { return m_inputGainControl.maximum; }
+    double inputGainStep() const { return m_inputGainControl.step; }
+    int inputGainDecimals() const { return m_inputGainControl.decimals; }
+    QString inputGainUnit() const { return m_inputGainControl.unit; }
+    void setInputGainValue(double value);
     QString changesSinceCalibration() const;
 
     float measurementPeak() const;
@@ -200,6 +216,7 @@ private:
     std::function<QString()> m_configurationGuard;
     QString m_configurationError;
     QJsonObject m_inputGain, m_lastCalibration;
+    audio::InputGainControl m_inputGainControl;
     void refreshInputGain();
     bool configurationChangeAllowed();
     void applyFilterFrequency();

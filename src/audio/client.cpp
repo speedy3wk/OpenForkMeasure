@@ -276,6 +276,18 @@ QJsonObject Client::inputGain(const DeviceInfo::Id& id, int channel) const
     return backend ? backend->inputGain(id, channel) : QJsonObject{};
 }
 
+InputGainControl Client::inputGainControl(const DeviceInfo::Id& id, int channel) const
+{
+    const auto backend = pluginForDevice(id);
+    return backend ? backend->inputGainControl(id, channel) : InputGainControl{};
+}
+
+bool Client::setInputGain(const DeviceInfo::Id& id, int channel, double value)
+{
+    const auto backend = pluginForDevice(id);
+    return backend ? backend->setInputGain(id, channel, value) : false;
+}
+
 DeviceInfo::Id Client::inputDeviceId(const QString& key) const
 {
     if (!key.isEmpty()) {

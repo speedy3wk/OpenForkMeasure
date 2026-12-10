@@ -45,6 +45,9 @@ public:
 
     Format deviceFormat(const DeviceInfo::Id& id, const Direction& mode) const override;
     Stream* open(const DeviceInfo::Id&, const Direction& mode, const Format& format, QIODevice* endpoint) override;
+    QJsonObject inputGain(const DeviceInfo::Id& id, int channel) const override;
+    InputGainControl inputGainControl(const DeviceInfo::Id& id, int channel) const override;
+    bool setInputGain(const DeviceInfo::Id& id, int channel, double value) override;
 
     bool inInterrupt() const;
     bool inBackground() const;
@@ -67,6 +70,7 @@ private:
     std::shared_ptr<std::atomic<bool>> m_permission;
     bool m_inInterrupt, m_inBackground;
     mutable DeviceInfo::List m_deviceList;
+    void* m_gainObserver = nullptr;
 };
 
 } // namespace audio

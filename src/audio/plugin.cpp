@@ -33,4 +33,14 @@ QJsonObject Plugin::inputGain(const DeviceInfo::Id&, int) const
     return {};
 }
 
+InputGainControl Plugin::inputGainControl(const DeviceInfo::Id&, int) const
+{
+    return {};
+}
+
+bool Plugin::setInputGain(const DeviceInfo::Id&, int, double)
+{
+    return false;
+}
+
 } // namespace audio

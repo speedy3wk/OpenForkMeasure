@@ -402,6 +402,67 @@ QJsonObject WasapiPlugin::inputGain(const DeviceInfo::Id& id, int channel) const
     return {};
 }
 
+InputGainControl WasapiPlugin::inputGainControl(const DeviceInfo::Id& id, int channel) const
+{
+    checkEnumerator({});
+    if (id.isEmpty() || channel < 0)
+        return {};
+    // Ensure the endpoint volume is cached and subscribed via inputGain().
+    if (inputGain(id, channel).isEmpty())
+        return {};
+    ComScope com(COINIT_APARTMENTTHREADED);
+    std::lock_guard<std::mutex> lock(m_volumeMutex);
+    const auto it = m_volumes.find(id);
+    if (it == m_volumes.end() || !it->second)
+        return {};
+    auto* volume = it->second;
+    float minDb = 0.f, maxDb = 0.f, incDb = 0.f;
+    if (FAILED(volume->GetVolumeRange(&minDb, &maxDb, &incDb)) || !std::isfinite(minDb) || !std::isfinite(maxDb) ||
+        maxDb <= minDb)
+        return {};
+    float current = 0.f;
+    UINT channels = 0;
+    bool hasValue = false;
+    if (SUCCEEDED(volume->GetChannelCount(&channels)) && UINT(channel) < channels)
+        hasValue = SUCCEEDED(volume->GetChannelVolumeLevel(UINT(channel), &current)) && std::isfinite(current);
+    else
+        hasValue = SUCCEEDED(volume->GetMasterVolumeLevel(&current)) && std::isfinite(current);
+    if (!hasValue)
+        return {};
+    const double step = std::isfinite(incDb) && incDb >= 0.1f ? double(incDb) : 0.5;
+    return {true, double(current), double(minDb), double(maxDb), step, 1, QStringLiteral("dB")};
+}
+
+bool WasapiPlugin::setInputGain(const DeviceInfo::Id& id, int channel, double value)
+{
+    checkEnumerator(false);
+    if (id.isEmpty() || channel < 0 || !std::isfinite(value))
+        return false;
+    if (inputGain(id, channel).isEmpty())
+        return false;
+    ComScope com(COINIT_APARTMENTTHREADED);
+    std::lock_guard<std::mutex> lock(m_volumeMutex);
+    const auto it = m_volumes.find(id);
+    if (it == m_volumes.end() || !it->second)
+        return false;
+    auto* volume = it->second;
+    float minDb = 0.f, maxDb = 0.f, incDb = 0.f;
+    if (FAILED(volume->GetVolumeRange(&minDb, &maxDb, &incDb)) || maxDb <= minDb)
+        return false;
+    const float clamped = static_cast<float>(std::clamp(value, double(minDb), double(maxDb)));
+    UINT channels = 0;
+    HRESULT hr = E_FAIL;
+    if (SUCCEEDED(volume->GetChannelCount(&channels)) && UINT(channel) < channels)
+        hr = volume->SetChannelVolumeLevel(UINT(channel), clamped, nullptr);
+    else
+        hr = volume->SetMasterVolumeLevel(clamped, nullptr);
+    if (SUCCEEDED(hr)) {
+        emit inputGainChanged();
+        return true;
+    }
+    return false;
+}
+
 QDebug operator<<(QDebug dbg, const WAVEFORMATEX& format)
 {
     dbg.nospace() << "\nWAVEFORMATEX: {"

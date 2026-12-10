@@ -359,11 +359,33 @@ void InputSource::recordCalibration(const QString& captureId)
 
 void InputSource::refreshInputGain()
 {
-    const auto gain = audio::Client::getInstance()->inputGain(m_deviceId, int(dataChanel()));
-    if (gain == m_inputGain)
+    const auto client = audio::Client::getInstance();
+    const auto gain = client->inputGain(m_deviceId, int(dataChanel()));
+    const auto control = client->inputGainControl(m_deviceId, int(dataChanel()));
+    const bool controlChanged =
+        control.settable != m_inputGainControl.settable || control.value != m_inputGainControl.value ||
+        control.minimum != m_inputGainControl.minimum || control.maximum != m_inputGainControl.maximum ||
+        control.step != m_inputGainControl.step || control.decimals != m_inputGainControl.decimals ||
+        control.unit != m_inputGainControl.unit;
+    if (gain == m_inputGain && !controlChanged)
         return;
     m_inputGain = gain;
+    m_inputGainControl = control;
     emit inputGainChanged();
+}
+
+void InputSource::setInputGainValue(double value)
+{
+    if (!m_inputGainControl.settable || !std::isfinite(value))
+        return;
+    const auto blocker = configurationBlocker();
+    if (!blocker.isEmpty()) {
+        m_configurationError = blocker;
+        emit configurationErrorChanged();
+        return;
+    }
+    if (audio::Client::getInstance()->setInputGain(m_deviceId, int(dataChanel()), value))
+        refreshInputGain();
 }
 
 QString InputSource::inputGainText() const
