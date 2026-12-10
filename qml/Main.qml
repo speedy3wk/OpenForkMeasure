@@ -287,6 +287,15 @@ Design.AppWindow {
     Component.onCompleted: {
         // Windows of a previous run that did not close cleanly leave their charts behind.
         ApplicationSettings.removeTree("analysisWindows");
+
+        Qt.callLater(function () {
+            analysisView.sidebarPreferredWidth = ApplicationSettings.value("layout/sidebar/width", analysisView.sidebar.defaultWidth);
+            analysisView.sidebarCollapsed = String(ApplicationSettings.value("layout/sidebar/collapsed", false)) === "true";
+            analysisView.propertiesPreferredHeight = ApplicationSettings.value("layout/properties/height", 180);
+            analysisView.propertiesCollapsed = String(ApplicationSettings.value("layout/properties/collapsed", false)) === "true";
+            layoutPersistenceReady = true;
+        });
+
         if (ApplicationAppearance.visibility === Appearance.FullScreen) {
             return;
         }
@@ -310,14 +319,6 @@ Design.AppWindow {
         });
         applicationWindow.onYChanged.connect(function () {
             ApplicationSettings.setValue("mainwindow/y", y);
-        });
-
-        Qt.callLater(function () {
-            analysisView.sidebarPreferredWidth = ApplicationSettings.value("layout/sidebar/width", analysisView.sidebar.defaultWidth);
-            analysisView.sidebarCollapsed = String(ApplicationSettings.value("layout/sidebar/collapsed", false)) === "true";
-            analysisView.propertiesPreferredHeight = ApplicationSettings.value("layout/properties/height", 180);
-            analysisView.propertiesCollapsed = String(ApplicationSettings.value("layout/properties/collapsed", false)) === "true";
-            layoutPersistenceReady = true;
         });
     }
     onClosing: function (close: var): void {
