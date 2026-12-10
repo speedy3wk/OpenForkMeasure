@@ -30,6 +30,7 @@ HeaderInsets headerInsets(QWindow* window, double headerHeight)
 
     if (@available(iOS 26.0, *)) {
         UIViewLayoutRegion* region = nil;
+#if defined(__IPHONE_27_1) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_27_1
         if (@available(iOS 27.1, *)) {
             const CGFloat extent = headerHeight > 0.0 ? static_cast<CGFloat>(headerHeight) : 52.0;
             region = [UIViewLayoutRegion layoutRegionForBarOnEdge:UIRectEdgeTop extent:extent];
@@ -37,6 +38,11 @@ HeaderInsets headerInsets(QWindow* window, double headerHeight)
             region = [UIViewLayoutRegion
                 safeAreaLayoutRegionWithCornerAdaptation:UIViewLayoutRegionAdaptivityAxisHorizontal];
         }
+#else
+        Q_UNUSED(headerHeight);
+        region =
+            [UIViewLayoutRegion safeAreaLayoutRegionWithCornerAdaptation:UIViewLayoutRegionAdaptivityAxisHorizontal];
+#endif
         UILayoutGuide* guide = [view layoutGuideForLayoutRegion:region];
         if (guide) {
             const CGRect bounds = view.bounds;

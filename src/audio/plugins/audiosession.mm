@@ -59,6 +59,7 @@ QString errorText(NSError* error)
 void activateSessionAsync(std::function<void(bool, QString)> completion = {})
 {
     AVAudioSession* session = [AVAudioSession sharedInstance];
+#if defined(__IPHONE_27_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_27_0
     if (@available(iOS 27.0, *)) {
         [session activateWithOptions:AVAudioSessionActivationOptionNone
                    completionHandler:^(BOOL activated, NSError* error) {
@@ -67,6 +68,7 @@ void activateSessionAsync(std::function<void(bool, QString)> completion = {})
                    }];
         return;
     }
+#endif
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
       NSError* error = nil;
       const BOOL activated = [session setActive:YES error:&error];
@@ -78,12 +80,14 @@ void activateSessionAsync(std::function<void(bool, QString)> completion = {})
 void deactivateSessionAsync()
 {
     AVAudioSession* session = [AVAudioSession sharedInstance];
+#if defined(__IPHONE_27_0) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_27_0
     if (@available(iOS 27.0, *)) {
         [session deactivateWithOptions:AVAudioSessionDeactivationOptionNone
                      completionHandler:^(BOOL, NSError*){
                      }];
         return;
     }
+#endif
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
       [session setActive:NO error:nil];
     });

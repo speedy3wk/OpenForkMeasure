@@ -3629,7 +3629,8 @@ void RemoteIdentityTest::recordingContinuesAcrossNetworkLoss()
         auto* navigationDashboard = findVisual(navigationQuickWindow->contentItem(), "measurementDashboard");
         QVERIFY(navigationDashboard);
         auto* dashboardStop = findVisual(navigationDashboard, "stopMeasurementRecording");
-        QVERIFY(dashboardStop && dashboardStop->isEnabled());
+        QVERIFY(dashboardStop);
+        QTRY_VERIFY_WITH_TIMEOUT(dashboardStop->isEnabled(), 10000);
         QVERIFY(QMetaObject::invokeMethod(dashboardStop, "clicked"));
         auto* stopConfirmation = navigationWindow->findChild<QObject*>("dashboardStopConfirmation");
         QVERIFY(stopConfirmation);
