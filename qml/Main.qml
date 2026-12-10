@@ -385,7 +385,7 @@ Design.AppWindow {
         id: sideMenu
 
         actions: appActions
-        width: analysisView.sidebar.width
+        width: Math.min(260, applicationWindow.width * 0.85)
         height: applicationWindow.height
         interactive: ApplicationAppearance.showMenuBar ? false : true
     }
