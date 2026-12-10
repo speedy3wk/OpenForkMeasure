@@ -16,6 +16,9 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "appearance.h"
+#ifdef Q_OS_IOS
+#include "ioswindowinsets.h"
+#endif
 #include <QEvent>
 #include <QGuiApplication>
 #include <QPalette>
@@ -82,7 +85,7 @@ void Appearance::setExperimentFunctions(bool value)
 
 bool Appearance::showMenuBar() const
 {
-#ifdef Q_OS_IOS
+#if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
     return false;
 #endif
     return true;
@@ -90,7 +93,7 @@ bool Appearance::showMenuBar() const
 
 bool Appearance::showAboutOnStartup() const
 {
-#ifdef Q_OS_IOS
+#if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
     return false;
 #endif
     return true;
@@ -106,10 +109,32 @@ QWindow::Visibility Appearance::visibility() const
 
 int Appearance::cursorOffset() const
 {
-#ifdef Q_OS_IOS
+#if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
     return 40;
 #endif
     return 0;
+}
+
+double Appearance::headerLeftInset(QWindow* window, double headerHeight) const
+{
+#ifdef Q_OS_IOS
+    return ioswindowinsets::headerInsets(window, headerHeight).left;
+#else
+    Q_UNUSED(window);
+    Q_UNUSED(headerHeight);
+    return 0.0;
+#endif
+}
+
+double Appearance::headerRightInset(QWindow* window, double headerHeight) const
+{
+#ifdef Q_OS_IOS
+    return ioswindowinsets::headerInsets(window, headerHeight).right;
+#else
+    Q_UNUSED(window);
+    Q_UNUSED(headerHeight);
+    return 0.0;
+#endif
 }
 
 bool Appearance::setDarkModeFromSystem()

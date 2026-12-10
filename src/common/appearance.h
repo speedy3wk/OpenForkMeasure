@@ -54,6 +54,8 @@ public:
 
     QWindow::Visibility visibility() const;
     int cursorOffset() const;
+    Q_INVOKABLE double headerLeftInset(QWindow* window, double headerHeight = 52.0) const;
+    Q_INVOKABLE double headerRightInset(QWindow* window, double headerHeight = 52.0) const;
 
 public slots:
     bool setDarkModeFromSystem();

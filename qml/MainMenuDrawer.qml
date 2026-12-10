@@ -92,7 +92,10 @@ Design.Drawer {
     ]
 
     interactive: true
-    edge: Qt.RightEdge
+    edge: Qt.LeftEdge
+    topPadding: SafeArea.margins.top
+    bottomPadding: SafeArea.margins.bottom
+    leftPadding: SafeArea.margins.left
 
     ColumnLayout {
         id: content
@@ -130,6 +133,7 @@ Design.Drawer {
 
                 Design.Button {
                     action: entry.modelData.action
+                    text: entry.modelData.action.text.replace(/&/g, "")
                     flat: true
                     Layout.fillWidth: true
 

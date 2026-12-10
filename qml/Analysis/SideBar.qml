@@ -93,16 +93,6 @@ Item {
                 namePrefix: "analysis"
                 description: qsTr("Only the analysis layout, chart settings and trace selections are saved.")
             }
-
-            Design.Button {
-                font.family: Design.Theme.iconFontFamily
-                font.pointSize: Design.Theme.fontSizeGlyphLarge
-                text: "\uf0C9"
-                flat: true
-                visible: ApplicationAppearance.showMenuBar ? false : true
-
-                onClicked: sidebar.navigationMenu.open()
-            }
         }
 
         Design.Divider {

@@ -16,3 +16,16 @@ for size in 16 32 64 128 256 512; do
 done
 iconutil -c icns openforkmeasure.iconset
 rm -rf openforkmeasure.iconset
+
+# 4. iOS/iPadOS AppIcon (1024x1024, opaque background per Apple guidelines)
+mkdir -p Assets.xcassets/AppIcon.appiconset
+rsvg-convert -b "#1B2226" -w 1024 -h 1024 openforkmeasure.svg -o Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+magick Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png -alpha remove -alpha off Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+
+# 5. Android launcher icons (mipmap-*)
+for spec in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
+  density=${spec%%:*}
+  size=${spec##*:}
+  mkdir -p "../android/res/mipmap-${density}"
+  rsvg-convert -b none -w "$size" -h "$size" openforkmeasure.svg -o "../android/res/mipmap-${density}/ic_launcher.png"
+done

@@ -179,8 +179,19 @@ Design.AppWindow {
     header: Design.Pane {
         id: appHeader
 
+        property real windowControlsLeftInset: 0
+        property real windowControlsRightInset: 0
+
+        function refreshWindowControlsInsets(): void {
+            appHeader.windowControlsLeftInset = ApplicationAppearance.headerLeftInset(applicationWindow, appHeader.height > 0 ? appHeader.height : 52);
+            appHeader.windowControlsRightInset = ApplicationAppearance.headerRightInset(applicationWindow, appHeader.height > 0 ? appHeader.height : 52);
+        }
+
         objectName: "mainHeader"
-        padding: Design.Theme.spacingMedium
+        topPadding: Design.Theme.spacingMedium + SafeArea.margins.top
+        bottomPadding: Design.Theme.spacingMedium
+        leftPadding: Design.Theme.spacingMedium + Math.max(SafeArea.margins.left, appHeader.windowControlsLeftInset)
+        rightPadding: Design.Theme.spacingMedium + Math.max(SafeArea.margins.right, appHeader.windowControlsRightInset)
         implicitHeight: Math.max(52, appHeader.implicitContentHeight + appHeader.topPadding + appHeader.bottomPadding)
 
         background: Rectangle {
@@ -188,6 +199,21 @@ Design.AppWindow {
             border.color: Design.Theme.border
         }
         contentItem: RowLayout {
+            spacing: Design.Theme.spacingSmall
+
+            Design.ToolButton {
+                id: navigationMenuButton
+
+                objectName: "navigationMenuButton"
+                font.family: Design.Theme.iconFontFamily
+                font.pointSize: Design.Theme.fontSizeGlyph
+                text: "\uf0C9"
+                Accessible.name: qsTr("Menu")
+                visible: !ApplicationAppearance.showMenuBar
+
+                onClicked: sideMenu.open()
+            }
+
             Design.Label {
                 text: "OpenForkMeasure"
                 font.weight: Font.DemiBold
@@ -238,6 +264,22 @@ Design.AppWindow {
                     measurementsView.page = Measurements.MeasurementsView.Overview;
                 }
             }
+        }
+
+        Component.onCompleted: Qt.callLater(appHeader.refreshWindowControlsInsets)
+        onWidthChanged: Qt.callLater(appHeader.refreshWindowControlsInsets)
+        onHeightChanged: Qt.callLater(appHeader.refreshWindowControlsInsets)
+
+        Connections {
+            function onVisibilityChanged(): void {
+                Qt.callLater(appHeader.refreshWindowControlsInsets);
+            }
+
+            function onActiveChanged(): void {
+                Qt.callLater(appHeader.refreshWindowControlsInsets);
+            }
+
+            target: applicationWindow
         }
     }
 

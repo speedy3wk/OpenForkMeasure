@@ -93,7 +93,7 @@ list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/audio/plugins/(alsa|androido
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/src/main\\.cpp$")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/worker/(androidservice|iosworker)\\.cpp$")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/chart/(metal|opengl)/")
-list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/common/macosmenu\\.mm$")
+list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/common/(macosmenu|ioswindowinsets)\\.mm$")
 
 if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|i.86)$")
     list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/math/ssemath\\.cpp$")
@@ -102,7 +102,11 @@ endif()
 if(APPLE AND NOT IOS)
     list(APPEND OPENFORKMEASURE_SOURCES src/audio/plugins/coreaudio.cpp src/common/macosmenu.mm)
 elseif(IOS)
-    list(APPEND OPENFORKMEASURE_SOURCES src/audio/plugins/audiosession.mm src/worker/iosworker.cpp)
+    list(APPEND OPENFORKMEASURE_SOURCES
+        src/audio/plugins/audiosession.mm
+        src/common/ioswindowinsets.mm
+        src/worker/iosworker.cpp
+    )
 elseif(WIN32)
     list(APPEND OPENFORKMEASURE_SOURCES src/audio/plugins/wasapi.cpp)
     if(EXISTS "${OPENFORKMEASURE_ASIO_SDK_ROOT}/common/asio.cpp")
@@ -427,9 +431,12 @@ if(APPLE AND NOT IOS)
     )
 elseif(IOS)
     target_link_libraries(OpenForkMeasureCore PUBLIC "-framework AVFoundation" "-framework UniformTypeIdentifiers")
+    target_sources(OpenForkMeasure PRIVATE icons/Assets.xcassets)
+    set_source_files_properties(icons/Assets.xcassets PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     set_target_properties(OpenForkMeasure PROPERTIES
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
         XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "${CMAKE_OSX_DEPLOYMENT_TARGET}"
+        XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon"
     )
 endif()
 
