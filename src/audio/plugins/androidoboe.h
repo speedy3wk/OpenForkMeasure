@@ -27,6 +27,8 @@ signals:
     void stopStreams(QPrivateSignal);
 
 private:
+    void shutdownAndroid();
+
     QJniObject m_android;
     mutable std::mutex m_listMutex;
     mutable DeviceInfo::List m_list;

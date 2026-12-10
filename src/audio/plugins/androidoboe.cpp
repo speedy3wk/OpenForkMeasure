@@ -278,24 +278,38 @@ AndroidOboePlugin::AndroidOboePlugin()
         qCritical("Cannot initialize the Android audio manager.");
         return;
     }
-    if (QNativeInterface::QAndroidApplication::isActivityContext()) {
-        QMicrophonePermission microphone;
-        auto* application = QCoreApplication::instance();
-        if (application->checkPermission(microphone) == Qt::PermissionStatus::Undetermined) {
-            application->requestPermission(microphone, this, [this](const QPermission& permission) {
-                if (permission.status() != Qt::PermissionStatus::Granted)
-                    qWarning("Android microphone permission was denied.");
-                emit deviceListChanged();
-            });
+    if (auto* application = QCoreApplication::instance()) {
+        connect(application, &QCoreApplication::aboutToQuit, this, &AndroidOboePlugin::shutdownAndroid);
+        if (QNativeInterface::QAndroidApplication::isActivityContext()) {
+            QMicrophonePermission microphone;
+            if (application->checkPermission(microphone) == Qt::PermissionStatus::Undetermined) {
+                application->requestPermission(microphone, this, [this](const QPermission& permission) {
+                    if (permission.status() != Qt::PermissionStatus::Granted)
+                        qWarning("Android microphone permission was denied.");
+                    emit deviceListChanged();
+                });
+            }
         }
+    }
+}
+
+void AndroidOboePlugin::shutdownAndroid()
+{
+    emit stopStreams(QPrivateSignal{});
+    if (m_android.isValid()) {
+        m_android.callMethod<void>("close", "()V");
+        m_android = QJniObject();
     }
 }
 
 AndroidOboePlugin::~AndroidOboePlugin()
 {
-    if (m_android.isValid())
-        m_android.callMethod<void>("close", "()V");
-    emit stopStreams(QPrivateSignal{});
+    // If destroyed during static teardown after main() returned, Qt's JNI cache is already gone;
+    // only call into Java while QCoreApplication is still alive.
+    if (QCoreApplication::instance())
+        shutdownAndroid();
+    else
+        emit stopStreams(QPrivateSignal{});
 }
 
 QString AndroidOboePlugin::name() const

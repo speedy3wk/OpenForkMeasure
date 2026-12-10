@@ -65,10 +65,74 @@ public final class AndroidAudio {
         manager.unregisterAudioRecordingCallback(recordingCallback);
     }
 
+    private static boolean isSystemOnlyType(int type) {
+        switch (type) {
+            case AudioDeviceInfo.TYPE_TELEPHONY:
+            case AudioDeviceInfo.TYPE_FM_TUNER:
+            case AudioDeviceInfo.TYPE_TV_TUNER:
+            case AudioDeviceInfo.TYPE_REMOTE_SUBMIX:
+            case AudioDeviceInfo.TYPE_BUS:
+            case 28: // AudioDeviceInfo.TYPE_ECHO_REFERENCE (@SystemApi)
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static String typeLabel(int type, boolean isInput) {
+        switch (type) {
+            case AudioDeviceInfo.TYPE_BUILTIN_MIC:
+                return "Built-in Microphone";
+            case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER:
+                return "Built-in Speaker";
+            case AudioDeviceInfo.TYPE_BUILTIN_EARPIECE:
+                return "Built-in Earpiece";
+            case AudioDeviceInfo.TYPE_WIRED_HEADSET:
+                return "Wired Headset";
+            case AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
+                return "Wired Headphones";
+            case AudioDeviceInfo.TYPE_LINE_ANALOG:
+                return "Analog Line";
+            case AudioDeviceInfo.TYPE_LINE_DIGITAL:
+                return "Digital Line";
+            case AudioDeviceInfo.TYPE_BLUETOOTH_SCO:
+                return "Bluetooth SCO";
+            case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP:
+                return "Bluetooth A2DP";
+            case AudioDeviceInfo.TYPE_HDMI:
+            case AudioDeviceInfo.TYPE_HDMI_ARC:
+                return "HDMI";
+            case AudioDeviceInfo.TYPE_USB_DEVICE:
+            case AudioDeviceInfo.TYPE_USB_ACCESSORY:
+            case AudioDeviceInfo.TYPE_USB_HEADSET:
+                return "USB Audio";
+            default:
+                return isInput ? "Audio Input" : "Audio Output";
+        }
+    }
+
+    private static String displayName(AudioDeviceInfo device) {
+        int type = device.getType();
+        String label = typeLabel(type, device.isSource());
+        switch (type) {
+            case AudioDeviceInfo.TYPE_BUILTIN_MIC:
+            case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER:
+            case AudioDeviceInfo.TYPE_BUILTIN_EARPIECE:
+                return label;
+            default:
+                break;
+        }
+        CharSequence product = device.getProductName();
+        String productName = product == null ? "" : product.toString().trim();
+        return productName.isEmpty() ? label : productName;
+    }
+
     public String devices() {
         JSONArray result = new JSONArray();
         try {
             for (AudioDeviceInfo device : manager.getDevices(AudioManager.GET_DEVICES_ALL)) {
+                if (isSystemOnlyType(device.getType()))
+                    continue;
                 int channels = 0;
                 for (int count : device.getChannelCounts())
                     channels = Math.max(channels, Math.min(count, 64));
@@ -95,10 +159,9 @@ public final class AndroidAudio {
                 }
                 if (sampleRate <= 0)
                     sampleRate = 48000;
-                CharSequence product = device.getProductName();
                 JSONObject entry = new JSONObject();
                 entry.put("id", device.getId());
-                entry.put("name", product == null ? "" : product.toString());
+                entry.put("name", displayName(device));
                 entry.put("type", device.getType());
                 entry.put("input", device.isSource());
                 entry.put("output", device.isSink());

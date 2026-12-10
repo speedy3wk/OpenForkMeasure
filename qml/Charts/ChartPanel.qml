@@ -256,8 +256,9 @@ Item {
             objectName: "analysisChartActions-" + panel.chartId
             width: Design.Theme.chartActionButtonSize
             height: Design.Theme.chartActionButtonSize
-            text: "\u2630"
-            font.pointSize: Design.Theme.fontSizeLarge
+            font.family: Design.Theme.iconFontFamily
+            font.pointSize: Design.Theme.fontSizeGlyph
+            text: "\uf0C9"
             Accessible.name: qsTr("Chart menu and drag handle")
             Accessible.description: qsTr("Click for chart actions, drag to rearrange")
 
