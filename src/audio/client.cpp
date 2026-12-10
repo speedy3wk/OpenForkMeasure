@@ -243,6 +243,11 @@ Stream* Client::openInput(const DeviceInfo::Id& id, InputDevice* source, const F
             return m_inputOpener(id, endpoint, requested);
         });
     }
+    return openNativeInput(id, source, format);
+}
+
+Stream* Client::openNativeInput(const DeviceInfo::Id& id, InputDevice* source, const Format& format)
+{
     auto targetPlugin = pluginForDevice(id);
     if (!targetPlugin) {
         return nullptr;

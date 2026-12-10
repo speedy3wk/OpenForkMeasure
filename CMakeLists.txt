@@ -91,7 +91,7 @@ file(GLOB_RECURSE OPENFORKMEASURE_SOURCES CONFIGURE_DEPENDS
 
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/audio/plugins/(alsa|androidoboe|asioplugin|audiosession|coreaudio|wasapi)\\.(cpp|mm)$")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/src/main\\.cpp$")
-list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/worker/androidservice\\.cpp$")
+list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/worker/(androidservice|iosworker)\\.cpp$")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/chart/(metal|opengl)/")
 list(FILTER OPENFORKMEASURE_SOURCES EXCLUDE REGEX "/common/macosmenu\\.mm$")
 
@@ -102,7 +102,7 @@ endif()
 if(APPLE AND NOT IOS)
     list(APPEND OPENFORKMEASURE_SOURCES src/audio/plugins/coreaudio.cpp src/common/macosmenu.mm)
 elseif(IOS)
-    list(APPEND OPENFORKMEASURE_SOURCES src/audio/plugins/audiosession.mm)
+    list(APPEND OPENFORKMEASURE_SOURCES src/audio/plugins/audiosession.mm src/worker/iosworker.cpp)
 elseif(WIN32)
     list(APPEND OPENFORKMEASURE_SOURCES src/audio/plugins/wasapi.cpp)
     if(EXISTS "${OPENFORKMEASURE_ASIO_SDK_ROOT}/common/asio.cpp")

@@ -56,6 +56,7 @@ public:
 
     Format deviceInputFormat(const DeviceInfo::Id& id) const;
     Stream* openInput(const DeviceInfo::Id& id, InputDevice* source, const Format& format);
+    Stream* openNativeInput(const DeviceInfo::Id& id, InputDevice* source, const Format& format);
     using InputOpener = std::function<Stream*(const QString&, InputDevice*, const Format&)>;
     bool setInputOpener(const InputOpener& opener);
     bool workerInputSupported(const DeviceInfo::Id& id) const;

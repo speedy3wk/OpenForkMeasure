@@ -53,6 +53,8 @@ public:
     int activeRecordingCount() const;
     bool guidedCheckMayBeActive() const;
     Q_INVOKABLE bool sourceMayBeRecording(const QString& sourceId) const;
+    using InProcessLauncher = std::function<bool(QString&)>;
+    void setInProcessLauncher(const InProcessLauncher& launcher);
     using GuidedCheckStartGuard = std::function<bool(QString&)>;
     void setGuidedCheckStartGuard(const GuidedCheckStartGuard& guard);
     void setApplicationSuspended(bool suspended);
@@ -142,6 +144,7 @@ private:
     bool m_recordingMayBeActive = false;
     bool m_applicationSuspended = false;
     GuidedCheckStartGuard m_guidedCheckStartGuard;
+    InProcessLauncher m_inProcessLauncher;
 };
 
 } // namespace worker

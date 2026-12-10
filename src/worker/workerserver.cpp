@@ -105,7 +105,12 @@ QString WorkerServer::endpointName(const QString& directory)
 {
     const auto digest =
         QCryptographicHash::hash(absoluteDirectory(directory).toUtf8(), QCryptographicHash::Sha256).toHex().first(24);
+#ifdef Q_OS_IOS
+    // iOS sandbox temp paths are ~89 bytes; keep the Unix socket name within sun_path's 104-byte limit.
+    return "w" + QString::fromLatin1(digest.first(6));
+#else
     return "ofm-worker-" + QString::fromLatin1(digest);
+#endif
 }
 
 QString WorkerServer::keyPath(const QString& directory)

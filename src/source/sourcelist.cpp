@@ -317,7 +317,8 @@ QUuid SourceList::getUUid(int i) const noexcept
     if (i < 0 || i >= m_items.size())
         return QUuid{};
 
-    return m_items.at(i)->uuid();
+    const auto& item = m_items.at(i);
+    return item ? item->uuid() : QUuid{};
 }
 
 bool SourceList::appendInput() const noexcept

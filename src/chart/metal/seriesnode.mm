@@ -58,6 +58,7 @@ SeriesNode::SeriesNode(QQuickItem* item)
             }
         },
         Qt::DirectConnection);
+    connect(m_window, &QQuickWindow::afterRendering, this, [this]() { drainRetiredTextures(); }, Qt::DirectConnection);
 
     connect(
         m_item, &SeriesItem::preSourceDeleted, this,
@@ -75,6 +76,7 @@ SeriesNode::~SeriesNode()
         m_glTexture->deleteLater();
     }
 
+    [id_cast(MTLBuffer, m_buffer) release];
     [id_cast(MTLBuffer, m_sizeBuffer) release];
     [id_cast(MTLBuffer, m_widthBuffer) release];
     [id_cast(MTLBuffer, m_colorBuffer) release];
@@ -82,10 +84,38 @@ SeriesNode::~SeriesNode()
     [id_cast(MTLLibrary, m_library) release];
 
     delete texture();
-    [id_cast(MTLTexture, m_texture) release];
+    if (m_texture) {
+        retireTexture(m_texture);
+        m_texture = nullptr;
+    }
+    for (const auto& entry : m_retiredTextures) {
+        [id_cast(MTLTexture, entry.texture) release];
+    }
+    m_retiredTextures.clear();
 
-    [id_cast(MTLTexture, m_commandQueue) release];
+    [id_cast(MTLCommandQueue, m_commandQueue) release];
     [id_cast(MTLDevice, m_device) release];
+}
+
+void SeriesNode::retireTexture(void* oldTexture)
+{
+    if (!oldTexture)
+        return;
+    // QRhiMetal uses unretained command buffers; keep replaced textures alive
+    // until in-flight GPU frames finish referencing them.
+    m_retiredTextures.push_back({oldTexture, 3});
+}
+
+void SeriesNode::drainRetiredTextures()
+{
+    for (auto it = m_retiredTextures.begin(); it != m_retiredTextures.end();) {
+        if (--it->framesRemaining <= 0) {
+            [id_cast(MTLTexture, it->texture) release];
+            it = m_retiredTextures.erase(it);
+        } else {
+            ++it;
+        }
+    }
 }
 
 QSGRendererInterface::GraphicsApi SeriesNode::m_backend = QSGRendererInterface::MetalRhi;
@@ -115,7 +145,10 @@ void SeriesNode::synchronize()
     if (newSize != m_size || !texture()) {
         m_size = newSize;
         setRect(0, 0, m_item->width(), m_item->height());
-        init();
+        if (m_size.width() > 0 && m_size.height() > 0) {
+            init();
+            m_readyRender.store(true);
+        }
     }
     if (plot() && m_source) {
         m_renderActive = plot()->isSelected(m_source->uuid());
@@ -137,29 +170,24 @@ void SeriesNode::init()
 
     delete texture();
     if (m_texture) {
-        [id_cast(MTLTexture, m_texture) release];
+        retireTexture(m_texture);
         m_texture = nullptr;
     }
 
-    if (m_device) {
-        [id_cast(MTLDevice, m_device) release];
-        m_device = nullptr;
-    }
-    m_device = MTLCreateSystemDefaultDevice();
-    auto device = id_cast(MTLDevice, m_device);
-    if (!device) {
-        qCritical() << "no metal device";
-        return;
+    if (!m_device) {
+        m_device = MTLCreateSystemDefaultDevice();
+        if (!m_device) {
+            qCritical() << "no metal device";
+            return;
+        }
     }
 
-    if (m_commandQueue) {
-        [id_cast(MTLTexture, m_commandQueue) release];
-        m_commandQueue = nullptr;
-    }
-    m_commandQueue = [id_cast(MTLDevice, m_device) newCommandQueue];
     if (!m_commandQueue) {
-        qCritical() << "no commandQueue";
-        return;
+        m_commandQueue = [id_cast(MTLDevice, m_device) newCommandQueue];
+        if (!m_commandQueue) {
+            qCritical() << "no commandQueue";
+            return;
+        }
     }
 
     MTLTextureDescriptor* descriptor = [[MTLTextureDescriptor alloc] init];
@@ -175,6 +203,10 @@ void SeriesNode::init()
     [descriptor release];
 
     if (m_backend == QSGRendererInterface::OpenGLRhi) {
+        if (m_buffer) {
+            [id_cast(MTLBuffer, m_buffer) release];
+            m_buffer = nullptr;
+        }
         m_buffer = [id_cast(MTLDevice, m_device) newBufferWithLength:width() * height() * 4
                                                              options:MTLResourceStorageModeShared];
 

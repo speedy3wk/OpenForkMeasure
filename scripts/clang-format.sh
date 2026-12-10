@@ -10,7 +10,9 @@ case "$mode" in
     *) echo "Usage: scripts/clang-format.sh [--check|--fix]" >&2; exit 2 ;;
 esac
 
-if ! command -v "$formatter" >/dev/null 2>&1; then
+if resolved="$(command -v "$formatter" 2>/dev/null)"; then
+    formatter="$resolved"
+else
     formatter="$(xcrun --find clang-format 2>/dev/null || true)"
 fi
 if [[ -z "$formatter" || ! -x "$formatter" ]]; then

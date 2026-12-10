@@ -19,7 +19,9 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QPointer>
 #include <QStandardPaths>
+#include <QThread>
 #include <algorithm>
 #include <optional>
 #include <utility>
@@ -42,6 +44,9 @@
 #include "worker/remoteinput.h"
 #include "worker/workerclient.h"
 #include "worker/workerserver.h"
+#ifdef Q_OS_IOS
+#include "worker/iosworker.h"
+#endif
 #include "workspace/workspace.h"
 #include "control/commands.h"
 #include "control/host.h"
@@ -65,6 +70,9 @@ Application::~Application()
     delete m_commands;
     delete m_workspace;
     delete m_worker;
+#ifdef Q_OS_IOS
+    worker::stopIosWorker();
+#endif
     delete m_targetTrace;
     delete m_shortcuts;
     delete m_appearance;
@@ -91,7 +99,80 @@ void Application::wireServices()
     if (!m_options.dataDirectory.isEmpty())
         workerArguments << "--data-dir" << m_options.dataDirectory;
     m_worker = new worker::WorkerClient(m_workerDirectory, QCoreApplication::applicationFilePath(), workerArguments);
-#ifndef Q_OS_IOS
+#ifdef Q_OS_IOS
+    // iOS forbids child processes; run the same WorkerServer in a dedicated thread
+    // and bridge audio input opens back to the main-thread AudioSession owner.
+    const auto iosInputOpener = [audioClient](const QString& deviceKey, InputDevice* endpoint,
+                                              const audio::Format& format) -> audio::Stream* {
+        if (!endpoint)
+            return nullptr;
+        QThread* const callerThread = endpoint->thread();
+        endpoint->moveToThread(audioClient->thread());
+        audio::Stream* stream = nullptr;
+        QMetaObject::invokeMethod(
+            audioClient.data(),
+            [audioClient, deviceKey, endpoint, format, &stream]() {
+                const auto localDevice = audioClient->inputDeviceId(deviceKey);
+                if (localDevice.isEmpty() || !audioClient->workerInputSupported(localDevice))
+                    return;
+                stream = audioClient->openNativeInput(localDevice, endpoint, format);
+            },
+            Qt::BlockingQueuedConnection);
+        if (!stream) {
+            QMetaObject::invokeMethod(
+                audioClient.data(), [endpoint, callerThread]() { endpoint->moveToThread(callerThread); },
+                Qt::BlockingQueuedConnection);
+            return nullptr;
+        }
+        // Proxy on the worker thread: closing/destroying it dispatches closeMe on the audio thread
+        // synchronously so the native fanout stops before the Recording's endpoint is destroyed.
+        auto* proxy = new audio::Stream(stream->format());
+        proxy->setDepth(stream->depth());
+        QPointer<audio::Stream> guardedStream(stream);
+        QPointer<InputDevice> guardedEndpoint(endpoint);
+        QObject::connect(
+            stream, &audio::Stream::sampleRateChanged, proxy,
+            [proxy, guardedStream]() {
+                if (guardedStream)
+                    proxy->setSampleRate(guardedStream->format().sampleRate);
+            },
+            Qt::QueuedConnection);
+        QObject::connect(stream, &QObject::destroyed, proxy, &QObject::deleteLater, Qt::QueuedConnection);
+        QObject::connect(proxy, &audio::Stream::closeMe, proxy,
+                         [audioClient, guardedStream, guardedEndpoint, callerThread, proxy]() {
+                             QMetaObject::invokeMethod(
+                                 audioClient.data(),
+                                 [guardedStream, guardedEndpoint, callerThread]() {
+                                     if (guardedStream)
+                                         guardedStream->close();
+                                     if (guardedEndpoint)
+                                         guardedEndpoint->moveToThread(callerThread);
+                                 },
+                                 Qt::BlockingQueuedConnection);
+                             proxy->deleteLater();
+                         });
+        return proxy;
+    };
+    const auto iosInputGainReader = [audioClient](const QString& deviceKey, int channel) -> QJsonObject {
+        QJsonObject gain;
+        QMetaObject::invokeMethod(
+            audioClient.data(),
+            [audioClient, deviceKey, channel, &gain]() {
+                gain = audioClient->inputGain(audioClient->inputDeviceId(deviceKey), channel);
+            },
+            Qt::BlockingQueuedConnection);
+        return gain;
+    };
+    const auto startIos = [dir = m_workerDirectory, iosInputOpener, iosInputGainReader](QString& error) {
+        return worker::startIosWorker(dir, iosInputOpener, iosInputGainReader, error);
+    };
+    m_worker->setInProcessLauncher(startIos);
+    QString iosWorkerError;
+    if (startIos(iosWorkerError))
+        m_worker->connectToWorker(false);
+    else
+        qWarning().noquote() << "Cannot start the in-process iOS measurement worker:" << iosWorkerError;
+#else
     if (!audioClient->setInputOpener([this, audioClient, workerArguments](const QString& device, InputDevice* endpoint,
                                                                           const audio::Format& format) {
             QString error;

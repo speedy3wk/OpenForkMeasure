@@ -100,6 +100,8 @@ bool WorkerClient::statusFresh() const
 }
 bool WorkerClient::launchSupported() const
 {
+    if (m_inProcessLauncher)
+        return true;
 #ifdef Q_OS_ANDROID
     return true;
 #else
@@ -166,6 +168,11 @@ bool WorkerClient::guidedCheckMayBeActive() const
 void WorkerClient::setGuidedCheckStartGuard(const GuidedCheckStartGuard& guard)
 {
     m_guidedCheckStartGuard = guard;
+}
+
+void WorkerClient::setInProcessLauncher(const InProcessLauncher& launcher)
+{
+    m_inProcessLauncher = launcher;
 }
 
 void WorkerClient::setApplicationSuspended(bool suspended)
@@ -523,28 +530,37 @@ void WorkerClient::attemptConnection()
     }
     // Try the existing owner first. Spawn at most once in this connection attempt.
     if (m_launchIfNeeded && !m_launched && m_connectDeadline.elapsed() >= 100) {
+        if (m_inProcessLauncher) {
+            QString error;
+            if (!m_inProcessLauncher(error)) {
+                fail(error);
+                return;
+            }
+            m_launched = true;
+        } else {
 #ifdef Q_OS_ANDROID
-        QString error;
-        if (!startAndroidMeasurementService(error)) {
-            fail(error);
-            return;
-        }
-        m_launched = true;
+            QString error;
+            if (!startAndroidMeasurementService(error)) {
+                fail(error);
+                return;
+            }
+            m_launched = true;
 #elif QT_CONFIG(process)
-        QProcess process;
-        process.setProgram(m_executable);
-        process.setArguments(m_arguments);
-        qint64 processId = 0;
-        if (!process.startDetached(&processId)) {
-            fail(tr("Cannot start the measurement companion: %1").arg(process.errorString()));
-            return;
-        }
-        m_launched = true;
-        emit workerLaunched(processId);
+            QProcess process;
+            process.setProgram(m_executable);
+            process.setArguments(m_arguments);
+            qint64 processId = 0;
+            if (!process.startDetached(&processId)) {
+                fail(tr("Cannot start the measurement companion: %1").arg(process.errorString()));
+                return;
+            }
+            m_launched = true;
+            emit workerLaunched(processId);
 #else
-        fail(tr("This platform does not support starting a measurement companion process."));
-        return;
+            fail(tr("This platform does not support starting a measurement companion process."));
+            return;
 #endif
+        }
     }
     m_retry.start();
     m_socket.connectToServer(WorkerServer::endpointName(m_directory));

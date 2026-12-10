@@ -98,6 +98,8 @@ protected:
 
 private:
     void init();
+    void retireTexture(void* texture);
+    void drainRetiredTextures();
 
     static QSGRendererInterface::GraphicsApi m_backend;
 
@@ -106,6 +108,11 @@ private:
 
     //! MTLTexture
     void* m_texture;
+    struct RetiredTexture {
+        void* texture;
+        int framesRemaining;
+    };
+    std::vector<RetiredTexture> m_retiredTextures;
 
     //! QSGTexture for OpenGLRhi
     QSGTexture* m_glTexture;
