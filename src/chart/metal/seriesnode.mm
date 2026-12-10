@@ -70,6 +70,50 @@ SeriesNode::SeriesNode(QQuickItem* item)
         Qt::DirectConnection);
 }
 
+namespace
+{
+
+// Releases a Metal texture only after any in-flight GPU work has finished.
+// Owned by the window's render thread (or drained immediately if no window exists),
+// so textures survive even when a SeriesNode is destroyed mid-frame.
+void releaseTextureAfterGpuIdle(QQuickWindow* window, void* commandQueue, void* rawTexture)
+{
+    if (!rawTexture)
+        return;
+    id<MTLTexture> tex = static_cast<id<MTLTexture>>(rawTexture);
+    if (window) {
+        if (auto* ri = window->rendererInterface()) {
+            if (auto* rhiQueue = static_cast<id<MTLCommandQueue>>(
+                    ri->getResource(window, QSGRendererInterface::CommandQueueResource))) {
+                if (id<MTLCommandBuffer> fence = [rhiQueue commandBuffer]) {
+                    [fence addCompletedHandler:^(id<MTLCommandBuffer>) {
+                      [tex release];
+                    }];
+                    [fence commit];
+                    return;
+                }
+            }
+        }
+    }
+    if (commandQueue) {
+        id<MTLCommandBuffer> fence = [static_cast<id<MTLCommandQueue>>(commandQueue) commandBuffer];
+        if (fence) {
+            [fence addCompletedHandler:^(id<MTLCommandBuffer>) {
+              [tex release];
+            }];
+            [fence commit];
+            return;
+        }
+    }
+    if (window) {
+        QMetaObject::invokeMethod(window, [tex]() { [tex release]; }, Qt::QueuedConnection);
+        return;
+    }
+    [tex release];
+}
+
+} // namespace
+
 SeriesNode::~SeriesNode()
 {
     if (m_glTexture) {
@@ -89,7 +133,7 @@ SeriesNode::~SeriesNode()
         m_texture = nullptr;
     }
     for (const auto& entry : m_retiredTextures) {
-        [id_cast(MTLTexture, entry.texture) release];
+        releaseTextureAfterGpuIdle(m_window, m_commandQueue, entry.texture);
     }
     m_retiredTextures.clear();
 
